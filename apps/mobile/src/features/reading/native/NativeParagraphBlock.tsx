@@ -20,7 +20,11 @@ interface NativeParagraphBlockProps {
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, unknown>;
   getCollocations?: (sentence: string) => Collocation[];
-  onSentenceLayout?: (sentenceIndex: number, localY: number) => void;
+  onSentenceLayout?: (
+    sentenceIndex: number,
+    localY: number,
+    height?: number,
+  ) => void;
   onWordPress?: (
     word: string,
     sentence: string,

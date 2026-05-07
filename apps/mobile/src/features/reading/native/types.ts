@@ -55,6 +55,7 @@ export interface NormalizedArticleNodes {
 export interface SentenceAnchorEntry {
   itemIndex: number;
   offsetWithinItem?: number;
+  height?: number;
 }
 
 export interface SentenceAnchorRegistry {
@@ -74,6 +75,8 @@ export interface NativeSentenceTokenSpan {
   text: string;
   variant: NativeSentenceTokenVariant;
   lookupText?: string;
+  continuesFromPrevious?: boolean;
+  continuesToNext?: boolean;
 }
 
 export type SentenceScrollPlan =
@@ -88,5 +91,6 @@ export type SentenceScrollPlan =
       sentenceIndex: number;
       itemIndex: number;
       offsetWithinItem: number;
+      height?: number;
       requiresMeasurement: false;
     };

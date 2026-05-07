@@ -4,6 +4,7 @@ import {
   getReaderLoadRestorePlan,
   getReaderCollocationSentencesAroundIndex,
   getReaderCollocationPrefetchSentences,
+  getReaderRichSentenceWindow,
   getInitialReaderCollocationSentences,
   getResumeAnchor,
   scheduleReaderRestoreSettled,
@@ -139,7 +140,7 @@ describe("shouldSuppressAnchorReportForRestore", () => {
 });
 
 describe("scheduleReaderRestoreSettled", () => {
-  it("settles after two animation frames without waiting for a timer", () => {
+  it("settles after two animation frames and the settle delay", () => {
     let phase = "restoring";
     const timers = new Map<number, () => void>();
     const frames: Array<() => void> = [];
@@ -174,6 +175,50 @@ describe("scheduleReaderRestoreSettled", () => {
     expect(scheduler.requestAnimationFrame).toHaveBeenCalledTimes(2);
 
     frames.shift()?.();
+    expect(phase).toBe("restoring");
+
+    const settleCallbacks = Array.from(timers.values());
+    settleCallbacks[settleCallbacks.length - 1]?.();
+    expect(phase).toBe("restored");
+  });
+
+  it("does not release restore suppression before the settle delay", () => {
+    let phase = "restoring";
+    const timers = new Map<number, () => void>();
+    const frames: Array<() => void> = [];
+    let nextTimerId = 1;
+    const scheduler = {
+      setTimeout: vi.fn((callback: () => void, _delay?: number) => {
+        const id = nextTimerId++;
+        timers.set(id, callback);
+        return id;
+      }),
+      clearTimeout: vi.fn((id: number) => {
+        timers.delete(id);
+      }),
+      requestAnimationFrame: vi.fn((callback: () => void) => {
+        frames.push(callback);
+        return frames.length;
+      }),
+    };
+
+    scheduleReaderRestoreSettled(
+      () => {
+        phase = "restored";
+      },
+      scheduler,
+      900,
+    );
+
+    frames.shift()?.();
+    frames.shift()?.();
+
+    expect(phase).toBe("restoring");
+    expect(scheduler.setTimeout).toHaveBeenCalledWith(expect.any(Function), 900);
+
+    const settleCallbacks = Array.from(timers.values());
+    settleCallbacks[settleCallbacks.length - 1]?.();
+
     expect(phase).toBe("restored");
   });
 
@@ -258,13 +303,13 @@ describe("canStartReaderCollocationLoading", () => {
 describe("reader collocation loading windows", () => {
   const sentences = Array.from({ length: 80 }, (_, index) => `Sentence ${index}`);
 
-  it("limits resumed initial collocation loading to a single small resume chunk", () => {
+  it("loads enough previous sentences to keep the top visible viewport highlighted", () => {
     expect(
       getInitialReaderCollocationSentences(sentences, {
         kind: "sentence",
         index: 40,
       }),
-    ).toEqual(sentences.slice(38, 47));
+    ).toEqual(sentences.slice(32, 47));
   });
 
   it("uses a small top-window for non-resume opens", () => {
@@ -275,10 +320,28 @@ describe("reader collocation loading windows", () => {
 
   it("loads around the visible sentence and prefetches only the next window", () => {
     expect(getReaderCollocationSentencesAroundIndex(sentences, 20)).toEqual(
-      sentences.slice(18, 27),
+      sentences.slice(12, 27),
     );
     expect(getReaderCollocationPrefetchSentences(sentences, 20)).toEqual(
       sentences.slice(27, 33),
     );
+  });
+
+  it("keeps a half-screen of previous sentences rich after the window expands", () => {
+    expect(
+      getReaderRichSentenceWindow({
+        isExpanded: true,
+        resumeSentenceIndex: 4,
+        visibleSentenceIndex: 20,
+      }),
+    ).toEqual({ centerIndex: 20, before: 8, after: 6 });
+
+    expect(
+      getReaderRichSentenceWindow({
+        isExpanded: false,
+        resumeSentenceIndex: 4,
+        visibleSentenceIndex: 20,
+      }),
+    ).toEqual({ centerIndex: 20, before: 0, after: 0 });
   });
 });

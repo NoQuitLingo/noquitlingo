@@ -230,7 +230,7 @@ describe("NativeReadingRenderer", () => {
         .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
       tree.root
         .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
     });
 
     expect(positionAtIndex).toHaveBeenCalledTimes(1);
@@ -341,7 +341,7 @@ describe("NativeReadingRenderer", () => {
         .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
       tree.root
         .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
     });
 
     act(() => {
@@ -351,6 +351,72 @@ describe("NativeReadingRenderer", () => {
     });
 
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
+  });
+
+  it("uses the sentence near the viewport center as the saved anchor", () => {
+    const onVisibleSentenceChange = vi.fn();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+    });
+    onVisibleSentenceChange.mockClear();
+
+    act(() => {
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 240 },
+          layoutMeasurement: { height: 300 },
+        },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
+  });
+
+  it("uses the sentence containing the viewport center before the next sentence top", () => {
+    const onVisibleSentenceChange = vi.fn();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0, height: 140 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 160, height: 40 } } });
+    });
+    onVisibleSentenceChange.mockClear();
+
+    act(() => {
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 100 },
+          layoutMeasurement: { height: 300 },
+        },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(0);
   });
 
   it("publishes the active sentence on repeated scrolls so progress saves debounce like web", () => {
@@ -370,7 +436,7 @@ describe("NativeReadingRenderer", () => {
         .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
       tree.root
         .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
     });
     onVisibleSentenceChange.mockClear();
 
@@ -560,6 +626,135 @@ describe("NativeReadingRenderer", () => {
     expect(legendListApi.scrollToOffset).toHaveBeenCalledWith({
       animated: true,
       offset: 328,
+    });
+  });
+
+  it("centers restored sentence jumps when requested and viewport height is known", () => {
+    legendListApi.scrollToIndex.mockClear();
+    legendListApi.scrollToOffset.mockClear();
+
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onLayout?.({
+        nativeEvent: { layout: { height: 300 } },
+      });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+    });
+
+    act(() => {
+      rendererRef.current?.jumpToSentence(1, {
+        animated: false,
+        align: "center",
+      });
+    });
+
+    expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledWith({
+      animated: false,
+      offset: 195,
+    });
+  });
+
+  it("realigns a pending centered restore after content size changes above the target", () => {
+    legendListApi.scrollToIndex.mockClear();
+    legendListApi.scrollToOffset.mockClear();
+    positionAtIndex
+      .mockImplementationOnce((index: number) => index * 240)
+      .mockImplementationOnce((index: number) => index * 260);
+
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onLayout?.({
+        nativeEvent: { layout: { height: 300 } },
+      });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+    });
+
+    act(() => {
+      rendererRef.current?.jumpToSentence(1, {
+        animated: false,
+        align: "center",
+      });
+    });
+
+    act(() => {
+      latestLegendListProps.onContentSizeChange?.(360, 1400);
+    });
+
+    expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(1, {
+      animated: false,
+      offset: 195,
+    });
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(2, {
+      animated: false,
+      offset: 215,
+    });
+  });
+
+  it("keeps a recent sentence jump aligned when the target layout changes", () => {
+    legendListApi.scrollToIndex.mockClear();
+    legendListApi.scrollToOffset.mockClear();
+    positionAtIndex
+      .mockImplementationOnce((index: number) => index * 240)
+      .mockImplementationOnce((index: number) => index * 260);
+
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    const sentence = tree.root.find(
+      (instance) => instance.props.testID === "sentence-1",
+    );
+
+    act(() => {
+      sentence.props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+    });
+
+    act(() => {
+      rendererRef.current?.jumpToSentence(1, { animated: false });
+    });
+
+    act(() => {
+      sentence.props.onLayout({ nativeEvent: { layout: { y: 104 } } });
+    });
+
+    expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(1, {
+      animated: false,
+      offset: 328,
+    });
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(2, {
+      animated: false,
+      offset: 364,
     });
   });
 });

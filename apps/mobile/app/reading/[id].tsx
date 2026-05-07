@@ -81,6 +81,7 @@ import {
   getReaderCollocationPrefetchSentences,
   getReaderCollocationSentencesAroundIndex,
   getReaderLoadRestorePlan,
+  getReaderRichSentenceWindow,
   getResumeAnchor,
   scheduleReaderRestoreSettled,
   shouldSuppressAnchorReportForRestore,
@@ -729,11 +730,12 @@ function ReadingScreen() {
     [article],
   );
   const richSentenceWindow = useMemo(
-    () => ({
-      centerIndex: visibleSentenceIndex ?? resumeSentenceIndex ?? 0,
-      before: isRichWindowExpanded ? 1 : 0,
-      after: isRichWindowExpanded ? 3 : 0,
-    }),
+    () =>
+      getReaderRichSentenceWindow({
+        isExpanded: isRichWindowExpanded,
+        resumeSentenceIndex,
+        visibleSentenceIndex,
+      }),
     [isRichWindowExpanded, resumeSentenceIndex, visibleSentenceIndex],
   );
 
@@ -1181,6 +1183,7 @@ function ReadingScreen() {
       loadResumeCollocationWindow();
       rendererRef.current?.jumpToSentence(restorePlan.sentenceIndex, {
         animated: restorePlan.behavior !== "auto",
+        align: "center",
       });
 
       lastKnownSentenceIndexRef.current = restorePlan.sentenceIndex;

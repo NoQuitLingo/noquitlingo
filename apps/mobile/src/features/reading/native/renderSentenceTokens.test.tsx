@@ -23,12 +23,69 @@ describe("buildNativeSentenceTokenSpans", () => {
       }),
     );
 
-    expect(spans).toContainEqual(
-      expect.objectContaining({
-        text: "big deal",
-        lookupText: "big deal",
-        variant: "study-phrase",
+    expect(spans).not.toContainEqual(
+      expect.objectContaining({ text: "big deal", lookupText: "big deal" }),
+    );
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "big ",
+          lookupText: "big deal",
+          variant: "study-phrase",
+        }),
+        expect.objectContaining({
+          text: "deal",
+          lookupText: "big deal",
+          variant: "study-phrase",
+        }),
+      ]),
+    );
+  });
+
+  it("keeps multi-word collocation underlines continuous across internal spaces", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Hungary is now threatening to block a loan.",
+        showHighlights: true,
+        collocations: [
+          {
+            text: "threatening to block",
+            start_word_idx: 3,
+            end_word_idx: 5,
+            key_word: "block",
+          },
+        ],
       }),
+    );
+
+    expect(spans).not.toContainEqual(
+      expect.objectContaining({
+        text: "threatening to block",
+        lookupText: "threatening to block",
+      }),
+    );
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "threatening ",
+          lookupText: "threatening to block",
+          variant: "collocation",
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: "to ",
+          lookupText: "threatening to block",
+          variant: "collocation",
+          continuesFromPrevious: true,
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: "block",
+          lookupText: "threatening to block",
+          variant: "collocation",
+          continuesFromPrevious: true,
+        }),
+      ]),
     );
   });
 

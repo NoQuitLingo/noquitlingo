@@ -50,19 +50,26 @@ interface NativeReadingRendererProps {
   onVisibleSentenceChange?: (sentenceIndex: number) => void;
 }
 
+type SentenceJumpAlign = "start" | "center";
+
 export interface NativeReadingRendererHandle {
   jumpToSentence: (
     sentenceIndex: number,
-    options?: { animated?: boolean },
+    options?: { animated?: boolean; align?: SentenceJumpAlign },
   ) => void;
 }
 
 type PendingJump = {
   sentenceIndex: number;
   animated: boolean;
+  align: SentenceJumpAlign;
+  remainingLayoutAdjustments: number;
+  expiresAt: number;
 };
 
 const READING_LIST_DRAW_DISTANCE = 1800;
+const RECENT_JUMP_LAYOUT_ADJUSTMENTS = 2;
+const PENDING_JUMP_EXPIRE_MS = 1200;
 
 const getEstimatedReadingItemSize = (
   _index: number,
@@ -174,11 +181,16 @@ export const NativeReadingRenderer = forwardRef<
       viewportHeight > 0 &&
       contentHeight > viewportHeight + 1 &&
       scrollRemaining <= 2;
+    const viewportAnchorOffset = isScrolledToBottom
+      ? viewportHeight
+      : viewportHeight > 0
+        ? viewportHeight / 2
+        : 0;
     const activeSentenceIndex = getActiveSentenceIndex(
       registryRef.current,
       getCurrentItemOffsets(),
       scrollOffsetRef.current,
-      isScrolledToBottom ? viewportHeight : 32,
+      viewportAnchorOffset,
     );
 
     if (
@@ -193,19 +205,36 @@ export const NativeReadingRenderer = forwardRef<
     return activeSentenceIndex !== null;
   }, [getCurrentItemOffsets, onVisibleSentenceChange]);
 
-  const getSentenceAbsoluteOffset = useCallback((sentenceIndex: number) => {
-    const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
-    if (!plan || plan.kind !== "fine") {
-      return null;
-    }
+  const getSentenceAbsoluteOffset = useCallback(
+    (
+      sentenceIndex: number,
+      options: { align?: SentenceJumpAlign; refreshItemOffset?: boolean } = {},
+    ) => {
+      const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
+      if (!plan || plan.kind !== "fine") {
+        return null;
+      }
 
-    const itemOffset = getItemOffset(plan.itemIndex);
-    if (itemOffset === null) {
-      return null;
-    }
+      const itemOffset = getItemOffset(
+        plan.itemIndex,
+        options.refreshItemOffset,
+      );
+      if (itemOffset === null) {
+        return null;
+      }
 
-    return Math.max(itemOffset + plan.offsetWithinItem, 0);
-  }, [getItemOffset]);
+      const absoluteOffset = itemOffset + plan.offsetWithinItem;
+      const sentenceHeight = Number(plan.height ?? 0);
+      const offsetWithinSentence =
+        options.align === "center" &&
+        Number.isFinite(sentenceHeight) &&
+        sentenceHeight > 0
+          ? sentenceHeight / 2
+          : 0;
+      return Math.max(absoluteOffset + offsetWithinSentence, 0);
+    },
+    [getItemOffset],
+  );
 
   useEffect(() => {
     const registry = createSentenceAnchorRegistry();
@@ -220,31 +249,111 @@ export const NativeReadingRenderer = forwardRef<
   }, [sentenceToNodeIndex]);
 
   const performFineAdjustment = useCallback(
-    (sentenceIndex: number, animated: boolean) => {
-      const absoluteOffset = getSentenceAbsoluteOffset(sentenceIndex);
+    (
+      sentenceIndex: number,
+      animated: boolean,
+      options: {
+        align?: SentenceJumpAlign;
+        keepPending?: boolean;
+        refreshItemOffset?: boolean;
+      } = {},
+    ) => {
+      const absoluteOffset = getSentenceAbsoluteOffset(sentenceIndex, {
+        align: options.align,
+        refreshItemOffset: options.refreshItemOffset,
+      });
       if (absoluteOffset === null) {
         return false;
       }
+      const offset =
+        options.align === "center" && viewportHeightRef.current > 0
+          ? Math.max(absoluteOffset - viewportHeightRef.current / 2, 0)
+          : absoluteOffset;
 
       listRef.current?.scrollToOffset({
-        offset: absoluteOffset,
+        offset,
         animated,
       });
-      pendingJumpRef.current = null;
+      if (!options.keepPending) {
+        pendingJumpRef.current = null;
+      }
       return true;
     },
     [getSentenceAbsoluteOffset],
   );
 
+  const getActivePendingJump = useCallback(() => {
+    const pendingJump = pendingJumpRef.current;
+    if (!pendingJump) {
+      return null;
+    }
+
+    if (Date.now() > pendingJump.expiresAt) {
+      pendingJumpRef.current = null;
+      return null;
+    }
+
+    return pendingJump;
+  }, []);
+
+  const adjustPendingJump = useCallback(() => {
+    const pendingJump = getActivePendingJump();
+    if (!pendingJump) {
+      return false;
+    }
+
+    const remainingLayoutAdjustments = Math.max(
+      0,
+      pendingJump.remainingLayoutAdjustments - 1,
+    );
+    const keepPending = remainingLayoutAdjustments > 0;
+    const adjusted = performFineAdjustment(
+      pendingJump.sentenceIndex,
+      pendingJump.animated,
+      {
+        align: pendingJump.align,
+        keepPending,
+        refreshItemOffset: true,
+      },
+    );
+
+    if (adjusted && keepPending) {
+      pendingJumpRef.current = {
+        ...pendingJump,
+        animated: false,
+        remainingLayoutAdjustments,
+      };
+    }
+
+    return adjusted;
+  }, [getActivePendingJump, performFineAdjustment]);
+
   const jumpToSentence = useCallback(
-    (sentenceIndex: number, options?: { animated?: boolean }) => {
+    (
+      sentenceIndex: number,
+      options?: { animated?: boolean; align?: SentenceJumpAlign },
+    ) => {
       const animated = options?.animated ?? true;
-      if (performFineAdjustment(sentenceIndex, animated)) {
+      const align = options?.align ?? "start";
+      const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
+      if (!plan) {
         return;
       }
 
-      const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
-      if (!plan) {
+      pendingJumpRef.current = {
+        sentenceIndex,
+        animated: false,
+        align,
+        remainingLayoutAdjustments: RECENT_JUMP_LAYOUT_ADJUSTMENTS,
+        expiresAt: Date.now() + PENDING_JUMP_EXPIRE_MS,
+      };
+
+      if (
+        performFineAdjustment(sentenceIndex, animated, {
+          align,
+          keepPending: true,
+        })
+      ) {
         return;
       }
 
@@ -253,12 +362,7 @@ export const NativeReadingRenderer = forwardRef<
         animated,
       });
 
-      if (!performFineAdjustment(sentenceIndex, animated)) {
-        pendingJumpRef.current = {
-          sentenceIndex,
-          animated: animated ? false : animated,
-        };
-      }
+      performFineAdjustment(sentenceIndex, false, { align, keepPending: true });
     },
     [performFineAdjustment],
   );
@@ -272,21 +376,23 @@ export const NativeReadingRenderer = forwardRef<
   );
 
   const handleSentenceLayout = useCallback(
-    (sentenceIndex: number, localY: number) => {
-      registerSentenceLayout(registryRef.current, sentenceIndex, localY);
+    (sentenceIndex: number, localY: number, height?: number) => {
+      registerSentenceLayout(registryRef.current, sentenceIndex, localY, height);
       const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
       if (plan) {
-        getItemOffset(plan.itemIndex);
+        if (pendingJumpRef.current?.sentenceIndex !== sentenceIndex) {
+          getItemOffset(plan.itemIndex);
+        }
       }
 
       reportActiveSentence();
 
       const pendingJump = pendingJumpRef.current;
       if (pendingJump?.sentenceIndex === sentenceIndex) {
-        performFineAdjustment(sentenceIndex, pendingJump.animated);
+        adjustPendingJump();
       }
     },
-    [getItemOffset, performFineAdjustment, reportActiveSentence],
+    [adjustPendingJump, getItemOffset, reportActiveSentence],
   );
 
   const renderItem = useCallback(
@@ -400,6 +506,7 @@ export const NativeReadingRenderer = forwardRef<
             <NativeImageBlock
               node={item}
               imageUrl={imageUrl}
+              resolveMissingDimensions={false}
               onPressImage={onImagePress}
             />
           </View>
@@ -480,6 +587,23 @@ export const NativeReadingRenderer = forwardRef<
           contentHeightRef.current = contentSize.height;
         }
         reportActiveSentence(true);
+      }}
+      onContentSizeChange={(_width: number, height: number) => {
+        if (typeof height === "number" && Number.isFinite(height)) {
+          contentHeightRef.current = height;
+        }
+
+        adjustPendingJump();
+      }}
+      onLayout={(event: {
+        nativeEvent: { layout?: { height?: number } };
+      }) => {
+        const height = event.nativeEvent.layout?.height;
+        if (typeof height === "number" && Number.isFinite(height)) {
+          viewportHeightRef.current = height;
+        }
+
+        adjustPendingJump();
       }}
       onViewableItemsChanged={({ viewableItems }: { viewableItems: any[] }) => {
         viewableItems.forEach((entry) => {

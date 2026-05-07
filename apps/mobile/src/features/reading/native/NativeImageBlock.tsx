@@ -32,6 +32,7 @@ interface NativeImageBlockProps {
   node: NativeImageNode;
   imageUrl: string;
   fallbackAspectRatio?: number;
+  resolveMissingDimensions?: boolean;
   onPressImage?: (imageUrl: string, alt?: string, caption?: string) => void;
 }
 
@@ -39,6 +40,7 @@ export function NativeImageBlock({
   node,
   imageUrl,
   fallbackAspectRatio,
+  resolveMissingDimensions = true,
   onPressImage,
 }: NativeImageBlockProps) {
   const metadataAspectRatio = getImageAspectRatio(node);
@@ -49,7 +51,12 @@ export function NativeImageBlock({
   React.useEffect(() => {
     setIntrinsicAspectRatio(null);
 
-    if (metadataAspectRatio !== null || !imageUrl) {
+    if (
+      metadataAspectRatio !== null ||
+      !imageUrl ||
+      !resolveMissingDimensions ||
+      typeof Image.getSize !== "function"
+    ) {
       return;
     }
 
@@ -68,7 +75,7 @@ export function NativeImageBlock({
     return () => {
       cancelled = true;
     };
-  }, [imageUrl, metadataAspectRatio]);
+  }, [imageUrl, metadataAspectRatio, resolveMissingDimensions]);
 
   const aspectRatio =
     metadataAspectRatio ??

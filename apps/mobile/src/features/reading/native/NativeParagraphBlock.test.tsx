@@ -64,6 +64,13 @@ const renderTree = (element: React.ReactElement) => {
   return tree;
 };
 
+const flattenStyle = (style: unknown): Record<string, unknown> => {
+  if (Array.isArray(style)) {
+    return Object.assign({}, ...style);
+  }
+  return (style || {}) as Record<string, unknown>;
+};
+
 const paragraphNode: NativeParagraphNode = {
   kind: "paragraph",
   nodeId: "paragraph:1",
@@ -114,7 +121,7 @@ describe("NativeParagraphBlock", () => {
       });
     });
 
-    expect(onSentenceLayout).toHaveBeenCalledWith(4, 32);
+    expect(onSentenceLayout).toHaveBeenCalledWith(4, 32, undefined);
   });
 
   it("emits the selected word together with its source sentence", () => {
@@ -159,7 +166,7 @@ describe("NativeParagraphBlock", () => {
     );
     const tokenText = token.findByType("Text");
 
-    expect(token.props.style).toMatchObject({
+    expect(flattenStyle(token.props.style)).toMatchObject({
       borderBottomColor: "#e6a817",
       borderBottomWidth: 1.5,
     });
@@ -281,5 +288,21 @@ describe("NativeImageBlock", () => {
 
     const image = tree.root.findByType("Image");
     expect(image.props.style).toMatchObject({ aspectRatio: 900 / 1600 });
+  });
+
+  it("keeps fallback dimensions when remote size resolution is disabled", async () => {
+    const tree = renderTree(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/page.jpg"
+        fallbackAspectRatio={1.4}
+        resolveMissingDimensions={false}
+      />,
+    );
+
+    expect(mockImageGetSize).not.toHaveBeenCalled();
+
+    const image = tree.root.findByType("Image");
+    expect(image.props.style).toMatchObject({ aspectRatio: 1.4 });
   });
 });

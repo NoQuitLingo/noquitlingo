@@ -18,7 +18,10 @@ vi.mock("react-native", async () => {
   };
 });
 
-import { getNativeSentenceTokenStyle } from "./NativeSentence";
+import {
+  getNativeSentenceTokenJoinStyle,
+  getNativeSentenceTokenStyle,
+} from "./NativeSentence";
 
 describe("getNativeSentenceTokenStyle", () => {
   it("keeps queried study-word highlights visible with an orange native border", () => {
@@ -61,13 +64,13 @@ describe("getNativeSentenceTokenStyle", () => {
     );
   });
 
-  it("allows multi-word interactive tokens to shrink instead of clipping trailing words", () => {
+  it("keeps per-word interactive tokens from shrinking inside wrapped rows", () => {
     expect(getNativeSentenceTokenStyle("collocation")).toMatchObject({
-      flexShrink: 1,
+      flexShrink: 0,
       maxWidth: "100%",
     });
     expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
-      flexShrink: 1,
+      flexShrink: 0,
       maxWidth: "100%",
     });
   });
@@ -85,5 +88,47 @@ describe("getNativeSentenceTokenStyle", () => {
     expect(getNativeSentenceTokenStyle("study-phrase")).not.toHaveProperty(
       "textDecorationLine",
     );
+  });
+
+  it("squares and overlaps connected phrase edges to avoid 1px underline gaps", () => {
+    expect(
+      getNativeSentenceTokenJoinStyle({
+        key: "coll-start",
+        text: "threatening ",
+        lookupText: "threatening to block",
+        variant: "collocation",
+        continuesToNext: true,
+      }),
+    ).toMatchObject({
+      borderTopRightRadius: 0,
+      borderBottomRightRadius: 0,
+    });
+
+    expect(
+      getNativeSentenceTokenJoinStyle({
+        key: "coll-middle",
+        text: "to ",
+        lookupText: "threatening to block",
+        variant: "collocation",
+        continuesFromPrevious: true,
+        continuesToNext: true,
+      }),
+    ).toMatchObject({
+      marginLeft: -1,
+      borderTopLeftRadius: 0,
+      borderBottomLeftRadius: 0,
+      borderTopRightRadius: 0,
+      borderBottomRightRadius: 0,
+    });
+
+    expect(
+      getNativeSentenceTokenJoinStyle({
+        key: "word",
+        text: "Focus",
+        lookupText: "focus",
+        variant: "word",
+        continuesToNext: true,
+      }),
+    ).toEqual({});
   });
 });

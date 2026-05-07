@@ -39,8 +39,16 @@ interface ReaderCollocationLoadingOptions {
   restorePhase: ReaderRestorePhase;
 }
 
+interface ReaderRichSentenceWindowOptions {
+  isExpanded: boolean;
+  resumeSentenceIndex: number | null;
+  visibleSentenceIndex: number | null;
+}
+
 const INITIAL_READER_COLLOCATION_COUNT = 6;
-const READER_COLLOCATION_BEFORE = 2;
+const READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER = 8;
+const READER_VIEWPORT_NEXT_SENTENCE_BUFFER = 6;
+const READER_COLLOCATION_BEFORE = READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER;
 const READER_COLLOCATION_AFTER = 6;
 const READER_COLLOCATION_PREFETCH_COUNT = 6;
 
@@ -142,6 +150,20 @@ export const getInitialReaderCollocationSentences = (
   return sentences.slice(0, INITIAL_READER_COLLOCATION_COUNT);
 };
 
+export const getReaderRichSentenceWindow = ({
+  isExpanded,
+  resumeSentenceIndex,
+  visibleSentenceIndex,
+}: ReaderRichSentenceWindowOptions): {
+  centerIndex: number;
+  before: number;
+  after: number;
+} => ({
+  centerIndex: visibleSentenceIndex ?? resumeSentenceIndex ?? 0,
+  before: isExpanded ? READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER : 0,
+  after: isExpanded ? READER_VIEWPORT_NEXT_SENTENCE_BUFFER : 0,
+});
+
 export const canStartReaderCollocationLoading = ({
   readerBootstrapReady,
   resumeAnchor,
@@ -165,9 +187,10 @@ export const shouldSuppressAnchorReportForRestore = (
 export const scheduleReaderRestoreSettled = (
   onSettled: () => void,
   scheduler: ReaderRestoreSettleScheduler = getDefaultRestoreSettleScheduler(),
-  _delayMs = 180,
+  delayMs = 900,
 ): (() => void) => {
   let settled = false;
+  let delayedSettleTimer: ReaderRestoreSettleTimer | null = null;
   const settle = () => {
     if (settled) {
       return;
@@ -176,14 +199,23 @@ export const scheduleReaderRestoreSettled = (
     onSettled();
   };
 
-  scheduler.requestAnimationFrame(() => {
-    scheduler.requestAnimationFrame(settle);
-  });
-
   const fallbackTimer = scheduler.setTimeout(settle, 500);
+
+  scheduler.requestAnimationFrame(() => {
+    scheduler.requestAnimationFrame(() => {
+      if (settled) {
+        return;
+      }
+      scheduler.clearTimeout(fallbackTimer);
+      delayedSettleTimer = scheduler.setTimeout(settle, delayMs);
+    });
+  });
 
   return () => {
     scheduler.clearTimeout(fallbackTimer);
+    if (delayedSettleTimer !== null) {
+      scheduler.clearTimeout(delayedSettleTimer);
+    }
   };
 };
 

@@ -19,6 +19,7 @@ export const registerSentenceLayout = (
   registry: SentenceAnchorRegistry,
   sentenceIndex: number,
   offsetWithinItem: number,
+  height?: number,
 ): void => {
   const existing = registry.anchors.get(sentenceIndex);
   if (!existing) {
@@ -28,6 +29,7 @@ export const registerSentenceLayout = (
   registry.anchors.set(sentenceIndex, {
     ...existing,
     offsetWithinItem,
+    height,
   });
 };
 
@@ -46,6 +48,7 @@ export const getSentenceScrollPlan = (
       sentenceIndex,
       itemIndex: anchor.itemIndex,
       offsetWithinItem: anchor.offsetWithinItem,
+      height: anchor.height,
       requiresMeasurement: false,
     };
   }
@@ -65,6 +68,8 @@ export const getActiveSentenceIndex = (
   viewportAnchorOffset: number,
 ): number | null => {
   const targetOffset = Math.max(scrollOffset + viewportAnchorOffset, 0);
+  let containingMatch: { sentenceIndex: number; absoluteOffset: number } | null =
+    null;
   let nextMatch: { sentenceIndex: number; absoluteOffset: number } | null = null;
   let previousMatch: { sentenceIndex: number; absoluteOffset: number } | null =
     null;
@@ -80,6 +85,24 @@ export const getActiveSentenceIndex = (
     }
 
     const absoluteOffset = itemOffset + anchor.offsetWithinItem;
+    const height = Number(anchor.height ?? 0);
+
+    if (
+      Number.isFinite(height) &&
+      height > 0 &&
+      absoluteOffset <= targetOffset &&
+      absoluteOffset + height > targetOffset
+    ) {
+      if (
+        containingMatch === null ||
+        absoluteOffset > containingMatch.absoluteOffset ||
+        (absoluteOffset === containingMatch.absoluteOffset &&
+          sentenceIndex > containingMatch.sentenceIndex)
+      ) {
+        containingMatch = { sentenceIndex, absoluteOffset };
+      }
+      return;
+    }
 
     if (absoluteOffset >= targetOffset) {
       if (
@@ -103,5 +126,10 @@ export const getActiveSentenceIndex = (
     }
   });
 
-  return nextMatch?.sentenceIndex ?? previousMatch?.sentenceIndex ?? null;
+  return (
+    containingMatch?.sentenceIndex ??
+    nextMatch?.sentenceIndex ??
+    previousMatch?.sentenceIndex ??
+    null
+  );
 };

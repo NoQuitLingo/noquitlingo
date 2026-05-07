@@ -2,7 +2,10 @@ import React from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Collocation } from "@lumoralingo/shared";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
-import type { NativeSentenceTokenVariant } from "./types";
+import type {
+  NativeSentenceTokenSpan,
+  NativeSentenceTokenVariant,
+} from "./types";
 
 interface NativeSentenceProps {
   text: string;
@@ -14,7 +17,11 @@ interface NativeSentenceProps {
   studyPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   collocations?: Collocation[];
-  onSentenceLayout?: (sentenceIndex: number, localY: number) => void;
+  onSentenceLayout?: (
+    sentenceIndex: number,
+    localY: number,
+    height?: number,
+  ) => void;
   onWordPress?: (
     word: string,
     sentence: string,
@@ -26,7 +33,7 @@ interface NativeSentenceProps {
 const baseInteractiveTokenStyle = {
   paddingHorizontal: 2,
   borderRadius: 2,
-  flexShrink: 1,
+  flexShrink: 0,
   maxWidth: "100%" as const,
 };
 
@@ -97,6 +104,31 @@ export const getNativeSentenceTokenStyle = (
   }
 };
 
+export const getNativeSentenceTokenJoinStyle = (
+  span: NativeSentenceTokenSpan,
+): Record<string, unknown> => {
+  const isJoinedVariant =
+    span.variant === "collocation" || span.variant === "study-phrase";
+  if (!isJoinedVariant) {
+    return {};
+  }
+
+  const style: Record<string, unknown> = {};
+
+  if (span.continuesFromPrevious) {
+    style.marginLeft = -1;
+    style.borderTopLeftRadius = 0;
+    style.borderBottomLeftRadius = 0;
+  }
+
+  if (span.continuesToNext) {
+    style.borderTopRightRadius = 0;
+    style.borderBottomRightRadius = 0;
+  }
+
+  return style;
+};
+
 export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
@@ -116,7 +148,11 @@ export const NativeSentence = React.memo(function NativeSentence({
       <Pressable
         testID={`sentence-${sentenceIndex}`}
         onLayout={(event) =>
-          onSentenceLayout?.(sentenceIndex, event.nativeEvent.layout.y)
+          onSentenceLayout?.(
+            sentenceIndex,
+            event.nativeEvent.layout.y,
+            event.nativeEvent.layout.height,
+          )
         }
         onPress={
           onSentencePress ? () => onSentencePress(text, sentenceIndex) : undefined
@@ -142,7 +178,11 @@ export const NativeSentence = React.memo(function NativeSentence({
     <Pressable
       testID={`sentence-${sentenceIndex}`}
       onLayout={(event) =>
-        onSentenceLayout?.(sentenceIndex, event.nativeEvent.layout.y)
+        onSentenceLayout?.(
+          sentenceIndex,
+          event.nativeEvent.layout.y,
+          event.nativeEvent.layout.height,
+        )
       }
       onPress={
         onSentencePress ? () => onSentencePress(text, sentenceIndex) : undefined
@@ -167,7 +207,10 @@ export const NativeSentence = React.memo(function NativeSentence({
                 event?.stopPropagation?.();
                 onWordPress?.(span.lookupText!, text, sentenceIndex);
               }}
-              style={getNativeSentenceTokenStyle(span.variant)}
+              style={[
+                getNativeSentenceTokenStyle(span.variant),
+                getNativeSentenceTokenJoinStyle(span),
+              ]}
             >
               <Text style={tokenTextStyle}>{span.text}</Text>
             </Pressable>

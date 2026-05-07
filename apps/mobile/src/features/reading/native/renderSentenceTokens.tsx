@@ -207,6 +207,17 @@ export const buildNativeSentenceTokenSpans = ({
   let wordIndex = 0;
   let tokenIndex = 0;
 
+  const appendPlainToken = (plainTokenIndex: number) => {
+    const plainToken = tokens[plainTokenIndex];
+    spans.push({
+      key: /\S/.test(plainToken)
+        ? `tok-${plainTokenIndex}`
+        : `ws-${plainTokenIndex}`,
+      text: plainToken,
+      variant: "plain",
+    });
+  };
+
   while (tokenIndex < tokens.length) {
     const token = tokens[tokenIndex];
 
@@ -264,8 +275,8 @@ export const buildNativeSentenceTokenSpans = ({
       !suppressCollocationForStudyWord &&
       !isKnownCollocation
     ) {
-      const collocationTokens: string[] = [];
-      let endTokenIndex = tokenIndex;
+      let nextTokenIndex = tokenIndex;
+      const isStudiedPhrase = showHighlights && collocation.isStudiedPhrase;
 
       for (
         let innerWordIndex = collocation.start_word_idx;
@@ -273,28 +284,35 @@ export const buildNativeSentenceTokenSpans = ({
         innerWordIndex += 1
       ) {
         const innerTokenIndex = wordIndexMap[innerWordIndex];
-        collocationTokens.push(tokens[innerTokenIndex]);
-        if (
-          innerWordIndex < collocation.end_word_idx &&
-          innerTokenIndex + 1 < tokens.length
-        ) {
-          collocationTokens.push(tokens[innerTokenIndex + 1]);
+        const followingWordTokenIndex =
+          innerWordIndex < collocation.end_word_idx
+            ? wordIndexMap[innerWordIndex + 1]
+            : undefined;
+
+        while (nextTokenIndex < innerTokenIndex) {
+          appendPlainToken(nextTokenIndex);
+          nextTokenIndex += 1;
         }
-        endTokenIndex = innerTokenIndex + 1;
+
+        const spanEndTokenIndex =
+          typeof followingWordTokenIndex === "number"
+            ? followingWordTokenIndex
+            : innerTokenIndex + 1;
+
+        spans.push({
+          key: `coll-${collocation.start_word_idx}-${innerTokenIndex}`,
+          text: tokens.slice(innerTokenIndex, spanEndTokenIndex).join(""),
+          lookupText: collocationLookupKey,
+          variant: isStudiedPhrase ? "study-phrase" : "collocation",
+          continuesFromPrevious: innerWordIndex > collocation.start_word_idx,
+          continuesToNext: innerWordIndex < collocation.end_word_idx,
+        });
+
+        nextTokenIndex = spanEndTokenIndex;
       }
 
-      const collocationText = collocationTokens.join("");
-      const isStudiedPhrase = showHighlights && collocation.isStudiedPhrase;
-
-      spans.push({
-        key: `coll-${collocation.start_word_idx}`,
-        text: collocationText,
-        lookupText: collocationLookupKey,
-        variant: isStudiedPhrase ? "study-phrase" : "collocation",
-      });
-
       wordIndex = collocation.end_word_idx + 1;
-      tokenIndex = endTokenIndex;
+      tokenIndex = nextTokenIndex;
       continue;
     }
 
