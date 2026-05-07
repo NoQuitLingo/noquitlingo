@@ -229,6 +229,9 @@ export default function UnifiedArticleListMobile({
 }: UnifiedArticleListMobileProps) {
   const [books, setBooks] = useState<BookItem[]>([]);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
+  const [loadedArticlesBookId, setLoadedArticlesBookId] = useState<string | null>(
+    null,
+  );
   const [selectedBookId, setSelectedBookId] = useState<string | null>(
     initialBookId ?? null,
   );
@@ -238,6 +241,11 @@ export default function UnifiedArticleListMobile({
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
   const hasFocusedOnceRef = useRef(false);
+  const selectedBookIdRef = useRef(selectedBookId);
+
+  useEffect(() => {
+    selectedBookIdRef.current = selectedBookId;
+  }, [selectedBookId]);
 
   useEffect(() => {
     const loadBooks = async () => {
@@ -332,21 +340,25 @@ export default function UnifiedArticleListMobile({
     async ({ showLoading = true }: { showLoading?: boolean } = {}) => {
       if (!selectedBookId) {
         setArticles([]);
+        setLoadedArticlesBookId(null);
         return;
       }
+
+      const requestBookId = selectedBookId;
 
       if (showLoading) {
         setIsLoadingArticles(true);
       }
       try {
-        const data = await sentenceStudyApi.getArticles(selectedBookId);
+        const data = await sentenceStudyApi.getArticles(requestBookId);
+        if (selectedBookIdRef.current !== requestBookId) return;
         const loadedArticles = (data.units ||
           data.articles ||
           []) as ArticleItem[];
         const count = resolveArticleCountFromResponse(
           data as Record<string, unknown>,
         );
-        const selectedBook = findMobileBookByIdentifier(books, selectedBookId);
+        const selectedBook = findMobileBookByIdentifier(books, requestBookId);
         if (count !== null && selectedBook) {
           setArticleCountsByBookKey((prev) => {
             const next = { ...prev };
@@ -355,10 +367,14 @@ export default function UnifiedArticleListMobile({
           });
         }
         setArticles(filterArticlesForMetric(loadedArticles, metricType));
+        setLoadedArticlesBookId(requestBookId);
       } catch (error) {
+        if (selectedBookIdRef.current !== requestBookId) return;
         console.error("Failed to load articles:", error);
         setArticles([]);
+        setLoadedArticlesBookId(requestBookId);
       } finally {
+        if (selectedBookIdRef.current !== requestBookId) return;
         if (showLoading) {
           setIsLoadingArticles(false);
         }
@@ -518,7 +534,11 @@ export default function UnifiedArticleListMobile({
     </View>
   );
 
-  if (isLoadingBooks || isLoadingArticles) {
+  const isAwaitingSelectedBookArticles = Boolean(
+    selectedBookId && loadedArticlesBookId !== selectedBookId,
+  );
+
+  if (isLoadingBooks || isLoadingArticles || isAwaitingSelectedBookArticles) {
     return (
       <View
         className="flex-1 justify-center items-center bg-bg-base"

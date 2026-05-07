@@ -56,6 +56,20 @@ const flushPromises = async () => {
   await Promise.resolve();
 };
 
+const collectReactText = (node: unknown): string[] => {
+  if (typeof node === "string") return [node];
+  if (!React.isValidElement(node)) return [];
+
+  return React.Children.toArray(
+    (node.props as { children?: React.ReactNode }).children,
+  ).flatMap(collectReactText);
+};
+
+const findArticleFlatList = (renderer: ReturnType<typeof create>) =>
+  renderer.root
+    .findAllByType("FlatList")
+    .find((node) => Boolean(node.props.ListHeaderComponent));
+
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as typeof globalThis & { React?: typeof React }).React = React;
 
@@ -246,6 +260,71 @@ describe("UnifiedArticleListMobile header navigation", () => {
 
     expect(backLabel).toBeTruthy();
     expect(backButton).toBeTruthy();
+  });
+});
+
+describe("UnifiedArticleListMobile loading transitions", () => {
+  it("hides previously loaded chapters immediately when the requested book changes", async () => {
+    sentenceStudyApi.getBooks.mockResolvedValue({
+      items: [
+        { id: "book-a", title: "Book A", article_count: 1 },
+        { id: "book-b", title: "Book B", article_count: 1 },
+      ],
+    });
+    sentenceStudyApi.getArticles.mockImplementation((bookId: string) => {
+      if (bookId === "book-a") {
+        return Promise.resolve({
+          units: [
+            {
+              source_id: "epub:book-a:0",
+              title: "Chapter A",
+              index: 0,
+              sentence_count: 1,
+              status: "not_started",
+            },
+          ],
+        });
+      }
+      return new Promise(() => undefined);
+    });
+
+    let renderer: ReturnType<typeof create> | null = null;
+    const props = {
+      title: "Reading",
+      emptyText: "No chapters",
+      metricType: "words" as const,
+      initialBookId: "book-a",
+      onArticlePress: vi.fn(),
+      onBackPress: vi.fn(),
+    };
+
+    await act(async () => {
+      renderer = create(React.createElement(UnifiedArticleListMobile, props));
+      await flushPromises();
+      await flushPromises();
+    });
+
+    expect(
+      collectReactText(findArticleFlatList(renderer!)?.props.ListHeaderComponent),
+    ).toContain("Chapter A");
+
+    await act(async () => {
+      renderer!.update(
+        React.createElement(UnifiedArticleListMobile, {
+          ...props,
+          initialBookId: "book-b",
+        }),
+      );
+      await flushPromises();
+    });
+
+    const flatList = findArticleFlatList(renderer!);
+    expect(
+      flatList ? collectReactText(flatList.props.ListHeaderComponent) : [],
+    ).not.toContain("Chapter A");
+    expect(renderer!.root.findAllByType("ActivityIndicator").length).toBeGreaterThan(
+      0,
+    );
   });
 });
 
