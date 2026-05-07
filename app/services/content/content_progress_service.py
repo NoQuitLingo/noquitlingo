@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,10 @@ from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.cache_service import cache_service
 from app.services.core.source_id import parse_epub_source_id, parse_source_id
 from app.services.learning import content_review_service
+from app.services.learning.progress_cursor_service import (
+    build_sentence_progress_locator,
+    upsert_progress_cursor,
+)
 
 
 SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic"}
@@ -185,6 +189,40 @@ async def _resolve_comic_unit_progress_metadata(
     )
 
 
+async def _sync_epub_progress_cursor(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    progress: ContentProgress,
+    total: int,
+) -> bool:
+    if (
+        progress.source_type != SourceType.EPUB.value
+        or progress.anchor_kind != "sentence"
+    ):
+        return False
+
+    progress_index = max(int(progress.anchor_index or 0), 0)
+    await upsert_progress_cursor(
+        db,
+        user_id=user_id,
+        source_type=SourceType.EPUB.value,
+        content_id=progress.source_id,
+        track_index=0,
+        position_seconds=float(progress_index + 1),
+        duration_seconds=float(total),
+        is_finished=progress_index + 1 >= total,
+        last_mode="reading",
+        locator=build_sentence_progress_locator(
+            progress.source_id,
+            progress_index,
+            total,
+        ),
+        keep_max_position=True,
+    )
+    return True
+
+
 async def save_content_progress(
     db: AsyncSession,
     *,
@@ -243,10 +281,6 @@ async def save_content_progress(
         stmt = stmt.on_conflict_do_update(
             constraint="uq_content_progress_user_source",
             set_=update_values,
-            where=or_(
-                ContentProgress.anchor_kind != anchor.kind,
-                ContentProgress.anchor_index < anchor.index,
-            ),
         ).returning(ContentProgress)
     result = await db.execute(stmt)
     progress = result.scalar_one_or_none()
@@ -260,7 +294,21 @@ async def save_content_progress(
         )
         if existing is None:
             raise HTTPException(status_code=500, detail="Content progress write failed")
+        if await _sync_epub_progress_cursor(
+            db,
+            user_id=user_id,
+            progress=existing,
+            total=metadata.total,
+        ):
+            await db.commit()
+            await cache_service.bump_version("content", user_id)
         return existing
+    await _sync_epub_progress_cursor(
+        db,
+        user_id=user_id,
+        progress=progress,
+        total=metadata.total,
+    )
     await db.commit()
     await cache_service.bump_version("content", user_id)
     if source_type == SourceType.EPUB.value and anchor.index + 1 >= metadata.total:

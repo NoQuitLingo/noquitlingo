@@ -138,6 +138,10 @@ def _compiled_postgres_sql(stmt) -> str:
     return str(stmt.compile(dialect=postgresql.dialect()))
 
 
+async def _noop_progress_cursor(*_args, **_kwargs):
+    return SimpleNamespace()
+
+
 def test_validate_sentence_anchor_accepts_valid_index():
     validate_anchor_for_unit(
         anchor_kind="sentence",
@@ -399,6 +403,7 @@ async def test_save_content_progress_uses_conflict_safe_upsert(monkeypatch):
 
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
 
     await service.save_content_progress(
         cast(Any, db),
@@ -414,7 +419,68 @@ async def test_save_content_progress_uses_conflict_safe_upsert(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_save_content_progress_upsert_does_not_regress_existing_anchor(monkeypatch):
+async def test_save_epub_content_progress_syncs_cursor_for_continue_cards(monkeypatch):
+    row = SimpleNamespace(
+        source_type="epub",
+        source_id="epub:stable-book:2",
+        anchor_kind="sentence",
+        anchor_index=46,
+        updated_at=None,
+    )
+    db = _FakeUpsertDb(row)
+    cursor_calls = []
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:2",
+            progress_unit="sentence",
+            total=100,
+            title="Chapter Two",
+        )
+
+    async def _upsert_progress_cursor(_db, **kwargs):
+        cursor_calls.append(kwargs)
+        return SimpleNamespace()
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _upsert_progress_cursor, raising=False)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:filename-alias:2",
+        anchor=ContentAnchor(kind="sentence", index=46),
+    )
+
+    assert cursor_calls == [
+        {
+            "user_id": "user-1",
+            "source_type": "epub",
+            "content_id": "epub:stable-book:2",
+            "track_index": 0,
+            "position_seconds": 47.0,
+            "duration_seconds": 100.0,
+            "is_finished": False,
+            "last_mode": "reading",
+            "locator": {
+                "kind": "sentence",
+                "source_id": "epub:stable-book:2",
+                "sentence_index": 46,
+                "total_sentences": 100,
+            },
+            "keep_max_position": True,
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_save_epub_content_progress_allows_backward_resume(monkeypatch):
     row = SimpleNamespace(
         source_type="epub",
         source_id="epub:stable-book:2",
@@ -437,6 +503,7 @@ async def test_save_content_progress_upsert_does_not_regress_existing_anchor(mon
 
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
 
     await service.save_content_progress(
         cast(Any, db),
@@ -448,8 +515,8 @@ async def test_save_content_progress_upsert_does_not_regress_existing_anchor(mon
 
     sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
     assert "ON CONFLICT ON CONSTRAINT uq_content_progress_user_source" in sql
-    assert "WHERE content_progress.anchor_kind !=" in sql
-    assert "content_progress.anchor_index <" in sql
+    assert "WHERE content_progress.anchor_kind !=" not in sql
+    assert "content_progress.anchor_index <" not in sql
 
 
 @pytest.mark.asyncio
@@ -520,6 +587,7 @@ async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatc
 
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
     monkeypatch.setattr(
         service.content_review_service,
         "upsert_reading_chapter_item",
@@ -620,7 +688,7 @@ async def test_save_comic_reread_keeps_existing_completion_marker(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_save_content_progress_returns_existing_anchor_for_noop_regression(monkeypatch):
+async def test_save_epub_content_progress_keeps_continue_cursor_at_max(monkeypatch):
     existing = SimpleNamespace(
         source_type="epub",
         source_id="epub:stable-book:2",
@@ -628,8 +696,9 @@ async def test_save_content_progress_returns_existing_anchor_for_noop_regression
         anchor_index=7,
         updated_at=None,
     )
-    db = _NoReturnedRowDb()
+    db = _FakeUpsertDb(existing)
     bumped = []
+    cursor_calls = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -638,17 +707,17 @@ async def test_save_content_progress_returns_existing_anchor_for_noop_regression
             total=12,
         )
 
-    async def _get(_db, **kwargs):
-        assert kwargs["source_id"] == "epub:stable-book:2"
-        return existing
-
     class _CacheService:
         async def bump_version(self, *_args, **_kwargs):
             bumped.append(_args)
             return 1
 
+    async def _upsert_progress_cursor(_db, **kwargs):
+        cursor_calls.append(kwargs)
+        return SimpleNamespace()
+
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
-    monkeypatch.setattr(service, "get_content_progress", _get)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _upsert_progress_cursor)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
 
     progress = await service.save_content_progress(
@@ -661,7 +730,10 @@ async def test_save_content_progress_returns_existing_anchor_for_noop_regression
 
     assert progress is existing
     assert db.commit_calls == 1
-    assert bumped == []
+    assert cursor_calls[0]["content_id"] == "epub:stable-book:2"
+    assert cursor_calls[0]["position_seconds"] == 8.0
+    assert cursor_calls[0]["locator"]["sentence_index"] == 7
+    assert bumped == [("content", "user-1")]
 
 
 @pytest.mark.asyncio
@@ -722,6 +794,7 @@ async def test_save_content_progress_enqueues_review_with_readable_title(monkeyp
 
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
     monkeypatch.setattr(
         service.content_review_service,
         "upsert_reading_chapter_item",

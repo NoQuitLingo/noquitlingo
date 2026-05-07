@@ -227,6 +227,9 @@ async def _build_epub_continue_items(
         unit_label = f"Chapter {parsed.unit_index + 1}"
         duration = max(0.0, float(cursor.duration_seconds or 0.0))
         position = max(0.0, float(cursor.position_seconds or 0.0))
+        if duration > 0 and position >= duration:
+            seen_source_ids.add(source_id)
+            continue
         progress_percent = (
             int(max(0, min(100, round((position / duration) * 100))))
             if duration > 0

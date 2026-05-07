@@ -8,7 +8,7 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
-from app.models.orm import ContentProgress
+from app.models.orm import ContentProgress, ContentProgressCursor
 from app.services.content import continue_items_service
 from app.services.content.continue_items_service import (
     _build_comic_continue_items,
@@ -175,6 +175,47 @@ async def test_epub_continue_includes_chapter_title_when_available(
     assert items[0]["subtitle"] == (
         "Continue in Reading - Chapter 2: A Scandal in Bohemia"
     )
+
+
+@pytest.mark.asyncio
+async def test_epub_continue_skips_cursor_finished_by_position(
+    db_session, monkeypatch
+):
+    user_id = "epub_continue_cursor_complete"
+    source_id = "epub:complete-book:18"
+
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="epub",
+            content_id=source_id,
+            position_seconds=42,
+            duration_seconds=42,
+            is_finished=False,
+            last_mode="reading",
+        )
+    )
+    await db_session.commit()
+
+    monkeypatch.setattr(
+        continue_items_service,
+        "_book_maps",
+        lambda: (
+            {
+                "complete-book": {
+                    "id": "complete-book",
+                    "filename": "complete-book.epub",
+                    "title": "Complete Book",
+                    "thumbnail_url": None,
+                }
+            },
+            {},
+        ),
+    )
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert items == []
 
 
 @pytest.mark.asyncio

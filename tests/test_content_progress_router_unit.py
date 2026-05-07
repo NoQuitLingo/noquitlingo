@@ -38,6 +38,10 @@ class _FakeDb:
         self.commit_calls += 1
 
 
+async def _noop_progress_cursor(*_args, **_kwargs):
+    return SimpleNamespace()
+
+
 @pytest.mark.asyncio
 async def test_get_content_progress_returns_null_anchor(monkeypatch):
     async def _resolve(_db, *, user_id: str, source_type: str, source_id: str):
@@ -177,6 +181,7 @@ async def test_put_content_progress_bumps_content_cache(monkeypatch):
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "get_content_progress", _get)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
 
     await service.save_content_progress(
         cast(Any, db),
@@ -223,6 +228,7 @@ async def test_put_content_progress_completed_enqueue_is_idempotent(monkeypatch)
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "get_content_progress", _get)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
     monkeypatch.setattr(
         service.content_review_service,
         "upsert_reading_chapter_item",

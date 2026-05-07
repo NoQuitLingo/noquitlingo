@@ -54,3 +54,31 @@ async def test_upsert_progress_cursor_does_not_regress_locator_when_preserving_m
 
     assert cursor.position_seconds == 21.0
     assert cursor.locator == existing_locator
+
+
+@pytest.mark.asyncio
+async def test_upsert_progress_cursor_preserves_finished_when_preserving_max_position():
+    cursor = SimpleNamespace(
+        track_index=0,
+        position_seconds=30.0,
+        duration_seconds=30.0,
+        is_finished=True,
+        last_mode="reading",
+        locator=build_sentence_progress_locator("epub:book:0", 29, 30),
+    )
+
+    await upsert_progress_cursor(
+        _FakeDb(cursor),
+        user_id="u1",
+        source_type="epub",
+        content_id="epub:book:0",
+        position_seconds=1.0,
+        duration_seconds=30.0,
+        is_finished=False,
+        last_mode="reading",
+        locator=build_sentence_progress_locator("epub:book:0", 0, 30),
+        keep_max_position=True,
+    )
+
+    assert cursor.position_seconds == 30.0
+    assert cursor.is_finished is True

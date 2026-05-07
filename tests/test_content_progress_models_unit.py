@@ -1,6 +1,6 @@
 from sqlalchemy import CheckConstraint, UniqueConstraint
 
-from app.models.orm import ContentActivityDaily, ContentProgress
+from app.models.orm import ContentActivityDaily, ContentProgress, ContentProgressCursor
 
 
 def _unique_columns(model):
@@ -48,3 +48,8 @@ def test_content_activity_daily_has_integrity_checks():
     assert "ck_content_activity_daily_active_seconds" in _check_names(
         ContentActivityDaily
     )
+
+
+def test_content_progress_cursor_timestamps_are_timezone_aware():
+    assert ContentProgressCursor.__table__.c.created_at.type.timezone is True
+    assert ContentProgressCursor.__table__.c.updated_at.type.timezone is True

@@ -375,9 +375,11 @@ class ContentProgressCursor(Base):
     # Typed locator for future sentence/page/region progress while legacy fields remain.
     locator: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
