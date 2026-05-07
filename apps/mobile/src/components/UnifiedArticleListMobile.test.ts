@@ -28,6 +28,7 @@ vi.mock("lucide-react-native", () => ({
   BookOpen: "BookOpen",
   CheckCircle: "CheckCircle",
   ChevronDown: "ChevronDown",
+  ChevronLeft: "ChevronLeft",
   Settings: "Settings",
   X: "X",
 }));
@@ -203,6 +204,48 @@ describe("mobileBookDropdownStyles", () => {
       minWidth: 0,
     });
     expect(mobileBookDropdownStyles.icon).toMatchObject({ flexShrink: 0 });
+  });
+});
+
+describe("UnifiedArticleListMobile header navigation", () => {
+  it("renders a back control when the caller provides a back handler", async () => {
+    const onBackPress = vi.fn();
+
+    sentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+    });
+    sentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+
+    let renderer: ReturnType<typeof create> | null = null;
+    await act(async () => {
+      renderer = create(
+        React.createElement(UnifiedArticleListMobile, {
+          title: "Reading",
+          emptyText: "No chapters",
+          metricType: "words",
+          initialBookId: "book-a",
+          onArticlePress: vi.fn(),
+          onBackPress,
+        }),
+      );
+      await flushPromises();
+    });
+
+    const backLabel = renderer!.root.findByProps({ children: "Back" });
+    const backButton = renderer!.root.findAllByProps({ onPress: onBackPress })[0];
+
+    expect(backLabel).toBeTruthy();
+    expect(backButton).toBeTruthy();
   });
 });
 

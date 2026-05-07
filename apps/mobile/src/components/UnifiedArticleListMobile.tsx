@@ -13,6 +13,7 @@ import {
   BookOpen,
   CheckCircle,
   ChevronDown,
+  ChevronLeft,
   Settings,
   X,
 } from "lucide-react-native";
@@ -211,6 +212,7 @@ interface UnifiedArticleListMobileProps {
   showSettings?: boolean;
   metricType: MetricType;
   initialBookId?: string | null;
+  onBackPress?: () => void;
   onSettingsPress?: () => void;
   onArticlePress: (sourceId: string) => void;
 }
@@ -221,6 +223,7 @@ export default function UnifiedArticleListMobile({
   showSettings = false,
   metricType,
   initialBookId,
+  onBackPress,
   onSettingsPress,
   onArticlePress,
 }: UnifiedArticleListMobileProps) {
@@ -530,6 +533,18 @@ export default function UnifiedArticleListMobile({
     <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View className="flex-1 px-4 pt-4">
         <View className="flex-row items-center justify-between mb-6">
+          {onBackPress ? (
+            <TouchableOpacity
+              className="mr-3 flex-row items-center rounded-full border border-border bg-bg-surface px-3 py-2"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={onBackPress}
+            >
+              <ChevronLeft color="#4b5563" size={16} />
+              <Text className="ml-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                Back
+              </Text>
+            </TouchableOpacity>
+          ) : null}
           <View className="flex-1">
             <Text className="text-text-primary text-2xl font-bold font-sans">
               {title}

@@ -4,6 +4,7 @@ import {
   buildReadingArticleRoute,
   normalizeInitialReadingBookId,
 } from "../../src/features/reading/readingEntryRoute";
+import { mobileRoutes } from "../../src/navigation/routes";
 
 export default function ReadingIndexRoute() {
   const router = useRouter();
@@ -15,6 +16,13 @@ export default function ReadingIndexRoute() {
       emptyText="No reading chapters available"
       metricType="words"
       initialBookId={normalizeInitialReadingBookId(book_id)}
+      onBackPress={() => {
+        if (router.canGoBack()) {
+          router.back();
+          return;
+        }
+        router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
+      }}
       onArticlePress={(sourceId) =>
         router.push(buildReadingArticleRoute(sourceId) as never)
       }
