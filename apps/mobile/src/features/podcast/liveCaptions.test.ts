@@ -64,6 +64,46 @@ describe("mobile live caption state", () => {
     expect(state.partialText).toBe("trailing words");
   });
 
+  it("replaces revised completed captions instead of stacking duplicates", () => {
+    const state = [
+      { type: "status" as const, status: "listening" as const },
+      { type: "delta" as const, delta: "So firstly Okay, yeah." },
+      {
+        type: "delta" as const,
+        delta: "So firstly uh students have Okay, yeah.",
+      },
+      {
+        type: "delta" as const,
+        delta: "So firstly uh students have a lot of um.",
+      },
+    ].reduce(
+      reduceMobileLiveCaptionState,
+      createInitialMobileLiveCaptionState(),
+    );
+
+    expect(state.recentSegments).toEqual([
+      "So firstly uh students have a lot of um.",
+    ]);
+    expect(state.partialText).toBe("");
+  });
+
+  it("uses cumulative partial updates as replacements when ASR revises text", () => {
+    const state = [
+      { type: "status" as const, status: "listening" as const },
+      { type: "delta" as const, delta: "So firstly Okay" },
+      {
+        type: "delta" as const,
+        delta: "So firstly uh students have Okay",
+      },
+    ].reduce(
+      reduceMobileLiveCaptionState,
+      createInitialMobileLiveCaptionState(),
+    );
+
+    expect(state.partialText).toBe("So firstly uh students have Okay");
+    expect(state.recentSegments).toEqual([]);
+  });
+
   it("keeps short completed captions dynamically instead of using a fixed sentence count", () => {
     const captions = Array.from(
       { length: 12 },

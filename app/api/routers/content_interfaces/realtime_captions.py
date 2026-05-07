@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import uuid
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -27,6 +28,8 @@ FUN_ASR_TASK_STARTED_TIMEOUT_SECONDS = 10.0
 XFYUN_RTASR_FRAME_SIZE = 1280
 XFYUN_RTASR_FRAME_INTERVAL_SECONDS = 0.04
 XFYUN_RTASR_SESSION_ID_TIMEOUT_SECONDS = 1.0
+XFYUN_RTASR_PREVIOUS_TEXT_KEY = "__previous_text"
+XFYUN_RTASR_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
 
 PROVIDER_LABELS = {
     VOXTRAL_PROVIDER: "Voxtral Realtime",
@@ -365,23 +368,73 @@ def extract_xfyun_rtasr_text(payload: dict[str, Any]) -> str:
     return "".join(words)
 
 
+def _tokenize_xfyun_text(text: str) -> list[tuple[str, int, int]]:
+    return [
+        (match.group(0).lower(), match.start(), match.end())
+        for match in XFYUN_RTASR_TOKEN_PATTERN.finditer(text)
+    ]
+
+
+def _find_xfyun_token_tail_delta(previous_text: str, text: str) -> str | None:
+    previous_tokens = _tokenize_xfyun_text(previous_text)
+    next_tokens = _tokenize_xfyun_text(text)
+    if not previous_tokens or not next_tokens:
+        return None
+
+    max_tail_length = min(len(previous_tokens), len(next_tokens), 12)
+    min_tail_length = 1 if len(previous_tokens) <= 2 else 2
+    for tail_length in range(max_tail_length, min_tail_length - 1, -1):
+        tail = [token for token, _, _ in previous_tokens[-tail_length:]]
+        for start in range(len(next_tokens) - tail_length, -1, -1):
+            candidate = [
+                token for token, _, _ in next_tokens[start : start + tail_length]
+            ]
+            if candidate != tail:
+                continue
+            end_index = start + tail_length - 1
+            if end_index == len(next_tokens) - 1:
+                return ""
+            return text[next_tokens[end_index][2] :]
+
+    common_prefix = 0
+    limit = min(len(previous_tokens), len(next_tokens))
+    while (
+        common_prefix < limit
+        and previous_tokens[common_prefix][0] == next_tokens[common_prefix][0]
+    ):
+        common_prefix += 1
+
+    if common_prefix == len(previous_tokens):
+        return text[next_tokens[common_prefix - 1][2] :] if common_prefix else text
+    if common_prefix >= 3 and common_prefix / limit >= 0.5:
+        return text[next_tokens[common_prefix - 1][2] :]
+    return None
+
+
+def extract_xfyun_incremental_delta(previous_text: str, text: str) -> str:
+    if not previous_text:
+        return text
+    if text.startswith(previous_text):
+        return text[len(previous_text) :]
+
+    tail_delta = _find_xfyun_token_tail_delta(previous_text, text)
+    if tail_delta is not None:
+        return tail_delta
+    return text
+
+
 def extract_xfyun_rtasr_delta(
-    payload: dict[str, Any], previous_by_segment: dict[int, str]
+    payload: dict[str, Any], transcript_state: dict[Any, str]
 ) -> tuple[str, bool]:
     data = payload.get("data")
     if not isinstance(data, dict):
         return "", False
 
     text = extract_xfyun_rtasr_text(payload)
-    try:
-        segment_id = int(data.get("seg_id") or 0)
-    except (TypeError, ValueError):
-        segment_id = 0
-
-    previous_text = previous_by_segment.get(segment_id, "")
-    delta = text[len(previous_text) :] if text.startswith(previous_text) else text
+    previous_text = transcript_state.get(XFYUN_RTASR_PREVIOUS_TEXT_KEY, "")
+    delta = extract_xfyun_incremental_delta(previous_text, text)
     if text:
-        previous_by_segment[segment_id] = text
+        transcript_state[XFYUN_RTASR_PREVIOUS_TEXT_KEY] = text
     return delta, data.get("ls") is True
 
 
@@ -762,7 +815,7 @@ async def _xfyun_rtasr_upstream_to_client(
     session_state: dict[str, str | None],
     session_ready: asyncio.Event,
 ) -> None:
-    previous_by_segment: dict[int, str] = {}
+    transcript_state: dict[Any, str] = {}
 
     async for message in upstream_ws:
         if isinstance(message, bytes):
@@ -789,7 +842,7 @@ async def _xfyun_rtasr_upstream_to_client(
         if payload.get("msg_type") != "result" or payload.get("res_type") != "asr":
             continue
 
-        delta, done = extract_xfyun_rtasr_delta(payload, previous_by_segment)
+        delta, done = extract_xfyun_rtasr_delta(payload, transcript_state)
         if delta:
             await client_ws.send_text(build_app_caption_delta(delta))
         if done:

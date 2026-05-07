@@ -402,6 +402,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Mobile podcast library subscription ordering must mirror web feed-access prioritization: entering a subscribed feed bumps a scoped local access counter, and library channel cards sort descending by that counter so recently/frequently opened channels surface first.
   - Podcast layout keeps `AppTopNav` consistency, and playback UI state remains driven by native audio events + mediaSession interruption guards.
   - Podcast Live CC provider routing stays backend-owned through `/api/realtime-captions/ws?provider=...`; `fun_asr` uses `DASHSCOPE_API_KEY`, while `xfyun_rtasr` uses backend-only `XFYUN_RTASR_APP_ID` / `XFYUN_RTASR_ACCESS_KEY_ID` / `XFYUN_RTASR_ACCESS_KEY_SECRET` and paced PCM16 16 kHz frames.
+  - Xfyun RTASR `seg_id` values can increment for cumulative revisions of the same recognition window; backend mapping must diff against the prior emitted cumulative text (token-tail tolerant), not treat `seg_id` as a stable utterance key, or Live CC repeats entire paragraphs.
   - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the playbook runbook.
 
 ### Audiobook System

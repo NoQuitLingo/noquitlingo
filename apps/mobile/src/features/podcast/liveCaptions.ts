@@ -48,10 +48,84 @@ function normalizeCaptionText(text: string): string {
   return text.replace(/\s+/g, " ").replace(/^\s+/, "");
 }
 
+function tokenizeCaptionText(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[.,!?;:"'()[\]{}，。！？；：、]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+}
+
+function commonPrefixTokenCount(left: string[], right: string[]): number {
+  const limit = Math.min(left.length, right.length);
+  let count = 0;
+  while (count < limit && left[count] === right[count]) {
+    count += 1;
+  }
+  return count;
+}
+
+function tokenOverlapRatio(left: string[], right: string[]): number {
+  const leftSet = new Set(left);
+  const rightSet = new Set(right);
+  const denominator = Math.min(leftSet.size, rightSet.size);
+  if (!denominator) return 0;
+
+  let overlap = 0;
+  for (const token of leftSet) {
+    if (rightSet.has(token)) overlap += 1;
+  }
+  return overlap / denominator;
+}
+
+function isLikelyCaptionRevision(previous: string, next: string): boolean {
+  const previousTokens = tokenizeCaptionText(previous);
+  const nextTokens = tokenizeCaptionText(next);
+  const normalizedPrevious = previousTokens.join(" ");
+  const normalizedNext = nextTokens.join(" ");
+
+  if (!normalizedPrevious || !normalizedNext) return false;
+  if (normalizedPrevious === normalizedNext) return true;
+
+  const commonPrefix = commonPrefixTokenCount(previousTokens, nextTokens);
+  if (commonPrefix >= 3) return true;
+
+  return commonPrefix >= 2 && tokenOverlapRatio(previousTokens, nextTokens) >= 0.55;
+}
+
+function composeCaptionText(partialText: string, delta: string): string {
+  const normalizedPartial = normalizeCaptionText(partialText).trim();
+  const normalizedDelta = normalizeCaptionText(delta).trim();
+
+  if (!normalizedPartial) return normalizedDelta;
+  if (!normalizedDelta) return normalizedPartial;
+  if (normalizedDelta.startsWith(normalizedPartial)) return normalizedDelta;
+  if (isLikelyCaptionRevision(normalizedPartial, normalizedDelta)) {
+    return normalizedDelta;
+  }
+
+  return normalizeCaptionText(`${partialText}${delta}`);
+}
+
 function normalizeRecentSegments(segments: string[]): string[] {
   return segments
     .map((segment) => segment.trim())
     .filter(Boolean);
+}
+
+function mergeRecentSegments(existing: string[], incoming: string[]): string[] {
+  const merged = normalizeRecentSegments(existing);
+  for (const segment of normalizeRecentSegments(incoming)) {
+    const previous = merged.at(-1);
+    if (previous && isLikelyCaptionRevision(previous, segment)) {
+      merged[merged.length - 1] = segment;
+    } else {
+      merged.push(segment);
+    }
+  }
+  return merged;
 }
 
 function trimPartialCaption(text: string): string {
@@ -127,13 +201,13 @@ export function reduceMobileLiveCaptionState(
 
   if (action.type === "delta") {
     const nextCaption = splitCompletedCaptionSegments(
-      normalizeCaptionText(`${state.partialText}${action.delta}`),
+      composeCaptionText(state.partialText, action.delta),
     );
     const status = state.status === "paused" ? state.status : "listening";
-    const recentSegments = normalizeRecentSegments([
-      ...state.recentSegments,
-      ...nextCaption.completed,
-    ]);
+    const recentSegments = mergeRecentSegments(
+      state.recentSegments,
+      nextCaption.completed,
+    );
 
     return {
       ...state,
@@ -156,10 +230,7 @@ export function reduceMobileLiveCaptionState(
     const completed = [...finalCaption.completed];
     const trailingText = finalCaption.partialText.trim();
     if (trailingText) completed.push(trailingText);
-    const recentSegments = normalizeRecentSegments([
-      ...state.recentSegments,
-      ...completed,
-    ]);
+    const recentSegments = mergeRecentSegments(state.recentSegments, completed);
 
     return {
       ...state,

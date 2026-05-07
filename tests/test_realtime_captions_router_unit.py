@@ -299,8 +299,8 @@ def test_extract_xfyun_rtasr_text_reads_nested_words():
     )
 
 
-def test_extract_xfyun_rtasr_delta_uses_segment_incremental_suffix():
-    previous_by_segment: dict[int, str] = {}
+def test_extract_xfyun_rtasr_delta_uses_incremental_suffix_for_cumulative_text():
+    state: dict[int, str] = {}
 
     delta, done = router.extract_xfyun_rtasr_delta(
         {
@@ -310,7 +310,7 @@ def test_extract_xfyun_rtasr_delta_uses_segment_incremental_suffix():
                 "ls": False,
             }
         },
-        previous_by_segment,
+        state,
     )
     assert delta == "hello"
     assert done is False
@@ -323,9 +323,103 @@ def test_extract_xfyun_rtasr_delta_uses_segment_incremental_suffix():
                 "ls": True,
             }
         },
-        previous_by_segment,
+        state,
     )
     assert delta == " world"
+    assert done is True
+
+
+def _xfyun_asr_payload(seg_id: int, text: str, *, ls: bool = False) -> dict:
+    return {
+        "msg_type": "result",
+        "res_type": "asr",
+        "data": {
+            "seg_id": seg_id,
+            "cn": {"st": {"rt": [{"ws": [{"cw": [{"w": text}]}]}]}},
+            "ls": ls,
+        },
+    }
+
+
+def test_extract_xfyun_rtasr_delta_handles_incrementing_cumulative_seg_ids():
+    state: dict[int, str] = {}
+
+    delta, done = router.extract_xfyun_rtasr_delta(
+        _xfyun_asr_payload(0, " I got"),
+        state,
+    )
+    assert delta == " I got"
+    assert done is False
+
+    delta, done = router.extract_xfyun_rtasr_delta(
+        _xfyun_asr_payload(1, " I got to your"),
+        state,
+    )
+    assert delta == " to your"
+    assert done is False
+
+
+def test_extract_xfyun_rtasr_delta_uses_token_tail_for_punctuation_revisions():
+    state: dict[int, str] = {}
+
+    router.extract_xfyun_rtasr_delta(
+        _xfyun_asr_payload(17, " I got to your house, okay, we could be friends"),
+        state,
+    )
+
+    delta, done = router.extract_xfyun_rtasr_delta(
+        _xfyun_asr_payload(
+            18,
+            " I got to your house okay we could be friends we can",
+        ),
+        state,
+    )
+    assert delta == " we can"
+    assert done is False
+
+
+def test_extract_xfyun_rtasr_delta_resets_when_cumulative_window_changes():
+    state: dict[int, str] = {}
+
+    router.extract_xfyun_rtasr_delta(
+        _xfyun_asr_payload(
+            20,
+            " I got to your house, okay? And if there's no sweets",
+        ),
+        state,
+    )
+
+    delta, done = router.extract_xfyun_rtasr_delta(
+        _xfyun_asr_payload(21, " No"),
+        state,
+    )
+    assert delta == " No"
+    assert done is False
+
+
+def test_extract_xfyun_rtasr_delta_avoids_final_correction_replay():
+    state: dict[int, str] = {}
+
+    router.extract_xfyun_rtasr_delta(
+        _xfyun_asr_payload(
+            44,
+            " No ice cream. That's also very telling all these people are pretty "
+            "healthy or if your fridge is empty. Maybe you are like a",
+        ),
+        state,
+    )
+
+    delta, done = router.extract_xfyun_rtasr_delta(
+        _xfyun_asr_payload(
+            45,
+            ", no ice cream that's also very telling of these people are pretty "
+            "healthy or if your fridge is empty. Maybe you are like a consultant "
+            "jet setting a.",
+            ls=True,
+        ),
+        state,
+    )
+    assert delta == " consultant jet setting a."
     assert done is True
 
 
