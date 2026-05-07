@@ -6,6 +6,7 @@ import {
   formatDownloadSize,
   getRecentlyPlayedProgressPercent,
   groupFavoritesByFeed,
+  normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
   normalizeTopTab,
   readStringParam,
@@ -99,5 +100,24 @@ describe("podcastHomeHelpers", () => {
 
     expect(sortFavoritesByFavoriteTime(items).map((item) => item.episode.id)).toEqual([3, 1, 2]);
     expect(groupFavoritesByFeed(items).map((group) => group.feedId)).toEqual([3, 2, 1]);
+  });
+
+  it("uses feed artwork when refreshing downloaded episode metadata without episode artwork", () => {
+    const metadata = normalizeDownloadEpisodeMetadata({
+      episode: {
+        id: 42,
+        title: "Downloaded episode",
+        image_url: "   ",
+      },
+      feed: {
+        image_url: "  https://example.com/feed.jpg  ",
+      },
+    });
+
+    expect(metadata).toMatchObject({
+      id: 42,
+      title: "Downloaded episode",
+      image_url: "https://example.com/feed.jpg",
+    });
   });
 });

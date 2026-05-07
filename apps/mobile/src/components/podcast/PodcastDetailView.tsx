@@ -413,7 +413,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       key: "download",
       icon: <Download size={16} color="#6b7280" />,
       onPress: () => {
-        void downloadService.downloadEpisode(item);
+        void downloadService.downloadEpisode(playableEpisode);
       },
     });
   }

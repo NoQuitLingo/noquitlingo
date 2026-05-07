@@ -40,11 +40,13 @@ import * as Sharing from "expo-sharing";
 import { mobileRoutes } from "../../../navigation/routes";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import {
+  getScopedPodcastDownload,
   selectScopedPodcastActiveDownloads,
   selectScopedPodcastDownloads,
 } from "../downloadScope";
 import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
 import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../downloadsCoverOverlay";
+import { withFeedImageFallback } from "../episodeMetadata";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
   ChevronLeft,
@@ -86,6 +88,7 @@ import {
   formatDownloadSize,
   getRecentlyPlayedProgressPercent,
   groupFavoritesByFeed,
+  normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
   normalizeTopTab,
   readStringParam,
@@ -268,6 +271,10 @@ export function PodcastHomeScreen() {
     () => [...downloads].sort((a, b) => b.downloadedAt - a.downloadedAt),
     [downloads],
   );
+  const sortedDownloadEpisodeIdsKey = useMemo(
+    () => sortedDownloads.map((item) => item.episode.id).join(","),
+    [sortedDownloads],
+  );
 
   const sortedByFavoriteTime = useMemo(() => {
     return sortFavoritesByFavoriteTime(favoriteItems);
@@ -319,6 +326,60 @@ export function PodcastHomeScreen() {
       }
       void loadSubscriptionAccessCounts();
     }, [activeTab, downloadScopeKey, loadSubscriptionAccessCounts]),
+  );
+
+  const refreshDownloadedEpisodeMetadata = useCallback(async () => {
+    if (!downloadScopeKey || !sortedDownloadEpisodeIdsKey) {
+      return;
+    }
+
+    const episodeIds = sortedDownloadEpisodeIdsKey
+      .split(",")
+      .map((value) => Number(value))
+      .filter((value) => Number.isFinite(value) && value > 0);
+    if (episodeIds.length === 0) {
+      return;
+    }
+
+    try {
+      const items = await podcastApi.getEpisodesBatch(episodeIds);
+      const store = useDownloadStore.getState();
+      for (const item of items) {
+        const current = getScopedPodcastDownload(
+          store.downloads,
+          item.episode.id,
+          downloadScopeKey,
+        );
+        const nextMetadata = normalizeDownloadEpisodeMetadata(item);
+        const currentImageUrl = current?.episode.image_url?.trim() || undefined;
+        if (
+          !current ||
+          !nextMetadata.image_url ||
+          nextMetadata.image_url === currentImageUrl
+        ) {
+          continue;
+        }
+        store.updateDownloadEpisode(
+          item.episode.id,
+          { image_url: nextMetadata.image_url },
+          downloadScopeKey,
+        );
+      }
+    } catch (error) {
+      console.warn(
+        "[PodcastHome] Failed to refresh downloaded episode metadata",
+        error,
+      );
+    }
+  }, [downloadScopeKey, sortedDownloadEpisodeIdsKey]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (activeTab !== "downloads") {
+        return;
+      }
+      void refreshDownloadedEpisodeMetadata();
+    }, [activeTab, refreshDownloadedEpisodeMetadata]),
   );
 
   const loadRecentlyPlayed = useCallback(async () => {
@@ -901,6 +962,8 @@ export function PodcastHomeScreen() {
             renderItem={({ item }) => {
               const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
               const isFinished = !!item.episode.is_finished;
+              const coverImageUrl =
+                item.episode.image_url?.trim() || CARD_IMAGE_PLACEHOLDER;
 
               return (
                 <TouchableOpacity
@@ -914,7 +977,7 @@ export function PodcastHomeScreen() {
                     className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
                   >
                     <Image
-                      source={{ uri: item.episode.image_url || CARD_IMAGE_PLACEHOLDER }}
+                      source={{ uri: coverImageUrl }}
                       className="h-full w-full"
                     />
                     <View
@@ -1097,7 +1160,14 @@ export function PodcastHomeScreen() {
                         icon={<ListPlus size={16} color={colorTokens.text.muted} />}
                       />
                       <IconButton
-                        onPress={() => handleOpenIntensive(item.episode)}
+                        onPress={() =>
+                          handleOpenIntensive(
+                            withFeedImageFallback(
+                              item.episode,
+                              item.feed.image_url || undefined,
+                            ),
+                          )
+                        }
                         icon={<BookOpen size={16} color={colorTokens.accent.primaryHex} />}
                         style={statusToViewStyle("primary")}
                       />
@@ -1106,7 +1176,12 @@ export function PodcastHomeScreen() {
                           if (isOffline) {
                             void handleDeleteDownload(item.episode.id);
                           } else {
-                            void downloadService.downloadEpisode(item.episode);
+                            void downloadService.downloadEpisode(
+                              withFeedImageFallback(
+                                item.episode,
+                                item.feed.image_url || undefined,
+                              ),
+                            );
                           }
                         }}
                         icon={
@@ -1192,7 +1267,14 @@ export function PodcastHomeScreen() {
                       icon={<ListPlus size={16} color={colorTokens.text.muted} />}
                     />
                     <IconButton
-                      onPress={() => handleOpenIntensive(item.episode)}
+                      onPress={() =>
+                        handleOpenIntensive(
+                          withFeedImageFallback(
+                            item.episode,
+                            item.feed.image_url || undefined,
+                          ),
+                        )
+                      }
                       icon={<BookOpen size={16} color={colorTokens.accent.primaryHex} />}
                       style={statusToViewStyle("primary")}
                     />
@@ -1202,7 +1284,12 @@ export function PodcastHomeScreen() {
                         if (isOffline) {
                           void handleDeleteDownload(item.episode.id);
                         } else {
-                          void downloadService.downloadEpisode(item.episode);
+                          void downloadService.downloadEpisode(
+                            withFeedImageFallback(
+                              item.episode,
+                              item.feed.image_url || undefined,
+                            ),
+                          );
                         }
                       }}
                       icon={

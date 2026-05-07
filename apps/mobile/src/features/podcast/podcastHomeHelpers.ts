@@ -1,4 +1,4 @@
-import type { PodcastFavoriteItem } from "@lumoralingo/api";
+import type { PodcastEpisode, PodcastFavoriteItem } from "@lumoralingo/api";
 
 export type PodcastTopTab =
   | "library"
@@ -33,6 +33,18 @@ type FavoritePodcastItem = {
   feed: Pick<PodcastFavoriteItem["feed"], "id" | "title">;
 };
 
+type DownloadEpisodeMetadataItem = {
+  episode: Partial<PodcastEpisode> & Pick<PodcastEpisode, "id">;
+  feed?: {
+    image_url?: string | null;
+  } | null;
+};
+
+const cleanUrl = (value?: string | null) => {
+  const trimmed = value?.trim();
+  return trimmed || undefined;
+};
+
 export const readStringParam = (value: string | string[] | undefined) => {
   if (Array.isArray(value)) {
     return value[0] ?? "";
@@ -50,6 +62,17 @@ export const normalizeTopTab = (value: string): PodcastTopTab => {
     default:
       return "library";
   }
+};
+
+export const normalizeDownloadEpisodeMetadata = (
+  item: DownloadEpisodeMetadataItem,
+) => {
+  const imageUrl =
+    cleanUrl(item.episode.image_url) || cleanUrl(item.feed?.image_url);
+  return {
+    ...item.episode,
+    image_url: imageUrl,
+  } satisfies Partial<PodcastEpisode> & Pick<PodcastEpisode, "id">;
 };
 
 export const formatDownloadSize = (bytes: number) =>
