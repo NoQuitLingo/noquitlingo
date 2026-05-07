@@ -393,6 +393,10 @@ export default function PodcastPlayerScreen() {
       episode,
       downloadedEpisode,
       episodeId: id,
+      freshEpisodeRequestInFlight:
+        Boolean(downloadedEpisode) &&
+        (isLoading || isEpisodeFetching) &&
+        !isEpisodeError,
       waitForFreshEpisode:
         isResumeRoute && (isLoading || isEpisodeFetching) && !isEpisodeError,
     });

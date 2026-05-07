@@ -6,6 +6,7 @@ type ResolvePodcastPlayerDisplayEpisodeArgs = {
   downloadedEpisode: PodcastEpisode | null | undefined;
   episodeId: number;
   waitForFreshEpisode?: boolean;
+  freshEpisodeRequestInFlight?: boolean;
 };
 
 export const resolvePodcastPlayerDisplayEpisode = ({
@@ -14,6 +15,7 @@ export const resolvePodcastPlayerDisplayEpisode = ({
   downloadedEpisode,
   episodeId,
   waitForFreshEpisode = false,
+  freshEpisodeRequestInFlight = false,
 }: ResolvePodcastPlayerDisplayEpisodeArgs): PodcastEpisode | undefined => {
   if (currentEpisode?.id === episodeId) {
     const imageUrl =
@@ -25,7 +27,10 @@ export const resolvePodcastPlayerDisplayEpisode = ({
       : { ...currentEpisode, image_url: imageUrl };
   }
 
-  if (waitForFreshEpisode) {
+  if (
+    waitForFreshEpisode ||
+    (downloadedEpisode && freshEpisodeRequestInFlight)
+  ) {
     return undefined;
   }
 

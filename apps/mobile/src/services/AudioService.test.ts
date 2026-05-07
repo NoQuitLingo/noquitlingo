@@ -889,6 +889,35 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("anchors the first v2 snapshot at the resume position after seeking", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Resume snapshot episode",
+        audio_url: "https://example.com/resume-snapshot.mp3",
+        duration_seconds: 120,
+        position_seconds: 37.5,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          seq: 1,
+          position_seconds: 37.5,
+          reason: "manual",
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("resumes a finished replay from its saved mid-track position", async () => {
     vi.useFakeTimers();
     try {

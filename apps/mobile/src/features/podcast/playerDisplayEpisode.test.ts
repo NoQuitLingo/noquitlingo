@@ -73,4 +73,18 @@ describe("resolvePodcastPlayerDisplayEpisode", () => {
 
     expect(displayEpisode).toBeUndefined();
   });
+
+  it("waits for fresh server progress before using stale downloaded metadata", () => {
+    const downloadedEpisode = episode({ position_seconds: 0 });
+
+    const displayEpisode = resolvePodcastPlayerDisplayEpisode({
+      currentEpisode: null,
+      episode: undefined,
+      downloadedEpisode,
+      episodeId: 42,
+      freshEpisodeRequestInFlight: true,
+    });
+
+    expect(displayEpisode).toBeUndefined();
+  });
 });

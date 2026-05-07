@@ -543,9 +543,13 @@ class AudioService {
           this.sessionId = res.session_id;
           this.sessionToken = res.session_token;
           this.sessionSeq = 0;
+          const initialSnapshotPosition = Math.max(
+            this.getPlayerPositionSeconds(player),
+            resolvedStartPosition,
+          );
           await this.commitListeningSnapshot(
             "manual",
-            this.getPlayerPositionSeconds(player),
+            initialSnapshotPosition,
             true,
             false,
           ).catch((snapshotError) => {
@@ -646,9 +650,13 @@ class AudioService {
         this.sessionId = res.session_id;
         this.sessionToken = res.session_token;
         this.sessionSeq = 0;
+        const initialSnapshotPosition = Math.max(
+          this.media3PlaybackPositionSeconds,
+          resolvedStartPosition,
+        );
         await this.commitListeningSnapshot(
           "manual",
-          this.media3PlaybackPositionSeconds,
+          initialSnapshotPosition,
           true,
           false,
         ).catch((snapshotError) => {
