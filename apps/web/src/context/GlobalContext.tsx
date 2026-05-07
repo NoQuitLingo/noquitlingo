@@ -31,6 +31,7 @@ export interface GlobalSettings {
   collocationDisplayLevel: "basic" | "core" | "full";
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
+  realtimeCaptionProvider: string;
   realtimeCaptionWsUrl: string;
   transcriptionRemoteUrl: string;
   desktopContentDownloadDir?: string;
@@ -63,6 +64,7 @@ export const DEFAULT_SETTINGS = {
   collocationDisplayLevel: "core" as const,
   backendOverrideEnabled: false,
   backendBaseUrl: "",
+  realtimeCaptionProvider: "",
   realtimeCaptionWsUrl: "",
   transcriptionRemoteUrl: "",
   desktopContentDownloadDir: "",

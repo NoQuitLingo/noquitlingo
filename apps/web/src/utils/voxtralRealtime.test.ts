@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createAppendAudioEvent,
   createCommitAudioEvent,
+  appendRealtimeCaptionProvider,
   appendRealtimeCaptionProxyUpstreamUrl,
   floatTo16BitPcm,
   parseVoxtralRealtimeEvent,
@@ -71,5 +72,14 @@ describe("voxtralRealtime helpers", () => {
     ).toBe(
       "ws://app.example.com/api/realtime-captions/ws?upstream_url=ws%3A%2F%2F127.0.0.1%3A8001%2Fv1%2Frealtime",
     );
+  });
+
+  it("adds selected provider to backend proxy websocket urls", () => {
+    expect(
+      appendRealtimeCaptionProvider(
+        "ws://app.example.com/api/realtime-captions/ws",
+        "fun_asr",
+      ),
+    ).toBe("ws://app.example.com/api/realtime-captions/ws?provider=fun_asr");
   });
 });

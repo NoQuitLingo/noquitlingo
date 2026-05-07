@@ -50,9 +50,12 @@ As of 2025-12-19, all voice provider integrations use **raw `httpx` API calls** 
 |------|------|
 | TTS | `POST https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation` (Qwen3-TTS) |
 | STT | `POST https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription` (Qwen3-ASR) |
+| Realtime STT | `wss://dashscope.aliyuncs.com/api-ws/v1/inference` (Fun-ASR realtime, backend adapter for Live CC) |
 | LLM | 使用 `AsyncOpenAI` 兼容模式，模型 `qwen3-30b-a3b` "Deep Thinking" |
 
 **Header**: `Authorization: Bearer {API_KEY}`
+
+Fun-ASR Live CC reuses `DASHSCOPE_API_KEY`; do not expose this key to web or mobile clients. Enable the backend provider with `REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,fun_asr` and route client sessions through `/api/realtime-captions/ws?provider=fun_asr`.
 
 ## 为什么选择 Raw API 而非 SDK？
 

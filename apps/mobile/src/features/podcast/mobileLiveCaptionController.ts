@@ -98,17 +98,38 @@ export function appendMobileRealtimeCaptionUpstreamUrl(
   }
 }
 
+export function appendMobileRealtimeCaptionProvider(
+  proxyWsUrl: string,
+  provider: string | null | undefined,
+): string {
+  const trimmed = provider?.trim();
+  if (!trimmed) return proxyWsUrl;
+
+  try {
+    const parsed = new URL(proxyWsUrl);
+    parsed.searchParams.set("provider", trimmed);
+    return parsed.toString();
+  } catch {
+    return proxyWsUrl;
+  }
+}
+
 export function resolveMobileRealtimeCaptionWsUrl({
   apiBaseUrl,
+  provider,
   upstreamUrl,
 }: {
   apiBaseUrl: string;
+  provider?: string | null;
   upstreamUrl?: string | null;
 }): string {
   const proxyWsUrl = createBackendResolver(apiBaseUrl).resolveWsUrl(
     MOBILE_REALTIME_CAPTION_PROXY_WS_PATH,
   );
-  return appendMobileRealtimeCaptionUpstreamUrl(proxyWsUrl, upstreamUrl);
+  return appendMobileRealtimeCaptionUpstreamUrl(
+    appendMobileRealtimeCaptionProvider(proxyWsUrl, provider),
+    upstreamUrl,
+  );
 }
 
 export function getMobileLiveCaptionAvailability({

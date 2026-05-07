@@ -357,6 +357,9 @@ export default function PodcastPlayerScreen() {
   const { position, duration } = usePodcastStore(selectProgress);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
   const playbackRate = usePodcastStore((state) => state.playbackRate);
+  const realtimeCaptionProvider = useSettingsStore(
+    (state) => state.realtimeCaptionProvider,
+  );
   const captionLookaheadSeconds = useSettingsStore((state) =>
     normalizeCaptionLookahead(
       state.podcastLiveCaptionLookaheadSeconds ?? CAPTION_LOOKAHEAD_DEFAULT,
@@ -579,7 +582,10 @@ export default function PodcastPlayerScreen() {
       isActivePlayerRequest(id);
 
     controller = new MobileLiveCaptionController({
-      wsUrl: resolveMobileRealtimeCaptionWsUrl({ apiBaseUrl }),
+      wsUrl: resolveMobileRealtimeCaptionWsUrl({
+        apiBaseUrl,
+        provider: realtimeCaptionProvider,
+      }),
       canStartLiveCaptions: () => liveCaptionAvailability.canStartLiveCaptions,
       unavailableMessage: liveCaptionAvailability.unavailableMessage,
       startAudioSampleStream: (listener) =>
@@ -641,6 +647,7 @@ export default function PodcastPlayerScreen() {
     liveCaptionAvailability.unavailableMessage,
     liveCaptionAudioUri,
     captionLookaheadSeconds,
+    realtimeCaptionProvider,
   ]);
 
   const hardReanchorMobileLiveCaptions = useCallback(

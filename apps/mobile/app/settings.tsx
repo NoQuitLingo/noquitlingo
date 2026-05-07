@@ -146,6 +146,7 @@ export default function SettingsScreen() {
     activeWordbookWords,
     backendOverrideEnabled,
     backendBaseUrl,
+    realtimeCaptionProvider,
     setTtsRate,
     setPodcastSpeed,
     setPodcastKeymapMode,
@@ -159,6 +160,7 @@ export default function SettingsScreen() {
     setActiveWordbookWords,
     setBackendOverrideEnabled,
     setBackendBaseUrl,
+    setRealtimeCaptionProvider,
   } = useSettingsStore();
   const router = useRouter();
 
@@ -377,6 +379,19 @@ export default function SettingsScreen() {
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
     const nextIndex = (speeds.indexOf(podcastSpeed) + 1) % speeds.length;
     setPodcastSpeed(speeds[nextIndex]);
+  };
+
+  const getRealtimeCaptionProviderLabel = (provider: string) => {
+    if (provider === "voxtral") return "Voxtral";
+    if (provider === "fun_asr") return "Fun-ASR";
+    return "Backend default";
+  };
+
+  const cycleRealtimeCaptionProvider = () => {
+    const providers = ["", "voxtral", "fun_asr"];
+    const currentIndex = providers.indexOf(realtimeCaptionProvider || "");
+    const nextIndex = (Math.max(0, currentIndex) + 1) % providers.length;
+    setRealtimeCaptionProvider(providers[nextIndex] || "");
   };
 
   const cyclePodcastKeymapMode = () => {
@@ -991,6 +1006,12 @@ export default function SettingsScreen() {
             label="Default Podcast Speed"
             value={`${podcastSpeed}x`}
             onPress={cyclePodcastSpeed}
+          />
+          <Item
+            icon={Cloud}
+            label="Live CC Provider"
+            value={getRealtimeCaptionProviderLabel(realtimeCaptionProvider)}
+            onPress={cycleRealtimeCaptionProvider}
           />
           <View className="p-4 rounded-xl" style={styles.rowShell}>
             <View className="flex-row items-start justify-between gap-3">

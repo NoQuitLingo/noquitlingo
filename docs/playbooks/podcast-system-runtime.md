@@ -105,6 +105,8 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Current non-Android mobile Live CC transport uses `expo-audio` `AudioPlayer` sample events through `AudioService.startLiveCaptionSampleStream`, then `apps/mobile/src/features/podcast/mobileLiveCaptionController.ts` streams resampled PCM to `/api/realtime-captions/ws`.
 - Mobile should only enable the `Live CC` control when the episode has a playable audio URI and the current native transport reports audio sampling support; otherwise show an unavailable reason such as `Live CC requires a playable audio source.`
 - Android Expo audio sampling is Visualizer-backed waveform data, not decoded PCM; do not request `RECORD_AUDIO` or enable Android Live CC through that path. Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap so captions consume decoded audio from the same playback pipeline.
+- Live CC provider routing is backend-owned through `/api/realtime-captions/ws?provider=...`; clients may select `voxtral`, `fun_asr`, or leave the provider empty for backend default.
+- Fun-ASR Live CC uses DashScope's realtime WebSocket protocol behind the backend adapter and reuses `DASHSCOPE_API_KEY`; enable it with `REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,fun_asr` and optionally set `REALTIME_CAPTION_PROVIDER=fun_asr` as the backend default.
 - Live CC output is ephemeral and must not be persisted as canonical `PodcastEpisode.transcript_segments` unless a later explicit draft-review/promotion workflow is designed.
 - Intensive Listening should not show Live CC controls; it uses completed transcript segments.
 

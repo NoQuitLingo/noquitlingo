@@ -76,6 +76,24 @@ export function appendRealtimeCaptionProxyUpstreamUrl(
   }
 }
 
+export function appendRealtimeCaptionProvider(
+  proxyWsUrl: string,
+  provider: string | null | undefined,
+): string {
+  const trimmed = provider?.trim();
+  if (!trimmed) {
+    return proxyWsUrl;
+  }
+
+  try {
+    const parsed = new URL(proxyWsUrl);
+    parsed.searchParams.set("provider", trimmed);
+    return parsed.toString();
+  } catch {
+    return proxyWsUrl;
+  }
+}
+
 export function resampleLinear(
   input: Float32Array,
   sourceSampleRate: number,

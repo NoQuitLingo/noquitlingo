@@ -38,6 +38,7 @@ import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import { resolveWsUrl } from "../utils/backendEndpoint";
 import {
+  appendRealtimeCaptionProvider,
   appendRealtimeCaptionProxyUpstreamUrl,
   REALTIME_CAPTION_PROXY_WS_PATH,
 } from "../utils/voxtralRealtime";
@@ -1181,7 +1182,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     const controller = new PodcastRealtimeCaptionController({
       audio,
       wsUrl: appendRealtimeCaptionProxyUpstreamUrl(
-        resolveWsUrl(REALTIME_CAPTION_PROXY_WS_PATH),
+        appendRealtimeCaptionProvider(
+          resolveWsUrl(REALTIME_CAPTION_PROXY_WS_PATH),
+          settings.realtimeCaptionProvider,
+        ),
         settings.realtimeCaptionWsUrl,
       ),
       onStatus: (status) => {
@@ -1226,7 +1230,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }),
       );
     }
-  }, [addToast, settings.realtimeCaptionWsUrl]);
+  }, [addToast, settings.realtimeCaptionProvider, settings.realtimeCaptionWsUrl]);
 
   const value: PodcastContextValue = {
     // Playback State

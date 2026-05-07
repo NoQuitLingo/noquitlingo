@@ -160,6 +160,7 @@ interface WebSettings {
   focusListeningTranscriptRevealOnDemand?: boolean;
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
+  realtimeCaptionProvider?: string;
   realtimeCaptionWsUrl?: string;
   transcriptionRemoteUrl?: string;
   desktopContentDownloadDir?: string;
@@ -390,6 +391,7 @@ const SettingsPage = () => {
 
   const SPEED_OPTIONS: number[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
+  const REALTIME_PROVIDER_OPTIONS = ["", "voxtral", "fun_asr"];
   const REPLAY_COUNT_OPTIONS: number[] = [0, 1, 2, 3, 4, 5];
   const getReplayCountLabel = (value: number | string) => {
     const count =
@@ -398,6 +400,11 @@ const SettingsPage = () => {
       return "0 (mark only)";
     }
     return `${count} ${count === 1 ? "loop" : "loops"}`;
+  };
+  const getRealtimeProviderLabel = (value: number | string) => {
+    if (value === "voxtral") return "Voxtral Realtime";
+    if (value === "fun_asr") return "Fun-ASR Realtime";
+    return "Backend default";
   };
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
   const activeWordbookCount = activeWordbooks.length;
@@ -708,6 +715,21 @@ const SettingsPage = () => {
                   />
                 </SettingsRow>
               ) : null}
+
+              <SettingsRow
+                title="Realtime Caption Provider"
+                description="Live CC provider. Backend default follows server configuration; Fun-ASR requires backend DashScope credentials and enablement."
+              >
+                <Select
+                  options={REALTIME_PROVIDER_OPTIONS}
+                  value={settings.realtimeCaptionProvider || ""}
+                  onChange={(value) =>
+                    updateSetting("realtimeCaptionProvider", String(value))
+                  }
+                  mode="dropdown"
+                  getOptionLabel={getRealtimeProviderLabel}
+                />
+              </SettingsRow>
 
               <SettingsRow
                 title="Realtime Caption WS URL"

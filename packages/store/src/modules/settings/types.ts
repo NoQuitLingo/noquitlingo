@@ -19,6 +19,7 @@ export interface SettingsState {
   unclearMarkAutoReplayCount: number;
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
+  realtimeCaptionProvider: string;
   setTheme: (theme: "dark" | "light") => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
@@ -39,4 +40,5 @@ export interface SettingsState {
   setUnclearMarkAutoReplayCount: (count: number) => void;
   setBackendOverrideEnabled: (enabled: boolean) => void;
   setBackendBaseUrl: (url: string) => void;
+  setRealtimeCaptionProvider: (provider: string) => void;
 }

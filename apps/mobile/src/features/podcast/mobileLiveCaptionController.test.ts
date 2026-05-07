@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   MobileLiveCaptionController,
+  appendMobileRealtimeCaptionProvider,
   getMobileLiveCaptionAvailability,
+  resolveMobileRealtimeCaptionWsUrl,
   type MobileLiveCaptionAudioSample,
   type MobileLiveCaptionWebSocket,
 } from "./mobileLiveCaptionController";
@@ -328,5 +330,26 @@ describe("mobile live caption controller", () => {
       canStartLiveCaptions: true,
       unavailableMessage: undefined,
     });
+  });
+
+  it("adds selected provider to mobile realtime caption urls", () => {
+    expect(
+      appendMobileRealtimeCaptionProvider(
+        "ws://caption.test/api/realtime-captions/ws",
+        "fun_asr",
+      ),
+    ).toBe("ws://caption.test/api/realtime-captions/ws?provider=fun_asr");
+  });
+
+  it("resolves mobile realtime caption urls with provider and upstream", () => {
+    expect(
+      resolveMobileRealtimeCaptionWsUrl({
+        apiBaseUrl: "https://app.example.com",
+        provider: "fun_asr",
+        upstreamUrl: "ws://127.0.0.1:8001/v1/realtime",
+      }),
+    ).toBe(
+      "wss://app.example.com/api/realtime-captions/ws?provider=fun_asr&upstream_url=ws%3A%2F%2F127.0.0.1%3A8001%2Fv1%2Frealtime",
+    );
   });
 });

@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     # AI service client settings (for this app calling remote workers)
     REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
     REALTIME_CAPTION_API_KEY: str = ""
+    REALTIME_CAPTION_PROVIDER: str = "voxtral"
+    REALTIME_CAPTION_ENABLED_PROVIDERS: list[str] = ["voxtral"]
+    FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
+    FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
+    FUN_ASR_REALTIME_FORMAT: str = "pcm"
     TRANSCRIPTION_REMOTE_URL: str = ""
     TRANSCRIPTION_REMOTE_PROVIDER: str = ""
     TRANSCRIPTION_REMOTE_API_KEY: str = ""
@@ -70,6 +75,13 @@ class Settings(BaseSettings):
     def parse_api_keys(cls, v):
         if isinstance(v, str):
             return [k.strip() for k in v.split(",") if k.strip()]
+        return v
+
+    @field_validator("REALTIME_CAPTION_ENABLED_PROVIDERS", mode="before")
+    @classmethod
+    def parse_realtime_caption_enabled_providers(cls, v):
+        if isinstance(v, str):
+            return [provider.strip() for provider in v.split(",") if provider.strip()]
         return v
 
     # Database Settings

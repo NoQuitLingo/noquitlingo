@@ -26,6 +26,7 @@ export const useSettingsStore = create<SettingsState>()(
       unclearMarkAutoReplayCount: 2,
       backendOverrideEnabled: false,
       backendBaseUrl: "",
+      realtimeCaptionProvider: "",
       setTheme: (theme) => set({ theme }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
@@ -60,6 +61,8 @@ export const useSettingsStore = create<SettingsState>()(
       setBackendOverrideEnabled: (backendOverrideEnabled) =>
         set({ backendOverrideEnabled }),
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
+      setRealtimeCaptionProvider: (realtimeCaptionProvider) =>
+        set({ realtimeCaptionProvider }),
     }),
     {
       name: "lumoralingo-settings",
