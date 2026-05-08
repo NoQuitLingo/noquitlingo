@@ -8,6 +8,20 @@ export const shouldOpenDictionaryForReadingTap = ({
   isContentReviewMode: boolean;
 }) => isContentReviewMode || !markerModeEnabled;
 
+export const resolveMarkerModeSentenceIndex = (
+  rendererSentenceIndex: number | undefined,
+  fallback: () => number,
+): number => {
+  if (
+    typeof rendererSentenceIndex === "number" &&
+    Number.isFinite(rendererSentenceIndex)
+  ) {
+    return Math.max(0, Math.floor(rendererSentenceIndex));
+  }
+
+  return fallback();
+};
+
 const normalizeMarkerText = (value: string) =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
 

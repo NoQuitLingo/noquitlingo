@@ -107,6 +107,25 @@ describe("buildNativeSentenceTokenSpans", () => {
     );
   });
 
+  it("suppresses study-word styling when the token is already known", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus on clarity.",
+        showHighlights: true,
+        studyWordSet: new Set(["focus"]),
+        knownWords: new Set(["focus"]),
+      }),
+    );
+
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "Focus",
+        lookupText: "focus",
+        variant: "word",
+      }),
+    );
+  });
+
   it("applies vocabulary styling only when the token is still unknown", () => {
     const highlighted = getLookupSpans(
       buildNativeSentenceTokenSpans({

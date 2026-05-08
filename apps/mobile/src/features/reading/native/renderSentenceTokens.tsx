@@ -316,7 +316,11 @@ export const buildNativeSentenceTokenSpans = ({
       continue;
     }
 
-    if (collocation && !suppressCollocationForStudyWord && !isKnownCollocation) {
+    if (
+      collocation &&
+      !suppressCollocationForStudyWord &&
+      !isKnownCollocation
+    ) {
       wordIndex += 1;
       tokenIndex += 1;
       continue;
@@ -327,7 +331,7 @@ export const buildNativeSentenceTokenSpans = ({
     const isVocabHighlighted =
       !isKnown && showHighlights && highlightSet.has(normalizedWord);
     const isStudyWordHighlighted =
-      showHighlights && studyWordSet.has(normalizedWord);
+      !isKnown && showHighlights && studyWordSet.has(normalizedWord);
 
     spans.push({
       key: `word-${tokenIndex}`,

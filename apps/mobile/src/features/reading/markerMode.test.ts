@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildMarkerModeLookupInput,
+  resolveMarkerModeSentenceIndex,
   shouldOpenDictionaryForReadingTap,
 } from "./markerMode";
 
@@ -22,6 +23,23 @@ describe("shouldOpenDictionaryForReadingTap", () => {
         isContentReviewMode: false,
       }),
     ).toBe(false);
+  });
+});
+
+describe("resolveMarkerModeSentenceIndex", () => {
+  it("uses the renderer-provided sentence index without running the fallback lookup", () => {
+    const fallback = vi.fn(() => 99);
+
+    expect(resolveMarkerModeSentenceIndex(12, fallback)).toBe(12);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("falls back when the renderer does not provide a finite sentence index", () => {
+    const fallback = vi.fn(() => 7);
+
+    expect(resolveMarkerModeSentenceIndex(undefined, fallback)).toBe(7);
+    expect(resolveMarkerModeSentenceIndex(Number.NaN, fallback)).toBe(7);
+    expect(fallback).toHaveBeenCalledTimes(2);
   });
 });
 

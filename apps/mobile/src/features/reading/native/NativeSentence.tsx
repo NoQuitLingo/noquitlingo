@@ -22,11 +22,7 @@ interface NativeSentenceProps {
     localY: number,
     height?: number,
   ) => void;
-  onWordPress?: (
-    word: string,
-    sentence: string,
-    sentenceIndex: number,
-  ) => void;
+  onWordPress?: (word: string, sentence: string, sentenceIndex: number) => void;
   onSentencePress?: (sentence: string, sentenceIndex: number) => void;
 }
 
@@ -64,6 +60,71 @@ const sentenceTokenRowStyle = {
 };
 
 const sentenceContainerStyle = { marginBottom: 18 };
+
+const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
+const WORD_TOKEN_REGEX = new RegExp(WORD_TOKEN_PATTERN, "gu");
+
+type NativeSentenceMarkerHighlightEvent = {
+  lookupText: string;
+  sourceSentenceIndex: number;
+};
+
+const markerHighlightListeners = new Set<
+  (event: NativeSentenceMarkerHighlightEvent) => void
+>();
+
+const normalizeMarkerLookupText = (value: string): string =>
+  value.replace(/[’]/g, "'").toLowerCase().trim().replace(/\s+/g, " ");
+
+const tokenizeMarkerText = (value: string): string[] =>
+  (value.replace(/[’]/g, "'").toLowerCase().match(WORD_TOKEN_REGEX) || []).map(
+    (token) => normalizeMarkerLookupText(token),
+  );
+
+const hasContiguousTokenMatch = (
+  sentenceTokens: string[],
+  lookupTokens: string[],
+): boolean => {
+  if (!sentenceTokens.length || !lookupTokens.length) return false;
+  if (lookupTokens.length > sentenceTokens.length) return false;
+
+  for (
+    let index = 0;
+    index <= sentenceTokens.length - lookupTokens.length;
+    index += 1
+  ) {
+    let matched = true;
+    for (let inner = 0; inner < lookupTokens.length; inner += 1) {
+      if (sentenceTokens[index + inner] !== lookupTokens[inner]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+
+  return false;
+};
+
+const sentenceContainsMarkerLookup = (
+  sentence: string,
+  lookupText: string,
+): boolean => {
+  const normalizedLookup = normalizeMarkerLookupText(lookupText);
+  if (!normalizedLookup) return false;
+
+  const sentenceTokens = tokenizeMarkerText(sentence);
+  const lookupTokens = tokenizeMarkerText(normalizedLookup);
+  if (lookupTokens.length === 1) {
+    return sentenceTokens.includes(lookupTokens[0]);
+  }
+
+  return hasContiguousTokenMatch(sentenceTokens, lookupTokens);
+};
+
+const emitMarkerHighlight = (event: NativeSentenceMarkerHighlightEvent) => {
+  markerHighlightListeners.forEach((listener) => listener(event));
+};
 
 export const getNativeSentenceTokenStyle = (
   variant: NativeSentenceTokenVariant,
@@ -143,6 +204,81 @@ export const NativeSentence = React.memo(function NativeSentence({
   onWordPress,
   onSentencePress,
 }: NativeSentenceProps) {
+  const [localStudyWordSet, setLocalStudyWordSet] = React.useState<Set<string>>(
+    () => new Set(),
+  );
+  const [localStudyPhraseSet, setLocalStudyPhraseSet] = React.useState<
+    Set<string>
+  >(() => new Set());
+
+  const addLocalMarkerHighlight = React.useCallback((lookupText: string) => {
+    const normalizedLookupText = normalizeMarkerLookupText(lookupText);
+    if (!normalizedLookupText) {
+      return;
+    }
+
+    if (normalizedLookupText.includes(" ")) {
+      setLocalStudyPhraseSet((prev) => {
+        if (prev.has(normalizedLookupText)) return prev;
+        const next = new Set(prev);
+        next.add(normalizedLookupText);
+        return next;
+      });
+      return;
+    }
+
+    setLocalStudyWordSet((prev) => {
+      if (prev.has(normalizedLookupText)) return prev;
+      const next = new Set(prev);
+      next.add(normalizedLookupText);
+      return next;
+    });
+  }, []);
+
+  React.useEffect(() => {
+    setLocalStudyWordSet((prev) => (prev.size === 0 ? prev : new Set()));
+    setLocalStudyPhraseSet((prev) => (prev.size === 0 ? prev : new Set()));
+  }, [sentenceIndex, text]);
+
+  React.useEffect(() => {
+    if (!rich) {
+      return undefined;
+    }
+
+    const listener = (event: NativeSentenceMarkerHighlightEvent) => {
+      if (event.sourceSentenceIndex === sentenceIndex) {
+        return;
+      }
+      if (!sentenceContainsMarkerLookup(text, event.lookupText)) {
+        return;
+      }
+      addLocalMarkerHighlight(event.lookupText);
+    };
+
+    markerHighlightListeners.add(listener);
+    return () => {
+      markerHighlightListeners.delete(listener);
+    };
+  }, [addLocalMarkerHighlight, rich, sentenceIndex, text]);
+
+  const effectiveStudyWordSet = React.useMemo(() => {
+    if (localStudyWordSet.size === 0) {
+      return studyWordSet;
+    }
+    const next = new Set(studyWordSet || []);
+    localStudyWordSet.forEach((word) => next.add(word));
+    return next;
+  }, [localStudyWordSet, studyWordSet]);
+
+  const effectiveStudyPhraseSet = React.useMemo(() => {
+    if (localStudyPhraseSet.size === 0) {
+      return studyPhraseSet;
+    }
+    const next = new Set(studyPhraseSet || []);
+    localStudyPhraseSet.forEach((phrase) => next.add(phrase));
+    return next;
+  }, [localStudyPhraseSet, studyPhraseSet]);
+
   if (!rich) {
     return (
       <Pressable
@@ -155,7 +291,9 @@ export const NativeSentence = React.memo(function NativeSentence({
           )
         }
         onPress={
-          onSentencePress ? () => onSentencePress(text, sentenceIndex) : undefined
+          onSentencePress
+            ? () => onSentencePress(text, sentenceIndex)
+            : undefined
         }
         style={sentenceContainerStyle}
       >
@@ -168,8 +306,8 @@ export const NativeSentence = React.memo(function NativeSentence({
     text,
     showHighlights,
     highlightSet,
-    studyWordSet,
-    studyPhraseSet,
+    studyWordSet: effectiveStudyWordSet,
+    studyPhraseSet: effectiveStudyPhraseSet,
     knownWords,
     collocations,
   });
@@ -205,7 +343,13 @@ export const NativeSentence = React.memo(function NativeSentence({
               testID={`token-${sentenceIndex}-${span.lookupText}`}
               onPress={(event) => {
                 event?.stopPropagation?.();
-                onWordPress?.(span.lookupText!, text, sentenceIndex);
+                const lookupText = span.lookupText!;
+                addLocalMarkerHighlight(lookupText);
+                emitMarkerHighlight({
+                  lookupText,
+                  sourceSentenceIndex: sentenceIndex,
+                });
+                onWordPress?.(lookupText, text, sentenceIndex);
               }}
               style={[
                 getNativeSentenceTokenStyle(span.variant),
