@@ -288,6 +288,18 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
         "I met Mr.",
         "Next sentence.",
     ]
+    assert provider.split_sentences("I met Mr. Later we left.") == [
+        "I met Mr.",
+        "Later we left.",
+    ]
+    assert provider.split_sentences("I met Dr. Yesterday he called.") == [
+        "I met Dr.",
+        "Yesterday he called.",
+    ]
+    assert provider.split_sentences("I saw Prof. Meanwhile, rain started.") == [
+        "I saw Prof.",
+        "Meanwhile, rain started.",
+    ]
     assert provider.split_sentences("Mr. and Mrs. Smith arrived. Next sentence.") == [
         "Mr. and Mrs. Smith arrived.",
         "Next sentence.",
