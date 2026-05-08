@@ -284,6 +284,10 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
         "Mr. Smith arrived.",
         "Mrs. Smith stayed.",
     ]
+    assert provider.split_sentences("Mr. and Mrs. Smith arrived. Next sentence.") == [
+        "Mr. and Mrs. Smith arrived.",
+        "Next sentence.",
+    ]
     assert provider.split_sentences(
         "Prof. Smith spoke. Rev. King listened. Gen. Grant arrived. "
         "Capt. Jones left. Lt. Clark met Col. Adams. Sgt. Pepper sang. "
@@ -301,6 +305,14 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
     assert provider.split_sentences("We stopped on Main St. It was late.") == [
         "We stopped on Main St.",
         "It was late.",
+    ]
+    assert provider.split_sentences("I live on Main St. Tomorrow we leave.") == [
+        "I live on Main St.",
+        "Tomorrow we leave.",
+    ]
+    assert provider.split_sentences("I live on Main St. John arrived.") == [
+        "I live on Main St.",
+        "John arrived.",
     ]
 
 

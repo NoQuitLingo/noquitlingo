@@ -1035,6 +1035,9 @@ class EpubProvider(BaseContentProvider):
             )
             next_word_match = re.match(r"[A-Z][A-Za-z'-]*", text[boundary_end:])
             next_word = next_word_match.group(0).lower() if next_word_match else ""
+            paired_title_match = re.match(
+                r"and\s+(?:mr|mrs|ms|dr)\.\s+[A-Z]", text[boundary_end:], re.IGNORECASE
+            )
             if (
                 text[match.start() - 1] == "."
                 and abbreviation == "no."
@@ -1046,12 +1049,13 @@ class EpubProvider(BaseContentProvider):
                 text[match.start() - 1] == "."
                 and abbreviation in title_abbreviations
                 and boundary_end < len(text)
-                and next_word_match
+                and (next_word_match or paired_title_match)
             ):
                 continue
             if (
                 text[match.start() - 1] == "."
                 and abbreviation == "st."
+                and text[start : match.start()].strip().lower() == "st."
                 and next_word
                 and next_word not in st_sentence_starters
             ):
