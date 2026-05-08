@@ -1,4 +1,11 @@
-import React, { useState, useMemo, useRef, useCallback, useEffect } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   View,
   Text,
@@ -34,6 +41,9 @@ import {
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 
 type ActiveTab = "LDOCE" | "Collins" | "USAGES" | "HISTORY";
+
+const EMPTY_DICTIONARY_ENTRIES: any[] = [];
+const SECONDARY_LOOKUP_DELAY_MS = 450;
 
 interface DictionaryModalProps {
   visible: boolean;
@@ -205,6 +215,470 @@ function VocabularyContextSection({
   );
 }
 
+export const DictionaryModalHeader = memo(function DictionaryModalHeader({
+  selectedWord,
+  isPlaying,
+  onClose,
+  onPlayAudio,
+}: {
+  selectedWord: string | null;
+  isPlaying: boolean;
+  onClose: () => void;
+  onPlayAudio: (text: string) => void;
+}) {
+  return (
+    <View
+      className="flex-row justify-between items-center p-4 pb-4 border-b border-border"
+      style={nativeWindFallbacks.borderBottomDefault}
+    >
+      <View className="flex-row items-center flex-1">
+        <Text className="text-2xl font-bold text-text-primary font-serif mr-3">
+          {selectedWord || "Looking up..."}
+        </Text>
+        {selectedWord && (
+          <TouchableOpacity
+            onPress={() => onPlayAudio(selectedWord)}
+            className="p-2 bg-bg-surface rounded-full border border-border"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Volume2 size={18} color={isPlaying ? "#1b1f24" : "#6b7280"} />
+          </TouchableOpacity>
+        )}
+      </View>
+      <TouchableOpacity
+        onPress={onClose}
+        className="p-2 bg-bg-surface rounded-full border border-border"
+        style={nativeWindFallbacks.borderDefault}
+      >
+        <X size={20} color="#6b7280" />
+      </TouchableOpacity>
+    </View>
+  );
+});
+
+export const DictionaryExplanationSection = memo(
+  function DictionaryExplanationSection({
+    contextExplanation,
+    isExplaining,
+    isPhrase,
+    generatedImage,
+    isGeneratingImage,
+    imagePrompt,
+    selectedWord,
+    explainStyle,
+    onExplainStyle,
+    onGenerateImage,
+    onScrollToTop,
+  }: {
+    contextExplanation: string | null;
+    isExplaining: boolean;
+    isPhrase: boolean;
+    generatedImage: string | null;
+    isGeneratingImage: boolean;
+    imagePrompt: string | null;
+    selectedWord: string | null;
+    explainStyle: string;
+    onExplainStyle: (style: string) => void;
+    onGenerateImage: () => void;
+    onScrollToTop: () => void;
+  }) {
+    if (!contextExplanation && !isExplaining) {
+      return null;
+    }
+
+    return (
+      <View
+        className="m-4 p-4 bg-bg-surface rounded-xl border border-accent-primary/30"
+        style={nativeWindFallbacks.primarySoft}
+      >
+        <View className="flex-row items-center gap-2 mb-3">
+          <Sparkles size={14} color="#1b1f24" />
+          <Text className="text-accent-primary font-bold text-xs uppercase tracking-wider font-mono">
+            {isPhrase ? "Phrase Explanation" : "In This Context"}
+          </Text>
+          {isExplaining && (
+            <ActivityIndicator
+              size="small"
+              color="#1b1f24"
+              className="ml-auto"
+            />
+          )}
+        </View>
+        {contextExplanation ? (
+          <SimpleMarkdown
+            style={{
+              color: "#1b1f24",
+              lineHeight: 28,
+              fontSize: 16,
+            }}
+          >
+            {contextExplanation}
+          </SimpleMarkdown>
+        ) : (
+          <Text className="text-text-primary leading-7 font-serif text-base">
+            Analyzing...
+          </Text>
+        )}
+
+        {(isGeneratingImage || generatedImage || imagePrompt) && (
+          <View
+            className="mt-4 pt-3 border-t border-accent-primary/20"
+            style={nativeWindFallbacks.primaryTopBorder20}
+          >
+            <View className="flex-row items-center gap-2 mb-2">
+              <Sparkles size={12} color="#F59E0B" />
+              <Text className="text-accent-warning font-bold text-xs uppercase tracking-wider font-mono">
+                AI Visualization
+              </Text>
+            </View>
+            {isGeneratingImage ? (
+              <View
+                className="flex-row items-center justify-center py-4 rounded"
+                style={nativeWindFallbacks.bgBase20}
+              >
+                <Loader2 size={20} color="#F59E0B" className="animate-spin" />
+                <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
+                  Generating...
+                </Text>
+              </View>
+            ) : generatedImage ? (
+              <View
+                className="relative rounded overflow-hidden border border-border"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <DictionaryGeneratedImage
+                  imageUrl={generatedImage}
+                  altText={`AI visualization for ${selectedWord || "lookup"}`}
+                />
+              </View>
+            ) : imagePrompt ? (
+              <TouchableOpacity
+                onPress={onGenerateImage}
+                className="py-2 bg-accent-warning/10 border border-accent-warning/30 rounded flex-row items-center justify-center gap-2"
+                style={nativeWindFallbacks.warningSoft}
+              >
+                <Sparkles size={12} color="#F59E0B" />
+                <Text className="text-accent-warning text-xs font-bold uppercase tracking-wider font-mono">
+                  Generate Visualization
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        )}
+
+        {!isExplaining && contextExplanation && (
+          <View
+            className="mt-3 flex-row gap-2 border-t border-accent-primary/20 pt-2"
+            style={nativeWindFallbacks.primaryTopBorder20}
+          >
+            {explainStyle !== "simple" && (
+              <TouchableOpacity
+                onPress={() => {
+                  onExplainStyle("simple");
+                  onScrollToTop();
+                }}
+                className="flex-1 py-1.5 border border-accent-primary/30 rounded items-center"
+                style={nativeWindFallbacks.primarySoft}
+              >
+                <Text className="text-accent-primary text-xs font-mono uppercase">
+                  Simpler
+                </Text>
+              </TouchableOpacity>
+            )}
+            {explainStyle !== "chinese_deep" && (
+              <TouchableOpacity
+                onPress={() => {
+                  onExplainStyle("chinese_deep");
+                  onScrollToTop();
+                }}
+                className="flex-1 py-1.5 border border-accent-warning/30 rounded items-center"
+                style={nativeWindFallbacks.warningSoft}
+              >
+                <Text className="text-accent-warning text-xs font-mono uppercase">
+                  Chinese Deep
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+      </View>
+    );
+  },
+);
+
+const DictionaryLoadingState = memo(function DictionaryLoadingState({
+  isVisible,
+}: {
+  isVisible: boolean;
+}) {
+  if (!isVisible) return null;
+
+  return (
+    <View className="flex-row items-center justify-center py-8 space-x-2">
+      <ActivityIndicator size="large" color="#1b1f24" />
+      <Text className="text-text-muted text-sm ml-2 uppercase tracking-widest font-mono">
+        Consulting Dictionary...
+      </Text>
+    </View>
+  );
+});
+
+export const DictionaryTabBar = memo(function DictionaryTabBar({
+  selectedWord,
+  ldoceFound,
+  collinsFound,
+  effectiveTab,
+  usagesCount,
+  historyCount,
+  onTabChange,
+}: {
+  selectedWord: string | null;
+  ldoceFound: boolean;
+  collinsFound: boolean;
+  effectiveTab: ActiveTab;
+  usagesCount: number;
+  historyCount: number;
+  onTabChange: (tab: ActiveTab) => void;
+}) {
+  if (!selectedWord) return null;
+
+  return (
+    <View
+      className="flex-row border-b border-border mx-4"
+      style={nativeWindFallbacks.borderBottomDefault}
+    >
+      {ldoceFound && (
+        <TouchableOpacity
+          onPress={() => onTabChange("LDOCE")}
+          className={`flex-1 py-3 ${
+            effectiveTab === "LDOCE"
+              ? "border-b-2 border-accent-primary bg-accent-primary/5"
+              : ""
+          }`}
+          style={
+            effectiveTab === "LDOCE"
+              ? nativeWindFallbacks.primaryBottomBorder
+              : nativeWindFallbacks.borderBottomTransparent
+          }
+        >
+          <Text
+            className={`text-center text-xs font-bold uppercase tracking-wider ${
+              effectiveTab === "LDOCE" ? "text-accent-primary" : "text-text-muted"
+            }`}
+          >
+            LDOCE
+          </Text>
+        </TouchableOpacity>
+      )}
+      {collinsFound && (
+        <TouchableOpacity
+          onPress={() => onTabChange("Collins")}
+          className={`flex-1 py-3 ${
+            effectiveTab === "Collins"
+              ? "border-b-2 border-accent-warning bg-accent-warning/5"
+              : ""
+          }`}
+          style={
+            effectiveTab === "Collins"
+              ? nativeWindFallbacks.warningBottomBorder
+              : nativeWindFallbacks.borderBottomTransparent
+          }
+        >
+          <Text
+            className={`text-center text-xs font-bold uppercase tracking-wider ${
+              effectiveTab === "Collins"
+                ? "text-accent-warning"
+                : "text-text-muted"
+            }`}
+          >
+            Collins
+          </Text>
+        </TouchableOpacity>
+      )}
+      <TouchableOpacity
+        onPress={() => onTabChange("USAGES")}
+        className={`flex-1 py-3 ${
+          effectiveTab === "USAGES"
+            ? "border-b-2 border-accent-info bg-accent-info/5"
+            : ""
+        }`}
+        style={
+          effectiveTab === "USAGES"
+            ? nativeWindFallbacks.infoBottomBorder
+            : nativeWindFallbacks.borderBottomTransparent
+        }
+      >
+        <Text
+          className={`text-center text-[10px] font-bold uppercase tracking-wider ${
+            effectiveTab === "USAGES" ? "text-accent-info" : "text-text-muted"
+          }`}
+        >
+          Usages ({usagesCount})
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        onPress={() => onTabChange("HISTORY")}
+        className={`flex-1 py-3 ${
+          effectiveTab === "HISTORY"
+            ? "border-b-2 border-accent-info bg-accent-info/5"
+            : ""
+        }`}
+        style={
+          effectiveTab === "HISTORY"
+            ? nativeWindFallbacks.infoBottomBorder
+            : nativeWindFallbacks.borderBottomTransparent
+        }
+      >
+        <Text
+          className={`text-center text-[10px] font-bold uppercase tracking-wider ${
+            effectiveTab === "HISTORY" ? "text-accent-info" : "text-text-muted"
+          }`}
+        >
+          History ({historyCount})
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+});
+
+export const DictionaryBodySection = memo(function DictionaryBodySection({
+  hasInspectorData,
+  inspectorFound,
+  ldoceFound,
+  collinsFound,
+  effectiveTab,
+  selectedWord,
+  ldoceEntries,
+  collinsEntries,
+  history,
+  groupedUsages,
+  isHistoryLoading,
+  isUsagesLoading,
+  isInspecting,
+}: {
+  hasInspectorData: boolean;
+  inspectorFound?: boolean;
+  ldoceFound: boolean;
+  collinsFound: boolean;
+  effectiveTab: ActiveTab;
+  selectedWord: string | null;
+  ldoceEntries: any[];
+  collinsEntries: any[];
+  history: VocabularyContextItem[];
+  groupedUsages: VocabularyUsageGroup[];
+  isHistoryLoading: boolean;
+  isUsagesLoading: boolean;
+  isInspecting: boolean;
+}) {
+  const isPhraseLookup = Boolean(selectedWord?.trim().includes(" "));
+
+  return (
+    <>
+      {inspectorFound && (
+        <View className="mx-4 mt-4">
+          {effectiveTab === "LDOCE" && ldoceFound && (
+            <DictionaryResults
+              word={selectedWord || ""}
+              source="LDOCE"
+              entries={ldoceEntries}
+            />
+          )}
+          {effectiveTab === "Collins" && collinsFound && (
+            <DictionaryResults
+              word={selectedWord || ""}
+              source="Collins"
+              entries={collinsEntries}
+            />
+          )}
+        </View>
+      )}
+
+      {effectiveTab === "USAGES" && (
+        <VocabularyContextSection
+          activeTab="USAGES"
+          history={history}
+          groupedUsages={groupedUsages}
+          isHistoryLoading={isHistoryLoading}
+          isUsagesLoading={isUsagesLoading}
+        />
+      )}
+
+      {effectiveTab === "HISTORY" && (
+        <VocabularyContextSection
+          activeTab="HISTORY"
+          history={history}
+          groupedUsages={groupedUsages}
+          isHistoryLoading={isHistoryLoading}
+          isUsagesLoading={isUsagesLoading}
+        />
+      )}
+
+      {inspectorFound === false &&
+        !isInspecting &&
+        !isPhraseLookup &&
+        effectiveTab !== "USAGES" &&
+        effectiveTab !== "HISTORY" && (
+          <View className="mx-4 mt-4 text-text-secondary text-center py-8">
+            <Text className="text-lg font-serif mb-2">Word not found</Text>
+            <Text className="text-sm font-mono text-text-muted">
+              "{selectedWord}" is not in dictionaries.
+            </Text>
+          </View>
+        )}
+
+      {!hasInspectorData &&
+        !isInspecting &&
+        !isPhraseLookup &&
+        effectiveTab !== "USAGES" &&
+        effectiveTab !== "HISTORY" && (
+          <Text className="text-accent-danger text-center text-sm py-8 font-mono mx-4">
+            Failed to load definition
+          </Text>
+        )}
+    </>
+  );
+});
+
+export const DictionaryActionFooter = memo(function DictionaryActionFooter({
+  selectedWord,
+  onMarkAsKnown,
+  onAddToReview,
+}: {
+  selectedWord: string | null;
+  onMarkAsKnown: (word: string) => void;
+  onAddToReview?: (word: string) => void;
+}) {
+  return (
+    <View
+      className="flex-row gap-2 p-4 border-t border-border bg-bg-elevated"
+      style={nativeWindFallbacks.borderTopDefault}
+    >
+      <TouchableOpacity
+        onPress={() => selectedWord && onMarkAsKnown(selectedWord)}
+        className="flex-1 bg-bg-surface border border-border py-3 rounded-xl"
+        style={nativeWindFallbacks.borderDefault}
+      >
+        <Text className="text-text-secondary text-center text-xs font-bold uppercase tracking-wider">
+          Mark Known
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        onPress={() => {
+          if (!selectedWord) return;
+          const addToReview = onAddToReview || onMarkAsKnown;
+          addToReview(selectedWord);
+        }}
+        className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2"
+      >
+        <Bookmark size={16} color="#000" />
+        <Text className="text-text-inverse text-center text-xs font-bold uppercase tracking-wider">
+          Add to Review
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+});
+
 export function DictionaryModal({
   visible,
   onClose,
@@ -289,42 +763,50 @@ export function DictionaryModal({
     let cancelled = false;
     setHistory([]);
     setUsages([]);
-    setIsHistoryLoading(true);
-    setIsUsagesLoading(true);
+    setIsHistoryLoading(false);
+    setIsUsagesLoading(false);
 
-    vocabularyApi
-      .getContexts(selectedWord, { limit: 30 })
-      .then((items) => {
-        if (!cancelled && Array.isArray(items)) {
-          setHistory(items as VocabularyContextItem[]);
-        }
-      })
-      .catch((error) => {
-        console.error("Failed to load mobile lookup history", error);
-      })
-      .finally(() => {
-        if (!cancelled) setIsHistoryLoading(false);
-      });
+    const timerId = setTimeout(() => {
+      if (cancelled) return;
 
-    vocabularyApi
-      .getUsages(selectedWord, {
-        limit: 10,
-        excludeSentence: currentSentenceContext || undefined,
-      })
-      .then((items) => {
-        if (!cancelled && Array.isArray(items)) {
-          setUsages(items as VocabularyContextItem[]);
-        }
-      })
-      .catch((error) => {
-        console.error("Failed to load mobile word usages", error);
-      })
-      .finally(() => {
-        if (!cancelled) setIsUsagesLoading(false);
-      });
+      setIsHistoryLoading(true);
+      setIsUsagesLoading(true);
+
+      vocabularyApi
+        .getContexts(selectedWord, { limit: 30 })
+        .then((items) => {
+          if (!cancelled && Array.isArray(items)) {
+            setHistory(items as VocabularyContextItem[]);
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to load mobile lookup history", error);
+        })
+        .finally(() => {
+          if (!cancelled) setIsHistoryLoading(false);
+        });
+
+      vocabularyApi
+        .getUsages(selectedWord, {
+          limit: 10,
+          excludeSentence: currentSentenceContext || undefined,
+        })
+        .then((items) => {
+          if (!cancelled && Array.isArray(items)) {
+            setUsages(items as VocabularyContextItem[]);
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to load mobile word usages", error);
+        })
+        .finally(() => {
+          if (!cancelled) setIsUsagesLoading(false);
+        });
+    }, SECONDARY_LOOKUP_DELAY_MS);
 
     return () => {
       cancelled = true;
+      clearTimeout(timerId);
     };
   }, [currentSentenceContext, selectedWord, visible]);
 
@@ -333,6 +815,16 @@ export function DictionaryModal({
     [usages],
   );
 
+  const ldoceEntries = useMemo(
+    () => inspectorData?.ldoce?.entries || EMPTY_DICTIONARY_ENTRIES,
+    [inspectorData?.ldoce?.entries],
+  );
+
+  const collinsEntries = useMemo(() => {
+    if (!inspectorData?.collins?.entry) return EMPTY_DICTIONARY_ENTRIES;
+    return [inspectorData.collins.entry];
+  }, [inspectorData?.collins?.entry]);
+
   const effectiveTab = useMemo(() => {
     if (activeTab === "USAGES" || activeTab === "HISTORY") return activeTab;
     if (activeTab === "LDOCE" && inspectorData?.ldoce?.found) return "LDOCE";
@@ -340,6 +832,10 @@ export function DictionaryModal({
       return "Collins";
     return defaultTab;
   }, [activeTab, inspectorData, defaultTab]);
+
+  const hasInspectorData = Boolean(inspectorData);
+  const ldoceFound = Boolean(inspectorData?.ldoce?.found);
+  const collinsFound = Boolean(inspectorData?.collins?.found);
 
   return (
     <Modal
@@ -360,33 +856,12 @@ export function DictionaryModal({
           className="bg-bg-elevated h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
           style={[nativeWindFallbacks.borderTopDefault, { zIndex: 1 }]}
         >
-          {/* Modal Header */}
-          <View
-            className="flex-row justify-between items-center p-4 pb-4 border-b border-border"
-            style={nativeWindFallbacks.borderBottomDefault}
-          >
-            <View className="flex-row items-center flex-1">
-              <Text className="text-2xl font-bold text-text-primary font-serif mr-3">
-                {selectedWord || "Looking up..."}
-              </Text>
-              {selectedWord && (
-                <TouchableOpacity
-                  onPress={() => onPlayAudio(selectedWord)}
-                  className="p-2 bg-bg-surface rounded-full border border-border"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Volume2 size={18} color={isPlaying ? "#1b1f24" : "#6b7280"} />
-                </TouchableOpacity>
-              )}
-            </View>
-            <TouchableOpacity
-              onPress={onClose}
-              className="p-2 bg-bg-surface rounded-full border border-border"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <X size={20} color="#6b7280" />
-            </TouchableOpacity>
-          </View>
+          <DictionaryModalHeader
+            selectedWord={selectedWord}
+            isPlaying={isPlaying}
+            onClose={onClose}
+            onPlayAudio={onPlayAudio}
+          />
 
           {/* Content */}
           <ScrollView
@@ -395,339 +870,56 @@ export function DictionaryModal({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 20 }}
           >
-            {/* AI Context Section */}
-            {(contextExplanation || isExplaining) && (
-              <View
-                className="m-4 p-4 bg-bg-surface rounded-xl border border-accent-primary/30"
-                style={nativeWindFallbacks.primarySoft}
-              >
-                <View className="flex-row items-center gap-2 mb-3">
-                  <Sparkles size={14} color="#1b1f24" />
-                  <Text className="text-accent-primary font-bold text-xs uppercase tracking-wider font-mono">
-                    {isPhrase ? "Phrase Explanation" : "In This Context"}
-                  </Text>
-                  {isExplaining && (
-                    <ActivityIndicator
-                      size="small"
-                      color="#1b1f24"
-                      className="ml-auto"
-                    />
-                  )}
-                </View>
-                {contextExplanation ? (
-                  <SimpleMarkdown
-                    style={{
-                      color: "#1b1f24",
-                      lineHeight: 28,
-                      fontSize: 16,
-                    }}
-                  >
-                    {contextExplanation}
-                  </SimpleMarkdown>
-                ) : (
-                  <Text className="text-text-primary leading-7 font-serif text-base">
-                    Analyzing...
-                  </Text>
-                )}
+            <DictionaryExplanationSection
+              contextExplanation={contextExplanation}
+              isExplaining={isExplaining}
+              isPhrase={isPhrase}
+              generatedImage={generatedImage}
+              isGeneratingImage={isGeneratingImage}
+              imagePrompt={imagePrompt}
+              selectedWord={selectedWord}
+              explainStyle={explainStyle}
+              onExplainStyle={onExplainStyle}
+              onGenerateImage={onGenerateImage}
+              onScrollToTop={scrollToTop}
+            />
 
-                {/* Image Generation Section */}
-                {(isGeneratingImage || generatedImage || imagePrompt) && (
-                  <View
-                    className="mt-4 pt-3 border-t border-accent-primary/20"
-                    style={nativeWindFallbacks.primaryTopBorder20}
-                  >
-                    <View className="flex-row items-center gap-2 mb-2">
-                      <Sparkles size={12} color="#F59E0B" />
-                      <Text className="text-accent-warning font-bold text-xs uppercase tracking-wider font-mono">
-                        AI Visualization
-                      </Text>
-                    </View>
-                    {isGeneratingImage ? (
-                      <View
-                        className="flex-row items-center justify-center py-4 rounded"
-                        style={nativeWindFallbacks.bgBase20}
-                      >
-                        <Loader2
-                          size={20}
-                          color="#F59E0B"
-                          className="animate-spin"
-                        />
-                        <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
-                          Generating...
-                        </Text>
-                      </View>
-                    ) : generatedImage ? (
-                      <View
-                        className="relative rounded overflow-hidden border border-border"
-                        style={nativeWindFallbacks.borderDefault}
-                      >
-                        <DictionaryGeneratedImage
-                          imageUrl={generatedImage}
-                          altText={`AI visualization for ${selectedWord || "lookup"}`}
-                        />
-                      </View>
-                    ) : imagePrompt ? (
-                      <TouchableOpacity
-                        onPress={onGenerateImage}
-                        className="py-2 bg-accent-warning/10 border border-accent-warning/30 rounded flex-row items-center justify-center gap-2"
-                        style={nativeWindFallbacks.warningSoft}
-                      >
-                        <Sparkles size={12} color="#F59E0B" />
-                        <Text className="text-accent-warning text-xs font-bold uppercase tracking-wider font-mono">
-                          Generate Visualization
-                        </Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                )}
+            <DictionaryLoadingState
+              isVisible={isInspecting && !inspectorData}
+            />
 
-                {/* Style Switching */}
-                {!isExplaining && contextExplanation && (
-                  <View
-                    className="mt-3 flex-row gap-2 border-t border-accent-primary/20 pt-2"
-                    style={nativeWindFallbacks.primaryTopBorder20}
-                  >
-                    {explainStyle !== "simple" && (
-                      <TouchableOpacity
-                        onPress={() => {
-                          onExplainStyle("simple");
-                          scrollToTop();
-                        }}
-                        className="flex-1 py-1.5 border border-accent-primary/30 rounded items-center"
-                        style={nativeWindFallbacks.primarySoft}
-                      >
-                        <Text className="text-accent-primary text-xs font-mono uppercase">
-                          Simpler
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                    {explainStyle !== "chinese_deep" && (
-                      <TouchableOpacity
-                        onPress={() => {
-                          onExplainStyle("chinese_deep");
-                          scrollToTop();
-                        }}
-                        className="flex-1 py-1.5 border border-accent-warning/30 rounded items-center"
-                        style={nativeWindFallbacks.warningSoft}
-                      >
-                        <Text className="text-accent-warning text-xs font-mono uppercase">
-                          Chinese Deep
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                )}
-              </View>
-            )}
+            <DictionaryTabBar
+              selectedWord={selectedWord}
+              ldoceFound={ldoceFound}
+              collinsFound={collinsFound}
+              effectiveTab={effectiveTab}
+              usagesCount={usages.length}
+              historyCount={history.length}
+              onTabChange={setActiveTab}
+            />
 
-            {/* Dictionary Loading */}
-            {(isInspecting || isExplaining) && !inspectorData && (
-              <View className="flex-row items-center justify-center py-8 space-x-2">
-                <ActivityIndicator size="large" color="#1b1f24" />
-                <Text className="text-text-muted text-sm ml-2 uppercase tracking-widest font-mono">
-                  Consulting Dictionary...
-                </Text>
-              </View>
-            )}
-
-            {/* Dictionary Tabs */}
-            {selectedWord && (
-                <View
-                  className="flex-row border-b border-border mx-4"
-                  style={nativeWindFallbacks.borderBottomDefault}
-                >
-                  {inspectorData?.ldoce?.found && (
-                    <TouchableOpacity
-                      onPress={() => setActiveTab("LDOCE")}
-                      className={`flex-1 py-3 ${
-                        effectiveTab === "LDOCE"
-                          ? "border-b-2 border-accent-primary bg-accent-primary/5"
-                          : ""
-                      }`}
-                      style={
-                        effectiveTab === "LDOCE"
-                          ? nativeWindFallbacks.primaryBottomBorder
-                          : nativeWindFallbacks.borderBottomTransparent
-                      }
-                    >
-                      <Text
-                        className={`text-center text-xs font-bold uppercase tracking-wider ${
-                          effectiveTab === "LDOCE"
-                            ? "text-accent-primary"
-                            : "text-text-muted"
-                        }`}
-                      >
-                        LDOCE
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                  {inspectorData?.collins?.found && (
-                    <TouchableOpacity
-                      onPress={() => setActiveTab("Collins")}
-                      className={`flex-1 py-3 ${
-                        effectiveTab === "Collins"
-                          ? "border-b-2 border-accent-warning bg-accent-warning/5"
-                          : ""
-                      }`}
-                      style={
-                        effectiveTab === "Collins"
-                          ? nativeWindFallbacks.warningBottomBorder
-                          : nativeWindFallbacks.borderBottomTransparent
-                      }
-                    >
-                      <Text
-                        className={`text-center text-xs font-bold uppercase tracking-wider ${
-                          effectiveTab === "Collins"
-                            ? "text-accent-warning"
-                            : "text-text-muted"
-                        }`}
-                      >
-                        Collins
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                    onPress={() => setActiveTab("USAGES")}
-                    className={`flex-1 py-3 ${
-                      effectiveTab === "USAGES"
-                        ? "border-b-2 border-accent-info bg-accent-info/5"
-                        : ""
-                    }`}
-                    style={
-                      effectiveTab === "USAGES"
-                        ? nativeWindFallbacks.infoBottomBorder
-                        : nativeWindFallbacks.borderBottomTransparent
-                    }
-                  >
-                    <Text
-                      className={`text-center text-[10px] font-bold uppercase tracking-wider ${
-                        effectiveTab === "USAGES"
-                          ? "text-accent-info"
-                          : "text-text-muted"
-                      }`}
-                    >
-                      Usages ({usages.length})
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => setActiveTab("HISTORY")}
-                    className={`flex-1 py-3 ${
-                      effectiveTab === "HISTORY"
-                        ? "border-b-2 border-accent-info bg-accent-info/5"
-                        : ""
-                    }`}
-                    style={
-                      effectiveTab === "HISTORY"
-                        ? nativeWindFallbacks.infoBottomBorder
-                        : nativeWindFallbacks.borderBottomTransparent
-                    }
-                  >
-                    <Text
-                      className={`text-center text-[10px] font-bold uppercase tracking-wider ${
-                        effectiveTab === "HISTORY"
-                          ? "text-accent-info"
-                          : "text-text-muted"
-                      }`}
-                    >
-                      History ({history.length})
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-
-            {/* Dictionary Results */}
-            {inspectorData?.found && (
-              <View className="mx-4 mt-4">
-                {effectiveTab === "LDOCE" && inspectorData.ldoce?.found && (
-                  <DictionaryResults
-                    word={selectedWord || ""}
-                    source="LDOCE"
-                    entries={inspectorData.ldoce.entries || []}
-                  />
-                )}
-                {effectiveTab === "Collins" && inspectorData.collins?.found && (
-                  <DictionaryResults
-                    word={selectedWord || ""}
-                    source="Collins"
-                    entries={
-                      inspectorData.collins.entry
-                        ? [inspectorData.collins.entry]
-                        : []
-                    }
-                  />
-                )}
-              </View>
-            )}
-
-            {effectiveTab === "USAGES" && (
-              <VocabularyContextSection
-                activeTab="USAGES"
-                history={history}
-                groupedUsages={groupedUsages}
-                isHistoryLoading={isHistoryLoading}
-                isUsagesLoading={isUsagesLoading}
-              />
-            )}
-
-            {effectiveTab === "HISTORY" && (
-              <VocabularyContextSection
-                activeTab="HISTORY"
-                history={history}
-                groupedUsages={groupedUsages}
-                isHistoryLoading={isHistoryLoading}
-                isUsagesLoading={isUsagesLoading}
-              />
-            )}
-
-            {inspectorData?.found === false &&
-              effectiveTab !== "USAGES" &&
-              effectiveTab !== "HISTORY" && (
-              <View className="mx-4 mt-4 text-text-secondary text-center py-8">
-                <Text className="text-lg font-serif mb-2">Word not found</Text>
-                <Text className="text-sm font-mono text-text-muted">
-                  "{selectedWord}" is not in dictionaries.
-                </Text>
-              </View>
-              )}
-
-            {!inspectorData &&
-              !isInspecting &&
-              effectiveTab !== "USAGES" &&
-              effectiveTab !== "HISTORY" && (
-              <Text className="text-accent-danger text-center text-sm py-8 font-mono mx-4">
-                Failed to load definition
-              </Text>
-              )}
+            <DictionaryBodySection
+              hasInspectorData={hasInspectorData}
+              inspectorFound={inspectorData?.found}
+              ldoceFound={ldoceFound}
+              collinsFound={collinsFound}
+              effectiveTab={effectiveTab}
+              selectedWord={selectedWord}
+              ldoceEntries={ldoceEntries}
+              collinsEntries={collinsEntries}
+              history={history}
+              groupedUsages={groupedUsages}
+              isHistoryLoading={isHistoryLoading}
+              isUsagesLoading={isUsagesLoading}
+              isInspecting={isInspecting}
+            />
           </ScrollView>
 
-          {/* Footer Actions */}
-          <View
-            className="flex-row gap-2 p-4 border-t border-border bg-bg-elevated"
-            style={nativeWindFallbacks.borderTopDefault}
-          >
-            <TouchableOpacity
-              onPress={() => selectedWord && onMarkAsKnown(selectedWord)}
-              className="flex-1 bg-bg-surface border border-border py-3 rounded-xl"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-secondary text-center text-xs font-bold uppercase tracking-wider">
-                Mark Known
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => {
-                if (!selectedWord) return;
-                const addToReview = onAddToReview || onMarkAsKnown;
-                addToReview(selectedWord);
-              }}
-              className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2"
-            >
-              <Bookmark size={16} color="#000" />
-              <Text className="text-text-inverse text-center text-xs font-bold uppercase tracking-wider">
-                Add to Review
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <DictionaryActionFooter
+            selectedWord={selectedWord}
+            onMarkAsKnown={onMarkAsKnown}
+            onAddToReview={onAddToReview}
+          />
         </View>
       </View>
     </Modal>

@@ -1,9 +1,13 @@
-import React, { useState } from "react";
+import React, { memo, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 
-const RevealableTranslation = ({ text }: { text?: string }) => {
+const RevealableTranslation = memo(function RevealableTranslation({
+  text,
+}: {
+  text?: string;
+}) {
   const [isVisible, setIsVisible] = useState(false);
 
   if (!text) return null;
@@ -27,9 +31,16 @@ const RevealableTranslation = ({ text }: { text?: string }) => {
       <Text className="text-text-muted text-xs">Translate</Text>
     </TouchableOpacity>
   );
-};
+});
 
-const EntryHeader = ({ entry, source }: { entry: any; source: string }) => (
+const EntryHeader = memo(function EntryHeader({
+  entry,
+  source,
+}: {
+  entry: any;
+  source: string;
+}) {
+  return (
   <View
     className="px-4 py-3 bg-bg-elevated border-b border-border flex-row items-center gap-3 flex-wrap"
     style={nativeWindFallbacks.borderBottomDefault}
@@ -63,9 +74,17 @@ const EntryHeader = ({ entry, source }: { entry: any; source: string }) => (
       </View>
     )}
   </View>
-);
+  );
+});
 
-const SenseItem = ({ sense, index }: { sense: any; index: number }) => (
+const SenseItem = memo(function SenseItem({
+  sense,
+  index,
+}: {
+  sense: any;
+  index: number;
+}) {
+  return (
   <View className="space-y-2">
     <View className="flex-row items-start gap-2">
       <View className="w-6 h-6 rounded-full bg-accent-primary/20 items-center justify-center">
@@ -96,9 +115,15 @@ const SenseItem = ({ sense, index }: { sense: any; index: number }) => (
       </View>
     )}
   </View>
-);
+  );
+});
 
-const PhrasalVerbs = ({ phrasalVerbs }: { phrasalVerbs: any[] }) => (
+const PhrasalVerbs = memo(function PhrasalVerbs({
+  phrasalVerbs,
+}: {
+  phrasalVerbs: any[];
+}) {
+  return (
   <View
     className="mt-4 pt-4 border-t border-border"
     style={nativeWindFallbacks.borderTopDefault}
@@ -116,9 +141,14 @@ const PhrasalVerbs = ({ phrasalVerbs }: { phrasalVerbs: any[] }) => (
       ))}
     </View>
   </View>
-);
+  );
+});
 
-const Collocations = ({ collocations }: { collocations: any[] }) => {
+const Collocations = memo(function Collocations({
+  collocations,
+}: {
+  collocations: any[];
+}) {
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
   return (
@@ -179,7 +209,7 @@ const Collocations = ({ collocations }: { collocations: any[] }) => {
       </View>
     </View>
   );
-};
+});
 
 const VerbTable = ({ verbTable }: { verbTable: any }) => {
   const [expanded, setExpanded] = useState(false);
@@ -234,7 +264,11 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
   );
 };
 
-const ThesaurusSection = ({ thesaurus }: { thesaurus: any }) => {
+const ThesaurusSection = memo(function ThesaurusSection({
+  thesaurus,
+}: {
+  thesaurus: any;
+}) {
   const [expanded, setExpanded] = useState(false);
 
   if (!thesaurus) return null;
@@ -298,9 +332,9 @@ const ThesaurusSection = ({ thesaurus }: { thesaurus: any }) => {
       )}
     </View>
   );
-};
+});
 
-const DictionaryResults = ({
+const DictionaryResults = memo(function DictionaryResults({
   word,
   source,
   entries = [],
@@ -308,7 +342,7 @@ const DictionaryResults = ({
   word: string;
   source: string;
   entries: any[];
-}) => {
+}) {
   if (!entries || entries.length === 0) {
     return (
       <View
@@ -351,6 +385,6 @@ const DictionaryResults = ({
       ))}
     </View>
   );
-};
+});
 
 export default DictionaryResults;

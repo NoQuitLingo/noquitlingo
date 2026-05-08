@@ -1033,6 +1033,17 @@ function ReadingScreen() {
         () => resolveSentenceIndex(sentence),
       );
 
+      const tapMode = markerTapModeRef.current;
+      const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
+
+      if (shouldOpenDictionary) {
+        explainWordClick(word, sentence, undefined, {
+          sourceType: "epub",
+          sourceId: normalizedSourceId || null,
+        });
+        setModalVisible(true);
+      }
+
       trackEvent({
         event_name: "reading_word_tap",
         module: "reading",
@@ -1054,9 +1065,6 @@ function ReadingScreen() {
         text: normalizedText,
         sentence,
       });
-
-      const tapMode = markerTapModeRef.current;
-      const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
 
       if (!shouldOpenDictionary) {
         if (!optimisticLookupInput) {
@@ -1101,13 +1109,6 @@ function ReadingScreen() {
         });
         return;
       }
-
-      setModalVisible(true);
-
-      explainWordClick(word, sentence, undefined, {
-        sourceType: "epub",
-        sourceId: normalizedSourceId || null,
-      });
 
       if (tapMode.isContentReviewMode && normalizedSourceId) {
         setReviewSignals((prev) =>

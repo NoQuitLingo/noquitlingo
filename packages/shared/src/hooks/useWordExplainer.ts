@@ -32,6 +32,8 @@ export interface UseWordExplainerOptions {
   onLookupLogged?: (payload: LookupLoggedPayload) => void;
   streamExplanation?: WordExplanationStreamer;
   prefetchExplanation?: WordExplanationPrefetcher;
+  deferDictionaryLookup?: boolean;
+  dictionaryLookupDelayMs?: number;
 }
 
 export interface ExplainWordPayload {
@@ -109,6 +111,15 @@ const defaultPrefetchExplanation: WordExplanationPrefetcher = async (payload) =>
   await parseJSONSSEStream(res);
 };
 
+const getExplanationRequestKey = (payload: ExplainWordPayload) =>
+  JSON.stringify([
+    payload.text,
+    payload.sentence,
+    payload.prev_sentence || "",
+    payload.next_sentence || "",
+    payload.style,
+  ]);
+
 /**
  * useWordExplainer - Shared hook for word/phrase explanation functionality
  */
@@ -117,6 +128,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onLookupLogged,
     streamExplanation = defaultStreamExplanation,
     prefetchExplanation = defaultPrefetchExplanation,
+    deferDictionaryLookup = false,
+    dictionaryLookupDelayMs = 350,
   } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -148,6 +161,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   // Request ID ref for cancelling stale streaming requests
   const explainRequestIdRef = useRef(0);
+  const explanationCleanupRef = useRef<WordExplanationCleanup | null>(null);
+  const activeExplanationKeyRef = useRef<string | null>(null);
+  const dictionaryLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const prefetchInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
 
   // Fetch dictionary data when lookupWord changes
@@ -197,6 +215,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
         // 1. Try initial lookup (either keyWord or full phrase)
         let combinedData = await fetchBothDictionaries(lookupWord);
+        if (!cancelled) {
+          setInspectorData(combinedData);
+        }
 
         // 2. Heuristic Fallback: If not found and it's a phrase, try to find a key word
         if (!combinedData.found && lookupWord.includes(" ")) {
@@ -346,12 +367,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
             if (fallbackData.found) {
               combinedData = fallbackData;
+              if (!cancelled) {
+                setInspectorData(combinedData);
+              }
             }
           }
-        }
-
-        if (!cancelled) {
-          setInspectorData(combinedData);
         }
 
         const logRes = await logPromise;
@@ -384,17 +404,125 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookupWord, lookupSource]);
 
-  // Stream context explanation when selectedWord changes
+  const cancelActiveExplanation = useCallback(() => {
+    explanationCleanupRef.current?.();
+    explanationCleanupRef.current = null;
+    activeExplanationKeyRef.current = null;
+  }, []);
+
+  const clearPendingDictionaryLookup = useCallback(() => {
+    if (dictionaryLookupTimerRef.current) {
+      clearTimeout(dictionaryLookupTimerRef.current);
+      dictionaryLookupTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleDictionaryLookup = useCallback(
+    (wordToLookup: string) => {
+      clearPendingDictionaryLookup();
+
+      if (!deferDictionaryLookup) {
+        setLookupWord(wordToLookup);
+        return;
+      }
+
+      dictionaryLookupTimerRef.current = setTimeout(() => {
+        dictionaryLookupTimerRef.current = null;
+        setLookupWord(wordToLookup);
+      }, dictionaryLookupDelayMs);
+    },
+    [
+      clearPendingDictionaryLookup,
+      deferDictionaryLookup,
+      dictionaryLookupDelayMs,
+    ],
+  );
+
+  const startContextExplanation = useCallback(
+    (payload: ExplainWordPayload) => {
+      cancelActiveExplanation();
+
+      const requestKey = getExplanationRequestKey(payload);
+      const currentRequestId = ++explainRequestIdRef.current;
+      let cancelled = false;
+      let cleanupStream: WordExplanationCleanup | undefined;
+
+      activeExplanationKeyRef.current = requestKey;
+      setIsExplaining(true);
+      setContextExplanation("");
+      setImagePrompt(null);
+
+      const cleanup = () => {
+        cancelled = true;
+        cleanupStream?.();
+      };
+      explanationCleanupRef.current = cleanup;
+
+      const isCurrent = () =>
+        !cancelled && explainRequestIdRef.current === currentRequestId;
+
+      const clearCurrentCleanup = () => {
+        if (explanationCleanupRef.current === cleanup) {
+          explanationCleanupRef.current = null;
+        }
+      };
+
+      const startStream = async () => {
+        try {
+          const maybeCleanup = await streamExplanation(payload, {
+            isCurrent,
+            onChunk: (text) => {
+              if (isCurrent()) setContextExplanation((prev) => prev + text);
+            },
+            onImagePrompt: (prompt) => {
+              if (isCurrent()) setImagePrompt(prompt);
+            },
+            onDone: () => {
+              if (isCurrent()) setIsExplaining(false);
+              clearCurrentCleanup();
+            },
+            onError: (err) => {
+              console.error("Stream error:", err);
+              if (isCurrent()) setIsExplaining(false);
+              clearCurrentCleanup();
+            },
+          });
+
+          if (typeof maybeCleanup === "function") {
+            if (cancelled) {
+              maybeCleanup();
+            } else {
+              cleanupStream = maybeCleanup;
+            }
+          }
+        } catch (e) {
+          console.error("Stream error:", e);
+          if (isCurrent()) {
+            setIsExplaining(false);
+          }
+          clearCurrentCleanup();
+        }
+      };
+
+      void startStream();
+
+      return cleanup;
+    },
+    [cancelActiveExplanation, streamExplanation],
+  );
+
+  useEffect(() => {
+    return () => {
+      cancelActiveExplanation();
+      clearPendingDictionaryLookup();
+    };
+  }, [cancelActiveExplanation, clearPendingDictionaryLookup]);
+
+  // Stream context explanation when selectedWord changes. Most lookups start
+  // immediately in the click handler; this effect is the fallback for style
+  // changes or external state changes.
   useEffect(() => {
     if (!selectedWord || !currentSentenceContext) return;
-
-    const currentRequestId = ++explainRequestIdRef.current;
-    let cancelled = false;
-    let cleanupStream: WordExplanationCleanup | undefined;
-
-    setIsExplaining(true);
-    setContextExplanation("");
-    setImagePrompt(null);
 
     const payload: ExplainWordPayload = {
       text: selectedWord,
@@ -404,55 +532,17 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       style: explainStyle,
     };
 
-    const isCurrent = () =>
-      !cancelled && explainRequestIdRef.current === currentRequestId;
+    if (activeExplanationKeyRef.current === getExplanationRequestKey(payload)) {
+      return;
+    }
 
-    const startStream = async () => {
-      try {
-        const maybeCleanup = await streamExplanation(payload, {
-          isCurrent,
-          onChunk: (text) => {
-            if (isCurrent()) setContextExplanation((prev) => prev + text);
-          },
-          onImagePrompt: (prompt) => {
-            if (isCurrent()) setImagePrompt(prompt);
-          },
-          onDone: () => {
-            if (isCurrent()) setIsExplaining(false);
-          },
-          onError: (err) => {
-            console.error("Stream error:", err);
-            if (isCurrent()) setIsExplaining(false);
-          },
-        });
-
-        if (typeof maybeCleanup === "function") {
-          if (cancelled) {
-            maybeCleanup();
-          } else {
-            cleanupStream = maybeCleanup;
-          }
-        }
-      } catch (e) {
-        console.error("Stream error:", e);
-        if (isCurrent()) {
-          setIsExplaining(false);
-        }
-      }
-    };
-
-    startStream();
-
-    return () => {
-      cancelled = true;
-      cleanupStream?.();
-    };
+    return startContextExplanation(payload);
   }, [
     selectedWord,
     currentSentenceContext,
     explainStyle,
     extraContext,
-    streamExplanation,
+    startContextExplanation,
   ]);
 
   // Handle word/phrase click
@@ -471,6 +561,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       setIsPhrase(hasMultipleWords);
       setInspectorData(null);
+      setIsInspecting(false);
+      clearPendingDictionaryLookup();
+      setLookupWord(null);
       setCurrentSentenceContext(sentence || "");
       setContextExplanation("");
       setGeneratedImage(null);
@@ -484,24 +577,43 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       setSelectedWord(cleanWord);
 
+      if (sentence) {
+        startContextExplanation({
+          text: cleanWord,
+          sentence,
+          prev_sentence: extraContext.prevSentence,
+          next_sentence: extraContext.nextSentence,
+          style: "default",
+        });
+      }
+
       const wordToLookup =
         keyWord && keyWord.trim() ? keyWord.toLowerCase().trim() : cleanWord;
-      setLookupWord(wordToLookup);
+      scheduleDictionaryLookup(wordToLookup);
     },
-    [],
+    [
+      clearPendingDictionaryLookup,
+      extraContext,
+      scheduleDictionaryLookup,
+      startContextExplanation,
+    ],
   );
 
   // Close inspector
   const closeInspector = useCallback(() => {
+    cancelActiveExplanation();
+    clearPendingDictionaryLookup();
     setSelectedWord(null);
     setLookupWord(null);
     setInspectorData(null);
+    setIsInspecting(false);
     setContextExplanation("");
+    setIsExplaining(false);
     setGeneratedImage(null);
     setImagePrompt(null);
     setIsPhrase(false);
     setLookupSource({ sourceType: "sentence_study", sourceId: null });
-  }, []);
+  }, [cancelActiveExplanation]);
 
   // Change explanation style
   const changeExplainStyle = useCallback((newStyle: string) => {

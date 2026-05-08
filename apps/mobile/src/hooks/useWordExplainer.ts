@@ -115,6 +115,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     ...options,
     streamExplanation: options.streamExplanation ?? streamMobileExplanation,
     prefetchExplanation: options.prefetchExplanation ?? prefetchMobileExplanation,
+    deferDictionaryLookup: options.deferDictionaryLookup ?? true,
   });
 }
 
