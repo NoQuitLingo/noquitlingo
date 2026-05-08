@@ -997,13 +997,22 @@ class EpubProvider(BaseContentProvider):
 
         sentences = []
         start = 0
+        title_abbreviations = ("mr.", "mrs.", "ms.", "dr.")
         for match in re.finditer(r"(?<=[.!?])\s+", text):
             boundary_end = match.end()
+            prefix = text[: match.start()].lower()
             if (
                 text[match.start() - 1] == "."
-                and text[: match.start()].lower().endswith("no.")
+                and prefix.endswith("no.")
                 and boundary_end < len(text)
                 and text[boundary_end].isdigit()
+            ):
+                continue
+            if (
+                text[match.start() - 1] == "."
+                and prefix.endswith(title_abbreviations)
+                and boundary_end < len(text)
+                and text[boundary_end].isupper()
             ):
                 continue
             sentences.append(text[start : match.start()])

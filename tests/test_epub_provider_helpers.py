@@ -280,6 +280,10 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
     assert provider.split_sentences(
         "Keep __LUMORA_PROTECTED_DOT__ literal. Next sentence."
     ) == ["Keep __LUMORA_PROTECTED_DOT__ literal.", "Next sentence."]
+    assert provider.split_sentences("Mr. Smith arrived. Mrs. Smith stayed.") == [
+        "Mr. Smith arrived.",
+        "Mrs. Smith stayed.",
+    ]
 
 
 def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tmp_path):
