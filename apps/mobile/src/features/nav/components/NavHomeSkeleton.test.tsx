@@ -1,0 +1,82 @@
+import React from "react";
+import { act, create } from "react-test-renderer";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+vi.stubGlobal("React", React);
+
+vi.mock("react-native", async () => {
+  const React = await import("react");
+
+  const createHostComponent = (name: string) => {
+    const Component = React.forwardRef<any, any>((props, ref) =>
+      React.createElement(name, { ...props, ref }, props.children),
+    );
+    Component.displayName = name;
+    return Component;
+  };
+
+  return {
+    Animated: {
+      View: createHostComponent("Animated.View"),
+      Value: class {
+        constructor(public value: number) {}
+      },
+      loop: () => ({ start: vi.fn(), stop: vi.fn() }),
+      sequence: () => ({}),
+      timing: () => ({}),
+    },
+    StyleSheet: { create: (styles: unknown) => styles },
+    Text: createHostComponent("Text"),
+    View: createHostComponent("View"),
+  };
+});
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const originalConsoleError = console.error;
+const consoleErrorSpy = vi
+  .spyOn(console, "error")
+  .mockImplementation((...args: Parameters<typeof console.error>) => {
+    if (
+      typeof args[0] === "string" &&
+      args[0].includes("react-test-renderer is deprecated")
+    ) {
+      return;
+    }
+    originalConsoleError(...args);
+  });
+
+afterAll(() => {
+  consoleErrorSpy.mockRestore();
+});
+
+import {
+  NavHomeLoadingSkeleton,
+  NavSourcesLoadingSkeleton,
+} from "./NavHomeSkeleton";
+
+const renderTree = (element: React.ReactElement) => {
+  let tree!: ReturnType<typeof create>;
+  act(() => {
+    tree = create(element);
+  });
+  return tree;
+};
+
+describe("NavHomeSkeleton", () => {
+  it("renders a full mobile home skeleton with accessible loading text", () => {
+    const tree = renderTree(<NavHomeLoadingSkeleton contentWidth={360} />);
+    const text = JSON.stringify(tree.toJSON());
+
+    expect(text).toContain("Loading home dashboard");
+    expect(text).toContain("Continue Learning");
+    expect(text).toContain("Explore Collections");
+  });
+
+  it("renders source placeholders without using ActivityIndicator", () => {
+    const tree = renderTree(<NavSourcesLoadingSkeleton />);
+
+    expect(tree.root.findAllByType("ActivityIndicator")).toHaveLength(0);
+    expect(JSON.stringify(tree.toJSON())).toContain("Loading source collections");
+  });
+});

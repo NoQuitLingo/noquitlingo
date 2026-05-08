@@ -62,6 +62,10 @@ import {
   elevatedCardClass,
   withTone,
 } from "./navDashboard/coverCard";
+import {
+  NavDashboardLoadingSkeleton,
+  NavSourcesLoadingSkeleton,
+} from "./navDashboard/NavDashboardSkeleton";
 import { buildContinueItems } from "./navDashboard/continueItems";
 import {
   buildCollectionSources,
@@ -1077,9 +1081,7 @@ export default function NavDashboard() {
         />
 
         {loading ? (
-          <main className="relative z-10 mx-auto flex min-h-[50vh] w-full max-w-6xl items-center justify-center px-5 lg:px-10">
-            <Loader2 className="h-8 w-8 animate-spin text-accent-primary" />
-          </main>
+          <NavDashboardLoadingSkeleton />
         ) : error ? (
           <main className="relative z-10 mx-auto w-full max-w-6xl px-5 py-12 lg:px-10">
             <div
@@ -1269,10 +1271,7 @@ export default function NavDashboard() {
                   </div>
 
                   {sourcesInitialLoading ? (
-                    <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-bg-surface/95 p-4 text-sm text-text-muted shadow-xl backdrop-blur-xl">
-                      <Loader2 className="h-4 w-4 animate-spin text-accent-primary" />
-                      <span>Loading sources in the background...</span>
-                    </div>
+                    <NavSourcesLoadingSkeleton />
                   ) : sourcesError && !hasSourceData ? (
                     <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl">
                       <p className="text-sm font-semibold text-text-primary">
@@ -1405,10 +1404,7 @@ export default function NavDashboard() {
                   </button>
                 </div>
               ) : sourcesInitialLoading ? (
-                <div className="inline-flex items-center gap-3 rounded-2xl border border-border-default bg-bg-surface/95 p-4 text-sm text-text-muted shadow-xl backdrop-blur-xl">
-                  <Loader2 className="h-4 w-4 animate-spin text-accent-primary" />
-                  <span>Loading sources in the background...</span>
-                </div>
+                <NavSourcesLoadingSkeleton />
               ) : sourcesError && !hasSourceData ? (
                 <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
                   <p className="text-sm font-semibold text-text-primary">

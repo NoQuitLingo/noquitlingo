@@ -55,6 +55,10 @@ import {
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { DiscoverRailSection } from "../components/DiscoverRailSection";
+import {
+  NavHomeLoadingSkeleton,
+  NavSourcesLoadingSkeleton,
+} from "../components/NavHomeSkeleton";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { cacheProtectedCover } from "../navCoverCache";
@@ -781,15 +785,7 @@ export default function NavScreen() {
         contentContainerStyle={{ paddingBottom: 120 }}
       >
         {loading ? (
-          <View
-            className="bg-bg-surface border border-border-default rounded-2xl p-6 mt-2 flex-row items-center justify-center"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
-            <Text className="text-text-muted text-xs ml-3">
-              Loading dashboard...
-            </Text>
-          </View>
+          <NavHomeLoadingSkeleton contentWidth={contentWidth} />
         ) : error ? (
           <View
             className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-2"
@@ -966,15 +962,7 @@ export default function NavScreen() {
                 />
 
                 {sourcesLoading ? (
-                  <View
-                    className="bg-bg-surface border border-border-default rounded-2xl p-4 flex-row items-center"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
-                    <Text className="text-text-muted text-xs ml-3">
-                      Loading sources in the background...
-                    </Text>
-                  </View>
+                  <NavSourcesLoadingSkeleton />
                 ) : sourcesError ? (
                   <View
                     className="bg-bg-surface border border-border-default rounded-2xl p-4"
