@@ -273,6 +273,10 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
     assert provider.get_block_sentence_count(article) == 2
 
     assert provider.split_sentences("Alpha. Bravo!") == ["Alpha.", "Bravo!"]
+    assert provider.split_sentences("This is No. 1 example. Next sentence.") == [
+        "This is No. 1 example.",
+        "Next sentence.",
+    ]
 
 
 def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tmp_path):
