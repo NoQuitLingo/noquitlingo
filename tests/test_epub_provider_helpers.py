@@ -284,6 +284,10 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
         "Mr. Smith arrived.",
         "Mrs. Smith stayed.",
     ]
+    assert provider.split_sentences("I met Mr. Next sentence.") == [
+        "I met Mr.",
+        "Next sentence.",
+    ]
     assert provider.split_sentences("Mr. and Mrs. Smith arrived. Next sentence.") == [
         "Mr. and Mrs. Smith arrived.",
         "Next sentence.",

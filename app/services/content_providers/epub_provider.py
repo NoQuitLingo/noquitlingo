@@ -1025,6 +1025,7 @@ class EpubProvider(BaseContentProvider):
             "this",
             "we",
         }
+        title_sentence_starters = st_sentence_starters | {"next", "tomorrow"}
         for match in re.finditer(r"(?<=[.!?])\s+", text):
             boundary_end = match.end()
             abbreviation_match = re.search(r"\b([A-Za-z]+)\.$", text[: match.start()])
@@ -1049,7 +1050,10 @@ class EpubProvider(BaseContentProvider):
                 text[match.start() - 1] == "."
                 and abbreviation in title_abbreviations
                 and boundary_end < len(text)
-                and (next_word_match or paired_title_match)
+                and (
+                    paired_title_match
+                    or (next_word_match and next_word not in title_sentence_starters)
+                )
             ):
                 continue
             if (
