@@ -52,6 +52,7 @@ const IS_REACT_NATIVE_DEV = typeof __DEV__ !== "undefined" && __DEV__;
 const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = IS_REACT_NATIVE_DEV;
 const ENABLE_ANDROID_MEDIA3_PCM_TAP_CC = true;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
+const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
 
 class AudioService {
   private player: AudioPlayer | null = null;
@@ -394,9 +395,21 @@ class AudioService {
     const savedPosition = Number(
       episode.position_seconds ?? (episode as any).current_position ?? 0,
     );
+    const savedDuration = Number(episode.duration_seconds ?? 0);
+    const hasExplicitStartPosition =
+      typeof startPosition === "number" && Number.isFinite(startPosition);
+    const shouldReplayFinishedFromBeginning =
+      !hasExplicitStartPosition &&
+      Boolean(episode.is_finished) &&
+      Number.isFinite(savedPosition) &&
+      Number.isFinite(savedDuration) &&
+      savedDuration > 0 &&
+      savedPosition >= savedDuration - PODCAST_REPLAY_END_EPSILON_SECONDS;
     const resolvedStartPosition =
-      typeof startPosition === "number" && Number.isFinite(startPosition)
+      hasExplicitStartPosition
         ? Math.max(0, startPosition)
+        : shouldReplayFinishedFromBeginning
+          ? 0
         : Math.max(0, Number.isFinite(savedPosition) ? savedPosition : 0);
 
     // If playing same episode, just toggle or ensure playing

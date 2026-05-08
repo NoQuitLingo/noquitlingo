@@ -942,6 +942,31 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("replays a finished podcast from the beginning when saved at the end", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Completed at end",
+        audio_url: "https://example.com/completed.mp3",
+        duration_seconds: 100,
+        position_seconds: 99,
+        is_finished: true,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(player.seekTo).not.toHaveBeenCalled();
+      expect(usePodcastStore.getState().position).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("commits v2 playback snapshots while a mobile podcast is playing", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
