@@ -327,14 +327,14 @@ describe("reader collocation loading windows", () => {
     );
   });
 
-  it("keeps a half-screen of previous sentences rich after the window expands", () => {
+  it("keeps all mounted sentences rich after the initial window expands", () => {
     expect(
       getReaderRichSentenceWindow({
         isExpanded: true,
         resumeSentenceIndex: 4,
         visibleSentenceIndex: 20,
       }),
-    ).toEqual({ centerIndex: 20, before: 8, after: 6 });
+    ).toBeNull();
 
     expect(
       getReaderRichSentenceWindow({

@@ -49,7 +49,7 @@ const INITIAL_READER_COLLOCATION_COUNT = 6;
 const READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER = 8;
 const READER_VIEWPORT_NEXT_SENTENCE_BUFFER = 6;
 const READER_COLLOCATION_BEFORE = READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER;
-const READER_COLLOCATION_AFTER = 6;
+const READER_COLLOCATION_AFTER = READER_VIEWPORT_NEXT_SENTENCE_BUFFER;
 const READER_COLLOCATION_PREFETCH_COUNT = 6;
 
 const normalizeSentenceIndex = (value: number | null): number | null => {
@@ -158,11 +158,17 @@ export const getReaderRichSentenceWindow = ({
   centerIndex: number;
   before: number;
   after: number;
-} => ({
-  centerIndex: visibleSentenceIndex ?? resumeSentenceIndex ?? 0,
-  before: isExpanded ? READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER : 0,
-  after: isExpanded ? READER_VIEWPORT_NEXT_SENTENCE_BUFFER : 0,
-});
+} | null => {
+  if (isExpanded) {
+    return null;
+  }
+
+  return {
+    centerIndex: visibleSentenceIndex ?? resumeSentenceIndex ?? 0,
+    before: 0,
+    after: 0,
+  };
+};
 
 export const canStartReaderCollocationLoading = ({
   readerBootstrapReady,
