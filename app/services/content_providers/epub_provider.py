@@ -997,22 +997,63 @@ class EpubProvider(BaseContentProvider):
 
         sentences = []
         start = 0
-        title_abbreviations = ("mr.", "mrs.", "ms.", "dr.")
+        title_abbreviations = (
+            "mr.",
+            "mrs.",
+            "ms.",
+            "dr.",
+            "prof.",
+            "rev.",
+            "gen.",
+            "capt.",
+            "lt.",
+            "col.",
+            "sgt.",
+            "mx.",
+        )
+        st_sentence_starters = {
+            "a",
+            "an",
+            "he",
+            "i",
+            "it",
+            "she",
+            "that",
+            "the",
+            "there",
+            "they",
+            "this",
+            "we",
+        }
         for match in re.finditer(r"(?<=[.!?])\s+", text):
             boundary_end = match.end()
-            prefix = text[: match.start()].lower()
+            abbreviation_match = re.search(r"\b([A-Za-z]+)\.$", text[: match.start()])
+            abbreviation = (
+                f"{abbreviation_match.group(1).lower()}."
+                if abbreviation_match
+                else ""
+            )
+            next_word_match = re.match(r"[A-Z][A-Za-z'-]*", text[boundary_end:])
+            next_word = next_word_match.group(0).lower() if next_word_match else ""
             if (
                 text[match.start() - 1] == "."
-                and prefix.endswith("no.")
+                and abbreviation == "no."
                 and boundary_end < len(text)
                 and text[boundary_end].isdigit()
             ):
                 continue
             if (
                 text[match.start() - 1] == "."
-                and prefix.endswith(title_abbreviations)
+                and abbreviation in title_abbreviations
                 and boundary_end < len(text)
-                and text[boundary_end].isupper()
+                and next_word_match
+            ):
+                continue
+            if (
+                text[match.start() - 1] == "."
+                and abbreviation == "st."
+                and next_word
+                and next_word not in st_sentence_starters
             ):
                 continue
             sentences.append(text[start : match.start()])

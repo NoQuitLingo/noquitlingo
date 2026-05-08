@@ -284,6 +284,24 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
         "Mr. Smith arrived.",
         "Mrs. Smith stayed.",
     ]
+    assert provider.split_sentences(
+        "Prof. Smith spoke. Rev. King listened. Gen. Grant arrived. "
+        "Capt. Jones left. Lt. Clark met Col. Adams. Sgt. Pepper sang. "
+        "Mx. Taylor waited. St. John smiled."
+    ) == [
+        "Prof. Smith spoke.",
+        "Rev. King listened.",
+        "Gen. Grant arrived.",
+        "Capt. Jones left.",
+        "Lt. Clark met Col. Adams.",
+        "Sgt. Pepper sang.",
+        "Mx. Taylor waited.",
+        "St. John smiled.",
+    ]
+    assert provider.split_sentences("We stopped on Main St. It was late.") == [
+        "We stopped on Main St.",
+        "It was late.",
+    ]
 
 
 def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tmp_path):
