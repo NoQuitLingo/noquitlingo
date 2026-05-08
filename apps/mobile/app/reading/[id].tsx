@@ -350,12 +350,21 @@ function ReadingScreen() {
   const rendererRef = useRef<NativeReadingRendererHandle | null>(null);
   const pageRendererRef = useRef<NativePageReadingRendererHandle | null>(null);
   const isMountedRef = useRef(true);
+  const markerTapModeRef = useRef({
+    markerModeEnabled: effectiveMarkerModeEnabled,
+    isContentReviewMode,
+  });
   const lastKnownSentenceIndexRef = useRef<number | null>(null);
   const pendingInitialResumeRef = useRef<InteractionHandle | null>(null);
   const deferredMarkerHandlesRef = useRef<Set<InteractionHandle>>(new Set());
   const resumedSourceRef = useRef<string | null>(null);
   const restorePhaseRef = useRef<ReaderRestorePhase>("idle");
   const restoreSettleCancelRef = useRef<(() => void) | null>(null);
+
+  // List cells can keep older callback props; read marker mode from a ref so
+  // toolbar toggles apply immediately without forcing a full list re-render.
+  markerTapModeRef.current.markerModeEnabled = effectiveMarkerModeEnabled;
+  markerTapModeRef.current.isContentReviewMode = isContentReviewMode;
 
   const setRestorePhase = useCallback((phase: ReaderRestorePhase) => {
     restorePhaseRef.current = phase;
@@ -1000,10 +1009,8 @@ function ReadingScreen() {
         sentence,
       });
 
-      const shouldOpenDictionary = shouldOpenDictionaryForReadingTap({
-        markerModeEnabled: effectiveMarkerModeEnabled,
-        isContentReviewMode,
-      });
+      const tapMode = markerTapModeRef.current;
+      const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
 
       if (!shouldOpenDictionary) {
         if (!optimisticLookupInput) {
@@ -1056,7 +1063,7 @@ function ReadingScreen() {
         sourceId: normalizedSourceId || null,
       });
 
-      if (isContentReviewMode && normalizedSourceId) {
+      if (tapMode.isContentReviewMode && normalizedSourceId) {
         setReviewSignals((prev) =>
           addReadingReviewSignal(prev, {
             sourceId: normalizedSourceId,
@@ -1070,10 +1077,8 @@ function ReadingScreen() {
     [
       articleSourceId,
       autoPronounce,
-      effectiveMarkerModeEnabled,
       explainWordClick,
       id,
-      isContentReviewMode,
       markerModePrefetchExplanation,
       playTtsAudio,
       prefetchContextExplanation,
