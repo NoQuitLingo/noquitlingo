@@ -28,6 +28,7 @@ export async function parseJSONSSEStream(
   let reader: ReadableStreamDefaultReader | null = null;
   let decoder: TextDecoder | null = null;
   let buffer = "";
+  let hasProcessedDone = false;
 
   // Check if getReader is available (browser)
   if (response.body && typeof response.body.getReader === "function") {
@@ -46,7 +47,9 @@ export async function parseJSONSSEStream(
       for (const line of lines) {
         processLine(line);
       }
-      onDone?.({});
+      if (!hasProcessedDone) {
+        onDone?.({});
+      }
       return;
     } catch (error) {
       onError?.(error instanceof Error ? error : new Error(String(error)));
@@ -96,6 +99,7 @@ export async function parseJSONSSEStream(
         if (data.type === "chunk") {
           onChunk?.(data.content);
         } else if (data.type === "done") {
+          hasProcessedDone = true;
           onDone?.(data);
         } else if (data.type === "error") {
           onError?.(new Error(data.message || "Stream error"));
