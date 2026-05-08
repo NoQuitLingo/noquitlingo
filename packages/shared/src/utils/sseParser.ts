@@ -25,14 +25,12 @@ export async function parseJSONSSEStream(
 ) {
   const { onChunk, onDone, onError, onEvent } = handlers;
 
-  if (!response.body) return;
-
   let reader: ReadableStreamDefaultReader | null = null;
   let decoder: TextDecoder | null = null;
   let buffer = "";
 
   // Check if getReader is available (browser)
-  if (typeof response.body.getReader === "function") {
+  if (response.body && typeof response.body.getReader === "function") {
     reader = response.body.getReader();
     decoder = new TextDecoder();
   } else {
@@ -123,14 +121,12 @@ export async function parseTextSSEStream(
   const { onText, onDone, onError } = handlers;
   const { abortCheck } = options;
 
-  if (!response.body) return;
-
   let reader: ReadableStreamDefaultReader | null = null;
   let decoder: TextDecoder | null = null;
   let buffer = "";
 
   // Check if getReader is available (browser)
-  if (typeof response.body.getReader === "function") {
+  if (response.body && typeof response.body.getReader === "function") {
     reader = response.body.getReader();
     decoder = new TextDecoder();
   } else {

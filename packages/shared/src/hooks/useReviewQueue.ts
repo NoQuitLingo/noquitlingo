@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { authService, apiGet, apiPost } from "@lumoralingo/api";
-import { parseJSONSSEStream, parseTextSSEStream } from "../utils/sseParser";
+import { parseJSONSSEStream } from "../utils/sseParser";
 
 export interface ReviewItem {
   id: number;
@@ -337,20 +337,14 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
         // Use appropriate parser based on endpoint
         if (hasHighlights) {
-          await parseTextSSEStream(
-            res,
-            {
-              onText: (text) => {
-                if (helpRequestIdRef.current === currentRequestId) {
-                  setHelpContent((prev) => prev + text);
-                }
-              },
-              onError: (err) => console.error(err),
+          await parseJSONSSEStream(res, {
+            onChunk: (content) => {
+              if (helpRequestIdRef.current === currentRequestId) {
+                setHelpContent((prev) => prev + content);
+              }
             },
-            {
-              abortCheck: () => helpRequestIdRef.current !== currentRequestId,
-            },
-          );
+            onError: (err) => console.error(err),
+          });
         } else {
           await parseJSONSSEStream(res, {
             onChunk: (content) => {
