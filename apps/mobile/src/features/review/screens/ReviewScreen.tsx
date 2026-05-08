@@ -231,6 +231,8 @@ export default function ReviewScreen() {
           className="absolute left-5 top-4 flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
           onPress={backToReviewHub}
+          accessibilityRole="button"
+          accessibilityLabel="Back to review hub"
         >
           <ArrowLeft size={14} color="#4b5563" />
           <Text className="ml-1.5 text-text-secondary text-xs font-bold uppercase tracking-wide">
@@ -286,6 +288,8 @@ export default function ReviewScreen() {
             className="h-10 w-10 rounded-2xl bg-bg-elevated border border-border-default items-center justify-center"
             style={nativeWindFallbacks.borderDefault}
             onPress={backToReviewHub}
+            accessibilityRole="button"
+            accessibilityLabel="Back to review hub"
           >
             <ArrowLeft size={16} color="#4b5563" />
           </TouchableOpacity>
