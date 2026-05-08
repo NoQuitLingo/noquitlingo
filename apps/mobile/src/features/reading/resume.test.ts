@@ -327,14 +327,14 @@ describe("reader collocation loading windows", () => {
     );
   });
 
-  it("keeps all mounted sentences rich after the initial window expands", () => {
+  it("keeps a stable rich window after the initial window expands", () => {
     expect(
       getReaderRichSentenceWindow({
         isExpanded: true,
         resumeSentenceIndex: 4,
         visibleSentenceIndex: 20,
       }),
-    ).toBeNull();
+    ).toEqual({ centerIndex: 18, before: 8, after: 6 });
 
     expect(
       getReaderRichSentenceWindow({
@@ -343,5 +343,21 @@ describe("reader collocation loading windows", () => {
         visibleSentenceIndex: 20,
       }),
     ).toEqual({ centerIndex: 20, before: 0, after: 0 });
+  });
+
+  it("does not move the expanded rich window for every single visible sentence", () => {
+    expect(
+      getReaderRichSentenceWindow({
+        isExpanded: true,
+        resumeSentenceIndex: 4,
+        visibleSentenceIndex: 20,
+      }),
+    ).toEqual(
+      getReaderRichSentenceWindow({
+        isExpanded: true,
+        resumeSentenceIndex: 4,
+        visibleSentenceIndex: 23,
+      }),
+    );
   });
 });

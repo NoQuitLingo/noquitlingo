@@ -42,7 +42,14 @@ import {
   playAuthenticatedTts,
   stopTtsPlayback,
 } from "../../src/utils/ttsAudio";
-import { useRef, useState, useEffect, useCallback, useMemo } from "react";
+import {
+  useRef,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  startTransition,
+} from "react";
 import { ChevronLeft, ListChecks } from "lucide-react-native";
 import type { AudioPlayer } from "expo-audio";
 import {
@@ -109,6 +116,8 @@ import { surfaceStyles } from "../../src/styles/surfaces";
 type InteractionHandle = {
   cancel?: () => void;
 };
+
+const RICH_WINDOW_SETTLE_DELAY_MS = 220;
 
 function ReadingScreen() {
   const { id, review_item_id, review_mode } = useLocalSearchParams<{
@@ -189,6 +198,9 @@ function ReadingScreen() {
   );
   const [accessToken, setAccessToken] = useState("");
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
+    number | null
+  >(null);
+  const [richWindowAnchorIndex, setRichWindowAnchorIndex] = useState<
     number | null
   >(null);
   const [isRichWindowExpanded, setIsRichWindowExpanded] = useState(false);
@@ -574,6 +586,7 @@ function ReadingScreen() {
     setSuppressedLookupTexts([]);
     setReviewSignals({});
     setVisibleSentenceIndex(null);
+    setRichWindowAnchorIndex(null);
     setIsRichWindowExpanded(false);
     pendingInitialResumeRef.current?.cancel?.();
     pendingInitialResumeRef.current = null;
@@ -639,6 +652,7 @@ function ReadingScreen() {
     const normalizedSourceId = articleSourceId.trim();
     if (isPageReader || !readerBootstrapReady || !normalizedSourceId) {
       setIsRichWindowExpanded(false);
+      setRichWindowAnchorIndex(null);
       return;
     }
 
@@ -661,6 +675,31 @@ function ReadingScreen() {
       handle.cancel?.();
     };
   }, [articleSourceId, isPageReader, readerBootstrapReady]);
+
+  useEffect(() => {
+    if (isPageReader || visibleSentenceIndex === null) {
+      return;
+    }
+
+    if (!isRichWindowExpanded) {
+      setRichWindowAnchorIndex((previous) =>
+        previous === visibleSentenceIndex ? previous : visibleSentenceIndex,
+      );
+      return;
+    }
+
+    const handle = setTimeout(() => {
+      startTransition(() => {
+        setRichWindowAnchorIndex((previous) =>
+          previous === visibleSentenceIndex ? previous : visibleSentenceIndex,
+        );
+      });
+    }, RICH_WINDOW_SETTLE_DELAY_MS);
+
+    return () => {
+      clearTimeout(handle);
+    };
+  }, [isPageReader, isRichWindowExpanded, visibleSentenceIndex]);
 
   const loadResumeCollocationWindow = useCallback(() => {
     if (
@@ -694,6 +733,10 @@ function ReadingScreen() {
     resumeAnchor,
   ]);
 
+  const collocationWindowAnchorIndex = isRichWindowExpanded
+    ? richWindowAnchorIndex
+    : visibleSentenceIndex;
+
   useEffect(() => {
     if (isPageReader || !allSentences.length) {
       return;
@@ -710,11 +753,11 @@ function ReadingScreen() {
     }
 
     const loadSentences =
-      visibleSentenceIndex === null
+      collocationWindowAnchorIndex === null
         ? getInitialReaderCollocationSentences(allSentences, resumeAnchor)
         : getReaderCollocationSentencesAroundIndex(
             allSentences,
-            visibleSentenceIndex,
+            collocationWindowAnchorIndex,
           );
 
     if (loadSentences.length > 0) {
@@ -722,7 +765,7 @@ function ReadingScreen() {
     }
 
     const prefetchCenterIndex =
-      visibleSentenceIndex ??
+      collocationWindowAnchorIndex ??
       (resumeAnchor?.kind === "sentence" ? resumeAnchor.index : 0);
     const prefetchSentences = getReaderCollocationPrefetchSentences(
       allSentences,
@@ -733,13 +776,13 @@ function ReadingScreen() {
     }
   }, [
     allSentences,
+    collocationWindowAnchorIndex,
     isPageReader,
     loadCollocations,
     prefetchCollocations,
     readerBootstrapReady,
     resumeAnchor,
     restorePhase,
-    visibleSentenceIndex,
   ]);
 
   const activeWordbookSet = useMemo(
@@ -772,14 +815,17 @@ function ReadingScreen() {
     () => normalizeArticleNodes(article),
     [article],
   );
+  const richWindowCenterIndex = isRichWindowExpanded
+    ? richWindowAnchorIndex
+    : visibleSentenceIndex;
   const richSentenceWindow = useMemo(
     () =>
       getReaderRichSentenceWindow({
         isExpanded: isRichWindowExpanded,
         resumeSentenceIndex,
-        visibleSentenceIndex,
+        visibleSentenceIndex: richWindowCenterIndex,
       }),
-    [isRichWindowExpanded, resumeSentenceIndex, visibleSentenceIndex],
+    [isRichWindowExpanded, resumeSentenceIndex, richWindowCenterIndex],
   );
 
   const currentPageSection = useMemo<NativePageReadingSection>(
@@ -1246,6 +1292,11 @@ function ReadingScreen() {
       });
 
       lastKnownSentenceIndexRef.current = restorePlan.sentenceIndex;
+      setRichWindowAnchorIndex((previous) =>
+        previous === restorePlan.sentenceIndex
+          ? previous
+          : restorePlan.sentenceIndex,
+      );
       setVisibleSentenceIndex((previous) =>
         previous === restorePlan.sentenceIndex
           ? previous

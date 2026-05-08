@@ -51,6 +51,9 @@ const READER_VIEWPORT_NEXT_SENTENCE_BUFFER = 6;
 const READER_COLLOCATION_BEFORE = READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER;
 const READER_COLLOCATION_AFTER = READER_VIEWPORT_NEXT_SENTENCE_BUFFER;
 const READER_COLLOCATION_PREFETCH_COUNT = 6;
+const READER_RICH_WINDOW_STRIDE = READER_VIEWPORT_NEXT_SENTENCE_BUFFER;
+const READER_RICH_WINDOW_BEFORE = READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER;
+const READER_RICH_WINDOW_AFTER = READER_VIEWPORT_NEXT_SENTENCE_BUFFER;
 
 const normalizeSentenceIndex = (value: number | null): number | null => {
   if (typeof value !== "number" || !Number.isFinite(value)) {
@@ -159,12 +162,21 @@ export const getReaderRichSentenceWindow = ({
   before: number;
   after: number;
 } | null => {
+  const centerIndex = visibleSentenceIndex ?? resumeSentenceIndex ?? 0;
+
   if (isExpanded) {
-    return null;
+    const stableCenterIndex =
+      Math.floor(centerIndex / READER_RICH_WINDOW_STRIDE) *
+      READER_RICH_WINDOW_STRIDE;
+    return {
+      centerIndex: stableCenterIndex,
+      before: READER_RICH_WINDOW_BEFORE,
+      after: READER_RICH_WINDOW_AFTER,
+    };
   }
 
   return {
-    centerIndex: visibleSentenceIndex ?? resumeSentenceIndex ?? 0,
+    centerIndex,
     before: 0,
     after: 0,
   };

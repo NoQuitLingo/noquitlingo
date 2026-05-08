@@ -555,12 +555,6 @@ export const NativeReadingRenderer = forwardRef<
     <LegendList
       ref={listRef}
       data={nodes}
-      dataVersion={[
-        collocationVersion,
-        richSentenceWindow?.centerIndex ?? "all",
-        richSentenceWindow?.before ?? 0,
-        richSentenceWindow?.after ?? 0,
-      ].join(":")}
       extraData={listExtraData}
       recycleItems
       maintainVisibleContentPosition
