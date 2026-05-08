@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useRouter, useSegments } from "expo-router";
+import { useFocusEffect, useRouter, useSegments } from "expo-router";
 import {
   apiGet,
   authService,
@@ -228,20 +228,22 @@ export default function NavScreen() {
     void refetchSources();
   }, [refetchContinue, refetchSources]);
 
-  useEffect(() => {
-    if (!accountCacheScopeKey) return;
+  useFocusEffect(
+    useCallback(() => {
+      if (!accountCacheScopeKey) return undefined;
 
-    return subscribeContentProgressChanged((event) => {
-      if (
-        event.sourceType !== "epub" &&
-        event.sourceType !== "podcast" &&
-        event.sourceType !== "comic"
-      ) {
-        return;
-      }
-      void refetchContinue();
-    });
-  }, [accountCacheScopeKey, refetchContinue]);
+      return subscribeContentProgressChanged((event) => {
+        if (
+          event.sourceType !== "epub" &&
+          event.sourceType !== "podcast" &&
+          event.sourceType !== "comic"
+        ) {
+          return;
+        }
+        void refetchContinue();
+      });
+    }, [accountCacheScopeKey, refetchContinue]),
+  );
 
   useRefreshDashboardOnFocus({
     enabled: Boolean(accountCacheScopeKey),

@@ -22,6 +22,8 @@ export interface UseCollocationLoaderOptions {
   prefetchAhead?: number;
   /** Enable/disable the loader */
   enabled?: boolean;
+  /** Publish loading state updates. Disable for render-sensitive readers. */
+  publishLoading?: boolean;
 }
 
 /**
@@ -88,7 +90,7 @@ function hashSentence(sentence: string): string {
 export function useCollocationLoader(
   options: UseCollocationLoaderOptions = {},
 ): UseCollocationLoaderReturn {
-  const { prefetchAhead = 5, enabled = true } = options;
+  const { prefetchAhead = 5, enabled = true, publishLoading = true } = options;
 
   // In-memory cache (persists across re-renders)
   const cacheRef = useRef<Map<string, Collocation[]>>(new Map());
@@ -154,7 +156,9 @@ export function useCollocationLoader(
 
       if (!toLoad.length) return;
 
-      setIsLoading(true);
+      if (publishLoading) {
+        setIsLoading(true);
+      }
 
       // Mark as pending
       toLoad.forEach((s) => pendingRef.current.add(hashSentence(s)));
@@ -194,10 +198,12 @@ export function useCollocationLoader(
         // Clear pending on error
         toLoad.forEach((s) => pendingRef.current.delete(hashSentence(s)));
       } finally {
-        setIsLoading(false);
+        if (publishLoading) {
+          setIsLoading(false);
+        }
       }
     },
-    [enabled],
+    [enabled, publishLoading],
   );
 
   /**

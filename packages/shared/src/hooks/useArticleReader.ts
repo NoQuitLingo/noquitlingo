@@ -146,6 +146,7 @@ export function useArticleReader(articleId: string) {
   return {
     article,
     isLoading: query.isLoading,
+    isFetching: query.isFetching,
     error: query.error ? (query.error as Error).message : null,
     refetch: query.refetch,
     tracker,

@@ -120,6 +120,41 @@ type InteractionHandle = {
 
 const RICH_WINDOW_SETTLE_DELAY_MS = 220;
 
+const areLookupItemsEqual = (
+  left: ReadingLookupItem[],
+  right: ReadingLookupItem[],
+): boolean => {
+  if (left.length !== right.length) {
+    return false;
+  }
+
+  return left.every((item, index) => {
+    const next = right[index];
+    return (
+      item.key === next.key &&
+      item.id === next.id &&
+      item.text === next.text &&
+      item.sentenceIndex === next.sentenceIndex &&
+      item.sourceId === next.sourceId &&
+      item.createdAt === next.createdAt &&
+      item.count === next.count &&
+      item.isMastered === next.isMastered
+    );
+  });
+};
+
+const areStringSetsEqual = (left: Set<string>, right: Set<string>): boolean => {
+  if (left.size !== right.size) {
+    return false;
+  }
+  for (const value of left) {
+    if (!right.has(value)) {
+      return false;
+    }
+  }
+  return true;
+};
+
 function ReadingScreen() {
   const { id, review_item_id, review_mode } = useLocalSearchParams<{
     id: string;
@@ -137,7 +172,8 @@ function ReadingScreen() {
   }, [id]);
 
   // Hooks
-  const { article, isLoading, tracker, refetch } = useArticleReader(id);
+  const { article, isLoading, isFetching, tracker, refetch } =
+    useArticleReader(id);
   const {
     onPageView: trackPageView,
     onSentenceView: trackSentenceView,
@@ -168,6 +204,7 @@ function ReadingScreen() {
     cacheVersion: collocationCacheVersion,
   } = useCollocationLoader({
     enabled: !!article,
+    publishLoading: false,
   });
   const readingSentenceStudySourceId = useMemo(
     () => resolveReadingSentenceStudySourceId(article, id),
@@ -207,6 +244,8 @@ function ReadingScreen() {
   const [isRichWindowExpanded, setIsRichWindowExpanded] = useState(false);
   const [restorePhase, setRestorePhaseState] =
     useState<ReaderRestorePhase>("idle");
+  const [articleFetchSettledSourceId, setArticleFetchSettledSourceId] =
+    useState("");
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
 
   const returnToReadingReview = useCallback(() => {
@@ -506,10 +545,17 @@ function ReadingScreen() {
         const mapped = filterOutMasteredLookupItems(
           mapReadingLookupLogsToItems(logs, resolveSentenceIndex, sourceId),
         );
-        setLookupItems(mapped);
-        setRenderLookupItems(mapped);
-        setMasteredLookupTexts(getMasteredLookupTexts(logs));
-        setLookupLoadFailed(false);
+        const masteredTexts = getMasteredLookupTexts(logs);
+        setLookupItems((prev) =>
+          areLookupItemsEqual(prev, mapped) ? prev : mapped,
+        );
+        setRenderLookupItems((prev) =>
+          areLookupItemsEqual(prev, mapped) ? prev : mapped,
+        );
+        setMasteredLookupTexts((prev) =>
+          areStringSetsEqual(prev, masteredTexts) ? prev : masteredTexts,
+        );
+        setLookupLoadFailed((prev) => (prev ? false : prev));
       } catch (error) {
         console.error("Failed to load reading lookup logs", error);
         setLookupItems([]);
@@ -589,6 +635,7 @@ function ReadingScreen() {
     setVisibleSentenceIndex(null);
     setRichWindowAnchorIndex(null);
     setIsRichWindowExpanded(false);
+    setArticleFetchSettledSourceId("");
     pendingInitialResumeRef.current?.cancel?.();
     pendingInitialResumeRef.current = null;
     lastKnownSentenceIndexRef.current = null;
@@ -597,6 +644,16 @@ function ReadingScreen() {
     restoreSettleCancelRef.current?.();
     restoreSettleCancelRef.current = null;
   }, [articleSourceId, setRestorePhase]);
+
+  useEffect(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    if (!article || !normalizedSourceId || isFetching) {
+      return;
+    }
+    setArticleFetchSettledSourceId((previous) =>
+      previous === normalizedSourceId ? previous : normalizedSourceId,
+    );
+  }, [article, articleSourceId, isFetching]);
 
   useEffect(() => {
     let cancelled = false;
@@ -632,19 +689,25 @@ function ReadingScreen() {
     };
   }, [articleSourceId]);
 
+  const isArticleFetchSettled = Boolean(
+    article &&
+      articleSourceId.trim() &&
+      articleFetchSettledSourceId === articleSourceId.trim(),
+  );
+
   useEffect(() => {
     if (!articleSourceId) {
       return;
     }
 
-    if (!article) {
+    if (!article || !isArticleFetchSettled) {
       return;
     }
 
     void loadLookupItems(articleSourceId);
-  }, [article, articleSourceId, loadLookupItems]);
+  }, [article, articleSourceId, isArticleFetchSettled, loadLookupItems]);
 
-  const readerBootstrapReady = Boolean(article);
+  const readerBootstrapReady = isArticleFetchSettled;
 
   const fallbackReason =
     isLoading && !article
