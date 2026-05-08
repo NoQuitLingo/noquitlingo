@@ -995,20 +995,22 @@ class EpubProvider(BaseContentProvider):
         # Pattern: "T HE BIG" -> "THE BIG", "A NOTHER" -> "ANOTHER"
         text = re.sub(r"^([A-Z])\s+([A-Z]+)", r"\1\2", text)
 
-        protected_dot = "__LUMORA_PROTECTED_DOT__"
-        text = re.sub(
-            r"\b(no)\.(\s*)(?=\d)",
-            lambda match: f"{match.group(1)}{protected_dot}{match.group(2)}",
-            text,
-            flags=re.IGNORECASE,
-        )
-        sentences = re.split(r"(?<=[.!?])\s+", text)
+        sentences = []
+        start = 0
+        for match in re.finditer(r"(?<=[.!?])\s+", text):
+            boundary_end = match.end()
+            if (
+                text[match.start() - 1] == "."
+                and text[: match.start()].lower().endswith("no.")
+                and boundary_end < len(text)
+                and text[boundary_end].isdigit()
+            ):
+                continue
+            sentences.append(text[start : match.start()])
+            start = boundary_end
+        sentences.append(text[start:])
         # Only filter trivially invalid content
-        return [
-            s.replace(protected_dot, ".").strip()
-            for s in sentences
-            if len(s.replace(protected_dot, ".").strip()) >= 5
-        ]
+        return [s.strip() for s in sentences if len(s.strip()) >= 5]
 
     def _assign_stable_anchors(
         self,
