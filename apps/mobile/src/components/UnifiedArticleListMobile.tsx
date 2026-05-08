@@ -217,6 +217,22 @@ interface UnifiedArticleListMobileProps {
   onArticlePress: (sourceId: string) => void;
 }
 
+type ArticleListRow =
+  | {
+      kind: "section";
+      key: string;
+      title: string;
+      count: number;
+      isCompleted: boolean;
+      addTopMargin: boolean;
+    }
+  | {
+      kind: "article";
+      key: string;
+      item: ArticleItem;
+      sourceId: string;
+    };
+
 export default function UnifiedArticleListMobile({
   title,
   emptyText,
@@ -241,6 +257,7 @@ export default function UnifiedArticleListMobile({
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
   const hasFocusedOnceRef = useRef(false);
+  const booksRef = useRef<BookItem[]>([]);
   const selectedBookIdRef = useRef(selectedBookId);
 
   useEffect(() => {
@@ -248,10 +265,15 @@ export default function UnifiedArticleListMobile({
   }, [selectedBookId]);
 
   useEffect(() => {
+    booksRef.current = books;
+  }, [books]);
+
+  useEffect(() => {
     const loadBooks = async () => {
       try {
         const data = await sentenceStudyApi.getBooks();
         const items = (data.items || data.books || []) as BookItem[];
+        booksRef.current = items;
         setBooks(items);
         setArticleCountsByBookKey((prev) => {
           const next = { ...prev };
@@ -281,7 +303,7 @@ export default function UnifiedArticleListMobile({
   }, [books, initialBookId]);
 
   useEffect(() => {
-    if (books.length === 0) return;
+    if (!isBookModalVisible || books.length === 0) return;
 
     const missingBooks = books.filter(
       (book) =>
@@ -334,7 +356,7 @@ export default function UnifiedArticleListMobile({
     return () => {
       cancelled = true;
     };
-  }, [articleCountsByBookKey, books]);
+  }, [articleCountsByBookKey, books, isBookModalVisible]);
 
   const loadArticles = useCallback(
     async ({ showLoading = true }: { showLoading?: boolean } = {}) => {
@@ -358,7 +380,10 @@ export default function UnifiedArticleListMobile({
         const count = resolveArticleCountFromResponse(
           data as Record<string, unknown>,
         );
-        const selectedBook = findMobileBookByIdentifier(books, requestBookId);
+        const selectedBook = findMobileBookByIdentifier(
+          booksRef.current,
+          requestBookId,
+        );
         if (count !== null && selectedBook) {
           setArticleCountsByBookKey((prev) => {
             const next = { ...prev };
@@ -380,7 +405,7 @@ export default function UnifiedArticleListMobile({
         }
       }
     },
-    [books, metricType, selectedBookId],
+    [metricType, selectedBookId],
   );
 
   useEffect(() => {
@@ -436,102 +461,136 @@ export default function UnifiedArticleListMobile({
     };
   }, [articles]);
 
-  const resolveSourceId = (item: ArticleItem) => {
-    if (item.source_id) return item.source_id;
-    const idx = Number(item.index);
-    if (!selectedBookId || !Number.isFinite(idx)) return null;
-    return `epub:${selectedBookId}:${idx}`;
-  };
+  const resolveSourceId = useCallback(
+    (item: ArticleItem) => {
+      if (item.source_id) return item.source_id;
+      const idx = Number(item.index);
+      if (!selectedBookId || !Number.isFinite(idx)) return null;
+      return `epub:${selectedBookId}:${idx}`;
+    },
+    [selectedBookId],
+  );
 
-  const renderSection = (sectionTitle: string, data: ArticleItem[]) => (
-    <View className="mb-6">
-      <View className="flex-row items-center justify-between mb-4">
-        <View className="flex-row items-center">
-          <CheckCircle
-            size={14}
-            color="#1b1f24"
-            style={{
-              display: sectionTitle.includes("Completed") ? "flex" : "none",
-            }}
-          />
-          <Text className="text-sm font-bold font-mono uppercase tracking-wider ml-2 text-text-muted">
-            {sectionTitle}
-          </Text>
-        </View>
-        <Text className="text-sm font-mono text-text-secondary">
-          {data.length}
-        </Text>
-      </View>
+  const articleListRows = useMemo<ArticleListRow[]>(() => {
+    const rows: ArticleListRow[] = [];
+    const pushSection = (sectionTitle: string, data: ArticleItem[]) => {
+      if (data.length === 0) return;
+      rows.push({
+        kind: "section",
+        key: `section:${sectionTitle}`,
+        title: sectionTitle,
+        count: data.length,
+        isCompleted: sectionTitle.includes("Completed"),
+        addTopMargin: rows.length > 0,
+      });
+      data.forEach((item) => {
+        const sourceId = resolveSourceId(item);
+        if (!sourceId) return;
+        rows.push({
+          kind: "article",
+          key: `article:${sourceId}`,
+          item,
+          sourceId,
+        });
+      });
+    };
 
-      {data.length === 0 ? (
-        <Text className="text-text-muted text-sm italic">No articles</Text>
-      ) : (
-        data.map((item) => {
-          const sourceId = resolveSourceId(item);
-          const statusLabel = getMobileArticleStatusLabel(item.status);
-          if (!sourceId) return null;
-          return (
-            <TouchableOpacity
-              key={sourceId}
-              className="bg-bg-surface p-4 rounded-xl border border-border mb-3 active:bg-bg-elevated"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() => onArticlePress(sourceId)}
-            >
-              <View className="flex-row justify-between items-start">
-                <View className="flex-1 mr-4">
-                  <Text className="text-text-secondary text-xs font-mono mb-1">
-                    {item.chapter ||
-                      `Chapter ${(Number(item.index) + 1).toString().padStart(2, "0")}`}
-                  </Text>
-                  <Text
-                    className="text-text-primary text-lg font-serif mb-2"
-                    numberOfLines={2}
-                  >
-                    {item.title}
-                  </Text>
-                  <View className="flex-row items-center space-x-3">
-                    <View
-                      className="bg-bg-base px-2 py-0.5 rounded border border-border"
-                      style={nativeWindFallbacks.borderDefault}
-                    >
-                      <Text className="text-text-muted text-[10px] font-mono">
-                        {getMobileArticleMetricLabel(item, metricType)}
-                      </Text>
-                    </View>
-                    {statusLabel === "COMPLETED" && (
-                      <View className="flex-row items-center">
-                        <CheckCircle size={12} color="#1b1f24" />
-                        <Text className="text-accent-primary text-[10px] ml-1 font-mono">
-                          {statusLabel}
-                        </Text>
-                      </View>
-                    )}
-                    {statusLabel === "IN PROGRESS" && (
-                      <View className="flex-row items-center">
-                        <View className="w-2 h-2 rounded-full bg-accent-warning" />
-                        <Text className="text-accent-warning text-[10px] ml-1 font-mono">
-                          {statusLabel}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                </View>
+    pushSection("01. To Read", nonCompletedArticles);
+    pushSection(
+      `${nonCompletedArticles.length > 0 ? "02." : "01."} Completed`,
+      completedArticles,
+    );
+
+    return rows;
+  }, [completedArticles, nonCompletedArticles, resolveSourceId]);
+
+  const renderArticleListRow = useCallback(
+    ({ item: row }: { item: ArticleListRow }) => {
+      if (row.kind === "section") {
+        return (
+          <View
+            className={`flex-row items-center justify-between mb-4 ${row.addTopMargin ? "mt-6" : ""}`}
+          >
+            <View className="flex-row items-center">
+              <CheckCircle
+                size={14}
+                color="#1b1f24"
+                style={{ display: row.isCompleted ? "flex" : "none" }}
+              />
+              <Text className="text-sm font-bold font-mono uppercase tracking-wider ml-2 text-text-muted">
+                {row.title}
+              </Text>
+            </View>
+            <Text className="text-sm font-mono text-text-secondary">
+              {row.count}
+            </Text>
+          </View>
+        );
+      }
+
+      const { item, sourceId } = row;
+      const statusLabel = getMobileArticleStatusLabel(item.status);
+
+      return (
+        <TouchableOpacity
+          className="bg-bg-surface p-4 rounded-xl border border-border mb-3 active:bg-bg-elevated"
+          style={nativeWindFallbacks.borderDefault}
+          onPress={() => onArticlePress(sourceId)}
+        >
+          <View className="flex-row justify-between items-start">
+            <View className="flex-1 mr-4">
+              <Text className="text-text-secondary text-xs font-mono mb-1">
+                {item.chapter ||
+                  `Chapter ${(Number(item.index) + 1).toString().padStart(2, "0")}`}
+              </Text>
+              <Text
+                className="text-text-primary text-lg font-serif mb-2"
+                numberOfLines={2}
+              >
+                {item.title}
+              </Text>
+              <View className="flex-row items-center space-x-3">
                 <View
-                  className="w-2 h-full rounded-full"
-                  style={{
-                    backgroundColor:
-                      (item.difficulty || 0) > 3
-                        ? "rgb(var(--color-accent-danger))"
-                        : "rgb(var(--color-accent-primary))",
-                    opacity: 0.2,
-                  }}
-                />
+                  className="bg-bg-base px-2 py-0.5 rounded border border-border"
+                  style={nativeWindFallbacks.borderDefault}
+                >
+                  <Text className="text-text-muted text-[10px] font-mono">
+                    {getMobileArticleMetricLabel(item, metricType)}
+                  </Text>
+                </View>
+                {statusLabel === "COMPLETED" && (
+                  <View className="flex-row items-center">
+                    <CheckCircle size={12} color="#1b1f24" />
+                    <Text className="text-accent-primary text-[10px] ml-1 font-mono">
+                      {statusLabel}
+                    </Text>
+                  </View>
+                )}
+                {statusLabel === "IN PROGRESS" && (
+                  <View className="flex-row items-center">
+                    <View className="w-2 h-2 rounded-full bg-accent-warning" />
+                    <Text className="text-accent-warning text-[10px] ml-1 font-mono">
+                      {statusLabel}
+                    </Text>
+                  </View>
+                )}
               </View>
-            </TouchableOpacity>
-          );
-        })
-      )}
-    </View>
+            </View>
+            <View
+              className="w-2 h-full rounded-full"
+              style={{
+                backgroundColor:
+                  (item.difficulty || 0) > 3
+                    ? "rgb(var(--color-accent-danger))"
+                    : "rgb(var(--color-accent-primary))",
+                opacity: 0.2,
+              }}
+            />
+          </View>
+        </TouchableOpacity>
+      );
+    },
+    [metricType, onArticlePress],
   );
 
   const isAwaitingSelectedBookArticles = Boolean(
@@ -607,22 +666,14 @@ export default function UnifiedArticleListMobile({
           </View>
         ) : (
           <FlatList
-            data={[]}
-            renderItem={null}
-            keyExtractor={() => "dummy"}
+            data={articleListRows}
+            renderItem={renderArticleListRow}
+            keyExtractor={(item) => item.key}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 100 }}
-            ListHeaderComponent={
-              <View>
-                {nonCompletedArticles.length > 0 &&
-                  renderSection("01. To Read", nonCompletedArticles)}
-                {completedArticles.length > 0 &&
-                  renderSection(
-                    `${nonCompletedArticles.length > 0 ? "02." : "01."} Completed`,
-                    completedArticles,
-                  )}
-              </View>
-            }
+            initialNumToRender={12}
+            maxToRenderPerBatch={8}
+            windowSize={7}
           />
         )}
       </View>

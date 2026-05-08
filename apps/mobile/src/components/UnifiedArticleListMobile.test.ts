@@ -56,19 +56,24 @@ const flushPromises = async () => {
   await Promise.resolve();
 };
 
-const collectReactText = (node: unknown): string[] => {
-  if (typeof node === "string") return [node];
-  if (!React.isValidElement(node)) return [];
-
-  return React.Children.toArray(
-    (node.props as { children?: React.ReactNode }).children,
-  ).flatMap(collectReactText);
-};
-
-const findArticleFlatList = (renderer: ReturnType<typeof create>) =>
+const findMainArticleFlatList = (renderer: ReturnType<typeof create>) =>
   renderer.root
     .findAllByType("FlatList")
-    .find((node) => Boolean(node.props.ListHeaderComponent));
+    .find((node) => node.props.showsVerticalScrollIndicator === false);
+
+const getArticleTitlesFromFlatListData = (data: unknown[]) =>
+  data
+    .map((row) =>
+      typeof row === "object" &&
+      row !== null &&
+      "item" in row &&
+      typeof row.item === "object" &&
+      row.item !== null &&
+      "title" in row.item
+        ? row.item.title
+        : null,
+    )
+    .filter((title): title is string => typeof title === "string");
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as typeof globalThis & { React?: typeof React }).React = React;
@@ -264,6 +269,88 @@ describe("UnifiedArticleListMobile header navigation", () => {
 });
 
 describe("UnifiedArticleListMobile loading transitions", () => {
+  it("renders chapters through FlatList data so long books stay virtualized", async () => {
+    sentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 2 }],
+    });
+    sentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter A",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+        {
+          source_id: "epub:book-a:1",
+          title: "Chapter B",
+          index: 1,
+          sentence_count: 2,
+          status: "completed",
+        },
+      ],
+    });
+
+    let renderer: ReturnType<typeof create> | null = null;
+    await act(async () => {
+      renderer = create(
+        React.createElement(UnifiedArticleListMobile, {
+          title: "Reading",
+          emptyText: "No chapters",
+          metricType: "words",
+          initialBookId: "book-a",
+          onArticlePress: vi.fn(),
+        }),
+      );
+      await flushPromises();
+    });
+
+    const flatList = findMainArticleFlatList(renderer!);
+
+    expect(flatList?.props.data.length).toBeGreaterThan(0);
+    expect(flatList?.props.data.some((row: { item?: { title?: string } }) => row.item?.title === "Chapter A")).toBe(true);
+    expect(flatList?.props.data.some((row: { item?: { title?: string } }) => row.item?.title === "Chapter B")).toBe(true);
+  });
+
+  it("does not fetch every book's chapter status before the book picker opens", async () => {
+    sentenceStudyApi.getBooks.mockResolvedValue({
+      items: [
+        { id: "book-a", title: "Book A" },
+        { id: "book-b", title: "Book B" },
+      ],
+    });
+    sentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter A",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+
+    await act(async () => {
+      create(
+        React.createElement(UnifiedArticleListMobile, {
+          title: "Reading",
+          emptyText: "No chapters",
+          metricType: "words",
+          initialBookId: "book-a",
+          onArticlePress: vi.fn(),
+        }),
+      );
+      await flushPromises();
+      await flushPromises();
+    });
+
+    expect(sentenceStudyApi.getArticles.mock.calls.map(([bookId]) => bookId)).toEqual([
+      "book-a",
+    ]);
+  });
+
   it("hides previously loaded chapters immediately when the requested book changes", async () => {
     sentenceStudyApi.getBooks.mockResolvedValue({
       items: [
@@ -305,7 +392,9 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     });
 
     expect(
-      collectReactText(findArticleFlatList(renderer!)?.props.ListHeaderComponent),
+      getArticleTitlesFromFlatListData(
+        findMainArticleFlatList(renderer!)?.props.data ?? [],
+      ),
     ).toContain("Chapter A");
 
     await act(async () => {
@@ -318,9 +407,9 @@ describe("UnifiedArticleListMobile loading transitions", () => {
       await flushPromises();
     });
 
-    const flatList = findArticleFlatList(renderer!);
+    const flatList = findMainArticleFlatList(renderer!);
     expect(
-      flatList ? collectReactText(flatList.props.ListHeaderComponent) : [],
+      flatList ? getArticleTitlesFromFlatListData(flatList.props.data) : [],
     ).not.toContain("Chapter A");
     expect(renderer!.root.findAllByType("ActivityIndicator").length).toBeGreaterThan(
       0,
