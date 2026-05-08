@@ -8,7 +8,10 @@ import {
   type WordExplanationStreamer,
 } from "@lumoralingo/shared";
 import EventSource from "react-native-sse";
-import { buildAuthenticatedSseOptions } from "../lib/authenticatedSse";
+import {
+  buildAuthenticatedSseOptions,
+  buildCachedAuthenticatedSseOptions,
+} from "../lib/authenticatedSse";
 import { getApiBaseUrl } from "../lib/platform-init";
 
 export type {
@@ -21,20 +24,27 @@ export type {
 
 const explainWordPath = "/api/sentence-study/explain-word";
 
+const buildExplanationSseOptions = (payload: ExplainWordPayload) => ({
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Accept: "text/event-stream",
+  },
+  body: JSON.stringify(payload),
+  pollingInterval: 0,
+  debug: false,
+});
+
 const streamMobileExplanation: WordExplanationStreamer = async (
   payload: ExplainWordPayload,
   handlers,
 ) => {
-  const options = await buildAuthenticatedSseOptions({
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "text/event-stream",
-    },
-    body: JSON.stringify(payload),
-    pollingInterval: 0,
-    debug: false,
-  });
+  const baseOptions = buildExplanationSseOptions(payload);
+  let options = buildCachedAuthenticatedSseOptions(baseOptions);
+
+  if (!options) {
+    options = await buildAuthenticatedSseOptions(baseOptions);
+  }
 
   if (!handlers.isCurrent()) {
     return;

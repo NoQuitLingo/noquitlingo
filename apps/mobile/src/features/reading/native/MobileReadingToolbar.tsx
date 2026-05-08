@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 import {
   ChevronLeft,
@@ -30,7 +31,7 @@ type MobileReadingToolbarProps = {
   onSetCollocationDisplayLevel: (level: CollocationDisplayLevel) => void;
 };
 
-export function MobileReadingToolbar({
+export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   collocationDisplayLevel,
   effectiveMarkerModeEnabled,
   isContentReviewMode,
@@ -177,4 +178,4 @@ export function MobileReadingToolbar({
       ) : null}
     </>
   );
-}
+});

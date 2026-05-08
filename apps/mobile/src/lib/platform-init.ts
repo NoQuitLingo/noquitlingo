@@ -28,6 +28,10 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { invalidateMobilePersistenceScopeCache } from "./persistenceScope";
+import {
+  invalidateAuthenticatedSseHeader,
+  warmAuthenticatedSseHeader,
+} from "./sseAuthCache";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -141,7 +145,10 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
       resolveLegacyBackendOriginFromStorage(fallbackApiBaseUrl),
   });
   invalidateMobilePersistenceScopeCache();
-  return syncApiBaseUrlFromRuntime();
+  invalidateAuthenticatedSseHeader();
+  const resolvedApiBaseUrl = await syncApiBaseUrlFromRuntime();
+  void warmAuthenticatedSseHeader();
+  return resolvedApiBaseUrl;
 }
 
 export async function readMobileAccountRegistry(): Promise<AccountRegistry> {
@@ -153,7 +160,9 @@ export async function activateMobileAccountById(
 ): Promise<AccountRegistry> {
   const registry = await setActiveAccount(accountId, asyncStorageAdapter);
   invalidateMobilePersistenceScopeCache();
+  invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  void warmAuthenticatedSseHeader();
   return registry;
 }
 
@@ -162,7 +171,9 @@ export async function removeMobileAccountById(
 ): Promise<AccountRegistry> {
   const registry = await removeAccountProfile(accountId, asyncStorageAdapter);
   invalidateMobilePersistenceScopeCache();
+  invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  void warmAuthenticatedSseHeader();
   return registry;
 }
 
@@ -175,6 +186,7 @@ export async function beginMobileLoginAccountAttempt(input: {
     asyncStorageAdapter,
   );
   invalidateMobilePersistenceScopeCache();
+  invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
   return attempt;
 }
@@ -184,7 +196,9 @@ export async function rollbackMobileLoginAccountAttempt(
 ): Promise<void> {
   await rollbackSharedLoginAccountAttempt(attempt, asyncStorageAdapter);
   invalidateMobilePersistenceScopeCache();
+  invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  void warmAuthenticatedSseHeader();
 }
 
 /**

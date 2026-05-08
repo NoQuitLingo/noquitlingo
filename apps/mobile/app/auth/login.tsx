@@ -25,6 +25,10 @@ import {
   rollbackMobileLoginAccountAttempt,
 } from "../../src/lib/platform-init";
 import { getMobileLoginSuccessRedirect } from "../../src/navigation/authGuard";
+import {
+  invalidateAuthenticatedSseHeader,
+  warmAuthenticatedSseHeader,
+} from "../../src/lib/sseAuthCache";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
@@ -102,6 +106,8 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       setBackendBaseUrl(backendBaseUrl.trim());
 
       await login(email, password);
+      invalidateAuthenticatedSseHeader();
+      void warmAuthenticatedSseHeader();
       const successRedirect = getMobileLoginSuccessRedirect({
         mode: routeMode,
       });

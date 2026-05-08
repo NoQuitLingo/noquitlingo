@@ -1,17 +1,43 @@
-import { authService } from "@lumoralingo/api";
+import {
+  getCachedAuthenticatedSseHeader,
+  resolveAuthenticatedSseHeader,
+} from "./sseAuthCache";
 
 type SseHeaders = Record<string, string>;
 
 export async function buildAuthenticatedSseOptions<
   T extends { headers?: SseHeaders },
 >(options: T): Promise<T> {
-  const accessToken = await authService.getAccessToken();
   const headers: SseHeaders = {
     ...(options.headers || {}),
   };
 
-  if (accessToken?.trim() && !headers.Authorization) {
-    headers.Authorization = `Bearer ${accessToken.trim()}`;
+  if (!headers.Authorization) {
+    const authorizationHeader = await resolveAuthenticatedSseHeader();
+    if (authorizationHeader) {
+      headers.Authorization = authorizationHeader;
+    }
+  }
+
+  return {
+    ...options,
+    headers,
+  };
+}
+
+export function buildCachedAuthenticatedSseOptions<
+  T extends { headers?: SseHeaders },
+>(options: T): T | null {
+  const headers: SseHeaders = {
+    ...(options.headers || {}),
+  };
+
+  if (!headers.Authorization) {
+    const authorizationHeader = getCachedAuthenticatedSseHeader();
+    if (!authorizationHeader) {
+      return null;
+    }
+    headers.Authorization = authorizationHeader;
   }
 
   return {

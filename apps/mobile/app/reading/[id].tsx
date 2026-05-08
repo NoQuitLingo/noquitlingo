@@ -38,6 +38,7 @@ import { SentenceInspectorModal } from "../../src/components/SentenceInspectorMo
 import ImageLightbox from "../../src/components/ImageLightbox";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
+import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
 import {
   playAuthenticatedTts,
   stopTtsPlayback,
@@ -601,6 +602,7 @@ function ReadingScreen() {
     let cancelled = false;
 
     if (!articleSourceId) {
+      primeAuthenticatedSseHeaderFromToken(null);
       setAccessToken("");
       return () => {
         cancelled = true;
@@ -611,10 +613,13 @@ function ReadingScreen() {
       try {
         const token = await authService.getAccessToken();
         if (!cancelled) {
-          setAccessToken(token?.trim() || "");
+          const trimmedToken = token?.trim() || "";
+          primeAuthenticatedSseHeaderFromToken(trimmedToken);
+          setAccessToken(trimmedToken);
         }
       } catch {
         if (!cancelled) {
+          primeAuthenticatedSseHeaderFromToken(null);
           setAccessToken("");
         }
       }
@@ -1037,6 +1042,9 @@ function ReadingScreen() {
       const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
 
       if (shouldOpenDictionary) {
+        if (accessToken) {
+          primeAuthenticatedSseHeaderFromToken(accessToken);
+        }
         explainWordClick(word, sentence, undefined, {
           sourceType: "epub",
           sourceId: normalizedSourceId || null,
@@ -1123,6 +1131,7 @@ function ReadingScreen() {
     },
     [
       articleSourceId,
+      accessToken,
       autoPronounce,
       explainWordClick,
       id,

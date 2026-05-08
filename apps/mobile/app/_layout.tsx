@@ -36,6 +36,7 @@ import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
 import { getMobileAuthGuardRedirect } from "../src/navigation/authGuard";
+import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { surfaceStyles } from "../src/styles/surfaces";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -84,6 +85,7 @@ function RootContent() {
     void (async () => {
       await initializeAuthRuntimeFromStorage();
       await initializeAuth();
+      void warmAuthenticatedSseHeader();
     })();
     audioService.init();
     downloadService.init();
