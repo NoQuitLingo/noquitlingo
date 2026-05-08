@@ -286,12 +286,14 @@ export function useReadingTracker({
       if (response?.source_id && sourceIdRef.current === request.source_id) {
         sourceIdRef.current = response.source_id;
       }
-      notifyContentProgressChanged({
-        sourceType: sourceTypeRef.current as "epub" | "comic",
-        sourceId: response?.source_id || request.source_id,
-        status: response?.is_completed ? "finished" : "progress",
-        origin: "mobile",
-      });
+      if (response?.is_completed) {
+        notifyContentProgressChanged({
+          sourceType: sourceTypeRef.current as "epub" | "comic",
+          sourceId: response.source_id || request.source_id,
+          status: "finished",
+          origin: "mobile",
+        });
+      }
       await storage.removeItem(pendingKey);
     } catch (error) {
       const status = getErrorStatus(error);
@@ -325,12 +327,14 @@ export function useReadingTracker({
       if (response?.source_id && sourceIdRef.current === request.source_id) {
         sourceIdRef.current = response.source_id;
       }
-      notifyContentProgressChanged({
-        sourceType: sourceTypeRef.current as "epub" | "comic",
-        sourceId: response?.source_id || request.source_id,
-        status: response?.is_completed ? "finished" : "progress",
-        origin: "mobile",
-      });
+      if (response?.is_completed) {
+        notifyContentProgressChanged({
+          sourceType: sourceTypeRef.current as "epub" | "comic",
+          sourceId: response.source_id || request.source_id,
+          status: "finished",
+          origin: "mobile",
+        });
+      }
       const storage = getPlatformAdapter()?.storage;
       if (storage) {
         await storage.removeItem(pendingKey);

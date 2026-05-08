@@ -9,6 +9,7 @@ interface RenderSentenceTokensOptions {
   knownWords?: Set<string>;
   showHighlights?: boolean;
   collocations?: Collocation[];
+  preserveWordBoundaries?: boolean;
 }
 
 interface RenderCollocation extends Collocation {
@@ -102,6 +103,7 @@ export const buildNativeSentenceTokenSpans = ({
   knownWords = new Set<string>(),
   showHighlights = true,
   collocations = [],
+  preserveWordBoundaries = false,
 }: RenderSentenceTokensOptions): NativeSentenceTokenSpan[] => {
   const sentenceText = text || "";
   if (!sentenceText) {
@@ -292,6 +294,39 @@ export const buildNativeSentenceTokenSpans = ({
         while (nextTokenIndex < innerTokenIndex) {
           appendPlainToken(nextTokenIndex);
           nextTokenIndex += 1;
+        }
+
+        if (preserveWordBoundaries) {
+          spans.push({
+            key: `word-${innerTokenIndex}`,
+            text: tokens[innerTokenIndex],
+            lookupText: collocationLookupKey,
+            variant: isStudiedPhrase ? "study-phrase" : "collocation",
+            continuesFromPrevious: innerWordIndex > collocation.start_word_idx,
+            continuesToNext: innerWordIndex < collocation.end_word_idx,
+          });
+
+          for (
+            let spacerTokenIndex = innerTokenIndex + 1;
+            typeof followingWordTokenIndex === "number" &&
+            spacerTokenIndex < followingWordTokenIndex;
+            spacerTokenIndex += 1
+          ) {
+            spans.push({
+              key: `coll-space-${collocation.start_word_idx}-${spacerTokenIndex}`,
+              text: tokens[spacerTokenIndex],
+              lookupText: collocationLookupKey,
+              variant: isStudiedPhrase ? "study-phrase" : "collocation",
+              continuesFromPrevious: true,
+              continuesToNext: true,
+            });
+          }
+
+          nextTokenIndex =
+            typeof followingWordTokenIndex === "number"
+              ? followingWordTokenIndex
+              : innerTokenIndex + 1;
+          continue;
         }
 
         const spanEndTokenIndex =

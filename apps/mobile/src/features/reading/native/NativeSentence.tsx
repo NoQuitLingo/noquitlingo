@@ -28,6 +28,9 @@ interface NativeSentenceProps {
 
 const baseInteractiveTokenStyle = {
   paddingHorizontal: 2,
+  borderBottomColor: "transparent",
+  borderBottomWidth: 1.5,
+  borderStyle: "solid" as const,
   borderRadius: 2,
   flexShrink: 0,
   maxWidth: "100%" as const,
@@ -139,8 +142,6 @@ export const getNativeSentenceTokenStyle = (
       return {
         ...baseInteractiveTokenStyle,
         ...studyHighlightStyle,
-        paddingHorizontal: 4,
-        paddingVertical: 2,
       };
     case "vocab":
       return {
@@ -185,6 +186,10 @@ export const getNativeSentenceTokenJoinStyle = (
   if (span.continuesToNext) {
     style.borderTopRightRadius = 0;
     style.borderBottomRightRadius = 0;
+  }
+
+  if (!/\S/.test(span.text)) {
+    style.paddingHorizontal = 0;
   }
 
   return style;
@@ -310,6 +315,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     studyPhraseSet: effectiveStudyPhraseSet,
     knownWords,
     collocations,
+    preserveWordBoundaries: true,
   });
 
   return (

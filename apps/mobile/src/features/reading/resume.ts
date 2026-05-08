@@ -275,6 +275,6 @@ export const getReaderLoadRestorePlan = ({
   return {
     sentenceIndex: normalizedResume,
     behavior: "auto",
-    waitForInteractions: false,
+    waitForInteractions: true,
   };
 };

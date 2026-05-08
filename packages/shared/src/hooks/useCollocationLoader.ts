@@ -24,6 +24,8 @@ export interface UseCollocationLoaderOptions {
   enabled?: boolean;
   /** Publish loading state updates. Disable for render-sensitive readers. */
   publishLoading?: boolean;
+  /** Number of loaded sentences to publish per render update. */
+  publishBatchSize?: number;
 }
 
 /**
@@ -60,6 +62,23 @@ function hashSentence(sentence: string): string {
   return `${sentence.slice(0, 50).replace(/\s+/g, "_")}_${sentence.length}`;
 }
 
+function normalizePublishBatchSize(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 10;
+  }
+  return Math.max(1, Math.floor(value));
+}
+
+function waitForNextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => resolve());
+      return;
+    }
+    setTimeout(resolve, 0);
+  });
+}
+
 /**
  * Hook for loading and caching collocations across different pages
  * (Reading, Audiobook, Podcast, etc.)
@@ -90,7 +109,12 @@ function hashSentence(sentence: string): string {
 export function useCollocationLoader(
   options: UseCollocationLoaderOptions = {},
 ): UseCollocationLoaderReturn {
-  const { prefetchAhead = 5, enabled = true, publishLoading = true } = options;
+  const {
+    prefetchAhead = 5,
+    enabled = true,
+    publishLoading = true,
+    publishBatchSize,
+  } = options;
 
   // In-memory cache (persists across re-renders)
   const cacheRef = useRef<Map<string, Collocation[]>>(new Map());
@@ -172,26 +196,34 @@ export function useCollocationLoader(
           const batchResult =
             await sentenceStudyApi.detectCollocationsBatch(chunk);
 
-          // Update cache with results
-          Object.entries(batchResult.results || {}).forEach(
-            ([sentence, collocations]) => {
-              const hash = hashSentence(sentence);
-              cacheRef.current.set(hash, collocations as Collocation[]);
-              pendingRef.current.delete(hash);
-            },
+          const results = batchResult.results || {};
+          const publishItems = chunk.map((sentence) => ({
+            sentence,
+            collocations: (results[sentence] || []) as Collocation[],
+          }));
+          const normalizedPublishBatchSize = normalizePublishBatchSize(
+            publishBatchSize,
           );
 
-          // Mark missing sentences in this chunk as empty (API omission fallback)
-          chunk.forEach((sentence) => {
-            const hash = hashSentence(sentence);
-            if (!cacheRef.current.has(hash)) {
-              cacheRef.current.set(hash, []);
-            }
-            pendingRef.current.delete(hash);
-          });
+          for (
+            let publishIndex = 0;
+            publishIndex < publishItems.length;
+            publishIndex += normalizedPublishBatchSize
+          ) {
+            publishItems
+              .slice(publishIndex, publishIndex + normalizedPublishBatchSize)
+              .forEach(({ sentence, collocations }) => {
+                const hash = hashSentence(sentence);
+                cacheRef.current.set(hash, collocations);
+                pendingRef.current.delete(hash);
+              });
 
-          // Incremental render: publish each finished chunk immediately
-          setVersion((v) => v + 1);
+            setVersion((v) => v + 1);
+
+            if (publishIndex + normalizedPublishBatchSize < publishItems.length) {
+              await waitForNextFrame();
+            }
+          }
         }
       } catch (e) {
         console.error("[useCollocationLoader] Batch load failed:", e);
@@ -203,7 +235,7 @@ export function useCollocationLoader(
         }
       }
     },
-    [enabled, publishLoading],
+    [enabled, publishBatchSize, publishLoading],
   );
 
   /**

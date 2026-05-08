@@ -572,7 +572,11 @@ export default function NavScreen() {
 
   const openPath = useCallback(
     (path: string, origin?: string) => {
-      const mobilePath = mapBackendRouteToMobile(path);
+      let mobilePath = mapBackendRouteToMobile(path);
+      if (origin === "continue_card" && mobilePath.startsWith("/reading/")) {
+        const separator = mobilePath.includes("?") ? "&" : "?";
+        mobilePath = `${mobilePath}${separator}resume=1&resume_nonce=${Date.now()}`;
+      }
       router.push(mobilePath as never);
       deferNavSideEffect(() => {
         trackEvent({
