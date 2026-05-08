@@ -1,14 +1,16 @@
-import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, Modal, Image, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, Modal, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReviewQueue, useWordExplainer } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
-import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, X, Brain, Sparkles, Loader2, SkipForward } from "lucide-react-native";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "expo-router";
+import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, X, Brain, Sparkles, Loader2, SkipForward, ArrowLeft } from "lucide-react-native";
+import { useRef, useEffect, useCallback } from "react";
 import type { AudioPlayer } from "expo-audio";
 import {
   playAuthenticatedTts,
   stopTtsPlayback,
 } from "../../../utils/ttsAudio";
+import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 
@@ -147,6 +149,7 @@ const InspectorModal = ({
 };
 
 export default function ReviewScreen() {
+  const router = useRouter();
   const { 
     queue, loading, currentItem, currentIndex, stats,
     handleRating, handleUndoRedo, undoState,
@@ -166,6 +169,14 @@ export default function ReviewScreen() {
 
   // Settings
   const { autoPronounce } = useSettingsStore();
+
+  const backToReviewHub = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace(mobileRoutes.tabReview({ tab: "sentence" }) as never);
+  }, [router]);
 
   // Audio Logic
   const soundRef = useRef<AudioPlayer | null>(null);
@@ -216,6 +227,16 @@ export default function ReviewScreen() {
         className="flex-1 bg-bg-base items-center justify-center p-6"
         style={surfaceStyles.page}
       >
+        <TouchableOpacity
+          className="absolute left-5 top-4 flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-2"
+          style={nativeWindFallbacks.borderDefault}
+          onPress={backToReviewHub}
+        >
+          <ArrowLeft size={14} color="#4b5563" />
+          <Text className="ml-1.5 text-text-secondary text-xs font-bold uppercase tracking-wide">
+            Back
+          </Text>
+        </TouchableOpacity>
         <View
           className="w-24 h-24 rounded-full bg-accent-primary/5 border border-accent-primary/20 items-center justify-center mb-6"
           style={nativeWindFallbacks.primarySubtle}
@@ -260,14 +281,23 @@ export default function ReviewScreen() {
         className="flex-row justify-between items-center px-5 py-3 bg-bg-surface"
         style={styles.surfaceStrong}
       >
-        <View className="flex-row items-center gap-2">
-           <Brain size={14} color="#1b1f24" />
-           <View>
-           <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">Review Queue</Text>
-           <Text className="text-text-muted text-[10px] uppercase tracking-wide">
-              {currentIndex + 1} / {queue.length} • Due: {stats.due_items}
-           </Text>
-           </View>
+        <View className="flex-row items-center gap-3">
+          <TouchableOpacity
+            className="h-10 w-10 rounded-2xl bg-bg-elevated border border-border-default items-center justify-center"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={backToReviewHub}
+          >
+            <ArrowLeft size={16} color="#4b5563" />
+          </TouchableOpacity>
+          <View className="flex-row items-center gap-2">
+            <Brain size={14} color="#1b1f24" />
+            <View>
+              <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">Review Queue</Text>
+              <Text className="text-text-muted text-[10px] uppercase tracking-wide">
+                 {currentIndex + 1} / {queue.length} • Due: {stats.due_items}
+              </Text>
+            </View>
+          </View>
         </View>
       </View>
 
