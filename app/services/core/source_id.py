@@ -28,6 +28,18 @@ def parse_source_id(source_id: str) -> Optional[ParsedSourceId]:
         return None
 
 
+def get_source_type(
+    source_id: Optional[str],
+    default: Optional[str] = None,
+) -> Optional[str]:
+    candidate = (source_id or "").strip()
+    if not candidate or ":" not in candidate:
+        return default
+
+    source_type = candidate.split(":", 1)[0].strip()
+    return source_type or default
+
+
 def parse_epub_source_id(source_id: str) -> Optional[tuple[str, int]]:
     parsed = parse_source_id(source_id)
     if not parsed or parsed.source_type != "epub":

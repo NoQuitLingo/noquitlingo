@@ -1,9 +1,7 @@
 import type { ChangeEvent, ComponentType, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import {
-  ChevronLeft,
   ChevronDown,
   Volume2,
   Gauge,
@@ -28,7 +26,6 @@ import {
   pickDesktopDirectory,
   openDesktopLogDirectory,
 } from "../utils/desktopBridge";
-import { navigateBackOr } from "../utils/navigation";
 import AppTopNav from "../components/layout/AppTopNav";
 
 // --- Reusable Components for Scalability ---
@@ -369,7 +366,6 @@ const Select = ({
 // --- Main Page ---
 
 const SettingsPage = () => {
-  const navigate = useNavigate();
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
     null,

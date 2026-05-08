@@ -6,7 +6,6 @@ import {
   FileText,
   Brain,
   BarChart2,
-  ChevronLeft,
   AlertTriangle,
   RefreshCw,
   Target,
@@ -28,7 +27,6 @@ import { formatDuration, formatWordCount } from "./utils";
 import { selectLearningActivityDailyData } from "./learningActivityData";
 
 import { apiGet } from "../../api/auth";
-import { navigateBackOr } from "../../utils/navigation";
 import AppTopNav from "../layout/AppTopNav";
 
 interface StudyTimeSummary {

@@ -17,7 +17,7 @@ from app.models.orm import (
 from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 from app.services.content import source_title_service
 from app.services.content.content_service import content_service
-from app.services.core.source_id import parse_epub_source_id
+from app.services.core.source_id import get_source_type, parse_epub_source_id
 
 
 def extract_podcast_episode_id(source_id: Optional[str]) -> Optional[int]:
@@ -199,9 +199,7 @@ async def collect_usage_rows(
             continue
         if excluded_context and " ".join(sentence.split()).lower() == excluded_context:
             continue
-        source_type = "unknown"
-        if row.source_id and ":" in row.source_id:
-            source_type = row.source_id.split(":", 1)[0]
+        source_type = get_source_type(row.source_id, default="unknown") or "unknown"
         usage_rows.append(
             {
                 "source_type": source_type,

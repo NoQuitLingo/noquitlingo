@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft,
   BookOpen,
   Brain,
   Headphones,
@@ -12,7 +11,6 @@ import type { LucideIcon } from "lucide-react";
 
 import { apiGet } from "../api/auth";
 import AppTopNav from "../components/layout/AppTopNav";
-import { navigateBackOr } from "../utils/navigation";
 
 type ReviewTab = "sentence" | "reading" | "podcast";
 
@@ -107,7 +105,7 @@ const SummaryCard = ({
   label,
   dueCount,
   totalCount,
-  icon: Icon,
+  icon: _Icon,
 }: {
   label: string;
   dueCount: number;

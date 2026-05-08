@@ -1,60 +1,19 @@
-export type TranscriptVisualState =
-  | "none"
-  | "pending"
-  | "processing"
-  | "retranscribing"
-  | "completed"
-  | "failed";
+import { isTranscriptActiveStatus } from "@lumoralingo/shared";
+import type { TranscriptVisualState } from "@lumoralingo/shared";
+
+export {
+  isTranscriptActiveStatus,
+  resolveTranscriptStatus,
+  resolveTranscriptVisualState,
+} from "@lumoralingo/shared";
+
+export type {
+  TranscriptStatus,
+  TranscriptVisualState,
+} from "@lumoralingo/shared";
 
 export type TranscriptIconKind = "loader" | "alert" | "check" | "minus";
 export type TranscriptActionIconKind = "loader" | "book";
-
-export function resolveTranscriptStatus(
-  status: string | undefined,
-): TranscriptVisualState {
-  if (
-    status === "pending" ||
-    status === "processing" ||
-    status === "completed" ||
-    status === "failed"
-  ) {
-    return status;
-  }
-
-  return "none";
-}
-
-export function resolveTranscriptVisualState({
-  remoteStatus,
-  localStatus,
-  isRetranscribing = false,
-}: {
-  remoteStatus?: string;
-  localStatus?: string;
-  isRetranscribing?: boolean;
-}): TranscriptVisualState {
-  const baseStatus = resolveTranscriptStatus(localStatus || remoteStatus);
-  if (
-    isRetranscribing &&
-    (baseStatus === "pending" ||
-      baseStatus === "processing" ||
-      baseStatus === "completed")
-  ) {
-    return "retranscribing";
-  }
-
-  return baseStatus;
-}
-
-export function isTranscriptActiveStatus(
-  status: TranscriptVisualState,
-): boolean {
-  return (
-    status === "pending" ||
-    status === "processing" ||
-    status === "retranscribing"
-  );
-}
 
 export function getTranscriptBadgeMeta(status: TranscriptVisualState): {
   label: string;

@@ -338,7 +338,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
           ? "reading-word study-highlight study-highlight-warm cursor-pointer px-1 py-0.5 rounded text-text-primary hover:text-text-primary"
-          : "reading-word cursor-pointer px-0.5 border-b-[1.5px] border-solid border-black/70 hover:bg-accent-primary/5 hover:text-text-primary";
+          : "reading-word cursor-pointer px-0.5 border-b-[1.5px] border-solid border-text-primary/70 hover:bg-accent-primary/5 hover:text-text-primary";
 
         result.push(
           <span

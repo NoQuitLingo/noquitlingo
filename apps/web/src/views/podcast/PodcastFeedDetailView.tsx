@@ -105,12 +105,6 @@ interface EpisodeBatchItem {
   transcript_status?: string;
 }
 
-interface DownloadItemState {
-  status: "idle" | "downloading" | "done" | "error";
-  progress: number;
-  error?: string;
-}
-
 interface ConfirmAction {
   isOpen: boolean;
   title: string;
@@ -118,28 +112,6 @@ interface ConfirmAction {
   confirmText: string;
   isDanger: boolean;
   onConfirm: () => Promise<void> | void;
-}
-
-interface PodcastContextValue {
-  currentEpisode: PodcastEpisode | null;
-  playbackErrorEpisodeId: number | null;
-  isPlaying: boolean;
-  isLoading: boolean;
-  currentTime: number;
-  duration: number;
-  playEpisode: (
-    episode: PodcastEpisode,
-    feed: PodcastFeed,
-    start: number | null,
-  ) => void;
-  togglePlayPause: () => void;
-  downloadState: Record<number, DownloadItemState>;
-  offlineEpisodes: Set<number>;
-  storageInfo: { usedMB: number; quotaMB: number } | null;
-  startDownload: (episode: PodcastEpisode) => void;
-  cancelDownload: (episodeId: number) => void;
-  removeDownload: (episodeId: number, audioUrl: string) => Promise<unknown>;
-  finishedEpisodes: Set<number>;
 }
 
 const PODCAST_ACCESS_COUNT_KEY = "podcast_access_count";
@@ -177,7 +149,7 @@ export default function PodcastFeedDetailView() {
     cancelDownload,
     removeDownload,
     finishedEpisodes,
-  } = usePodcast() as PodcastContextValue;
+  } = usePodcast();
   const { addToast } = useToast();
   const {
     state: { settings },

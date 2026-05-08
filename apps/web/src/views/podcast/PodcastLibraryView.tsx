@@ -27,6 +27,7 @@ import {
   saveBlobWithDesktopDialog,
   showDesktopNotification,
 } from "../../utils/desktopBridge";
+import { getErrorMessage } from "./podcastFeedFormat";
 
 interface PodcastFeed {
   id: number;
@@ -62,11 +63,6 @@ interface ImportReport {
   total: number;
   errors?: ImportReportError[];
 }
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
 
 const PODCAST_ACCESS_COUNT_KEY = "podcast_access_count";
 

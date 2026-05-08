@@ -13,6 +13,7 @@ export * from "./utils/contentReaderMode";
 export * from "./utils/epubToc";
 export * from "./utils/continueDisplay";
 export * from "./utils/visualReadingState";
+export * from "./utils/podcastTranscriptStatus";
 
 // Platform adapter
 export * from "./platform";

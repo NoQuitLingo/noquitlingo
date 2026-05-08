@@ -517,13 +517,13 @@ export default function MarqueeDiscoverRail({
                             <div
                               className={`absolute inset-0 bg-gradient-to-br ${fallbackTone}`}
                             />
-                            <div className="absolute inset-0 bg-[linear-gradient(140deg,rgba(255,255,255,0.25)_0%,rgba(255,255,255,0)_55%)]" />
-                            <div className="absolute inset-x-0 top-0 h-1/2 bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.12),rgba(255,255,255,0.12)_2px,transparent_2px,transparent_6px)]" />
-                            <div className="absolute inset-0 flex flex-col justify-between p-1.5 text-white">
+                            <div className="absolute inset-0 bg-[linear-gradient(140deg,rgb(var(--color-text-inverse-rgb)/0.25)_0%,rgb(var(--color-text-inverse-rgb)/0)_55%)]" />
+                            <div className="absolute inset-x-0 top-0 h-1/2 bg-[repeating-linear-gradient(135deg,rgb(var(--color-text-inverse-rgb)/0.12),rgb(var(--color-text-inverse-rgb)/0.12)_2px,transparent_2px,transparent_6px)]" />
+                            <div className="absolute inset-0 flex flex-col justify-between p-1.5 text-text-inverse">
                               <span className="text-[11px] font-bold leading-none sm:text-xs">
                                 {titleGlyph(item.title)}
                               </span>
-                              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-black/25 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide sm:text-[9px]">
+                              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-bg-overlay/25 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide sm:text-[9px]">
                                 {item.sourceType === "audiobook" ? (
                                   <Headphones className="h-2.5 w-2.5" />
                                 ) : (

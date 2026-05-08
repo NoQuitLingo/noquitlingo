@@ -47,6 +47,7 @@ import {
   type TranscriptConfirmRequest,
 } from "./transcriptActionBehavior";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
+import { getErrorMessage } from "./podcastFeedFormat";
 
 interface FavoriteItem {
   episode: {
@@ -70,30 +71,6 @@ interface FavoriteItem {
   favorited_at?: string;
 }
 
-interface DownloadItemState {
-  status: "idle" | "downloading" | "done" | "error";
-  progress: number;
-  error?: string;
-}
-
-interface PodcastContextValue {
-  currentEpisode: FavoriteItem["episode"] | null;
-  isPlaying: boolean;
-  currentTime: number;
-  duration: number;
-  finishedEpisodes: Set<number>;
-  playEpisode: (
-    episode: FavoriteItem["episode"],
-    feed: FavoriteItem["feed"],
-    start: number | null,
-  ) => void;
-  startDownload: (episode: FavoriteItem["episode"]) => Promise<void>;
-  cancelDownload: (episodeId: number) => void;
-  removeDownload: (episodeId: number, audioUrl: string) => Promise<boolean>;
-  downloadState: Record<number, DownloadItemState>;
-  offlineEpisodes: Set<number>;
-}
-
 interface ConfirmAction {
   isOpen: boolean;
   title: string;
@@ -102,11 +79,6 @@ interface ConfirmAction {
   isDanger: boolean;
   onConfirm: () => Promise<void> | void;
 }
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
 
 function formatDate(value?: string | null) {
   if (!value) return "";
@@ -136,7 +108,7 @@ export default function PodcastFavoritesView() {
     removeDownload,
     downloadState,
     offlineEpisodes,
-  } = usePodcast() as PodcastContextValue;
+  } = usePodcast();
   const [items, setItems] = useState<FavoriteItem[]>([]);
   const [loading, setLoading] = useState(true);
   const hasFetchedOnce = useRef(false);

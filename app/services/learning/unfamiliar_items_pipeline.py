@@ -15,6 +15,7 @@ from app.models.orm import (
     WordProficiency,
 )
 from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
+from app.services.core.source_id import get_source_type
 
 
 class UnfamiliarAccumulator:
@@ -186,9 +187,7 @@ async def collect_from_sources(
     )
     review_result = await db.execute(review_stmt)
     for row in review_result.all():
-        source_type_from_source_id = None
-        if row.source_id and ":" in row.source_id:
-            source_type_from_source_id = row.source_id.split(":", 1)[0]
+        source_type_from_source_id = get_source_type(row.source_id)
 
         for raw_item in row.highlighted_items or []:
             if not isinstance(raw_item, str):

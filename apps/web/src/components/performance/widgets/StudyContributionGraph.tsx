@@ -13,8 +13,20 @@ interface StudyContributionGraphProps {
 }
 
 const ACTIVITY_THEME = {
-  light: ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"],
-  dark: ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"],
+  light: [
+    "rgb(var(--color-bg-elevated-rgb))",
+    "rgb(var(--color-chart-3-rgb) / 0.25)",
+    "rgb(var(--color-chart-3-rgb) / 0.45)",
+    "rgb(var(--color-chart-3-rgb) / 0.7)",
+    "rgb(var(--color-chart-3-rgb))",
+  ],
+  dark: [
+    "rgb(var(--color-bg-overlay-rgb))",
+    "rgb(var(--color-chart-3-rgb) / 0.35)",
+    "rgb(var(--color-chart-3-rgb) / 0.55)",
+    "rgb(var(--color-chart-3-rgb) / 0.75)",
+    "rgb(var(--color-chart-3-rgb))",
+  ],
 };
 
 const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {

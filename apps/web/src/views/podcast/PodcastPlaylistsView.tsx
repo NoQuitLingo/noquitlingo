@@ -9,11 +9,7 @@ import {
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
+import { getErrorMessage } from "./podcastFeedFormat";
 
 export default function PodcastPlaylistsView() {
   const navigate = useNavigate();

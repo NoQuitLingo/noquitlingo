@@ -1,4 +1,8 @@
-from app.services.core.source_id import parse_epub_source_id, parse_source_id
+from app.services.core.source_id import (
+    get_source_type,
+    parse_epub_source_id,
+    parse_source_id,
+)
 
 
 def test_parse_source_id_valid():
@@ -36,3 +40,22 @@ def test_parse_epub_source_id_only_accepts_epub_and_valid_shape():
     assert parse_epub_source_id("epub:book.epub:10") == ("book.epub", 10)
     assert parse_epub_source_id("podcast:feed-1:2") is None
     assert parse_epub_source_id("epub:book.epub") is None
+
+
+def test_get_source_type_extracts_prefixed_source_type():
+    assert get_source_type("epub:book.epub:10") == "epub"
+    assert get_source_type("podcast:42") == "podcast"
+
+
+def test_get_source_type_handles_blank_or_unprefixed_values():
+    assert get_source_type("") is None
+    assert get_source_type("   ") is None
+    assert get_source_type(None) is None
+    assert get_source_type("legacy-source") is None
+    assert get_source_type(":missing") is None
+
+
+def test_get_source_type_uses_default_for_invalid_values():
+    assert get_source_type("legacy-source", default="unknown") == "unknown"
+    assert get_source_type(None, default="unknown") == "unknown"
+    assert get_source_type(":missing", default="unknown") == "unknown"

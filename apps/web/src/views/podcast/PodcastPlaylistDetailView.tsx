@@ -21,6 +21,7 @@ import {
   renamePlaylist,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
+import { getErrorMessage } from "./podcastFeedFormat";
 
 interface EpisodeBatchItem {
   episode: {
@@ -37,11 +38,6 @@ interface EpisodeBatchItem {
     image_url?: string | null;
   };
 }
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
 
 export default function PodcastPlaylistDetailView() {
   const { playlistId = "" } = useParams();

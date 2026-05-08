@@ -328,7 +328,7 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-6 rounded-2xl border border-border bg-bg-elevated/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+            <div className="mt-6 rounded-2xl border border-border bg-bg-elevated/50 shadow-[inset_0_1px_0_rgb(var(--color-text-inverse-rgb)/0.04)]">
               <button
                 type="button"
                 onClick={() => setConnectionPanelOpen((prev) => !prev)}

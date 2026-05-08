@@ -62,6 +62,7 @@ import {
 } from "./transcriptActionBehavior";
 import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
+import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
 
 interface PodcastFeed {
   id: number;
@@ -88,34 +89,6 @@ interface EpisodeBatchItem {
   transcript_status?: string;
 }
 
-interface DownloadItemState {
-  status: "idle" | "downloading" | "done" | "error";
-  progress: number;
-  error?: string;
-}
-
-interface PodcastContextValue {
-  currentEpisode: PodcastEpisode | null;
-  playbackErrorEpisodeId: number | null;
-  isPlaying: boolean;
-  currentTime: number;
-  duration: number;
-  playEpisode: (
-    episode: PodcastEpisode,
-    feed: PodcastFeed,
-    start: number | null,
-  ) => void;
-  togglePlayPause: () => void;
-  offlineEpisodes: Set<number>;
-  storageInfo: { usedMB: number; used: number; quota: number } | null;
-  startDownload: (episode: PodcastEpisode) => Promise<void>;
-  removeDownload: (episodeId: number, audioUrl: string) => Promise<boolean>;
-  clearAllDownloads: () => Promise<boolean>;
-  downloadState: Record<number, DownloadItemState>;
-  cancelDownload: (episodeId: number) => void;
-  finishedEpisodes: Set<number>;
-}
-
 interface ConfirmAction {
   isOpen: boolean;
   title: string;
@@ -123,21 +96,6 @@ interface ConfirmAction {
   confirmText: string;
   isDanger: boolean;
   onConfirm: () => Promise<void> | void;
-}
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
-
-function formatDuration(seconds: number | null | undefined) {
-  if (!seconds) return "";
-  const hours = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (hours > 0) {
-    return `${hours}h ${mins}m`;
-  }
-  return `${mins} min`;
 }
 
 export default function PodcastDownloadsView() {
@@ -159,7 +117,7 @@ export default function PodcastDownloadsView() {
     downloadState,
     cancelDownload,
     finishedEpisodes,
-  } = usePodcast() as PodcastContextValue;
+  } = usePodcast();
   const { addToast } = useToast();
   const {
     state: { settings },
