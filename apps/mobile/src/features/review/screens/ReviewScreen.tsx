@@ -305,7 +305,10 @@ export default function ReviewScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 20 }}>
+      <ScrollView
+        className="flex-1 px-4 pt-4"
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", paddingBottom: 12 }}
+      >
         
         {/* Card */}
         <View
