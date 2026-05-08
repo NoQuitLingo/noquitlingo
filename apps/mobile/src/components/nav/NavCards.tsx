@@ -207,27 +207,25 @@ export function CoverCard({
 
 export function MiniCoverStack({
   sources,
-  fallbackGlyph,
 }: {
   sources: Array<{
     toneIndex: number;
     coverGlyph: string;
     coverImage?: string;
   }>;
-  fallbackGlyph: string;
 }) {
+  const previewSources = sources.slice(0, 3);
+
   return (
     <View className="h-14 w-[104px] flex-row items-end justify-end">
-      {[0, 1, 2].map((idx) => {
-        const source = sources[idx];
-        const tone = withTone(source?.toneIndex || idx);
-        const glyph = source?.coverGlyph || fallbackGlyph;
-        const imageSource = source?.coverImage
+      {previewSources.map((source, idx) => {
+        const tone = withTone(source.toneIndex);
+        const imageSource = source.coverImage
           ? buildImageSource(source.coverImage)
           : null;
         return (
           <View
-            key={idx}
+            key={`${source.coverGlyph}-${idx}`}
             className={`h-14 w-10 rounded-lg overflow-hidden items-center justify-end pb-1.5 ${
               idx > 0 ? "-ml-3" : ""
             }`}
@@ -245,7 +243,7 @@ export function MiniCoverStack({
               />
             ) : null}
             <Text className="text-[9px] font-bold text-text-primary">
-              {glyph}
+              {source.coverGlyph}
             </Text>
           </View>
         );

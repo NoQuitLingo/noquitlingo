@@ -44,7 +44,6 @@ import {
   isProtectedAssetUrl,
   PODCAST_SOURCE_ENTRY_PATH,
   resolveAssetUrl,
-  titleGlyph,
   withAuthNonce,
 } from "../../../utils/navHelpers";
 import {
@@ -1032,7 +1031,6 @@ export default function NavScreen() {
                                   source.coverImage,
                                 ),
                               }))}
-                              fallbackGlyph={titleGlyph(collection.title)}
                             />
                           </View>
                         </TouchableOpacity>
