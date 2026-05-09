@@ -142,6 +142,8 @@ export const getNativeSentenceTokenStyle = (
       return {
         ...baseInteractiveTokenStyle,
         ...studyHighlightStyle,
+        paddingHorizontal: 4,
+        paddingVertical: 2,
       };
     case "vocab":
       return {

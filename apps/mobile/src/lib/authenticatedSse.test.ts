@@ -8,10 +8,12 @@ vi.mock("@lumoralingo/api", () => ({
 
 import { authService } from "@lumoralingo/api";
 import { buildAuthenticatedSseOptions } from "./authenticatedSse";
+import { invalidateAuthenticatedSseHeader } from "./sseAuthCache";
 
 describe("buildAuthenticatedSseOptions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    invalidateAuthenticatedSseHeader();
   });
 
   it("adds a bearer token to SSE headers when an access token exists", async () => {

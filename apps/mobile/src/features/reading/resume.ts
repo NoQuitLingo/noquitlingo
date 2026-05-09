@@ -46,8 +46,8 @@ interface ReaderRichSentenceWindowOptions {
 }
 
 const INITIAL_READER_COLLOCATION_COUNT = 6;
-const READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER = 3;
-const READER_VIEWPORT_NEXT_SENTENCE_BUFFER = 3;
+const READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER = 8;
+const READER_VIEWPORT_NEXT_SENTENCE_BUFFER = 6;
 const READER_COLLOCATION_BEFORE = READER_VIEWPORT_PREVIOUS_SENTENCE_BUFFER;
 const READER_COLLOCATION_AFTER = READER_VIEWPORT_NEXT_SENTENCE_BUFFER;
 const READER_COLLOCATION_PREFETCH_COUNT = 6;
@@ -275,6 +275,6 @@ export const getReaderLoadRestorePlan = ({
   return {
     sentenceIndex: normalizedResume,
     behavior: "auto",
-    waitForInteractions: true,
+    waitForInteractions: false,
   };
 };
