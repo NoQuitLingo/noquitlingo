@@ -36,6 +36,8 @@ test.db-wal
 .agent/skills/*
 .turbo/
 .expo/
+apps/web/test-results/
+apps/web/playwright-report/
 
 .idea
 .agents
