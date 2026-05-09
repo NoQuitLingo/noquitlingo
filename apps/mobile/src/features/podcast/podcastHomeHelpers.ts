@@ -154,6 +154,7 @@ export const normalizeRecentlyPlayedItems = (payload: unknown) => {
 
 export const filterRecentlyPlayedItems = (items: readonly RecentlyPlayedItem[]) =>
   items.filter((item) => {
+    if (item.episode.is_finished) return false;
     const duration = item.episode.duration_seconds || 0;
     if (!duration) return true;
     const remaining = Math.max(

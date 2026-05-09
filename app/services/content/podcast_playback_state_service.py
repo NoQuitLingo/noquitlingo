@@ -167,6 +167,8 @@ class PodcastPlaybackStateService:
                 )
                 if position <= 1:
                     continue
+                if bool(progress.is_finished):
+                    continue
                 if (
                     duration_base > 0
                     and position >= duration_base - PODCAST_END_EPSILON_SECONDS

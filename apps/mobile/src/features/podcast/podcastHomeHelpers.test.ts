@@ -39,10 +39,14 @@ describe("podcastHomeHelpers", () => {
         episode: { id: 2, title: "Episode 2", duration_seconds: 10, position_seconds: 6 },
         feed: { id: 20, title: "Feed 2" },
       },
+      {
+        episode: { id: 4, title: "Episode 4", duration_seconds: 10, position_seconds: 4, is_finished: true },
+        feed: { id: 40, title: "Feed 4" },
+      },
       { episode: { id: 3 } },
     ]);
 
-    expect(normalized).toHaveLength(2);
+    expect(normalized).toHaveLength(3);
     expect(normalized[0]?.episode.title).toBe("Episode 1");
     expect(normalized[0]?.feed.title).toBe("Unknown Feed");
     expect(filterRecentlyPlayedItems(normalized).map((item) => item.episode.id)).toEqual([2]);

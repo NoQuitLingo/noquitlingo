@@ -161,7 +161,7 @@ async def test_recently_played_uses_current_position_from_progress(db_session):
 
 
 @pytest.mark.asyncio
-async def test_recently_played_includes_finished_mid_track_replay(db_session):
+async def test_recently_played_excludes_finished_mid_track_replay(db_session):
     user_id = "scope_recent_finished_user"
     subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)
 
@@ -180,7 +180,7 @@ async def test_recently_played_includes_finished_mid_track_replay(db_session):
     rows = await podcast_service.get_recently_played(db_session, user_id, limit=10)
     returned_ids = [item["episode"]["id"] for item in rows]
 
-    assert subscribed_episode.id in returned_ids
+    assert subscribed_episode.id not in returned_ids
 
 
 @pytest.mark.asyncio
@@ -239,7 +239,7 @@ async def test_podcast_continue_and_feed_use_single_current_position(db_session)
 
 
 @pytest.mark.asyncio
-async def test_podcast_continue_includes_finished_mid_track_replay(db_session):
+async def test_podcast_continue_excludes_finished_mid_track_replay(db_session):
     user_id = "finished_replay_continue_user"
     feed = PodcastFeed(rss_url="https://example.com/replay.xml", title="Feed")
     db_session.add(feed)
@@ -267,12 +267,9 @@ async def test_podcast_continue_includes_finished_mid_track_replay(db_session):
     await db_session.commit()
 
     items = await continue_items_service.build_continue_items(db_session, user_id)
-    podcast_item = next(item for item in items if item["source_type"] == "podcast")
+    podcast_items = [item for item in items if item["source_type"] == "podcast"]
 
-    assert podcast_item["content_id"] == str(episode.id)
-    assert podcast_item["position_seconds"] == pytest.approx(120)
-    assert podcast_item["progress_percent"] == pytest.approx(12.0)
-    assert podcast_item["is_finished"] is True
+    assert podcast_items == []
 
 
 @pytest.mark.asyncio
