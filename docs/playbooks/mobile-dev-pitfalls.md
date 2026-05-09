@@ -800,6 +800,7 @@ Mobile Reading 中曾连续出现这些问题：
 5. **Android Expo native view (`TextView + SpannableString + LineBackgroundSpan`)**：理论上能画 background/border，但接入 Reading 主路径后出现 prop 顺序、测量和 recycling 不稳定，导致段落闪动、正文消失、高亮缺失。不要把这个实验模块留在主提交里。
 6. **所有句子全量 rich 渲染**：会把每个 paragraph cell 都变成重 token tree，快速滚动时 LegendList 容器池压力变大，出现白屏和延迟加载。
 7. **回到全量 token-level `Pressable`**：此前 profiler 已证明这是 1-3 秒慢 commit 的主要来源，不能恢复为默认路径。
+8. **短 study phrase 合并成单个 `Text` token**：点击 `tyranny of` 这类 collocation 后会把短语变成一个不可自然换行的 RN `Text`，导致宽度突变、换行变化，甚至第二个词被裁剪不可见。
 
 ### Root Cause
 
@@ -821,11 +822,13 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 5. **collocation**：使用真实黑色/半透明黑 `borderBottomColor`，不要依赖 `textDecorationColor`。
 6. **line placement**：token 自身 `lineHeight` 要低于句子正文行高，让 border 靠近文字；再用 `marginBottom` 补回行间距。当前经验值是 `lineHeight: 22`、`marginBottom: 6`。
 7. **study phrase 不要加 `paddingVertical`**：垂直 padding 会把 border 推远，导致和 Web 差异明显。
-8. **native text view 不进主路径**：不要重新引入 `LumoraReadingText` / `LumoraReadingTextView`，除非重新做完整测量/recycling 验证。
+8. **study phrase 保持词边界**：点击 collocation 后只改样式，不要把短语合并为单个 token；继续按 word / space / word 切分，避免宽度突变和 RN 内部换行裁剪。
+9. **native text view 不进主路径**：不要重新引入 `LumoraReadingText` / `LumoraReadingTextView`，除非重新做完整测量/recycling 验证。
 
 ### Guardrails
 
 - 不要用 `textDecorationLine` 实现 study highlight 的橙色下划线；Android 会退成黑线。
+- 不要把短 study phrase 合并成单个 RN `Text`；点击前后 token 结构必须稳定，只有样式变化。
 - 不要把 `richSentenceWindow` 从 `NativeReadingRenderer` 的 `extraData` 和 `NativeParagraphBlock` props 中移除；否则窗口变化可能不刷新。
 - 不要为了视觉一致性把所有 paragraph 都切成 rich/token 渲染；快速滚动白屏会回来。
 - 不要只在模拟器或截图上判断 Reading 性能；快速上下滚动、恢复阅读、collocation level 切换和点击查询都要手动过一遍。

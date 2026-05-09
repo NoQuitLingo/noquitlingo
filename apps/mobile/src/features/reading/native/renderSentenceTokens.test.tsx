@@ -42,7 +42,7 @@ describe("buildNativeSentenceTokenSpans", () => {
     );
   });
 
-  it("keeps studied phrases as one pressable span when preserving word boundaries", () => {
+  it("keeps studied phrases split on word boundaries in native rows", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({
         text: "Focus on the big deal today.",
@@ -60,16 +60,38 @@ describe("buildNativeSentenceTokenSpans", () => {
       }),
     );
 
-    expect(spans).toContainEqual(
+    expect(spans).not.toContainEqual(
       expect.objectContaining({
         text: "big deal",
         lookupText: "big deal",
-        variant: "study-phrase",
       }),
+    );
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "big",
+          lookupText: "big deal",
+          variant: "study-phrase",
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: " ",
+          lookupText: "big deal",
+          variant: "study-phrase",
+          continuesFromPrevious: true,
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: "deal",
+          lookupText: "big deal",
+          variant: "study-phrase",
+          continuesFromPrevious: true,
+        }),
+      ]),
     );
     expect(
       spans.filter((span) => span.lookupText === "big deal"),
-    ).toHaveLength(1);
+    ).toHaveLength(3);
   });
 
   it("splits long studied phrases when preserving word boundaries to avoid full-line highlights", () => {

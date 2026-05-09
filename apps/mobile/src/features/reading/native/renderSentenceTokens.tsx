@@ -19,7 +19,6 @@ interface RenderCollocation extends Collocation {
 const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
 const WORD_TOKEN_REGEX = new RegExp(`^${WORD_TOKEN_PATTERN}$`, "u");
 const TOKEN_SPLIT_REGEX = new RegExp(`${WORD_TOKEN_PATTERN}|\\s+|[^\\s]`, "gu");
-const MAX_JOINED_STUDY_PHRASE_WORDS = 3;
 
 const canonicalizeApostrophes = (text: string): string =>
   text.replace(/[’]/g, "'");
@@ -280,32 +279,6 @@ export const buildNativeSentenceTokenSpans = ({
     ) {
       let nextTokenIndex = tokenIndex;
       const isStudiedPhrase = showHighlights && collocation.isStudiedPhrase;
-      const studiedPhraseWordCount =
-        collocation.end_word_idx - collocation.start_word_idx + 1;
-      const canJoinStudiedPhrase =
-        studiedPhraseWordCount <= MAX_JOINED_STUDY_PHRASE_WORDS;
-
-      if (preserveWordBoundaries && isStudiedPhrase && canJoinStudiedPhrase) {
-        const startTokenIndex = wordIndexMap[collocation.start_word_idx];
-        const endTokenIndex = wordIndexMap[collocation.end_word_idx];
-
-        if (
-          typeof startTokenIndex === "number" &&
-          typeof endTokenIndex === "number" &&
-          startTokenIndex <= endTokenIndex
-        ) {
-          spans.push({
-            key: `study-phrase-${collocation.start_word_idx}-${startTokenIndex}`,
-            text: tokens.slice(startTokenIndex, endTokenIndex + 1).join(""),
-            lookupText: collocationLookupKey,
-            variant: "study-phrase",
-          });
-
-          wordIndex = collocation.end_word_idx + 1;
-          tokenIndex = endTokenIndex + 1;
-          continue;
-        }
-      }
 
       for (
         let innerWordIndex = collocation.start_word_idx;

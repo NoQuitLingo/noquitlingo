@@ -77,8 +77,7 @@ describe("getNativeSentenceTokenStyle", () => {
 
   it("keeps queried phrase highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
-      paddingHorizontal: 4,
-      paddingVertical: 2,
+      paddingHorizontal: 2,
       backgroundColor: "rgba(255, 192, 0, 0.1)",
       borderBottomColor: "#e6a817",
       borderBottomWidth: 1.5,
