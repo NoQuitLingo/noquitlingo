@@ -1,0 +1,149 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import NavDashboard from "./NavDashboard";
+
+const navMocks = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  createSubscription: vi.fn(),
+  subscribeToPodcast: vi.fn(),
+  subscribeContentProgressChanged: vi.fn(),
+  getSubscriptions: vi.fn(),
+  getDownloads: vi.fn(),
+  getEpubCatalog: vi.fn(),
+  getComicCatalog: vi.fn(),
+  getContinueItems: vi.fn(),
+  getDiscoverSources: vi.fn(),
+  getPodcastFeeds: vi.fn(),
+  getSubscriptionShelf: vi.fn(),
+  getEpubUnitsWithStatus: vi.fn(),
+  preloadPodcastRoute: vi.fn(),
+}));
+
+vi.mock("react-router-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router-dom")>();
+  return {
+    ...actual,
+    useNavigate: () => navMocks.navigate,
+  };
+});
+
+vi.mock("@lumoralingo/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
+  return {
+    ...actual,
+    sourcesApi: {
+      ...actual.sourcesApi,
+      createSubscription: navMocks.createSubscription,
+    },
+  };
+});
+
+vi.mock("@lumoralingo/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
+  return {
+    ...actual,
+    pickRandomPreviewSources: <T,>(items: T[], count: number) =>
+      items.slice(0, count),
+    subscribeContentProgressChanged: navMocks.subscribeContentProgressChanged,
+  };
+});
+
+vi.mock("../api/navDashboard", () => ({
+  getSubscriptions: navMocks.getSubscriptions,
+  getDownloads: navMocks.getDownloads,
+  getEpubCatalog: navMocks.getEpubCatalog,
+  getComicCatalog: navMocks.getComicCatalog,
+  getContinueItems: navMocks.getContinueItems,
+  getDiscoverSources: navMocks.getDiscoverSources,
+  getPodcastFeeds: navMocks.getPodcastFeeds,
+  getSubscriptionShelf: navMocks.getSubscriptionShelf,
+  getEpubUnitsWithStatus: navMocks.getEpubUnitsWithStatus,
+}));
+
+vi.mock("../api/podcast", () => ({
+  subscribeToPodcast: navMocks.subscribeToPodcast,
+}));
+
+vi.mock("../components/layout/AppTopNav", () => ({
+  default: () => <nav aria-label="Primary navigation" />,
+}));
+
+vi.mock("./navDashboard/podcastRoutePreload", () => ({
+  preloadPodcastRoute: navMocks.preloadPodcastRoute,
+}));
+
+describe("NavDashboard behavior", () => {
+  beforeEach(() => {
+    navMocks.navigate.mockReset();
+    navMocks.createSubscription.mockReset();
+    navMocks.subscribeToPodcast.mockReset();
+    navMocks.subscribeContentProgressChanged.mockReset();
+    navMocks.getSubscriptions.mockReset();
+    navMocks.getDownloads.mockReset();
+    navMocks.getEpubCatalog.mockReset();
+    navMocks.getComicCatalog.mockReset();
+    navMocks.getContinueItems.mockReset();
+    navMocks.getDiscoverSources.mockReset();
+    navMocks.getPodcastFeeds.mockReset();
+    navMocks.getSubscriptionShelf.mockReset();
+    navMocks.getEpubUnitsWithStatus.mockReset();
+    navMocks.preloadPodcastRoute.mockReset();
+
+    navMocks.subscribeContentProgressChanged.mockReturnValue(() => undefined);
+    navMocks.preloadPodcastRoute.mockResolvedValue(undefined);
+    navMocks.getSubscriptions.mockResolvedValue({ items: [] });
+    navMocks.getDownloads.mockResolvedValue({ items: [] });
+    navMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    navMocks.getComicCatalog.mockResolvedValue({ items: [] });
+    navMocks.getDiscoverSources.mockResolvedValue({ items: [] });
+    navMocks.getPodcastFeeds.mockResolvedValue({ items: [] });
+    navMocks.getSubscriptionShelf.mockResolvedValue({ items: [] });
+    navMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
+    navMocks.getContinueItems.mockResolvedValue({
+      items: [
+        {
+          id: "continue-reading",
+          source_type: "epub",
+          content_id: "time-machine",
+          source_id: "epub:time-machine:0",
+          mode: "reading",
+          title: "The Time Machine",
+          chapter_title: "Chapter 1",
+          progress_percent: 42,
+          path: "/reading?source_id=epub%3Atime-machine%3A0",
+        },
+      ],
+    });
+  });
+
+  it("opens a loaded continue item from the authenticated nav shell", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(navMocks.getContinueItems).toHaveBeenCalled();
+    });
+
+    expect(await screen.findByText("Continue Learning")).toBeVisible();
+    expect(screen.getByText("Pick up where you left off.")).toBeInTheDocument();
+
+    const continueButton = screen.getByRole("button", {
+      name: /the time machine/i,
+    });
+    await user.click(continueButton);
+
+    await waitFor(() => {
+      expect(navMocks.navigate).toHaveBeenCalledWith(
+        "/reading?source_id=epub%3Atime-machine%3A0",
+      );
+    });
+  });
+});

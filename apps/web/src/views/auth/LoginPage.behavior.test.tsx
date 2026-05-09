@@ -55,6 +55,14 @@ vi.mock("./loginAccountPersistence", () => ({
   rollbackLoginAccountAttempt: authMocks.rollbackLoginAccountAttempt,
 }));
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 describe("LoginPage behavior", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -96,5 +104,55 @@ describe("LoginPage behavior", () => {
     });
     expect(authMocks.activateAccountById).toHaveBeenCalledWith("account-1");
     expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+  });
+
+  it("shows a login error and stays on the page when authentication fails", async () => {
+    const user = userEvent.setup();
+    authMocks.login.mockRejectedValueOnce(new Error("Invalid credentials"));
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
+    await user.type(screen.getByLabelText(/password/i), "wrong-password");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    expect(await screen.findByText("Invalid credentials")).toBeInTheDocument();
+    expect(authMocks.rollbackLoginAccountAttempt).toHaveBeenCalledWith({
+      accountId: "account-1",
+    });
+    expect(authMocks.initializeAuthBaseUrlFromStorage).toHaveBeenCalled();
+    expect(authMocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("disables the submit button while login is pending", async () => {
+    const user = userEvent.setup();
+    const loginRequest = deferred<void>();
+    authMocks.login.mockReturnValueOnce(loginRequest.promise);
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
+    await user.type(screen.getByLabelText(/password/i), "secret-password");
+
+    const submitButton = screen.getByRole("button", { name: /sign in/i });
+    await user.click(submitButton);
+
+    await waitFor(() => expect(submitButton).toBeDisabled());
+    await user.click(submitButton);
+
+    expect(authMocks.login).toHaveBeenCalledTimes(1);
+
+    loginRequest.resolve();
+    await waitFor(() => {
+      expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+    });
   });
 });
