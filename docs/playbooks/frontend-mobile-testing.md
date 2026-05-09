@@ -1,6 +1,6 @@
 # Frontend And Mobile Testing Playbook
 
-This playbook records the Phase 1 testing architecture for Web SPA and Mobile UI/runtime coverage. It starts with the baseline audit from 2026-05-09 and will be expanded as the tooling is added.
+This playbook records the Phase 1 testing architecture for Web SPA and Mobile UI/runtime coverage. It defines which test layer to use, how to run the gates, and how to migrate old implementation-detail tests safely.
 
 ## Baseline Audit
 
@@ -27,13 +27,23 @@ Mobile test failures observed in the baseline:
 | `src/features/reading/useReadingTracker.test.tsx` | Saving EPUB progress no longer emits the content progress event. |
 | `src/features/reading/native/NativeSentenceStyle.test.ts` | Study phrase highlight padding/border contract changed. |
 
+Current Phase 1 status after the stabilization work:
+
+| Area | Status | Command |
+| --- | --- | --- |
+| Web logic/contract tests | Required and green | `pnpm --filter @lumoralingo/web test` |
+| Web behavior tests | Required and green | `pnpm --filter @lumoralingo/web test:ui` |
+| Web smoke e2e | Required in CI after local Playwright install | `pnpm --filter @lumoralingo/web test:e2e` |
+| Mobile logic/behavior tests | Required and green | `pnpm --filter @lumoralingo/mobile test` |
+| Mobile smoke e2e | Manual/nightly only | `pnpm --filter @lumoralingo/mobile test:e2e` |
+
 ## Package Script Matrix
 
 | Package | `test` | `typecheck` | `lint` | Phase 1 Status |
 | --- | --- | --- | --- | --- |
-| root | `turbo test` | `turbo typecheck` | `turbo lint` | Add explicit `test:ci` instead of broad workspace gates. |
-| `@lumoralingo/web` | Yes, green | Yes, green | Yes, green with warnings | Required PR gate once behavior tests are added. |
-| `@lumoralingo/mobile` | Yes, red | Yes, green | Yes, green with warnings | Required only after Task 1 makes tests green. |
+| root | `turbo test` plus explicit `test:ci` | `turbo typecheck` | `turbo lint` | Use explicit `test:ci` for Phase 1 Web/Mobile gates. |
+| `@lumoralingo/web` | Yes, green | Yes, green | Yes, green with warnings | Required PR gate. |
+| `@lumoralingo/mobile` | Yes, green | Yes, green | Yes, green with warnings | Required PR gate. |
 | `@lumoralingo/desktop` | Smoke/e2e only | Yes | Yes | Keep separate from browser SPA Playwright coverage. |
 | `@lumoralingo/backend` | No JS test | No | Yes | Out of JS Phase 1 test gate. |
 | `@lumoralingo/api` | Yes, green | Yes | No | Eligible for explicit Phase 1 JS package test gate. |
@@ -45,8 +55,8 @@ Mobile test failures observed in the baseline:
 
 | Package | Required PR Gate | Condition |
 | --- | --- | --- |
-| `@lumoralingo/web` | `test`, `test:ui`, `typecheck`, `lint`, later Playwright smoke | Required once local green. |
-| `@lumoralingo/mobile` | `test`, `typecheck`, `lint` | `test` requires Task 1 green or formal quarantine. |
+| `@lumoralingo/web` | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` | Required once local green. |
+| `@lumoralingo/mobile` | `test`, `typecheck`, `lint` | Required now that mobile Vitest is green. |
 | `@lumoralingo/api` | `test` | Required if root CI script intentionally includes shared JS package tests. |
 | `@lumoralingo/shared` | `test` | Required if root CI script intentionally includes shared JS package tests. |
 | `@lumoralingo/desktop` | Existing smoke/e2e | Separate desktop workflow or Phase 1.5. |
@@ -67,3 +77,147 @@ Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.t
 | Shared providers | `src/test/renderWithProviders.tsx` | Add only wrappers required by representative behavior tests; currently safe-area metrics. |
 
 Keep screen-specific dependencies local to each behavior test unless multiple tests need the same runtime boundary. Expo Router, store selectors, auth runtime helpers, and SSE cache behavior should usually be local `vi.mock` calls so each screen states its own navigation and data contract. Add shared helpers for AsyncStorage, Reanimated/Gesture Handler, or Expo native modules only when at least two behavior tests need the same stable shim.
+
+## Layer Decision Table
+
+| Change Type | Primary Test Layer | Tool | Notes |
+| --- | --- | --- | --- |
+| Pure logic, formatting, reducers, route builders, URL helpers | Logic/contract unit test | Vitest | Keep these in the default `test` script. Do not move them to jsdom or RNTL. |
+| Web component behavior visible to users | DOM behavior test | Testing Library plus Vitest jsdom | Use `*.behavior.test.{ts,tsx}` and `pnpm --filter @lumoralingo/web test:ui`. |
+| Mobile screen/component behavior visible to users | RN behavior test | React Native Testing Library plus Vitest | Use RNTL queries/events. Do not add new direct `react-test-renderer` tree assertions for behavior. |
+| Browser SPA boot, route bootstrap, auth shell smoke | Runtime smoke test | Playwright | Mock backend routes explicitly and fail unexpected `/api/**` calls. |
+| Native app launch and first-screen smoke | Runtime smoke test | Maestro | Manual/nightly first phase; requires prepared native build or device. |
+| Electron shell, preload, IPC, desktop sidecars | Desktop smoke/e2e | Existing desktop scripts | Web Playwright does not replace Electron coverage. |
+
+## Commands
+
+Local fast gate:
+
+```powershell
+pnpm test:ci
+```
+
+Focused Web commands:
+
+```powershell
+pnpm --filter @lumoralingo/web test
+pnpm --filter @lumoralingo/web test:ui
+pnpm --filter @lumoralingo/web test:e2e
+pnpm --filter @lumoralingo/web typecheck
+pnpm --filter @lumoralingo/web lint
+```
+
+Focused Mobile commands:
+
+```powershell
+pnpm --filter @lumoralingo/mobile test
+pnpm --filter @lumoralingo/mobile typecheck
+pnpm --filter @lumoralingo/mobile lint
+pnpm --filter @lumoralingo/mobile test:e2e
+```
+
+Run `pnpm --filter @lumoralingo/web exec playwright install chromium` before the first local Playwright run if the browser is missing. Maestro is installed outside pnpm and is documented in `apps/mobile/maestro/README.md`.
+
+## Web Behavior Tests
+
+Web behavior tests live under `apps/web/src/**` with the suffix `*.behavior.test.{ts,tsx}`. They run through `apps/web/vitest.ui.config.ts`, use jsdom, and load `apps/web/src/test/setup.ts` for Testing Library matchers.
+
+At least one first-phase Web behavior test must use `userEvent` or a real DOM event. Static render plus `getByText` is acceptable for a narrow smoke of a presentational state, but it is not enough to represent Web UI behavior coverage.
+
+Good Web behavior tests assert visible outcomes and accessible controls:
+
+```tsx
+render(<LoginPage />);
+await userEvent.type(screen.getByLabelText(/email/i), "reader@test.com");
+await userEvent.type(screen.getByLabelText(/password/i), "secret123");
+await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+expect(login).toHaveBeenCalledWith("reader@test.com", "secret123");
+```
+
+Keep the default Web Vitest suite Node-oriented. `apps/web/vitest.config.ts` intentionally excludes behavior tests and `e2e/**`.
+
+`apps/web/tsconfig.eslint.json` is the ESLint-only TypeScript project for `src`, root test configs, and Playwright e2e files. Do not broaden `apps/web/tsconfig.json` just to satisfy ESLint parser-project coverage.
+
+## Mobile Behavior Tests
+
+New mobile behavior tests should use React Native Testing Library, imported from `@testing-library/react-native/pure`, and shared rendering through `apps/mobile/src/test/renderWithProviders.tsx` when providers are needed.
+
+Good mobile behavior tests assert visible text, accessibility roles/labels where available, and user actions:
+
+```tsx
+renderWithProviders(<LoginScreen />);
+fireEvent.changeText(screen.getByPlaceholderText("user@example.com"), "reader@test.com");
+fireEvent.press(screen.getByText("Sign In"));
+expect(login).toHaveBeenCalled();
+```
+
+Existing direct `react-test-renderer` tests may remain for low-level structural contracts during migration, but do not add new behavior coverage by inspecting renderer tree props when RNTL can exercise the user-facing surface.
+
+## Runtime Smoke Tests
+
+Playwright smoke tests live in `apps/web/e2e/` and run through `apps/web/playwright.config.ts`. They should verify high-value app boot paths, not duplicate component behavior tests.
+
+Route mocks must be explicit:
+
+```ts
+await page.route("**/api/**", async (route) => {
+  const url = new URL(route.request().url());
+  if (url.pathname === "/api/auth/me") {
+    await route.fulfill({ json: user });
+    return;
+  }
+  throw new Error(`Unhandled smoke API route: ${url.pathname}`);
+});
+```
+
+Maestro smoke tests live in `apps/mobile/maestro/`. Phase 1 uses a short launch and first-screen assertion against `com.lumoralingo.practice`. Keep Maestro out of required PR gates until CI has stable native build/device provisioning.
+
+## Fixture And Mock Policy
+
+Use the smallest realistic fixture that lets the UI reach the intended state. Avoid blanket `{}` API responses in Playwright and avoid large shared mocks that hide each screen's runtime contract.
+
+Web Testing Library mocks should usually be local to the test file for router/auth/API boundaries. Promote a helper only after two or more tests need the same stable behavior.
+
+RNTL global helpers may cover RN host components, safe area, and CommonJS native-module shims. Keep Expo Router, auth store selectors, account runtime setup, and screen-specific service calls local unless repeated.
+
+Playwright API mocks should fail unexpected backend calls. If a new bootstrap request appears, add the real minimal response required by the route and keep the failure path for other endpoints.
+
+## Anti-Patterns
+
+- Do not test UI behavior with source-string assertions or `renderToString` snapshots.
+- Do not add new mobile behavior tests with direct `react-test-renderer` tree traversal.
+- Do not make Playwright pass by intercepting all `/api/**` calls with `{}`.
+- Do not move all Web tests to jsdom; logic tests should stay in the fast Node path.
+- Do not add store/ui-tokens gates unless those packages gain stable scripts.
+
+## Migration Policy
+
+Migrate legacy implementation-detail UI tests when touching the same feature area, when a test blocks refactoring without protecting behavior, or when a bug escapes because only structural assertions existed.
+
+Prefer adding one behavior test around the user-visible contract before deleting or weakening an old implementation-detail test. Keep pure logic tests as-is when they are fast, deterministic, and protect non-UI contracts.
+
+## Quarantine Policy
+
+Do not skip or quarantine a red test silently. A temporary quarantine must record owner, reason, exact failing command, removal criteria, and target removal date in the relevant playbook or workflow comment.
+
+Required format:
+
+```text
+Owner: <person or team>
+Reason: <exact failing tests or environment limitation>
+Failing command: <command that currently fails>
+Removal criteria: <specific command exits 0 or environment exists>
+Target removal date: <date>
+```
+
+## CI Policy
+
+`.github/workflows/frontend-mobile-tests.yml` runs explicit Web/Mobile commands rather than broad workspace `turbo test` gates. The root `test:ci` script mirrors the fast local gate for Web/Mobile tests, typechecks, and lints.
+
+Playwright is included in CI after installing Chromium with dependencies. Maestro remains manual/nightly only in Phase 1.
+
+`scripts/test.ps1` runs `pnpm test:ci` before backend unit tests. It does not run Python e2e tests by default; keep environment-dependent e2e checks separate unless intentionally reintroduced.
+
+## Electron Coverage
+
+Browser SPA Playwright coverage does not exercise Electron preload, IPC, desktop sidecars, window boot, or desktop security boundaries. Keep using `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e` for Electron shell coverage.

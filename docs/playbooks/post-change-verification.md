@@ -19,6 +19,8 @@ description: Guidelines for automatically verifying code changes before notifyin
 
 ## Verification Steps
 
+For frontend/mobile changes, first choose the relevant automated layer from [Frontend And Mobile Testing](frontend-mobile-testing.md). Use this post-change flow for health checks and manual visual/interaction verification that automated tests do not cover.
+
 ### Step 1: Wait for HMR (3 seconds)
 
 Give Vite and the backend time to reload after file changes.

@@ -176,6 +176,14 @@ Use `scripts/user_admin.py` for user management (create, migrate, reset password
 
 ## Testing
 
+- Frontend/mobile testing architecture detailed guide: [Frontend And Mobile Testing Playbook](docs/playbooks/frontend-mobile-testing.md)
+- Memory contract (keep in mind):
+  - Web UI behavior tests should use Testing Library in `apps/web/src/**/*.behavior.test.{ts,tsx}` and run with `pnpm --filter @lumoralingo/web test:ui`; keep plain Vitest for logic/contract/guard tests.
+  - Mobile UI behavior tests should use React Native Testing Library through the shared `apps/mobile/src/test/` helpers; avoid adding new behavior tests with direct `react-test-renderer` tree assertions.
+  - Playwright owns Web SPA runtime smoke coverage under `apps/web/e2e/`; route mocks must be explicit and unexpected `/api/**` calls should fail.
+  - Maestro owns native mobile launch smoke coverage under `apps/mobile/maestro/`; it is manual/nightly until CI has stable native build/device provisioning.
+  - Electron shell coverage remains separate from browser SPA coverage; keep `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e` for preload/IPC/window boot.
+
 ```bash
 # Run All Automated Tests
 uv run pytest tests -v
@@ -682,6 +690,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | DB Explain Analyze             | [docs/playbooks/db-explain-analyze.md](docs/playbooks/db-explain-analyze.md)                           | **数据库性能排查** - 当接口怀疑被 PostgreSQL、索引、行数或大 JSON 响应拖慢时使用，包含 Windows/PowerShell 可直接运行的 `EXPLAIN ANALYZE`、代表用户选择、索引验证与常见踩坑规避 |
 | Dictionary Maintenance         | [docs/playbooks/dictionary-maintenance.md](docs/playbooks/dictionary-maintenance.md)                   | **词典维护** - Parser Golden Standard 测试                                                                                                                                     |
 | Mobile Voice Debugging         | [docs/playbooks/mobile-voice-debugging.md](docs/playbooks/mobile-voice-debugging.md)                   | **移动端调试** - HTTPS 证书与远程调试                                                                                                                                          |
+| Frontend And Mobile Testing    | [docs/playbooks/frontend-mobile-testing.md](docs/playbooks/frontend-mobile-testing.md)                 | **前端/移动端测试** - Vitest、Testing Library、RNTL、Playwright、Maestro 分层与 CI 门禁                                                                                          |
 | Post-Change Verification       | [docs/playbooks/post-change-verification.md](docs/playbooks/post-change-verification.md)               | **代码变更后、通知用户前** - 自动验证变更是否有问题                                                                                                                            |
 | Desktop Runtime & Release      | [docs/playbooks/desktop-runtime-release.md](docs/playbooks/desktop-runtime-release.md)                 | **桌面端开发/发布** - Electron 运行时、IPC、打包签名、诊断与校验                                                                                                               |
 | Deployment Script Operations   | [docs/playbooks/deployment-script-operations.md](docs/playbooks/deployment-script-operations.md)       | **部署运维** - deploy/backup/rollback/health-check 脚本约束                                                                                                                    |
