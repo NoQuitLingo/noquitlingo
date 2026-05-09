@@ -54,7 +54,7 @@ export default defineConfig([
         ecmaVersion: 2020,
         sourceType: "module",
         ecmaFeatures: { jsx: true },
-        project: "./tsconfig.json",
+        project: "./tsconfig.eslint.json",
       },
       globals: globals.browser,
     },
