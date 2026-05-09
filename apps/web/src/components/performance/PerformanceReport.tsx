@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Target,
   Download,
-  Images,
 } from "lucide-react";
 import {
   getPerformanceWindowDays,
@@ -63,11 +62,6 @@ interface PodcastChannelEntry {
 interface ReadingStats {
   total_words: number;
   articles_count: number;
-  breakdown?: {
-    visual_reading_seconds?: number;
-    visual_reading_pages?: number;
-    visual_reading_sources?: number;
-  };
 }
 
 interface CurvePoint {
@@ -163,9 +157,6 @@ const PerformanceReport = () => {
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
   const memory_curve = data?.memory_curve;
-  const visualReadingSeconds = reading_stats?.breakdown?.visual_reading_seconds || 0;
-  const visualReadingPages = reading_stats?.breakdown?.visual_reading_pages || 0;
-  const visualReadingSources = reading_stats?.breakdown?.visual_reading_sources || 0;
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
@@ -314,37 +305,6 @@ const PerformanceReport = () => {
                   </div>
                   <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-warning/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
-              </div>
-
-              <div className="mb-8 sm:mb-10 md:mb-12">
-                <Card title="Visual Reading" icon={Images}>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="rounded-2xl border border-border-default bg-bg-elevated p-4">
-                      <div className="text-2xl font-mono font-bold text-text-primary">
-                        {formatDuration(Math.round(visualReadingSeconds / 60))}
-                      </div>
-                      <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                        Visual time
-                      </div>
-                    </div>
-                    <div className="rounded-2xl border border-border-default bg-bg-elevated p-4">
-                      <div className="text-2xl font-mono font-bold text-text-primary">
-                        {visualReadingPages}
-                      </div>
-                      <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                        Pages read
-                      </div>
-                    </div>
-                    <div className="rounded-2xl border border-border-default bg-bg-elevated p-4">
-                      <div className="text-2xl font-mono font-bold text-text-primary">
-                        {visualReadingSources}
-                      </div>
-                      <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                        Comics touched
-                      </div>
-                    </div>
-                  </div>
-                </Card>
               </div>
 
               <div className="mb-8 sm:mb-10 md:mb-12">
