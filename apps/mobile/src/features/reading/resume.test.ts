@@ -309,7 +309,7 @@ describe("reader collocation loading windows", () => {
         kind: "sentence",
         index: 40,
       }),
-    ).toEqual(sentences.slice(32, 47));
+    ).toEqual(sentences.slice(32, 56));
   });
 
   it("uses a small top-window for non-resume opens", () => {
@@ -320,10 +320,10 @@ describe("reader collocation loading windows", () => {
 
   it("loads around the visible sentence and prefetches only the next window", () => {
     expect(getReaderCollocationSentencesAroundIndex(sentences, 20)).toEqual(
-      sentences.slice(12, 27),
+      sentences.slice(12, 36),
     );
     expect(getReaderCollocationPrefetchSentences(sentences, 20)).toEqual(
-      sentences.slice(27, 33),
+      sentences.slice(36, 42),
     );
   });
 
@@ -334,7 +334,7 @@ describe("reader collocation loading windows", () => {
         resumeSentenceIndex: 4,
         visibleSentenceIndex: 20,
       }),
-    ).toEqual({ centerIndex: 18, before: 6, after: 5 });
+    ).toEqual({ centerIndex: 18, before: 8, after: 15 });
 
     expect(
       getReaderRichSentenceWindow({
@@ -368,7 +368,7 @@ describe("reader collocation loading windows", () => {
       visibleSentenceIndex: 30,
     });
 
-    expect(window).toEqual({ centerIndex: 30, before: 6, after: 5 });
+    expect(window).toEqual({ centerIndex: 30, before: 8, after: 15 });
     expect(window ? window.centerIndex - window.before : null).toBeLessThanOrEqual(
       24,
     );
