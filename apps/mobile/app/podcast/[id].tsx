@@ -18,7 +18,7 @@ import {
 } from "@lumoralingo/api";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { audioService } from "../../src/services/AudioService";
-import { ChevronLeft, RefreshCw } from "lucide-react-native";
+import { ChevronLeft } from "lucide-react-native";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import {
   usePodcastStore,
@@ -35,6 +35,8 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
+
+type RefreshSource = "auto" | "manual";
 
 export default function PodcastDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,7 +57,7 @@ export default function PodcastDetailScreen() {
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [autoRefreshing, setAutoRefreshing] = useState(false);
+  const [refreshBusy, setRefreshBusy] = useState(false);
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
   >({});
@@ -63,6 +65,7 @@ export default function PodcastDetailScreen() {
   const activeFeedIdRef = useRef(feedId);
   activeFeedIdRef.current = feedId;
   const hasAutoRefreshedRef = useRef(false);
+  const refreshInFlightRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
@@ -82,7 +85,6 @@ export default function PodcastDetailScreen() {
   const {
     data,
     isLoading,
-    isFetching,
     isFetchingNextPage,
     hasNextPage,
     error,
@@ -105,21 +107,25 @@ export default function PodcastDetailScreen() {
   );
 
   const handleRefreshFeed = useCallback(
-    async (silent = false) => {
+    async (source: RefreshSource) => {
       if (!Number.isFinite(feedId) || feedId <= 0) return;
-      if (silent) {
-        setAutoRefreshing(true);
-      }
+      if (refreshInFlightRef.current) return;
+
+      const isAutoRefresh = source === "auto";
+      refreshInFlightRef.current = true;
+      setRefreshBusy(true);
       try {
         await podcastApi.refreshFeed(feedId);
       } catch {
-        if (!silent) {
+        if (!isAutoRefresh) {
           Alert.alert("Refresh failed", "Could not refresh this podcast feed.");
         }
       } finally {
-        await refetch();
-        if (silent) {
-          setAutoRefreshing(false);
+        try {
+          await refetch();
+        } finally {
+          refreshInFlightRef.current = false;
+          setRefreshBusy(false);
         }
       }
     },
@@ -194,7 +200,7 @@ export default function PodcastDetailScreen() {
       return;
     }
     hasAutoRefreshedRef.current = true;
-    void handleRefreshFeed(true);
+    void handleRefreshFeed("auto");
   }, [data?.is_subscribed, handleRefreshFeed]);
 
   if (error) {
@@ -323,7 +329,6 @@ export default function PodcastDetailScreen() {
   };
 
   const currentEpisodeId = currentEpisode?.id ?? null;
-
   return (
     <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -342,26 +347,14 @@ export default function PodcastDetailScreen() {
         >
           {data.feed.title}
         </Text>
-        <TouchableOpacity
-          onPress={() => {
-            void handleRefreshFeed(false);
-          }}
-          disabled={isFetching}
-          className="p-2"
-        >
-          {isFetching ? (
-            <ActivityIndicator size="small" color="#6b7280" />
-          ) : (
-            <RefreshCw color="#6b7280" size={18} />
-          )}
-        </TouchableOpacity>
       </View>
 
       <PodcastDetailView
         data={data}
-        isRefreshing={isFetching || autoRefreshing}
+        isRefreshing={refreshBusy}
+        isRefreshDisabled={refreshBusy}
         onRefresh={() => {
-          void handleRefreshFeed(false);
+          void handleRefreshFeed("manual");
         }}
         onSubscribe={handleSubscribe}
         onUnsubscribe={handleUnsubscribe}
@@ -376,7 +369,6 @@ export default function PodcastDetailScreen() {
         onLoadMore={() => {
           void loadMore();
         }}
-        autoRefreshing={autoRefreshing}
         transcriptStatus={transcriptStatus}
         currentEpisodeId={currentEpisodeId}
         isCurrentEpisodePlaying={isPlaying}

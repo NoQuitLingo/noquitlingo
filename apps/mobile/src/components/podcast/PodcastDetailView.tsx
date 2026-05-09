@@ -67,7 +67,7 @@ import {
 interface Props {
   data: FeedDetailResponse;
   isRefreshing?: boolean;
-  autoRefreshing?: boolean;
+  isRefreshDisabled?: boolean;
   onRefresh?: () => void;
   onSubscribe?: () => void;
   onUnsubscribe?: () => void;
@@ -562,7 +562,7 @@ function areEpisodeRowsEqual(
 export const PodcastDetailView = ({
   data,
   isRefreshing,
-  autoRefreshing,
+  isRefreshDisabled,
   onRefresh,
   onSubscribe,
   onUnsubscribe,
@@ -680,7 +680,7 @@ export const PodcastDetailView = ({
         <View className="mb-3 flex-row flex-wrap gap-2">
           <TouchableOpacity
             onPress={onRefresh}
-            disabled={!!isRefreshing}
+            disabled={!!isRefreshDisabled || !!isRefreshing}
             className="flex-row items-center rounded-xl border bg-bg-elevated px-3 py-2"
             style={STYLE_BORDER_DEFAULT}
           >
@@ -744,16 +744,6 @@ export const PodcastDetailView = ({
           ) : null}
         </View>
 
-        {autoRefreshing ? (
-          <View
-            className="self-start rounded-md border bg-bg-elevated px-2 py-1"
-            style={[STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY]}
-          >
-            <Text className="text-accent-primary text-[10px] font-mono uppercase">
-              Auto refreshing
-            </Text>
-          </View>
-        ) : null}
       </View>
 
       {feed.description ? (
@@ -908,8 +898,6 @@ export const PodcastDetailView = ({
       updateCellsBatchingPeriod={50}
       windowSize={7}
       removeClippedSubviews
-      refreshing={!!isRefreshing}
-      onRefresh={onRefresh}
       ListEmptyComponent={
         <View className="px-6 py-8">
           <Text className="text-center text-text-muted text-sm">
