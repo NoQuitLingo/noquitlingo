@@ -1,0 +1,34 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+const resolveFromRoot = (...segments: string[]) => path.resolve(rootDir, ...segments);
+
+export default defineConfig({
+  esbuild: {
+    jsx: "automatic",
+  },
+  resolve: {
+    alias: [
+      {
+        find: /^react-native$/,
+        replacement: resolveFromRoot("src/test/reactNativeModuleMock.tsx"),
+      },
+      {
+        find: /^react-native-safe-area-context$/,
+        replacement: resolveFromRoot(
+          "src/test/reactNativeSafeAreaContextMock.tsx",
+        ),
+      },
+    ],
+  },
+  test: {
+    setupFiles: ["./src/test/setupRntl.ts"],
+    server: {
+      deps: {
+        inline: ["@testing-library/react-native"],
+      },
+    },
+  },
+});

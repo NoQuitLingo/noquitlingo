@@ -52,3 +52,18 @@ Mobile test failures observed in the baseline:
 | `@lumoralingo/desktop` | Existing smoke/e2e | Separate desktop workflow or Phase 1.5. |
 | `@lumoralingo/store` | None | No scripts to enforce in Phase 1. |
 | `@lumoralingo/ui-tokens` | None | No test/typecheck scripts; `lint` is design-token specific. |
+
+## Mobile RNTL Behavior Tests
+
+Mobile behavior tests use React Native Testing Library through `@testing-library/react-native/pure` so Vitest remains explicit about imported globals and cleanup behavior.
+
+Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.ts` and `apps/mobile/src/test/`:
+
+| Concern | Location | Rule |
+| --- | --- | --- |
+| React Native host components | `src/test/reactNativeTestingMocks.tsx` | Centralize minimal host component shims used by RNTL and mobile component imports. |
+| Vite imports of native modules | `vitest.config.ts` aliases | Alias `react-native` and `react-native-safe-area-context` to shared mocks so app TSX can load in Node. |
+| RNTL CommonJS internals | `src/test/setupRntl.ts` | Patch Node CJS loading for RNTL's internal `require("react-native")` path; Vite aliases do not intercept those native requires. |
+| Shared providers | `src/test/renderWithProviders.tsx` | Add only wrappers required by representative behavior tests; currently safe-area metrics. |
+
+Keep screen-specific dependencies local to each behavior test unless multiple tests need the same runtime boundary. Expo Router, store selectors, auth runtime helpers, and SSE cache behavior should usually be local `vi.mock` calls so each screen states its own navigation and data contract. Add shared helpers for AsyncStorage, Reanimated/Gesture Handler, or Expo native modules only when at least two behavior tests need the same stable shim.
