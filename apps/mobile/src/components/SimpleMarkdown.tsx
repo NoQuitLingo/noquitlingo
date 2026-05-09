@@ -4,6 +4,7 @@ import { Text, View, StyleSheet } from "react-native";
 interface SimpleMarkdownProps {
   children: string;
   style?: any;
+  compact?: boolean;
 }
 
 /**
@@ -17,6 +18,7 @@ interface SimpleMarkdownProps {
 export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   children,
   style,
+  compact = false,
 }) => {
   if (!children) return null;
 
@@ -37,9 +39,10 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
             <Text
               key={index}
               style={[
-                style,
                 styles.header,
+                compact && styles.compactHeader,
                 styles[`h${level}` as keyof typeof styles],
+                style,
               ]}
             >
               {parts.map((part, i) => (
@@ -77,10 +80,14 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
         return (
           <View
             key={index}
-            style={[styles.line, isBullet && styles.bulletLine]}
+            style={[
+              styles.line,
+              compact && styles.compactLine,
+              isBullet && styles.bulletLine,
+            ]}
           >
-            {isBullet && <Text style={[style, styles.bullet]}>{prefix}</Text>}
-            <Text style={[style, styles.text]}>
+            {isBullet && <Text style={[styles.bullet, style]}>{prefix}</Text>}
+            <Text style={[styles.text, compact && styles.compactText, style]}>
               {parts.map((part, i) => (
                 <Text
                   key={i}
@@ -144,6 +151,10 @@ const styles = StyleSheet.create({
     marginTop: 12,
     color: "#1b1f24",
   },
+  compactHeader: {
+    marginBottom: 4,
+    marginTop: 6,
+  },
   h1: { fontSize: 24 },
   h2: { fontSize: 20 },
   h3: { fontSize: 18 },
@@ -153,6 +164,9 @@ const styles = StyleSheet.create({
   bulletLine: {
     paddingLeft: 8,
   },
+  compactLine: {
+    marginBottom: 1,
+  },
   bullet: {
     marginRight: 4,
     opacity: 0.7,
@@ -160,6 +174,9 @@ const styles = StyleSheet.create({
   text: {
     flex: 1,
     lineHeight: 24,
+  },
+  compactText: {
+    lineHeight: 19,
   },
   bold: {
     fontWeight: "bold",

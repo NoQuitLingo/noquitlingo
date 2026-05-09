@@ -12,7 +12,7 @@ DEPRECATED_EXPLAIN_STYLES = {
     "english_structure",
 }
 
-EXPLAIN_PROMPT_VERSION = 1
+EXPLAIN_PROMPT_VERSION = 2
 
 
 SIMPLIFY_PROMPTS = {
@@ -117,7 +117,14 @@ Respond in simple English, one sentence only.""",
 
  直接给出讲解内容，不要有多余的开场白。""",
     "chinese_deep": """请详细讲解句子中"{text}"这个{item_type}的含义和用法。
-结合以下上下文进行全方位的中文讲解：
+结合以下上下文进行全方位的中文讲解。
+
+输出要求：
+- 第一行必须直接开始讲解"{text}"的含义或用法。
+- 不要以寒暄、确认或任务复述开头。
+- 不要以“好的”、“以下是”、“下面是”、“在给定上下文中”、“对'{text}'的解释如下”等开场白开始。
+- 不要说“我将/我们来/让我们/这里是”。
+- 只输出给学习者看的解释内容。
 
 上下文：
 {context}

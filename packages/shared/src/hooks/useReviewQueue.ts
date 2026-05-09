@@ -22,7 +22,32 @@ export interface ReviewStats {
 export interface ReviewQueueOptions {
   limit?: number;
   randomMode?: boolean;
+  streamExplanation?: ReviewExplanationStreamer;
 }
+
+export interface ReviewExplanationRequest {
+  item: ReviewItem;
+  stage: number;
+  endpoint: string;
+  payload: Record<string, unknown>;
+}
+
+export interface ReviewExplanationHandlers {
+  isCurrent: () => boolean;
+  onChunk: (content: string) => void;
+  onDone: (data?: unknown) => void;
+  onError: (error: unknown) => void;
+}
+
+export type ReviewExplanationCleanup = () => void;
+
+export type ReviewExplanationStreamer = (
+  request: ReviewExplanationRequest,
+  handlers: ReviewExplanationHandlers,
+) =>
+  | void
+  | ReviewExplanationCleanup
+  | Promise<void | ReviewExplanationCleanup>;
 
 export interface ContextData {
   previous_sentence?: string;
@@ -66,6 +91,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [helpContent, setHelpContent] = useState("");
   const [isLoadingHelp, setIsLoadingHelp] = useState(false);
   const helpRequestIdRef = useRef(0);
+  const helpCleanupRef = useRef<ReviewExplanationCleanup | null>(null);
 
   // Timer
   const [startTime, setStartTime] = useState(Date.now());
@@ -76,6 +102,9 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   useEffect(() => {
     activeReviewItemIdRef.current = currentItem?.id ?? null;
     contextRequestIdRef.current += 1;
+    helpRequestIdRef.current += 1;
+    helpCleanupRef.current?.();
+    helpCleanupRef.current = null;
 
     if (currentItem) {
       setStartTime(Date.now());
@@ -88,6 +117,14 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setHelpContent("");
     }
   }, [currentItem?.id]);
+
+  useEffect(() => {
+    return () => {
+      helpRequestIdRef.current += 1;
+      helpCleanupRef.current?.();
+      helpCleanupRef.current = null;
+    };
+  }, []);
 
   // Load Queue
   const fetchQueue = useCallback(
@@ -293,80 +330,73 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setHelpContent("");
       setHelpStage(stage);
 
-      const hasHighlights =
-        currentItem.highlighted_items &&
-        currentItem.highlighted_items.length > 0;
+      const request = buildExplanationRequest(currentItem, stage);
+      let isCustomStreamer = false;
 
       try {
-        let res: Response;
-        if (hasHighlights) {
-          const text = currentItem.highlighted_items.join(", ");
-          res = await authService.authFetch(
-            "/api/sentence-study/explain-word",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                text,
-                sentence: currentItem.sentence_text,
-                style:
-                  stage === 1
-                    ? "brief"
-                    : stage === 2
-                      ? "default"
-                      : stage === 3
-                        ? "simple"
-                        : "chinese_deep",
-              }),
-            },
-          );
-        } else {
-          res = await authService.authFetch("/api/sentence-study/simplify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              sentence: currentItem.sentence_text,
-              simplify_type: "meaning",
-              stage,
-            }),
+        const isCurrent = () =>
+          helpRequestIdRef.current === currentRequestId &&
+          activeReviewItemIdRef.current === currentItem.id;
+        const onChunk = (content: string) => {
+          if (isCurrent()) {
+            setHelpContent((prev) => prev + content);
+          }
+        };
+        const onDone = () => {
+          if (isCurrent()) {
+            setIsLoadingHelp(false);
+          }
+        };
+        const onError = (error: unknown) => {
+          console.error(error);
+          if (isCurrent()) {
+            setHelpContent("Loading failed. Please try again.");
+            setIsLoadingHelp(false);
+          }
+        };
+
+        if (options.streamExplanation) {
+          isCustomStreamer = true;
+          const cleanup = await options.streamExplanation(request, {
+            isCurrent,
+            onChunk,
+            onDone,
+            onError,
           });
+          if (isCurrent() && cleanup) {
+            helpCleanupRef.current = cleanup;
+          } else if (cleanup) {
+            cleanup();
+          }
+          return;
         }
+
+        let res: Response;
+        res = await authService.authFetch(request.endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request.payload),
+        });
 
         if (helpRequestIdRef.current !== currentRequestId) return;
         if (!res.ok) throw new Error("Failed to fetch explanation");
 
-        // Use appropriate parser based on endpoint
-        if (hasHighlights) {
-          await parseJSONSSEStream(res, {
-            onChunk: (content) => {
-              if (helpRequestIdRef.current === currentRequestId) {
-                setHelpContent((prev) => prev + content);
-              }
-            },
-            onError: (err) => console.error(err),
-          });
-        } else {
-          await parseJSONSSEStream(res, {
-            onChunk: (content) => {
-              if (helpRequestIdRef.current === currentRequestId) {
-                setHelpContent((prev) => prev + content);
-              }
-            },
-            onError: (err) => console.error(err),
-          });
-        }
+        await parseJSONSSEStream(res, {
+          onChunk,
+          onError,
+        });
       } catch (e) {
         console.error("Stream explanation error:", e);
         if (helpRequestIdRef.current === currentRequestId) {
           setHelpContent("Loading failed. Please try again.");
         }
       } finally {
-        if (helpRequestIdRef.current === currentRequestId) {
+        if (!isCustomStreamer && helpRequestIdRef.current === currentRequestId) {
           setIsLoadingHelp(false);
         }
       }
     },
-    [currentItem],
+    [currentItem, options.streamExplanation],
   );
 
   const handleForgot = useCallback(() => {
@@ -418,5 +448,44 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     handleForgot,
     handleHelpResponse,
     handleSkipHelp,
+  };
+}
+
+function buildExplanationRequest(
+  currentItem: ReviewItem,
+  stage: number,
+): ReviewExplanationRequest {
+  const hasHighlights =
+    currentItem.highlighted_items && currentItem.highlighted_items.length > 0;
+
+  if (hasHighlights) {
+    return {
+      item: currentItem,
+      stage,
+      endpoint: "/api/sentence-study/explain-word",
+      payload: {
+        text: currentItem.highlighted_items.join(", "),
+        sentence: currentItem.sentence_text,
+        style:
+          stage === 1
+            ? "brief"
+            : stage === 2
+              ? "default"
+              : stage === 3
+                ? "simple"
+                : "chinese_deep",
+      },
+    };
+  }
+
+  return {
+    item: currentItem,
+    stage,
+    endpoint: "/api/sentence-study/simplify",
+    payload: {
+      sentence: currentItem.sentence_text,
+      simplify_type: "meaning",
+      stage,
+    },
   };
 }

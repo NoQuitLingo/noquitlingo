@@ -1,6 +1,6 @@
 import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, Modal, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useReviewQueue, useWordExplainer } from "@lumoralingo/shared";
+import { useWordExplainer } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useRouter } from "expo-router";
 import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, X, Brain, Sparkles, Loader2, SkipForward, ArrowLeft } from "lucide-react-native";
@@ -13,6 +13,8 @@ import {
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
+import { SimpleMarkdown } from "../../../components/SimpleMarkdown";
+import { useMobileReviewQueue } from "../hooks/useMobileReviewQueue";
 
 const styles = StyleSheet.create({
   surfaceStrong: {
@@ -34,6 +36,18 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
+  },
+  reviewScrollContent: {
+    flexGrow: 1,
+    paddingBottom: 12,
+  },
+  reviewCardFill: {
+    flexGrow: 1,
+  },
+  helpMarkdownText: {
+    color: "#4b5563",
+    fontSize: 14,
+    lineHeight: 19,
   },
 });
 
@@ -157,7 +171,7 @@ export default function ReviewScreen() {
     showContext, toggleContext, contextData, loadingContext,
     showHelpPanel, helpContent, helpStage, isLoadingHelp,
     handleForgot, handleHelpResponse, handleSkipHelp
-  } = useReviewQueue();
+  } = useMobileReviewQueue();
 
   const {
     selectedWord,
@@ -307,13 +321,18 @@ export default function ReviewScreen() {
 
       <ScrollView
         className="flex-1 px-4 pt-4"
-        contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", paddingBottom: 12 }}
+        contentContainerStyle={styles.reviewScrollContent}
       >
         
         {/* Card */}
         <View
           className="bg-bg-surface p-6 min-h-[300px]"
-          style={[styles.surfaceStrong, styles.reviewCardRadius, styles.cardShadow]}
+          style={[
+            styles.surfaceStrong,
+            styles.reviewCardRadius,
+            styles.cardShadow,
+            !showHelpPanel && styles.reviewCardFill,
+          ]}
         >
           
           {/* Card Header */}
@@ -459,11 +478,13 @@ export default function ReviewScreen() {
                  <View className="py-4 items-center">
                    <Loader2 size={20} color="#F59E0B" />
                  </View>
-               ) : (
-                  <Text className="text-text-secondary leading-relaxed font-sans">{helpContent}</Text>
-               )}
-           </View>
-        )}
+                ) : (
+                   <SimpleMarkdown compact style={styles.helpMarkdownText}>
+                     {helpContent}
+                   </SimpleMarkdown>
+                )}
+            </View>
+         )}
 
       </ScrollView>
 

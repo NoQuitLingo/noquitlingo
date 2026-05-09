@@ -1,0 +1,87 @@
+import {
+  useReviewQueue,
+  type ReviewExplanationStreamer,
+  type ReviewQueueOptions,
+} from "@lumoralingo/shared";
+import EventSource from "react-native-sse";
+import { buildAuthenticatedSseOptions } from "../../../lib/authenticatedSse";
+import { getApiBaseUrl } from "../../../lib/platform-init";
+
+const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
+  request,
+  handlers,
+) => {
+  const options = await buildAuthenticatedSseOptions({
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    body: JSON.stringify(request.payload),
+    pollingInterval: 0,
+    debug: false,
+  });
+
+  if (!handlers.isCurrent()) return;
+
+  const es = new EventSource(`${getApiBaseUrl()}${request.endpoint}`, options);
+  let closed = false;
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    es.removeAllEventListeners();
+    es.close();
+  };
+
+  es.addEventListener("message", (event) => {
+    if (!handlers.isCurrent()) {
+      cleanup();
+      return;
+    }
+
+    const data = event.data;
+    if (!data) return;
+
+    try {
+      const parsed = JSON.parse(data);
+
+      if (parsed.type === "chunk") {
+        handlers.onChunk(parsed.content || "");
+      } else if (parsed.type === "done") {
+        handlers.onDone(parsed);
+        cleanup();
+      } else if (parsed.type === "error") {
+        handlers.onError(new Error(parsed.message || "Stream error"));
+        cleanup();
+      }
+    } catch (error) {
+      handlers.onError(error);
+      cleanup();
+    }
+  });
+
+  es.addEventListener("error", (event: any) => {
+    if (handlers.isCurrent()) {
+      handlers.onError(event);
+    }
+    cleanup();
+  });
+
+  es.addEventListener("close" as any, () => {
+    if (closed) return;
+    closed = true;
+    if (handlers.isCurrent()) {
+      handlers.onDone();
+    }
+  });
+
+  return cleanup;
+};
+
+export function useMobileReviewQueue(options: ReviewQueueOptions = {}) {
+  return useReviewQueue({
+    ...options,
+    streamExplanation: options.streamExplanation ?? streamMobileReviewExplanation,
+  });
+}
