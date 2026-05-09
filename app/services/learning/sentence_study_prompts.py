@@ -12,7 +12,7 @@ DEPRECATED_EXPLAIN_STYLES = {
     "english_structure",
 }
 
-EXPLAIN_PROMPT_VERSION = 2
+EXPLAIN_PROMPT_VERSION = 3
 
 
 SIMPLIFY_PROMPTS = {
@@ -81,7 +81,8 @@ Requirements:
 3. Provide 1-2 daily life example sentences (do not use the original sentence).
 4. Keep it casual and easy to understand.
 
-Directly provide the explanation, no preamble.""",
+Do not start with phrases like "Sure", "Sure, here is a breakdown", "Here is a breakdown", or any similar preamble.
+The first line must start directly with the explanation of the phrase.""",
     "simple": """Explain the {item_type} "{text}" in the context of the sentence below.
 
 Explanation must be in SIMPLE ENGLISH, suitable for a beginner learner.
