@@ -1,0 +1,15 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- assertVisible:
+    text: "Welcome Back|Sign In|Sources|Review|Stats"
+- openLink: "lumoralingo://reading"
+- assertVisible:
+    text: "Reading|No reading chapters available|Welcome Back|Sign In"

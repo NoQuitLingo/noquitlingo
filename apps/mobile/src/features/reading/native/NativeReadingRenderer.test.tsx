@@ -28,6 +28,12 @@ vi.mock("react-native", async () => {
     Text: createHostComponent("Text"),
     Pressable: createHostComponent("Pressable"),
     Image: createHostComponent("Image"),
+    InteractionManager: {
+      runAfterInteractions: (callback: () => void) => {
+        const timer = setTimeout(callback, 0);
+        return { cancel: () => clearTimeout(timer) };
+      },
+    },
     StyleSheet: {
       create: (styles: any) => styles,
       flatten: (style: any) => style,
@@ -295,7 +301,7 @@ describe("NativeReadingRenderer", () => {
     expect(latestLegendListProps.getItemType(nodes[1], 1)).toBe("paragraph");
   });
 
-  it("uses getCollocations as extraData so loaded underlines refresh visible cells", () => {
+  it("keeps legacy getCollocations in extraData only when no collocation store is provided", () => {
     const getCollocations = vi.fn(() => []);
 
     renderTree(
@@ -306,9 +312,32 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.extraData.getCollocations).toBe(
+    expect(latestLegendListProps.extraData.legacyGetCollocations).toBe(
       getCollocations,
     );
+  });
+
+  it("keeps batch-backed collocation versions out of LegendList extraData", () => {
+    const getCollocations = vi.fn(() => []);
+    const collocationStore = {
+      getCollocations,
+      getSentencesSnapshot: () => "",
+      subscribeSentences: () => () => {},
+    };
+
+    renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        collocationStore={collocationStore}
+        collocationVersion={3}
+        getCollocations={getCollocations}
+      />,
+    );
+
+    expect(latestLegendListProps.extraData.collocationStore).toBe(collocationStore);
+    expect(latestLegendListProps.extraData.legacyGetCollocations).toBeUndefined();
+    expect(latestLegendListProps.extraData.legacyCollocationVersion).toBeUndefined();
   });
 
   it("keeps draw distance bounded so first paint stays cheap", () => {
@@ -320,8 +349,128 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.drawDistance).toBeGreaterThanOrEqual(1000);
-    expect(latestLegendListProps.drawDistance).toBeLessThanOrEqual(2500);
+    expect(latestLegendListProps.drawDistance).toBe(1000);
+  });
+
+  it("keeps nearby rich paragraphs tappable while distant rich paragraphs stay visual-only", async () => {
+    vi.useFakeTimers();
+    const onWordPress = vi.fn();
+    try {
+      const paragraphNodes: NativeReadingNode[] = [
+        {
+          kind: "paragraph",
+          nodeId: "paragraph:0",
+          blockIndex: 0,
+          sentenceStartIndex: 0,
+          sentenceEndIndex: 0,
+          sentences: ["Focus on clarity."],
+        },
+        {
+          kind: "paragraph",
+          nodeId: "paragraph:1",
+          blockIndex: 1,
+          sentenceStartIndex: 1,
+          sentenceEndIndex: 1,
+          sentences: ["Focus helps memory."],
+        },
+        {
+          kind: "paragraph",
+          nodeId: "paragraph:8",
+          blockIndex: 8,
+          sentenceStartIndex: 8,
+          sentenceEndIndex: 8,
+          sentences: ["Focus returns later."],
+        },
+      ];
+
+      const tree = renderTree(
+        <NativeReadingRenderer
+          nodes={paragraphNodes}
+          sentenceToNodeIndex={{ 0: 0, 1: 1, 8: 2 }}
+          richSentenceWindow={{ centerIndex: 1, before: 1, after: 8 }}
+          interactiveSentenceIndex={1}
+          getCollocations={() => []}
+          onWordPress={onWordPress}
+        />,
+      );
+
+      const nearbyToken = tree.root.find(
+        (instance) => instance.props.testID === "token-0-focus",
+      );
+      expect(
+        tree.root.findAll(
+          (instance) => instance.props.testID === "token-8-focus",
+        ),
+      ).toHaveLength(0);
+
+      const activeToken = tree.root.find(
+        (instance) => instance.props.testID === "token-1-focus",
+      );
+
+      act(() => {
+        activeToken.props.onPress({ stopPropagation: vi.fn() });
+      });
+
+      expect(onWordPress).toHaveBeenCalledWith(
+        "focus",
+        "Focus helps memory.",
+        1,
+      );
+
+      act(() => {
+        nearbyToken.props.onPress({ stopPropagation: vi.fn() });
+      });
+
+      expect(onWordPress).toHaveBeenCalledWith(
+        "focus",
+        "Focus on clarity.",
+        0,
+      );
+
+      await act(async () => {
+        vi.runAllTimers();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps list extraData stable when the active sentence moves within the same paragraph", () => {
+    const paragraphNodes: NativeReadingNode[] = [
+      {
+        kind: "paragraph",
+        nodeId: "paragraph:0",
+        blockIndex: 0,
+        sentenceStartIndex: 0,
+        sentenceEndIndex: 1,
+        sentences: ["Focus on clarity.", "Focus helps memory."],
+      },
+    ];
+    const sentenceToNodeIndex = { 0: 0, 1: 0 };
+    const getCollocations = () => [];
+
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={paragraphNodes}
+        sentenceToNodeIndex={sentenceToNodeIndex}
+        interactiveSentenceIndex={0}
+        getCollocations={getCollocations}
+      />,
+    );
+    const firstExtraData = latestLegendListProps.extraData;
+
+    act(() => {
+      tree.update(
+        <NativeReadingRenderer
+          nodes={paragraphNodes}
+          sentenceToNodeIndex={sentenceToNodeIndex}
+          interactiveSentenceIndex={1}
+          getCollocations={getCollocations}
+        />,
+      );
+    });
+
+    expect(latestLegendListProps.extraData).toBe(firstExtraData);
   });
 
   it("updates visible sentence from measured sentence anchors during scroll", () => {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildMarkerModeLookupInput,
   getNextReadingMarkerTapMode,
+  openReadingDictionaryTap,
   resolveMarkerModeSentenceIndex,
   shouldOpenDictionaryForReadingTap,
 } from "./markerMode";
@@ -93,5 +94,33 @@ describe("buildMarkerModeLookupInput", () => {
         sentence: "Clarity matters.",
       }),
     ).toBeNull();
+  });
+});
+
+describe("openReadingDictionaryTap", () => {
+  it("requests modal visibility before starting dictionary lookup work", () => {
+    const calls: string[] = [];
+    const openModal = vi.fn(() => calls.push("modal"));
+    const primeSseHeader = vi.fn(() => calls.push("prime"));
+    const explainWordClick = vi.fn(() => calls.push("lookup"));
+
+    openReadingDictionaryTap({
+      accessToken: "token-1",
+      explainWordClick,
+      openModal,
+      primeSseHeader,
+      sentence: "This is a big deal.",
+      sourceId: "epub:book:1",
+      word: "big deal",
+    });
+
+    expect(calls.indexOf("modal")).toBeLessThan(calls.indexOf("lookup"));
+    expect(primeSseHeader).toHaveBeenCalledWith("token-1");
+    expect(explainWordClick).toHaveBeenCalledWith(
+      "big deal",
+      "This is a big deal.",
+      undefined,
+      { sourceType: "epub", sourceId: "epub:book:1" },
+    );
   });
 });

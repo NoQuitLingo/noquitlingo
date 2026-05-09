@@ -42,6 +42,67 @@ describe("buildNativeSentenceTokenSpans", () => {
     );
   });
 
+  it("keeps studied phrases as one pressable span when preserving word boundaries", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus on the big deal today.",
+        showHighlights: true,
+        preserveWordBoundaries: true,
+        studyPhraseSet: new Set(["big deal"]),
+        collocations: [
+          {
+            text: "big deal",
+            start_word_idx: 3,
+            end_word_idx: 4,
+            key_word: "deal",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "big deal",
+        lookupText: "big deal",
+        variant: "study-phrase",
+      }),
+    );
+    expect(
+      spans.filter((span) => span.lookupText === "big deal"),
+    ).toHaveLength(1);
+  });
+
+  it("splits long studied phrases when preserving word boundaries to avoid full-line highlights", () => {
+    const phrase = "not so much a discrete 21st-century emergency as";
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: `The crisis is ${phrase} the latest expression.`,
+        showHighlights: true,
+        preserveWordBoundaries: true,
+        studyPhraseSet: new Set([phrase]),
+        collocations: [
+          {
+            text: phrase,
+            start_word_idx: 3,
+            end_word_idx: 10,
+            key_word: "emergency",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).not.toContainEqual(
+      expect.objectContaining({
+        text: phrase,
+        lookupText: phrase,
+        variant: "study-phrase",
+      }),
+    );
+    expect(
+      spans.filter((span) => span.lookupText === phrase).length,
+    ).toBeGreaterThan(1);
+  });
+
   it("keeps multi-word collocation underlines continuous across internal spaces", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({

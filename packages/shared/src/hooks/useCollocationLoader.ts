@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { sentenceStudyApi } from "@lumoralingo/api";
 
 /**
@@ -52,6 +52,18 @@ export interface UseCollocationLoaderReturn {
 
   /** Incremented whenever cached collocation results change. */
   cacheVersion: number;
+
+  /** Store-style API for localized sentence subscriptions. */
+  collocationStore: CollocationStore;
+}
+
+export interface CollocationStore {
+  getCollocations: (sentence: string) => Collocation[] | undefined;
+  getSentencesSnapshot: (sentences: string[]) => string;
+  subscribeSentences: (
+    sentences: string[],
+    listener: () => void,
+  ) => () => void;
 }
 
 /**
@@ -132,6 +144,9 @@ export function useCollocationLoader(
   // Force re-render when cache updates - this version is used to invalidate getCollocations
   const [version, setVersion] = useState(0);
 
+  const sentenceVersionsRef = useRef<Map<string, number>>(new Map());
+  const listenersRef = useRef<Map<string, Set<() => void>>>(new Map());
+
   /**
    * Get collocations for a sentence from cache
    * Note: depends on `version` to ensure consumers re-render when cache updates
@@ -144,6 +159,66 @@ export function useCollocationLoader(
     },
     [enabled, version], // version dependency ensures this updates when cache changes
   );
+
+  const getCollocationsStable = useCallback(
+    (sentence: string): Collocation[] | undefined => {
+      if (!enabled || !sentence) return undefined;
+      return cacheRef.current.get(hashSentence(sentence));
+    },
+    [enabled],
+  );
+
+  const getSentencesSnapshot = useCallback((sentences: string[]): string => {
+    if (!sentences.length) return "";
+    return sentences
+      .map((sentence) => {
+        const hash = hashSentence(sentence);
+        return `${hash}:${sentenceVersionsRef.current.get(hash) || 0}`;
+      })
+      .join("|");
+  }, []);
+
+  const subscribeSentences = useCallback(
+    (sentences: string[], listener: () => void): (() => void) => {
+      const hashes = Array.from(new Set(sentences.filter(Boolean).map(hashSentence)));
+      if (!hashes.length) return () => {};
+
+      hashes.forEach((hash) => {
+        let listeners = listenersRef.current.get(hash);
+        if (!listeners) {
+          listeners = new Set();
+          listenersRef.current.set(hash, listeners);
+        }
+        listeners.add(listener);
+      });
+
+      return () => {
+        hashes.forEach((hash) => {
+          const listeners = listenersRef.current.get(hash);
+          if (!listeners) return;
+          listeners.delete(listener);
+          if (listeners.size === 0) {
+            listenersRef.current.delete(hash);
+          }
+        });
+      };
+    },
+    [],
+  );
+
+  const publishSentenceUpdates = useCallback((hashes: string[]) => {
+    const listeners = new Set<() => void>();
+    hashes.forEach((hash) => {
+      sentenceVersionsRef.current.set(
+        hash,
+        (sentenceVersionsRef.current.get(hash) || 0) + 1,
+      );
+      listenersRef.current.get(hash)?.forEach((listener) => {
+        listeners.add(listener);
+      });
+    });
+    listeners.forEach((listener) => listener());
+  }, []);
 
   /**
    * Check if a sentence's collocations are loaded
@@ -218,6 +293,12 @@ export function useCollocationLoader(
                 pendingRef.current.delete(hash);
               });
 
+            publishSentenceUpdates(
+              publishItems
+                .slice(publishIndex, publishIndex + normalizedPublishBatchSize)
+                .map(({ sentence }) => hashSentence(sentence)),
+            );
+
             setVersion((v) => v + 1);
 
             if (publishIndex + normalizedPublishBatchSize < publishItems.length) {
@@ -235,7 +316,16 @@ export function useCollocationLoader(
         }
       }
     },
-    [enabled, publishBatchSize, publishLoading],
+    [enabled, publishBatchSize, publishLoading, publishSentenceUpdates],
+  );
+
+  const collocationStore = useMemo<CollocationStore>(
+    () => ({
+      getCollocations: getCollocationsStable,
+      getSentencesSnapshot,
+      subscribeSentences,
+    }),
+    [getCollocationsStable, getSentencesSnapshot, subscribeSentences],
   );
 
   /**
@@ -280,5 +370,6 @@ export function useCollocationLoader(
     isLoaded,
     isLoading,
     cacheVersion: version,
+    collocationStore,
   };
 }

@@ -5,6 +5,18 @@ export type ReadingMarkerTapMode = {
   isContentReviewMode: boolean;
 };
 
+type ReadingDictionarySourceMeta = {
+  sourceType: "epub";
+  sourceId: string | null;
+};
+
+type ReadingDictionaryWordClick = (
+  word: string,
+  sentence: string,
+  keyWord?: string,
+  sourceMeta?: ReadingDictionarySourceMeta,
+) => void;
+
 export const shouldOpenDictionaryForReadingTap = ({
   markerModeEnabled,
   isContentReviewMode,
@@ -65,4 +77,32 @@ export const buildMarkerModeLookupInput = ({
     sentenceIndex: safeSentenceIndex,
     sourceId: normalizedSourceId,
   };
+};
+
+export const openReadingDictionaryTap = ({
+  accessToken,
+  explainWordClick,
+  openModal,
+  primeSseHeader,
+  sentence,
+  sourceId,
+  word,
+}: {
+  accessToken: string;
+  explainWordClick: ReadingDictionaryWordClick;
+  openModal: () => void;
+  primeSseHeader: (accessToken: string) => void;
+  sentence: string;
+  sourceId: string;
+  word: string;
+}) => {
+  const normalizedSourceId = sourceId.trim();
+  openModal();
+  if (accessToken) {
+    primeSseHeader(accessToken);
+  }
+  explainWordClick(word, sentence, undefined, {
+    sourceType: "epub",
+    sourceId: normalizedSourceId || null,
+  });
 };

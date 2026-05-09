@@ -7,7 +7,7 @@ import React, {
   useRef,
 } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import type { Collocation } from "@lumoralingo/shared";
+import type { Collocation, CollocationStore } from "@lumoralingo/shared";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { LegendList } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
@@ -25,11 +25,13 @@ interface NativeReadingRendererProps {
   nodes: NativeReadingNode[];
   sentenceToNodeIndex: Record<number, number>;
   collocationVersion?: number;
+  collocationStore?: CollocationStore;
   richSentenceWindow?: {
     centerIndex: number | null;
     before: number;
     after: number;
   } | null;
+  interactiveSentenceIndex?: number | null;
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
@@ -67,7 +69,9 @@ type PendingJump = {
   expiresAt: number;
 };
 
-const READING_LIST_DRAW_DISTANCE = 1800;
+const READING_LIST_DRAW_DISTANCE = 1000;
+const INTERACTIVE_SENTENCE_BEFORE = 3;
+const INTERACTIVE_SENTENCE_AFTER = 3;
 const RECENT_JUMP_LAYOUT_ADJUSTMENTS = 2;
 const PENDING_JUMP_EXPIRE_MS = 1200;
 
@@ -99,7 +103,9 @@ export const NativeReadingRenderer = forwardRef<
     nodes,
     sentenceToNodeIndex,
     collocationVersion = 0,
+    collocationStore,
     richSentenceWindow,
+    interactiveSentenceIndex,
     sourceId,
     baseUrl = "",
     accessToken,
@@ -127,11 +133,44 @@ export const NativeReadingRenderer = forwardRef<
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
   const lastVisibleSentenceRef = useRef<number | null>(null);
+  const interactiveParagraphSentenceIndex = useMemo(() => {
+    if (
+      typeof interactiveSentenceIndex !== "number" ||
+      !Number.isFinite(interactiveSentenceIndex)
+    ) {
+      return interactiveSentenceIndex ?? null;
+    }
+
+    const nodeIndex = sentenceToNodeIndex[interactiveSentenceIndex];
+    const node = typeof nodeIndex === "number" ? nodes[nodeIndex] : undefined;
+    if (node?.kind === "paragraph") {
+      return node.sentenceStartIndex;
+    }
+
+    return interactiveSentenceIndex;
+  }, [interactiveSentenceIndex, nodes, sentenceToNodeIndex]);
+  const legacyCollocationVersion = collocationStore
+    ? undefined
+    : collocationVersion;
+  const legacyGetCollocations = collocationStore ? undefined : getCollocations;
+  const interactiveSentenceWindow = useMemo(
+    () =>
+      typeof interactiveParagraphSentenceIndex === "number"
+        ? {
+            centerIndex: interactiveParagraphSentenceIndex,
+            before: INTERACTIVE_SENTENCE_BEFORE,
+            after: INTERACTIVE_SENTENCE_AFTER,
+          }
+        : null,
+    [interactiveParagraphSentenceIndex],
+  );
   const listExtraData = useMemo(
     () => ({
-      getCollocations,
-      collocationVersion,
+      collocationStore,
+      legacyCollocationVersion,
+      legacyGetCollocations,
       highlightSet,
+      interactiveSentenceWindow,
       knownWords,
       richSentenceWindow,
       showHighlights,
@@ -140,10 +179,12 @@ export const NativeReadingRenderer = forwardRef<
       unclearSentenceMap,
     }),
     [
-      getCollocations,
-      collocationVersion,
+      collocationStore,
       highlightSet,
+      interactiveSentenceWindow,
       knownWords,
+      legacyCollocationVersion,
+      legacyGetCollocations,
       richSentenceWindow,
       showHighlights,
       studyPhraseSet,
@@ -478,13 +519,16 @@ export const NativeReadingRenderer = forwardRef<
             <NativeParagraphBlock
               node={item}
               richSentenceWindow={richSentenceWindow}
+              interactiveSentenceWindow={interactiveSentenceWindow}
+              interactiveSentenceIndex={interactiveParagraphSentenceIndex}
               showHighlights={showHighlights}
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
               studyPhraseSet={studyPhraseSet}
               knownWords={knownWords}
               unclearSentenceMap={unclearSentenceMap}
-              getCollocations={getCollocations}
+              collocationStore={collocationStore}
+              getCollocations={legacyGetCollocations}
               onSentenceLayout={handleSentenceLayout}
               onWordPress={onWordPress}
               onSentencePress={onSentencePress}
@@ -535,9 +579,12 @@ export const NativeReadingRenderer = forwardRef<
     [
       accessToken,
       baseUrl,
-      getCollocations,
+      collocationStore,
       handleSentenceLayout,
       highlightSet,
+      interactiveParagraphSentenceIndex,
+      interactiveSentenceWindow,
+      legacyGetCollocations,
       knownWords,
       unclearSentenceMap,
       onImagePress,

@@ -30,6 +30,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Native Reading rendering lives under `apps/mobile/src/features/reading/native/`; `NativeSentence` and related token renderers handle word and phrase highlights, filtered by global `collocationDisplayLevel`.
 - Single source of truth for collocation filtering/normalization: `packages/shared/src/utils/collocationHighlight.ts` (`filterCollocationsByLevel`, `normalizeStudyHighlights`, `normalizePhrase`).
 - Shared level switch component: `apps/mobile/src/components/content/CollocationLevelSwitch.tsx` (reuse across Reading, Sentence Study, Podcast Intensive, Audiobook).
+- Mobile Reading highlight rendering must keep the current rich/plain window architecture: rich window uses wrapped token `Text` boxes for real study/collocation bottom borders, while off-window sentences stay plain for scroll performance. Do not use RN inline `textDecorationColor` for study underline, do not reintroduce the experimental native `LumoraReadingText` path, and do not make the whole article rich-rendered; see `docs/playbooks/mobile-dev-pitfalls.md#20-mobile-reading-高亮样式白屏和性能回退`.
 
 ## Native Reading Chrome and Lookup Sheet
 

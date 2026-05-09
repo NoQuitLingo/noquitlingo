@@ -20,13 +20,19 @@ vi.mock("react-native", async () => {
   const Image = createHostComponent("Image") as any;
   Image.getSize = mockImageGetSize;
 
-  return {
-    View: createHostComponent("View"),
-    Text: createHostComponent("Text"),
-    Pressable: createHostComponent("Pressable"),
-    Image,
-  };
-});
+    return {
+      View: createHostComponent("View"),
+      Text: createHostComponent("Text"),
+      Pressable: createHostComponent("Pressable"),
+      InteractionManager: {
+        runAfterInteractions: (callback: () => void) => {
+          const timer = setTimeout(callback, 0);
+          return { cancel: () => clearTimeout(timer) };
+        },
+      },
+      Image,
+    };
+  });
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -124,32 +130,39 @@ describe("NativeParagraphBlock", () => {
     expect(onSentenceLayout).toHaveBeenCalledWith(4, 32, undefined);
   });
 
-  it("emits the selected word together with its source sentence", () => {
+  it("emits the selected word together with its source sentence", async () => {
+    vi.useFakeTimers();
     const onWordPress = vi.fn();
+    try {
+      const tree = renderTree(
+        <NativeParagraphBlock
+          node={paragraphNode}
+          showHighlights={true}
+          getCollocations={() => []}
+          onSentenceLayout={vi.fn()}
+          onWordPress={onWordPress}
+          studyWordSet={new Set(["focus"])}
+        />,
+      );
 
-    const tree = renderTree(
-      <NativeParagraphBlock
-        node={paragraphNode}
-        showHighlights={true}
-        getCollocations={() => []}
-        onSentenceLayout={vi.fn()}
-        onWordPress={onWordPress}
-        studyWordSet={new Set(["focus"])}
-      />,
-    );
+      const token = tree.root.find(
+        (instance) => instance.props.testID === "token-4-focus",
+      );
 
-    const token = tree.root.find(
-      (instance) => instance.props.testID === "token-4-focus",
-    );
+      act(() => {
+        token.props.onPress();
+      });
 
-    act(() => {
-      token.props.onPress();
-    });
-
-    expect(onWordPress).toHaveBeenCalledWith("focus", "Focus on clarity.", 4);
+      expect(onWordPress).toHaveBeenCalledWith("focus", "Focus on clarity.", 4);
+      await act(async () => {
+        vi.runAllTimers();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("keeps token borders visually close to highlighted text", () => {
+  it("keeps highlighted token decoration attached to the text span", () => {
     const tree = renderTree(
       <NativeParagraphBlock
         node={paragraphNode}
@@ -164,16 +177,79 @@ describe("NativeParagraphBlock", () => {
     const token = tree.root.find(
       (instance) => instance.props.testID === "token-4-focus",
     );
-    const tokenText = token.findByType("Text");
 
     expect(flattenStyle(token.props.style)).toMatchObject({
-      borderBottomColor: "#e6a817",
-      borderBottomWidth: 1.5,
+      backgroundColor: "rgba(255, 192, 0, 0.1)",
     });
-    expect(tokenText.props.style).toMatchObject({
-      fontSize: 18,
-      lineHeight: 26,
+  });
+
+  it("expands token touch targets so marker taps are reliable", () => {
+    const tree = renderTree(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={vi.fn()}
+        onWordPress={vi.fn()}
+      />,
+    );
+
+    const token = tree.root.find(
+      (instance) => instance.props.testID === "token-4-focus",
+    );
+
+    expect(token.props.pressRetentionOffset).toMatchObject({
+      bottom: 8,
+      left: 4,
+      right: 4,
+      top: 8,
     });
+  });
+
+  it("keeps the tapped marker highlight synchronous while deferring cross-sentence highlights", async () => {
+    vi.useFakeTimers();
+    try {
+      const tree = renderTree(
+        <NativeParagraphBlock
+          node={{
+            ...paragraphNode,
+            sentences: ["Focus on clarity.", "Focus helps memory."],
+          }}
+          showHighlights={true}
+          getCollocations={() => []}
+          onSentenceLayout={vi.fn()}
+          onWordPress={vi.fn()}
+        />,
+      );
+
+      const sourceToken = tree.root.find(
+        (instance) => instance.props.testID === "token-4-focus",
+      );
+      const matchingToken = tree.root.find(
+        (instance) => instance.props.testID === "token-5-focus",
+      );
+
+      act(() => {
+        sourceToken.props.onPress();
+      });
+
+      expect(flattenStyle(sourceToken.props.style)).toMatchObject({
+        backgroundColor: "rgba(255, 192, 0, 0.1)",
+      });
+      expect(flattenStyle(matchingToken.props.style)).not.toMatchObject({
+        backgroundColor: "rgba(255, 192, 0, 0.1)",
+      });
+
+      await act(async () => {
+        vi.runAllTimers();
+      });
+
+      expect(flattenStyle(matchingToken.props.style)).toMatchObject({
+        backgroundColor: "rgba(255, 192, 0, 0.1)",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not wire sentence-level taps unless the sentence is marked unclear", () => {

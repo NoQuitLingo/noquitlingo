@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable, Text, View } from "react-native";
+import { InteractionManager, Pressable, Text, View } from "react-native";
 import type { Collocation } from "@lumoralingo/shared";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 import type {
@@ -11,6 +11,7 @@ interface NativeSentenceProps {
   text: string;
   sentenceIndex: number;
   rich?: boolean;
+  renderMode?: NativeSentenceRenderMode;
   showHighlights?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
@@ -25,6 +26,8 @@ interface NativeSentenceProps {
   onWordPress?: (word: string, sentence: string, sentenceIndex: number) => void;
   onSentencePress?: (sentence: string, sentenceIndex: number) => void;
 }
+
+export type NativeSentenceRenderMode = "plain" | "visualRich" | "interactive";
 
 const baseInteractiveTokenStyle = {
   paddingHorizontal: 2,
@@ -53,7 +56,8 @@ const sentenceTextStyle = {
 
 const tokenTextStyle = {
   ...sentenceTextStyle,
-  lineHeight: 26,
+  lineHeight: 22,
+  marginBottom: 6,
 };
 
 const sentenceTokenRowStyle = {
@@ -63,6 +67,7 @@ const sentenceTokenRowStyle = {
 };
 
 const sentenceContainerStyle = { marginBottom: 18 };
+const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 
 const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
 const WORD_TOKEN_REGEX = new RegExp(WORD_TOKEN_PATTERN, "gu");
@@ -129,6 +134,25 @@ const emitMarkerHighlight = (event: NativeSentenceMarkerHighlightEvent) => {
   markerHighlightListeners.forEach((listener) => listener(event));
 };
 
+const scheduleMarkerHighlightBroadcast = (
+  event: NativeSentenceMarkerHighlightEvent,
+) => {
+  const run = () => emitMarkerHighlight(event);
+  const runAfterInteractions = InteractionManager?.runAfterInteractions;
+  if (typeof runAfterInteractions === "function") {
+    runAfterInteractions(() => {
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(run);
+        return;
+      }
+      setTimeout(run, 0);
+    });
+    return;
+  }
+
+  setTimeout(run, 0);
+};
+
 export const getNativeSentenceTokenStyle = (
   variant: NativeSentenceTokenVariant,
 ): Record<string, unknown> => {
@@ -143,7 +167,6 @@ export const getNativeSentenceTokenStyle = (
         ...baseInteractiveTokenStyle,
         ...studyHighlightStyle,
         paddingHorizontal: 4,
-        paddingVertical: 2,
       };
     case "vocab":
       return {
@@ -201,6 +224,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
   rich = true,
+  renderMode,
   showHighlights = true,
   highlightSet,
   studyWordSet,
@@ -286,7 +310,22 @@ export const NativeSentence = React.memo(function NativeSentence({
     return next;
   }, [localStudyPhraseSet, studyPhraseSet]);
 
-  if (!rich) {
+  const effectiveRenderMode: NativeSentenceRenderMode = renderMode ||
+    (rich ? "interactive" : "plain");
+
+  const handleLookupPress = React.useCallback(
+    (lookupText: string) => {
+      addLocalMarkerHighlight(lookupText);
+      scheduleMarkerHighlightBroadcast({
+        lookupText,
+        sourceSentenceIndex: sentenceIndex,
+      });
+      onWordPress?.(lookupText, text, sentenceIndex);
+    },
+    [addLocalMarkerHighlight, onWordPress, sentenceIndex, text],
+  );
+
+  if (effectiveRenderMode === "plain") {
     return (
       <Pressable
         testID={`sentence-${sentenceIndex}`}
@@ -337,35 +376,38 @@ export const NativeSentence = React.memo(function NativeSentence({
     >
       <View style={sentenceTokenRowStyle}>
         {spans.map((span) => {
-          if (!span.lookupText) {
-            return (
-              <Text key={span.key} style={sentenceTextStyle}>
-                {span.text}
-              </Text>
-            );
-          }
-
-          return (
-            <Pressable
-              key={span.key}
-              testID={`token-${sentenceIndex}-${span.lookupText}`}
-              onPress={(event) => {
-                event?.stopPropagation?.();
-                const lookupText = span.lookupText!;
-                addLocalMarkerHighlight(lookupText);
-                emitMarkerHighlight({
-                  lookupText,
-                  sourceSentenceIndex: sentenceIndex,
-                });
-                onWordPress?.(lookupText, text, sentenceIndex);
-              }}
-              style={[
+          const canPress = effectiveRenderMode === "interactive" && !!span.lookupText;
+          const shouldUseTokenBox =
+            canPress || (span.variant !== "plain" && span.variant !== "word");
+          const tokenBoxStyle = shouldUseTokenBox
+            ? [
                 getNativeSentenceTokenStyle(span.variant),
                 getNativeSentenceTokenJoinStyle(span),
-              ]}
+              ]
+            : undefined;
+
+          return (
+            <Text
+              key={span.key}
+              testID={
+                canPress && span.lookupText
+                  ? `token-${sentenceIndex}-${span.lookupText}`
+                  : undefined
+              }
+              style={[tokenTextStyle, tokenBoxStyle]}
+              onPress={
+                canPress
+                  ? (event: any) => {
+                      event?.stopPropagation?.();
+                      handleLookupPress(span.lookupText!);
+                    }
+                  : undefined
+              }
+              pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}
+              suppressHighlighting={canPress ? true : undefined}
             >
-              <Text style={tokenTextStyle}>{span.text}</Text>
-            </Pressable>
+              {span.text}
+            </Text>
           );
         })}
       </View>

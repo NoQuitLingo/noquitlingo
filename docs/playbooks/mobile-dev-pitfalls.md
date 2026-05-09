@@ -778,6 +778,68 @@ Home 和其他全屏页面必须有统一的 opaque foundation：
 
 ---
 
+## 20. Mobile Reading 高亮样式、白屏和性能回退
+
+### Symptom
+
+Mobile Reading 中曾连续出现这些问题：
+
+1. 点击查询过的 study word / study phrase 不能和 Web 对齐，Web 是浅黄底加橙色 `border-bottom`，移动端经常变成浅黄底加黑色 underline。
+2. collocation 的黑色下划线在某些方案里不可见。
+3. 快速上下滚动 Reading 时，段落会短暂白屏，过一会儿才加载出来。
+4. 某些 native text 方案会导致段落开头频繁闪动、正文加载出来后又消失，甚至只剩标题和开头图片。
+
+### Failed Attempts
+
+这些尝试已经验证过，不要重复走回去：
+
+1. **RN inline `Text` + `textDecorationColor`**：Android 上 `textDecorationColor` 不可靠，underline 实际会跟文字颜色走，study highlight 会变成黑线。
+2. **双层 nested `Text`**：外层设橙色 underline，内层把文字压回正文黑色，Android 仍然会把 underline 画成黑色；说明 underline paint 和内层文字 paint 绑定，无法用这种方式分离。
+3. **只保留浅黄背景**：稳定但视觉不对齐 Web，study highlight 和 collocation 的差异不够明确。
+4. **`includeFontPadding=false`**：对 RN `Text` 的 `borderBottom` 距离基本没有帮助，因为问题主要来自 token `lineHeight` 和 phrase 的垂直 padding。
+5. **Android Expo native view (`TextView + SpannableString + LineBackgroundSpan`)**：理论上能画 background/border，但接入 Reading 主路径后出现 prop 顺序、测量和 recycling 不稳定，导致段落闪动、正文消失、高亮缺失。不要把这个实验模块留在主提交里。
+6. **所有句子全量 rich 渲染**：会把每个 paragraph cell 都变成重 token tree，快速滚动时 LegendList 容器池压力变大，出现白屏和延迟加载。
+7. **回到全量 token-level `Pressable`**：此前 profiler 已证明这是 1-3 秒慢 commit 的主要来源，不能恢复为默认路径。
+
+### Root Cause
+
+Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Native Android 的 inline `Text` 不等价：
+
+- `textDecorationColor` 不稳定，underline 颜色无法和文字颜色可靠分离。
+- `borderBottom*` 在 nested inline `Text` 上不能像 Web 一样自然工作。
+- 用 native view 取代正文文本会进入 LegendList recycling/measurement 边界，风险比样式收益更高。
+- 把所有句子都 rich/token 化会放大 React tree 和 layout 成本，快速滚动时会白屏。
+
+### Final Working Approach
+
+当前有效方案在 `apps/mobile/src/features/reading/native/NativeSentence.tsx` 和 `NativeParagraphBlock.tsx`：
+
+1. **保留 rich/plain window**：只在 `richSentenceWindow` 内做 rich token 渲染，窗口外走普通 plain `Text`。不要改成全量 rich。
+2. **只限制交互范围，不限制视觉窗口为全篇**：nearby paragraph 可以 interactive，远处 rich paragraph 用 visual-only，避免到处挂点击逻辑。
+3. **RN fallback rich 句子使用 `View flexWrap + Text token`**：不用 inline `textDecorationLine` 画 study underline，而是每个 token `Text` 自己带真实 `borderBottomColor`。
+4. **study word / study phrase**：使用浅黄底 `rgba(255, 192, 0, 0.1)` 加真实橙色 `borderBottomColor: "#e6a817"`。
+5. **collocation**：使用真实黑色/半透明黑 `borderBottomColor`，不要依赖 `textDecorationColor`。
+6. **line placement**：token 自身 `lineHeight` 要低于句子正文行高，让 border 靠近文字；再用 `marginBottom` 补回行间距。当前经验值是 `lineHeight: 22`、`marginBottom: 6`。
+7. **study phrase 不要加 `paddingVertical`**：垂直 padding 会把 border 推远，导致和 Web 差异明显。
+8. **native text view 不进主路径**：不要重新引入 `LumoraReadingText` / `LumoraReadingTextView`，除非重新做完整测量/recycling 验证。
+
+### Guardrails
+
+- 不要用 `textDecorationLine` 实现 study highlight 的橙色下划线；Android 会退成黑线。
+- 不要把 `richSentenceWindow` 从 `NativeReadingRenderer` 的 `extraData` 和 `NativeParagraphBlock` props 中移除；否则窗口变化可能不刷新。
+- 不要为了视觉一致性把所有 paragraph 都切成 rich/token 渲染；快速滚动白屏会回来。
+- 不要只在模拟器或截图上判断 Reading 性能；快速上下滚动、恢复阅读、collocation level 切换和点击查询都要手动过一遍。
+- 新增 native text rendering 前，必须先证明它在 LegendList recycling、动态高度测量、prop 批量更新、快速滚动和恢复定位下稳定。
+
+### Useful Files
+
+- `apps/mobile/src/features/reading/native/NativeSentence.tsx`
+- `apps/mobile/src/features/reading/native/NativeParagraphBlock.tsx`
+- `apps/mobile/src/features/reading/native/NativeReadingRenderer.tsx`
+- `apps/mobile/src/features/reading/native/renderSentenceTokens.tsx`
+
+---
+
 ## Quick Reference: NativeWind vs Tailwind Web
 
 | 功能            | Tailwind Web | NativeWind v4                                          |

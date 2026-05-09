@@ -81,6 +81,7 @@ import {
 import {
   buildMarkerModeLookupInput,
   getNextReadingMarkerTapMode,
+  openReadingDictionaryTap,
   resolveMarkerModeSentenceIndex,
   shouldOpenDictionaryForReadingTap,
 } from "../../src/features/reading/markerMode";
@@ -207,10 +208,9 @@ function ReadingScreen() {
     (state) => state.activeWordbookWords,
   );
   const {
-    getCollocations,
+    collocationStore,
     loadCollocations,
     prefetchCollocations,
-    cacheVersion: collocationCacheVersion,
   } = useCollocationLoader({
     enabled: !!article,
     publishBatchSize: 2,
@@ -961,6 +961,8 @@ function ReadingScreen() {
       }),
     [isRichWindowExpanded, resumeSentenceIndex, richWindowCenterIndex],
   );
+  const interactiveSentenceIndex =
+    visibleSentenceIndex ?? richWindowCenterIndex ?? resumeSentenceIndex ?? 0;
 
   const currentPageSection = useMemo<NativePageReadingSection>(
     () => ({
@@ -1089,13 +1091,17 @@ function ReadingScreen() {
     ? getPageSectionNeighbor("next")
     : adjacentTocSections.next;
 
-  const getSentenceCollocations = useCallback(
-    (sentence: string) =>
-      filterCollocationsByLevel(
-        getCollocations(sentence) || [],
-        collocationDisplayLevel,
-      ),
-    [collocationDisplayLevel, getCollocations],
+  const filteredCollocationStore = useMemo(
+    () => ({
+      getCollocations: (sentence: string) =>
+        filterCollocationsByLevel(
+          collocationStore.getCollocations(sentence) || [],
+          collocationDisplayLevel,
+        ),
+      getSentencesSnapshot: collocationStore.getSentencesSnapshot,
+      subscribeSentences: collocationStore.subscribeSentences,
+    }),
+    [collocationDisplayLevel, collocationStore],
   );
 
   const markRestoreSettled = useCallback(() => {
@@ -1172,14 +1178,15 @@ function ReadingScreen() {
       const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
 
       if (shouldOpenDictionary) {
-        if (accessToken) {
-          primeAuthenticatedSseHeaderFromToken(accessToken);
-        }
-        explainWordClick(word, sentence, undefined, {
-          sourceType: "epub",
-          sourceId: normalizedSourceId || null,
+        openReadingDictionaryTap({
+          accessToken,
+          explainWordClick,
+          openModal: () => setModalVisible(true),
+          primeSseHeader: primeAuthenticatedSseHeaderFromToken,
+          sentence,
+          sourceId: normalizedSourceId,
+          word,
         });
-        setModalVisible(true);
       }
 
       trackEvent({
@@ -1665,8 +1672,9 @@ function ReadingScreen() {
             ref={rendererRef}
             nodes={normalizedArticleNodes.nodes}
             sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
-            collocationVersion={collocationCacheVersion}
+            collocationStore={filteredCollocationStore}
             richSentenceWindow={richSentenceWindow}
+            interactiveSentenceIndex={interactiveSentenceIndex}
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
@@ -1676,7 +1684,6 @@ function ReadingScreen() {
             studyPhraseSet={renderArticle?.studyPhraseSet}
             knownWords={masteredLookupTexts}
             unclearSentenceMap={renderArticle?.unclearSentenceMap}
-            getCollocations={getSentenceCollocations}
             onWordPress={handleWordClick}
             onSentencePress={handleRendererSentencePress}
             onImagePress={handleImagePress}

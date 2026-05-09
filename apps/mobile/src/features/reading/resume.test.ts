@@ -327,14 +327,14 @@ describe("reader collocation loading windows", () => {
     );
   });
 
-  it("keeps a stable rich window after the initial window expands", () => {
+  it("keeps a compact stable rich window after the initial window expands", () => {
     expect(
       getReaderRichSentenceWindow({
         isExpanded: true,
         resumeSentenceIndex: 4,
         visibleSentenceIndex: 20,
       }),
-    ).toEqual({ centerIndex: 18, before: 8, after: 6 });
+    ).toEqual({ centerIndex: 18, before: 6, after: 5 });
 
     expect(
       getReaderRichSentenceWindow({
@@ -350,7 +350,7 @@ describe("reader collocation loading windows", () => {
       getReaderRichSentenceWindow({
         isExpanded: true,
         resumeSentenceIndex: 4,
-        visibleSentenceIndex: 20,
+        visibleSentenceIndex: 18,
       }),
     ).toEqual(
       getReaderRichSentenceWindow({
@@ -358,6 +358,19 @@ describe("reader collocation loading windows", () => {
         resumeSentenceIndex: 4,
         visibleSentenceIndex: 23,
       }),
+    );
+  });
+
+  it("keeps overlap with the previous compact viewport when the center advances", () => {
+    const window = getReaderRichSentenceWindow({
+      isExpanded: true,
+      resumeSentenceIndex: 4,
+      visibleSentenceIndex: 30,
+    });
+
+    expect(window).toEqual({ centerIndex: 30, before: 6, after: 5 });
+    expect(window ? window.centerIndex - window.before : null).toBeLessThanOrEqual(
+      24,
     );
   });
 });
