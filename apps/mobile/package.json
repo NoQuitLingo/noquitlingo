@@ -11,6 +11,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "test": "vitest run src scripts",
+    "test:e2e": "maestro test maestro",
     "test:watch": "vitest src scripts --watch",
     "typecheck": "tsc --noEmit",
     "test:mobile": "pnpm run test && pnpm run lint",
