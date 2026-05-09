@@ -1,5 +1,6 @@
 import Module from "node:module";
 import React from "react";
+import { afterEach } from "vitest";
 
 import {
   createReactNativeMock,
@@ -45,3 +46,8 @@ if (!globalWithPatch[patchKey]) {
 
   globalWithPatch[patchKey] = true;
 }
+
+afterEach(async () => {
+  const { cleanup } = await import("@testing-library/react-native/pure");
+  cleanup();
+});

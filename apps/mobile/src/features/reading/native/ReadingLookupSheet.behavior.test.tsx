@@ -45,4 +45,26 @@ describe("ReadingLookupSheet behavior", () => {
     fireEvent.press(screen.getByTestId("lookup-backdrop"));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("shows a recoverable empty state when lookup history cannot load", () => {
+    const onClose = vi.fn();
+
+    renderWithProviders(
+      <ReadingLookupSheet
+        visible={true}
+        items={[]}
+        loadFailed={true}
+        onClose={onClose}
+        onJumpToSentence={vi.fn()}
+        onDeleteItem={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText("Could not load lookup history right now."),
+    ).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("lookup-backdrop"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

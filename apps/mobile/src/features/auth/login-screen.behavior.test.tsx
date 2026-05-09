@@ -65,6 +65,14 @@ vi.mock("../../lib/sseAuthCache", () => ({
   warmAuthenticatedSseHeader: vi.fn(),
 }));
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 describe("LoginScreen behavior", () => {
   beforeEach(() => {
     loginMocks.login.mockReset();
@@ -101,5 +109,52 @@ describe("LoginScreen behavior", () => {
       );
     });
     expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
+  });
+
+  it("shows a failed-login message and rolls back the account attempt", async () => {
+    loginMocks.login.mockRejectedValueOnce(new Error("Invalid credentials"));
+
+    renderWithProviders(<LoginScreen />);
+
+    fireEvent.changeText(
+      screen.getByPlaceholderText("user@example.com"),
+      "reader@test.com",
+    );
+    fireEvent.changeText(screen.getByPlaceholderText("••••••••"), "wrongpass");
+    fireEvent.press(screen.getByText("Sign In"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Invalid credentials")).toBeTruthy();
+    });
+    expect(loginMocks.rollbackMobileLoginAccountAttempt).toHaveBeenCalledWith({
+      accountId: "account-1",
+      email: "reader@test.com",
+      backendBaseUrl: "http://127.0.0.1:8000",
+    });
+    expect(loginMocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("shows a pending state while login is in progress", async () => {
+    const loginRequest = deferred<void>();
+    loginMocks.login.mockReturnValueOnce(loginRequest.promise);
+
+    renderWithProviders(<LoginScreen />);
+
+    fireEvent.changeText(
+      screen.getByPlaceholderText("user@example.com"),
+      "reader@test.com",
+    );
+    fireEvent.changeText(screen.getByPlaceholderText("••••••••"), "pw123456");
+    fireEvent.press(screen.getByText("Sign In"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Sign In")).toBeNull();
+    });
+    expect(loginMocks.login).toHaveBeenCalledTimes(1);
+
+    loginRequest.resolve();
+    await waitFor(() => {
+      expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
+    });
   });
 });
