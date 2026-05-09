@@ -80,6 +80,143 @@ async function mockAuthenticatedNavApis(page: Page) {
   });
 }
 
+async function mockAuthenticatedReadingApis(page: Page) {
+  const sourceId = "epub:time-machine:0";
+  const firstSentence =
+    "The Time Traveller was expounding a recondite matter to us.";
+  const secondSentence = "His grey eyes shone and twinkled.";
+
+  await page.addInitScript(() => {
+    window.localStorage.setItem("access_token", "smoke-token");
+    window.localStorage.setItem(
+      "token_expiry",
+      String(Date.now() + 60 * 60 * 1000),
+    );
+  });
+
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/api/")) {
+      await route.continue();
+      return;
+    }
+
+    switch (url.pathname) {
+      case "/api/auth/me":
+        await fulfillJson(route, smokeUser);
+        return;
+      case "/api/content/catalog/epub":
+        await fulfillJson(route, {
+          items: [
+            {
+              id: "time-machine",
+              filename: "time-machine.epub",
+              title: "The Time Machine",
+              size_bytes: 123456,
+            },
+          ],
+        });
+        return;
+      case "/api/content/units/epub/time-machine/with-status":
+        await fulfillJson(route, {
+          units: [
+            {
+              id: sourceId,
+              source_id: sourceId,
+              title: "Chapter 1: Introduction",
+              sentence_count: 2,
+              status: "not_started",
+            },
+          ],
+        });
+        return;
+      case "/api/content/bundle":
+        if (url.searchParams.get("source_id") !== sourceId) {
+          throw new Error(
+            `Unhandled reading bundle source_id: ${url.searchParams.get("source_id")}`,
+          );
+        }
+        await fulfillJson(route, {
+          id: sourceId,
+          source_type: "epub",
+          title: "The Time Machine",
+          sentence_count: 2,
+          full_text: `${firstSentence} ${secondSentence}`,
+          metadata: {
+            filename: "time-machine.epub",
+            source_item_id: "time-machine",
+            content_profile: "prose",
+            progress_unit: "sentence",
+            capabilities: { supports_sentence_study: true },
+            toc: [],
+          },
+          blocks: [
+            {
+              type: "paragraph",
+              text: `${firstSentence} ${secondSentence}`,
+              sentences: [firstSentence, secondSentence],
+            },
+          ],
+          highlights: [],
+          study_highlights: [],
+          unclear_sentences: [],
+        });
+        return;
+      case "/api/vocabulary/logs":
+        await fulfillJson(route, []);
+        return;
+      case "/api/vocabulary/unfamiliar-items":
+        await fulfillJson(route, {
+          items: [],
+          total: 0,
+          limit: 500,
+          offset: 0,
+        });
+        return;
+      case "/api/sentence-study/detect-collocations-batch": {
+        let body: { sentences?: string[] } = {};
+        try {
+          body = request.postDataJSON() as { sentences?: string[] };
+        } catch {
+          body = {};
+        }
+        await fulfillJson(route, {
+          results: Object.fromEntries((body.sentences || []).map((s) => [s, []])),
+        });
+        return;
+      }
+      case "/api/sentence-study/prefetch-collocations":
+      case "/api/content/activity":
+        await fulfillJson(route, {});
+        return;
+      case "/api/content/progress":
+        await fulfillJson(route, {
+          source_type: "epub",
+          source_id: sourceId,
+          anchor: { kind: "sentence", index: 0 },
+        });
+        return;
+      case "/api/analytics/events/batch":
+        await fulfillJson(route, {
+          accepted: 1,
+          deduped: 0,
+          rejected: 0,
+          errors: [],
+        });
+        return;
+      case "/api/logs":
+        await route.fulfill({ status: 204 });
+        return;
+      case "/api/settings/wordbooks/active-words":
+        await fulfillJson(route, { words: [] });
+        return;
+      default:
+        throw new Error(`Unhandled reading smoke API route: ${url.pathname}`);
+    }
+  });
+}
+
 test("login page loads", async ({ page }) => {
   await mockLoginApis(page);
 
@@ -95,4 +232,17 @@ test("authenticated nav shell loads", async ({ page }) => {
 
   await expect(page.getByText("Continue Learning")).toBeVisible();
   await expect(page.getByText("Explore Collections")).toBeVisible();
+});
+
+test("authenticated reading entry loads a mocked chapter", async ({ page }) => {
+  await mockAuthenticatedReadingApis(page);
+
+  await page.goto("/reading?source_id=epub%3Atime-machine%3A0");
+
+  await expect(
+    page.getByRole("heading", { name: "The Time Machine" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/The Time Traveller was expounding/i),
+  ).toBeVisible();
 });
