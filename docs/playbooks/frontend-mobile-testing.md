@@ -198,16 +198,21 @@ Prefer adding one behavior test around the user-visible contract before deleting
 
 ## Quarantine Policy
 
-Do not skip or quarantine a red test silently. A temporary quarantine must record owner, reason, exact failing command, removal criteria, and target removal date in the relevant playbook or workflow comment.
+Do not skip or quarantine a red test silently. A temporary quarantine must record the affected test, exact command, failure mode, owner, reason, removal criteria, and target removal date in the relevant playbook or workflow comment.
+
+Required gates must not be made optional or removed without the same metadata. Prefer fixing the failure before quarantine; quarantine is only for a verified environment limitation or an acknowledged temporary product decision with an owner.
 
 Required format:
 
 ```text
+Test file: <path or workflow job>
+Exact failing command: <command that currently fails>
+Failure mode: <assertion, timeout, dependency, device, service, or CI failure>
+First seen date: <YYYY-MM-DD>
 Owner: <person or team>
-Reason: <exact failing tests or environment limitation>
-Failing command: <command that currently fails>
+Reason: <why this cannot be fixed immediately>
+Target removal date: <YYYY-MM-DD>
 Removal criteria: <specific command exits 0 or environment exists>
-Target removal date: <date>
 ```
 
 ## CI Policy
