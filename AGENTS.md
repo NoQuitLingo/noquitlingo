@@ -134,7 +134,7 @@ This clears DB cache table `sentence_collocation_cache`; restart backend to clea
 ```powershell
 ./scripts/dev.ps1        # Start Server (HTTP)
 ./scripts/dev.ps1 -Https # Start Server (HTTPS)
-./scripts/test.ps1       # Run All Tests (E2E + Backend)
+./scripts/test.ps1       # Run JS/Web/Mobile fast gate + backend unit tests
 pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
 
@@ -178,14 +178,24 @@ Use `scripts/user_admin.py` for user management (create, migrate, reset password
 
 - Frontend/mobile testing architecture detailed guide: [Frontend And Mobile Testing Playbook](docs/playbooks/frontend-mobile-testing.md)
 - Memory contract (keep in mind):
+  - Root frontend/mobile fast gate is `pnpm test:ci`; it intentionally uses explicit package filters for Web/Mobile tests, behavior tests, typechecks, and lints instead of broad `turbo test/typecheck/lint`.
+  - `scripts/test.ps1` runs `pnpm test:ci` first, then backend unit tests with `uv run pytest tests --ignore=tests/e2e`; environment-dependent Python e2e checks stay separate unless intentionally reintroduced.
   - Web UI behavior tests should use Testing Library in `apps/web/src/**/*.behavior.test.{ts,tsx}` and run with `pnpm --filter @lumoralingo/web test:ui`; keep plain Vitest for logic/contract/guard tests.
-  - Mobile UI behavior tests should use React Native Testing Library through the shared `apps/mobile/src/test/` helpers; avoid adding new behavior tests with direct `react-test-renderer` tree assertions.
+  - Mobile UI behavior tests should use React Native Testing Library through the shared `apps/mobile/src/test/` helpers; import RNTL from `@testing-library/react-native/pure`, use `renderWithProviders` when shared providers are needed, and avoid adding new behavior tests with direct `react-test-renderer` tree assertions.
+  - Mobile RNTL tests rely on `apps/mobile/src/test/setupRntl.ts` because RNTL internals use CommonJS `require("react-native")`; Vite aliases alone do not intercept that path, so do not remove the CJS loader patch unless the full mobile suite proves it unnecessary.
   - Playwright owns Web SPA runtime smoke coverage under `apps/web/e2e/`; route mocks must be explicit and unexpected `/api/**` calls should fail.
-  - Maestro owns native mobile launch smoke coverage under `apps/mobile/maestro/`; it is manual/nightly until CI has stable native build/device provisioning.
+  - Maestro owns native mobile launch smoke coverage under `apps/mobile/maestro/`; it targets native app id `com.lumoralingo.practice` (not Expo Go), should tolerate logged-out or already-logged-in state through stable login/tab-shell text, and is manual/nightly until CI has stable native build/device provisioning.
   - Electron shell coverage remains separate from browser SPA coverage; keep `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e` for preload/IPC/window boot.
+  - Do not skip or quarantine red frontend/mobile tests silently; record owner, reason, exact failing command, removal criteria, and target removal date.
 
 ```bash
-# Run All Automated Tests
+# Run JS/Web/Mobile fast gate + backend unit tests
+./scripts/test.ps1
+
+# Run frontend/mobile fast CI gate only
+pnpm test:ci
+
+# Run all backend pytest tests directly, including environment-dependent tests when configured
 uv run pytest tests -v
 
 # Run Voice Lab Integration Tests (Backend)

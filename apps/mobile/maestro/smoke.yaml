@@ -2,4 +2,4 @@ appId: com.lumoralingo.practice
 ---
 - launchApp
 - assertVisible:
-    text: "Welcome Back|Sign In|Continue Learning"
+    text: "Welcome Back|Sign In|Sources|Review|Stats|Settings"
