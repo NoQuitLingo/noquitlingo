@@ -507,34 +507,36 @@ const ReadingVirtualizedRenderer = forwardRef<
   }
 
   return (
-    <Virtuoso
-      ref={virtuosoRef}
-      scrollerRef={setScrollerElement}
-      className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain px-4 custom-scrollbar"
-      totalCount={normalized.nodes.length}
-      computeItemKey={(index) => normalized.nodes[index]?.nodeId || index}
-      defaultItemHeight={96}
-      overscan={{ main: 720, reverse: 480 }}
-      increaseViewportBy={{ top: 420, bottom: 640 }}
-      initialTopMostItemIndex={initialNodeIndex}
-      rangeChanged={handleRangeChanged}
-      components={components}
-      itemContent={(index) => {
-        const node = normalized.nodes[index];
-        return (
-          <div
-            className="prose prose-lg max-w-2xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
-            style={{ contain: "content" }}
-            data-selected-word={selectedWord || ""}
-            data-block-id={node?.blockId}
-            data-anchor-id={node?.anchorId}
-            data-source-fragment={node?.sourceFragment}
-          >
-            {node ? renderNode(node) : null}
-          </div>
-        );
-      }}
-    />
+    <div className="h-full px-4">
+      <Virtuoso
+        ref={virtuosoRef}
+        scrollerRef={setScrollerElement}
+        className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain custom-scrollbar"
+        totalCount={normalized.nodes.length}
+        computeItemKey={(index) => normalized.nodes[index]?.nodeId || index}
+        defaultItemHeight={96}
+        overscan={{ main: 720, reverse: 480 }}
+        increaseViewportBy={{ top: 420, bottom: 640 }}
+        initialTopMostItemIndex={initialNodeIndex}
+        rangeChanged={handleRangeChanged}
+        components={components}
+        itemContent={(index) => {
+          const node = normalized.nodes[index];
+          return (
+            <div
+              className="prose prose-lg max-w-2xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
+              style={{ contain: "content" }}
+              data-selected-word={selectedWord || ""}
+              data-block-id={node?.blockId}
+              data-anchor-id={node?.anchorId}
+              data-source-fragment={node?.sourceFragment}
+            >
+              {node ? renderNode(node) : null}
+            </div>
+          );
+        }}
+      />
+    </div>
   );
 });
 

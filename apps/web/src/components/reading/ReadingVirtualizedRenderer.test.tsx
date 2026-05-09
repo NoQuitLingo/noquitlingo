@@ -1,9 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { renderToString } from "react-dom/server";
+
+vi.mock("react-virtuoso", () => ({
+  Virtuoso: ({ className, components, itemContent }: any) => (
+    <div data-testid="virtuoso-scroller" className={className}>
+      {components.Header?.()}
+      {itemContent(0)}
+      {components.Footer?.()}
+    </div>
+  ),
+}));
 
 import {
   attachScrollAnchorPublisher,
   getTopSentenceIndexFromContainer,
 } from "./ReadingVirtualizedRenderer";
+import ReadingVirtualizedRenderer from "./ReadingVirtualizedRenderer";
 
 function fakeContainer(
   top: number,
@@ -89,5 +101,28 @@ describe("getTopSentenceIndexFromContainer", () => {
     listeners.scroll?.(new Event("scroll"));
 
     expect(calls).toEqual(["publish"]);
+  });
+});
+
+describe("ReadingVirtualizedRenderer layout", () => {
+  it("keeps horizontal reader gutter outside the Virtuoso scroller", () => {
+    const html = renderToString(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:0"
+        title="Test Article"
+        filename="test.epub"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: ["A short sentence."] }]}
+        selectedWord={null}
+        onWordClick={() => undefined}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    const scrollerClass =
+      html.match(/data-testid="virtuoso-scroller" class="([^"]*)"/)?.[1] || "";
+
+    expect(html).toContain('class="h-full px-4"');
+    expect(scrollerClass).not.toContain("px-4");
   });
 });
