@@ -1,12 +1,22 @@
 import type { UpsertLookupInput } from "./lookupItems";
 
+export type ReadingMarkerTapMode = {
+  markerModeEnabled: boolean;
+  isContentReviewMode: boolean;
+};
+
 export const shouldOpenDictionaryForReadingTap = ({
   markerModeEnabled,
   isContentReviewMode,
-}: {
-  markerModeEnabled: boolean;
-  isContentReviewMode: boolean;
-}) => isContentReviewMode || !markerModeEnabled;
+}: ReadingMarkerTapMode) => isContentReviewMode || !markerModeEnabled;
+
+export const getNextReadingMarkerTapMode = ({
+  markerModeEnabled,
+  isContentReviewMode,
+}: ReadingMarkerTapMode): ReadingMarkerTapMode => ({
+  markerModeEnabled: isContentReviewMode ? false : !markerModeEnabled,
+  isContentReviewMode,
+});
 
 export const resolveMarkerModeSentenceIndex = (
   rendererSentenceIndex: number | undefined,

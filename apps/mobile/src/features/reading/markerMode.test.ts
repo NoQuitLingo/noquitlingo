@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   buildMarkerModeLookupInput,
+  getNextReadingMarkerTapMode,
   resolveMarkerModeSentenceIndex,
   shouldOpenDictionaryForReadingTap,
 } from "./markerMode";
@@ -23,6 +24,19 @@ describe("shouldOpenDictionaryForReadingTap", () => {
         isContentReviewMode: false,
       }),
     ).toBe(false);
+  });
+
+  it("suppresses dictionary opening for the first tap immediately after toggling marker mode on", () => {
+    const nextTapMode = getNextReadingMarkerTapMode({
+      markerModeEnabled: false,
+      isContentReviewMode: false,
+    });
+
+    expect(nextTapMode).toEqual({
+      markerModeEnabled: true,
+      isContentReviewMode: false,
+    });
+    expect(shouldOpenDictionaryForReadingTap(nextTapMode)).toBe(false);
   });
 });
 

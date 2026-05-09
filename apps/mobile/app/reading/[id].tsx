@@ -80,6 +80,7 @@ import {
 } from "../../src/features/reading/readingHighlights";
 import {
   buildMarkerModeLookupInput,
+  getNextReadingMarkerTapMode,
   resolveMarkerModeSentenceIndex,
   shouldOpenDictionaryForReadingTap,
 } from "../../src/features/reading/markerMode";
@@ -1296,6 +1297,15 @@ function ReadingScreen() {
     [handleSentenceClick],
   );
 
+  const handleToggleMarkerMode = useCallback(() => {
+    const nextTapMode = getNextReadingMarkerTapMode({
+      markerModeEnabled: markerTapModeRef.current.markerModeEnabled,
+      isContentReviewMode,
+    });
+    markerTapModeRef.current = nextTapMode;
+    setMarkerModeEnabled(nextTapMode.markerModeEnabled);
+  }, [isContentReviewMode]);
+
   const handleImagePress = useCallback(
     (imageUrl: string, alt?: string, caption?: string) => {
       if (!imageUrl) {
@@ -1554,7 +1564,7 @@ function ReadingScreen() {
         }}
         onOpenToc={() => setTocVisible(true)}
         onToggleHighlights={() => setShowHighlights((prev) => !prev)}
-        onToggleMarkerMode={() => setMarkerModeEnabled((prev) => !prev)}
+        onToggleMarkerMode={handleToggleMarkerMode}
         onSetCollocationDisplayLevel={setCollocationDisplayLevel}
       />
 
