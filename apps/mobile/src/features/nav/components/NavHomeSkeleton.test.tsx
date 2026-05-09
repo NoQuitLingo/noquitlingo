@@ -63,20 +63,30 @@ const renderTree = (element: React.ReactElement) => {
   return tree;
 };
 
+const visibleText = (tree: ReturnType<typeof create>) =>
+  tree.root
+    .findAllByType("Text")
+    .map((node) => node.children.filter((child) => typeof child === "string").join(""))
+    .join("\n");
+
 describe("NavHomeSkeleton", () => {
-  it("renders a full mobile home skeleton with accessible loading text", () => {
+  it("renders a full mobile home skeleton without visible loading copy", () => {
     const tree = renderTree(<NavHomeLoadingSkeleton contentWidth={360} />);
     const text = JSON.stringify(tree.toJSON());
+    const copy = visibleText(tree);
 
     expect(text).toContain("Loading home dashboard");
+    expect(copy).not.toContain("Loading home dashboard");
     expect(text).toContain("Continue Learning");
     expect(text).toContain("Explore Collections");
   });
 
-  it("renders source placeholders without using ActivityIndicator", () => {
+  it("renders source placeholders without visible loading copy or ActivityIndicator", () => {
     const tree = renderTree(<NavSourcesLoadingSkeleton />);
+    const copy = visibleText(tree);
 
     expect(tree.root.findAllByType("ActivityIndicator")).toHaveLength(0);
     expect(JSON.stringify(tree.toJSON())).toContain("Loading source collections");
+    expect(copy).not.toContain("Loading source collections");
   });
 });

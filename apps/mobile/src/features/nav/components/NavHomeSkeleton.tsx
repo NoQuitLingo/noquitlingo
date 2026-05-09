@@ -152,13 +152,10 @@ export function NavHomeLoadingSkeleton({ contentWidth }: { contentWidth: number 
     <View
       accessibilityRole="progressbar"
       accessibilityLabel="Loading home dashboard"
+      accessibilityState={{ busy: true }}
       className="mt-2"
     >
-      <Text className="text-text-muted text-[10px] font-bold uppercase tracking-wide">
-        Loading home dashboard
-      </Text>
-
-      <View className="mb-5 mt-3">
+      <View className="mb-5">
         <View
           className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
           style={nativeWindFallbacks.borderDefault}
@@ -202,10 +199,8 @@ export function NavSourcesLoadingSkeleton() {
     <View
       accessibilityRole="progressbar"
       accessibilityLabel="Loading source collections"
+      accessibilityState={{ busy: true }}
     >
-      <Text className="text-text-muted text-[10px] font-bold uppercase tracking-wide mb-3">
-        Loading source collections
-      </Text>
       <View className="gap-2.5">
         {[0, 1, 2].map((item) => (
           <SourceCardSkeleton key={item} pulse={pulse} />
