@@ -83,6 +83,7 @@ import {
   type PodcastCardItem,
 } from "../PodcastCards";
 import {
+  buildDownloadCoverImageMap,
   filterRecentlyPlayedItems,
   formatClockTime,
   formatDownloadSize,
@@ -90,6 +91,7 @@ import {
   groupFavoritesByFeed,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
+  resolveDownloadedEpisodeCoverImageUrl,
   normalizeTopTab,
   readStringParam,
   sortFavoritesByFavoriteTime,
@@ -219,6 +221,8 @@ export function PodcastHomeScreen() {
   const [exporting, setExporting] = useState(false);
   const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayedItem[]>([]);
   const [recentlyPlayedLoading, setRecentlyPlayedLoading] = useState(false);
+  const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
+    useState<Record<number, string>>({});
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
   >({});
@@ -231,6 +235,7 @@ export function PodcastHomeScreen() {
     errors?: Array<{ title?: string; rss_url: string; error: string }>;
   } | null>(null);
   const isMountedRef = useRef(true);
+  const latestDownloadScopeKeyRef = useRef<string | null>(downloadScopeKey);
   const [subscriptionAccessCounts, setSubscriptionAccessCounts] =
     useState<PodcastFeedAccessCounts>({});
 
@@ -240,6 +245,11 @@ export function PodcastHomeScreen() {
       isMountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    latestDownloadScopeKeyRef.current = downloadScopeKey;
+    setDownloadCoverImageByEpisodeId({});
+  }, [downloadScopeKey]);
 
   const upsertEpisodeTranscriptStatus = useCallback(
     (episodeId: number, status: string) => {
@@ -343,6 +353,30 @@ export function PodcastHomeScreen() {
 
     try {
       const items = await podcastApi.getEpisodesBatch(episodeIds);
+      const hydratedCoverImages = buildDownloadCoverImageMap(items);
+      if (
+        latestDownloadScopeKeyRef.current === downloadScopeKey &&
+        Object.keys(hydratedCoverImages).length > 0
+      ) {
+        setDownloadCoverImageByEpisodeId((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const [episodeId, imageUrl] of Object.entries(
+            hydratedCoverImages,
+          )) {
+            const numericEpisodeId = Number(episodeId);
+            if (!Number.isFinite(numericEpisodeId)) {
+              continue;
+            }
+            if (next[numericEpisodeId] !== imageUrl) {
+              next[numericEpisodeId] = imageUrl;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
+
       const store = useDownloadStore.getState();
       for (const item of items) {
         const current = getScopedPodcastDownload(
@@ -372,6 +406,10 @@ export function PodcastHomeScreen() {
       );
     }
   }, [downloadScopeKey, sortedDownloadEpisodeIdsKey]);
+
+  useEffect(() => {
+    void refreshDownloadedEpisodeMetadata();
+  }, [refreshDownloadedEpisodeMetadata]);
 
   useFocusEffect(
     useCallback(() => {
@@ -962,8 +1000,11 @@ export function PodcastHomeScreen() {
             renderItem={({ item }) => {
               const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
               const isFinished = !!item.episode.is_finished;
-              const coverImageUrl =
-                item.episode.image_url?.trim() || CARD_IMAGE_PLACEHOLDER;
+              const coverImageUrl = resolveDownloadedEpisodeCoverImageUrl(
+                item.episode.image_url,
+                downloadCoverImageByEpisodeId[item.episode.id],
+                CARD_IMAGE_PLACEHOLDER,
+              );
 
               return (
                 <TouchableOpacity

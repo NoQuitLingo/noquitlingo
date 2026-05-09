@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildDownloadCoverImageMap,
   filterRecentlyPlayedItems,
   formatClockTime,
   formatDownloadSize,
@@ -8,6 +9,7 @@ import {
   groupFavoritesByFeed,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
+  resolveDownloadedEpisodeCoverImageUrl,
   normalizeTopTab,
   readStringParam,
   sortFavoritesByFavoriteTime,
@@ -119,5 +121,30 @@ describe("podcastHomeHelpers", () => {
       title: "Downloaded episode",
       image_url: "https://example.com/feed.jpg",
     });
+  });
+
+  it("resolves downloaded covers from hydrated feed artwork before falling back to placeholder", () => {
+    const coverMap = buildDownloadCoverImageMap([
+      {
+        episode: {
+          id: 42,
+          image_url: "   ",
+        },
+        feed: {
+          image_url: "  https://example.com/feed-cover.jpg  ",
+        },
+      },
+    ]);
+
+    expect(coverMap).toEqual({
+      42: "https://example.com/feed-cover.jpg",
+    });
+    expect(
+      resolveDownloadedEpisodeCoverImageUrl(
+        " ",
+        coverMap[42],
+        "https://example.com/placeholder.jpg",
+      ),
+    ).toBe("https://example.com/feed-cover.jpg");
   });
 });

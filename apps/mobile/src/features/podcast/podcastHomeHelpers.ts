@@ -75,6 +75,27 @@ export const normalizeDownloadEpisodeMetadata = (
   } satisfies Partial<PodcastEpisode> & Pick<PodcastEpisode, "id">;
 };
 
+export const buildDownloadCoverImageMap = (
+  items: readonly DownloadEpisodeMetadataItem[],
+) => {
+  const coverByEpisodeId: Record<number, string> = {};
+  for (const item of items) {
+    const imageUrl =
+      cleanUrl(item.episode.image_url) || cleanUrl(item.feed?.image_url);
+    if (imageUrl) {
+      coverByEpisodeId[item.episode.id] = imageUrl;
+    }
+  }
+  return coverByEpisodeId;
+};
+
+export const resolveDownloadedEpisodeCoverImageUrl = (
+  episodeImageUrl: string | null | undefined,
+  hydratedImageUrl: string | null | undefined,
+  placeholderImageUrl: string,
+) =>
+  cleanUrl(episodeImageUrl) || cleanUrl(hydratedImageUrl) || placeholderImageUrl;
+
 export const formatDownloadSize = (bytes: number) =>
   `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
