@@ -13,6 +13,50 @@ This is the shared coordination document for reading benchmark exploration. Ever
 
 ## Current Baseline
 
+### 2026-05-10 Stress Harness Baseline
+
+- Code baseline commit for this wave: `b4e3482c feat: add reading benchmark stress harness`.
+- Every new subagent branch in this wave should start from the same baseline commit, not from another subagent branch.
+- The app is not customer-facing yet; subagents may explore bold renderer/runtime changes as long as they produce measurable benchmark evidence and commit to their own branch.
+- Avoid `adb exec-out screencap -p > ...` screenshots in automated flows; screenshot capture has interrupted agent workflows. Use logcat/text probes unless explicitly asked for image capture.
+- Emulator/dev-client startup recovery: if the app is stuck on an endless loading screen, close the app, fully close the Android emulator, restart the emulator, and open the app again.
+- Fresh ADB verification after emulator restart confirmed `/reading-benchmark` emits:
+  - `[ReadingBenchmark] data`
+  - `[ReadingBenchmark] health`
+  - `[ReadingBenchmark] profile`
+  - `[ReadingBenchmark] profile-locked`
+  - `[ReadingBenchmark] real-resume-summary`
+  - `[ReadingBenchmark] background-load-summary`
+  - `[ReadingBenchmark] runtime-health`
+  - `[ReadingBenchmark] layout-shift-summary`
+  - `[ReadingBenchmark] tap-delivery`
+- Current parsed capture summary:
+  - `totalEvents: 125`
+  - `scrollRuns: 2`
+  - `realResumeSummaries: 1`
+  - `backgroundLoadSummaries: 1`
+  - `runtimeHealthSummaries: 1`
+  - `tapDeliverySummaries: 1`
+  - `parseErrors: []`
+- Manual reproduction still shows three real problems:
+  - Scroll freezes while background loading is active; it reproduces during both downward and upward scrolling, then recovers after lower/upper content finishes loading.
+  - After scrolling, tapping a word or phrase for lookup often does nothing while loading is still active.
+  - During fast scroll with other paragraphs loading, the current paragraph moves downward and can be preceded by white screen/blank space, as if earlier content is hydrating and pushing visible content.
+- Useful current evidence from `Tap While Loading` capture:
+  - `mode: "tap-while-loading"`
+  - `totalPublishedSentences: 228`
+  - `maxPendingBatchCount: 10`
+  - `totalCpuBurnMs: 160`
+  - `maxJsLagMs: 444.32969999313354`
+  - `jsLagOver100msCount: 4`
+- Useful current evidence from `Real Resume` capture:
+  - `targetSentenceIndex: 113`
+  - `finalVisibleSentence: 3`
+  - `sentenceDelta: -110`
+  - This indicates the fixture-only resume harness still exposes restore/measurement drift under staged bootstrap.
+
+### Historical Baseline Notes
+
 - Android device/emulator confirmed: `emulator-5554`.
 - Package confirmed: `com.lumoralingo.practice`.
 - Metro status confirmed: `packager-status:running`.
