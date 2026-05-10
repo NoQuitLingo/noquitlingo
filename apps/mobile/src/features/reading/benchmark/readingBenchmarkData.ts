@@ -123,7 +123,6 @@ const buildRepeatedArticle = (
   return {
     ...article,
     content: repeatText(article.content, repeatCount) || "",
-    full_text: repeatText(article.full_text, repeatCount),
     blocks: Array.from({ length: repeatCount }).flatMap(() =>
       article.blocks.map((block) => ({ ...block })),
     ),
