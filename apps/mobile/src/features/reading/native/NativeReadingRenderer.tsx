@@ -100,6 +100,7 @@ const SCROLL_DIRECTION_THRESHOLD = 2;
 const PREENTER_VIEWPORT_MULTIPLIER = 1.25;
 const LOOKUP_PRIORITY_WINDOW_MS = 600;
 const VISUAL_FLUSH_RETRY_MS = 50;
+const DEFERRED_COLLOCATION_FLUSH_BATCH_SIZE = 1;
 
 const getNow = () =>
   typeof performance !== "undefined" && typeof performance.now === "function"
@@ -216,26 +217,25 @@ export const NativeReadingRenderer = forwardRef<
       return;
     }
 
-    const now = getNow();
-    const waitMs = suppressVisualFlushUntilRef.current - now;
-    if (waitMs > 0) {
-      if (visualFlushTimerRef.current === null) {
-        visualFlushTimerRef.current = setTimeout(() => {
-          visualFlushTimerRef.current = null;
-          flushPendingCollocationUpdates();
-        }, waitMs + VISUAL_FLUSH_RETRY_MS);
-      }
+    if (visualFlushTimerRef.current !== null) {
       return;
     }
 
-    if (visualFlushTimerRef.current !== null) {
-      clearTimeout(visualFlushTimerRef.current);
+    const now = getNow();
+    const waitMs = suppressVisualFlushUntilRef.current - now;
+    const delayMs = waitMs > 0 ? waitMs + VISUAL_FLUSH_RETRY_MS : 0;
+    visualFlushTimerRef.current = setTimeout(() => {
       visualFlushTimerRef.current = null;
-    }
-
-    const listeners = Array.from(pendingCollocationListenersRef.current);
-    pendingCollocationListenersRef.current.clear();
-    listeners.forEach((listener) => listener());
+      const listeners = Array.from(pendingCollocationListenersRef.current).slice(
+        0,
+        DEFERRED_COLLOCATION_FLUSH_BATCH_SIZE,
+      );
+      listeners.forEach((listener) => {
+        pendingCollocationListenersRef.current.delete(listener);
+        listener();
+      });
+      flushPendingCollocationUpdates();
+    }, delayMs);
   }, []);
 
   const beginLookupPriorityWindow = useCallback(() => {
@@ -247,7 +247,8 @@ export const NativeReadingRenderer = forwardRef<
       clearTimeout(visualFlushTimerRef.current);
       visualFlushTimerRef.current = null;
     }
-  }, []);
+    flushPendingCollocationUpdates();
+  }, [flushPendingCollocationUpdates]);
 
   const getScrollTouchState = useCallback((): ReadingTouchState => {
     const now = getNow();
@@ -371,8 +372,12 @@ export const NativeReadingRenderer = forwardRef<
 
       const itemLayout = itemLayoutsRef.current.get(itemIndex);
       const viewportHeight = viewportHeightRef.current;
-      if (!itemLayout || viewportHeight <= 0) {
+      if (visibleItemIndicesRef.current.has(itemIndex)) {
         return "immediate";
+      }
+
+      if (!itemLayout || viewportHeight <= 0) {
+        return "defer";
       }
 
       const viewportTop = scrollOffsetRef.current;

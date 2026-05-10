@@ -368,6 +368,78 @@ describe("NativeReadingRenderer", () => {
     expect(latestLegendListProps.extraData.legacyCollocationVersion).toBeUndefined();
   });
 
+  it("defers mounted paragraph collocation updates while scroll is active", () => {
+    vi.useFakeTimers();
+    const listeners = new Set<() => void>();
+    let published = false;
+    const collocationStore = {
+      getCollocations: () =>
+        published
+          ? [
+              {
+                text: "focus helps",
+                start_word_idx: 0,
+                end_word_idx: 1,
+              },
+            ]
+          : [],
+      getSentencesSnapshot: () => (published ? "published" : "pending"),
+      subscribeSentences: (_sentences: string[], listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        collocationStore={collocationStore}
+      />,
+    );
+    const getFocusTextStyles = () =>
+      tree.root
+        .findAll(
+          (instance) =>
+            instance.type === "Text" &&
+            typeof instance.props.children === "string" &&
+            instance.props.children.toLowerCase().includes("focus"),
+        )
+        .map((instance) => JSON.stringify(instance.props.style));
+
+    expect(getFocusTextStyles().length).toBeGreaterThan(0);
+
+    try {
+      act(() => {
+        latestLegendListProps.onScrollBeginDrag?.();
+        published = true;
+        listeners.forEach((listener) => listener());
+      });
+
+      expect(getFocusTextStyles().join("|")).not.toContain(
+        "rgba(0, 0, 0, 0.7)",
+      );
+
+      act(() => {
+        latestLegendListProps.onMomentumScrollEnd?.();
+      });
+
+      expect(getFocusTextStyles().join("|")).not.toContain(
+        "rgba(0, 0, 0, 0.7)",
+      );
+
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+
+      expect(getFocusTextStyles().join("|")).toContain(
+        "rgba(0, 0, 0, 0.7)",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps prose clipping disabled so dynamic heights stay stable", () => {
     renderTree(
       <NativeReadingRenderer
