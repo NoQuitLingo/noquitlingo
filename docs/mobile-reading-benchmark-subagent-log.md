@@ -98,3 +98,14 @@ adb logcat -c; if ($?) { adb shell input tap 185 545 }; if ($?) { Start-Sleep -S
 ## Subagent Entries
 
 Append coordinator-summarized results here after each subagent finishes so later subagents can use the history.
+
+### 1. Replay Summary Probe
+
+- Subagent branch: `agent/reading-benchmark-replay-summary`
+- Commits:
+  - `2e6a3d20 feat: add mobile reading replay probe`
+  - `68761739 docs: record reading benchmark replay probe`
+- Attempt: added deterministic benchmark replay through sentence checkpoint jumps.
+- Result: introduced `Replay Probe` plus `[ReadingBenchmark] replay-start`, `replay-step`, and `replay-summary` logs.
+- Tests: `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx src/features/reading/benchmark/readingBenchmarkReport.test.ts` passed (`104` files / `470` tests).
+- Key finding: replay logs can now expose stable jump/settle drift metrics, but real device `logcat` verification is still needed to compare FlatList settling and render-window costs.
