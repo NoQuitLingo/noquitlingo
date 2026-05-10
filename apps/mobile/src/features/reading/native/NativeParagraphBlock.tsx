@@ -10,6 +10,7 @@ interface NativeParagraphBlockProps {
   node: NativeParagraphNode;
   itemIndex?: number;
   showHighlights?: boolean;
+  lightweight?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -49,6 +50,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   node,
   itemIndex,
   showHighlights = true,
+  lightweight = false,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -71,6 +73,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   );
   const subscribeCollocations = React.useCallback(
     (listener: () => void) => {
+      if (lightweight) {
+        return () => {};
+      }
+
       if (subscribeCollocationUpdates) {
         return subscribeCollocationUpdates(
           node,
@@ -87,14 +93,18 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     [
       collocationStore,
       itemIndex,
+      lightweight,
       node,
       subscribedSentences,
       subscribeCollocationUpdates,
     ],
   );
   const getCollocationSnapshot = React.useCallback(
-    () => collocationStore?.getSentencesSnapshot(subscribedSentences) || "",
-    [collocationStore, subscribedSentences],
+    () =>
+      lightweight
+        ? ""
+        : collocationStore?.getSentencesSnapshot(subscribedSentences) || "",
+    [collocationStore, lightweight, subscribedSentences],
   );
   React.useSyncExternalStore(
     subscribeCollocations,
@@ -156,10 +166,11 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         const sentenceIndex = node.sentenceStartIndex + offset;
 
         const unclearInfo = unclearSentenceMap?.[sentenceIndex];
-        const sentenceCollocations =
-          collocationStore?.getCollocations(sentence) ||
-          getCollocations?.(sentence) ||
-          emptyCollocations;
+        const sentenceCollocations = lightweight
+          ? emptyCollocations
+          : collocationStore?.getCollocations(sentence) ||
+            getCollocations?.(sentence) ||
+            emptyCollocations;
 
         return (
           <NativeSentence
@@ -167,6 +178,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
             text={sentence}
             sentenceIndex={sentenceIndex}
             showHighlights={showHighlights}
+            lightweight={lightweight}
             highlightSet={highlightSet}
             studyWordSet={studyWordSet}
             studyPhraseSet={studyPhraseSet}

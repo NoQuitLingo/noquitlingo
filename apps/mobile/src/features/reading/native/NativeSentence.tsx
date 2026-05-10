@@ -30,6 +30,7 @@ interface NativeSentenceProps {
     charEnd?: number;
   }) => string | null | undefined;
   showHighlights?: boolean;
+  lightweight?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -261,6 +262,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
   showHighlights = true,
+  lightweight = false,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -315,6 +317,10 @@ export const NativeSentence = React.memo(function NativeSentence({
   }, [sentenceIndex, text]);
 
   React.useEffect(() => {
+    if (lightweight) {
+      return undefined;
+    }
+
     const listener = (event: NativeSentenceMarkerHighlightEvent) => {
       if (event.sourceSentenceIndex === sentenceIndex) {
         return;
@@ -329,7 +335,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     return () => {
       markerHighlightListeners.delete(listener);
     };
-  }, [addLocalMarkerHighlight, sentenceIndex, text]);
+  }, [addLocalMarkerHighlight, lightweight, sentenceIndex, text]);
 
   const effectiveStudyWordSet = React.useMemo(() => {
     if (localStudyWordSet.size === 0) {
@@ -466,18 +472,22 @@ export const NativeSentence = React.memo(function NativeSentence({
     [commitLookupOnce, getScrollTouchState],
   );
 
-  const spans = buildNativeSentenceTokenSpans({
-    text,
-    showHighlights,
-    highlightSet,
-    studyWordSet: effectiveStudyWordSet,
-    studyPhraseSet: effectiveStudyPhraseSet,
-    knownWords,
-    collocations,
-    preserveWordBoundaries: true,
-  });
+  const spans = lightweight
+    ? []
+    : buildNativeSentenceTokenSpans({
+        text,
+        showHighlights,
+        highlightSet,
+        studyWordSet: effectiveStudyWordSet,
+        studyPhraseSet: effectiveStudyPhraseSet,
+        knownWords,
+        collocations,
+        preserveWordBoundaries: true,
+      });
 
-  const sentenceBody = (
+  const sentenceBody = lightweight ? (
+    <Text style={sentenceTextStyle}>{text}</Text>
+  ) : (
     <View style={sentenceTokenRowStyle}>
       {spans.map((span) => {
         const canPress = Boolean(span.isWord && span.lookupText);

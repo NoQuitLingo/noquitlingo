@@ -5,6 +5,7 @@ import React, {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { FlatList, Platform, StyleSheet, Text, View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
@@ -152,6 +153,7 @@ export const NativeReadingRenderer = forwardRef<
   },
   ref,
 ) {
+  const [scrollRenderEpoch, setScrollRenderEpoch] = useState(0);
   const listRef = useRef<any>(null);
   const registryRef = useRef<SentenceAnchorRegistry>(
     createSentenceAnchorRegistry(),
@@ -170,6 +172,7 @@ export const NativeReadingRenderer = forwardRef<
   const lastScrollEndAtRef = useRef<number | null>(null);
   const lastMomentumEndAtRef = useRef<number | null>(null);
   const suppressVisualFlushUntilRef = useRef(0);
+  const hasLightweightParagraphsRef = useRef(false);
   const onScrollActivityChangeRef = useRef(onScrollActivityChange);
   const viewabilityConfigRef = useRef({
     itemVisiblePercentThreshold: 1,
@@ -249,6 +252,10 @@ export const NativeReadingRenderer = forwardRef<
     onScrollActivityChangeRef.current?.(isScrolling);
     if (!isScrolling) {
       flushPendingCollocationUpdates();
+      if (hasLightweightParagraphsRef.current) {
+        hasLightweightParagraphsRef.current = false;
+        setScrollRenderEpoch((previous) => previous + 1);
+      }
     }
   }, [flushPendingCollocationUpdates]);
 
@@ -287,6 +294,7 @@ export const NativeReadingRenderer = forwardRef<
         clearTimeout(visualFlushTimerRef.current);
         visualFlushTimerRef.current = null;
       }
+      hasLightweightParagraphsRef.current = false;
       setScrollActivity(false);
     },
     [setScrollActivity],
@@ -398,6 +406,7 @@ export const NativeReadingRenderer = forwardRef<
       legacyGetCollocations,
       highlightSet,
       knownWords,
+      scrollRenderEpoch,
       showHighlights,
       studyPhraseSet,
       studyWordSet,
@@ -410,6 +419,7 @@ export const NativeReadingRenderer = forwardRef<
       knownWords,
       legacyCollocationVersion,
       legacyGetCollocations,
+      scrollRenderEpoch,
       showHighlights,
       studyPhraseSet,
       studyWordSet,
@@ -924,12 +934,21 @@ export const NativeReadingRenderer = forwardRef<
       }
 
       if (item.kind === "paragraph") {
+        const lightweight =
+          isScrollActiveRef.current &&
+          !visibleItemIndicesRef.current.has(index) &&
+          !intersectsSentenceRange(item, criticalSentenceRange);
+        if (lightweight) {
+          hasLightweightParagraphsRef.current = true;
+        }
+
         return (
           <View key={item.nodeId}>
             <NativeParagraphBlock
               node={item}
               itemIndex={index}
               showHighlights={showHighlights}
+              lightweight={lightweight}
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
               studyPhraseSet={studyPhraseSet}
@@ -991,10 +1010,12 @@ export const NativeReadingRenderer = forwardRef<
       accessToken,
       baseUrl,
       collocationStore,
+      criticalSentenceRange,
       handleSentenceLayout,
       highlightSet,
       beginLookupPriorityWindow,
       getScrollTouchState,
+      intersectsSentenceRange,
       legacyGetCollocations,
       knownWords,
       unclearSentenceMap,
@@ -1017,11 +1038,11 @@ export const NativeReadingRenderer = forwardRef<
       extraData={listExtraData}
       keyExtractor={(item: NativeReadingNode) => item.nodeId}
       renderItem={renderItem}
-      initialNumToRender={8}
-      maxToRenderPerBatch={8}
+      initialNumToRender={1}
+      maxToRenderPerBatch={1}
       removeClippedSubviews={false}
       scrollEventThrottle={16}
-      updateCellsBatchingPeriod={50}
+      updateCellsBatchingPeriod={100}
       windowSize={5}
       keyboardShouldPersistTaps="always"
       directionalLockEnabled={Platform.OS === "ios"}

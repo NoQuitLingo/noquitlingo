@@ -47,6 +47,7 @@ vi.mock("react-native", async () => {
     Pressable: createHostComponent("Pressable"),
     FlatList,
     Image: createHostComponent("Image"),
+    Platform: { OS: "ios" },
     InteractionManager: {
       runAfterInteractions: (callback: () => void) => {
         const timer = setTimeout(callback, 0);
@@ -299,9 +300,10 @@ describe("NativeReadingRenderer", () => {
     );
 
     expect(latestLegendListProps.removeClippedSubviews).toBe(false);
-    expect(latestLegendListProps.initialNumToRender).toBe(8);
-    expect(latestLegendListProps.maxToRenderPerBatch).toBe(8);
-    expect(latestLegendListProps.windowSize).toBe(9);
+    expect(latestLegendListProps.initialNumToRender).toBe(1);
+    expect(latestLegendListProps.maxToRenderPerBatch).toBe(1);
+    expect(latestLegendListProps.updateCellsBatchingPeriod).toBe(100);
+    expect(latestLegendListProps.windowSize).toBe(5);
   });
 
   it("keys heterogeneous reading cells by stable node id", () => {
@@ -592,7 +594,7 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(0);
   });
 
-  it("publishes the active sentence on repeated scrolls so progress saves debounce like web", () => {
+  it("throttles repeated active sentence reports during rapid scroll", () => {
     const onVisibleSentenceChange = vi.fn();
     const tree = renderTree(
       <NativeReadingRenderer
@@ -622,9 +624,8 @@ describe("NativeReadingRenderer", () => {
       });
     });
 
-    expect(onVisibleSentenceChange).toHaveBeenCalledTimes(2);
-    expect(onVisibleSentenceChange).toHaveBeenNthCalledWith(1, 1);
-    expect(onVisibleSentenceChange).toHaveBeenNthCalledWith(2, 1);
+    expect(onVisibleSentenceChange).toHaveBeenCalledTimes(1);
+    expect(onVisibleSentenceChange).toHaveBeenCalledWith(1);
   });
 
   it("does not let viewability overwrite measured sentence progress with paragraph start", () => {

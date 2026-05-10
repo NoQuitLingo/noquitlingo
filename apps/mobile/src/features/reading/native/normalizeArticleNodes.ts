@@ -8,7 +8,7 @@ import { formatReadingMetaLine } from "../readingHeader";
 const normalizeSentences = (sentences?: string[]): string[] =>
   (sentences || []).map((sentence) => sentence.trim()).filter(Boolean);
 
-const PARAGRAPH_SENTENCES_PER_NODE = 4;
+const PARAGRAPH_SENTENCES_PER_NODE = 2;
 
 const normalizeHeadingText = (value: string): string =>
   value.trim().toLowerCase().replace(/\s+/g, " ");

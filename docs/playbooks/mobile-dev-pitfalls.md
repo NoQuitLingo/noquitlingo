@@ -801,6 +801,7 @@ Mobile Reading 中曾连续出现这些问题：
 6. **所有句子全量 rich/token 渲染**：会把每个 paragraph cell 都变成重 token tree；即使 token 只是 plain-styled skeleton，快速滚动时虚拟列表压力也会变大，出现更长时间白屏和延迟加载。
 7. **回到全量 token-level `Pressable`**：此前 profiler 已证明这是 1-3 秒慢 commit 的主要来源，不能恢复为默认路径。
 8. **短 study phrase 合并成单个 `Text` token**：点击 `tyranny of` 这类 collocation 后会把短语变成一个不可自然换行的 RN `Text`，导致宽度突变、换行变化，甚至第二个词被裁剪不可见。
+9. **把 `FlatList` 批量参数调大来“预加载更多”**：真机观察显示卡顿集中在滚动条向后加载新内容时，加载完同一区间继续滚动不卡；这说明瓶颈是新 paragraph cell 的挂载/测量/token tree render 峰值，不是普通 `onScroll`。`initialNumToRender=6` / `maxToRenderPerBatch=3` 仍会有加载边界卡顿，`1/1/100ms` 把工作摊开后更顺。
 
 ### Root Cause
 
@@ -810,6 +811,7 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 - `borderBottom*` 在 nested inline `Text` 上不能像 Web 一样自然工作。
 - 用 native view 取代正文文本会进入虚拟列表 recycling/measurement 边界，风险比样式收益更高。
 - 把所有句子都 token 化会放大 React tree 和 layout 成本，快速滚动时会白屏；plain-styled token skeleton 也不能作为默认 off-window 路径。
+- `VirtualizedList: large list that is slow to update` 伴随滚动条向后加载时卡顿，通常表示新 cell mount/render 太重；如果加载完成后继续滚动不卡，优先调批量挂载和轻量占位，不要先优化 `onScroll`。
 
 ### Final Working Approach
 
@@ -817,20 +819,22 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 
 1. **正文 Reading 使用保守 `FlatList`**：paragraph cell 是动态高度，正文路径禁用 clipped subviews；过期回收/裁剪测量会表现为下一段覆盖上一段或段间大空白后恢复。page/image reading 可单独保留 LegendList recycling。
 2. **真实 cell layout 是定位基础**：`NativeReadingRenderer` 用 `CellRendererComponent` 记录真实 cell `y/height`，同时必须把 `onLayout` 转发给 `VirtualizedList`；不要把 estimated offset fallback 当成 collocation 加载或恢复定位的主方案。
-3. **mounted paragraph 永远 semantic token tree**：`FlatList` 只负责 mounted/unmounted；只要 paragraph mounted，就按稳定 word/space/punctuation token spans 渲染，word token 永远挂 lookup `onPress`。
-4. **删除 rich/plain/visualRich/interactive 点击 gate**：`richSentenceWindow`、`interactiveSentenceIndex`、滚动 idle、collocation notification 都不能决定 token 是否可点；它们最多影响预加载或视觉刷新策略。
-5. **collocation 只做 decoration**：collocation 到达后只改 underline/background/lookup target，不改变 token 数量、token key、font/lineHeight/padding/margin 或 wrapper 结构。
-6. **点击时读取最新 collocation store**：token press 先用 sentence word index 查询当前 store 中覆盖该词的 collocation；如果没有加载或没有匹配，回退到 base word lookup。lookup 请求不依赖 decoration 是否已经显示。
-7. **collocation 加载和句子可见性解耦**：article/focus/bootstrap ready 后由 item range + lookahead + restore critical range 确定性加载，不依赖句子级 visible tracking；正文先到时 word lookup 也必须立即可用。
-8. **前台近处优先，远处后台预取**：current-screen / near-window collocation 用 foreground load，远处 lookahead 只走 `prefetchCollocations`，避免远处 pending 队列拖慢即将看到的句子。
-9. **通知策略只影响视觉刷新**：restore critical range、当前屏和滚动方向前方可尽快通知并局部刷新；远离窗口的预取结果不要触发大范围 rerender。`FlatList extraData` 不承载 collocation 全局版本，collocation 数据更新通过 paragraph 内部订阅局部刷新。
-10. **RN fallback rich 句子使用 `View flexWrap + Text token`**：不用 inline `textDecorationLine` 画 study underline，而是每个 token `Text` 自己带真实 `borderBottomColor`。
-11. **study word / study phrase**：使用浅黄底 `rgba(255, 192, 0, 0.1)` 加真实橙色 `borderBottomColor: "#e6a817"`。
-12. **collocation**：使用真实黑色/半透明黑 `borderBottomColor`，不要依赖 `textDecorationColor`。
-13. **line placement**：token 自身 `lineHeight` 要低于句子正文行高，让 border 靠近文字；再用 `marginBottom` 补回行间距。当前经验值是 token `lineHeight: 22`，并用 `sentenceTextStyle.lineHeight - tokenLineHeight` 补足行高。
-14. **study phrase 不要加 `paddingVertical`**：垂直 padding 会把 border 推远，导致和 Web 差异明显。
-15. **study phrase 保持词边界**：点击 collocation 后只改样式，不要把短语合并为单个 token；继续按 word / space / word 切分，避免宽度突变和 RN 内部换行裁剪。
-16. **native text view 不进主路径**：不要重新引入 `LumoraReadingText` / `LumoraReadingTextView`，除非重新做完整测量/recycling 验证。
+3. **批量挂载极小化**：真机验证当前正文路径应保持 `initialNumToRender={1}`、`maxToRenderPerBatch={1}`、`updateCellsBatchingPeriod={100}`、`windowSize={5}`。这会让新内容加载更分散，代价是极快 fling 时可能更依赖轻量占位和后续 hydrate；不要凭直觉调大批量参数。
+4. **滚动中新挂载非 critical 段落可 lightweight**：active scroll 中、尚未 viewable 且不在 restore/critical range 的 paragraph 可以先渲染普通 `Text`，不订阅 collocation snapshot，不构建 token spans；停滚后用 `scrollRenderEpoch` hydrate 成完整 semantic token tree。这个优化只用于摊平加载边界峰值，不是恢复长期 rich/plain 点击 gate。
+5. **交互态 paragraph 使用 semantic token tree**：稳定/可交互的 mounted paragraph 按 word/space/punctuation token spans 渲染，word token 挂 lookup `onPress`。
+6. **删除 rich/plain/visualRich/interactive 点击 gate**：`richSentenceWindow`、`interactiveSentenceIndex`、滚动 idle、collocation notification 都不能决定 token 是否可点；它们最多影响预加载或视觉刷新策略。
+7. **collocation 只做 decoration**：collocation 到达后只改 underline/background/lookup target，不改变 token 数量、token key、font/lineHeight/padding/margin 或 wrapper 结构。
+8. **点击时读取最新 collocation store**：token press 先用 sentence word index 查询当前 store 中覆盖该词的 collocation；如果没有加载或没有匹配，回退到 base word lookup。lookup 请求不依赖 decoration 是否已经显示。
+9. **collocation 加载和句子可见性解耦**：article/focus/bootstrap ready 后由 item range + lookahead + restore critical range 确定性加载，不依赖句子级 visible tracking；正文先到时 word lookup 也必须立即可用。
+10. **前台近处优先，远处后台预取**：current-screen / near-window collocation 用 foreground load，远处 lookahead 只走 `prefetchCollocations`，避免远处 pending 队列拖慢即将看到的句子。
+11. **通知策略只影响视觉刷新**：restore critical range、当前屏和滚动方向前方可尽快通知并局部刷新；远离窗口的预取结果不要触发大范围 rerender。`FlatList extraData` 不承载 collocation 全局版本，collocation 数据更新通过 paragraph 内部订阅局部刷新。
+12. **RN fallback rich 句子使用 `View flexWrap + Text token`**：不用 inline `textDecorationLine` 画 study underline，而是每个 token `Text` 自己带真实 `borderBottomColor`。
+13. **study word / study phrase**：使用浅黄底 `rgba(255, 192, 0, 0.1)` 加真实橙色 `borderBottomColor: "#e6a817"`。
+14. **collocation**：使用真实黑色/半透明黑 `borderBottomColor`，不要依赖 `textDecorationColor`。
+15. **line placement**：token 自身 `lineHeight` 要低于句子正文行高，让 border 靠近文字；再用 `marginBottom` 补回行间距。当前经验值是 token `lineHeight: 22`，并用 `sentenceTextStyle.lineHeight - tokenLineHeight` 补足行高。
+16. **study phrase 不要加 `paddingVertical`**：垂直 padding 会把 border 推远，导致和 Web 差异明显。
+17. **study phrase 保持词边界**：点击 collocation 后只改样式，不要把短语合并为单个 token；继续按 word / space / word 切分，避免宽度突变和 RN 内部换行裁剪。
+18. **native text view 不进主路径**：不要重新引入 `LumoraReadingText` / `LumoraReadingTextView`，除非重新做完整测量/recycling 验证。
 
 ### Guardrails
 
@@ -838,7 +842,8 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 - 不要把短 study phrase 合并成单个 RN `Text`；点击前后 token 结构必须稳定，只有样式变化。
 - 不要恢复“全局 scroll idle 后才加载 collocation”的 gate；请求可以在滚动中继续，视觉通知可以局部延迟，但点击 lookup 不能延迟。
 - 不要让远处预取结果通过 `FlatList extraData` 触发全列表刷新；collocation 通知必须尽量局部化。
-- 不要恢复 mounted row 内 rich/plain 结构切换；如果 mounted semantic token tree 仍有性能问题，优先缩小 `FlatList windowSize`、减少 paragraph chunk 句数或进入 native attributed text 方案。
+- 不要把滚动中新挂载的 lightweight rows 变成长期状态；停滚后必须 hydrate，且 critical/current rows 不能为了性能长期失去 token lookup。
+- 不要恢复 mounted row 内 rich/plain 点击 gate；如果 semantic token tree 仍有性能问题，优先保持 `1/1/100ms` 批量设置、减少 paragraph chunk 句数或进入 native attributed text 方案。
 - 不要只在模拟器或截图上判断 Reading 性能；快速上下滚动、恢复阅读、collocation level 切换和点击查询都要手动过一遍。
 - 新增 native text rendering 前，必须先证明它在虚拟列表 recycling、动态高度测量、prop 批量更新、快速滚动和恢复定位下稳定。
 
