@@ -23,10 +23,29 @@ vi.mock("react-native", async () => {
     return Component;
   };
 
+  const FlatList = React.forwardRef<any, any>((props, ref) => {
+    latestLegendListProps = props;
+    React.useImperativeHandle(ref, () => legendListApi);
+
+    return React.createElement(
+      "FlatList",
+      { testID: "reading-list" },
+      (props.data || []).map((item: any, index: number) => {
+        const child = props.renderItem({ item, index });
+        return React.createElement(
+          React.Fragment,
+          { key: item.nodeId || index },
+          child,
+        );
+      }),
+    );
+  });
+
   return {
     View: createHostComponent("View"),
     Text: createHostComponent("Text"),
     Pressable: createHostComponent("Pressable"),
+    FlatList,
     Image: createHostComponent("Image"),
     InteractionManager: {
       runAfterInteractions: (callback: () => void) => {
@@ -270,7 +289,7 @@ describe("NativeReadingRenderer", () => {
     expect(positionAtIndex).toHaveBeenCalledWith(1);
   });
 
-  it("enables LegendList recycling and dynamic size estimates", () => {
+  it("uses conservative FlatList settings for dynamic prose cells", () => {
     renderTree(
       <NativeReadingRenderer
         nodes={nodes}
@@ -279,16 +298,13 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.recycleItems).toBe(true);
-    expect(
-      latestLegendListProps.getEstimatedItemSize(0, nodes[0], "heading"),
-    ).toBeGreaterThan(0);
-    expect(
-      latestLegendListProps.getEstimatedItemSize(1, nodes[1], "paragraph"),
-    ).toBeGreaterThan(0);
+    expect(latestLegendListProps.removeClippedSubviews).toBe(false);
+    expect(latestLegendListProps.initialNumToRender).toBe(8);
+    expect(latestLegendListProps.maxToRenderPerBatch).toBe(8);
+    expect(latestLegendListProps.windowSize).toBe(9);
   });
 
-  it("provides item types so heterogeneous reading cells recycle separately", () => {
+  it("keys heterogeneous reading cells by stable node id", () => {
     renderTree(
       <NativeReadingRenderer
         nodes={nodes}
@@ -297,8 +313,8 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.getItemType(nodes[0], 0)).toBe("heading");
-    expect(latestLegendListProps.getItemType(nodes[1], 1)).toBe("paragraph");
+    expect(latestLegendListProps.keyExtractor(nodes[0])).toBe("heading:0");
+    expect(latestLegendListProps.keyExtractor(nodes[1])).toBe("paragraph:1");
   });
 
   it("keeps legacy getCollocations in extraData only when no collocation store is provided", () => {
@@ -340,7 +356,7 @@ describe("NativeReadingRenderer", () => {
     expect(latestLegendListProps.extraData.legacyCollocationVersion).toBeUndefined();
   });
 
-  it("keeps draw distance bounded so first paint stays cheap", () => {
+  it("keeps prose clipping disabled so dynamic heights stay stable", () => {
     renderTree(
       <NativeReadingRenderer
         nodes={nodes}
@@ -349,10 +365,10 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.drawDistance).toBe(1000);
+    expect(latestLegendListProps.removeClippedSubviews).toBe(false);
   });
 
-  it("keeps nearby rich paragraphs tappable while distant rich paragraphs stay visual-only", async () => {
+  it("keeps every mounted paragraph tokenized and tappable", async () => {
     vi.useFakeTimers();
     const onWordPress = vi.fn();
     try {
@@ -397,11 +413,9 @@ describe("NativeReadingRenderer", () => {
       const nearbyToken = tree.root.find(
         (instance) => instance.props.testID === "token-0-focus",
       );
-      expect(
-        tree.root.findAll(
-          (instance) => instance.props.testID === "token-8-focus",
-        ),
-      ).toHaveLength(0);
+      const distantToken = tree.root.find(
+        (instance) => instance.props.testID === "token-8-focus",
+      );
 
       const activeToken = tree.root.find(
         (instance) => instance.props.testID === "token-1-focus",
@@ -425,6 +439,16 @@ describe("NativeReadingRenderer", () => {
         "focus",
         "Focus on clarity.",
         0,
+      );
+
+      act(() => {
+        distantToken.props.onPress({ stopPropagation: vi.fn() });
+      });
+
+      expect(onWordPress).toHaveBeenCalledWith(
+        "focus",
+        "Focus returns later.",
+        8,
       );
 
       await act(async () => {

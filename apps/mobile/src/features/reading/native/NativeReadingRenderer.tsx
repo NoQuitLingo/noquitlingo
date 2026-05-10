@@ -6,10 +6,9 @@ import React, {
   useMemo,
   useRef,
 } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { FlatList, Platform, StyleSheet, Text, View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
-import { LegendList } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
 import {
@@ -19,7 +18,14 @@ import {
   registerSentenceLayout,
   registerSentenceOwner,
 } from "./sentenceAnchors";
-import type { NativeReadingNode, SentenceAnchorRegistry } from "./types";
+import type {
+  NativeParagraphNode,
+  NativeReadingNode,
+  ReadingScrollDirection,
+  ReadingTouchState,
+  SentenceAnchorRegistry,
+  SentenceIndexRange,
+} from "./types";
 
 interface NativeReadingRendererProps {
   nodes: NativeReadingNode[];
@@ -31,6 +37,7 @@ interface NativeReadingRendererProps {
     before: number;
     after: number;
   } | null;
+  criticalSentenceRange?: SentenceIndexRange | null;
   interactiveSentenceIndex?: number | null;
   sourceId?: string;
   baseUrl?: string;
@@ -50,6 +57,13 @@ interface NativeReadingRendererProps {
   ) => void;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
   onVisibleSentenceChange?: (sentenceIndex: number) => void;
+  onViewableSentenceAnchorChange?: (sentenceIndex: number) => void;
+  onViewableItemRangeChange?: (range: {
+    firstIndex: number;
+    lastIndex: number;
+    direction: ReadingScrollDirection;
+  }) => void;
+  onScrollActivityChange?: (isScrolling: boolean) => void;
 }
 
 type SentenceJumpAlign = "start" | "center";
@@ -69,11 +83,24 @@ type PendingJump = {
   expiresAt: number;
 };
 
-const READING_LIST_DRAW_DISTANCE = 1000;
-const INTERACTIVE_SENTENCE_BEFORE = 3;
-const INTERACTIVE_SENTENCE_AFTER = 3;
+type ItemLayout = {
+  y: number;
+  height: number;
+};
+
 const RECENT_JUMP_LAYOUT_ADJUSTMENTS = 2;
 const PENDING_JUMP_EXPIRE_MS = 1200;
+const SCROLL_IDLE_MS = 500;
+const SCROLL_ACTIVE_REPORT_INTERVAL_MS = 96;
+const SCROLL_DIRECTION_THRESHOLD = 2;
+const PREENTER_VIEWPORT_MULTIPLIER = 1.25;
+const LOOKUP_PRIORITY_WINDOW_MS = 600;
+const VISUAL_FLUSH_RETRY_MS = 50;
+
+const getNow = () =>
+  typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
 
 const getEstimatedReadingItemSize = (
   _index: number,
@@ -104,8 +131,7 @@ export const NativeReadingRenderer = forwardRef<
     sentenceToNodeIndex,
     collocationVersion = 0,
     collocationStore,
-    richSentenceWindow,
-    interactiveSentenceIndex,
+    criticalSentenceRange,
     sourceId,
     baseUrl = "",
     accessToken,
@@ -120,6 +146,9 @@ export const NativeReadingRenderer = forwardRef<
     onSentencePress,
     onImagePress,
     onVisibleSentenceChange,
+    onViewableSentenceAnchorChange,
+    onViewableItemRangeChange,
+    onScrollActivityChange,
   },
   ref,
 ) {
@@ -127,52 +156,248 @@ export const NativeReadingRenderer = forwardRef<
   const registryRef = useRef<SentenceAnchorRegistry>(
     createSentenceAnchorRegistry(),
   );
-  const itemOffsetsRef = useRef<Map<number, number>>(new Map());
+  const itemLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
   const pendingJumpRef = useRef<PendingJump | null>(null);
   const scrollOffsetRef = useRef(0);
+  const scrollDirectionRef = useRef<ReadingScrollDirection>("idle");
+  const lastScrollEventAtRef = useRef(0);
+  const lastActiveSentenceReportAtRef = useRef(0);
+  const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const visualFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isScrollActiveRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const isMomentumRef = useRef(false);
+  const lastScrollEndAtRef = useRef<number | null>(null);
+  const lastMomentumEndAtRef = useRef<number | null>(null);
+  const suppressVisualFlushUntilRef = useRef(0);
+  const onScrollActivityChangeRef = useRef(onScrollActivityChange);
+  const viewabilityConfigRef = useRef({
+    itemVisiblePercentThreshold: 1,
+    minimumViewTime: 80,
+    waitForInteraction: false,
+  });
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
   const lastVisibleSentenceRef = useRef<number | null>(null);
-  const interactiveParagraphSentenceIndex = useMemo(() => {
-    if (
-      typeof interactiveSentenceIndex !== "number" ||
-      !Number.isFinite(interactiveSentenceIndex)
-    ) {
-      return interactiveSentenceIndex ?? null;
+  const visibleItemIndicesRef = useRef<Set<number>>(new Set());
+  const lastViewableSentenceAnchorRef = useRef<number | null>(null);
+  const pendingCollocationListenersRef = useRef<Set<() => void>>(new Set());
+
+  const flushPendingCollocationUpdates = useCallback(() => {
+    if (pendingCollocationListenersRef.current.size === 0) {
+      return;
     }
 
-    const nodeIndex = sentenceToNodeIndex[interactiveSentenceIndex];
-    const node = typeof nodeIndex === "number" ? nodes[nodeIndex] : undefined;
-    if (node?.kind === "paragraph") {
-      return node.sentenceStartIndex;
+    const now = getNow();
+    const waitMs = suppressVisualFlushUntilRef.current - now;
+    if (waitMs > 0) {
+      if (visualFlushTimerRef.current === null) {
+        visualFlushTimerRef.current = setTimeout(() => {
+          visualFlushTimerRef.current = null;
+          flushPendingCollocationUpdates();
+        }, waitMs + VISUAL_FLUSH_RETRY_MS);
+      }
+      return;
     }
 
-    return interactiveSentenceIndex;
-  }, [interactiveSentenceIndex, nodes, sentenceToNodeIndex]);
+    if (visualFlushTimerRef.current !== null) {
+      clearTimeout(visualFlushTimerRef.current);
+      visualFlushTimerRef.current = null;
+    }
+
+    const listeners = Array.from(pendingCollocationListenersRef.current);
+    pendingCollocationListenersRef.current.clear();
+    listeners.forEach((listener) => listener());
+  }, []);
+
+  const beginLookupPriorityWindow = useCallback(() => {
+    suppressVisualFlushUntilRef.current = Math.max(
+      suppressVisualFlushUntilRef.current,
+      getNow() + LOOKUP_PRIORITY_WINDOW_MS,
+    );
+    if (visualFlushTimerRef.current !== null) {
+      clearTimeout(visualFlushTimerRef.current);
+      visualFlushTimerRef.current = null;
+    }
+  }, []);
+
+  const getScrollTouchState = useCallback((): ReadingTouchState => {
+    const now = getNow();
+    return {
+      isDragging: isDraggingRef.current,
+      isMomentum: isMomentumRef.current,
+      sinceMomentumEndMs:
+        lastMomentumEndAtRef.current === null
+          ? null
+          : Math.max(0, now - lastMomentumEndAtRef.current),
+      sinceScrollEndMs:
+        lastScrollEndAtRef.current === null
+          ? null
+          : Math.max(0, now - lastScrollEndAtRef.current),
+    };
+  }, []);
+
+  useEffect(() => {
+    onScrollActivityChangeRef.current = onScrollActivityChange;
+  }, [onScrollActivityChange]);
+
+  const setScrollActivity = useCallback((isScrolling: boolean) => {
+    if (isScrollActiveRef.current === isScrolling) {
+      return;
+    }
+    isScrollActiveRef.current = isScrolling;
+    onScrollActivityChangeRef.current?.(isScrolling);
+    if (!isScrolling) {
+      flushPendingCollocationUpdates();
+    }
+  }, [flushPendingCollocationUpdates]);
+
+  const finishScrollIdleIfStale = useCallback(() => {
+    const elapsedMs = getNow() - lastScrollEventAtRef.current;
+    if (elapsedMs >= SCROLL_IDLE_MS) {
+      scrollIdleTimerRef.current = null;
+      setScrollActivity(false);
+      return;
+    }
+
+    scrollIdleTimerRef.current = setTimeout(
+      finishScrollIdleIfStale,
+      Math.max(SCROLL_IDLE_MS - elapsedMs, 16),
+    );
+  }, [setScrollActivity]);
+
+  const scheduleScrollIdle = useCallback(() => {
+    lastScrollEventAtRef.current = getNow();
+    setScrollActivity(true);
+    if (scrollIdleTimerRef.current === null) {
+      scrollIdleTimerRef.current = setTimeout(
+        finishScrollIdleIfStale,
+        SCROLL_IDLE_MS,
+      );
+    }
+  }, [finishScrollIdleIfStale, setScrollActivity]);
+
+  useEffect(
+    () => () => {
+      if (scrollIdleTimerRef.current !== null) {
+        clearTimeout(scrollIdleTimerRef.current);
+        scrollIdleTimerRef.current = null;
+      }
+      if (visualFlushTimerRef.current !== null) {
+        clearTimeout(visualFlushTimerRef.current);
+        visualFlushTimerRef.current = null;
+      }
+      setScrollActivity(false);
+    },
+    [setScrollActivity],
+  );
+
   const legacyCollocationVersion = collocationStore
     ? undefined
     : collocationVersion;
   const legacyGetCollocations = collocationStore ? undefined : getCollocations;
-  const interactiveSentenceWindow = useMemo(
-    () =>
-      typeof interactiveParagraphSentenceIndex === "number"
-        ? {
-            centerIndex: interactiveParagraphSentenceIndex,
-            before: INTERACTIVE_SENTENCE_BEFORE,
-            after: INTERACTIVE_SENTENCE_AFTER,
-          }
-        : null,
-    [interactiveParagraphSentenceIndex],
+  const intersectsSentenceRange = useCallback(
+    (node: NativeParagraphNode, range?: SentenceIndexRange | null) =>
+      Boolean(
+        range &&
+          node.sentenceEndIndex >= range.startIndex &&
+          node.sentenceStartIndex <= range.endIndex,
+      ),
+    [],
+  );
+  const getCollocationNotifyPolicy = useCallback(
+    (
+      node: NativeParagraphNode,
+      itemIndex: number | undefined,
+    ): "immediate" | "defer" => {
+      if (!isScrollActiveRef.current) {
+        return "immediate";
+      }
+
+      if (intersectsSentenceRange(node, criticalSentenceRange)) {
+        return "immediate";
+      }
+
+      if (typeof itemIndex !== "number" || !Number.isFinite(itemIndex)) {
+        return "immediate";
+      }
+
+      const itemLayout = itemLayoutsRef.current.get(itemIndex);
+      const viewportHeight = viewportHeightRef.current;
+      if (!itemLayout || viewportHeight <= 0) {
+        return "immediate";
+      }
+
+      const viewportTop = scrollOffsetRef.current;
+      const viewportBottom = viewportTop + viewportHeight;
+      const itemTop = itemLayout.y;
+      const itemBottom = itemLayout.y + itemLayout.height;
+      const preenterPx = viewportHeight * PREENTER_VIEWPORT_MULTIPLIER;
+      const direction = scrollDirectionRef.current;
+
+      if (direction === "down") {
+        const freezeUntil = viewportTop + viewportHeight * 0.45;
+        if (itemBottom < viewportTop || itemTop < freezeUntil) {
+          return "defer";
+        }
+        if (itemTop <= viewportBottom + preenterPx) {
+          return "immediate";
+        }
+        return "immediate";
+      }
+
+      if (direction === "up") {
+        const freezeAfter = viewportBottom - viewportHeight * 0.45;
+        if (itemTop > viewportBottom || itemBottom > freezeAfter) {
+          return "defer";
+        }
+        if (itemBottom >= viewportTop - preenterPx) {
+          return "immediate";
+        }
+        return "immediate";
+      }
+
+      return "defer";
+    },
+    [criticalSentenceRange, intersectsSentenceRange],
+  );
+  const subscribeCollocationUpdates = useCallback(
+    (
+      node: NativeParagraphNode,
+      itemIndex: number | undefined,
+      sentences: string[],
+      listener: () => void,
+    ) => {
+      if (!collocationStore) {
+        return () => {};
+      }
+
+      const unsubscribe = collocationStore.subscribeSentences(sentences, () => {
+        const policy = getCollocationNotifyPolicy(node, itemIndex);
+        if (policy === "defer") {
+          pendingCollocationListenersRef.current.add(listener);
+          return;
+        }
+
+        pendingCollocationListenersRef.current.delete(listener);
+        listener();
+      });
+
+      return () => {
+        pendingCollocationListenersRef.current.delete(listener);
+        unsubscribe();
+      };
+    },
+    [collocationStore, getCollocationNotifyPolicy],
   );
   const listExtraData = useMemo(
     () => ({
       collocationStore,
+      criticalSentenceRange,
       legacyCollocationVersion,
       legacyGetCollocations,
       highlightSet,
-      interactiveSentenceWindow,
       knownWords,
-      richSentenceWindow,
       showHighlights,
       studyPhraseSet,
       studyWordSet,
@@ -180,37 +405,86 @@ export const NativeReadingRenderer = forwardRef<
     }),
     [
       collocationStore,
+      criticalSentenceRange,
       highlightSet,
-      interactiveSentenceWindow,
       knownWords,
       legacyCollocationVersion,
       legacyGetCollocations,
-      richSentenceWindow,
       showHighlights,
       studyPhraseSet,
       studyWordSet,
       unclearSentenceMap,
     ],
   );
+  const estimatedItemOffsets = useMemo(() => {
+    const offsets = new Map<number, number>();
+    let offset = 0;
+    nodes.forEach((node, index) => {
+      offsets.set(index, offset);
+      offset += getEstimatedReadingItemSize(index, node);
+    });
+    return offsets;
+  }, [nodes]);
 
   const getItemOffset = useCallback((itemIndex: number, refresh = false) => {
-    const cachedOffset = itemOffsetsRef.current.get(itemIndex);
-    if (typeof cachedOffset === "number" && !refresh) {
-      return cachedOffset;
+    const measuredLayout = itemLayoutsRef.current.get(itemIndex);
+    if (typeof measuredLayout?.y === "number" && !refresh) {
+      return measuredLayout.y;
     }
 
     const offset = listRef.current?.getState?.()?.positionAtIndex?.(itemIndex);
     if (typeof offset === "number" && Number.isFinite(offset)) {
-      itemOffsetsRef.current.set(itemIndex, offset);
+      const previousLayout = itemLayoutsRef.current.get(itemIndex);
+      itemLayoutsRef.current.set(itemIndex, {
+        height:
+          previousLayout?.height ??
+          (nodes[itemIndex]
+            ? getEstimatedReadingItemSize(itemIndex, nodes[itemIndex])
+            : 0),
+        y: offset,
+      });
       return offset;
     }
 
-    return cachedOffset ?? null;
-  }, []);
+    return measuredLayout?.y ?? estimatedItemOffsets.get(itemIndex) ?? null;
+  }, [estimatedItemOffsets, nodes]);
 
   const getCurrentItemOffsets = useCallback(
-    () => new Map(itemOffsetsRef.current),
+    () => {
+      const offsets = new Map<number, number>();
+      itemLayoutsRef.current.forEach((layout, index) => {
+        offsets.set(index, layout.y);
+      });
+      return offsets;
+    },
     [],
+  );
+
+  const getViewableParagraphAnchor = useCallback(
+    (indices: Iterable<number>) => {
+      const anchors = Array.from(indices)
+        .filter((index) => typeof index === "number" && Number.isFinite(index))
+        .sort((left, right) => left - right)
+        .map((index) => {
+          const node = nodes[index];
+          return node?.kind === "paragraph"
+            ? { itemIndex: index, sentenceIndex: node.sentenceStartIndex }
+            : null;
+        })
+        .filter(
+          (
+            entry,
+          ): entry is { itemIndex: number; sentenceIndex: number } =>
+            entry !== null,
+        );
+
+      if (!anchors.length) {
+        return null;
+      }
+
+      return anchors[Math.floor((anchors.length - 1) / 2)].sentenceIndex;
+    },
+    [nodes],
   );
 
   const reportActiveSentence = useCallback((forcePublish = false) => {
@@ -285,7 +559,9 @@ export const NativeReadingRenderer = forwardRef<
       },
     );
     registryRef.current = registry;
-    itemOffsetsRef.current = new Map();
+    itemLayoutsRef.current = new Map();
+    visibleItemIndicesRef.current = new Set();
+    lastViewableSentenceAnchorRef.current = null;
     pendingJumpRef.current = null;
   }, [sentenceToNodeIndex]);
 
@@ -436,8 +712,142 @@ export const NativeReadingRenderer = forwardRef<
     [adjustPendingJump, getItemOffset, reportActiveSentence],
   );
 
+  const publishFallbackVisibleParagraph = useCallback(() => {
+    const sentenceIndex = getViewableParagraphAnchor(
+      visibleItemIndicesRef.current,
+    );
+    if (
+      sentenceIndex !== null &&
+      lastVisibleSentenceRef.current !== sentenceIndex
+    ) {
+      lastVisibleSentenceRef.current = sentenceIndex;
+      onVisibleSentenceChange?.(sentenceIndex);
+      return true;
+    }
+
+    return sentenceIndex !== null;
+  }, [getViewableParagraphAnchor, onVisibleSentenceChange]);
+
+  const reportActiveSentenceDuringScroll = useCallback(
+    (force = false) => {
+      const now = getNow();
+      if (
+        !force &&
+        now - lastActiveSentenceReportAtRef.current <
+          SCROLL_ACTIVE_REPORT_INTERVAL_MS
+      ) {
+        return;
+      }
+
+      lastActiveSentenceReportAtRef.current = now;
+      if (!reportActiveSentence(true)) {
+        publishFallbackVisibleParagraph();
+      }
+    },
+    [publishFallbackVisibleParagraph, reportActiveSentence],
+  );
+
+  const handleCellLayout = useCallback(
+    (itemIndex: number | null | undefined, y: number, height: number) => {
+      if (
+        typeof itemIndex === "number" &&
+        Number.isFinite(itemIndex) &&
+        typeof y === "number" &&
+        Number.isFinite(y)
+      ) {
+        itemLayoutsRef.current.set(itemIndex, {
+          height:
+            typeof height === "number" && Number.isFinite(height) ? height : 0,
+          y,
+        });
+        if (!reportActiveSentence()) {
+          publishFallbackVisibleParagraph();
+        }
+      }
+    },
+    [publishFallbackVisibleParagraph, reportActiveSentence],
+  );
+
+  const handleViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: any[] }) => {
+      const nextVisibleItemIndices = new Set<number>();
+      viewableItems.forEach((entry) => {
+        if (entry?.isViewable === false || typeof entry?.index !== "number") {
+          return;
+        }
+        nextVisibleItemIndices.add(entry.index);
+        getItemOffset(entry.index, true);
+      });
+      visibleItemIndicesRef.current = nextVisibleItemIndices;
+
+      if (nextVisibleItemIndices.size > 0) {
+        const sortedIndices = Array.from(nextVisibleItemIndices).sort(
+          (left, right) => left - right,
+        );
+        const firstIndex = sortedIndices[0];
+        const lastIndex = sortedIndices[sortedIndices.length - 1];
+        const direction = scrollDirectionRef.current;
+        onViewableItemRangeChange?.({ firstIndex, lastIndex, direction });
+      }
+
+      const viewableAnchor = getViewableParagraphAnchor(nextVisibleItemIndices);
+      if (
+        viewableAnchor !== null &&
+        lastViewableSentenceAnchorRef.current !== viewableAnchor
+      ) {
+        lastViewableSentenceAnchorRef.current = viewableAnchor;
+        onViewableSentenceAnchorChange?.(viewableAnchor);
+      }
+
+      if (reportActiveSentence()) {
+        return;
+      }
+
+      publishFallbackVisibleParagraph();
+    },
+    [
+      getViewableParagraphAnchor,
+      getItemOffset,
+      onViewableItemRangeChange,
+      onViewableSentenceAnchorChange,
+      publishFallbackVisibleParagraph,
+      reportActiveSentence,
+    ],
+  );
+  const handleViewableItemsChangedRef = useRef(handleViewableItemsChanged);
+
+  useEffect(() => {
+    handleViewableItemsChangedRef.current = handleViewableItemsChanged;
+  }, [handleViewableItemsChanged]);
+
+  const onFlatListViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: any[] }) => {
+      handleViewableItemsChangedRef.current({ viewableItems });
+    },
+  ).current;
+
+  const CellRendererComponent = useCallback(
+    ({ children, index, onLayout, style, ...rest }: any) => (
+      <View
+        {...rest}
+        style={style}
+        onLayout={(event) => {
+          onLayout?.(event);
+          handleCellLayout(
+            index,
+            event.nativeEvent.layout.y,
+            event.nativeEvent.layout.height,
+          );
+        }}
+      >
+        {children}
+      </View>
+    ),
+    [handleCellLayout],
+  );
+
   const renderItem = useCallback(
-    ({ item }: { item: NativeReadingNode; index: number }) => {
+    ({ item, index }: { item: NativeReadingNode; index: number }) => {
       if (item.kind === "article-header") {
         return (
           <View
@@ -518,9 +928,7 @@ export const NativeReadingRenderer = forwardRef<
           <View key={item.nodeId}>
             <NativeParagraphBlock
               node={item}
-              richSentenceWindow={richSentenceWindow}
-              interactiveSentenceWindow={interactiveSentenceWindow}
-              interactiveSentenceIndex={interactiveParagraphSentenceIndex}
+              itemIndex={index}
               showHighlights={showHighlights}
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
@@ -528,7 +936,10 @@ export const NativeReadingRenderer = forwardRef<
               knownWords={knownWords}
               unclearSentenceMap={unclearSentenceMap}
               collocationStore={collocationStore}
+              subscribeCollocationUpdates={subscribeCollocationUpdates}
               getCollocations={legacyGetCollocations}
+              getScrollTouchState={getScrollTouchState}
+              onLookupTouchStart={beginLookupPriorityWindow}
               onSentenceLayout={handleSentenceLayout}
               onWordPress={onWordPress}
               onSentencePress={onSentencePress}
@@ -582,8 +993,8 @@ export const NativeReadingRenderer = forwardRef<
       collocationStore,
       handleSentenceLayout,
       highlightSet,
-      interactiveParagraphSentenceIndex,
-      interactiveSentenceWindow,
+      beginLookupPriorityWindow,
+      getScrollTouchState,
       legacyGetCollocations,
       knownWords,
       unclearSentenceMap,
@@ -592,25 +1003,29 @@ export const NativeReadingRenderer = forwardRef<
       onWordPress,
       showHighlights,
       sourceId,
+      subscribeCollocationUpdates,
       studyPhraseSet,
       studyWordSet,
-      richSentenceWindow,
     ],
   );
 
   return (
-    <LegendList
+    <FlatList
       ref={listRef}
       data={nodes}
+      CellRendererComponent={CellRendererComponent}
       extraData={listExtraData}
-      recycleItems
-      maintainVisibleContentPosition
-      drawDistance={READING_LIST_DRAW_DISTANCE}
-      getEstimatedItemSize={getEstimatedReadingItemSize}
       keyExtractor={(item: NativeReadingNode) => item.nodeId}
-      getItemType={(item: NativeReadingNode) => item.kind}
       renderItem={renderItem}
+      initialNumToRender={8}
+      maxToRenderPerBatch={8}
+      removeClippedSubviews={false}
       scrollEventThrottle={16}
+      updateCellsBatchingPeriod={50}
+      windowSize={5}
+      keyboardShouldPersistTaps="always"
+      directionalLockEnabled={Platform.OS === "ios"}
+      decelerationRate="fast"
       onScroll={(event: {
         nativeEvent: {
           contentOffset: { y: number };
@@ -620,14 +1035,44 @@ export const NativeReadingRenderer = forwardRef<
       }) => {
         const { contentOffset, contentSize, layoutMeasurement } =
           event.nativeEvent;
-        scrollOffsetRef.current = contentOffset.y;
+        scheduleScrollIdle();
+        const nextScrollOffset = contentOffset.y;
+        const previousScrollOffset = scrollOffsetRef.current;
+        if (nextScrollOffset > previousScrollOffset + SCROLL_DIRECTION_THRESHOLD) {
+          scrollDirectionRef.current = "down";
+        } else if (
+          nextScrollOffset <
+          previousScrollOffset - SCROLL_DIRECTION_THRESHOLD
+        ) {
+          scrollDirectionRef.current = "up";
+        }
+        scrollOffsetRef.current = nextScrollOffset;
         if (typeof layoutMeasurement?.height === "number") {
           viewportHeightRef.current = layoutMeasurement.height;
         }
         if (typeof contentSize?.height === "number") {
           contentHeightRef.current = contentSize.height;
         }
-        reportActiveSentence(true);
+        reportActiveSentenceDuringScroll();
+      }}
+      onScrollBeginDrag={() => {
+        isDraggingRef.current = true;
+        setScrollActivity(true);
+      }}
+      onScrollEndDrag={() => {
+        isDraggingRef.current = false;
+        lastScrollEndAtRef.current = getNow();
+        reportActiveSentenceDuringScroll(true);
+      }}
+      onMomentumScrollBegin={() => {
+        isMomentumRef.current = true;
+        setScrollActivity(true);
+      }}
+      onMomentumScrollEnd={() => {
+        isMomentumRef.current = false;
+        lastMomentumEndAtRef.current = getNow();
+        setScrollActivity(false);
+        reportActiveSentenceDuringScroll(true);
       }}
       onContentSizeChange={(_width: number, height: number) => {
         if (typeof height === "number" && Number.isFinite(height)) {
@@ -646,30 +1091,18 @@ export const NativeReadingRenderer = forwardRef<
 
         adjustPendingJump();
       }}
-      onViewableItemsChanged={({ viewableItems }: { viewableItems: any[] }) => {
-        viewableItems.forEach((entry) => {
-          if (typeof entry?.index === "number") {
-            getItemOffset(entry.index, true);
-          }
-        });
-
-        if (reportActiveSentence()) {
-          return;
-        }
-
-        const firstParagraph = viewableItems.find(
-          (entry) => entry?.item?.kind === "paragraph",
-        )?.item;
-
-        if (firstParagraph?.kind === "paragraph") {
-          if (
-            lastVisibleSentenceRef.current !== firstParagraph.sentenceStartIndex
-          ) {
-            lastVisibleSentenceRef.current = firstParagraph.sentenceStartIndex;
-            onVisibleSentenceChange?.(firstParagraph.sentenceStartIndex);
-          }
-        }
+      onScrollToIndexFailed={(info: {
+        averageItemLength?: number;
+        index: number;
+      }) => {
+        const fallbackOffset = Math.max(
+          (info.averageItemLength || 160) * info.index,
+          0,
+        );
+        listRef.current?.scrollToOffset({ offset: fallbackOffset, animated: false });
       }}
+      onViewableItemsChanged={onFlatListViewableItemsChanged}
+      viewabilityConfig={viewabilityConfigRef.current}
       style={styles.list}
       contentContainerStyle={styles.contentContainer}
     />

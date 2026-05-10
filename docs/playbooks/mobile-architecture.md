@@ -30,7 +30,17 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Native Reading rendering lives under `apps/mobile/src/features/reading/native/`; `NativeSentence` and related token renderers handle word and phrase highlights, filtered by global `collocationDisplayLevel`.
 - Single source of truth for collocation filtering/normalization: `packages/shared/src/utils/collocationHighlight.ts` (`filterCollocationsByLevel`, `normalizeStudyHighlights`, `normalizePhrase`).
 - Shared level switch component: `apps/mobile/src/components/content/CollocationLevelSwitch.tsx` (reuse across Reading, Sentence Study, Podcast Intensive, Audiobook).
-- Mobile Reading highlight rendering must keep the current rich/plain window architecture: rich window uses wrapped token `Text` boxes for real study/collocation bottom borders, while off-window sentences stay plain for scroll performance. Do not use RN inline `textDecorationColor` for study underline, do not merge short study phrases into one RN `Text`, do not reintroduce the experimental native `LumoraReadingText` path, and do not make the whole article rich-rendered; see `docs/playbooks/mobile-dev-pitfalls.md#20-mobile-reading-高亮样式白屏和性能回退`.
+- Mobile Reading highlight rendering uses a mounted semantic token tree: `FlatList` decides mounted/unmounted, and every mounted paragraph renders stable word/space/punctuation token spans with word tokens always lookup-capable. Do not reintroduce rich/plain/visualRich/interactive render gates for clickability; see `docs/playbooks/mobile-dev-pitfalls.md#20-mobile-reading-高亮样式白屏和性能回退`.
+- Collocation/study data is decoration only. It may change underline/background/lookup target, but it must not merge tokens, change token keys, change token count, or decide whether a word has `onPress`.
+- Prose Reading uses conservative FlatList settings with clipping disabled because paragraph cells have dynamic measured heights; stale recycled/clipped measurements can briefly overlap adjacent paragraphs or create large temporary gaps. Image/page reading may keep LegendList recycling separately.
+
+## Mobile Reading Load and Render Contract
+
+- `apps/mobile/app/reading/[id].tsx` owns article/bootstrap readiness, restore critical range, item-range lookahead, and foreground-versus-prefetch collocation scheduling. Collocation loading must be deterministic after article/focus/bootstrap readiness and must not depend on sentence-level visible tracking.
+- Foreground collocation work should prioritize the current screen, restore critical range, and near-window lookahead. Far lookahead should use `prefetchCollocations` so distant pending work does not delay highlights the user is about to see.
+- `NativeReadingRenderer` owns real paragraph cell geometry through `FlatList` `CellRendererComponent`; it must forward `onLayout` back to the list while recording cell `y/height`. Estimated offsets are fallback only, not the primary source for loading or restored-position decisions.
+- Rendering no longer has a clickability window. Mounted paragraph rows subscribe to their own sentence decoration snapshot; `NativeSentence` resolves the latest collocation target at press time and falls back to the base word when decoration has not arrived.
+- Collocation notification policy may still be region-aware for visual refresh cost, but lookup must never depend on decoration notification timing. Keep `FlatList extraData` limited to settings and structural row state; collocation data updates should refresh through paragraph-level subscriptions.
 
 ## Native Reading Chrome and Lookup Sheet
 

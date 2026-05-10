@@ -1,27 +1,14 @@
 import React from "react";
 import { View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
-import {
-  NativeSentence,
-  type NativeSentenceRenderMode,
-} from "./NativeSentence";
-import type { NativeParagraphNode } from "./types";
+import { NativeSentence } from "./NativeSentence";
+import type { NativeParagraphNode, ReadingTouchState } from "./types";
 
 const emptyCollocations: Collocation[] = [];
 
 interface NativeParagraphBlockProps {
   node: NativeParagraphNode;
-  richSentenceWindow?: {
-    centerIndex: number | null;
-    before: number;
-    after: number;
-  } | null;
-  interactiveSentenceWindow?: {
-    centerIndex: number | null;
-    before: number;
-    after: number;
-  } | null;
-  interactiveSentenceIndex?: number | null;
+  itemIndex?: number;
   showHighlights?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
@@ -29,7 +16,15 @@ interface NativeParagraphBlockProps {
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, unknown>;
   collocationStore?: CollocationStore;
+  subscribeCollocationUpdates?: (
+    node: NativeParagraphNode,
+    itemIndex: number | undefined,
+    sentences: string[],
+    listener: () => void,
+  ) => () => void;
   getCollocations?: (sentence: string) => Collocation[];
+  getScrollTouchState?: () => ReadingTouchState;
+  onLookupTouchStart?: () => void;
   onSentenceLayout?: (
     sentenceIndex: number,
     localY: number,
@@ -47,11 +42,12 @@ interface NativeParagraphBlockProps {
   ) => void;
 }
 
+const normalizeLookupText = (value: string): string =>
+  value.toLowerCase().trim().replace(/\s+/g, " ");
+
 export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   node,
-  richSentenceWindow,
-  interactiveSentenceWindow,
-  interactiveSentenceIndex,
+  itemIndex,
   showHighlights = true,
   highlightSet,
   studyWordSet,
@@ -59,60 +55,93 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   knownWords,
   unclearSentenceMap,
   collocationStore,
+  subscribeCollocationUpdates,
   getCollocations,
+  getScrollTouchState,
+  onLookupTouchStart,
   onSentenceLayout,
   onWordPress,
   onSentencePress,
 }: NativeParagraphBlockProps) {
   const chunkIndex = node.paragraphChunkIndex ?? 0;
   const chunkCount = node.paragraphChunkCount ?? 1;
-  const hasInteractiveBoundary =
-    (typeof interactiveSentenceWindow?.centerIndex === "number" &&
-      Number.isFinite(interactiveSentenceWindow.centerIndex)) ||
-    (typeof interactiveSentenceIndex === "number" &&
-      Number.isFinite(interactiveSentenceIndex));
-  const interactiveStart =
-    typeof interactiveSentenceWindow?.centerIndex === "number"
-      ? interactiveSentenceWindow.centerIndex - interactiveSentenceWindow.before
-      : interactiveSentenceIndex;
-  const interactiveEnd =
-    typeof interactiveSentenceWindow?.centerIndex === "number"
-      ? interactiveSentenceWindow.centerIndex + interactiveSentenceWindow.after
-      : interactiveSentenceIndex;
-  const isInteractiveParagraph =
-    !hasInteractiveBoundary ||
-    (typeof interactiveStart === "number" &&
-      typeof interactiveEnd === "number" &&
-      node.sentenceEndIndex >= interactiveStart &&
-      node.sentenceStartIndex <= interactiveEnd);
-  const isSentenceRich = React.useCallback(
-    (sentenceIndex: number) =>
-      !richSentenceWindow ||
-      richSentenceWindow.centerIndex === null ||
-      (sentenceIndex >= richSentenceWindow.centerIndex - richSentenceWindow.before &&
-        sentenceIndex <= richSentenceWindow.centerIndex + richSentenceWindow.after),
-    [richSentenceWindow],
-  );
-  const richSentences = React.useMemo(
-    () =>
-      node.sentences.filter((_, offset) =>
-        isSentenceRich(node.sentenceStartIndex + offset),
-      ),
-    [isSentenceRich, node.sentenceStartIndex, node.sentences],
+  const subscribedSentences = React.useMemo(
+    () => node.sentences,
+    [node.sentences],
   );
   const subscribeCollocations = React.useCallback(
-    (listener: () => void) =>
-      collocationStore?.subscribeSentences(richSentences, listener) || (() => {}),
-    [collocationStore, richSentences],
+    (listener: () => void) => {
+      if (subscribeCollocationUpdates) {
+        return subscribeCollocationUpdates(
+          node,
+          itemIndex,
+          subscribedSentences,
+          listener,
+        );
+      }
+      return (
+        collocationStore?.subscribeSentences(subscribedSentences, listener) ||
+        (() => {})
+      );
+    },
+    [
+      collocationStore,
+      itemIndex,
+      node,
+      subscribedSentences,
+      subscribeCollocationUpdates,
+    ],
   );
   const getCollocationSnapshot = React.useCallback(
-    () => collocationStore?.getSentencesSnapshot(richSentences) || "",
-    [collocationStore, richSentences],
+    () => collocationStore?.getSentencesSnapshot(subscribedSentences) || "",
+    [collocationStore, subscribedSentences],
   );
   React.useSyncExternalStore(
     subscribeCollocations,
     getCollocationSnapshot,
     getCollocationSnapshot,
+  );
+  const normalizedKnownWords = React.useMemo(() => {
+    const normalized = new Set<string>();
+    knownWords?.forEach((entry) => {
+      const text = normalizeLookupText(String(entry || ""));
+      if (text) normalized.add(text);
+    });
+    return normalized;
+  }, [knownWords]);
+  const resolveLookupText = React.useCallback(
+    ({
+      fallbackLookupText,
+      sentence,
+      wordIndex,
+    }: {
+      fallbackLookupText: string;
+      sentence: string;
+      wordIndex?: number;
+    }) => {
+      if (typeof wordIndex !== "number" || !Number.isFinite(wordIndex)) {
+        return fallbackLookupText;
+      }
+
+      const latestCollocations =
+        collocationStore?.getCollocations(sentence) ||
+        getCollocations?.(sentence) ||
+        emptyCollocations;
+      const collocation = latestCollocations.find(
+        (entry) =>
+          wordIndex >= entry.start_word_idx && wordIndex <= entry.end_word_idx,
+      );
+      const normalizedCollocation = normalizeLookupText(collocation?.text || "");
+      if (
+        normalizedCollocation &&
+        !normalizedKnownWords.has(normalizedCollocation)
+      ) {
+        return normalizedCollocation;
+      }
+
+      return fallbackLookupText;
+    },
+    [collocationStore, getCollocations, normalizedKnownWords],
   );
 
   return (
@@ -125,33 +154,27 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     >
       {node.sentences.map((sentence, offset) => {
         const sentenceIndex = node.sentenceStartIndex + offset;
-        const isRichSentence = isSentenceRich(sentenceIndex);
 
         const unclearInfo = unclearSentenceMap?.[sentenceIndex];
-        const sentenceCollocations = isRichSentence
-          ? collocationStore?.getCollocations(sentence) ||
-            getCollocations?.(sentence) ||
-            emptyCollocations
-          : emptyCollocations;
-        const renderMode: NativeSentenceRenderMode = !isRichSentence
-          ? "plain"
-          : isInteractiveParagraph
-            ? "interactive"
-            : "visualRich";
+        const sentenceCollocations =
+          collocationStore?.getCollocations(sentence) ||
+          getCollocations?.(sentence) ||
+          emptyCollocations;
 
         return (
           <NativeSentence
             key={`${node.nodeId}:${sentenceIndex}`}
             text={sentence}
             sentenceIndex={sentenceIndex}
-            rich={isRichSentence}
-            renderMode={renderMode}
             showHighlights={showHighlights}
             highlightSet={highlightSet}
             studyWordSet={studyWordSet}
             studyPhraseSet={studyPhraseSet}
             knownWords={knownWords}
             collocations={sentenceCollocations}
+            resolveLookupText={resolveLookupText}
+            getScrollTouchState={getScrollTouchState}
+            onLookupTouchStart={onLookupTouchStart}
             onSentenceLayout={onSentenceLayout}
             onWordPress={onWordPress}
             onSentencePress={

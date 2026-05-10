@@ -103,7 +103,7 @@ export const buildNativeSentenceTokenSpans = ({
   knownWords = new Set<string>(),
   showHighlights = true,
   collocations = [],
-  preserveWordBoundaries = false,
+  preserveWordBoundaries = true,
 }: RenderSentenceTokensOptions): NativeSentenceTokenSpan[] => {
   const sentenceText = text || "";
   if (!sentenceText) {
@@ -135,7 +135,13 @@ export const buildNativeSentenceTokenSpans = ({
     return false;
   };
 
-  const tokens = sentenceText.match(TOKEN_SPLIT_REGEX) || [];
+  const tokens: string[] = sentenceText.match(TOKEN_SPLIT_REGEX) ?? [];
+  const tokenStartOffsets: number[] = [];
+  let offset = 0;
+  tokens.forEach((token) => {
+    tokenStartOffsets.push(offset);
+    offset += token.length;
+  });
 
   let wordCount = 0;
   const wordIndexMap: Record<number, number> = {};
@@ -211,12 +217,17 @@ export const buildNativeSentenceTokenSpans = ({
 
   const appendPlainToken = (plainTokenIndex: number) => {
     const plainToken = tokens[plainTokenIndex];
+    const charStart = tokenStartOffsets[plainTokenIndex] ?? 0;
     spans.push({
       key: /\S/.test(plainToken)
         ? `tok-${plainTokenIndex}`
         : `ws-${plainTokenIndex}`,
       text: plainToken,
       variant: "plain",
+      isWord: false,
+      tokenIndex: plainTokenIndex,
+      charStart,
+      charEnd: charStart + plainToken.length,
     });
   };
 
@@ -224,20 +235,30 @@ export const buildNativeSentenceTokenSpans = ({
     const token = tokens[tokenIndex];
 
     if (!/\S/.test(token)) {
+      const charStart = tokenStartOffsets[tokenIndex] ?? 0;
       spans.push({
         key: `ws-${tokenIndex}`,
         text: token,
         variant: "plain",
+        isWord: false,
+        tokenIndex,
+        charStart,
+        charEnd: charStart + token.length,
       });
       tokenIndex += 1;
       continue;
     }
 
     if (!isWordToken(token)) {
+      const charStart = tokenStartOffsets[tokenIndex] ?? 0;
       spans.push({
         key: `tok-${tokenIndex}`,
         text: token,
         variant: "plain",
+        isWord: false,
+        tokenIndex,
+        charStart,
+        charEnd: charStart + token.length,
       });
       tokenIndex += 1;
       continue;
@@ -297,11 +318,17 @@ export const buildNativeSentenceTokenSpans = ({
         }
 
         if (preserveWordBoundaries) {
+          const charStart = tokenStartOffsets[innerTokenIndex] ?? 0;
           spans.push({
             key: `word-${innerTokenIndex}`,
             text: tokens[innerTokenIndex],
             lookupText: collocationLookupKey,
             variant: isStudiedPhrase ? "study-phrase" : "collocation",
+            isWord: true,
+            tokenIndex: innerTokenIndex,
+            wordIndex: innerWordIndex,
+            charStart,
+            charEnd: charStart + tokens[innerTokenIndex].length,
             continuesFromPrevious: innerWordIndex > collocation.start_word_idx,
             continuesToNext: innerWordIndex < collocation.end_word_idx,
           });
@@ -312,11 +339,16 @@ export const buildNativeSentenceTokenSpans = ({
             spacerTokenIndex < followingWordTokenIndex;
             spacerTokenIndex += 1
           ) {
+            const spacerCharStart = tokenStartOffsets[spacerTokenIndex] ?? 0;
             spans.push({
-              key: `coll-space-${collocation.start_word_idx}-${spacerTokenIndex}`,
+              key: `ws-${spacerTokenIndex}`,
               text: tokens[spacerTokenIndex],
               lookupText: collocationLookupKey,
               variant: isStudiedPhrase ? "study-phrase" : "collocation",
+              isWord: false,
+              tokenIndex: spacerTokenIndex,
+              charStart: spacerCharStart,
+              charEnd: spacerCharStart + tokens[spacerTokenIndex].length,
               continuesFromPrevious: true,
               continuesToNext: true,
             });
@@ -333,12 +365,22 @@ export const buildNativeSentenceTokenSpans = ({
           typeof followingWordTokenIndex === "number"
             ? followingWordTokenIndex
             : innerTokenIndex + 1;
+        const charStart = tokenStartOffsets[innerTokenIndex] ?? 0;
+        const endTokenIndex = Math.max(innerTokenIndex, spanEndTokenIndex - 1);
+        const charEnd =
+          (tokenStartOffsets[endTokenIndex] ?? charStart) +
+          (tokens[endTokenIndex]?.length ?? 0);
 
         spans.push({
           key: `coll-${collocation.start_word_idx}-${innerTokenIndex}`,
           text: tokens.slice(innerTokenIndex, spanEndTokenIndex).join(""),
           lookupText: collocationLookupKey,
           variant: isStudiedPhrase ? "study-phrase" : "collocation",
+          isWord: true,
+          tokenIndex: innerTokenIndex,
+          wordIndex: innerWordIndex,
+          charStart,
+          charEnd,
           continuesFromPrevious: innerWordIndex > collocation.start_word_idx,
           continuesToNext: innerWordIndex < collocation.end_word_idx,
         });
@@ -368,10 +410,16 @@ export const buildNativeSentenceTokenSpans = ({
     const isStudyWordHighlighted =
       !isKnown && showHighlights && studyWordSet.has(normalizedWord);
 
+    const charStart = tokenStartOffsets[tokenIndex] ?? 0;
     spans.push({
       key: `word-${tokenIndex}`,
       text: token,
       lookupText: normalizedWord,
+      isWord: true,
+      tokenIndex,
+      wordIndex,
+      charStart,
+      charEnd: charStart + token.length,
       variant: isStudyWordHighlighted
         ? "study-word"
         : isVocabHighlighted

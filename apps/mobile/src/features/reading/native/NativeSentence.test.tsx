@@ -45,40 +45,21 @@ describe("getNativeSentenceTokenStyle", () => {
     });
   });
 
-  it("keeps rich underlines close while reserving plain sentence line height", () => {
+  it("keeps semantic token underlines close while preserving sentence line height", () => {
     const tree = renderTree(
-      <>
-        <NativeSentence
-          text="Focus on clarity."
-          sentenceIndex={0}
-          rich={false}
-          renderMode="plain"
-        />
-        <NativeSentence
-          text="Focus on clarity."
-          sentenceIndex={1}
-          rich={true}
-          renderMode="visualRich"
-        />
-      </>,
+      <NativeSentence text="Focus on clarity." sentenceIndex={0} />,
     );
 
-    const plainSentence = tree.root.find(
+    const sentence = tree.root.find(
       (instance) => instance.props?.testID === "sentence-0",
     );
-    const richSentence = tree.root.find(
-      (instance) => instance.props?.testID === "sentence-1",
-    );
-    const plainText = plainSentence.findByType("Text");
-    const richToken = richSentence.findAllByType("Text")[0];
-    const plainStyle = flattenStyle(plainText.props.style);
-    const richTokenStyle = flattenStyle(richToken.props.style);
+    const token = sentence.findAllByType("Text")[0];
+    const tokenStyle = flattenStyle(token.props.style);
 
-    expect(richTokenStyle.fontSize).toBe(plainStyle.fontSize);
-    expect(richTokenStyle.lineHeight).toBeLessThan(plainStyle.lineHeight as number);
+    expect(tokenStyle.fontSize).toBe(18);
+    expect(tokenStyle.lineHeight).toBe(22);
     expect(
-      (richTokenStyle.lineHeight as number) +
-        (richTokenStyle.marginBottom as number),
-    ).toBe(plainStyle.lineHeight);
+      (tokenStyle.lineHeight as number) + (tokenStyle.marginBottom as number),
+    ).toBe(34);
   });
 });

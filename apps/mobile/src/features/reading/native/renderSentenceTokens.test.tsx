@@ -24,22 +24,31 @@ describe("buildNativeSentenceTokenSpans", () => {
     );
 
     expect(spans).not.toContainEqual(
-      expect.objectContaining({ text: "big deal", lookupText: "big deal" }),
-    );
-    expect(spans).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          text: "big ",
-          lookupText: "big deal",
-          variant: "study-phrase",
-        }),
-        expect.objectContaining({
-          text: "deal",
-          lookupText: "big deal",
-          variant: "study-phrase",
-        }),
-      ]),
-    );
+        expect.objectContaining({ text: "big deal", lookupText: "big deal" }),
+      );
+      expect(spans).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            text: "big",
+            lookupText: "big deal",
+            variant: "study-phrase",
+            continuesToNext: true,
+          }),
+          expect.objectContaining({
+            text: " ",
+            lookupText: "big deal",
+            variant: "study-phrase",
+            continuesFromPrevious: true,
+            continuesToNext: true,
+          }),
+          expect.objectContaining({
+            text: "deal",
+            lookupText: "big deal",
+            variant: "study-phrase",
+            continuesFromPrevious: true,
+          }),
+        ]),
+      );
   });
 
   it("keeps studied phrases split on word boundaries in native rows", () => {
@@ -148,23 +157,37 @@ describe("buildNativeSentenceTokenSpans", () => {
       }),
     );
     expect(spans).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          text: "threatening ",
-          lookupText: "threatening to block",
-          variant: "collocation",
-          continuesToNext: true,
-        }),
-        expect.objectContaining({
-          text: "to ",
-          lookupText: "threatening to block",
-          variant: "collocation",
-          continuesFromPrevious: true,
-          continuesToNext: true,
-        }),
-        expect.objectContaining({
-          text: "block",
-          lookupText: "threatening to block",
+        expect.arrayContaining([
+          expect.objectContaining({
+            text: "threatening",
+            lookupText: "threatening to block",
+            variant: "collocation",
+            continuesToNext: true,
+          }),
+          expect.objectContaining({
+            text: " ",
+            lookupText: "threatening to block",
+            variant: "collocation",
+            continuesFromPrevious: true,
+            continuesToNext: true,
+          }),
+          expect.objectContaining({
+            text: "to",
+            lookupText: "threatening to block",
+            variant: "collocation",
+            continuesFromPrevious: true,
+            continuesToNext: true,
+          }),
+          expect.objectContaining({
+            text: " ",
+            lookupText: "threatening to block",
+            variant: "collocation",
+            continuesFromPrevious: true,
+            continuesToNext: true,
+          }),
+          expect.objectContaining({
+            text: "block",
+            lookupText: "threatening to block",
           variant: "collocation",
           continuesFromPrevious: true,
         }),

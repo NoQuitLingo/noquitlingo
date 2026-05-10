@@ -1,10 +1,17 @@
 import React from "react";
-import { InteractionManager, Pressable, Text, View } from "react-native";
+import {
+  InteractionManager,
+  Pressable,
+  Text,
+  View,
+  type GestureResponderEvent,
+} from "react-native";
 import type { Collocation } from "@lumoralingo/shared";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 import type {
   NativeSentenceTokenSpan,
   NativeSentenceTokenVariant,
+  ReadingTouchState,
 } from "./types";
 
 interface NativeSentenceProps {
@@ -12,6 +19,16 @@ interface NativeSentenceProps {
   sentenceIndex: number;
   rich?: boolean;
   renderMode?: NativeSentenceRenderMode;
+  allowLookupInVisualRich?: boolean;
+  resolveLookupText?: (payload: {
+    fallbackLookupText: string;
+    sentence: string;
+    sentenceIndex: number;
+    wordIndex?: number;
+    tokenIndex?: number;
+    charStart?: number;
+    charEnd?: number;
+  }) => string | null | undefined;
   showHighlights?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
@@ -23,6 +40,8 @@ interface NativeSentenceProps {
     localY: number,
     height?: number,
   ) => void;
+  getScrollTouchState?: () => ReadingTouchState;
+  onLookupTouchStart?: () => void;
   onWordPress?: (word: string, sentence: string, sentenceIndex: number) => void;
   onSentencePress?: (sentence: string, sentenceIndex: number) => void;
 }
@@ -30,9 +49,7 @@ interface NativeSentenceProps {
 export type NativeSentenceRenderMode = "plain" | "visualRich" | "interactive";
 
 const baseInteractiveTokenStyle = {
-  paddingHorizontal: 2,
   borderBottomColor: "transparent",
-  borderBottomWidth: 1.5,
   borderStyle: "solid" as const,
   borderRadius: 2,
   flexShrink: 0,
@@ -58,6 +75,9 @@ const richTokenLineHeight = 22;
 
 const tokenTextStyle = {
   ...sentenceTextStyle,
+  borderBottomColor: "transparent",
+  borderBottomWidth: 1.5,
+  borderStyle: "solid" as const,
   lineHeight: richTokenLineHeight,
   marginBottom: sentenceTextStyle.lineHeight - richTokenLineHeight,
 };
@@ -70,6 +90,14 @@ const sentenceTokenRowStyle = {
 
 const sentenceContainerStyle = { marginBottom: 18 };
 const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
+const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
+const TOKEN_FALLBACK_MAX_MOVE_PX = 14;
+const TOKEN_DUPLICATE_COMMIT_WINDOW_MS = 250;
+
+const getNow = () =>
+  typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
 
 const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
 const WORD_TOKEN_REGEX = new RegExp(WORD_TOKEN_PATTERN, "gu");
@@ -77,6 +105,14 @@ const WORD_TOKEN_REGEX = new RegExp(WORD_TOKEN_PATTERN, "gu");
 type NativeSentenceMarkerHighlightEvent = {
   lookupText: string;
   sourceSentenceIndex: number;
+};
+
+type PendingTokenPress = {
+  spanKey: string;
+  lookupText: string;
+  startedAt: number;
+  pageX: number | null;
+  pageY: number | null;
 };
 
 const markerHighlightListeners = new Set<
@@ -224,14 +260,15 @@ export const getNativeSentenceTokenJoinStyle = (
 export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
-  rich = true,
-  renderMode,
   showHighlights = true,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
   knownWords,
   collocations,
+  resolveLookupText,
+  getScrollTouchState,
+  onLookupTouchStart,
   onSentenceLayout,
   onWordPress,
   onSentencePress,
@@ -242,6 +279,11 @@ export const NativeSentence = React.memo(function NativeSentence({
   const [localStudyPhraseSet, setLocalStudyPhraseSet] = React.useState<
     Set<string>
   >(() => new Set());
+  const pendingTokenPressRef = React.useRef<PendingTokenPress | null>(null);
+  const lastTokenCommitRef = React.useRef<{
+    spanKey: string;
+    committedAt: number;
+  } | null>(null);
 
   const addLocalMarkerHighlight = React.useCallback((lookupText: string) => {
     const normalizedLookupText = normalizeMarkerLookupText(lookupText);
@@ -273,10 +315,6 @@ export const NativeSentence = React.memo(function NativeSentence({
   }, [sentenceIndex, text]);
 
   React.useEffect(() => {
-    if (!rich) {
-      return undefined;
-    }
-
     const listener = (event: NativeSentenceMarkerHighlightEvent) => {
       if (event.sourceSentenceIndex === sentenceIndex) {
         return;
@@ -291,7 +329,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     return () => {
       markerHighlightListeners.delete(listener);
     };
-  }, [addLocalMarkerHighlight, rich, sentenceIndex, text]);
+  }, [addLocalMarkerHighlight, sentenceIndex, text]);
 
   const effectiveStudyWordSet = React.useMemo(() => {
     if (localStudyWordSet.size === 0) {
@@ -311,11 +349,23 @@ export const NativeSentence = React.memo(function NativeSentence({
     return next;
   }, [localStudyPhraseSet, studyPhraseSet]);
 
-  const effectiveRenderMode: NativeSentenceRenderMode = renderMode ||
-    (rich ? "interactive" : "plain");
-
   const handleLookupPress = React.useCallback(
-    (lookupText: string) => {
+    (span: NativeSentenceTokenSpan) => {
+      if (!span.lookupText) {
+        return;
+      }
+
+      const lookupText =
+        resolveLookupText?.({
+          fallbackLookupText: span.lookupText,
+          sentence: text,
+          sentenceIndex,
+          wordIndex: span.wordIndex,
+          tokenIndex: span.tokenIndex,
+          charStart: span.charStart,
+          charEnd: span.charEnd,
+        }) || span.lookupText;
+
       addLocalMarkerHighlight(lookupText);
       scheduleMarkerHighlightBroadcast({
         lookupText,
@@ -323,31 +373,98 @@ export const NativeSentence = React.memo(function NativeSentence({
       });
       onWordPress?.(lookupText, text, sentenceIndex);
     },
-    [addLocalMarkerHighlight, onWordPress, sentenceIndex, text],
+    [
+      addLocalMarkerHighlight,
+      onWordPress,
+      resolveLookupText,
+      sentenceIndex,
+      text,
+    ],
   );
 
-  if (effectiveRenderMode === "plain") {
-    return (
-      <Pressable
-        testID={`sentence-${sentenceIndex}`}
-        onLayout={(event) =>
-          onSentenceLayout?.(
-            sentenceIndex,
-            event.nativeEvent.layout.y,
-            event.nativeEvent.layout.height,
-          )
-        }
-        onPress={
-          onSentencePress
-            ? () => onSentencePress(text, sentenceIndex)
-            : undefined
-        }
-        style={sentenceContainerStyle}
-      >
-        <Text style={sentenceTextStyle}>{text}</Text>
-      </Pressable>
-    );
-  }
+  const commitLookupOnce = React.useCallback(
+    (span: NativeSentenceTokenSpan) => {
+      const now = getNow();
+      const lastCommit = lastTokenCommitRef.current;
+      if (
+        lastCommit?.spanKey === span.key &&
+        now - lastCommit.committedAt < TOKEN_DUPLICATE_COMMIT_WINDOW_MS
+      ) {
+        return;
+      }
+
+      lastTokenCommitRef.current = {
+        spanKey: span.key,
+        committedAt: now,
+      };
+      pendingTokenPressRef.current = null;
+      handleLookupPress(span);
+    },
+    [handleLookupPress],
+  );
+
+  const handleTokenPressIn = React.useCallback(
+    (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
+      event.stopPropagation?.();
+      onLookupTouchStart?.();
+      pendingTokenPressRef.current = {
+        spanKey: span.key,
+        lookupText: span.lookupText || "",
+        startedAt: getNow(),
+        pageX:
+          typeof event.nativeEvent.pageX === "number"
+            ? event.nativeEvent.pageX
+            : null,
+        pageY:
+          typeof event.nativeEvent.pageY === "number"
+            ? event.nativeEvent.pageY
+            : null,
+      };
+    },
+    [onLookupTouchStart],
+  );
+
+  const handleTokenPressOut = React.useCallback(
+    (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
+      event.stopPropagation?.();
+      const pending = pendingTokenPressRef.current;
+      if (!pending || pending.spanKey !== span.key) {
+        return;
+      }
+
+      const now = getNow();
+      const durationMs = now - pending.startedAt;
+      const pageX =
+        typeof event.nativeEvent.pageX === "number"
+          ? event.nativeEvent.pageX
+          : pending.pageX;
+      const pageY =
+        typeof event.nativeEvent.pageY === "number"
+          ? event.nativeEvent.pageY
+          : pending.pageY;
+      const moveX =
+        typeof pageX === "number" && typeof pending.pageX === "number"
+          ? pageX - pending.pageX
+          : 0;
+      const moveY =
+        typeof pageY === "number" && typeof pending.pageY === "number"
+          ? pageY - pending.pageY
+          : 0;
+      const movePx = Math.hypot(moveX, moveY);
+      const state = getScrollTouchState?.() || null;
+      const shouldCommitFallback =
+        durationMs <= TOKEN_FALLBACK_MAX_DURATION_MS &&
+        movePx <= TOKEN_FALLBACK_MAX_MOVE_PX &&
+        !state?.isDragging;
+
+      if (shouldCommitFallback) {
+        commitLookupOnce(span);
+      } else {
+        pendingTokenPressRef.current = null;
+      }
+    },
+    [commitLookupOnce, getScrollTouchState],
+  );
 
   const spans = buildNativeSentenceTokenSpans({
     text,
@@ -360,59 +477,86 @@ export const NativeSentence = React.memo(function NativeSentence({
     preserveWordBoundaries: true,
   });
 
+  const sentenceBody = (
+    <View style={sentenceTokenRowStyle}>
+      {spans.map((span) => {
+        const canPress = Boolean(span.isWord && span.lookupText);
+        const shouldUseTokenBox =
+          canPress || (span.variant !== "plain" && span.variant !== "word");
+        const tokenBoxStyle = shouldUseTokenBox
+          ? [
+              getNativeSentenceTokenStyle(span.variant),
+              getNativeSentenceTokenJoinStyle(span),
+            ]
+          : undefined;
+
+        return (
+          <Text
+            key={span.key}
+            testID={
+              canPress && span.lookupText
+                ? `token-${sentenceIndex}-${span.lookupText}`
+                : undefined
+            }
+            style={[tokenTextStyle, tokenBoxStyle]}
+            onPressIn={
+              canPress
+                ? (event: GestureResponderEvent) => handleTokenPressIn(span, event)
+                : undefined
+            }
+            onPressOut={
+              canPress
+                ? (event: GestureResponderEvent) => handleTokenPressOut(span, event)
+                : undefined
+            }
+            onPress={
+              canPress
+                ? (event: GestureResponderEvent) => {
+                    event.stopPropagation?.();
+                    commitLookupOnce(span);
+                  }
+                : undefined
+            }
+            pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}
+            suppressHighlighting={canPress ? true : undefined}
+          >
+            {span.text}
+          </Text>
+        );
+      })}
+    </View>
+  );
+
+  const handleContainerLayout = (event: {
+    nativeEvent: { layout: { y: number; height: number } };
+  }) =>
+    onSentenceLayout?.(
+      sentenceIndex,
+      event.nativeEvent.layout.y,
+      event.nativeEvent.layout.height,
+    );
+
+  if (onSentencePress) {
+    return (
+      <Pressable
+        testID={`sentence-${sentenceIndex}`}
+        onLayout={handleContainerLayout}
+        onPress={() => onSentencePress(text, sentenceIndex)}
+        style={sentenceContainerStyle}
+      >
+        {sentenceBody}
+      </Pressable>
+    );
+  }
+
   return (
-    <Pressable
+    <View
       testID={`sentence-${sentenceIndex}`}
-      onLayout={(event) =>
-        onSentenceLayout?.(
-          sentenceIndex,
-          event.nativeEvent.layout.y,
-          event.nativeEvent.layout.height,
-        )
-      }
-      onPress={
-        onSentencePress ? () => onSentencePress(text, sentenceIndex) : undefined
-      }
+      onLayout={handleContainerLayout}
       style={sentenceContainerStyle}
     >
-      <View style={sentenceTokenRowStyle}>
-        {spans.map((span) => {
-          const canPress = effectiveRenderMode === "interactive" && !!span.lookupText;
-          const shouldUseTokenBox =
-            canPress || (span.variant !== "plain" && span.variant !== "word");
-          const tokenBoxStyle = shouldUseTokenBox
-            ? [
-                getNativeSentenceTokenStyle(span.variant),
-                getNativeSentenceTokenJoinStyle(span),
-              ]
-            : undefined;
-
-          return (
-            <Text
-              key={span.key}
-              testID={
-                canPress && span.lookupText
-                  ? `token-${sentenceIndex}-${span.lookupText}`
-                  : undefined
-              }
-              style={[tokenTextStyle, tokenBoxStyle]}
-              onPress={
-                canPress
-                  ? (event: any) => {
-                      event?.stopPropagation?.();
-                      handleLookupPress(span.lookupText!);
-                    }
-                  : undefined
-              }
-              pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}
-              suppressHighlighting={canPress ? true : undefined}
-            >
-              {span.text}
-            </Text>
-          );
-        })}
-      </View>
-    </Pressable>
+      {sentenceBody}
+    </View>
   );
 });
 

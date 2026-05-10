@@ -52,6 +52,20 @@ export interface NormalizedArticleNodes {
   totalSentenceCount: number;
 }
 
+export interface SentenceIndexRange {
+  startIndex: number;
+  endIndex: number;
+}
+
+export type ReadingScrollDirection = "up" | "down" | "idle";
+
+export interface ReadingTouchState {
+  isDragging: boolean;
+  isMomentum: boolean;
+  sinceScrollEndMs: number | null;
+  sinceMomentumEndMs: number | null;
+}
+
 export interface SentenceAnchorEntry {
   itemIndex: number;
   offsetWithinItem?: number;
@@ -75,6 +89,11 @@ export interface NativeSentenceTokenSpan {
   text: string;
   variant: NativeSentenceTokenVariant;
   lookupText?: string;
+  isWord?: boolean;
+  tokenIndex?: number;
+  wordIndex?: number;
+  charStart?: number;
+  charEnd?: number;
   continuesFromPrevious?: boolean;
   continuesToNext?: boolean;
 }
