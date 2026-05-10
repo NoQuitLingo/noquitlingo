@@ -66,6 +66,81 @@ export interface ReadingTouchState {
   sinceMomentumEndMs: number | null;
 }
 
+export type NativeReadingBenchmarkEvent =
+  | {
+      type: "scroll";
+      offsetY: number;
+      direction: ReadingScrollDirection;
+      viewportHeight: number;
+      contentHeight: number;
+      activeSentenceIndex: number | null;
+    }
+  | {
+      type: "scroll-activity";
+      isScrolling: boolean;
+      offsetY: number;
+      direction: ReadingScrollDirection;
+      lightweightRowsPending: number;
+    }
+  | {
+      type: "viewable-range";
+      firstIndex: number;
+      lastIndex: number;
+      direction: ReadingScrollDirection;
+      sentenceStartIndex: number | null;
+      sentenceEndIndex: number | null;
+    }
+  | {
+      type: "active-sentence";
+      sentenceIndex: number;
+      source: "measured" | "viewable-fallback";
+      offsetY: number;
+    }
+  | {
+      type: "cell-layout";
+      itemIndex: number;
+      nodeKind: NativeReadingNode["kind"];
+      y: number;
+      height: number;
+      previousY: number | null;
+      previousHeight: number | null;
+      deltaY: number | null;
+      deltaHeight: number | null;
+      sentenceStartIndex: number | null;
+      sentenceEndIndex: number | null;
+    }
+  | {
+      type: "paragraph-mode";
+      itemIndex: number | null;
+      sentenceStartIndex: number;
+      sentenceEndIndex: number;
+      lightweight: boolean;
+    }
+  | {
+      type: "jump";
+      phase: "requested" | "coarse" | "fine" | "adjusted" | "failed";
+      sentenceIndex: number;
+      itemIndex: number | null;
+      offsetY: number | null;
+      animated: boolean;
+      align: "start" | "center";
+    }
+  | {
+      type: "tap";
+      phase: "press-in" | "press-out-commit" | "press-out-cancel" | "commit" | "duplicate-suppressed";
+      sentenceIndex: number;
+      lookupText: string;
+      wordIndex: number | null;
+      tokenIndex: number | null;
+      durationMs: number | null;
+      movePx: number | null;
+      isDragging: boolean | null;
+      isMomentum: boolean | null;
+      sinceScrollEndMs: number | null;
+      sinceMomentumEndMs: number | null;
+      cancelReason?: "moved" | "dragging" | "duration" | "different-token";
+    };
+
 export interface SentenceAnchorEntry {
   itemIndex: number;
   offsetWithinItem?: number;

@@ -9,6 +9,7 @@ type AuthGuardInput = {
 };
 
 const ADD_ACCOUNT_MODE = "add-account";
+const publicUnauthenticatedSegments = new Set(["reading-benchmark"]);
 
 function isAddAccountMode(mode: RouteMode): boolean {
   return Array.isArray(mode)
@@ -24,8 +25,11 @@ export function getMobileAuthGuardRedirect({
   const inAuthGroup = segments[0] === "auth";
   const isLoginRoute = segments[1] === "login";
   const isDedicatedAddAccountRoute = segments[1] === "add-account";
+  const isPublicUnauthenticatedRoute = publicUnauthenticatedSegments.has(
+    segments[0] || "",
+  );
 
-  if (!hasUser && !inAuthGroup) {
+  if (!hasUser && !inAuthGroup && !isPublicUnauthenticatedRoute) {
     return mobileRoutes.authLogin();
   }
 

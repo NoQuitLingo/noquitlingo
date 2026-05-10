@@ -2,7 +2,11 @@ import React from "react";
 import { View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
 import { NativeSentence } from "./NativeSentence";
-import type { NativeParagraphNode, ReadingTouchState } from "./types";
+import type {
+  NativeParagraphNode,
+  NativeReadingBenchmarkEvent,
+  ReadingTouchState,
+} from "./types";
 
 const emptyCollocations: Collocation[] = [];
 
@@ -26,6 +30,7 @@ interface NativeParagraphBlockProps {
   getCollocations?: (sentence: string) => Collocation[];
   getScrollTouchState?: () => ReadingTouchState;
   onLookupTouchStart?: () => void;
+  onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   onSentenceLayout?: (
     sentenceIndex: number,
     localY: number,
@@ -61,6 +66,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   getCollocations,
   getScrollTouchState,
   onLookupTouchStart,
+  onBenchmarkEvent,
   onSentenceLayout,
   onWordPress,
   onSentencePress,
@@ -111,6 +117,18 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     getCollocationSnapshot,
     getCollocationSnapshot,
   );
+  React.useEffect(() => {
+    onBenchmarkEvent?.({
+      type: "paragraph-mode",
+      itemIndex:
+        typeof itemIndex === "number" && Number.isFinite(itemIndex)
+          ? itemIndex
+          : null,
+      sentenceStartIndex: node.sentenceStartIndex,
+      sentenceEndIndex: node.sentenceEndIndex,
+      lightweight,
+    });
+  }, [itemIndex, lightweight, node.sentenceEndIndex, node.sentenceStartIndex, onBenchmarkEvent]);
   const normalizedKnownWords = React.useMemo(() => {
     const normalized = new Set<string>();
     knownWords?.forEach((entry) => {
@@ -187,6 +205,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
             resolveLookupText={resolveLookupText}
             getScrollTouchState={getScrollTouchState}
             onLookupTouchStart={onLookupTouchStart}
+            onBenchmarkEvent={onBenchmarkEvent}
             onSentenceLayout={onSentenceLayout}
             onWordPress={onWordPress}
             onSentencePress={

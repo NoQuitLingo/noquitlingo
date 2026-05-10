@@ -21,6 +21,7 @@ import {
 } from "./sentenceAnchors";
 import type {
   NativeParagraphNode,
+  NativeReadingBenchmarkEvent,
   NativeReadingNode,
   ReadingScrollDirection,
   ReadingTouchState,
@@ -65,6 +66,7 @@ interface NativeReadingRendererProps {
     direction: ReadingScrollDirection;
   }) => void;
   onScrollActivityChange?: (isScrolling: boolean) => void;
+  onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
 }
 
 type SentenceJumpAlign = "start" | "center";
@@ -93,6 +95,7 @@ const RECENT_JUMP_LAYOUT_ADJUSTMENTS = 2;
 const PENDING_JUMP_EXPIRE_MS = 1200;
 const SCROLL_IDLE_MS = 500;
 const SCROLL_ACTIVE_REPORT_INTERVAL_MS = 96;
+const BENCHMARK_SCROLL_REPORT_INTERVAL_MS = 120;
 const SCROLL_DIRECTION_THRESHOLD = 2;
 const PREENTER_VIEWPORT_MULTIPLIER = 1.25;
 const LOOKUP_PRIORITY_WINDOW_MS = 600;
@@ -123,6 +126,16 @@ const getEstimatedReadingItemSize = (
   }
 };
 
+const getNodeSentenceRange = (node: NativeReadingNode | undefined) => {
+  if (node?.kind !== "paragraph") {
+    return { sentenceStartIndex: null, sentenceEndIndex: null };
+  }
+  return {
+    sentenceStartIndex: node.sentenceStartIndex,
+    sentenceEndIndex: node.sentenceEndIndex,
+  };
+};
+
 export const NativeReadingRenderer = forwardRef<
   NativeReadingRendererHandle,
   NativeReadingRendererProps
@@ -150,6 +163,7 @@ export const NativeReadingRenderer = forwardRef<
     onViewableSentenceAnchorChange,
     onViewableItemRangeChange,
     onScrollActivityChange,
+    onBenchmarkEvent,
   },
   ref,
 ) {
@@ -173,7 +187,9 @@ export const NativeReadingRenderer = forwardRef<
   const lastMomentumEndAtRef = useRef<number | null>(null);
   const suppressVisualFlushUntilRef = useRef(0);
   const hasLightweightParagraphsRef = useRef(false);
+  const lightweightRowIndicesRef = useRef<Set<number>>(new Set());
   const onScrollActivityChangeRef = useRef(onScrollActivityChange);
+  const onBenchmarkEventRef = useRef(onBenchmarkEvent);
   const viewabilityConfigRef = useRef({
     itemVisiblePercentThreshold: 1,
     minimumViewTime: 80,
@@ -185,6 +201,15 @@ export const NativeReadingRenderer = forwardRef<
   const visibleItemIndicesRef = useRef<Set<number>>(new Set());
   const lastViewableSentenceAnchorRef = useRef<number | null>(null);
   const pendingCollocationListenersRef = useRef<Set<() => void>>(new Set());
+  const lastBenchmarkScrollReportAtRef = useRef(0);
+
+  useEffect(() => {
+    onBenchmarkEventRef.current = onBenchmarkEvent;
+  }, [onBenchmarkEvent]);
+
+  const emitBenchmarkEvent = useCallback((event: NativeReadingBenchmarkEvent) => {
+    onBenchmarkEventRef.current?.(event);
+  }, []);
 
   const flushPendingCollocationUpdates = useCallback(() => {
     if (pendingCollocationListenersRef.current.size === 0) {
@@ -249,15 +274,23 @@ export const NativeReadingRenderer = forwardRef<
       return;
     }
     isScrollActiveRef.current = isScrolling;
+    emitBenchmarkEvent({
+      type: "scroll-activity",
+      isScrolling,
+      offsetY: scrollOffsetRef.current,
+      direction: scrollDirectionRef.current,
+      lightweightRowsPending: lightweightRowIndicesRef.current.size,
+    });
     onScrollActivityChangeRef.current?.(isScrolling);
     if (!isScrolling) {
       flushPendingCollocationUpdates();
       if (hasLightweightParagraphsRef.current) {
         hasLightweightParagraphsRef.current = false;
+        lightweightRowIndicesRef.current = new Set();
         setScrollRenderEpoch((previous) => previous + 1);
       }
     }
-  }, [flushPendingCollocationUpdates]);
+  }, [emitBenchmarkEvent, flushPendingCollocationUpdates]);
 
   const finishScrollIdleIfStale = useCallback(() => {
     const elapsedMs = getNow() - lastScrollEventAtRef.current;
@@ -295,6 +328,7 @@ export const NativeReadingRenderer = forwardRef<
         visualFlushTimerRef.current = null;
       }
       hasLightweightParagraphsRef.current = false;
+      lightweightRowIndicesRef.current = new Set();
       setScrollActivity(false);
     },
     [setScrollActivity],
@@ -523,12 +557,18 @@ export const NativeReadingRenderer = forwardRef<
       (forcePublish || activeSentenceIndex !== lastVisibleSentenceRef.current)
     ) {
       lastVisibleSentenceRef.current = activeSentenceIndex;
+      emitBenchmarkEvent({
+        type: "active-sentence",
+        sentenceIndex: activeSentenceIndex,
+        source: "measured",
+        offsetY: scrollOffsetRef.current,
+      });
       onVisibleSentenceChange?.(activeSentenceIndex);
       return true;
     }
 
     return activeSentenceIndex !== null;
-  }, [getCurrentItemOffsets, onVisibleSentenceChange]);
+  }, [emitBenchmarkEvent, getCurrentItemOffsets, onVisibleSentenceChange]);
 
   const getSentenceAbsoluteOffset = useCallback(
     (
@@ -581,10 +621,12 @@ export const NativeReadingRenderer = forwardRef<
       animated: boolean,
       options: {
         align?: SentenceJumpAlign;
+        benchmarkPhase?: "fine" | "adjusted";
         keepPending?: boolean;
         refreshItemOffset?: boolean;
       } = {},
     ) => {
+      const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
       const absoluteOffset = getSentenceAbsoluteOffset(sentenceIndex, {
         align: options.align,
         refreshItemOffset: options.refreshItemOffset,
@@ -601,12 +643,21 @@ export const NativeReadingRenderer = forwardRef<
         offset,
         animated,
       });
+      emitBenchmarkEvent({
+        type: "jump",
+        phase: options.benchmarkPhase ?? "fine",
+        sentenceIndex,
+        itemIndex: plan?.itemIndex ?? null,
+        offsetY: offset,
+        animated,
+        align: options.align ?? "start",
+      });
       if (!options.keepPending) {
         pendingJumpRef.current = null;
       }
       return true;
     },
-    [getSentenceAbsoluteOffset],
+    [emitBenchmarkEvent, getSentenceAbsoluteOffset],
   );
 
   const getActivePendingJump = useCallback(() => {
@@ -639,6 +690,7 @@ export const NativeReadingRenderer = forwardRef<
       pendingJump.animated,
       {
         align: pendingJump.align,
+        benchmarkPhase: "adjusted",
         keepPending,
         refreshItemOffset: true,
       },
@@ -664,8 +716,27 @@ export const NativeReadingRenderer = forwardRef<
       const align = options?.align ?? "start";
       const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
       if (!plan) {
+        emitBenchmarkEvent({
+          type: "jump",
+          phase: "failed",
+          sentenceIndex,
+          itemIndex: null,
+          offsetY: null,
+          animated,
+          align,
+        });
         return;
       }
+
+      emitBenchmarkEvent({
+        type: "jump",
+        phase: "requested",
+        sentenceIndex,
+        itemIndex: plan.itemIndex,
+        offsetY: null,
+        animated,
+        align,
+      });
 
       pendingJumpRef.current = {
         sentenceIndex,
@@ -688,10 +759,19 @@ export const NativeReadingRenderer = forwardRef<
         index: plan.itemIndex,
         animated,
       });
+      emitBenchmarkEvent({
+        type: "jump",
+        phase: "coarse",
+        sentenceIndex,
+        itemIndex: plan.itemIndex,
+        offsetY: null,
+        animated,
+        align,
+      });
 
       performFineAdjustment(sentenceIndex, false, { align, keepPending: true });
     },
-    [performFineAdjustment],
+    [emitBenchmarkEvent, performFineAdjustment],
   );
 
   useImperativeHandle(
@@ -731,12 +811,18 @@ export const NativeReadingRenderer = forwardRef<
       lastVisibleSentenceRef.current !== sentenceIndex
     ) {
       lastVisibleSentenceRef.current = sentenceIndex;
+      emitBenchmarkEvent({
+        type: "active-sentence",
+        sentenceIndex,
+        source: "viewable-fallback",
+        offsetY: scrollOffsetRef.current,
+      });
       onVisibleSentenceChange?.(sentenceIndex);
       return true;
     }
 
     return sentenceIndex !== null;
-  }, [getViewableParagraphAnchor, onVisibleSentenceChange]);
+  }, [emitBenchmarkEvent, getViewableParagraphAnchor, onVisibleSentenceChange]);
 
   const reportActiveSentenceDuringScroll = useCallback(
     (force = false) => {
@@ -765,17 +851,40 @@ export const NativeReadingRenderer = forwardRef<
         typeof y === "number" &&
         Number.isFinite(y)
       ) {
+        const previousLayout = itemLayoutsRef.current.get(itemIndex) || null;
         itemLayoutsRef.current.set(itemIndex, {
           height:
             typeof height === "number" && Number.isFinite(height) ? height : 0,
           y,
+        });
+        const node = nodes[itemIndex];
+        const { sentenceStartIndex, sentenceEndIndex } = getNodeSentenceRange(node);
+        emitBenchmarkEvent({
+          type: "cell-layout",
+          itemIndex,
+          nodeKind: node?.kind ?? "paragraph",
+          y,
+          height:
+            typeof height === "number" && Number.isFinite(height) ? height : 0,
+          previousY: previousLayout?.y ?? null,
+          previousHeight: previousLayout?.height ?? null,
+          deltaY:
+            typeof previousLayout?.y === "number" ? y - previousLayout.y : null,
+          deltaHeight:
+            typeof previousLayout?.height === "number" &&
+            typeof height === "number" &&
+            Number.isFinite(height)
+              ? height - previousLayout.height
+              : null,
+          sentenceStartIndex,
+          sentenceEndIndex,
         });
         if (!reportActiveSentence()) {
           publishFallbackVisibleParagraph();
         }
       }
     },
-    [publishFallbackVisibleParagraph, reportActiveSentence],
+    [emitBenchmarkEvent, nodes, publishFallbackVisibleParagraph, reportActiveSentence],
   );
 
   const handleViewableItemsChanged = useCallback(
@@ -797,6 +906,24 @@ export const NativeReadingRenderer = forwardRef<
         const firstIndex = sortedIndices[0];
         const lastIndex = sortedIndices[sortedIndices.length - 1];
         const direction = scrollDirectionRef.current;
+        const visibleSentenceRanges = sortedIndices
+          .map((index) => getNodeSentenceRange(nodes[index]))
+          .filter(
+            (range) =>
+              range.sentenceStartIndex !== null &&
+              range.sentenceEndIndex !== null,
+          );
+        emitBenchmarkEvent({
+          type: "viewable-range",
+          firstIndex,
+          lastIndex,
+          direction,
+          sentenceStartIndex:
+            visibleSentenceRanges[0]?.sentenceStartIndex ?? null,
+          sentenceEndIndex:
+            visibleSentenceRanges[visibleSentenceRanges.length - 1]
+              ?.sentenceEndIndex ?? null,
+        });
         onViewableItemRangeChange?.({ firstIndex, lastIndex, direction });
       }
 
@@ -818,6 +945,8 @@ export const NativeReadingRenderer = forwardRef<
     [
       getViewableParagraphAnchor,
       getItemOffset,
+      emitBenchmarkEvent,
+      nodes,
       onViewableItemRangeChange,
       onViewableSentenceAnchorChange,
       publishFallbackVisibleParagraph,
@@ -940,6 +1069,7 @@ export const NativeReadingRenderer = forwardRef<
           !intersectsSentenceRange(item, criticalSentenceRange);
         if (lightweight) {
           hasLightweightParagraphsRef.current = true;
+          lightweightRowIndicesRef.current.add(index);
         }
 
         return (
@@ -959,6 +1089,7 @@ export const NativeReadingRenderer = forwardRef<
               getCollocations={legacyGetCollocations}
               getScrollTouchState={getScrollTouchState}
               onLookupTouchStart={beginLookupPriorityWindow}
+              onBenchmarkEvent={emitBenchmarkEvent}
               onSentenceLayout={handleSentenceLayout}
               onWordPress={onWordPress}
               onSentencePress={onSentencePress}
@@ -1011,6 +1142,7 @@ export const NativeReadingRenderer = forwardRef<
       baseUrl,
       collocationStore,
       criticalSentenceRange,
+      emitBenchmarkEvent,
       handleSentenceLayout,
       highlightSet,
       beginLookupPriorityWindow,
@@ -1075,6 +1207,21 @@ export const NativeReadingRenderer = forwardRef<
           contentHeightRef.current = contentSize.height;
         }
         reportActiveSentenceDuringScroll();
+        const now = getNow();
+        if (
+          now - lastBenchmarkScrollReportAtRef.current >=
+          BENCHMARK_SCROLL_REPORT_INTERVAL_MS
+        ) {
+          lastBenchmarkScrollReportAtRef.current = now;
+          emitBenchmarkEvent({
+            type: "scroll",
+            offsetY: nextScrollOffset,
+            direction: scrollDirectionRef.current,
+            viewportHeight: viewportHeightRef.current,
+            contentHeight: contentHeightRef.current,
+            activeSentenceIndex: lastVisibleSentenceRef.current,
+          });
+        }
       }}
       onScrollBeginDrag={() => {
         isDraggingRef.current = true;

@@ -16,6 +16,11 @@ describe("mobile podcast routes", () => {
     expect(mobileRoutes.comicReader("comic id")).toBe("/comic/comic%20id");
   });
 
+  it("builds the native reading benchmark route", () => {
+    expect(mobileRoutes.readingBenchmark()).toBe("/reading-benchmark");
+    expect(shouldHideGlobalPlayerBar("/reading-benchmark")).toBe(true);
+  });
+
   it("opens nav podcast sources inside the tab navigator", () => {
     expect(mobileRoutes.podcastFromNavSource()).toBe(
       "/(tabs)/podcast?from=nav&collection=podcast",
@@ -89,5 +94,14 @@ describe("mobile auth guard", () => {
       mobileRoutes.tabSettings(),
     );
     expect(getMobileLoginSuccessRedirect({ mode: undefined })).toBeNull();
+  });
+
+  it("allows the offline reading benchmark without an authenticated user", () => {
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: false,
+        segments: ["reading-benchmark"],
+      }),
+    ).toBeNull();
   });
 });

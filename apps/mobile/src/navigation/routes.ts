@@ -45,6 +45,7 @@ export const mobileRoutes = Object.freeze({
     withQuery("/sources", query),
   readingIndex: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/reading", query),
+  readingBenchmark: () => "/reading-benchmark",
   sentenceStudy: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/sentence-study", query),
   dictionary: () => "/dictionary",
@@ -130,4 +131,5 @@ export const shouldHideGlobalPlayerBar = (pathname: string) =>
   pathname.includes("/podcast/player") ||
   pathname.startsWith("/player/") ||
   pathname.startsWith("/comic") ||
+  pathname.startsWith("/reading-benchmark") ||
   pathname.startsWith("/auth/");

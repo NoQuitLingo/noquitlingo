@@ -9,10 +9,16 @@ import {
 import type { Collocation } from "@lumoralingo/shared";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 import type {
+  NativeReadingBenchmarkEvent,
   NativeSentenceTokenSpan,
   NativeSentenceTokenVariant,
   ReadingTouchState,
 } from "./types";
+
+type NativeReadingTapBenchmarkEvent = Extract<
+  NativeReadingBenchmarkEvent,
+  { type: "tap" }
+>;
 
 interface NativeSentenceProps {
   text: string;
@@ -43,6 +49,7 @@ interface NativeSentenceProps {
   ) => void;
   getScrollTouchState?: () => ReadingTouchState;
   onLookupTouchStart?: () => void;
+  onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   onWordPress?: (word: string, sentence: string, sentenceIndex: number) => void;
   onSentencePress?: (sentence: string, sentenceIndex: number) => void;
 }
@@ -112,6 +119,8 @@ type NativeSentenceMarkerHighlightEvent = {
 type PendingTokenPress = {
   spanKey: string;
   lookupText: string;
+  wordIndex: number | null;
+  tokenIndex: number | null;
   startedAt: number;
   pageX: number | null;
   pageY: number | null;
@@ -272,6 +281,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   resolveLookupText,
   getScrollTouchState,
   onLookupTouchStart,
+  onBenchmarkEvent,
   onSentenceLayout,
   onWordPress,
   onSentencePress,
@@ -356,6 +366,46 @@ export const NativeSentence = React.memo(function NativeSentence({
     return next;
   }, [localStudyPhraseSet, studyPhraseSet]);
 
+  const emitTapBenchmarkEvent = React.useCallback(
+    (
+      phase: NativeReadingTapBenchmarkEvent["phase"],
+      span: NativeSentenceTokenSpan,
+      details: {
+        durationMs?: number | null;
+        movePx?: number | null;
+        cancelReason?: NativeReadingTapBenchmarkEvent["cancelReason"];
+      } = {},
+    ) => {
+      if (!onBenchmarkEvent) {
+        return;
+      }
+
+      const state = getScrollTouchState?.() || null;
+      onBenchmarkEvent({
+        type: "tap",
+        phase,
+        sentenceIndex,
+        lookupText: span.lookupText || "",
+        wordIndex:
+          typeof span.wordIndex === "number" && Number.isFinite(span.wordIndex)
+            ? span.wordIndex
+            : null,
+        tokenIndex:
+          typeof span.tokenIndex === "number" && Number.isFinite(span.tokenIndex)
+            ? span.tokenIndex
+            : null,
+        durationMs: details.durationMs ?? null,
+        movePx: details.movePx ?? null,
+        isDragging: state?.isDragging ?? null,
+        isMomentum: state?.isMomentum ?? null,
+        sinceScrollEndMs: state?.sinceScrollEndMs ?? null,
+        sinceMomentumEndMs: state?.sinceMomentumEndMs ?? null,
+        ...(details.cancelReason ? { cancelReason: details.cancelReason } : {}),
+      });
+    },
+    [getScrollTouchState, onBenchmarkEvent, sentenceIndex],
+  );
+
   const handleLookupPress = React.useCallback(
     (span: NativeSentenceTokenSpan) => {
       if (!span.lookupText) {
@@ -397,6 +447,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         lastCommit?.spanKey === span.key &&
         now - lastCommit.committedAt < TOKEN_DUPLICATE_COMMIT_WINDOW_MS
       ) {
+        emitTapBenchmarkEvent("duplicate-suppressed", span);
         return;
       }
 
@@ -405,9 +456,10 @@ export const NativeSentence = React.memo(function NativeSentence({
         committedAt: now,
       };
       pendingTokenPressRef.current = null;
+      emitTapBenchmarkEvent("commit", span);
       handleLookupPress(span);
     },
-    [handleLookupPress],
+    [emitTapBenchmarkEvent, handleLookupPress],
   );
 
   const handleTokenPressIn = React.useCallback(
@@ -417,6 +469,14 @@ export const NativeSentence = React.memo(function NativeSentence({
       pendingTokenPressRef.current = {
         spanKey: span.key,
         lookupText: span.lookupText || "",
+        wordIndex:
+          typeof span.wordIndex === "number" && Number.isFinite(span.wordIndex)
+            ? span.wordIndex
+            : null,
+        tokenIndex:
+          typeof span.tokenIndex === "number" && Number.isFinite(span.tokenIndex)
+            ? span.tokenIndex
+            : null,
         startedAt: getNow(),
         pageX:
           typeof event.nativeEvent.pageX === "number"
@@ -427,8 +487,9 @@ export const NativeSentence = React.memo(function NativeSentence({
             ? event.nativeEvent.pageY
             : null,
       };
+      emitTapBenchmarkEvent("press-in", span);
     },
-    [onLookupTouchStart],
+    [emitTapBenchmarkEvent, onLookupTouchStart],
   );
 
   const handleTokenPressOut = React.useCallback(
@@ -436,6 +497,11 @@ export const NativeSentence = React.memo(function NativeSentence({
       event.stopPropagation?.();
       const pending = pendingTokenPressRef.current;
       if (!pending || pending.spanKey !== span.key) {
+        if (pending) {
+          emitTapBenchmarkEvent("press-out-cancel", span, {
+            cancelReason: "different-token",
+          });
+        }
         return;
       }
 
@@ -464,13 +530,28 @@ export const NativeSentence = React.memo(function NativeSentence({
         movePx <= TOKEN_FALLBACK_MAX_MOVE_PX &&
         !state?.isDragging;
 
+      const cancelReason =
+        durationMs > TOKEN_FALLBACK_MAX_DURATION_MS
+          ? "duration"
+          : movePx > TOKEN_FALLBACK_MAX_MOVE_PX
+            ? "moved"
+            : state?.isDragging
+              ? "dragging"
+              : undefined;
+
+      emitTapBenchmarkEvent(
+        shouldCommitFallback ? "press-out-commit" : "press-out-cancel",
+        span,
+        { durationMs, movePx, cancelReason },
+      );
+
       if (shouldCommitFallback) {
         commitLookupOnce(span);
       } else {
         pendingTokenPressRef.current = null;
       }
     },
-    [commitLookupOnce, getScrollTouchState],
+    [commitLookupOnce, emitTapBenchmarkEvent, getScrollTouchState],
   );
 
   const spans = lightweight
