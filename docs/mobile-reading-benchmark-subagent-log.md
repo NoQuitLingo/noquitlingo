@@ -133,3 +133,14 @@ Append coordinator-summarized results here after each subagent finishes so later
 - Result: introduced `buildReadingBenchmarkScrollRunComparisonReport` with signed deltas for runtime, scroll, visibility, layout shift, hydration, tap, profile, and event-count fields.
 - Tests: `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts` passed (`104` files / `469` tests).
 - Key finding: existing `scroll-run` JSON already has enough stable fields for baseline-vs-candidate diffing. Next useful step is a CLI/logcat parser or UI action that compares two captured scroll runs.
+
+### 4. Logcat Parser CLI
+
+- Subagent branch: `agent/reading-benchmark-logcat-parser`
+- Commits:
+  - `1c0154f2 feat: add reading benchmark logcat parser`
+  - `baec2841 docs: record reading benchmark logcat parser attempt`
+- Attempt: added a CLI/logcat parser for captured `[ReadingBenchmark]` JSON.
+- Result: introduced `apps/mobile/scripts/reading-benchmark-logcat.mjs`, tests, and a `benchmark:reading:logcat` package script.
+- Tests: `pnpm --filter @lumoralingo/mobile test -- scripts/reading-benchmark-logcat.test.mjs` passed (`105` files / `470` tests). CLI stdin smoke also passed.
+- Key finding: `scroll-run.tapCancels` and individual tap cancellation events can duplicate the same gesture; the parser treats `scroll-run` totals as authoritative and uses tap events for cancellation reason distribution.
