@@ -18,7 +18,8 @@
     "test:mobile": "pnpm run test && pnpm run lint",
     "lint": "pnpm run lint:styles && pnpm run lint:routes",
     "lint:styles": "node ./scripts/style-audit.mjs",
-    "lint:routes": "node ./scripts/route-audit.mjs"
+    "lint:routes": "node ./scripts/route-audit.mjs",
+    "benchmark:reading:logcat": "node ./scripts/reading-benchmark-logcat.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
