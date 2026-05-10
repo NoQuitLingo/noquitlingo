@@ -168,3 +168,16 @@ Append coordinator-summarized results here after each subagent finishes so later
   - `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `470` tests).
   - `pnpm --filter @lumoralingo/mobile typecheck` passed.
 - Key finding: existing tap events already contain enough timing, movement, drag, and scroll-proximity data for per-scroll-run gesture diagnostics. Next useful step is deterministic ADB drag-cancel capture comparing `tapSummary.cancelReasons`, `nearScrollCancels`, and `durationMs` across baseline vs long corpus.
+
+### 7. Capture ID Correlation
+
+- Subagent branch: `agent/reading-benchmark-run-id`
+- Commits:
+  - `e646563a feat: add reading benchmark capture ids`
+  - `106a2a4d docs: record reading benchmark capture id attempt`
+- Attempt: added structured capture-level IDs to correlate separate mobile reading benchmark `logcat` captures.
+- Result: `[ReadingBenchmark]` data, profile, event, `scroll-run`, and restore payloads now include `captureId`; the UI shows the active capture ID; `Reset Run` creates a new capture ID.
+- Tests:
+  - `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `470` tests).
+  - `pnpm --filter @lumoralingo/mobile typecheck` passed.
+- Key finding: parser/comparison tooling should group records by `captureId` before comparing baseline-vs-long or drag-cancel captures.
