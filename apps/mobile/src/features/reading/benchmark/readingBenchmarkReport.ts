@@ -22,6 +22,11 @@ export interface ReadingBenchmarkItemRange {
   sentenceEndIndex: number | null;
 }
 
+type ReadingBenchmarkTapEvent = Extract<
+  NativeReadingBenchmarkEvent,
+  { type: "tap" }
+>;
+
 export interface ReadingBenchmarkRenderWindowStats {
   sampleCount: number;
   rangeChangeCount: number;
@@ -33,6 +38,30 @@ export interface ReadingBenchmarkRenderWindowStats {
   maxVisibleSentences: number | null;
   itemSpanDelta: number | null;
   sentenceSpanDelta: number | null;
+}
+
+export interface ReadingBenchmarkNumericSummary {
+  count: number;
+  average: number | null;
+  max: number | null;
+}
+
+export interface ReadingBenchmarkTapSummary {
+  pressOutCommits: number;
+  pressOutCancels: number;
+  commits: number;
+  duplicateSuppressions: number;
+  cancelReasons: {
+    dragging: number;
+    duration: number;
+    moved: number;
+    differentToken: number;
+    unknown: number;
+  };
+  durationMs: ReadingBenchmarkNumericSummary;
+  movePx: ReadingBenchmarkNumericSummary;
+  draggingCancels: number;
+  nearScrollCancels: number;
 }
 
 export interface ReadingBenchmarkScrollRunStats {
@@ -56,6 +85,108 @@ export interface ReadingBenchmarkScrollRunStats {
   hydratedRows: number;
   tapCommits: number;
   tapCancels: number;
+  tapSummary: ReadingBenchmarkTapSummary;
+}
+
+const nearScrollCancelThresholdMs = 100;
+
+const summarizeNumbers = (values: number[]): ReadingBenchmarkNumericSummary => {
+  if (values.length === 0) {
+    return { count: 0, average: null, max: null };
+  }
+
+  return {
+    count: values.length,
+    average: values.reduce((sum, value) => sum + value, 0) / values.length,
+    max: Math.max(...values),
+  };
+};
+
+export function summarizeReadingBenchmarkTapEvents(
+  events: ReadingBenchmarkTapEvent[],
+): ReadingBenchmarkTapSummary {
+  const durationSamples: number[] = [];
+  const moveSamples: number[] = [];
+  const summary: ReadingBenchmarkTapSummary = {
+    pressOutCommits: 0,
+    pressOutCancels: 0,
+    commits: 0,
+    duplicateSuppressions: 0,
+    cancelReasons: {
+      dragging: 0,
+      duration: 0,
+      moved: 0,
+      differentToken: 0,
+      unknown: 0,
+    },
+    durationMs: { count: 0, average: null, max: null },
+    movePx: { count: 0, average: null, max: null },
+    draggingCancels: 0,
+    nearScrollCancels: 0,
+  };
+
+  events.forEach((event) => {
+    if (
+      typeof event.durationMs === "number" &&
+      Number.isFinite(event.durationMs)
+    ) {
+      durationSamples.push(event.durationMs);
+    }
+    if (typeof event.movePx === "number" && Number.isFinite(event.movePx)) {
+      moveSamples.push(event.movePx);
+    }
+
+    if (event.phase === "press-out-commit") {
+      summary.pressOutCommits += 1;
+      return;
+    }
+    if (event.phase === "commit") {
+      summary.commits += 1;
+      return;
+    }
+    if (event.phase === "duplicate-suppressed") {
+      summary.duplicateSuppressions += 1;
+      return;
+    }
+    if (event.phase !== "press-out-cancel") {
+      return;
+    }
+
+    summary.pressOutCancels += 1;
+    if (event.isDragging) {
+      summary.draggingCancels += 1;
+    }
+    if (
+      typeof event.sinceScrollEndMs === "number" &&
+      Number.isFinite(event.sinceScrollEndMs) &&
+      event.sinceScrollEndMs <= nearScrollCancelThresholdMs
+    ) {
+      summary.nearScrollCancels += 1;
+    }
+
+    switch (event.cancelReason) {
+      case "dragging":
+        summary.cancelReasons.dragging += 1;
+        break;
+      case "duration":
+        summary.cancelReasons.duration += 1;
+        break;
+      case "moved":
+        summary.cancelReasons.moved += 1;
+        break;
+      case "different-token":
+        summary.cancelReasons.differentToken += 1;
+        break;
+      default:
+        summary.cancelReasons.unknown += 1;
+        break;
+    }
+  });
+
+  summary.durationMs = summarizeNumbers(durationSamples);
+  summary.movePx = summarizeNumbers(moveSamples);
+
+  return summary;
 }
 
 export interface ReadingBenchmarkScrollRunComparisonReport {

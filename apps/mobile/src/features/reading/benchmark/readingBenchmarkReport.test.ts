@@ -8,6 +8,7 @@ import {
   buildReadingBenchmarkReplayStepReport,
   summarizeReadingBenchmarkRenderWindow,
   summarizeReadingBenchmarkReplaySteps,
+  summarizeReadingBenchmarkTapEvents,
   type ReadingBenchmarkScrollRunStats,
 } from "./readingBenchmarkReport";
 
@@ -122,6 +123,23 @@ describe("reading benchmark report", () => {
       hydratedRows: 2,
       tapCommits: 1,
       tapCancels: 0,
+      tapSummary: {
+        pressOutCommits: 0,
+        pressOutCancels: 0,
+        commits: 1,
+        duplicateSuppressions: 0,
+        cancelReasons: {
+          dragging: 0,
+          duration: 0,
+          moved: 0,
+          differentToken: 0,
+          unknown: 0,
+        },
+        durationMs: { count: 0, average: null, max: null },
+        movePx: { count: 0, average: null, max: null },
+        draggingCancels: 0,
+        nearScrollCancels: 0,
+      },
     };
     const candidate: ReadingBenchmarkScrollRunStats = {
       ...baseline,
@@ -250,6 +268,95 @@ describe("reading benchmark report", () => {
       maxVisibleSentences: 20,
       itemSpanDelta: 1,
       sentenceSpanDelta: 5,
+    });
+  });
+
+  it("summarizes tap latency and cancellation reasons", () => {
+    expect(
+      summarizeReadingBenchmarkTapEvents([
+        {
+          type: "tap",
+          phase: "press-out-commit",
+          sentenceIndex: 1,
+          lookupText: "focus",
+          wordIndex: 0,
+          tokenIndex: 0,
+          durationMs: 52,
+          movePx: 1.5,
+          isDragging: false,
+          isMomentum: false,
+          sinceScrollEndMs: 300,
+          sinceMomentumEndMs: null,
+        },
+        {
+          type: "tap",
+          phase: "commit",
+          sentenceIndex: 1,
+          lookupText: "focus",
+          wordIndex: 0,
+          tokenIndex: 0,
+          durationMs: null,
+          movePx: null,
+          isDragging: false,
+          isMomentum: false,
+          sinceScrollEndMs: 302,
+          sinceMomentumEndMs: null,
+        },
+        {
+          type: "tap",
+          phase: "press-out-cancel",
+          sentenceIndex: 2,
+          lookupText: "trend",
+          wordIndex: 4,
+          tokenIndex: 4,
+          durationMs: 410,
+          movePx: 22,
+          isDragging: true,
+          isMomentum: false,
+          sinceScrollEndMs: 12,
+          sinceMomentumEndMs: null,
+          cancelReason: "moved",
+        },
+        {
+          type: "tap",
+          phase: "press-out-cancel",
+          sentenceIndex: 3,
+          lookupText: "in academia",
+          wordIndex: 1,
+          tokenIndex: 1,
+          durationMs: 180,
+          movePx: 4,
+          isDragging: true,
+          isMomentum: false,
+          sinceScrollEndMs: 0,
+          sinceMomentumEndMs: null,
+          cancelReason: "dragging",
+        },
+      ]),
+    ).toEqual({
+      pressOutCommits: 1,
+      pressOutCancels: 2,
+      commits: 1,
+      duplicateSuppressions: 0,
+      cancelReasons: {
+        dragging: 1,
+        duration: 0,
+        moved: 1,
+        differentToken: 0,
+        unknown: 0,
+      },
+      durationMs: {
+        count: 3,
+        average: 214,
+        max: 410,
+      },
+      movePx: {
+        count: 3,
+        average: 9.166666666666666,
+        max: 22,
+      },
+      draggingCancels: 2,
+      nearScrollCancels: 2,
     });
   });
 });

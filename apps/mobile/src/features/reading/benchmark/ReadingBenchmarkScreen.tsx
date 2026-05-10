@@ -35,12 +35,18 @@ import {
   buildReadingBenchmarkScrollRunReport,
   summarizeReadingBenchmarkReplaySteps,
   summarizeReadingBenchmarkRenderWindow,
+  summarizeReadingBenchmarkTapEvents,
   type ReadingBenchmarkItemRange,
   type ReadingBenchmarkProfileStats,
   type ReadingBenchmarkReplayStepStats,
   type ReadingBenchmarkRenderMode,
   type ReadingBenchmarkScrollRunStats,
 } from "./readingBenchmarkReport";
+
+type ReadingBenchmarkTapEvent = Extract<
+  NativeReadingBenchmarkEvent,
+  { type: "tap" }
+>;
 
 type ProfileSample = {
   phase: "mount" | "update" | "nested-update";
@@ -71,6 +77,7 @@ type ScrollRunDraft = {
   rowModes: Map<number, boolean>;
   tapCommits: number;
   tapCancels: number;
+  tapEvents: ReadingBenchmarkTapEvent[];
 };
 
 type BenchmarkProfileRenderHandler = (
@@ -121,7 +128,9 @@ const ProfiledReadingBenchmarkRenderer = React.memo(
     rendererKey: number;
     rendererRef: React.Ref<NativeReadingRendererHandle>;
     highlightSet: Set<string>;
-    onBenchmarkEvent: NonNullable<NativeReadingRendererProps["onBenchmarkEvent"]>;
+    onBenchmarkEvent: NonNullable<
+      NativeReadingRendererProps["onBenchmarkEvent"]
+    >;
     onProfileRender: BenchmarkProfileRenderHandler;
     onScrollActivityChange: NonNullable<
       NativeReadingRendererProps["onScrollActivityChange"]
@@ -180,7 +189,9 @@ const getBenchmarkNow = () =>
     ? performance.now()
     : Date.now();
 
-const summarizeSamples = (samples: ProfileSample[]): ReadingBenchmarkProfileStats => {
+const summarizeSamples = (
+  samples: ProfileSample[],
+): ReadingBenchmarkProfileStats => {
   if (!samples.length) {
     return initialStats;
   }
@@ -241,6 +252,7 @@ const createScrollRunDraft = ({
   rowModes: new Map<number, boolean>(),
   tapCommits: 0,
   tapCancels: 0,
+  tapEvents: [],
 });
 
 const finalizeScrollRun = (
@@ -270,6 +282,7 @@ const finalizeScrollRun = (
   hydratedRows: run.hydratedRows,
   tapCommits: run.tapCommits,
   tapCancels: run.tapCancels,
+  tapSummary: summarizeReadingBenchmarkTapEvents(run.tapEvents),
 });
 
 const shouldLogBenchmarkEvent = (
@@ -288,7 +301,8 @@ const shouldLogBenchmarkEvent = (
       return true;
     }
     return (
-      event.itemIndex !== null && activeRun?.rowModes.get(event.itemIndex) === true
+      event.itemIndex !== null &&
+      activeRun?.rowModes.get(event.itemIndex) === true
     );
   }
 
@@ -536,6 +550,7 @@ export default function ReadingBenchmarkScreen() {
       }
 
       if (event.type === "tap") {
+        run.tapEvents.push(event);
         if (event.phase === "commit") {
           run.tapCommits += 1;
         } else if (event.phase === "press-out-cancel") {
@@ -564,10 +579,7 @@ export default function ReadingBenchmarkScreen() {
         setCurrentItemRange(nextRange);
       }
 
-      if (
-        event.type === "scroll-activity" &&
-        event.isScrolling
-      ) {
+      if (event.type === "scroll-activity" && event.isScrolling) {
         if (scrollRunFinishTimerRef.current !== null) {
           clearTimeout(scrollRunFinishTimerRef.current);
           scrollRunFinishTimerRef.current = null;
@@ -635,7 +647,10 @@ export default function ReadingBenchmarkScreen() {
     [],
   );
 
-  const handleScrollActivityChange = useCallback((_isScrolling: boolean) => {}, []);
+  const handleScrollActivityChange = useCallback(
+    (_isScrolling: boolean) => {},
+    [],
+  );
 
   const clearReplayTimers = useCallback(() => {
     replayTimerRefs.current.forEach((timer) => clearTimeout(timer));
@@ -647,7 +662,10 @@ export default function ReadingBenchmarkScreen() {
     const targetSentenceIndex =
       typeof resumeIndex === "number" && Number.isFinite(resumeIndex)
         ? resumeIndex
-        : Math.min(Math.floor(data.allSentences.length * 0.66), data.allSentences.length - 1);
+        : Math.min(
+            Math.floor(data.allSentences.length * 0.66),
+            data.allSentences.length - 1,
+          );
 
     if (targetSentenceIndex < 0) {
       return;
@@ -867,11 +885,23 @@ export default function ReadingBenchmarkScreen() {
             label="collocations"
             value={`${data.collocationCount}/${data.collocationSentenceCount}`}
           />
-          <MetricPill label="commits" value={String(profileStats.commitCount)} />
-          <MetricPill label="mount" value={formatMs(profileStats.mountActualMs)} />
-          <MetricPill label="last" value={formatMs(profileStats.lastActualMs)} />
+          <MetricPill
+            label="commits"
+            value={String(profileStats.commitCount)}
+          />
+          <MetricPill
+            label="mount"
+            value={formatMs(profileStats.mountActualMs)}
+          />
+          <MetricPill
+            label="last"
+            value={formatMs(profileStats.lastActualMs)}
+          />
           <MetricPill label="max" value={formatMs(profileStats.maxActualMs)} />
-          <MetricPill label="avg" value={formatMs(profileStats.averageActualMs)} />
+          <MetricPill
+            label="avg"
+            value={formatMs(profileStats.averageActualMs)}
+          />
           <MetricPill label="base" value={formatMs(profileStats.lastBaseMs)} />
           <MetricPill
             label="initial"
@@ -879,7 +909,11 @@ export default function ReadingBenchmarkScreen() {
           />
           <MetricPill
             label="visible"
-            value={currentVisibleSentence === null ? "-" : String(currentVisibleSentence)}
+            value={
+              currentVisibleSentence === null
+                ? "-"
+                : String(currentVisibleSentence)
+            }
           />
           <MetricPill
             label="items"
@@ -948,7 +982,8 @@ export default function ReadingBenchmarkScreen() {
             </Text>
           </TouchableOpacity>
           <Text className="self-center text-text-muted text-[11px] leading-4">
-            Swipe after initial lock to emit scroll-run; tap words to emit tap probes.
+            Swipe after initial lock to emit scroll-run; tap words to emit tap
+            probes.
           </Text>
         </View>
       </View>

@@ -32,6 +32,49 @@ vi.mock("../native/NativeReadingRenderer", async () => {
           >
             <Text>Mock Scroll Render</Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => {
+              _props.onBenchmarkEvent?.({
+                type: "scroll-activity",
+                isScrolling: true,
+              });
+              _props.onBenchmarkEvent?.({
+                type: "tap",
+                phase: "press-out-cancel",
+                sentenceIndex: 1,
+                lookupText: "focus",
+                wordIndex: 0,
+                tokenIndex: 0,
+                durationMs: 240,
+                movePx: 18,
+                isDragging: true,
+                isMomentum: false,
+                sinceScrollEndMs: 24,
+                sinceMomentumEndMs: null,
+                cancelReason: "moved",
+              });
+              _props.onBenchmarkEvent?.({
+                type: "tap",
+                phase: "commit",
+                sentenceIndex: 1,
+                lookupText: "focus",
+                wordIndex: 0,
+                tokenIndex: 0,
+                durationMs: null,
+                movePx: null,
+                isDragging: false,
+                isMomentum: false,
+                sinceScrollEndMs: 30,
+                sinceMomentumEndMs: null,
+              });
+              _props.onBenchmarkEvent?.({
+                type: "scroll-activity",
+                isScrolling: false,
+              });
+            }}
+          >
+            <Text>Emit Scroll Run</Text>
+          </TouchableOpacity>
         </View>
       );
     }),
@@ -68,9 +111,9 @@ describe("ReadingBenchmarkScreen profiling", () => {
 
     expect(profileLogsAfterFirstStatsRefresh).toBe(1);
     expect(profileLogsAfterSecondStatsRefresh).toBe(1);
-    expect(benchmarkScreenMocks.nativeRendererRenderCount).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(
+      benchmarkScreenMocks.nativeRendererRenderCount,
+    ).toHaveBeenCalledTimes(1);
   });
 
   it("freezes the initial profile before scroll-driven renderer updates", () => {
@@ -99,9 +142,42 @@ describe("ReadingBenchmarkScreen profiling", () => {
 
     expect(profileLogsBeforeInitialLock).toBe(1);
     expect(profileLogsAfterScrollRender).toBe(1);
-    expect(benchmarkScreenMocks.nativeRendererRenderCount).toHaveBeenCalledTimes(
-      2,
+    expect(
+      benchmarkScreenMocks.nativeRendererRenderCount,
+    ).toHaveBeenCalledTimes(2);
+  });
+
+  it("includes tap latency summary in scroll-run logs", () => {
+    vi.useFakeTimers();
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    fireEvent.press(screen.getByText("Emit Scroll Run"));
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+
+    const scrollRunCall = consoleInfo.mock.calls.find(
+      ([label]) => label === "[ReadingBenchmark] scroll-run",
     );
+    expect(scrollRunCall).toBeTruthy();
+    expect(JSON.parse(String(scrollRunCall?.[1]))).toMatchObject({
+      tapCommits: 1,
+      tapCancels: 1,
+      tapSummary: {
+        commits: 1,
+        pressOutCancels: 1,
+        cancelReasons: { moved: 1 },
+        draggingCancels: 1,
+        nearScrollCancels: 1,
+        durationMs: { count: 1, average: 240, max: 240 },
+        movePx: { count: 1, average: 18, max: 18 },
+      },
+    });
   });
 
   it("can switch the benchmark to a long repeated corpus", () => {
