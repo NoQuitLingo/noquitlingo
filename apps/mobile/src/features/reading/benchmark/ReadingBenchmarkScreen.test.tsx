@@ -116,6 +116,22 @@ describe("ReadingBenchmarkScreen profiling", () => {
     ).toHaveBeenCalledTimes(1);
   });
 
+  it("logs fixture health once for benchmark route captures", () => {
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+
+    const healthLogs = consoleInfo.mock.calls.filter(
+      ([label]) => label === "[ReadingBenchmark] health",
+    );
+
+    expect(healthLogs).toHaveLength(1);
+    expect(JSON.parse(String(healthLogs[0]?.[1]))).toMatchObject({
+      status: "pass",
+      failedCheckCount: 0,
+    });
+  });
+
   it("freezes the initial profile before scroll-driven renderer updates", () => {
     vi.useFakeTimers();
     const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});

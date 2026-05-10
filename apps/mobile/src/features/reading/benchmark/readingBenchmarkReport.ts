@@ -256,6 +256,40 @@ export function createReadingBenchmarkCaptureId(now = Date.now()): string {
   return `rb-${now.toString(36)}-${captureSequence.toString(36)}`;
 }
 
+export interface ReadingBenchmarkDataReport {
+  captureId: string;
+  sourceId: string;
+  title: string;
+  corpusVariant: string;
+  repeatCount: number;
+  renderMode: ReadingBenchmarkRenderMode;
+  articleSentences: number;
+  articleBlocks: number;
+  renderNodes: number;
+  lookupLogs: number;
+  lookupItems: number;
+  masteredLookupTexts: number;
+  collocationSentenceCount: number;
+  collocationCount: number;
+  emptyCollocationSentences: number;
+}
+
+export interface ReadingBenchmarkHealthCheck {
+  name: string;
+  ok: boolean;
+  value: number;
+  threshold: number;
+  operator: ">=" | "<=";
+  severity: "warn";
+}
+
+export interface ReadingBenchmarkHealthReport {
+  status: "pass" | "warn";
+  failedCheckCount: number;
+  checks: ReadingBenchmarkHealthCheck[];
+  recommendations: string[];
+}
+
 export function buildReadingBenchmarkDataReport({
   captureId,
   data,
@@ -266,7 +300,7 @@ export function buildReadingBenchmarkDataReport({
   data: ReadingBenchmarkData;
   nodeCount: number;
   renderMode: ReadingBenchmarkRenderMode;
-}) {
+}): ReadingBenchmarkDataReport {
   return {
     captureId,
     sourceId: data.sourceId,
@@ -283,6 +317,72 @@ export function buildReadingBenchmarkDataReport({
     collocationSentenceCount: data.collocationSentenceCount,
     collocationCount: data.collocationCount,
     emptyCollocationSentences: data.harSummary.emptyCollocationSentences ?? 0,
+  };
+}
+
+function minCheck(
+  name: string,
+  value: number,
+  threshold: number,
+): ReadingBenchmarkHealthCheck {
+  return {
+    name,
+    ok: value >= threshold,
+    value,
+    threshold,
+    operator: ">=",
+    severity: "warn",
+  };
+}
+
+function maxCheck(
+  name: string,
+  value: number,
+  threshold: number,
+): ReadingBenchmarkHealthCheck {
+  return {
+    name,
+    ok: value <= threshold,
+    value,
+    threshold,
+    operator: "<=",
+    severity: "warn",
+  };
+}
+
+export function buildReadingBenchmarkHealthReport({
+  dataReport,
+}: {
+  dataReport: ReadingBenchmarkDataReport;
+}): ReadingBenchmarkHealthReport {
+  const collocationCoverage =
+    dataReport.articleSentences > 0
+      ? dataReport.collocationSentenceCount / dataReport.articleSentences
+      : 0;
+  const checks = [
+    minCheck("article-sentences", dataReport.articleSentences, 200),
+    minCheck("render-nodes", dataReport.renderNodes, 100),
+    minCheck("lookup-logs", dataReport.lookupLogs, 100),
+    minCheck("collocation-coverage", collocationCoverage, 0.95),
+    maxCheck(
+      "empty-collocation-sentences",
+      dataReport.emptyCollocationSentences,
+      10,
+    ),
+  ];
+  const failedCheckCount = checks.filter((check) => !check.ok).length;
+
+  return {
+    status: failedCheckCount === 0 ? "pass" : "warn",
+    failedCheckCount,
+    checks,
+    recommendations:
+      failedCheckCount === 0
+        ? []
+        : [
+            "Regenerate or inspect the benchmark fixture before comparing performance branches.",
+            "Treat profile and scroll-run captures as exploratory until fixture health passes.",
+          ],
   };
 }
 

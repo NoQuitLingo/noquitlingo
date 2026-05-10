@@ -4,6 +4,7 @@ import { getReadingBenchmarkData } from "./readingBenchmarkData";
 import {
   buildReadingBenchmarkDataReport,
   buildReadingBenchmarkEventReport,
+  buildReadingBenchmarkHealthReport,
   buildReadingBenchmarkProfileReport,
   buildReadingBenchmarkReplayStepReport,
   buildReadingBenchmarkScrollRunComparisonReport,
@@ -109,6 +110,67 @@ describe("reading benchmark report", () => {
       commitCount: 2,
       mountActualMs: 12.345,
       lastBaseMs: 44.5,
+    });
+  });
+
+  it("marks the bundled benchmark fixture healthy for route smoke captures", () => {
+    const data = getReadingBenchmarkData();
+    const dataReport = buildReadingBenchmarkDataReport({
+      captureId: "rb-test-capture",
+      data,
+      nodeCount: 182,
+      renderMode: "viewport",
+    });
+
+    expect(buildReadingBenchmarkHealthReport({ dataReport })).toMatchObject({
+      status: "pass",
+      failedCheckCount: 0,
+      checks: expect.arrayContaining([
+        expect.objectContaining({ name: "article-sentences", ok: true }),
+        expect.objectContaining({ name: "lookup-logs", ok: true }),
+        expect.objectContaining({ name: "collocation-coverage", ok: true }),
+      ]),
+      recommendations: [],
+    });
+  });
+
+  it("returns actionable warnings when fixture observability is too small", () => {
+    expect(
+      buildReadingBenchmarkHealthReport({
+        dataReport: {
+          captureId: "rb-tiny",
+          sourceId: "benchmark:tiny",
+          title: "Tiny fixture",
+          corpusVariant: "tiny",
+          repeatCount: 1,
+          renderMode: "viewport",
+          articleSentences: 24,
+          articleBlocks: 8,
+          renderNodes: 18,
+          lookupLogs: 4,
+          lookupItems: 4,
+          masteredLookupTexts: 0,
+          collocationSentenceCount: 10,
+          collocationCount: 12,
+          emptyCollocationSentences: 14,
+        },
+      }),
+    ).toMatchObject({
+      status: "warn",
+      failedCheckCount: 5,
+      checks: expect.arrayContaining([
+        expect.objectContaining({ name: "article-sentences", ok: false }),
+        expect.objectContaining({ name: "render-nodes", ok: false }),
+        expect.objectContaining({ name: "lookup-logs", ok: false }),
+        expect.objectContaining({ name: "collocation-coverage", ok: false }),
+        expect.objectContaining({
+          name: "empty-collocation-sentences",
+          ok: false,
+        }),
+      ]),
+      recommendations: expect.arrayContaining([
+        "Regenerate or inspect the benchmark fixture before comparing performance branches.",
+      ]),
     });
   });
 

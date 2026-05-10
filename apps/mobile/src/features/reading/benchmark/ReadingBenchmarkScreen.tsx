@@ -30,6 +30,7 @@ import {
 import {
   buildReadingBenchmarkDataReport,
   buildReadingBenchmarkEventReport,
+  buildReadingBenchmarkHealthReport,
   buildReadingBenchmarkProfileReport,
   buildReadingBenchmarkReplayStepReport,
   buildReadingBenchmarkScrollRunReport,
@@ -374,16 +375,19 @@ export default function ReadingBenchmarkScreen() {
   const initialProfileLockedRef = useRef(false);
 
   useEffect(() => {
+    const dataReport = buildReadingBenchmarkDataReport({
+      captureId,
+      data,
+      nodeCount: normalized.nodes.length,
+      renderMode,
+    });
     console.info(
       "[ReadingBenchmark] data",
-      JSON.stringify(
-        buildReadingBenchmarkDataReport({
-          captureId,
-          data,
-          nodeCount: normalized.nodes.length,
-          renderMode,
-        }),
-      ),
+      JSON.stringify(dataReport),
+    );
+    console.info(
+      "[ReadingBenchmark] health",
+      JSON.stringify(buildReadingBenchmarkHealthReport({ dataReport })),
     );
   }, [captureId, data, normalized.nodes.length, renderMode]);
 
