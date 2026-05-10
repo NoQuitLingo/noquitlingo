@@ -31,9 +31,12 @@ import {
   buildReadingBenchmarkDataReport,
   buildReadingBenchmarkEventReport,
   buildReadingBenchmarkProfileReport,
+  buildReadingBenchmarkReplayStepReport,
   buildReadingBenchmarkScrollRunReport,
+  summarizeReadingBenchmarkReplaySteps,
   type ReadingBenchmarkItemRange,
   type ReadingBenchmarkProfileStats,
+  type ReadingBenchmarkReplayStepStats,
   type ReadingBenchmarkRenderMode,
   type ReadingBenchmarkScrollRunStats,
 } from "./readingBenchmarkReport";
@@ -85,6 +88,7 @@ const benchmarkCriticalSentenceRange = { startIndex: 0, endIndex: 21 };
 const initialProfileLockMs = 1200;
 const layoutShiftEpsilonPx = 1;
 const scrollRunSettleMs = 900;
+const replayStepSettleMs = 900;
 
 const emptyItemRange: ReadingBenchmarkItemRange = {
   firstIndex: null,
@@ -342,6 +346,8 @@ export default function ReadingBenchmarkScreen() {
   const profileLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRunFinishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restoreProbeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const replayTimerRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const nextReplayIdRef = useRef(1);
   const statsRefreshRenderRef = useRef(false);
   const initialProfileLockedRef = useRef(false);
 
@@ -625,6 +631,11 @@ export default function ReadingBenchmarkScreen() {
 
   const handleScrollActivityChange = useCallback((_isScrolling: boolean) => {}, []);
 
+  const clearReplayTimers = useCallback(() => {
+    replayTimerRefs.current.forEach((timer) => clearTimeout(timer));
+    replayTimerRefs.current = [];
+  }, []);
+
   const runRestoreProbe = useCallback(() => {
     const resumeIndex = data.article.metadata?.resume_anchor?.index;
     const targetSentenceIndex =
@@ -673,6 +684,75 @@ export default function ReadingBenchmarkScreen() {
     }, 1400);
   }, [data.allSentences.length, data.article.metadata?.resume_anchor]);
 
+  const runReplayProbe = useCallback(() => {
+    clearReplayTimers();
+
+    const lastSentenceIndex = data.allSentences.length - 1;
+    const targets = Array.from(
+      new Set(
+        [
+          0,
+          Math.floor(lastSentenceIndex * 0.25),
+          Math.floor(lastSentenceIndex * 0.5),
+          Math.floor(lastSentenceIndex * 0.75),
+          lastSentenceIndex,
+        ].filter((index) => index >= 0),
+      ),
+    );
+    if (!targets.length) {
+      return;
+    }
+
+    const replayId = nextReplayIdRef.current;
+    nextReplayIdRef.current += 1;
+    const steps: ReadingBenchmarkReplayStepStats[] = [];
+    console.info(
+      "[ReadingBenchmark] replay-start",
+      JSON.stringify({ replayId, targets }),
+    );
+
+    const runStep = (stepIndex: number) => {
+      const targetSentenceIndex = targets[stepIndex];
+      if (targetSentenceIndex === undefined) {
+        console.info(
+          "[ReadingBenchmark] replay-summary",
+          JSON.stringify(summarizeReadingBenchmarkReplaySteps({ replayId, steps })),
+        );
+        return;
+      }
+
+      const startedAt = getBenchmarkNow();
+      rendererRef.current?.jumpToSentence(targetSentenceIndex, {
+        animated: false,
+        align: "center",
+      });
+
+      const timer = setTimeout(() => {
+        replayTimerRefs.current = replayTimerRefs.current.filter(
+          (currentTimer) => currentTimer !== timer,
+        );
+        const step = buildReadingBenchmarkReplayStepReport({
+          replayId,
+          stepIndex,
+          targetSentenceIndex,
+          finalVisibleSentence: latestVisibleSentenceRef.current,
+          finalItemRange: cloneItemRange(latestItemRangeRef.current),
+          durationMs: getBenchmarkNow() - startedAt,
+        });
+        steps.push(step);
+        console.info(
+          "[ReadingBenchmark] replay-step",
+          JSON.stringify(step),
+        );
+        runStep(stepIndex + 1);
+      }, replayStepSettleMs);
+
+      replayTimerRefs.current.push(timer);
+    };
+
+    runStep(0);
+  }, [clearReplayTimers, data.allSentences.length]);
+
   useEffect(() => {
     return () => {
       if (statsTimerRef.current !== null) {
@@ -687,8 +767,9 @@ export default function ReadingBenchmarkScreen() {
       if (restoreProbeTimerRef.current !== null) {
         clearTimeout(restoreProbeTimerRef.current);
       }
+      clearReplayTimers();
     };
-  }, []);
+  }, [clearReplayTimers]);
 
   const resetBenchmark = useCallback(() => {
     if (statsTimerRef.current !== null) {
@@ -707,6 +788,7 @@ export default function ReadingBenchmarkScreen() {
       clearTimeout(restoreProbeTimerRef.current);
       restoreProbeTimerRef.current = null;
     }
+    clearReplayTimers();
     statsRefreshRenderRef.current = false;
     initialProfileLockedRef.current = false;
     scrollRunRef.current = null;
@@ -720,7 +802,7 @@ export default function ReadingBenchmarkScreen() {
     samplesRef.current = [];
     setProfileStats(initialStats);
     setRendererKey((value) => value + 1);
-  }, []);
+  }, [clearReplayTimers]);
 
   const switchCorpusVariant = useCallback(() => {
     resetBenchmark();
@@ -848,6 +930,15 @@ export default function ReadingBenchmarkScreen() {
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
               Restore Probe
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={runReplayProbe}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              Replay Probe
             </Text>
           </TouchableOpacity>
           <Text className="self-center text-text-muted text-[11px] leading-4">

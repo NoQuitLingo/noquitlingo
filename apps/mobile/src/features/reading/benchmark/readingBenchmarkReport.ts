@@ -61,6 +61,27 @@ export interface ReadingBenchmarkScrollRunComparisonReport {
   eventCountDeltas: Record<string, number>;
 }
 
+export interface ReadingBenchmarkReplayStepStats {
+  replayId: number;
+  stepIndex: number;
+  targetSentenceIndex: number;
+  finalVisibleSentence: number | null;
+  sentenceDelta: number | null;
+  finalItemRange: ReadingBenchmarkItemRange;
+  durationMs: number;
+}
+
+export interface ReadingBenchmarkReplaySummaryStats {
+  replayId: number;
+  stepCount: number;
+  settledCount: number;
+  missedCount: number;
+  maxAbsSentenceDelta: number | null;
+  averageAbsSentenceDelta: number | null;
+  totalDurationMs: number;
+  slowestStepDurationMs: number | null;
+}
+
 const deltaOrNull = (
   baseline: number | null,
   candidate: number | null,
@@ -181,5 +202,55 @@ export function buildReadingBenchmarkScrollRunComparisonReport({
       baseline.eventCounts,
       candidate.eventCounts,
     ),
+  };
+}
+
+export function buildReadingBenchmarkReplayStepReport({
+  replayId,
+  stepIndex,
+  targetSentenceIndex,
+  finalVisibleSentence,
+  finalItemRange,
+  durationMs,
+}: Omit<ReadingBenchmarkReplayStepStats, "sentenceDelta">) {
+  return {
+    replayId,
+    stepIndex,
+    targetSentenceIndex,
+    finalVisibleSentence,
+    sentenceDelta:
+      finalVisibleSentence === null
+        ? null
+        : finalVisibleSentence - targetSentenceIndex,
+    finalItemRange,
+    durationMs,
+  };
+}
+
+export function summarizeReadingBenchmarkReplaySteps({
+  replayId,
+  steps,
+}: {
+  replayId: number;
+  steps: ReadingBenchmarkReplayStepStats[];
+}): ReadingBenchmarkReplaySummaryStats {
+  const settledDeltas = steps
+    .map((step) => step.sentenceDelta)
+    .filter((delta): delta is number => delta !== null);
+  const absDeltas = settledDeltas.map((delta) => Math.abs(delta));
+
+  return {
+    replayId,
+    stepCount: steps.length,
+    settledCount: settledDeltas.length,
+    missedCount: steps.length - settledDeltas.length,
+    maxAbsSentenceDelta: absDeltas.length ? Math.max(...absDeltas) : null,
+    averageAbsSentenceDelta: absDeltas.length
+      ? absDeltas.reduce((sum, delta) => sum + delta, 0) / absDeltas.length
+      : null,
+    totalDurationMs: steps.reduce((sum, step) => sum + step.durationMs, 0),
+    slowestStepDurationMs: steps.length
+      ? Math.max(...steps.map((step) => step.durationMs))
+      : null,
   };
 }

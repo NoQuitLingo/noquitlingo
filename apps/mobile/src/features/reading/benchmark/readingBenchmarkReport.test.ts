@@ -5,6 +5,8 @@ import {
   buildReadingBenchmarkDataReport,
   buildReadingBenchmarkScrollRunComparisonReport,
   buildReadingBenchmarkProfileReport,
+  buildReadingBenchmarkReplayStepReport,
+  summarizeReadingBenchmarkReplaySteps,
   type ReadingBenchmarkScrollRunStats,
 } from "./readingBenchmarkReport";
 
@@ -144,6 +146,61 @@ describe("reading benchmark report", () => {
       profileAverageActualMsDelta: 2.5,
       profileCommitCountDelta: 2,
       eventCountDeltas: { "cell-layout": -1, scroll: 3, tap: 3 },
+    });
+  });
+
+  it("summarizes deterministic replay drift for logcat comparison", () => {
+    const steps = [
+      buildReadingBenchmarkReplayStepReport({
+        replayId: 1,
+        stepIndex: 0,
+        targetSentenceIndex: 0,
+        finalVisibleSentence: 0,
+        finalItemRange: {
+          firstIndex: 0,
+          lastIndex: 5,
+          sentenceStartIndex: 0,
+          sentenceEndIndex: 12,
+        },
+        durationMs: 120,
+      }),
+      buildReadingBenchmarkReplayStepReport({
+        replayId: 1,
+        stepIndex: 1,
+        targetSentenceIndex: 90,
+        finalVisibleSentence: 93,
+        finalItemRange: {
+          firstIndex: 30,
+          lastIndex: 35,
+          sentenceStartIndex: 88,
+          sentenceEndIndex: 99,
+        },
+        durationMs: 240,
+      }),
+      buildReadingBenchmarkReplayStepReport({
+        replayId: 1,
+        stepIndex: 2,
+        targetSentenceIndex: 180,
+        finalVisibleSentence: null,
+        finalItemRange: {
+          firstIndex: null,
+          lastIndex: null,
+          sentenceStartIndex: null,
+          sentenceEndIndex: null,
+        },
+        durationMs: 360,
+      }),
+    ];
+
+    expect(summarizeReadingBenchmarkReplaySteps({ replayId: 1, steps })).toEqual({
+      replayId: 1,
+      stepCount: 3,
+      settledCount: 2,
+      missedCount: 1,
+      maxAbsSentenceDelta: 3,
+      averageAbsSentenceDelta: 1.5,
+      totalDurationMs: 720,
+      slowestStepDurationMs: 360,
     });
   });
 });

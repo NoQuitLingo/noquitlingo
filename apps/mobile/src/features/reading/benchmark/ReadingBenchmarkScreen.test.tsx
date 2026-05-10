@@ -6,6 +6,7 @@ import { renderWithProviders } from "../../../test/renderWithProviders";
 
 const benchmarkScreenMocks = vi.hoisted(() => ({
   nativeRendererRenderCount: vi.fn(),
+  jumpToSentence: vi.fn(),
 }));
 
 vi.mock("expo-router", () => ({
@@ -20,7 +21,7 @@ vi.mock("../native/NativeReadingRenderer", async () => {
     NativeReadingRenderer: React.forwardRef((_props: any, ref: any) => {
       const [scrollRenderCount, setScrollRenderCount] = React.useState(0);
       React.useImperativeHandle(ref, () => ({
-        jumpToSentence: vi.fn(),
+        jumpToSentence: benchmarkScreenMocks.jumpToSentence,
       }));
       benchmarkScreenMocks.nativeRendererRenderCount();
       return (
@@ -121,5 +122,33 @@ describe("ReadingBenchmarkScreen profiling", () => {
       articleSentences: 912,
     });
     expect(screen.getByText("Baseline")).toBeTruthy();
+  });
+
+  it("runs deterministic replay checkpoints from the benchmark controls", () => {
+    vi.useFakeTimers();
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+    fireEvent.press(screen.getByText("Replay Probe"));
+
+    expect(benchmarkScreenMocks.jumpToSentence).toHaveBeenCalledWith(0, {
+      animated: false,
+      align: "center",
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(10000);
+    });
+
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label]) => label === "[ReadingBenchmark] replay-step",
+      ),
+    ).toBe(true);
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label]) => label === "[ReadingBenchmark] replay-summary",
+      ),
+    ).toBe(true);
   });
 });
