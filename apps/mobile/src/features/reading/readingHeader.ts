@@ -22,8 +22,15 @@ export const formatReadingMetaLine = ({
   return parts.join(" · ");
 };
 
-export const formatLookupButtonLabel = (count: number) =>
-  count > 0 ? `LOOKUPS ${count}` : "LOOKUPS";
+export const formatLookupButtonLabel = (
+  count: number,
+  isLoading = false,
+) => {
+  if (isLoading) {
+    return "LOOKUPS loading";
+  }
+  return count > 0 ? `LOOKUPS ${count}` : "LOOKUPS";
+};
 
 export const getReadingLookupTriggerStyle = (): ViewStyle => ({
   position: "absolute",

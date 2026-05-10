@@ -27,6 +27,10 @@ describe("formatLookupButtonLabel", () => {
     expect(formatLookupButtonLabel(0)).toBe("LOOKUPS");
     expect(formatLookupButtonLabel(3)).toBe("LOOKUPS 3");
   });
+
+  it("does not announce an empty lookup count while logs are loading", () => {
+    expect(formatLookupButtonLabel(0, true)).toBe("LOOKUPS loading");
+  });
 });
 
 describe("getReadingLookupTriggerStyle", () => {

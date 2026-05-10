@@ -235,6 +235,7 @@ function ReadingScreen() {
     () => new Set(),
   );
   const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
+  const [lookupLoadedSourceId, setLookupLoadedSourceId] = useState("");
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
@@ -528,6 +529,7 @@ function ReadingScreen() {
         setRenderLookupItems([]);
         setMasteredLookupTexts(new Set());
         setLookupLoadFailed(false);
+        setLookupLoadedSourceId("");
         return;
       }
 
@@ -566,12 +568,14 @@ function ReadingScreen() {
           areStringSetsEqual(prev, masteredTexts) ? prev : masteredTexts,
         );
         setLookupLoadFailed((prev) => (prev ? false : prev));
+        setLookupLoadedSourceId(normalizedSourceId);
       } catch (error) {
         console.error("Failed to load reading lookup logs", error);
         setLookupItems([]);
         setRenderLookupItems([]);
         setMasteredLookupTexts(new Set());
         setLookupLoadFailed(true);
+        setLookupLoadedSourceId(normalizedSourceId);
       }
     },
     [resolveSentenceIndex],
@@ -652,6 +656,7 @@ function ReadingScreen() {
     setRenderLookupItems([]);
     setMasteredLookupTexts(new Set());
     setLookupLoadFailed(false);
+    setLookupLoadedSourceId("");
     setSuppressedLookupTexts([]);
     setReviewSignals({});
     setVisibleSentenceIndex(null);
@@ -715,6 +720,12 @@ function ReadingScreen() {
     article &&
       articleSourceId.trim() &&
       articleFetchSettledSourceId === articleSourceId.trim(),
+  );
+  const isLookupItemsLoading = Boolean(
+    article &&
+      articleSourceId.trim() &&
+      lookupLoadedSourceId !== articleSourceId.trim() &&
+      !lookupLoadFailed,
   );
 
   useEffect(() => {
@@ -1694,7 +1705,10 @@ function ReadingScreen() {
 
       {readerChromeState.showTextLearningControls ? (
         <TouchableOpacity
-          accessibilityLabel={formatLookupButtonLabel(lookupItems.length)}
+          accessibilityLabel={formatLookupButtonLabel(
+            lookupItems.length,
+            isLookupItemsLoading,
+          )}
           className="items-center gap-1 border border-r-0 border-border-default bg-bg-surface px-2 py-2"
           style={[
             nativeWindFallbacks.borderDefault,
@@ -1704,7 +1718,7 @@ function ReadingScreen() {
         >
           <ListChecks color="#4b5563" size={17} />
           <Text className="text-text-muted font-bold text-[10px]">
-            {lookupItems.length}
+            {isLookupItemsLoading ? "..." : lookupItems.length}
           </Text>
           <ChevronLeft color="#4b5563" size={15} />
         </TouchableOpacity>
