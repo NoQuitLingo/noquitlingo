@@ -303,7 +303,11 @@ function MetricPill({ label, value }: { label: string; value: string }) {
 
 export default function ReadingBenchmarkScreen() {
   const router = useRouter();
-  const data = useMemo(() => getReadingBenchmarkData(), []);
+  const [benchmarkRepeatCount, setBenchmarkRepeatCount] = useState(1);
+  const data = useMemo(
+    () => getReadingBenchmarkData({ repeatCount: benchmarkRepeatCount }),
+    [benchmarkRepeatCount],
+  );
   const normalized = useMemo(
     () => normalizeArticleNodes(data.renderArticle),
     [data.renderArticle],
@@ -718,6 +722,11 @@ export default function ReadingBenchmarkScreen() {
     setRendererKey((value) => value + 1);
   }, []);
 
+  const switchCorpusVariant = useCallback(() => {
+    resetBenchmark();
+    setBenchmarkRepeatCount((value) => (value === 1 ? 4 : 1));
+  }, [resetBenchmark]);
+
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -762,6 +771,7 @@ export default function ReadingBenchmarkScreen() {
           className="mt-3"
           contentContainerStyle={{ gap: 8, paddingRight: 12 }}
         >
+          <MetricPill label="corpus" value={data.corpusVariant} />
           <MetricPill label="sentences" value={String(data.allSentences.length)} />
           <MetricPill label="nodes" value={String(normalized.nodes.length)} />
           <MetricPill label="lookups" value={String(data.lookupItems.length)} />
@@ -822,6 +832,15 @@ export default function ReadingBenchmarkScreen() {
         </ScrollView>
 
         <View className="mt-3 flex-row flex-wrap gap-2">
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={switchCorpusVariant}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              {benchmarkRepeatCount === 1 ? "Long x4" : "Baseline"}
+            </Text>
+          </TouchableOpacity>
           <TouchableOpacity
             className="rounded-full border border-border-default px-3 py-2"
             style={nativeWindFallbacks.borderDefault}

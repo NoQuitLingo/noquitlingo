@@ -102,4 +102,24 @@ describe("ReadingBenchmarkScreen profiling", () => {
       2,
     );
   });
+
+  it("can switch the benchmark to a long repeated corpus", () => {
+    vi.useFakeTimers();
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+    fireEvent.press(screen.getByText("Long x4"));
+
+    const dataLogs = consoleInfo.mock.calls.filter(
+      ([label]) => label === "[ReadingBenchmark] data",
+    );
+    const latestReport = JSON.parse(dataLogs[dataLogs.length - 1]?.[1] as string);
+
+    expect(latestReport).toMatchObject({
+      corpusVariant: "repeat-4x",
+      repeatCount: 4,
+      articleSentences: 912,
+    });
+    expect(screen.getByText("Baseline")).toBeTruthy();
+  });
 });

@@ -24,6 +24,8 @@ import {
 
 export interface ReadingBenchmarkData {
   sourceId: string;
+  corpusVariant: string;
+  repeatCount: number;
   article: ArticleDetail;
   renderArticle: ArticleDetail;
   allSentences: string[];
@@ -35,6 +37,10 @@ export interface ReadingBenchmarkData {
   collocationCount: number;
   prefetchSentences: string[];
   harSummary: typeof readingBenchmarkHarSummary;
+}
+
+export interface ReadingBenchmarkDataOptions {
+  repeatCount?: number;
 }
 
 const normalizeSentence = (sentence: string): string =>
@@ -89,6 +95,41 @@ const buildArticle = (): ArticleDetail => {
   };
 };
 
+const normalizeRepeatCount = (repeatCount: number | undefined): number => {
+  if (typeof repeatCount !== "number" || !Number.isFinite(repeatCount)) {
+    return 1;
+  }
+  return Math.max(1, Math.floor(repeatCount));
+};
+
+const repeatText = (
+  text: string | undefined,
+  repeatCount: number,
+): string | undefined => {
+  if (typeof text !== "string" || repeatCount <= 1) {
+    return text;
+  }
+  return Array.from({ length: repeatCount }, () => text).join("\n\n");
+};
+
+const buildRepeatedArticle = (
+  article: ArticleDetail,
+  repeatCount: number,
+): ArticleDetail => {
+  if (repeatCount <= 1) {
+    return article;
+  }
+
+  return {
+    ...article,
+    content: repeatText(article.content, repeatCount) || "",
+    full_text: repeatText(article.full_text, repeatCount),
+    blocks: Array.from({ length: repeatCount }).flatMap(() =>
+      article.blocks.map((block) => ({ ...block })),
+    ),
+  };
+};
+
 const buildCollocationIndex = () => {
   const index = new Map<string, Collocation[]>();
   Object.entries(readingBenchmarkCollocationsBySentence).forEach(
@@ -99,14 +140,18 @@ const buildCollocationIndex = () => {
   return index;
 };
 
-let cachedData: ReadingBenchmarkData | null = null;
+const cachedDataByRepeatCount = new Map<number, ReadingBenchmarkData>();
 
-export function getReadingBenchmarkData(): ReadingBenchmarkData {
+export function getReadingBenchmarkData(
+  options: ReadingBenchmarkDataOptions = {},
+): ReadingBenchmarkData {
+  const repeatCount = normalizeRepeatCount(options.repeatCount);
+  const cachedData = cachedDataByRepeatCount.get(repeatCount);
   if (cachedData) {
     return cachedData;
   }
 
-  const article = buildArticle();
+  const article = buildRepeatedArticle(buildArticle(), repeatCount);
   const sourceId = article.source_id || readingBenchmarkHarSummary.sourceId;
   const allSentences = collectArticleSentences(article);
   const resolveSentenceIndex = (sentence: string) => {
@@ -126,8 +171,10 @@ export function getReadingBenchmarkData(): ReadingBenchmarkData {
     readingBenchmarkCollocationsBySentence,
   ).reduce((total, items) => total + items.length, 0);
 
-  cachedData = {
+  const data = {
     sourceId,
+    corpusVariant: repeatCount === 1 ? "baseline" : `repeat-${repeatCount}x`,
+    repeatCount,
     article,
     renderArticle,
     allSentences,
@@ -142,7 +189,8 @@ export function getReadingBenchmarkData(): ReadingBenchmarkData {
     harSummary: readingBenchmarkHarSummary,
   };
 
-  return cachedData;
+  cachedDataByRepeatCount.set(repeatCount, data);
+  return data;
 }
 
 export function createReadingBenchmarkCollocationStore(

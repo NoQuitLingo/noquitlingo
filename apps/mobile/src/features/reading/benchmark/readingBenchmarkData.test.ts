@@ -19,4 +19,19 @@ describe("reading benchmark data", () => {
     expect(data.collocationSentenceCount).toBe(228);
     expect(data.collocationCount).toBeGreaterThan(84);
   });
+
+  it("builds a repeated long corpus variant for stress benchmarking", () => {
+    const baseline = getReadingBenchmarkData();
+    const longCorpus = getReadingBenchmarkData({ repeatCount: 3 });
+
+    expect(longCorpus.corpusVariant).toBe("repeat-3x");
+    expect(longCorpus.repeatCount).toBe(3);
+    expect(longCorpus.article.blocks).toHaveLength(baseline.article.blocks.length * 3);
+    expect(longCorpus.allSentences).toHaveLength(baseline.allSentences.length * 3);
+    expect(longCorpus.collocationSentenceCount).toBe(
+      baseline.collocationSentenceCount,
+    );
+    expect(longCorpus.collocationCount).toBe(baseline.collocationCount);
+    expect(longCorpus.lookupItems.length).toBe(baseline.lookupItems.length);
+  });
 });

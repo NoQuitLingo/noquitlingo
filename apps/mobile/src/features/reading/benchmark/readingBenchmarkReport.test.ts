@@ -19,12 +19,32 @@ describe("reading benchmark report", () => {
         renderMode: "viewport",
       }),
     ).toMatchObject({
+      corpusVariant: "baseline",
+      repeatCount: 1,
       renderMode: "viewport",
       articleSentences: 228,
       lookupLogs: 117,
       collocationSentenceCount: 228,
       collocationCount: 771,
       emptyCollocationSentences: 5,
+    });
+  });
+
+  it("includes long corpus identifiers in data reports", () => {
+    const data = getReadingBenchmarkData({ repeatCount: 4 });
+
+    expect(
+      buildReadingBenchmarkDataReport({
+        data,
+        nodeCount: 728,
+        renderMode: "viewport",
+      }),
+    ).toMatchObject({
+      corpusVariant: "repeat-4x",
+      repeatCount: 4,
+      articleSentences: 912,
+      articleBlocks: 284,
+      renderNodes: 728,
     });
   });
 

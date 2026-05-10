@@ -95,6 +95,8 @@ export function buildReadingBenchmarkDataReport({
   return {
     sourceId: data.sourceId,
     title: data.harSummary.title,
+    corpusVariant: data.corpusVariant,
+    repeatCount: data.repeatCount,
     renderMode,
     articleSentences: data.allSentences.length,
     articleBlocks: data.article.blocks.length,
