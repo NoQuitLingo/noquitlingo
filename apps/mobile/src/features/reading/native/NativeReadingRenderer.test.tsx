@@ -304,16 +304,7 @@ describe("NativeReadingRenderer", () => {
     expect(latestLegendListProps.maxToRenderPerBatch).toBe(1);
     expect(latestLegendListProps.updateCellsBatchingPeriod).toBe(100);
     expect(latestLegendListProps.windowSize).toBe(5);
-    expect(latestLegendListProps.getItemLayout(undefined, 0)).toEqual({
-      index: 0,
-      length: 92,
-      offset: 0,
-    });
-    expect(latestLegendListProps.getItemLayout(undefined, 1)).toEqual({
-      index: 1,
-      length: 176,
-      offset: 92,
-    });
+    expect(latestLegendListProps.getItemLayout).toBeUndefined();
   });
 
   it("keys heterogeneous reading cells by stable node id", () => {

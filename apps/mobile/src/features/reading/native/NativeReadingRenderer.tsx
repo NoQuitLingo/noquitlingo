@@ -503,15 +503,6 @@ export const NativeReadingRenderer = forwardRef<
     return measuredLayout?.y ?? estimatedItemOffsets.get(itemIndex) ?? null;
   }, [estimatedItemOffsets, nodes]);
 
-  const getEstimatedItemLayout = useCallback(
-    (_data: ArrayLike<NativeReadingNode> | null | undefined, index: number) => ({
-      index,
-      length: nodes[index] ? getEstimatedReadingItemSize(index, nodes[index]) : 0,
-      offset: estimatedItemOffsets.get(index) ?? 0,
-    }),
-    [estimatedItemOffsets, nodes],
-  );
-
   const getCurrentItemOffsets = useCallback(
     () => {
       const offsets = new Map<number, number>();
@@ -1261,7 +1252,6 @@ export const NativeReadingRenderer = forwardRef<
       keyExtractor={(item: NativeReadingNode) => item.nodeId}
       renderItem={renderItem}
       initialNumToRender={1}
-      getItemLayout={getEstimatedItemLayout}
       maxToRenderPerBatch={1}
       removeClippedSubviews={false}
       scrollEventThrottle={16}
