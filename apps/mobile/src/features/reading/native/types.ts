@@ -60,10 +60,12 @@ export interface SentenceIndexRange {
 export type ReadingScrollDirection = "up" | "down" | "idle";
 
 export interface ReadingTouchState {
+  isScrollActive: boolean;
   isDragging: boolean;
   isMomentum: boolean;
   sinceScrollEndMs: number | null;
   sinceMomentumEndMs: number | null;
+  sinceLastScrollEventMs: number | null;
 }
 
 export type NativeReadingBenchmarkEvent =
@@ -142,10 +144,13 @@ export type NativeReadingBenchmarkEvent =
       tokenIndex: number | null;
       durationMs: number | null;
       movePx: number | null;
+      dragState?: "clear" | "active" | "stale" | null;
+      isScrollActive?: boolean | null;
       isDragging: boolean | null;
       isMomentum: boolean | null;
       sinceScrollEndMs: number | null;
       sinceMomentumEndMs: number | null;
+      sinceLastScrollEventMs?: number | null;
       eventTimeMs?: number;
       cancelReason?: "moved" | "dragging" | "duration" | "different-token";
     }
@@ -154,10 +159,12 @@ export type NativeReadingBenchmarkEvent =
       sentenceIndex: number;
       lookupText: string;
       handlerDurationMs: number | null;
+      isScrollActive?: boolean | null;
       isDragging: boolean | null;
       isMomentum: boolean | null;
       sinceScrollEndMs: number | null;
       sinceMomentumEndMs: number | null;
+      sinceLastScrollEventMs?: number | null;
       eventTimeMs?: number;
     }
   | {

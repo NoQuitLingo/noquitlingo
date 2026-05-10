@@ -66,6 +66,7 @@ export interface ReadingBenchmarkTapSummary {
   movePx: ReadingBenchmarkNumericSummary;
   draggingCancels: number;
   nearScrollCancels: number;
+  staleDraggingPressOutCommits: number;
 }
 
 export interface ReadingBenchmarkRuntimeHealthSummary {
@@ -119,6 +120,7 @@ export interface ReadingBenchmarkTapDeliverySummary {
   lookupHandlerEndCount: number;
   matchedTapHandlerCount: number;
   tapWithoutHandlerCount: number;
+  staleDraggingPressOutCommits: number;
   maxTapToHandlerLatencyMs: number | null;
   averageTapToHandlerLatencyMs: number | null;
   handlerDurationMs: ReadingBenchmarkNumericSummary;
@@ -189,6 +191,7 @@ export function summarizeReadingBenchmarkTapEvents(
     movePx: { count: 0, average: null, max: null },
     draggingCancels: 0,
     nearScrollCancels: 0,
+    staleDraggingPressOutCommits: 0,
   };
 
   events.forEach((event) => {
@@ -204,6 +207,9 @@ export function summarizeReadingBenchmarkTapEvents(
 
     if (event.phase === "press-out-commit") {
       summary.pressOutCommits += 1;
+      if (event.dragState === "stale") {
+        summary.staleDraggingPressOutCommits += 1;
+      }
       return;
     }
     if (event.phase === "commit") {
@@ -486,6 +492,12 @@ export function summarizeReadingBenchmarkTapDelivery(
     lookupHandlerEndCount: handlerEnds.length,
     matchedTapHandlerCount,
     tapWithoutHandlerCount: Math.max(0, tapCommits.length - matchedTapHandlerCount),
+    staleDraggingPressOutCommits: events.filter(
+      (event) =>
+        event.type === "tap" &&
+        event.phase === "press-out-commit" &&
+        event.dragState === "stale",
+    ).length,
     maxTapToHandlerLatencyMs: tapToHandlerLatencyMs.length
       ? Math.max(...tapToHandlerLatencyMs)
       : null,

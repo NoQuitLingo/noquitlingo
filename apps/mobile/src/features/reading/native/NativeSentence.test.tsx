@@ -16,6 +16,12 @@ vi.mock("react-native", async () => {
     Pressable: createHostComponent("Pressable"),
     Text: createHostComponent("Text"),
     View: createHostComponent("View"),
+    InteractionManager: {
+      runAfterInteractions: (callback: () => void) => {
+        const timer = setTimeout(callback, 0);
+        return { cancel: () => clearTimeout(timer) };
+      },
+    },
   };
 });
 
@@ -61,5 +67,104 @@ describe("getNativeSentenceTokenStyle", () => {
     expect(
       (tokenStyle.lineHeight as number) + (tokenStyle.marginBottom as number),
     ).toBe(34);
+  });
+
+  it("commits a token lookup when drag state is stale after background loading", () => {
+    const onWordPress = vi.fn();
+    const onBenchmarkEvent = vi.fn();
+    const tree = renderTree(
+      <NativeSentence
+        text="Focus on clarity."
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+        onBenchmarkEvent={onBenchmarkEvent}
+        getScrollTouchState={() => ({
+          isScrollActive: true,
+          isDragging: true,
+          isMomentum: false,
+          sinceScrollEndMs: null,
+          sinceMomentumEndMs: null,
+          sinceLastScrollEventMs: 220,
+        })}
+      />,
+    );
+
+    const token = tree.root.find(
+      (instance) => instance.props?.testID === "token-0-focus",
+    );
+
+    act(() => {
+      token.props.onPressIn({
+        nativeEvent: { pageX: 10, pageY: 20 },
+        stopPropagation: vi.fn(),
+      });
+      token.props.onPressOut({
+        nativeEvent: { pageX: 11, pageY: 20 },
+        stopPropagation: vi.fn(),
+      });
+    });
+
+    expect(onWordPress).toHaveBeenCalledWith(
+      "focus",
+      "Focus on clarity.",
+      0,
+    );
+    expect(onBenchmarkEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "tap",
+        phase: "press-out-commit",
+        dragState: "stale",
+        sinceLastScrollEventMs: 220,
+      }),
+    );
+    expect(onBenchmarkEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "lookup-handler-start" }),
+    );
+  });
+
+  it("still cancels a token press during active drag movement", () => {
+    const onWordPress = vi.fn();
+    const onBenchmarkEvent = vi.fn();
+    const tree = renderTree(
+      <NativeSentence
+        text="Focus on clarity."
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+        onBenchmarkEvent={onBenchmarkEvent}
+        getScrollTouchState={() => ({
+          isScrollActive: true,
+          isDragging: true,
+          isMomentum: false,
+          sinceScrollEndMs: null,
+          sinceMomentumEndMs: null,
+          sinceLastScrollEventMs: 40,
+        })}
+      />,
+    );
+
+    const token = tree.root.find(
+      (instance) => instance.props?.testID === "token-0-focus",
+    );
+
+    act(() => {
+      token.props.onPressIn({
+        nativeEvent: { pageX: 10, pageY: 20 },
+        stopPropagation: vi.fn(),
+      });
+      token.props.onPressOut({
+        nativeEvent: { pageX: 11, pageY: 20 },
+        stopPropagation: vi.fn(),
+      });
+    });
+
+    expect(onWordPress).not.toHaveBeenCalled();
+    expect(onBenchmarkEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "tap",
+        phase: "press-out-cancel",
+        cancelReason: "dragging",
+        dragState: "active",
+      }),
+    );
   });
 });

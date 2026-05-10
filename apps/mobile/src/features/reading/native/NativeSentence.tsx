@@ -102,6 +102,7 @@ const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
 const TOKEN_FALLBACK_MAX_MOVE_PX = 14;
 const TOKEN_DUPLICATE_COMMIT_WINDOW_MS = 250;
+const TOKEN_STALE_DRAG_SCROLL_GAP_MS = 160;
 
 const getNow = () =>
   typeof performance !== "undefined" && typeof performance.now === "function"
@@ -124,6 +125,25 @@ type PendingTokenPress = {
   startedAt: number;
   pageX: number | null;
   pageY: number | null;
+};
+
+const getDragState = (
+  state: ReadingTouchState | null,
+): "clear" | "active" | "stale" => {
+  if (!state?.isDragging) {
+    return "clear";
+  }
+
+  if (
+    !state.isMomentum &&
+    typeof state.sinceLastScrollEventMs === "number" &&
+    Number.isFinite(state.sinceLastScrollEventMs) &&
+    state.sinceLastScrollEventMs >= TOKEN_STALE_DRAG_SCROLL_GAP_MS
+  ) {
+    return "stale";
+  }
+
+  return "active";
 };
 
 const markerHighlightListeners = new Set<
@@ -396,10 +416,13 @@ export const NativeSentence = React.memo(function NativeSentence({
             : null,
         durationMs: details.durationMs ?? null,
         movePx: details.movePx ?? null,
+        dragState: getDragState(state),
+        isScrollActive: state?.isScrollActive ?? null,
         isDragging: state?.isDragging ?? null,
         isMomentum: state?.isMomentum ?? null,
         sinceScrollEndMs: state?.sinceScrollEndMs ?? null,
         sinceMomentumEndMs: state?.sinceMomentumEndMs ?? null,
+        sinceLastScrollEventMs: state?.sinceLastScrollEventMs ?? null,
         eventTimeMs: getNow(),
         ...(details.cancelReason ? { cancelReason: details.cancelReason } : {}),
       });
@@ -436,10 +459,12 @@ export const NativeSentence = React.memo(function NativeSentence({
         sentenceIndex,
         lookupText,
         handlerDurationMs: null,
+        isScrollActive: touchState?.isScrollActive ?? null,
         isDragging: touchState?.isDragging ?? null,
         isMomentum: touchState?.isMomentum ?? null,
         sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
         sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
+        sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
         eventTimeMs: handlerStartedAt,
       });
       onWordPress?.(lookupText, text, sentenceIndex);
@@ -449,10 +474,12 @@ export const NativeSentence = React.memo(function NativeSentence({
         sentenceIndex,
         lookupText,
         handlerDurationMs: handlerEndedAt - handlerStartedAt,
+        isScrollActive: touchState?.isScrollActive ?? null,
         isDragging: touchState?.isDragging ?? null,
         isMomentum: touchState?.isMomentum ?? null,
         sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
         sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
+        sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
         eventTimeMs: handlerEndedAt,
       });
     },
@@ -553,17 +580,18 @@ export const NativeSentence = React.memo(function NativeSentence({
           : 0;
       const movePx = Math.hypot(moveX, moveY);
       const state = getScrollTouchState?.() || null;
+      const dragState = getDragState(state);
       const shouldCommitFallback =
         durationMs <= TOKEN_FALLBACK_MAX_DURATION_MS &&
         movePx <= TOKEN_FALLBACK_MAX_MOVE_PX &&
-        !state?.isDragging;
+        dragState !== "active";
 
       const cancelReason =
         durationMs > TOKEN_FALLBACK_MAX_DURATION_MS
           ? "duration"
           : movePx > TOKEN_FALLBACK_MAX_MOVE_PX
             ? "moved"
-            : state?.isDragging
+            : dragState === "active"
               ? "dragging"
               : undefined;
 

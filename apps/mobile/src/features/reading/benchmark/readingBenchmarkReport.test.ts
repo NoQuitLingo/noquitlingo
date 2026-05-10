@@ -49,6 +49,7 @@ const emptyTapSummary = {
   movePx: { count: 0, average: null, max: null },
   draggingCancels: 0,
   nearScrollCancels: 0,
+  staleDraggingPressOutCommits: 0,
 };
 
 describe("reading benchmark report", () => {
@@ -455,6 +456,7 @@ describe("reading benchmark report", () => {
       },
       draggingCancels: 2,
       nearScrollCancels: 2,
+      staleDraggingPressOutCommits: 0,
     });
   });
 
@@ -668,9 +670,80 @@ describe("reading benchmark report", () => {
       lookupHandlerEndCount: 1,
       matchedTapHandlerCount: 1,
       tapWithoutHandlerCount: 1,
+      staleDraggingPressOutCommits: 0,
       maxTapToHandlerLatencyMs: 18,
       averageTapToHandlerLatencyMs: 18,
       handlerDurationMs: { count: 1, average: 22, max: 22 },
+    });
+  });
+
+  it("counts stale drag fallback commits in tap delivery summaries", () => {
+    const events: NativeReadingBenchmarkEvent[] = [
+      {
+        type: "tap",
+        phase: "press-out-commit",
+        sentenceIndex: 4,
+        lookupText: "focus",
+        wordIndex: 0,
+        tokenIndex: 0,
+        durationMs: 72,
+        movePx: 1,
+        dragState: "stale",
+        isDragging: true,
+        isMomentum: false,
+        sinceScrollEndMs: null,
+        sinceMomentumEndMs: null,
+        sinceLastScrollEventMs: 220,
+        eventTimeMs: 100,
+      },
+      {
+        type: "tap",
+        phase: "commit",
+        sentenceIndex: 4,
+        lookupText: "focus",
+        wordIndex: 0,
+        tokenIndex: 0,
+        durationMs: null,
+        movePx: null,
+        dragState: "stale",
+        isDragging: true,
+        isMomentum: false,
+        sinceScrollEndMs: null,
+        sinceMomentumEndMs: null,
+        sinceLastScrollEventMs: 221,
+        eventTimeMs: 101,
+      },
+      {
+        type: "lookup-handler-start",
+        sentenceIndex: 4,
+        lookupText: "focus",
+        handlerDurationMs: null,
+        isDragging: true,
+        isMomentum: false,
+        sinceScrollEndMs: null,
+        sinceMomentumEndMs: null,
+        sinceLastScrollEventMs: 222,
+        eventTimeMs: 102,
+      },
+    ];
+
+    expect(
+      summarizeReadingBenchmarkTapEvents(
+        events.filter(
+          (event): event is Extract<NativeReadingBenchmarkEvent, { type: "tap" }> =>
+            event.type === "tap",
+        ),
+      ),
+    ).toMatchObject({
+      pressOutCommits: 1,
+      staleDraggingPressOutCommits: 1,
+    });
+    expect(summarizeReadingBenchmarkTapDelivery(events)).toMatchObject({
+      tapCommits: 1,
+      lookupHandlerStartCount: 1,
+      tapWithoutHandlerCount: 0,
+      staleDraggingPressOutCommits: 1,
+      maxTapToHandlerLatencyMs: 1,
     });
   });
 

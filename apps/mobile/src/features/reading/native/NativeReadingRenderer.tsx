@@ -252,6 +252,7 @@ export const NativeReadingRenderer = forwardRef<
   const getScrollTouchState = useCallback((): ReadingTouchState => {
     const now = getNow();
     return {
+      isScrollActive: isScrollActiveRef.current,
       isDragging: isDraggingRef.current,
       isMomentum: isMomentumRef.current,
       sinceMomentumEndMs:
@@ -262,6 +263,10 @@ export const NativeReadingRenderer = forwardRef<
         lastScrollEndAtRef.current === null
           ? null
           : Math.max(0, now - lastScrollEndAtRef.current),
+      sinceLastScrollEventMs:
+        lastScrollEventAtRef.current === 0
+          ? null
+          : Math.max(0, now - lastScrollEventAtRef.current),
     };
   }, []);
 
