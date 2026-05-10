@@ -144,3 +144,14 @@ Append coordinator-summarized results here after each subagent finishes so later
 - Result: introduced `apps/mobile/scripts/reading-benchmark-logcat.mjs`, tests, and a `benchmark:reading:logcat` package script.
 - Tests: `pnpm --filter @lumoralingo/mobile test -- scripts/reading-benchmark-logcat.test.mjs` passed (`105` files / `470` tests). CLI stdin smoke also passed.
 - Key finding: `scroll-run.tapCancels` and individual tap cancellation events can duplicate the same gesture; the parser treats `scroll-run` totals as authoritative and uses tap events for cancellation reason distribution.
+
+### 5. Render Window Boundary Diagnostics
+
+- Subagent branch: `agent/reading-benchmark-window-boundary`
+- Commits:
+  - `3e68c4f0 feat: add reading benchmark render window diagnostics`
+  - `7235c66e docs: record reading benchmark window diagnostics`
+- Attempt: added render-window boundary diagnostics for mobile reading `scroll-run` captures.
+- Result: `scroll-run` now includes `renderWindow` summary fields derived from `viewable-range` events while preserving existing `[ReadingBenchmark]` fields.
+- Tests: `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `469` tests).
+- Key finding: existing `viewable-range` events are enough to correlate render-window movement with `layoutShiftCount`, hydration, and profiler max duration. Next useful step is an ADB baseline-vs-long scroll capture comparing `renderWindow.rangeChangeCount` and span deltas.
