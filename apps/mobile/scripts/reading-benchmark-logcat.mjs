@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const BENCHMARK_RE = /\[ReadingBenchmark\]\s+([^\s]+)\s+(\{.*\})\s*$/;
+const REACT_NATIVE_BENCHMARK_RE =
+  /\[ReadingBenchmark\]\s+([^'",\s]+)['"]?\s*,\s*['"](\{.*\})['"]\s*$/;
 
 function increment(map, key, amount = 1) {
   map[key] = (map[key] ?? 0) + amount;
@@ -34,7 +36,7 @@ export function parseReadingBenchmarkLogcat(text) {
   const lines = text.split(/\r?\n/);
 
   lines.forEach((line, index) => {
-    const match = line.match(BENCHMARK_RE);
+    const match = line.match(REACT_NATIVE_BENCHMARK_RE) || line.match(BENCHMARK_RE);
     if (!match) {
       return;
     }
@@ -60,24 +62,77 @@ export function summarizeReadingBenchmarkEvents(events) {
   const labels = {};
   const cancelReasons = {};
   const eventCounts = {};
+  const captures = {};
   let layoutShiftCount = 0;
   let tapCommits = 0;
   let tapCancels = 0;
 
+  function getCapture(payload) {
+    const captureId =
+      typeof payload?.captureId === "string" ? payload.captureId : null;
+    if (!captureId) {
+      return null;
+    }
+
+    captures[captureId] ||= {
+      labels: {},
+      scrollRuns: 0,
+      layoutShiftCount: 0,
+      tapCommits: 0,
+      tapCancels: 0,
+      backgroundLoadSummary: null,
+      runtimeHealth: null,
+      layoutShiftSummary: null,
+      tapDelivery: null,
+      realResumeSummary: null,
+    };
+    return captures[captureId];
+  }
+
   for (const event of events) {
     increment(labels, event.label);
+    const payload = event.payload ?? {};
+    const capture = getCapture(payload);
+    if (capture) {
+      increment(capture.labels, event.label);
+    }
 
     if (event.label === "scroll-run") {
-      const payload = event.payload ?? {};
       layoutShiftCount += payload.layoutShiftCount ?? 0;
       tapCommits += payload.tapCommits ?? 0;
       tapCancels += payload.tapCancels ?? 0;
+      if (capture) {
+        capture.scrollRuns += 1;
+        capture.layoutShiftCount += payload.layoutShiftCount ?? 0;
+        capture.tapCommits += payload.tapCommits ?? 0;
+        capture.tapCancels += payload.tapCancels ?? 0;
+      }
 
       for (const [key, value] of Object.entries(payload.eventCounts ?? {})) {
         if (typeof value === "number" && Number.isFinite(value)) {
           increment(eventCounts, key, value);
         }
       }
+    }
+
+    if (event.label === "background-load-summary" && capture) {
+      capture.backgroundLoadSummary = payload;
+    }
+
+    if (event.label === "runtime-health" && capture) {
+      capture.runtimeHealth = payload;
+    }
+
+    if (event.label === "layout-shift-summary" && capture) {
+      capture.layoutShiftSummary = payload;
+    }
+
+    if (event.label === "tap-delivery" && capture) {
+      capture.tapDelivery = payload;
+    }
+
+    if (event.label === "real-resume-summary" && capture) {
+      capture.realResumeSummary = payload;
     }
 
     if (event.label === "tap" && event.payload?.phase === "press-out-cancel") {
@@ -103,6 +158,11 @@ export function summarizeReadingBenchmarkEvents(events) {
     tapCancels,
     cancelReasons,
     eventCounts,
+    backgroundLoadSummaries: labels["background-load-summary"] ?? 0,
+    runtimeHealthSummaries: labels["runtime-health"] ?? 0,
+    tapDeliverySummaries: labels["tap-delivery"] ?? 0,
+    realResumeSummaries: labels["real-resume-summary"] ?? 0,
+    captures,
   };
 }
 

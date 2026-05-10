@@ -26,6 +26,10 @@ type ReadingBenchmarkTapEvent = Extract<
   NativeReadingBenchmarkEvent,
   { type: "tap" }
 >;
+type ReadingBenchmarkLookupHandlerEvent = Extract<
+  NativeReadingBenchmarkEvent,
+  { type: "lookup-handler-start" | "lookup-handler-end" }
+>;
 
 export interface ReadingBenchmarkRenderWindowStats {
   sampleCount: number;
@@ -64,6 +68,62 @@ export interface ReadingBenchmarkTapSummary {
   nearScrollCancels: number;
 }
 
+export interface ReadingBenchmarkRuntimeHealthSummary {
+  jsHeartbeatCount: number;
+  activeScrollingHeartbeatCount: number;
+  maxJsLagMs: number | null;
+  averageJsLagMs: number | null;
+  jsLagOver100msCount: number;
+  maxPendingBackgroundUpdates: number;
+  scrollEventCount: number;
+  scrollTimestampedEventCount: number;
+  maxScrollEventGapMs: number | null;
+  scrollGapOver250msCount: number;
+}
+
+export interface ReadingBenchmarkBackgroundLoadingSummary {
+  startCount: number;
+  batchCount: number;
+  endCount: number;
+  totalPublishedSentences: number;
+  totalListenerNotifications: number;
+  maxPendingBatchCount: number;
+  totalCpuBurnMs: number;
+  maxCpuBurnMs: number | null;
+  reasons: Record<string, number>;
+}
+
+export interface ReadingBenchmarkLayoutShiftSummary {
+  cellLayoutCount: number;
+  shiftCount: number;
+  aboveViewportShiftCount: number;
+  insideViewportShiftCount: number;
+  belowViewportShiftCount: number;
+  unknownViewportShiftCount: number;
+  totalAbsDeltaYPx: number;
+  totalAbsDeltaHeightPx: number;
+  maxAbsDeltaYPx: number | null;
+  maxAbsDeltaHeightPx: number | null;
+  absDeltaYPxByPosition: {
+    above: number;
+    inside: number;
+    below: number;
+    unknown: number;
+  };
+}
+
+export interface ReadingBenchmarkTapDeliverySummary {
+  pressOutCommits: number;
+  tapCommits: number;
+  lookupHandlerStartCount: number;
+  lookupHandlerEndCount: number;
+  matchedTapHandlerCount: number;
+  tapWithoutHandlerCount: number;
+  maxTapToHandlerLatencyMs: number | null;
+  averageTapToHandlerLatencyMs: number | null;
+  handlerDurationMs: ReadingBenchmarkNumericSummary;
+}
+
 export interface ReadingBenchmarkScrollRunStats {
   runId: number;
   direction: ReadingScrollDirection;
@@ -89,6 +149,12 @@ export interface ReadingBenchmarkScrollRunStats {
 }
 
 const nearScrollCancelThresholdMs = 100;
+const jsLagThresholdMs = 100;
+const scrollEventGapThresholdMs = 250;
+const layoutShiftThresholdPx = 1;
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
 
 const summarizeNumbers = (values: number[]): ReadingBenchmarkNumericSummary => {
   if (values.length === 0) {
@@ -187,6 +253,248 @@ export function summarizeReadingBenchmarkTapEvents(
   summary.movePx = summarizeNumbers(moveSamples);
 
   return summary;
+}
+
+export function summarizeReadingBenchmarkRuntimeHealth(
+  events: NativeReadingBenchmarkEvent[],
+): ReadingBenchmarkRuntimeHealthSummary {
+  const heartbeatEvents = events.filter(
+    (event): event is Extract<NativeReadingBenchmarkEvent, { type: "js-heartbeat" }> =>
+      event.type === "js-heartbeat",
+  );
+  const heartbeatLagValues = heartbeatEvents
+    .map((event) => event.lagMs)
+    .filter(isFiniteNumber);
+  const scrollEventTimes = events
+    .filter((event) => event.type === "scroll")
+    .map((event) => event.eventTimeMs)
+    .filter(isFiniteNumber);
+  const scrollEventGaps: number[] = [];
+
+  for (let index = 1; index < scrollEventTimes.length; index += 1) {
+    const gap = scrollEventTimes[index] - scrollEventTimes[index - 1];
+    if (Number.isFinite(gap) && gap >= 0) {
+      scrollEventGaps.push(gap);
+    }
+  }
+
+  return {
+    jsHeartbeatCount: heartbeatEvents.length,
+    activeScrollingHeartbeatCount: heartbeatEvents.filter(
+      (event) => event.isScrolling,
+    ).length,
+    maxJsLagMs: heartbeatLagValues.length
+      ? Math.max(...heartbeatLagValues)
+      : null,
+    averageJsLagMs: heartbeatLagValues.length
+      ? heartbeatLagValues.reduce((sum, value) => sum + value, 0) /
+        heartbeatLagValues.length
+      : null,
+    jsLagOver100msCount: heartbeatLagValues.filter(
+      (value) => value > jsLagThresholdMs,
+    ).length,
+    maxPendingBackgroundUpdates: heartbeatEvents.reduce(
+      (maxValue, event) =>
+        Math.max(maxValue, event.pendingBackgroundUpdates || 0),
+      0,
+    ),
+    scrollEventCount: events.filter((event) => event.type === "scroll").length,
+    scrollTimestampedEventCount: scrollEventTimes.length,
+    maxScrollEventGapMs: scrollEventGaps.length
+      ? Math.max(...scrollEventGaps)
+      : null,
+    scrollGapOver250msCount: scrollEventGaps.filter(
+      (gap) => gap > scrollEventGapThresholdMs,
+    ).length,
+  };
+}
+
+export function summarizeReadingBenchmarkBackgroundLoading(
+  events: NativeReadingBenchmarkEvent[],
+): ReadingBenchmarkBackgroundLoadingSummary {
+  const summary: ReadingBenchmarkBackgroundLoadingSummary = {
+    startCount: 0,
+    batchCount: 0,
+    endCount: 0,
+    totalPublishedSentences: 0,
+    totalListenerNotifications: 0,
+    maxPendingBatchCount: 0,
+    totalCpuBurnMs: 0,
+    maxCpuBurnMs: null,
+    reasons: {},
+  };
+
+  events.forEach((event) => {
+    if (
+      event.type !== "background-load-start" &&
+      event.type !== "background-load-batch" &&
+      event.type !== "background-load-end"
+    ) {
+      return;
+    }
+
+    if (event.type === "background-load-start") {
+      summary.startCount += 1;
+    } else if (event.type === "background-load-batch") {
+      summary.batchCount += 1;
+      summary.totalPublishedSentences += event.sentenceCount;
+      summary.totalListenerNotifications += event.listenerCount;
+    } else {
+      summary.endCount += 1;
+    }
+
+    summary.maxPendingBatchCount = Math.max(
+      summary.maxPendingBatchCount,
+      event.pendingBatchCount,
+    );
+    summary.totalCpuBurnMs += event.cpuBurnMs;
+    summary.maxCpuBurnMs = Math.max(summary.maxCpuBurnMs ?? 0, event.cpuBurnMs);
+    summary.reasons[event.reason] = (summary.reasons[event.reason] ?? 0) + 1;
+  });
+
+  return summary;
+}
+
+export function summarizeReadingBenchmarkLayoutShift(
+  events: NativeReadingBenchmarkEvent[],
+): ReadingBenchmarkLayoutShiftSummary {
+  const summary: ReadingBenchmarkLayoutShiftSummary = {
+    cellLayoutCount: 0,
+    shiftCount: 0,
+    aboveViewportShiftCount: 0,
+    insideViewportShiftCount: 0,
+    belowViewportShiftCount: 0,
+    unknownViewportShiftCount: 0,
+    totalAbsDeltaYPx: 0,
+    totalAbsDeltaHeightPx: 0,
+    maxAbsDeltaYPx: null,
+    maxAbsDeltaHeightPx: null,
+    absDeltaYPxByPosition: {
+      above: 0,
+      inside: 0,
+      below: 0,
+      unknown: 0,
+    },
+  };
+
+  events.forEach((event) => {
+    if (event.type !== "cell-layout") {
+      return;
+    }
+
+    summary.cellLayoutCount += 1;
+    const absDeltaY = Math.abs(event.deltaY ?? 0);
+    const absDeltaHeight = Math.abs(event.deltaHeight ?? 0);
+    if (
+      absDeltaY <= layoutShiftThresholdPx &&
+      absDeltaHeight <= layoutShiftThresholdPx
+    ) {
+      return;
+    }
+
+    const position = event.positionRelativeToViewport ?? "unknown";
+    summary.shiftCount += 1;
+    summary.totalAbsDeltaYPx += absDeltaY;
+    summary.totalAbsDeltaHeightPx += absDeltaHeight;
+    summary.maxAbsDeltaYPx = Math.max(summary.maxAbsDeltaYPx ?? 0, absDeltaY);
+    summary.maxAbsDeltaHeightPx = Math.max(
+      summary.maxAbsDeltaHeightPx ?? 0,
+      absDeltaHeight,
+    );
+
+    if (position === "above") {
+      summary.aboveViewportShiftCount += 1;
+      summary.absDeltaYPxByPosition.above += absDeltaY;
+    } else if (position === "inside") {
+      summary.insideViewportShiftCount += 1;
+      summary.absDeltaYPxByPosition.inside += absDeltaY;
+    } else if (position === "below") {
+      summary.belowViewportShiftCount += 1;
+      summary.absDeltaYPxByPosition.below += absDeltaY;
+    } else {
+      summary.unknownViewportShiftCount += 1;
+      summary.absDeltaYPxByPosition.unknown += absDeltaY;
+    }
+  });
+
+  return summary;
+}
+
+const matchesTapHandler = (
+  tap: Extract<NativeReadingBenchmarkEvent, { type: "tap" }>,
+  handler: ReadingBenchmarkLookupHandlerEvent,
+) =>
+  tap.sentenceIndex === handler.sentenceIndex &&
+  tap.lookupText === handler.lookupText;
+
+export function summarizeReadingBenchmarkTapDelivery(
+  events: NativeReadingBenchmarkEvent[],
+): ReadingBenchmarkTapDeliverySummary {
+  const pressOutCommits = events.filter(
+    (event) => event.type === "tap" && event.phase === "press-out-commit",
+  ).length;
+  const tapCommits = events.filter(
+    (event): event is Extract<NativeReadingBenchmarkEvent, { type: "tap" }> =>
+      event.type === "tap" && event.phase === "commit",
+  );
+  const handlerStarts = events.filter(
+    (event): event is ReadingBenchmarkLookupHandlerEvent =>
+      event.type === "lookup-handler-start",
+  );
+  const handlerEnds = events.filter(
+    (event): event is ReadingBenchmarkLookupHandlerEvent =>
+      event.type === "lookup-handler-end",
+  );
+  const unmatchedHandlerIndices = new Set(
+    handlerStarts.map((_, index) => index),
+  );
+  const tapToHandlerLatencyMs: number[] = [];
+  let matchedTapHandlerCount = 0;
+
+  tapCommits.forEach((tap) => {
+    const matchedIndex = Array.from(unmatchedHandlerIndices).find((index) => {
+      const handler = handlerStarts[index];
+      if (!handler || !matchesTapHandler(tap, handler)) {
+        return false;
+      }
+      if (!isFiniteNumber(tap.eventTimeMs) || !isFiniteNumber(handler.eventTimeMs)) {
+        return true;
+      }
+      return handler.eventTimeMs >= tap.eventTimeMs;
+    });
+
+    if (typeof matchedIndex !== "number") {
+      return;
+    }
+
+    const handler = handlerStarts[matchedIndex];
+    unmatchedHandlerIndices.delete(matchedIndex);
+    matchedTapHandlerCount += 1;
+    if (isFiniteNumber(tap.eventTimeMs) && isFiniteNumber(handler.eventTimeMs)) {
+      tapToHandlerLatencyMs.push(handler.eventTimeMs - tap.eventTimeMs);
+    }
+  });
+
+  const handlerDurations = handlerEnds
+    .map((event) => event.handlerDurationMs)
+    .filter(isFiniteNumber);
+
+  return {
+    pressOutCommits,
+    tapCommits: tapCommits.length,
+    lookupHandlerStartCount: handlerStarts.length,
+    lookupHandlerEndCount: handlerEnds.length,
+    matchedTapHandlerCount,
+    tapWithoutHandlerCount: Math.max(0, tapCommits.length - matchedTapHandlerCount),
+    maxTapToHandlerLatencyMs: tapToHandlerLatencyMs.length
+      ? Math.max(...tapToHandlerLatencyMs)
+      : null,
+    averageTapToHandlerLatencyMs: tapToHandlerLatencyMs.length
+      ? tapToHandlerLatencyMs.reduce((sum, value) => sum + value, 0) /
+        tapToHandlerLatencyMs.length
+      : null,
+    handlerDurationMs: summarizeNumbers(handlerDurations),
+  };
 }
 
 export interface ReadingBenchmarkScrollRunComparisonReport {
@@ -355,9 +663,19 @@ export function buildReadingBenchmarkHealthReport({
 }: {
   dataReport: ReadingBenchmarkDataReport;
 }): ReadingBenchmarkHealthReport {
-  const collocationCoverage =
+  const repeatCount =
+    Number.isFinite(dataReport.repeatCount) && dataReport.repeatCount > 1
+      ? Math.floor(dataReport.repeatCount)
+      : 1;
+  const collocationSentenceDenominator =
     dataReport.articleSentences > 0
-      ? dataReport.collocationSentenceCount / dataReport.articleSentences
+      ? Math.max(1, Math.ceil(dataReport.articleSentences / repeatCount))
+      : 0;
+  // Collocations are keyed by unique sentence text, so repeated stress corpora
+  // should validate fixture coverage against the baseline sentence set.
+  const collocationCoverage =
+    collocationSentenceDenominator > 0
+      ? dataReport.collocationSentenceCount / collocationSentenceDenominator
       : 0;
   const checks = [
     minCheck("article-sentences", dataReport.articleSentences, 200),

@@ -74,6 +74,7 @@ export type NativeReadingBenchmarkEvent =
       viewportHeight: number;
       contentHeight: number;
       activeSentenceIndex: number | null;
+      eventTimeMs?: number;
     }
   | {
       type: "scroll-activity";
@@ -108,6 +109,11 @@ export type NativeReadingBenchmarkEvent =
       deltaHeight: number | null;
       sentenceStartIndex: number | null;
       sentenceEndIndex: number | null;
+      viewportTop?: number;
+      viewportBottom?: number;
+      contentHeight?: number;
+      activeSentenceIndex?: number | null;
+      positionRelativeToViewport?: "above" | "inside" | "below";
     }
   | {
       type: "paragraph-mode";
@@ -115,6 +121,8 @@ export type NativeReadingBenchmarkEvent =
       sentenceStartIndex: number;
       sentenceEndIndex: number;
       lightweight: boolean;
+      sentenceCount?: number;
+      isScrolling?: boolean;
     }
   | {
       type: "jump";
@@ -138,7 +146,37 @@ export type NativeReadingBenchmarkEvent =
       isMomentum: boolean | null;
       sinceScrollEndMs: number | null;
       sinceMomentumEndMs: number | null;
+      eventTimeMs?: number;
       cancelReason?: "moved" | "dragging" | "duration" | "different-token";
+    }
+  | {
+      type: "lookup-handler-start" | "lookup-handler-end";
+      sentenceIndex: number;
+      lookupText: string;
+      handlerDurationMs: number | null;
+      isDragging: boolean | null;
+      isMomentum: boolean | null;
+      sinceScrollEndMs: number | null;
+      sinceMomentumEndMs: number | null;
+      eventTimeMs?: number;
+    }
+  | {
+      type: "js-heartbeat";
+      lagMs: number;
+      isScrolling: boolean;
+      pendingBackgroundUpdates: number;
+      eventTimeMs?: number;
+    }
+  | {
+      type: "background-load-start" | "background-load-batch" | "background-load-end";
+      batchId: number | null;
+      sentenceCount: number;
+      listenerCount: number;
+      pendingBatchCount: number;
+      delayMs: number;
+      cpuBurnMs: number;
+      reason: string;
+      eventTimeMs?: number;
     };
 
 export interface SentenceAnchorEntry {

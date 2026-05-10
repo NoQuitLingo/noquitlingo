@@ -304,6 +304,16 @@ describe("NativeReadingRenderer", () => {
     expect(latestLegendListProps.maxToRenderPerBatch).toBe(1);
     expect(latestLegendListProps.updateCellsBatchingPeriod).toBe(100);
     expect(latestLegendListProps.windowSize).toBe(5);
+    expect(latestLegendListProps.getItemLayout(undefined, 0)).toEqual({
+      index: 0,
+      length: 92,
+      offset: 0,
+    });
+    expect(latestLegendListProps.getItemLayout(undefined, 1)).toEqual({
+      index: 1,
+      length: 176,
+      offset: 92,
+    });
   });
 
   it("keys heterogeneous reading cells by stable node id", () => {
@@ -731,7 +741,7 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(0);
   });
 
-  it("uses the sentence absolute offset for deferred sentence jumps once layout is known", () => {
+  it("uses an item offset for coarse sentence jumps until sentence layout is known", () => {
     legendListApi.scrollToIndex.mockClear();
     legendListApi.scrollToOffset.mockClear();
 
@@ -749,11 +759,11 @@ describe("NativeReadingRenderer", () => {
       rendererRef.current?.jumpToSentence(1);
     });
 
-    expect(legendListApi.scrollToIndex).toHaveBeenCalledWith({
+    expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledWith({
       animated: true,
-      index: 1,
+      offset: 240,
     });
-    expect(legendListApi.scrollToOffset).not.toHaveBeenCalled();
 
     const sentence = tree.root.find(
       (instance) => instance.props.testID === "sentence-1",
@@ -763,10 +773,43 @@ describe("NativeReadingRenderer", () => {
       sentence.props.onLayout({ nativeEvent: { layout: { y: 88 } } });
     });
 
-    expect(legendListApi.scrollToIndex).toHaveBeenCalledTimes(1);
+    expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
     expect(legendListApi.scrollToOffset).toHaveBeenLastCalledWith({
       animated: false,
       offset: 328,
+    });
+  });
+
+  it("retries coarse sentence jumps as dynamic content size grows before target layout mounts", () => {
+    legendListApi.scrollToIndex.mockClear();
+    legendListApi.scrollToOffset.mockClear();
+
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      rendererRef.current?.jumpToSentence(1);
+    });
+
+    act(() => {
+      latestLegendListProps.onContentSizeChange?.(360, 1400);
+    });
+
+    expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(1, {
+      animated: true,
+      offset: 240,
+    });
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(2, {
+      animated: false,
+      offset: 240,
     });
   });
 

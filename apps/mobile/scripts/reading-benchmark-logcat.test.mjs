@@ -9,7 +9,7 @@ describe("reading-benchmark-logcat", () => {
   it("extracts tagged JSON payloads from noisy logcat lines", () => {
     const input = [
       "05-10 12:00:00.000 I ReactNativeJS: unrelated line",
-      '05-10 12:00:00.010 I ReactNativeJS: [ReadingBenchmark] data {"renderMode":"viewport","articleSentences":228}',
+      '05-10 12:00:00.010 I ReactNativeJS: \'[ReadingBenchmark] data\', \'{"renderMode":"viewport","articleSentences":228}\'',
       '05-10 12:00:00.020 I ReactNativeJS: [ReadingBenchmark] tap {"phase":"press-out-cancel","cancelReason":"moved","isDragging":true}',
       "05-10 12:00:00.030 I ReactNativeJS: [ReadingBenchmark] malformed {not json}",
     ].join("\n");
@@ -62,6 +62,58 @@ describe("reading-benchmark-logcat", () => {
       tapCancels: 3,
       cancelReasons: { moved: 1, "long-press": 1 },
       eventCounts: { layout: 3, tap: 7 },
+      backgroundLoadSummaries: 0,
+      runtimeHealthSummaries: 0,
+      tapDeliverySummaries: 0,
+      realResumeSummaries: 0,
+      captures: {},
+    });
+  });
+
+  it("groups new benchmark summaries by capture id", () => {
+    const events = parseReadingBenchmarkLogcat(
+      [
+        '[ReadingBenchmark] background-load-summary {"captureId":"rb-1","mode":"async-burst","batchCount":3,"totalPublishedSentences":72}',
+        '[ReadingBenchmark] runtime-health {"captureId":"rb-1","mode":"async-burst","maxJsLagMs":155,"scrollGapOver250msCount":1}',
+        '[ReadingBenchmark] tap-delivery {"captureId":"rb-1","mode":"tap-while-loading","tapCommits":2,"tapWithoutHandlerCount":1}',
+        '[ReadingBenchmark] real-resume-summary {"captureId":"rb-2","targetSentenceIndex":120,"sentenceDelta":0}',
+      ].join("\n"),
+    ).events;
+
+    expect(summarizeReadingBenchmarkEvents(events)).toMatchObject({
+      totalEvents: 4,
+      backgroundLoadSummaries: 1,
+      runtimeHealthSummaries: 1,
+      tapDeliverySummaries: 1,
+      realResumeSummaries: 1,
+      captures: {
+        "rb-1": {
+          labels: {
+            "background-load-summary": 1,
+            "runtime-health": 1,
+            "tap-delivery": 1,
+          },
+          backgroundLoadSummary: {
+            batchCount: 3,
+            totalPublishedSentences: 72,
+          },
+          runtimeHealth: {
+            maxJsLagMs: 155,
+            scrollGapOver250msCount: 1,
+          },
+          tapDelivery: {
+            tapCommits: 2,
+            tapWithoutHandlerCount: 1,
+          },
+        },
+        "rb-2": {
+          labels: { "real-resume-summary": 1 },
+          realResumeSummary: {
+            targetSentenceIndex: 120,
+            sentenceDelta: 0,
+          },
+        },
+      },
     });
   });
 });

@@ -27,6 +27,8 @@ import {
   getReadingBenchmarkData,
   type ReadingBenchmarkData,
 } from "./readingBenchmarkData";
+import { createReadingBenchmarkAsyncCollocationStore } from "./readingBenchmarkAsyncStore";
+import { ReadingBenchmarkResumeHarness } from "./ReadingBenchmarkResumeHarness";
 import {
   buildReadingBenchmarkDataReport,
   buildReadingBenchmarkEventReport,
@@ -35,8 +37,12 @@ import {
   buildReadingBenchmarkReplayStepReport,
   buildReadingBenchmarkScrollRunReport,
   createReadingBenchmarkCaptureId,
+  summarizeReadingBenchmarkBackgroundLoading,
+  summarizeReadingBenchmarkLayoutShift,
   summarizeReadingBenchmarkReplaySteps,
   summarizeReadingBenchmarkRenderWindow,
+  summarizeReadingBenchmarkRuntimeHealth,
+  summarizeReadingBenchmarkTapDelivery,
   summarizeReadingBenchmarkTapEvents,
   type ReadingBenchmarkItemRange,
   type ReadingBenchmarkProfileStats,
@@ -49,6 +55,14 @@ type ReadingBenchmarkTapEvent = Extract<
   NativeReadingBenchmarkEvent,
   { type: "tap" }
 >;
+
+type BenchmarkStressMode =
+  | "static"
+  | "async-burst"
+  | "scroll-down-loading"
+  | "scroll-up-loading"
+  | "tap-while-loading"
+  | "real-resume";
 
 type ProfileSample = {
   phase: "mount" | "update" | "nested-update";
@@ -99,7 +113,11 @@ const benchmarkCriticalSentenceRange = { startIndex: 0, endIndex: 21 };
 const initialProfileLockMs = 1200;
 const layoutShiftEpsilonPx = 1;
 const scrollRunSettleMs = 900;
-const replayStepSettleMs = 900;
+const replayStepSettleMs = 3500;
+const stressHeartbeatIntervalMs = 100;
+const stressBatchSize = 24;
+const stressBatchDelayMs = 90;
+const stressSummarySettleMs = 700;
 
 const emptyItemRange: ReadingBenchmarkItemRange = {
   firstIndex: null,
@@ -223,6 +241,14 @@ const cloneItemRange = (
   sentenceEndIndex: range.sentenceEndIndex,
 });
 
+const createSentenceBatches = (sentences: string[], batchSize: number) => {
+  const batches: string[][] = [];
+  for (let index = 0; index < sentences.length; index += batchSize) {
+    batches.push(sentences.slice(index, index + batchSize));
+  }
+  return batches;
+};
+
 const createScrollRunDraft = ({
   runId,
   startedAt,
@@ -328,6 +354,7 @@ function MetricPill({ label, value }: { label: string; value: string }) {
 export default function ReadingBenchmarkScreen() {
   const router = useRouter();
   const [benchmarkRepeatCount, setBenchmarkRepeatCount] = useState(1);
+  const [stressMode, setStressMode] = useState<BenchmarkStressMode>("static");
   const data = useMemo(
     () => getReadingBenchmarkData({ repeatCount: benchmarkRepeatCount }),
     [benchmarkRepeatCount],
@@ -340,10 +367,16 @@ export default function ReadingBenchmarkScreen() {
     () => new Set(Object.keys(data.renderArticle.highlightSet || {})),
     [data.renderArticle.highlightSet],
   );
-  const collocationStore = useMemo(
+  const staticCollocationStore = useMemo(
     () => createReadingBenchmarkCollocationStore("full"),
     [],
   );
+  const asyncCollocationStore = useMemo(
+    () => createReadingBenchmarkAsyncCollocationStore({ data }),
+    [data],
+  );
+  const collocationStore =
+    stressMode === "static" ? staticCollocationStore : asyncCollocationStore;
   const renderMode: ReadingBenchmarkRenderMode = "viewport";
   const [captureId, setCaptureId] = useState(() =>
     createReadingBenchmarkCaptureId(),
@@ -370,6 +403,12 @@ export default function ReadingBenchmarkScreen() {
   const scrollRunFinishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restoreProbeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const replayTimerRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const backgroundLoadTimerRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const stressSummaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stressHeartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stressEventsRef = useRef<NativeReadingBenchmarkEvent[]>([]);
+  const stressActiveRef = useRef(false);
+  const lastHeartbeatAtRef = useRef(0);
   const nextReplayIdRef = useRef(1);
   const statsRefreshRenderRef = useRef(false);
   const initialProfileLockedRef = useRef(false);
@@ -579,6 +618,10 @@ export default function ReadingBenchmarkScreen() {
 
   const handleBenchmarkEvent = useCallback(
     (event: NativeReadingBenchmarkEvent) => {
+      if (stressActiveRef.current) {
+        stressEventsRef.current.push(event);
+      }
+
       if (event.type === "active-sentence") {
         latestVisibleSentenceRef.current = event.sentenceIndex;
         setCurrentVisibleSentence(event.sentenceIndex);
@@ -803,6 +846,215 @@ export default function ReadingBenchmarkScreen() {
     runStep(0);
   }, [captureId, clearReplayTimers, data.allSentences.length]);
 
+  const stopStressHeartbeat = useCallback(() => {
+    if (stressHeartbeatTimerRef.current !== null) {
+      clearInterval(stressHeartbeatTimerRef.current);
+      stressHeartbeatTimerRef.current = null;
+    }
+  }, []);
+
+  const clearStressTimers = useCallback(() => {
+    backgroundLoadTimerRefs.current.forEach((timer) => clearTimeout(timer));
+    backgroundLoadTimerRefs.current = [];
+    if (stressSummaryTimerRef.current !== null) {
+      clearTimeout(stressSummaryTimerRef.current);
+      stressSummaryTimerRef.current = null;
+    }
+    stopStressHeartbeat();
+    stressActiveRef.current = false;
+  }, [stopStressHeartbeat]);
+
+  const logStressSummaries = useCallback(
+    (mode: BenchmarkStressMode) => {
+      const events = stressEventsRef.current;
+      console.info(
+        "[ReadingBenchmark] background-load-summary",
+        JSON.stringify({
+          captureId,
+          mode,
+          ...summarizeReadingBenchmarkBackgroundLoading(events),
+        }),
+      );
+      console.info(
+        "[ReadingBenchmark] runtime-health",
+        JSON.stringify({
+          captureId,
+          mode,
+          ...summarizeReadingBenchmarkRuntimeHealth(events),
+        }),
+      );
+      console.info(
+        "[ReadingBenchmark] layout-shift-summary",
+        JSON.stringify({
+          captureId,
+          mode,
+          ...summarizeReadingBenchmarkLayoutShift(events),
+        }),
+      );
+      console.info(
+        "[ReadingBenchmark] tap-delivery",
+        JSON.stringify({
+          captureId,
+          mode,
+          ...summarizeReadingBenchmarkTapDelivery(events),
+        }),
+      );
+    },
+    [captureId],
+  );
+
+  const startStressHeartbeat = useCallback(() => {
+    if (stressHeartbeatTimerRef.current !== null) {
+      return;
+    }
+    lastHeartbeatAtRef.current = getBenchmarkNow();
+    stressHeartbeatTimerRef.current = setInterval(() => {
+      const now = getBenchmarkNow();
+      const elapsedMs = now - lastHeartbeatAtRef.current;
+      lastHeartbeatAtRef.current = now;
+      handleBenchmarkEvent({
+        type: "js-heartbeat",
+        lagMs: Math.max(0, elapsedMs - stressHeartbeatIntervalMs),
+        isScrolling: scrollRunRef.current !== null,
+        pendingBackgroundUpdates:
+          asyncCollocationStore.getSnapshot().pendingBatchCount,
+        eventTimeMs: now,
+      });
+    }, stressHeartbeatIntervalMs);
+  }, [asyncCollocationStore, handleBenchmarkEvent]);
+
+  const finishStressRun = useCallback(
+    (mode: BenchmarkStressMode, totalSentenceCount: number) => {
+      handleBenchmarkEvent({
+        type: "background-load-end",
+        batchId: null,
+        sentenceCount: totalSentenceCount,
+        listenerCount: 0,
+        pendingBatchCount: 0,
+        delayMs: 0,
+        cpuBurnMs: 0,
+        reason: mode,
+        eventTimeMs: getBenchmarkNow(),
+      });
+      logStressSummaries(mode);
+      stopStressHeartbeat();
+      stressActiveRef.current = false;
+      stressSummaryTimerRef.current = null;
+    },
+    [handleBenchmarkEvent, logStressSummaries, stopStressHeartbeat],
+  );
+
+  const startStressRun = useCallback(
+    (mode: Exclude<BenchmarkStressMode, "static" | "real-resume">) => {
+      clearStressTimers();
+      asyncCollocationStore.reset();
+      stressEventsRef.current = [];
+      stressActiveRef.current = true;
+      setStressMode(mode);
+      startStressHeartbeat();
+
+      const sentences = data.allSentences;
+      const batches = createSentenceBatches(sentences, stressBatchSize);
+      handleBenchmarkEvent({
+        type: "background-load-start",
+        batchId: null,
+        sentenceCount: sentences.length,
+        listenerCount: 0,
+        pendingBatchCount: batches.length,
+        delayMs: 0,
+        cpuBurnMs: 0,
+        reason: mode,
+        eventTimeMs: getBenchmarkNow(),
+      });
+
+      if (mode === "scroll-down-loading") {
+        rendererRef.current?.jumpToSentence(0, { animated: false, align: "center" });
+        const timer = setTimeout(() => {
+          rendererRef.current?.jumpToSentence(
+            Math.max(0, Math.floor(sentences.length * 0.82)),
+            { animated: true, align: "center" },
+          );
+        }, stressBatchDelayMs);
+        backgroundLoadTimerRefs.current.push(timer);
+      }
+
+      if (mode === "scroll-up-loading") {
+        rendererRef.current?.jumpToSentence(
+          Math.max(0, Math.floor(sentences.length * 0.9)),
+          { animated: false, align: "center" },
+        );
+        const timer = setTimeout(() => {
+          rendererRef.current?.jumpToSentence(
+            Math.max(0, Math.floor(sentences.length * 0.18)),
+            { animated: true, align: "center" },
+          );
+        }, stressBatchDelayMs);
+        backgroundLoadTimerRefs.current.push(timer);
+      }
+
+      if (mode === "tap-while-loading") {
+        rendererRef.current?.jumpToSentence(
+          Math.max(0, latestVisibleSentenceRef.current ?? 0),
+          { animated: false, align: "center" },
+        );
+      }
+
+      batches.forEach((batch, index) => {
+        const delayMs = stressBatchDelayMs * (index + 1);
+        const timer = setTimeout(() => {
+          backgroundLoadTimerRefs.current = backgroundLoadTimerRefs.current.filter(
+            (currentTimer) => currentTimer !== timer,
+          );
+          const report = asyncCollocationStore.publishBatch(batch, {
+            batchId: index + 1,
+            delayMs,
+            cpuBurnMs: mode === "async-burst" ? 8 : 16,
+            reason: mode,
+          });
+          handleBenchmarkEvent({
+            type: "background-load-batch",
+            batchId: report.batchId,
+            sentenceCount: report.sentenceCount,
+            listenerCount: report.listenerCount,
+            pendingBatchCount: Math.max(0, batches.length - index - 1),
+            delayMs: report.delayMs,
+            cpuBurnMs: report.cpuBurnMs,
+            reason: report.reason,
+            eventTimeMs: getBenchmarkNow(),
+          });
+        }, delayMs);
+        backgroundLoadTimerRefs.current.push(timer);
+      });
+
+      stressSummaryTimerRef.current = setTimeout(
+        () => finishStressRun(mode, sentences.length),
+        stressBatchDelayMs * (batches.length + 1) + stressSummarySettleMs,
+      );
+    },
+    [
+      asyncCollocationStore,
+      clearStressTimers,
+      data.allSentences,
+      finishStressRun,
+      handleBenchmarkEvent,
+      startStressHeartbeat,
+    ],
+  );
+
+  const switchToStaticMode = useCallback(() => {
+    clearStressTimers();
+    asyncCollocationStore.reset();
+    stressEventsRef.current = [];
+    setStressMode("static");
+  }, [asyncCollocationStore, clearStressTimers]);
+
+  const switchToRealResumeHarness = useCallback(() => {
+    clearStressTimers();
+    asyncCollocationStore.reset();
+    stressEventsRef.current = [];
+    setStressMode("real-resume");
+  }, [asyncCollocationStore, clearStressTimers]);
+
   useEffect(() => {
     return () => {
       if (statsTimerRef.current !== null) {
@@ -818,10 +1070,13 @@ export default function ReadingBenchmarkScreen() {
         clearTimeout(restoreProbeTimerRef.current);
       }
       clearReplayTimers();
+      clearStressTimers();
     };
-  }, [clearReplayTimers]);
+  }, [clearReplayTimers, clearStressTimers]);
 
   const resetBenchmark = useCallback(() => {
+    clearStressTimers();
+    asyncCollocationStore.reset();
     if (statsTimerRef.current !== null) {
       clearTimeout(statsTimerRef.current);
       statsTimerRef.current = null;
@@ -844,8 +1099,10 @@ export default function ReadingBenchmarkScreen() {
     scrollRunRef.current = null;
     latestVisibleSentenceRef.current = null;
     latestItemRangeRef.current = emptyItemRange;
+    stressEventsRef.current = [];
     nextScrollRunIdRef.current = 1;
     setCaptureId(createReadingBenchmarkCaptureId());
+    setStressMode("static");
     setIsInitialProfileLocked(false);
     setLatestScrollRunStats(null);
     setCurrentVisibleSentence(null);
@@ -853,7 +1110,7 @@ export default function ReadingBenchmarkScreen() {
     samplesRef.current = [];
     setProfileStats(initialStats);
     setRendererKey((value) => value + 1);
-  }, [clearReplayTimers]);
+  }, [asyncCollocationStore, clearReplayTimers, clearStressTimers]);
 
   const switchCorpusVariant = useCallback(() => {
     resetBenchmark();
@@ -934,6 +1191,7 @@ export default function ReadingBenchmarkScreen() {
             label="initial"
             value={isInitialProfileLocked ? "locked" : "capturing"}
           />
+          <MetricPill label="stress" value={stressMode} />
           <MetricPill
             label="visible"
             value={
@@ -994,6 +1252,60 @@ export default function ReadingBenchmarkScreen() {
           <TouchableOpacity
             className="rounded-full border border-border-default px-3 py-2"
             style={nativeWindFallbacks.borderDefault}
+            onPress={switchToStaticMode}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              Static
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={() => startStressRun("async-burst")}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              Async Burst
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={() => startStressRun("scroll-down-loading")}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              Scroll Down Loading
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={() => startStressRun("scroll-up-loading")}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              Scroll Up Loading
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={() => startStressRun("tap-while-loading")}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              Tap While Loading
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={switchToRealResumeHarness}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              Real Resume
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
             onPress={runRestoreProbe}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
@@ -1017,20 +1329,28 @@ export default function ReadingBenchmarkScreen() {
       </View>
 
       <View className="flex-1 bg-bg-base" style={surfaceStyles.page}>
-        <ProfiledReadingBenchmarkRenderer
-          data={data}
-          normalized={normalized}
-          collocationStore={collocationStore}
-          renderMode={renderMode}
-          rendererKey={rendererKey}
-          rendererRef={rendererRef}
-          highlightSet={highlightSet}
-          onBenchmarkEvent={handleBenchmarkEvent}
-          onProfileRender={handleProfileRender}
-          onScrollActivityChange={handleScrollActivityChange}
-          onViewableItemRangeChange={handleViewableItemRangeChange}
-          onVisibleSentenceChange={handleVisibleSentenceChange}
-        />
+        {stressMode === "real-resume" ? (
+          <ReadingBenchmarkResumeHarness
+            captureId={captureId}
+            data={data}
+            onBenchmarkEvent={handleBenchmarkEvent}
+          />
+        ) : (
+          <ProfiledReadingBenchmarkRenderer
+            data={data}
+            normalized={normalized}
+            collocationStore={collocationStore}
+            renderMode={renderMode}
+            rendererKey={rendererKey}
+            rendererRef={rendererRef}
+            highlightSet={highlightSet}
+            onBenchmarkEvent={handleBenchmarkEvent}
+            onProfileRender={handleProfileRender}
+            onScrollActivityChange={handleScrollActivityChange}
+            onViewableItemRangeChange={handleViewableItemRangeChange}
+            onVisibleSentenceChange={handleVisibleSentenceChange}
+          />
+        )}
       </View>
     </SafeAreaView>
   );

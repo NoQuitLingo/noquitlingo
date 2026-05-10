@@ -227,9 +227,16 @@ describe("ReadingBenchmarkScreen profiling", () => {
       animated: false,
       align: "center",
     });
+    expect(benchmarkScreenMocks.jumpToSentence).toHaveBeenCalledTimes(1);
 
     act(() => {
-      vi.advanceTimersByTime(10000);
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(benchmarkScreenMocks.jumpToSentence).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(20000);
     });
 
     expect(
@@ -240,6 +247,121 @@ describe("ReadingBenchmarkScreen profiling", () => {
     expect(
       consoleInfo.mock.calls.some(
         ([label]) => label === "[ReadingBenchmark] replay-summary",
+      ),
+    ).toBe(true);
+  });
+
+  it("starts async burst loading and logs stress summaries", () => {
+    vi.useFakeTimers();
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+    fireEvent.press(screen.getByText("Async Burst"));
+
+    const startCall = consoleInfo.mock.calls.find(
+      ([label]) => label === "[ReadingBenchmark] event",
+    );
+    expect(startCall).toBeTruthy();
+    expect(JSON.parse(String(startCall?.[1]))).toMatchObject({
+      type: "background-load-start",
+      reason: "async-burst",
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label]) => label === "[ReadingBenchmark] background-load-summary",
+      ),
+    ).toBe(true);
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label]) => label === "[ReadingBenchmark] runtime-health",
+      ),
+    ).toBe(true);
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label]) => label === "[ReadingBenchmark] tap-delivery",
+      ),
+    ).toBe(true);
+  });
+
+  it("runs scroll loading controls with directional resume jumps", () => {
+    vi.useFakeTimers();
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+    fireEvent.press(screen.getByText("Scroll Down Loading"));
+
+    expect(benchmarkScreenMocks.jumpToSentence).toHaveBeenCalledWith(0, {
+      animated: false,
+      align: "center",
+    });
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label, payload]) =>
+          label === "[ReadingBenchmark] event" &&
+          JSON.parse(String(payload)).reason === "scroll-down-loading",
+      ),
+    ).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+
+    expect(benchmarkScreenMocks.jumpToSentence).toHaveBeenCalledWith(
+      expect.any(Number),
+      { animated: true, align: "center" },
+    );
+  });
+
+  it("starts tap-while-loading mode for manual tap delivery captures", () => {
+    vi.useFakeTimers();
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+    fireEvent.press(screen.getByText("Tap While Loading"));
+
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label, payload]) =>
+          label === "[ReadingBenchmark] event" &&
+          JSON.parse(String(payload)).reason === "tap-while-loading",
+      ),
+    ).toBe(true);
+    expect(screen.getByText("tap-while-loading")).toBeTruthy();
+  });
+
+  it("runs the fixture-only real resume harness", () => {
+    vi.useFakeTimers();
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+    fireEvent.press(screen.getByText("Real Resume"));
+
+    expect(screen.getByText("Real Resume Harness")).toBeTruthy();
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label]) => label === "[ReadingBenchmark] real-resume-bootstrap",
+      ),
+    ).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(320);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1300);
+    });
+
+    expect(benchmarkScreenMocks.jumpToSentence).toHaveBeenCalledWith(
+      expect.any(Number),
+      { animated: false, align: "center" },
+    );
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label]) => label === "[ReadingBenchmark] real-resume-summary",
       ),
     ).toBe(true);
   });

@@ -15,6 +15,7 @@ interface NativeParagraphBlockProps {
   itemIndex?: number;
   showHighlights?: boolean;
   lightweight?: boolean;
+  isScrolling?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -56,6 +57,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   itemIndex,
   showHighlights = true,
   lightweight = false,
+  isScrolling = false,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -127,8 +129,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
       sentenceStartIndex: node.sentenceStartIndex,
       sentenceEndIndex: node.sentenceEndIndex,
       lightweight,
+      sentenceCount: node.sentences.length,
+      isScrolling,
     });
-  }, [itemIndex, lightweight, node.sentenceEndIndex, node.sentenceStartIndex, onBenchmarkEvent]);
+  }, [isScrolling, itemIndex, lightweight, node.sentenceEndIndex, node.sentenceStartIndex, node.sentences.length, onBenchmarkEvent]);
   const normalizedKnownWords = React.useMemo(() => {
     const normalized = new Set<string>();
     knownWords?.forEach((entry) => {

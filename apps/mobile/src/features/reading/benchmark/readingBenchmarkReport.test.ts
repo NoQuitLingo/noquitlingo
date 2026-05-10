@@ -9,11 +9,16 @@ import {
   buildReadingBenchmarkReplayStepReport,
   buildReadingBenchmarkScrollRunComparisonReport,
   buildReadingBenchmarkScrollRunReport,
+  summarizeReadingBenchmarkBackgroundLoading,
+  summarizeReadingBenchmarkLayoutShift,
   summarizeReadingBenchmarkRenderWindow,
   summarizeReadingBenchmarkReplaySteps,
+  summarizeReadingBenchmarkRuntimeHealth,
+  summarizeReadingBenchmarkTapDelivery,
   summarizeReadingBenchmarkTapEvents,
   type ReadingBenchmarkScrollRunStats,
 } from "./readingBenchmarkReport";
+import type { NativeReadingBenchmarkEvent } from "../native/types";
 
 const emptyRenderWindow = {
   sampleCount: 2,
@@ -128,6 +133,25 @@ describe("reading benchmark report", () => {
       checks: expect.arrayContaining([
         expect.objectContaining({ name: "article-sentences", ok: true }),
         expect.objectContaining({ name: "lookup-logs", ok: true }),
+        expect.objectContaining({ name: "collocation-coverage", ok: true }),
+      ]),
+      recommendations: [],
+    });
+  });
+
+  it("keeps repeated long corpus captures healthy when baseline fixture coverage is complete", () => {
+    const data = getReadingBenchmarkData({ repeatCount: 4 });
+    const dataReport = buildReadingBenchmarkDataReport({
+      captureId: "rb-test-capture",
+      data,
+      nodeCount: 540,
+      renderMode: "viewport",
+    });
+
+    expect(buildReadingBenchmarkHealthReport({ dataReport })).toMatchObject({
+      status: "pass",
+      failedCheckCount: 0,
+      checks: expect.arrayContaining([
         expect.objectContaining({ name: "collocation-coverage", ok: true }),
       ]),
       recommendations: [],
@@ -431,6 +455,222 @@ describe("reading benchmark report", () => {
       },
       draggingCancels: 2,
       nearScrollCancels: 2,
+    });
+  });
+
+  it("summarizes runtime heartbeat and scroll event gaps", () => {
+    const events: NativeReadingBenchmarkEvent[] = [
+      {
+        type: "js-heartbeat",
+        lagMs: 12,
+        isScrolling: false,
+        pendingBackgroundUpdates: 0,
+        eventTimeMs: 0,
+      },
+      {
+        type: "scroll",
+        offsetY: 0,
+        direction: "down",
+        viewportHeight: 600,
+        contentHeight: 2400,
+        activeSentenceIndex: 1,
+        eventTimeMs: 100,
+      },
+      {
+        type: "js-heartbeat",
+        lagMs: 155,
+        isScrolling: true,
+        pendingBackgroundUpdates: 4,
+        eventTimeMs: 180,
+      },
+      {
+        type: "scroll",
+        offsetY: 140,
+        direction: "down",
+        viewportHeight: 600,
+        contentHeight: 2400,
+        activeSentenceIndex: 4,
+        eventTimeMs: 420,
+      },
+    ];
+
+    expect(summarizeReadingBenchmarkRuntimeHealth(events)).toEqual({
+      jsHeartbeatCount: 2,
+      activeScrollingHeartbeatCount: 1,
+      maxJsLagMs: 155,
+      averageJsLagMs: 83.5,
+      jsLagOver100msCount: 1,
+      maxPendingBackgroundUpdates: 4,
+      scrollEventCount: 2,
+      scrollTimestampedEventCount: 2,
+      maxScrollEventGapMs: 320,
+      scrollGapOver250msCount: 1,
+    });
+  });
+
+  it("summarizes background loading batches", () => {
+    const events: NativeReadingBenchmarkEvent[] = [
+      {
+        type: "background-load-start",
+        batchId: null,
+        sentenceCount: 40,
+        listenerCount: 0,
+        pendingBatchCount: 2,
+        delayMs: 0,
+        cpuBurnMs: 0,
+        reason: "async-burst",
+      },
+      {
+        type: "background-load-batch",
+        batchId: 1,
+        sentenceCount: 20,
+        listenerCount: 3,
+        pendingBatchCount: 1,
+        delayMs: 40,
+        cpuBurnMs: 18,
+        reason: "async-burst",
+      },
+      {
+        type: "background-load-batch",
+        batchId: 2,
+        sentenceCount: 20,
+        listenerCount: 5,
+        pendingBatchCount: 0,
+        delayMs: 80,
+        cpuBurnMs: 24,
+        reason: "async-burst",
+      },
+      {
+        type: "background-load-end",
+        batchId: null,
+        sentenceCount: 40,
+        listenerCount: 8,
+        pendingBatchCount: 0,
+        delayMs: 0,
+        cpuBurnMs: 0,
+        reason: "async-burst",
+      },
+    ];
+
+    expect(summarizeReadingBenchmarkBackgroundLoading(events)).toEqual({
+      startCount: 1,
+      batchCount: 2,
+      endCount: 1,
+      totalPublishedSentences: 40,
+      totalListenerNotifications: 8,
+      maxPendingBatchCount: 2,
+      totalCpuBurnMs: 42,
+      maxCpuBurnMs: 24,
+      reasons: { "async-burst": 4 },
+    });
+  });
+
+  it("classifies layout shifts by viewport position", () => {
+    const base = {
+      type: "cell-layout" as const,
+      itemIndex: 1,
+      nodeKind: "paragraph" as const,
+      y: 0,
+      height: 100,
+      previousY: 0,
+      previousHeight: 100,
+      sentenceStartIndex: 0,
+      sentenceEndIndex: 3,
+      viewportTop: 100,
+      viewportBottom: 700,
+      contentHeight: 2000,
+      activeSentenceIndex: 2,
+    };
+    const events: NativeReadingBenchmarkEvent[] = [
+      { ...base, deltaY: 8, deltaHeight: 0, positionRelativeToViewport: "above" },
+      {
+        ...base,
+        itemIndex: 2,
+        deltaY: -4,
+        deltaHeight: 12,
+        positionRelativeToViewport: "inside",
+      },
+      {
+        ...base,
+        itemIndex: 3,
+        deltaY: 0.5,
+        deltaHeight: 0,
+        positionRelativeToViewport: "below",
+      },
+    ];
+
+    expect(summarizeReadingBenchmarkLayoutShift(events)).toEqual({
+      cellLayoutCount: 3,
+      shiftCount: 2,
+      aboveViewportShiftCount: 1,
+      insideViewportShiftCount: 1,
+      belowViewportShiftCount: 0,
+      unknownViewportShiftCount: 0,
+      totalAbsDeltaYPx: 12,
+      totalAbsDeltaHeightPx: 12,
+      maxAbsDeltaYPx: 8,
+      maxAbsDeltaHeightPx: 12,
+      absDeltaYPxByPosition: {
+        above: 8,
+        inside: 4,
+        below: 0,
+        unknown: 0,
+      },
+    });
+  });
+
+  it("summarizes tap delivery to lookup handlers", () => {
+    const tapBase = {
+      type: "tap" as const,
+      sentenceIndex: 4,
+      lookupText: "focus",
+      wordIndex: 0,
+      tokenIndex: 0,
+      durationMs: null,
+      movePx: null,
+      isDragging: false,
+      isMomentum: false,
+      sinceScrollEndMs: 240,
+      sinceMomentumEndMs: null,
+    };
+    const handlerBase = {
+      sentenceIndex: 4,
+      lookupText: "focus",
+      handlerDurationMs: null,
+      isDragging: false,
+      isMomentum: false,
+      sinceScrollEndMs: 240,
+      sinceMomentumEndMs: null,
+    };
+    const events: NativeReadingBenchmarkEvent[] = [
+      { ...tapBase, phase: "press-out-commit", durationMs: 80, eventTimeMs: 100 },
+      { ...tapBase, phase: "commit", eventTimeMs: 112 },
+      { ...handlerBase, type: "lookup-handler-start", eventTimeMs: 130 },
+      {
+        ...handlerBase,
+        type: "lookup-handler-end",
+        handlerDurationMs: 22,
+        eventTimeMs: 152,
+      },
+      {
+        ...tapBase,
+        sentenceIndex: 5,
+        lookupText: "missed",
+        phase: "commit",
+        eventTimeMs: 200,
+      },
+    ];
+
+    expect(summarizeReadingBenchmarkTapDelivery(events)).toEqual({
+      pressOutCommits: 1,
+      tapCommits: 2,
+      lookupHandlerStartCount: 1,
+      lookupHandlerEndCount: 1,
+      matchedTapHandlerCount: 1,
+      tapWithoutHandlerCount: 1,
+      maxTapToHandlerLatencyMs: 18,
+      averageTapToHandlerLatencyMs: 18,
+      handlerDurationMs: { count: 1, average: 22, max: 22 },
     });
   });
 

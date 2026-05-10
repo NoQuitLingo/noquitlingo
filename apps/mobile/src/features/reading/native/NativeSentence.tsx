@@ -400,6 +400,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         isMomentum: state?.isMomentum ?? null,
         sinceScrollEndMs: state?.sinceScrollEndMs ?? null,
         sinceMomentumEndMs: state?.sinceMomentumEndMs ?? null,
+        eventTimeMs: getNow(),
         ...(details.cancelReason ? { cancelReason: details.cancelReason } : {}),
       });
     },
@@ -428,10 +429,37 @@ export const NativeSentence = React.memo(function NativeSentence({
         lookupText,
         sourceSentenceIndex: sentenceIndex,
       });
+      const handlerStartedAt = getNow();
+      const touchState = getScrollTouchState?.() || null;
+      onBenchmarkEvent?.({
+        type: "lookup-handler-start",
+        sentenceIndex,
+        lookupText,
+        handlerDurationMs: null,
+        isDragging: touchState?.isDragging ?? null,
+        isMomentum: touchState?.isMomentum ?? null,
+        sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
+        sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
+        eventTimeMs: handlerStartedAt,
+      });
       onWordPress?.(lookupText, text, sentenceIndex);
+      const handlerEndedAt = getNow();
+      onBenchmarkEvent?.({
+        type: "lookup-handler-end",
+        sentenceIndex,
+        lookupText,
+        handlerDurationMs: handlerEndedAt - handlerStartedAt,
+        isDragging: touchState?.isDragging ?? null,
+        isMomentum: touchState?.isMomentum ?? null,
+        sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
+        sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
+        eventTimeMs: handlerEndedAt,
+      });
     },
     [
       addLocalMarkerHighlight,
+      getScrollTouchState,
+      onBenchmarkEvent,
       onWordPress,
       resolveLookupText,
       sentenceIndex,
