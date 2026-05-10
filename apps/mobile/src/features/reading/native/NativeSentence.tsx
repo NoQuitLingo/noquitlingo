@@ -54,10 +54,12 @@ const sentenceTextStyle = {
   fontFamily: "Merriweather",
 };
 
+const richTokenLineHeight = 22;
+
 const tokenTextStyle = {
   ...sentenceTextStyle,
-  lineHeight: 22,
-  marginBottom: 6,
+  lineHeight: richTokenLineHeight,
+  marginBottom: sentenceTextStyle.lineHeight - richTokenLineHeight,
 };
 
 const sentenceTokenRowStyle = {

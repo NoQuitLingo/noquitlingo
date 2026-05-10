@@ -72,7 +72,7 @@ const renderTree = (element: React.ReactElement) => {
 
 const flattenStyle = (style: unknown): Record<string, unknown> => {
   if (Array.isArray(style)) {
-    return Object.assign({}, ...style);
+    return Object.assign({}, ...style.map(flattenStyle));
   }
   return (style || {}) as Record<string, unknown>;
 };
