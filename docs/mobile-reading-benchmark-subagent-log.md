@@ -181,3 +181,16 @@ Append coordinator-summarized results here after each subagent finishes so later
   - `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `470` tests).
   - `pnpm --filter @lumoralingo/mobile typecheck` passed.
 - Key finding: parser/comparison tooling should group records by `captureId` before comparing baseline-vs-long or drag-cancel captures.
+
+### 8. Benchmark Health Report
+
+- Subagent branch: `agent/reading-benchmark-health-report`
+- Commits:
+  - `16a39080 feat: add reading benchmark health report`
+  - `aec979dc docs: record reading benchmark health report attempt`
+- Attempt: added route-level benchmark fixture health reporting before comparing performance captures.
+- Result: `/reading-benchmark` now emits `[ReadingBenchmark] health` with pass/warn checks for fixture size and observability.
+- Tests:
+  - `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `471` tests).
+  - `pnpm --filter @lumoralingo/mobile typecheck` passed.
+- Key finding: current baseline fixture passes health checks; future long-corpus or regenerated fixtures should compare `[ReadingBenchmark] health` before trusting profiler or `scroll-run` deltas.
