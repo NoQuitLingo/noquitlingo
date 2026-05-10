@@ -109,3 +109,16 @@ Append coordinator-summarized results here after each subagent finishes so later
 - Result: introduced `Replay Probe` plus `[ReadingBenchmark] replay-start`, `replay-step`, and `replay-summary` logs.
 - Tests: `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx src/features/reading/benchmark/readingBenchmarkReport.test.ts` passed (`104` files / `470` tests).
 - Key finding: replay logs can now expose stable jump/settle drift metrics, but real device `logcat` verification is still needed to compare FlatList settling and render-window costs.
+
+### 2. Long Corpus Stress Variant
+
+- Subagent branch: `agent/reading-benchmark-long-content`
+- Commits:
+  - `3f186ff5 feat: add mobile reading long corpus benchmark`
+  - `76a86930 docs: record reading benchmark long corpus attempt`
+  - `92f1b3d3 docs: add reading benchmark long corpus smoke result`
+- Attempt: added a long synthetic content stress path for `/reading-benchmark`, deliberately avoiding the replay-summary direction.
+- Result: introduced `Long x4` / `Baseline` toggle, `corpusVariant`, `repeatCount`, repeated in-memory article corpus, and report fields.
+- Tests: `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkData.test.ts src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `471` tests).
+- Device smoke: ADB captured `[ReadingBenchmark] data` for `repeat-4x` on `emulator-5554`.
+- Key finding: `repeat-4x` emits comparable identifiers (`912` sentences, `284` blocks, `renderNodes:540`) and showed heavier initial profile cost on emulator (`maxActualMs` about `196.6 ms`). Next useful step is controlled baseline-vs-long scroll runs to compare layout shifts and hydration cost.
