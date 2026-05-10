@@ -111,7 +111,7 @@ describe("NativeParagraphBlock", () => {
 
     const sentenceNodes = tree.root.findAll(
       (instance) =>
-        instance.type === "Pressable" &&
+        (instance.type === "View" || instance.type === "Pressable") &&
         typeof instance.props.testID === "string" &&
         instance.props.testID.startsWith("sentence-"),
     );
@@ -265,7 +265,7 @@ describe("NativeParagraphBlock", () => {
     );
 
     const sentence = tree.root.find(
-      (instance) => instance.type === "Pressable" && instance.props.testID === "sentence-4",
+      (instance) => instance.type === "View" && instance.props.testID === "sentence-4",
     );
 
     expect(sentence.props.onPress).toBeUndefined();

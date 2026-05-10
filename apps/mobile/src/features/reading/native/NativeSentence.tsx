@@ -50,6 +50,7 @@ interface NativeSentenceProps {
 export type NativeSentenceRenderMode = "plain" | "visualRich" | "interactive";
 
 const baseInteractiveTokenStyle = {
+  paddingHorizontal: 2,
   borderBottomColor: "transparent",
   borderStyle: "solid" as const,
   borderRadius: 2,
@@ -508,7 +509,7 @@ export const NativeSentence = React.memo(function NativeSentence({
                 ? `token-${sentenceIndex}-${span.lookupText}`
                 : undefined
             }
-            style={[tokenTextStyle, tokenBoxStyle]}
+            style={[tokenTextStyle, ...(tokenBoxStyle || [])]}
             onPressIn={
               canPress
                 ? (event: GestureResponderEvent) => handleTokenPressIn(span, event)
@@ -521,8 +522,8 @@ export const NativeSentence = React.memo(function NativeSentence({
             }
             onPress={
               canPress
-                ? (event: GestureResponderEvent) => {
-                    event.stopPropagation?.();
+                ? (event?: GestureResponderEvent) => {
+                    event?.stopPropagation?.();
                     commitLookupOnce(span);
                   }
                 : undefined

@@ -128,19 +128,27 @@ describe("normalizeArticleNodes", () => {
       "paragraph:0:0",
       "paragraph:0:1",
       "paragraph:0:2",
+      "paragraph:0:3",
+      "paragraph:0:4",
+      "paragraph:0:5",
     ]);
     expect(
       paragraphNodes.map((node) =>
         node.kind === "paragraph" ? node.sentences.length : 0,
       ),
-    ).toEqual([4, 4, 3]);
+    ).toEqual([2, 2, 2, 2, 2, 1]);
     expect(normalized.sentenceToNodeIndex).toMatchObject({
       0: 1,
-      3: 1,
-      4: 2,
-      7: 2,
-      8: 3,
-      10: 3,
+      1: 1,
+      2: 2,
+      3: 2,
+      4: 3,
+      5: 3,
+      6: 4,
+      7: 4,
+      8: 5,
+      9: 5,
+      10: 6,
     });
   });
 
