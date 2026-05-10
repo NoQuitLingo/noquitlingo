@@ -249,16 +249,26 @@ const buildEventCountDeltas = (
   );
 };
 
+let captureSequence = 0;
+
+export function createReadingBenchmarkCaptureId(now = Date.now()): string {
+  captureSequence += 1;
+  return `rb-${now.toString(36)}-${captureSequence.toString(36)}`;
+}
+
 export function buildReadingBenchmarkDataReport({
+  captureId,
   data,
   nodeCount,
   renderMode,
 }: {
+  captureId: string;
   data: ReadingBenchmarkData;
   nodeCount: number;
   renderMode: ReadingBenchmarkRenderMode;
 }) {
   return {
+    captureId,
     sourceId: data.sourceId,
     title: data.harSummary.title,
     corpusVariant: data.corpusVariant,
@@ -277,26 +287,32 @@ export function buildReadingBenchmarkDataReport({
 }
 
 export function buildReadingBenchmarkProfileReport({
+  captureId,
   profileStats,
   renderMode,
 }: {
+  captureId: string;
   profileStats: ReadingBenchmarkProfileStats;
   renderMode: ReadingBenchmarkRenderMode;
 }) {
   return {
+    captureId,
     renderMode,
     ...profileStats,
   };
 }
 
 export function buildReadingBenchmarkEventReport({
+  captureId,
   event,
   runId,
 }: {
+  captureId: string;
   event: NativeReadingBenchmarkEvent;
   runId: number | null;
 }) {
   return {
+    captureId,
     runId,
     ...event,
   };
@@ -394,11 +410,16 @@ export function summarizeReadingBenchmarkRenderWindow(
 }
 
 export function buildReadingBenchmarkScrollRunReport({
+  captureId,
   run,
 }: {
+  captureId: string;
   run: ReadingBenchmarkScrollRunStats;
 }) {
-  return run;
+  return {
+    captureId,
+    ...run,
+  };
 }
 
 export function buildReadingBenchmarkScrollRunComparisonReport({

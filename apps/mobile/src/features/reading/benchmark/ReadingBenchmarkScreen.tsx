@@ -33,6 +33,7 @@ import {
   buildReadingBenchmarkProfileReport,
   buildReadingBenchmarkReplayStepReport,
   buildReadingBenchmarkScrollRunReport,
+  createReadingBenchmarkCaptureId,
   summarizeReadingBenchmarkReplaySteps,
   summarizeReadingBenchmarkRenderWindow,
   summarizeReadingBenchmarkTapEvents,
@@ -343,6 +344,9 @@ export default function ReadingBenchmarkScreen() {
     [],
   );
   const renderMode: ReadingBenchmarkRenderMode = "viewport";
+  const [captureId, setCaptureId] = useState(() =>
+    createReadingBenchmarkCaptureId(),
+  );
   const [rendererKey, setRendererKey] = useState(0);
   const [profileStats, setProfileStats] =
     useState<ReadingBenchmarkProfileStats>(initialStats);
@@ -374,13 +378,14 @@ export default function ReadingBenchmarkScreen() {
       "[ReadingBenchmark] data",
       JSON.stringify(
         buildReadingBenchmarkDataReport({
+          captureId,
           data,
           nodeCount: normalized.nodes.length,
           renderMode,
         }),
       ),
     );
-  }, [data, normalized.nodes.length, renderMode]);
+  }, [captureId, data, normalized.nodes.length, renderMode]);
 
   const scheduleStatsRefresh = useCallback(() => {
     if (statsTimerRef.current !== null) {
@@ -408,12 +413,13 @@ export default function ReadingBenchmarkScreen() {
         JSON.stringify(
           buildReadingBenchmarkProfileReport({
             profileStats: lockedProfileStats,
+            captureId,
             renderMode,
           }),
         ),
       );
     }, initialProfileLockMs);
-  }, [renderMode]);
+  }, [captureId, renderMode]);
 
   const handleProfileRender = useCallback(
     (
@@ -459,11 +465,15 @@ export default function ReadingBenchmarkScreen() {
       console.info(
         "[ReadingBenchmark] profile",
         JSON.stringify(
-          buildReadingBenchmarkProfileReport({ profileStats, renderMode }),
+          buildReadingBenchmarkProfileReport({
+            captureId,
+            profileStats,
+            renderMode,
+          }),
         ),
       );
     }
-  }, [profileStats, renderMode]);
+  }, [captureId, profileStats, renderMode]);
 
   const finishScrollRun = useCallback(() => {
     if (scrollRunFinishTimerRef.current !== null) {
@@ -480,9 +490,11 @@ export default function ReadingBenchmarkScreen() {
     setLatestScrollRunStats(stats);
     console.info(
       "[ReadingBenchmark] scroll-run",
-      JSON.stringify(buildReadingBenchmarkScrollRunReport({ run: stats })),
+      JSON.stringify(
+        buildReadingBenchmarkScrollRunReport({ captureId, run: stats }),
+      ),
     );
-  }, []);
+  }, [captureId]);
 
   const recordScrollRunEvent = useCallback(
     (event: NativeReadingBenchmarkEvent, run: ScrollRunDraft) => {
@@ -606,6 +618,7 @@ export default function ReadingBenchmarkScreen() {
           "[ReadingBenchmark] event",
           JSON.stringify(
             buildReadingBenchmarkEventReport({
+              captureId,
               event,
               runId: scrollRunRef.current?.runId ?? null,
             }),
@@ -623,7 +636,7 @@ export default function ReadingBenchmarkScreen() {
         );
       }
     },
-    [finishScrollRun, recordScrollRunEvent],
+    [captureId, finishScrollRun, recordScrollRunEvent],
   );
 
   const handleVisibleSentenceChange = useCallback((sentenceIndex: number) => {
@@ -680,6 +693,7 @@ export default function ReadingBenchmarkScreen() {
     console.info(
       "[ReadingBenchmark] restore-probe",
       JSON.stringify({
+        captureId,
         targetSentenceIndex,
         startVisibleSentence: latestVisibleSentenceRef.current,
         startItemRange: latestItemRangeRef.current,
@@ -695,6 +709,7 @@ export default function ReadingBenchmarkScreen() {
       console.info(
         "[ReadingBenchmark] restore-result",
         JSON.stringify({
+          captureId,
           targetSentenceIndex,
           finalVisibleSentence: latestVisibleSentenceRef.current,
           sentenceDelta:
@@ -706,7 +721,11 @@ export default function ReadingBenchmarkScreen() {
         }),
       );
     }, 1400);
-  }, [data.allSentences.length, data.article.metadata?.resume_anchor]);
+  }, [
+    captureId,
+    data.allSentences.length,
+    data.article.metadata?.resume_anchor,
+  ]);
 
   const runReplayProbe = useCallback(() => {
     clearReplayTimers();
@@ -732,7 +751,7 @@ export default function ReadingBenchmarkScreen() {
     const steps: ReadingBenchmarkReplayStepStats[] = [];
     console.info(
       "[ReadingBenchmark] replay-start",
-      JSON.stringify({ replayId, targets }),
+      JSON.stringify({ captureId, replayId, targets }),
     );
 
     const runStep = (stepIndex: number) => {
@@ -740,7 +759,10 @@ export default function ReadingBenchmarkScreen() {
       if (targetSentenceIndex === undefined) {
         console.info(
           "[ReadingBenchmark] replay-summary",
-          JSON.stringify(summarizeReadingBenchmarkReplaySteps({ replayId, steps })),
+          JSON.stringify({
+            captureId,
+            ...summarizeReadingBenchmarkReplaySteps({ replayId, steps }),
+          }),
         );
         return;
       }
@@ -766,7 +788,7 @@ export default function ReadingBenchmarkScreen() {
         steps.push(step);
         console.info(
           "[ReadingBenchmark] replay-step",
-          JSON.stringify(step),
+          JSON.stringify({ captureId, ...step }),
         );
         runStep(stepIndex + 1);
       }, replayStepSettleMs);
@@ -775,7 +797,7 @@ export default function ReadingBenchmarkScreen() {
     };
 
     runStep(0);
-  }, [clearReplayTimers, data.allSentences.length]);
+  }, [captureId, clearReplayTimers, data.allSentences.length]);
 
   useEffect(() => {
     return () => {
@@ -819,6 +841,7 @@ export default function ReadingBenchmarkScreen() {
     latestVisibleSentenceRef.current = null;
     latestItemRangeRef.current = emptyItemRange;
     nextScrollRunIdRef.current = 1;
+    setCaptureId(createReadingBenchmarkCaptureId());
     setIsInitialProfileLocked(false);
     setLatestScrollRunStats(null);
     setCurrentVisibleSentence(null);
@@ -923,6 +946,7 @@ export default function ReadingBenchmarkScreen() {
                 : `${currentItemRange.firstIndex}-${currentItemRange.lastIndex}`
             }
           />
+          <MetricPill label="capture" value={captureId} />
           <MetricPill
             label="scroll run"
             value={
