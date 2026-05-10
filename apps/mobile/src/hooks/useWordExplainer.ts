@@ -5,6 +5,7 @@ import {
   type UseWordExplainerOptions,
   type WordExplanationCleanup,
   type WordExplanationPrefetcher,
+  type WordExplanationStreamHandlers,
   type WordExplanationStreamer,
 } from "@lumoralingo/shared";
 import EventSource from "react-native-sse";
@@ -23,6 +24,66 @@ export type {
 } from "@lumoralingo/shared";
 
 const explainWordPath = "/api/sentence-study/explain-word";
+const MOBILE_EXPLANATION_CHUNK_FLUSH_MS = 50;
+
+type BufferedChunkHandlers = Pick<
+  WordExplanationStreamHandlers,
+  "isCurrent" | "onChunk"
+>;
+
+export function createBufferedMobileChunkDispatcher(
+  handlers: BufferedChunkHandlers,
+  flushMs = MOBILE_EXPLANATION_CHUNK_FLUSH_MS,
+) {
+  let pendingText = "";
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearFlushTimer = () => {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+  };
+
+  const flushPending = () => {
+    if (!pendingText) return;
+    const text = pendingText;
+    pendingText = "";
+    if (handlers.isCurrent()) {
+      handlers.onChunk(text);
+    }
+  };
+
+  const flushNow = () => {
+    clearFlushTimer();
+    flushPending();
+  };
+
+  const scheduleFlush = () => {
+    if (flushTimer) return;
+    if (flushMs <= 0) {
+      flushNow();
+      return;
+    }
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      flushPending();
+    }, flushMs);
+  };
+
+  return {
+    push(text: string) {
+      if (!text) return;
+      pendingText += text;
+      scheduleFlush();
+    },
+    flushNow,
+    cancel() {
+      clearFlushTimer();
+      pendingText = "";
+    },
+  };
+}
 
 const buildExplanationSseOptions = (payload: ExplainWordPayload) => ({
   method: "POST",
@@ -52,10 +113,12 @@ const streamMobileExplanation: WordExplanationStreamer = async (
 
   const es = new EventSource(`${getApiBaseUrl()}${explainWordPath}`, options);
   let closed = false;
+  const chunkDispatcher = createBufferedMobileChunkDispatcher(handlers);
 
   const cleanup: WordExplanationCleanup = () => {
     if (closed) return;
     closed = true;
+    chunkDispatcher.cancel();
     es.removeAllEventListeners();
     es.close();
   };
@@ -70,12 +133,13 @@ const streamMobileExplanation: WordExplanationStreamer = async (
       const parsed = JSON.parse(data);
 
       if (parsed.type === "chunk") {
-        handlers.onChunk(parsed.content);
+        chunkDispatcher.push(parsed.content);
       } else if (parsed.type === "image_check") {
         if (parsed.suitable && parsed.image_prompt) {
           handlers.onImagePrompt(parsed.image_prompt);
         }
       } else if (parsed.type === "done") {
+        chunkDispatcher.flushNow();
         handlers.onDone();
         cleanup();
       }
@@ -101,6 +165,7 @@ const streamMobileExplanation: WordExplanationStreamer = async (
     if (closed) return;
     closed = true;
     if (handlers.isCurrent()) {
+      chunkDispatcher.flushNow();
       handlers.onDone();
     }
   });

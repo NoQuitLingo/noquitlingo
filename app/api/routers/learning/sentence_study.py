@@ -296,6 +296,7 @@ async def explain_word_in_context(
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
         },
     )
 

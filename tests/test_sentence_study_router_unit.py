@@ -530,6 +530,7 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     explain_text = "".join(explain_chunks)
     assert "explain" in explain_text
     assert '"type": "done"' in explain_text
+    assert explain_resp.headers["x-accel-buffering"] == "no"
 
     colloc = await router.detect_collocations(
         router.DetectCollocationsRequest(sentence="They take off at noon."), db=db
