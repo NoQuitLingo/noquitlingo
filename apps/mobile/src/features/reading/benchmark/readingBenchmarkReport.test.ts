@@ -6,6 +6,7 @@ import {
   buildReadingBenchmarkScrollRunComparisonReport,
   buildReadingBenchmarkProfileReport,
   buildReadingBenchmarkReplayStepReport,
+  summarizeReadingBenchmarkRenderWindow,
   summarizeReadingBenchmarkReplaySteps,
   type ReadingBenchmarkScrollRunStats,
 } from "./readingBenchmarkReport";
@@ -105,6 +106,18 @@ describe("reading benchmark report", () => {
       layoutShiftCount: 2,
       maxAbsDeltaY: 4,
       maxAbsDeltaHeight: 10,
+      renderWindow: {
+        sampleCount: 2,
+        rangeChangeCount: 1,
+        firstIndexMoves: 1,
+        lastIndexMoves: 1,
+        minFirstIndex: 1,
+        maxLastIndex: 8,
+        maxVisibleItems: 6,
+        maxVisibleSentences: 7,
+        itemSpanDelta: 0,
+        sentenceSpanDelta: 0,
+      },
       lightweightRows: 5,
       hydratedRows: 2,
       tapCommits: 1,
@@ -201,6 +214,42 @@ describe("reading benchmark report", () => {
       averageAbsSentenceDelta: 1.5,
       totalDurationMs: 720,
       slowestStepDurationMs: 360,
+    });
+  });
+
+  it("summarizes render window movement across viewable range samples", () => {
+    expect(
+      summarizeReadingBenchmarkRenderWindow([
+        {
+          firstIndex: 2,
+          lastIndex: 7,
+          sentenceStartIndex: 4,
+          sentenceEndIndex: 18,
+        },
+        {
+          firstIndex: 3,
+          lastIndex: 9,
+          sentenceStartIndex: 7,
+          sentenceEndIndex: 25,
+        },
+        {
+          firstIndex: 5,
+          lastIndex: 11,
+          sentenceStartIndex: 12,
+          sentenceEndIndex: 31,
+        },
+      ]),
+    ).toEqual({
+      sampleCount: 3,
+      rangeChangeCount: 2,
+      firstIndexMoves: 2,
+      lastIndexMoves: 2,
+      minFirstIndex: 2,
+      maxLastIndex: 11,
+      maxVisibleItems: 7,
+      maxVisibleSentences: 20,
+      itemSpanDelta: 1,
+      sentenceSpanDelta: 5,
     });
   });
 });

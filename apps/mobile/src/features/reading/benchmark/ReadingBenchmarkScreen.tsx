@@ -34,6 +34,7 @@ import {
   buildReadingBenchmarkReplayStepReport,
   buildReadingBenchmarkScrollRunReport,
   summarizeReadingBenchmarkReplaySteps,
+  summarizeReadingBenchmarkRenderWindow,
   type ReadingBenchmarkItemRange,
   type ReadingBenchmarkProfileStats,
   type ReadingBenchmarkReplayStepStats,
@@ -64,6 +65,7 @@ type ScrollRunDraft = {
   layoutShiftCount: number;
   maxAbsDeltaY: number;
   maxAbsDeltaHeight: number;
+  viewableRangeSamples: ReadingBenchmarkItemRange[];
   lightweightRows: Set<number>;
   hydratedRows: number;
   rowModes: Map<number, boolean>;
@@ -233,6 +235,7 @@ const createScrollRunDraft = ({
   layoutShiftCount: 0,
   maxAbsDeltaY: 0,
   maxAbsDeltaHeight: 0,
+  viewableRangeSamples: [cloneItemRange(startItemRange)],
   lightweightRows: new Set<number>(),
   hydratedRows: 0,
   rowModes: new Map<number, boolean>(),
@@ -262,6 +265,7 @@ const finalizeScrollRun = (
   layoutShiftCount: run.layoutShiftCount,
   maxAbsDeltaY: run.maxAbsDeltaY,
   maxAbsDeltaHeight: run.maxAbsDeltaHeight,
+  renderWindow: summarizeReadingBenchmarkRenderWindow(run.viewableRangeSamples),
   lightweightRows: run.lightweightRows.size,
   hydratedRows: run.hydratedRows,
   tapCommits: run.tapCommits,
@@ -488,12 +492,14 @@ export default function ReadingBenchmarkScreen() {
       }
 
       if (event.type === "viewable-range") {
-        run.endItemRange = {
+        const nextRange = {
           firstIndex: event.firstIndex,
           lastIndex: event.lastIndex,
           sentenceStartIndex: event.sentenceStartIndex,
           sentenceEndIndex: event.sentenceEndIndex,
         };
+        run.endItemRange = nextRange;
+        run.viewableRangeSamples.push(nextRange);
         if (event.direction !== "idle") {
           run.direction = event.direction;
         }

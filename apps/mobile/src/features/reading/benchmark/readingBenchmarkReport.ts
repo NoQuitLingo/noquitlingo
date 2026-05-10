@@ -22,6 +22,19 @@ export interface ReadingBenchmarkItemRange {
   sentenceEndIndex: number | null;
 }
 
+export interface ReadingBenchmarkRenderWindowStats {
+  sampleCount: number;
+  rangeChangeCount: number;
+  firstIndexMoves: number;
+  lastIndexMoves: number;
+  minFirstIndex: number | null;
+  maxLastIndex: number | null;
+  maxVisibleItems: number | null;
+  maxVisibleSentences: number | null;
+  itemSpanDelta: number | null;
+  sentenceSpanDelta: number | null;
+}
+
 export interface ReadingBenchmarkScrollRunStats {
   runId: number;
   direction: ReadingScrollDirection;
@@ -38,6 +51,7 @@ export interface ReadingBenchmarkScrollRunStats {
   layoutShiftCount: number;
   maxAbsDeltaY: number;
   maxAbsDeltaHeight: number;
+  renderWindow: ReadingBenchmarkRenderWindowStats;
   lightweightRows: number;
   hydratedRows: number;
   tapCommits: number;
@@ -154,6 +168,97 @@ export function buildReadingBenchmarkEventReport({
   return {
     runId,
     ...event,
+  };
+}
+
+const nullableInclusiveSpan = (
+  start: number | null,
+  end: number | null,
+): number | null => {
+  if (start === null || end === null) {
+    return null;
+  }
+  return Math.max(0, end - start + 1);
+};
+
+export function summarizeReadingBenchmarkRenderWindow(
+  ranges: ReadingBenchmarkItemRange[],
+): ReadingBenchmarkRenderWindowStats {
+  const validFirstIndices = ranges
+    .map((range) => range.firstIndex)
+    .filter((value): value is number => value !== null);
+  const validLastIndices = ranges
+    .map((range) => range.lastIndex)
+    .filter((value): value is number => value !== null);
+
+  let rangeChangeCount = 0;
+  let firstIndexMoves = 0;
+  let lastIndexMoves = 0;
+  let maxVisibleItems: number | null = null;
+  let maxVisibleSentences: number | null = null;
+
+  ranges.forEach((range, index) => {
+    const previousRange = ranges[index - 1];
+    if (previousRange) {
+      const firstMoved = range.firstIndex !== previousRange.firstIndex;
+      const lastMoved = range.lastIndex !== previousRange.lastIndex;
+      if (firstMoved || lastMoved) {
+        rangeChangeCount += 1;
+      }
+      if (firstMoved) {
+        firstIndexMoves += 1;
+      }
+      if (lastMoved) {
+        lastIndexMoves += 1;
+      }
+    }
+
+    const visibleItems = nullableInclusiveSpan(range.firstIndex, range.lastIndex);
+    if (visibleItems !== null) {
+      maxVisibleItems = Math.max(maxVisibleItems ?? 0, visibleItems);
+    }
+
+    const visibleSentences = nullableInclusiveSpan(
+      range.sentenceStartIndex,
+      range.sentenceEndIndex,
+    );
+    if (visibleSentences !== null) {
+      maxVisibleSentences = Math.max(maxVisibleSentences ?? 0, visibleSentences);
+    }
+  });
+
+  const firstRange = ranges[0];
+  const lastRange = ranges[ranges.length - 1];
+  const firstItemSpan = firstRange
+    ? nullableInclusiveSpan(firstRange.firstIndex, firstRange.lastIndex)
+    : null;
+  const lastItemSpan = lastRange
+    ? nullableInclusiveSpan(lastRange.firstIndex, lastRange.lastIndex)
+    : null;
+  const firstSentenceSpan = firstRange
+    ? nullableInclusiveSpan(firstRange.sentenceStartIndex, firstRange.sentenceEndIndex)
+    : null;
+  const lastSentenceSpan = lastRange
+    ? nullableInclusiveSpan(lastRange.sentenceStartIndex, lastRange.sentenceEndIndex)
+    : null;
+
+  return {
+    sampleCount: ranges.length,
+    rangeChangeCount,
+    firstIndexMoves,
+    lastIndexMoves,
+    minFirstIndex: validFirstIndices.length ? Math.min(...validFirstIndices) : null,
+    maxLastIndex: validLastIndices.length ? Math.max(...validLastIndices) : null,
+    maxVisibleItems,
+    maxVisibleSentences,
+    itemSpanDelta:
+      firstItemSpan !== null && lastItemSpan !== null
+        ? lastItemSpan - firstItemSpan
+        : null,
+    sentenceSpanDelta:
+      firstSentenceSpan !== null && lastSentenceSpan !== null
+        ? lastSentenceSpan - firstSentenceSpan
+        : null,
   };
 }
 
