@@ -26,22 +26,26 @@ export const buildReadingRenderArticle = (
   };
   const studyWordSet = new Set(article.studyWordSet || []);
   const studyPhraseSet = new Set(article.studyPhraseSet || []);
+  let changed = false;
 
   Object.keys(studyHighlightSet).forEach((key) => {
     if (suppressed.has(normalizeLookupText(key))) {
       delete studyHighlightSet[key];
+      changed = true;
     }
   });
 
   Array.from(studyWordSet).forEach((word) => {
     if (suppressed.has(normalizeLookupText(word))) {
       studyWordSet.delete(word);
+      changed = true;
     }
   });
 
   Array.from(studyPhraseSet).forEach((phrase) => {
     if (suppressed.has(normalizeLookupText(phrase))) {
       studyPhraseSet.delete(phrase);
+      changed = true;
     }
   });
 
@@ -51,14 +55,27 @@ export const buildReadingRenderArticle = (
       return;
     }
 
-    studyHighlightSet[normalized] = true;
+    if (!studyHighlightSet[normalized]) {
+      studyHighlightSet[normalized] = true;
+      changed = true;
+    }
     if (normalized.includes(" ")) {
-      studyPhraseSet.add(normalized);
+      if (!studyPhraseSet.has(normalized)) {
+        studyPhraseSet.add(normalized);
+        changed = true;
+      }
       return;
     }
 
-    studyWordSet.add(normalized);
+    if (!studyWordSet.has(normalized)) {
+      studyWordSet.add(normalized);
+      changed = true;
+    }
   });
+
+  if (!changed) {
+    return article;
+  }
 
   return {
     ...article,

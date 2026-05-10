@@ -184,6 +184,19 @@ export type NativeReadingBenchmarkEvent =
       cpuBurnMs: number;
       reason: string;
       eventTimeMs?: number;
+    }
+  | {
+      type: "pinned-chunk-append";
+      chunkIndex: number;
+      mountedChunkCount: number;
+      totalChunkCount: number;
+      nodeStartIndex: number;
+      nodeEndIndex: number;
+      sentenceStartIndex: number | null;
+      sentenceEndIndex: number | null;
+      sentenceCount: number;
+      reason: string;
+      eventTimeMs?: number;
     };
 
 export interface SentenceAnchorEntry {

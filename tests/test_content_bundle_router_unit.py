@@ -427,6 +427,7 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         _FakeDB(
             [
                 _ExecResult([(["alpha", "MasteredWord"], ["cool phrase"])]),
+                _ExecResult([("lookup phrase",), ("MasteredLookup",)]),
                 _ExecResult(
                     [
                         (
@@ -437,7 +438,7 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
                         )
                     ]
                 ),
-                _ExecResult([("masteredword",)]),
+                _ExecResult([("masteredword",), ("masteredlookup",)]),
                 _ExecResult(
                     [
                         SimpleNamespace(
@@ -462,7 +463,7 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
 
     assert out["id"] == "epub:book:0"
     assert out["highlights"] == ["alpha", "beta"]
-    assert set(out["study_highlights"]) == {"alpha", "cool phrase"}
+    assert set(out["study_highlights"]) == {"alpha", "cool phrase", "lookup phrase"}
     assert out["unclear_sentences"][0]["max_simplify_stage"] == 2
     assert out["sentence_count"] == 3
     assert out["sentences"][2]["text"] == "S3"

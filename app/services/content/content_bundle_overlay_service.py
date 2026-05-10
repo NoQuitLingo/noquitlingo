@@ -7,6 +7,7 @@ from app.models.content.content_schemas import SourceType
 from app.models.orm import (
     ContentProgress,
     SentenceLearningRecord,
+    VocabLearningLog,
     WordProficiency,
 )
 
@@ -35,6 +36,20 @@ async def build_study_overlay_for_source(
             all_words.update(word_clicks)
         if phrase_clicks:
             all_phrases.update(phrase_clicks)
+
+    lookup_stmt = (
+        select(VocabLearningLog.word)
+        .where(VocabLearningLog.user_id == user_id)
+        .where(VocabLearningLog.source_id == source_id)
+        .order_by(VocabLearningLog.created_at.desc())
+        .limit(max_scan_rows)
+    )
+    lookup_result = await db.execute(lookup_stmt)
+    all_lookup_words = {
+        (row[0] or "").strip()
+        for row in lookup_result.fetchall()
+        if (row[0] or "").strip()
+    }
 
     unclear_stmt = (
         select(
@@ -67,7 +82,7 @@ async def build_study_overlay_for_source(
             }
         )
 
-    all_study_words = all_words | all_phrases
+    all_study_words = all_words | all_phrases | all_lookup_words
     if all_study_words:
         mastered_stmt = (
             select(WordProficiency.word)

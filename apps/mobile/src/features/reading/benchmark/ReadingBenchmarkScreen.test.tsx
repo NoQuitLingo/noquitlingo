@@ -6,6 +6,7 @@ import { renderWithProviders } from "../../../test/renderWithProviders";
 
 const benchmarkScreenMocks = vi.hoisted(() => ({
   nativeRendererRenderCount: vi.fn(),
+  pinnedRendererRenderCount: vi.fn(),
   jumpToSentence: vi.fn(),
 }));
 
@@ -161,6 +162,24 @@ describe("ReadingBenchmarkScreen profiling", () => {
     expect(
       benchmarkScreenMocks.nativeRendererRenderCount,
     ).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs the pinned chunks benchmark mode", () => {
+    const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+    fireEvent.press(screen.getByText("Pinned Chunks"));
+
+    expect(screen.getByText("Pinned Chunks Renderer")).toBeTruthy();
+    expect(screen.getByText("pinned-chunks")).toBeTruthy();
+    expect(benchmarkScreenMocks.pinnedRendererRenderCount).toHaveBeenCalled();
+    expect(
+      consoleInfo.mock.calls.some(
+        ([label, payload]) =>
+          label === "[ReadingBenchmark] event" &&
+          JSON.parse(String(payload)).type === "pinned-chunk-append",
+      ),
+    ).toBe(true);
   });
 
   it("includes tap latency summary in scroll-run logs", () => {
@@ -365,4 +384,37 @@ describe("ReadingBenchmarkScreen profiling", () => {
       ),
     ).toBe(true);
   });
+});
+
+vi.mock("./ReadingBenchmarkPinnedChunks", async () => {
+  const React = await import("react");
+  const { Text, View } = await import("react-native");
+
+  return {
+    ReadingBenchmarkPinnedChunks: React.forwardRef((props: any, ref: any) => {
+      React.useImperativeHandle(ref, () => ({
+        jumpToSentence: benchmarkScreenMocks.jumpToSentence,
+      }));
+      React.useEffect(() => {
+        props.onBenchmarkEvent?.({
+          type: "pinned-chunk-append",
+          chunkIndex: 0,
+          mountedChunkCount: 1,
+          totalChunkCount: 3,
+          nodeStartIndex: 0,
+          nodeEndIndex: 4,
+          sentenceStartIndex: 0,
+          sentenceEndIndex: 7,
+          sentenceCount: 8,
+          reason: "pinned-chunks",
+        });
+      }, [props]);
+      benchmarkScreenMocks.pinnedRendererRenderCount();
+      return (
+        <View testID="mock-pinned-chunks-renderer">
+          <Text>Pinned Chunks Renderer</Text>
+        </View>
+      );
+    }),
+  };
 });

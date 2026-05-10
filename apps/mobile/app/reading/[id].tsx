@@ -136,10 +136,10 @@ const LOOKAHEAD_BEFORE_DOWN = 3;
 const LOOKAHEAD_AFTER_DOWN = 12;
 const LOOKAHEAD_BEFORE_UP = 12;
 const LOOKAHEAD_AFTER_UP = 3;
-const PRIMARY_COLLOCATION_BEFORE_DOWN = 1;
-const PRIMARY_COLLOCATION_AFTER_DOWN = 5;
-const PRIMARY_COLLOCATION_BEFORE_UP = 5;
-const PRIMARY_COLLOCATION_AFTER_UP = 1;
+const PRIMARY_COLLOCATION_BEFORE_DOWN = 3;
+const PRIMARY_COLLOCATION_AFTER_DOWN = 6;
+const PRIMARY_COLLOCATION_BEFORE_UP = 6;
+const PRIMARY_COLLOCATION_AFTER_UP = 3;
 const ANCHOR_COLLOCATION_BEFORE = 8;
 const ANCHOR_COLLOCATION_AFTER = 15;
 const NEAR_ANCHOR_COLLOCATION_BEFORE = 2;
@@ -253,13 +253,14 @@ const areStringSetsEqual = (left: Set<string>, right: Set<string>): boolean => {
 };
 
 function ReadingScreen() {
-  const { id, review_item_id, review_mode, resume, resume_nonce } =
+  const { id, review_item_id, review_mode, resume, resume_nonce, renderer } =
     useLocalSearchParams<{
       id: string;
       review_item_id?: string;
       review_mode?: string;
       resume?: string;
       resume_nonce?: string;
+      renderer?: string;
     }>();
   const router = useRouter();
   const isContentReviewMode =
@@ -523,6 +524,7 @@ function ReadingScreen() {
   const didInitialCollocationLoadRef = useRef(false);
   const lastViewportCollocationAnchorRef = useRef<number | null>(null);
   const lastReaderCollocationLoadKeyRef = useRef("");
+  const lastViewableCollocationRangeKeyRef = useRef("");
 
   // List cells can keep older callback props; read marker mode from a ref so
   // toolbar toggles apply immediately without forcing a full list re-render.
@@ -730,6 +732,16 @@ function ReadingScreen() {
     [renderArticle],
   );
   const isPageReader = readerChromeState.readerMode === "page";
+  const requestedPinnedReadingRenderer = renderer === "pinned" && !isPageReader;
+
+  useEffect(() => {
+    if (!requestedPinnedReadingRenderer) {
+      return;
+    }
+    console.warn(
+      "[ReadingPinned] disabled for real Reading; falling back to virtualized renderer",
+    );
+  }, [requestedPinnedReadingRenderer]);
 
   const resumeAnchor = useMemo(() => getResumeAnchor(article), [article]);
   const resumeSentenceIndex =
@@ -772,6 +784,7 @@ function ReadingScreen() {
     didInitialCollocationLoadRef.current = false;
     lastViewportCollocationAnchorRef.current = null;
     lastReaderCollocationLoadKeyRef.current = "";
+    lastViewableCollocationRangeKeyRef.current = "";
     resumedSourceRef.current = null;
     setRestorePhase("idle");
     restoreSettleCancelRef.current?.();
@@ -1180,22 +1193,32 @@ function ReadingScreen() {
       }
 
       const isScrollingUp = direction === "up";
-      const primaryStart = isScrollingUp
-        ? firstIndex - PRIMARY_COLLOCATION_BEFORE_UP
-        : Math.max(firstIndex, lastIndex - PRIMARY_COLLOCATION_BEFORE_DOWN);
-      const primaryEnd = isScrollingUp
-        ? Math.min(lastIndex, firstIndex + PRIMARY_COLLOCATION_AFTER_UP)
-        : lastIndex + PRIMARY_COLLOCATION_AFTER_DOWN;
-      const primarySentences = getSentencesForNodeRange(
-        normalizedArticleNodes.nodes,
-        primaryStart,
-        primaryEnd,
-      );
+      const primaryStart =
+        firstIndex -
+        (isScrollingUp
+          ? PRIMARY_COLLOCATION_BEFORE_UP
+          : PRIMARY_COLLOCATION_BEFORE_DOWN);
+      const primaryEnd =
+        lastIndex +
+        (isScrollingUp
+          ? PRIMARY_COLLOCATION_AFTER_UP
+          : PRIMARY_COLLOCATION_AFTER_DOWN);
       const prefetchStart =
         firstIndex -
         (isScrollingUp ? LOOKAHEAD_BEFORE_UP : LOOKAHEAD_BEFORE_DOWN);
       const prefetchEnd =
         lastIndex + (isScrollingUp ? LOOKAHEAD_AFTER_UP : LOOKAHEAD_AFTER_DOWN);
+      const rangeKey = `${articleSourceId.trim()}:${direction}:${primaryStart}:${primaryEnd}:${prefetchStart}:${prefetchEnd}`;
+      if (lastViewableCollocationRangeKeyRef.current === rangeKey) {
+        return;
+      }
+      lastViewableCollocationRangeKeyRef.current = rangeKey;
+
+      const primarySentences = getSentencesForNodeRange(
+        normalizedArticleNodes.nodes,
+        primaryStart,
+        primaryEnd,
+      );
       const prefetchSentences = getSentencesForNodeRange(
         normalizedArticleNodes.nodes,
         prefetchStart,
@@ -1212,6 +1235,7 @@ function ReadingScreen() {
     },
     [
       allSentences.length,
+      articleSourceId,
       isPageReader,
       loadCollocations,
       normalizedArticleNodes.nodes,

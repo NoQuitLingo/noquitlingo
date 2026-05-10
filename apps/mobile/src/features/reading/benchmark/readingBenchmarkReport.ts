@@ -4,7 +4,7 @@ import type {
   ReadingScrollDirection,
 } from "../native/types";
 
-export type ReadingBenchmarkRenderMode = "viewport";
+export type ReadingBenchmarkRenderMode = "viewport" | "pinned-chunks";
 
 export interface ReadingBenchmarkProfileStats {
   commitCount: number;

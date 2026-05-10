@@ -28,6 +28,7 @@ import {
   type ReadingBenchmarkData,
 } from "./readingBenchmarkData";
 import { createReadingBenchmarkAsyncCollocationStore } from "./readingBenchmarkAsyncStore";
+import { ReadingBenchmarkPinnedChunks } from "./ReadingBenchmarkPinnedChunks";
 import { ReadingBenchmarkResumeHarness } from "./ReadingBenchmarkResumeHarness";
 import {
   buildReadingBenchmarkDataReport,
@@ -62,6 +63,7 @@ type BenchmarkStressMode =
   | "scroll-down-loading"
   | "scroll-up-loading"
   | "tap-while-loading"
+  | "pinned-chunks"
   | "real-resume";
 
 type ProfileSample = {
@@ -375,9 +377,16 @@ export default function ReadingBenchmarkScreen() {
     () => createReadingBenchmarkAsyncCollocationStore({ data }),
     [data],
   );
-  const collocationStore =
-    stressMode === "static" ? staticCollocationStore : asyncCollocationStore;
-  const renderMode: ReadingBenchmarkRenderMode = "viewport";
+  const usesAsyncCollocationStore =
+    stressMode === "async-burst" ||
+    stressMode === "scroll-down-loading" ||
+    stressMode === "scroll-up-loading" ||
+    stressMode === "tap-while-loading";
+  const collocationStore = usesAsyncCollocationStore
+    ? asyncCollocationStore
+    : staticCollocationStore;
+  const renderMode: ReadingBenchmarkRenderMode =
+    stressMode === "pinned-chunks" ? "pinned-chunks" : "viewport";
   const [captureId, setCaptureId] = useState(() =>
     createReadingBenchmarkCaptureId(),
   );
@@ -945,7 +954,12 @@ export default function ReadingBenchmarkScreen() {
   );
 
   const startStressRun = useCallback(
-    (mode: Exclude<BenchmarkStressMode, "static" | "real-resume">) => {
+    (
+      mode: Exclude<
+        BenchmarkStressMode,
+        "static" | "real-resume" | "pinned-chunks"
+      >,
+    ) => {
       clearStressTimers();
       asyncCollocationStore.reset();
       stressEventsRef.current = [];
@@ -1053,6 +1067,14 @@ export default function ReadingBenchmarkScreen() {
     asyncCollocationStore.reset();
     stressEventsRef.current = [];
     setStressMode("real-resume");
+  }, [asyncCollocationStore, clearStressTimers]);
+
+  const switchToPinnedChunks = useCallback(() => {
+    clearStressTimers();
+    asyncCollocationStore.reset();
+    stressEventsRef.current = [];
+    setStressMode("pinned-chunks");
+    setRendererKey((value) => value + 1);
   }, [asyncCollocationStore, clearStressTimers]);
 
   useEffect(() => {
@@ -1306,6 +1328,15 @@ export default function ReadingBenchmarkScreen() {
           <TouchableOpacity
             className="rounded-full border border-border-default px-3 py-2"
             style={nativeWindFallbacks.borderDefault}
+            onPress={switchToPinnedChunks}
+          >
+            <Text className="text-text-secondary text-[11px] font-bold uppercase">
+              Pinned Chunks
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="rounded-full border border-border-default px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
             onPress={runRestoreProbe}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
@@ -1335,6 +1366,24 @@ export default function ReadingBenchmarkScreen() {
             data={data}
             onBenchmarkEvent={handleBenchmarkEvent}
           />
+        ) : stressMode === "pinned-chunks" ? (
+          <Profiler
+            id={`ReadingBenchmark:${renderMode}:${rendererKey}`}
+            onRender={handleProfileRender}
+          >
+            <ReadingBenchmarkPinnedChunks
+              ref={rendererRef}
+              captureId={captureId}
+              data={data}
+              normalized={normalized}
+              collocationStore={staticCollocationStore}
+              highlightSet={highlightSet}
+              onBenchmarkEvent={handleBenchmarkEvent}
+              onScrollActivityChange={handleScrollActivityChange}
+              onViewableItemRangeChange={handleViewableItemRangeChange}
+              onVisibleSentenceChange={handleVisibleSentenceChange}
+            />
+          </Profiler>
         ) : (
           <ProfiledReadingBenchmarkRenderer
             data={data}

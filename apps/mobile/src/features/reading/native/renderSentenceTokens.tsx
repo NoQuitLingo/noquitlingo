@@ -145,20 +145,81 @@ export const buildNativeSentenceTokenSpans = ({
 
   let wordCount = 0;
   const wordIndexMap: Record<number, number> = {};
+  const wordTokens: string[] = [];
   tokens.forEach((token, tokenIndex) => {
     if (isWordToken(token)) {
       wordIndexMap[wordCount] = tokenIndex;
+      wordTokens.push(normalizeWordToken(token));
       wordCount += 1;
     }
   });
 
+  const standaloneStudyCollocations: RenderCollocation[] = [];
+  const usedStudyPhraseWordIndices = new Set<number>();
+  if (showHighlights && studiedPhraseMeta.length) {
+    const sortedStudyPhrases = [...studiedPhraseMeta].sort(
+      (left, right) => right.tokens.length - left.tokens.length,
+    );
+
+    sortedStudyPhrases.forEach((studied) => {
+      if (
+        studied.tokens.length < 2 ||
+        !studied.normalized ||
+        normalizedKnownSet.has(studied.normalized)
+      ) {
+        return;
+      }
+
+      for (
+        let startIndex = 0;
+        startIndex <= wordTokens.length - studied.tokens.length;
+        startIndex += 1
+      ) {
+        const endIndex = startIndex + studied.tokens.length - 1;
+        let matched = true;
+        for (let offsetIndex = 0; offsetIndex < studied.tokens.length; offsetIndex += 1) {
+          if (wordTokens[startIndex + offsetIndex] !== studied.tokens[offsetIndex]) {
+            matched = false;
+            break;
+          }
+        }
+        if (!matched) {
+          continue;
+        }
+
+        let hasOverlap = false;
+        for (let index = startIndex; index <= endIndex; index += 1) {
+          if (usedStudyPhraseWordIndices.has(index)) {
+            hasOverlap = true;
+            break;
+          }
+        }
+        if (hasOverlap) {
+          continue;
+        }
+
+        for (let index = startIndex; index <= endIndex; index += 1) {
+          usedStudyPhraseWordIndices.add(index);
+        }
+        standaloneStudyCollocations.push({
+          text: studied.normalized,
+          start_word_idx: startIndex,
+          end_word_idx: endIndex,
+          isStudiedPhrase: true,
+        });
+      }
+    });
+  }
+
   const usedIndices = new Set<number>();
   const filteredCollocations: RenderCollocation[] = [];
-  const sorted = (collocations || [])
-    .map((collocation) => ({
+  const sorted = [
+    ...standaloneStudyCollocations,
+    ...(collocations || []).map((collocation) => ({
       ...collocation,
       isStudiedPhrase: isStudiedCollocation(collocation.text),
-    }))
+    })),
+  ]
     .sort((a, b) => {
       if (a.isStudiedPhrase !== b.isStudiedPhrase) {
         return a.isStudiedPhrase ? -1 : 1;

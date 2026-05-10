@@ -66,6 +66,8 @@ export function summarizeReadingBenchmarkEvents(events) {
   let layoutShiftCount = 0;
   let tapCommits = 0;
   let tapCancels = 0;
+  let pinnedChunkAppends = 0;
+  let pinnedChunkFinalMountedCount = 0;
 
   function getCapture(payload) {
     const captureId =
@@ -74,15 +76,18 @@ export function summarizeReadingBenchmarkEvents(events) {
       return null;
     }
 
-    captures[captureId] ||= {
-      labels: {},
-      scrollRuns: 0,
-      layoutShiftCount: 0,
-      tapCommits: 0,
-      tapCancels: 0,
-      backgroundLoadSummary: null,
-      runtimeHealth: null,
-      layoutShiftSummary: null,
+      captures[captureId] ||= {
+        labels: {},
+        scrollRuns: 0,
+        layoutShiftCount: 0,
+        tapCommits: 0,
+        tapCancels: 0,
+        pinnedChunkAppends: 0,
+        pinnedChunkFinalMountedCount: 0,
+        pinnedChunkTotalCount: 0,
+        backgroundLoadSummary: null,
+        runtimeHealth: null,
+        layoutShiftSummary: null,
       tapDelivery: null,
       realResumeSummary: null,
     };
@@ -119,6 +124,40 @@ export function summarizeReadingBenchmarkEvents(events) {
       capture.backgroundLoadSummary = payload;
     }
 
+    if (event.label === "event" && payload.type === "pinned-chunk-append") {
+      pinnedChunkAppends += 1;
+      if (
+        typeof payload.mountedChunkCount === "number" &&
+        Number.isFinite(payload.mountedChunkCount)
+      ) {
+        pinnedChunkFinalMountedCount = Math.max(
+          pinnedChunkFinalMountedCount,
+          payload.mountedChunkCount,
+        );
+      }
+      if (capture) {
+        capture.pinnedChunkAppends += 1;
+        if (
+          typeof payload.mountedChunkCount === "number" &&
+          Number.isFinite(payload.mountedChunkCount)
+        ) {
+          capture.pinnedChunkFinalMountedCount = Math.max(
+            capture.pinnedChunkFinalMountedCount,
+            payload.mountedChunkCount,
+          );
+        }
+        if (
+          typeof payload.totalChunkCount === "number" &&
+          Number.isFinite(payload.totalChunkCount)
+        ) {
+          capture.pinnedChunkTotalCount = Math.max(
+            capture.pinnedChunkTotalCount,
+            payload.totalChunkCount,
+          );
+        }
+      }
+    }
+
     if (event.label === "runtime-health" && capture) {
       capture.runtimeHealth = payload;
     }
@@ -135,13 +174,14 @@ export function summarizeReadingBenchmarkEvents(events) {
       capture.realResumeSummary = payload;
     }
 
-    if (event.label === "tap" && event.payload?.phase === "press-out-cancel") {
-      if (typeof event.payload.cancelReason === "string") {
-        increment(cancelReasons, event.payload.cancelReason);
+    const isTapEvent = event.label === "tap" || payload.type === "tap";
+    if (isTapEvent && payload.phase === "press-out-cancel") {
+      if (typeof payload.cancelReason === "string") {
+        increment(cancelReasons, payload.cancelReason);
       }
     }
 
-    if (event.label === "tap" && event.payload?.phase === "commit") {
+    if (isTapEvent && payload.phase === "commit") {
       tapCommits += 1;
     }
   }
@@ -162,6 +202,8 @@ export function summarizeReadingBenchmarkEvents(events) {
     runtimeHealthSummaries: labels["runtime-health"] ?? 0,
     tapDeliverySummaries: labels["tap-delivery"] ?? 0,
     realResumeSummaries: labels["real-resume-summary"] ?? 0,
+    pinnedChunkAppends,
+    pinnedChunkFinalMountedCount,
     captures,
   };
 }

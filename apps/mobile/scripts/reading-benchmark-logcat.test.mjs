@@ -66,6 +66,8 @@ describe("reading-benchmark-logcat", () => {
       runtimeHealthSummaries: 0,
       tapDeliverySummaries: 0,
       realResumeSummaries: 0,
+      pinnedChunkAppends: 0,
+      pinnedChunkFinalMountedCount: 0,
       captures: {},
     });
   });
@@ -114,6 +116,45 @@ describe("reading-benchmark-logcat", () => {
           },
         },
       },
+    });
+  });
+
+  it("summarizes pinned chunk append events by capture id", () => {
+    const events = parseReadingBenchmarkLogcat(
+      [
+        '[ReadingBenchmark] event {"captureId":"rb-pinned","type":"pinned-chunk-append","chunkIndex":0,"mountedChunkCount":2,"totalChunkCount":22}',
+        '[ReadingBenchmark] event {"captureId":"rb-pinned","type":"pinned-chunk-append","chunkIndex":1,"mountedChunkCount":2,"totalChunkCount":22}',
+        '[ReadingBenchmark] event {"captureId":"rb-pinned","type":"pinned-chunk-append","chunkIndex":2,"mountedChunkCount":3,"totalChunkCount":22}',
+      ].join("\n"),
+    ).events;
+
+    expect(summarizeReadingBenchmarkEvents(events)).toMatchObject({
+      totalEvents: 3,
+      pinnedChunkAppends: 3,
+      pinnedChunkFinalMountedCount: 3,
+      captures: {
+        "rb-pinned": {
+          pinnedChunkAppends: 3,
+          pinnedChunkFinalMountedCount: 3,
+          pinnedChunkTotalCount: 22,
+        },
+      },
+    });
+  });
+
+  it("summarizes wrapped React Native event tap payloads", () => {
+    const events = parseReadingBenchmarkLogcat(
+      [
+        '[ReadingBenchmark] event {"captureId":"rb-tap","type":"tap","phase":"press-in","lookupText":"flow of funds"}',
+        '[ReadingBenchmark] event {"captureId":"rb-tap","type":"tap","phase":"commit","lookupText":"flow of funds"}',
+        '[ReadingBenchmark] event {"captureId":"rb-tap","type":"tap","phase":"press-out-cancel","cancelReason":"moved"}',
+      ].join("\n"),
+    ).events;
+
+    expect(summarizeReadingBenchmarkEvents(events)).toMatchObject({
+      totalEvents: 3,
+      tapCommits: 1,
+      cancelReasons: { moved: 1 },
     });
   });
 });

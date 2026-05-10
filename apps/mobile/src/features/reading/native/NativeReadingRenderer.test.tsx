@@ -106,6 +106,7 @@ afterAll(() => {
 });
 
 import {
+  getBoundedReadingRetentionRange,
   NativeReadingRenderer,
   type NativeReadingRendererHandle,
 } from "./NativeReadingRenderer";
@@ -138,6 +139,30 @@ const nodes: NativeReadingNode[] = [
 ];
 
 describe("NativeReadingRenderer", () => {
+  it("derives a bounded retained item range behind the current scroll direction", () => {
+    expect(
+      getBoundedReadingRetentionRange({
+        firstIndex: 15,
+        lastIndex: 17,
+        direction: "down",
+        nodeCount: 50,
+        retainedBehindCount: 12,
+        preparedAheadCount: 6,
+      }),
+    ).toEqual({ firstIndex: 3, lastIndex: 23 });
+
+    expect(
+      getBoundedReadingRetentionRange({
+        firstIndex: 15,
+        lastIndex: 17,
+        direction: "up",
+        nodeCount: 50,
+        retainedBehindCount: 12,
+        preparedAheadCount: 6,
+      }),
+    ).toEqual({ firstIndex: 9, lastIndex: 29 });
+  });
+
   it("renders article headers as part of the scrollable list", () => {
     const tree = renderTree(
       <NativeReadingRenderer
@@ -429,6 +454,110 @@ describe("NativeReadingRenderer", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps newly rendered unmeasured paragraphs tokenized during active scroll", () => {
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    expect(
+      tree.root.findAll((instance) => instance.props.testID === "token-0-focus"),
+    ).not.toHaveLength(0);
+
+    act(() => {
+      latestLegendListProps.onScrollBeginDrag?.();
+    });
+    act(() => {
+      tree.update(
+        <NativeReadingRenderer
+          nodes={nodes}
+          sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+          getCollocations={() => []}
+        />,
+      );
+    });
+
+    expect(
+      tree.root.findAll((instance) => instance.props.testID === "token-0-focus"),
+    ).not.toHaveLength(0);
+  });
+
+  it("keeps retained rows rich while far measured rows can stay lightweight during active scroll", () => {
+    const manyNodes: NativeReadingNode[] = Array.from(
+      { length: 25 },
+      (_, index) => ({
+        kind: "paragraph",
+        nodeId: `paragraph:${index}`,
+        blockIndex: index,
+        sentenceStartIndex: index,
+        sentenceEndIndex: index,
+        sentences: [`Focus sentence ${index}.`],
+      }),
+    );
+    const sentenceToNodeIndex = Object.fromEntries(
+      manyNodes.map((_node, index) => [String(index), index]),
+    );
+
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={manyNodes}
+        sentenceToNodeIndex={sentenceToNodeIndex}
+        getCollocations={() => []}
+      />,
+    );
+
+    const measureCell = (index: number) => {
+      const cell = latestLegendListProps.CellRendererComponent({
+        children: null,
+        index,
+        onLayout: vi.fn(),
+        style: null,
+      });
+      cell.props.onLayout({
+        nativeEvent: { layout: { y: index * 260, height: 120 } },
+      });
+    };
+
+    act(() => {
+      latestLegendListProps.onLayout?.({
+        nativeEvent: { layout: { height: 300 } },
+      });
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 1000 },
+          contentSize: { height: 7000 },
+          layoutMeasurement: { height: 300 },
+        },
+      });
+      measureCell(0);
+      measureCell(24);
+      latestLegendListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 12, item: manyNodes[12] }],
+      });
+      latestLegendListProps.onScrollBeginDrag?.();
+    });
+
+    act(() => {
+      tree.update(
+        <NativeReadingRenderer
+          nodes={manyNodes}
+          sentenceToNodeIndex={sentenceToNodeIndex}
+          getCollocations={() => []}
+        />,
+      );
+    });
+
+    expect(
+      tree.root.findAll((instance) => instance.props.testID === "token-0-focus"),
+    ).not.toHaveLength(0);
+    expect(
+      tree.root.findAll((instance) => instance.props.testID === "token-24-focus"),
+    ).toHaveLength(0);
   });
 
   it("keeps prose clipping disabled so dynamic heights stay stable", () => {

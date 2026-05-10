@@ -63,6 +63,38 @@ describe("buildReadingRenderArticle", () => {
     expect(article?.studyPhraseSet?.has("big deal")).toBe(true);
   });
 
+  it("keeps the same article object when lookup drawer items are already in the bundle overlay", () => {
+    const baseArticle = makeArticle();
+    const article = buildReadingRenderArticle(
+      baseArticle,
+      [
+        {
+          key: "id:1",
+          id: 1,
+          text: "focus",
+          sentence: "Focus on the big deal clarity.",
+          sentenceIndex: 0,
+          sourceId: "epub:book-id:7",
+          createdAt: "2026-04-21T10:00:00.000Z",
+          count: 1,
+        },
+        {
+          key: "id:2",
+          id: 2,
+          text: "big deal",
+          sentence: "Focus on the big deal clarity.",
+          sentenceIndex: 0,
+          sourceId: "epub:book-id:7",
+          createdAt: "2026-04-21T10:00:00.000Z",
+          count: 1,
+        },
+      ],
+      new Set<string>(),
+    );
+
+    expect(article).toBe(baseArticle);
+  });
+
   it("suppresses deleted lookup texts from both base and merged study highlights", () => {
     const article = buildReadingRenderArticle(
       makeArticle(),

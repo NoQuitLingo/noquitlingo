@@ -143,6 +143,42 @@ adb logcat -c; if ($?) { adb shell input tap 185 545 }; if ($?) { Start-Sleep -S
 
 Append coordinator-summarized results here after each subagent finishes so later subagents can use the history.
 
+### 2026-05-10 Integration: Pinned Chunks Benchmark Mode
+
+- Branch: `integration/reading-mobile-loading-fixes`
+- Status: benchmark mode retained; real Reading remains on the virtualized renderer.
+- Attempt: added a benchmark-only `Pinned Chunks` mode that appends prepared chunks through a dedicated `ScrollView` renderer and always renders mounted paragraphs with `lightweight={false}`.
+- Files added:
+  - `apps/mobile/src/features/reading/benchmark/ReadingBenchmarkPinnedChunks.tsx`
+  - `apps/mobile/src/features/reading/benchmark/ReadingBenchmarkPinnedChunks.test.tsx`
+  - `apps/mobile/src/features/reading/native/NativePinnedReadingRenderer.tsx`
+  - `apps/mobile/src/features/reading/native/pinnedReadingChunks.ts`
+  - `apps/mobile/src/features/reading/native/pinnedReadingChunks.test.ts`
+- Files changed:
+  - `AGENTS.md`
+  - `apps/mobile/scripts/reading-benchmark-logcat.mjs`
+  - `apps/mobile/scripts/reading-benchmark-logcat.test.mjs`
+  - `apps/mobile/src/features/reading/benchmark/ReadingBenchmarkScreen.tsx`
+  - `apps/mobile/src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx`
+  - `apps/mobile/src/features/reading/benchmark/readingBenchmarkReport.ts`
+  - `apps/mobile/app/reading/[id].tsx`
+  - `apps/mobile/src/features/reading/native/types.ts`
+- Result: `/reading-benchmark` now exposes a `Pinned Chunks` control and `renderMode: "pinned-chunks"`. The pinned renderer emits existing background-load events plus `pinned-chunk-append` events for chunk append observability. The logcat parser now summarizes wrapped `event` payload taps and pinned chunk append counts.
+- Important implementation note: helper filename moved to `native/pinnedReadingChunks.ts` to avoid a Windows case-insensitive import collision with `ReadingBenchmarkPinnedChunks.tsx` and to let benchmark plus real Reading reuse one chunk plan.
+- Tests:
+  - `pnpm --filter @lumoralingo/mobile exec vitest run src/features/reading/native/NativeReadingRenderer.test.tsx src/features/reading/native/pinnedReadingChunks.test.ts src/features/reading/benchmark/ReadingBenchmarkPinnedChunks.test.tsx src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx scripts/reading-benchmark-logcat.test.mjs` passed (`51` tests) after real Reading wiring.
+  - `pnpm --filter @lumoralingo/mobile typecheck` passed.
+- ADB evidence:
+  - Initial post-change launch had the app process focused but emitted no `[ReadingBenchmark]` logs. Applying the emulator recovery flow (force-stop app, close emulator with `adb emu kill`, restart `Medium_Phone_API_36.1`, reopen dev-client app) restored benchmark logging.
+  - After recovery, `/reading-benchmark` emitted `renderMode:"viewport"` baseline logs, then tapping `Pinned Chunks` emitted `renderMode:"pinned-chunks"` plus initial `pinned-chunk-append` events.
+  - Parser result for initial pinned mount: `totalEvents: 30`, `pinnedChunkAppends: 2`, `pinnedChunkFinalMountedCount: 2`, `pinnedChunkTotalCount: 22`, `parseErrors: []`.
+  - Parser result after deeper pinned scrolling: `scrollRuns: 1`, `layoutShiftCount: 0`, `eventCounts.pinned-chunk-append: 1`, `pinnedChunkAppends: 1`, `pinnedChunkFinalMountedCount: 3`, `parseErrors: []`.
+  - Parser result after tapping visible pinned text: `tapCommits: 1`, `parseErrors: []`; raw logs included `lookup-handler-start` and `lookup-handler-end` for `flow of funds`.
+  - Earlier Real Reading hidden route smoke: `lumoralingo://reading/epub%3A065eafb32f935ab9%3A2?renderer=pinned` emitted `[ReadingPinned] enabled`, initial `pinned-chunk-append` events, and a resume jump request to sentence `21`; first attempt showed `jump failed`, so `NativePinnedReadingRenderer` now coarse-scrolls to the target node while waiting longer for sentence layout.
+  - Final Real Reading policy: `renderer=pinned` is disabled for the production route and falls back to `NativeReadingRenderer`; keep pinned chunks benchmark-only unless a future profiler run proves a bounded production variant safe.
+  - Accidental dynamic `Tap While Loading` run during coordinate probing still showed high lag: `runtime-health.maxJsLagMs: 921.6172000020742`, `layout-shift-summary.shiftCount: 0`, `tap-delivery.tapCommits: 0`.
+- Recommendation: treat this as benchmark-only until ADB evidence shows lower boundary jumps/layout shifts and acceptable JS lag.
+
 ### 1. Replay Summary Probe
 
 - Subagent branch: `agent/reading-benchmark-replay-summary`

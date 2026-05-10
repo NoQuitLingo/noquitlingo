@@ -51,6 +51,34 @@ describe("buildNativeSentenceTokenSpans", () => {
       );
   });
 
+  it("renders study phrases before collocation results arrive", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus on the big deal today.",
+        showHighlights: true,
+        studyPhraseSet: new Set(["big deal"]),
+        collocations: [],
+      }),
+    );
+
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "big",
+          lookupText: "big deal",
+          variant: "study-phrase",
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: "deal",
+          lookupText: "big deal",
+          variant: "study-phrase",
+          continuesFromPrevious: true,
+        }),
+      ]),
+    );
+  });
+
   it("keeps studied phrases split on word boundaries in native rows", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({

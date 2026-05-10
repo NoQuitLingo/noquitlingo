@@ -1,0 +1,959 @@
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import type { Collocation, CollocationStore } from "@lumoralingo/shared";
+import { buildReadingAssetUrl } from "../readingAssetUrl";
+import { NativeImageBlock } from "./NativeImageBlock";
+import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import type {
+  NativeReadingBenchmarkEvent,
+  NativeReadingNode,
+  ReadingScrollDirection,
+  ReadingTouchState,
+} from "./types";
+import type { NativeReadingRendererHandle } from "./NativeReadingRenderer";
+import {
+  buildPinnedChunkPlan,
+  collectPinnedChunkSentences,
+  findPinnedChunkForSentence,
+  selectInitialPinnedChunks,
+  type PinnedReadingChunk,
+} from "./pinnedReadingChunks";
+
+interface NativePinnedReadingRendererProps {
+  nodes: NativeReadingNode[];
+  sentenceToNodeIndex: Record<number, number>;
+  collocationStore?: CollocationStore;
+  sourceId?: string;
+  baseUrl?: string;
+  accessToken?: string;
+  showHighlights?: boolean;
+  highlightSet?: Set<string>;
+  studyWordSet?: Set<string>;
+  studyPhraseSet?: Set<string>;
+  knownWords?: Set<string>;
+  unclearSentenceMap?: Record<number, unknown>;
+  getCollocations?: (sentence: string) => Collocation[];
+  onWordPress?: (word: string, sentence: string, sentenceIndex: number) => void;
+  onSentencePress?: (
+    sentence: string,
+    sentenceIndex: number,
+    unclearInfo?: unknown,
+  ) => void;
+  onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
+  onVisibleSentenceChange?: (sentenceIndex: number) => void;
+  onViewableSentenceAnchorChange?: (sentenceIndex: number) => void;
+  onViewableItemRangeChange?: (range: {
+    firstIndex: number;
+    lastIndex: number;
+    direction: ReadingScrollDirection;
+  }) => void;
+  onScrollActivityChange?: (isScrolling: boolean) => void;
+  onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
+  debugLabel?: string;
+  showChunkMarkers?: boolean;
+  maxParagraphsPerChunk?: number;
+  initialChunkCount?: number;
+}
+
+type ItemLayout = {
+  y: number;
+  height: number;
+};
+
+type PendingJump = {
+  sentenceIndex: number;
+  animated: boolean;
+  align: "start" | "center";
+  expiresAt: number;
+  coarseScrolled: boolean;
+};
+
+type ItemLocalLayout = {
+  chunkIndex: number;
+  layout: ItemLayout;
+};
+
+type SentenceLocalLayout = {
+  itemIndex: number;
+  localY: number;
+  height: number;
+};
+
+const pinnedChunkReason = "pinned-chunks";
+const defaultMaxParagraphsPerPinnedChunk = 4;
+const defaultInitialPinnedChunkCount = 2;
+const appendThresholdMinPx = 900;
+const appendThresholdViewportMultiplier = 1.25;
+const appendBufferChunkCount = 1;
+const scrollActivityIdleMs = 220;
+const benchmarkScrollReportIntervalMs = 120;
+
+const getNow = () =>
+  typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+
+const getNodeSentenceRange = (node: NativeReadingNode | undefined) => {
+  if (node?.kind !== "paragraph") {
+    return { sentenceStartIndex: null, sentenceEndIndex: null };
+  }
+  return {
+    sentenceStartIndex: node.sentenceStartIndex,
+    sentenceEndIndex: node.sentenceEndIndex,
+  };
+};
+
+const getChunkDisplayRange = (chunk: PinnedReadingChunk) => {
+  const start =
+    chunk.sentenceStartIndex === null ? "-" : String(chunk.sentenceStartIndex);
+  const end =
+    chunk.sentenceEndIndex === null ? "-" : String(chunk.sentenceEndIndex);
+  return `${start}-${end}`;
+};
+
+const getVisibleItemRange = ({
+  itemLayouts,
+  nodes,
+  offsetY,
+  viewportHeight,
+}: {
+  itemLayouts: Map<number, ItemLayout>;
+  nodes: NativeReadingNode[];
+  offsetY: number;
+  viewportHeight: number;
+}) => {
+  const viewportTop = offsetY;
+  const viewportBottom = offsetY + viewportHeight;
+  const visibleIndices = Array.from(itemLayouts.entries())
+    .filter(
+      ([, layout]) =>
+        layout.y + layout.height >= viewportTop && layout.y <= viewportBottom,
+    )
+    .map(([index]) => index)
+    .sort((left, right) => left - right);
+
+  if (!visibleIndices.length) {
+    return null;
+  }
+
+  const firstIndex = visibleIndices[0];
+  const lastIndex = visibleIndices[visibleIndices.length - 1];
+  const sentenceStarts = visibleIndices
+    .map((index) => getNodeSentenceRange(nodes[index]).sentenceStartIndex)
+    .filter((value): value is number => value !== null);
+  const sentenceEnds = visibleIndices
+    .map((index) => getNodeSentenceRange(nodes[index]).sentenceEndIndex)
+    .filter((value): value is number => value !== null);
+
+  return {
+    firstIndex,
+    lastIndex,
+    sentenceStartIndex: sentenceStarts.length ? Math.min(...sentenceStarts) : null,
+    sentenceEndIndex: sentenceEnds.length ? Math.max(...sentenceEnds) : null,
+  };
+};
+
+export const NativePinnedReadingRenderer = forwardRef<
+  NativeReadingRendererHandle,
+  NativePinnedReadingRendererProps
+>(function NativePinnedReadingRenderer(
+  {
+    nodes,
+    sentenceToNodeIndex,
+    collocationStore,
+    sourceId,
+    baseUrl = "",
+    accessToken,
+    showHighlights = true,
+    highlightSet,
+    studyWordSet,
+    studyPhraseSet,
+    knownWords,
+    unclearSentenceMap,
+    getCollocations,
+    onWordPress,
+    onSentencePress,
+    onImagePress,
+    onVisibleSentenceChange,
+    onViewableSentenceAnchorChange,
+    onViewableItemRangeChange,
+    onScrollActivityChange,
+    onBenchmarkEvent,
+    debugLabel,
+    showChunkMarkers = false,
+    maxParagraphsPerChunk = defaultMaxParagraphsPerPinnedChunk,
+    initialChunkCount = defaultInitialPinnedChunkCount,
+  },
+  ref,
+) {
+  const plan = useMemo(
+    () => buildPinnedChunkPlan(nodes, { maxParagraphsPerChunk }),
+    [maxParagraphsPerChunk, nodes],
+  );
+  const initialChunkIndexes = useMemo(
+    () => selectInitialPinnedChunks(plan, { initialChunkCount }),
+    [initialChunkCount, plan],
+  );
+  const [mountedChunkLimit, setMountedChunkLimit] = useState(
+    initialChunkIndexes.length,
+  );
+  const mountedChunkLimitRef = useRef(initialChunkIndexes.length);
+  const scrollRef = useRef<ScrollView | null>(null);
+  const chunkLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
+  const itemLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
+  const itemLocalLayoutsRef = useRef<Map<number, ItemLocalLayout>>(new Map());
+  const sentenceLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
+  const sentenceLocalLayoutsRef = useRef<Map<number, SentenceLocalLayout>>(
+    new Map(),
+  );
+  const scrollOffsetRef = useRef(0);
+  const viewportHeightRef = useRef(0);
+  const contentHeightRef = useRef(0);
+  const scrollDirectionRef = useRef<ReadingScrollDirection>("idle");
+  const lastScrollEventAtRef = useRef(0);
+  const lastBenchmarkScrollReportAtRef = useRef(0);
+  const isScrollActiveRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const isMomentumRef = useRef(false);
+  const lastScrollEndAtRef = useRef<number | null>(null);
+  const lastMomentumEndAtRef = useRef<number | null>(null);
+  const pendingJumpRef = useRef<PendingJump | null>(null);
+  const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const appendedChunksRef = useRef<Set<number>>(new Set());
+  const lastVisibleSentenceRef = useRef<number | null>(null);
+  const onBenchmarkEventRef = useRef(onBenchmarkEvent);
+  const onScrollActivityChangeRef = useRef(onScrollActivityChange);
+  const onVisibleSentenceChangeRef = useRef(onVisibleSentenceChange);
+  const onViewableSentenceAnchorChangeRef = useRef(
+    onViewableSentenceAnchorChange,
+  );
+  const onViewableItemRangeChangeRef = useRef(onViewableItemRangeChange);
+
+  const mountedChunks = useMemo(
+    () => plan.chunks.slice(0, mountedChunkLimit),
+    [mountedChunkLimit, plan.chunks],
+  );
+
+  useEffect(() => {
+    onBenchmarkEventRef.current = onBenchmarkEvent;
+  }, [onBenchmarkEvent]);
+
+  useEffect(() => {
+    onScrollActivityChangeRef.current = onScrollActivityChange;
+  }, [onScrollActivityChange]);
+
+  useEffect(() => {
+    onVisibleSentenceChangeRef.current = onVisibleSentenceChange;
+  }, [onVisibleSentenceChange]);
+
+  useEffect(() => {
+    onViewableSentenceAnchorChangeRef.current = onViewableSentenceAnchorChange;
+  }, [onViewableSentenceAnchorChange]);
+
+  useEffect(() => {
+    onViewableItemRangeChangeRef.current = onViewableItemRangeChange;
+  }, [onViewableItemRangeChange]);
+
+  const emitBenchmarkEvent = useCallback((event: NativeReadingBenchmarkEvent) => {
+    onBenchmarkEventRef.current?.(event);
+  }, []);
+
+  useEffect(() => {
+    mountedChunkLimitRef.current = mountedChunkLimit;
+  }, [mountedChunkLimit]);
+
+  const setScrollActivity = useCallback(
+    (isScrolling: boolean) => {
+      if (isScrollActiveRef.current === isScrolling) {
+        return;
+      }
+
+      isScrollActiveRef.current = isScrolling;
+      onScrollActivityChangeRef.current?.(isScrolling);
+      emitBenchmarkEvent({
+        type: "scroll-activity",
+        isScrolling,
+        offsetY: scrollOffsetRef.current,
+        direction: scrollDirectionRef.current,
+        lightweightRowsPending: 0,
+      });
+    },
+    [emitBenchmarkEvent],
+  );
+
+  const scheduleScrollIdle = useCallback(() => {
+    if (scrollIdleTimerRef.current !== null) {
+      clearTimeout(scrollIdleTimerRef.current);
+    }
+    scrollIdleTimerRef.current = setTimeout(() => {
+      scrollIdleTimerRef.current = null;
+      if (!isDraggingRef.current && !isMomentumRef.current) {
+        setScrollActivity(false);
+      }
+    }, scrollActivityIdleMs);
+  }, [setScrollActivity]);
+
+  const getScrollTouchState = useCallback((): ReadingTouchState => {
+    const now = getNow();
+    return {
+      isScrollActive: isScrollActiveRef.current,
+      isDragging: isDraggingRef.current,
+      isMomentum: isMomentumRef.current,
+      sinceScrollEndMs:
+        lastScrollEndAtRef.current === null
+          ? null
+          : now - lastScrollEndAtRef.current,
+      sinceMomentumEndMs:
+        lastMomentumEndAtRef.current === null
+          ? null
+          : now - lastMomentumEndAtRef.current,
+      sinceLastScrollEventMs:
+        lastScrollEventAtRef.current === 0
+          ? null
+          : now - lastScrollEventAtRef.current,
+    };
+  }, []);
+
+  const prepareChunkSentences = useCallback(
+    (chunk: PinnedReadingChunk) => {
+      const chunkSentences = collectPinnedChunkSentences(chunk);
+      chunkSentences.forEach((sentence) => {
+        if (collocationStore) {
+          collocationStore.getCollocations(sentence);
+        } else {
+          getCollocations?.(sentence);
+        }
+      });
+      collocationStore?.getSentencesSnapshot(chunkSentences);
+    },
+    [collocationStore, getCollocations],
+  );
+
+  const publishChunkAppendEvents = useCallback(
+    (nextLimit: number, reason = pinnedChunkReason) => {
+      for (let index = 0; index < Math.min(plan.chunks.length, nextLimit); index += 1) {
+        const chunk = plan.chunks[index];
+        if (!chunk || appendedChunksRef.current.has(index)) {
+          continue;
+        }
+
+        prepareChunkSentences(chunk);
+        appendedChunksRef.current.add(index);
+        const pendingBatchCount = Math.max(0, plan.chunks.length - index - 1);
+        const now = getNow();
+        emitBenchmarkEvent({
+          type: "background-load-batch",
+          batchId: index + 1,
+          sentenceCount: chunk.sentenceCount,
+          listenerCount: 0,
+          pendingBatchCount,
+          delayMs: 0,
+          cpuBurnMs: 0,
+          reason,
+          eventTimeMs: now,
+        });
+        emitBenchmarkEvent({
+          type: "pinned-chunk-append",
+          chunkIndex: index,
+          mountedChunkCount: nextLimit,
+          totalChunkCount: plan.chunks.length,
+          nodeStartIndex: chunk.nodeStartIndex,
+          nodeEndIndex: chunk.nodeEndIndex,
+          sentenceStartIndex: chunk.sentenceStartIndex,
+          sentenceEndIndex: chunk.sentenceEndIndex,
+          sentenceCount: chunk.sentenceCount,
+          reason,
+          eventTimeMs: now,
+        });
+      }
+    },
+    [emitBenchmarkEvent, plan.chunks, prepareChunkSentences],
+  );
+
+  const appendChunksThrough = useCallback(
+    (chunkIndex: number, reason = pinnedChunkReason) => {
+      const requestedLimit = Math.min(plan.chunks.length, chunkIndex + 1);
+      const nextLimit = Math.max(mountedChunkLimitRef.current, requestedLimit);
+      mountedChunkLimitRef.current = nextLimit;
+      setMountedChunkLimit(nextLimit);
+      publishChunkAppendEvents(nextLimit, reason);
+    },
+    [plan.chunks.length, publishChunkAppendEvents],
+  );
+
+  const appendNextChunks = useCallback(
+    (count = 1, reason = pinnedChunkReason) => {
+      if (mountedChunkLimitRef.current >= plan.chunks.length) {
+        return;
+      }
+      appendChunksThrough(mountedChunkLimitRef.current + count - 1, reason);
+    },
+    [appendChunksThrough, plan.chunks.length],
+  );
+
+  const reportVisibleRange = useCallback(() => {
+    const range = getVisibleItemRange({
+      itemLayouts: itemLayoutsRef.current,
+      nodes,
+      offsetY: scrollOffsetRef.current,
+      viewportHeight: viewportHeightRef.current,
+    });
+    if (!range) {
+      return;
+    }
+
+    onViewableItemRangeChangeRef.current?.({
+      firstIndex: range.firstIndex,
+      lastIndex: range.lastIndex,
+      direction: scrollDirectionRef.current,
+    });
+    emitBenchmarkEvent({
+      type: "viewable-range",
+      ...range,
+      direction: scrollDirectionRef.current,
+    });
+
+    if (range.sentenceStartIndex !== null) {
+      if (lastVisibleSentenceRef.current !== range.sentenceStartIndex) {
+        lastVisibleSentenceRef.current = range.sentenceStartIndex;
+        onVisibleSentenceChangeRef.current?.(range.sentenceStartIndex);
+        onViewableSentenceAnchorChangeRef.current?.(range.sentenceStartIndex);
+      }
+      emitBenchmarkEvent({
+        type: "active-sentence",
+        sentenceIndex: range.sentenceStartIndex,
+        source: "measured",
+        offsetY: scrollOffsetRef.current,
+      });
+    }
+  }, [emitBenchmarkEvent, nodes]);
+
+  const tryPendingJump = useCallback(() => {
+    const pendingJump = pendingJumpRef.current;
+    if (!pendingJump) {
+      return;
+    }
+    if (getNow() > pendingJump.expiresAt) {
+      pendingJumpRef.current = null;
+      emitBenchmarkEvent({
+        type: "jump",
+        phase: "failed",
+        sentenceIndex: pendingJump.sentenceIndex,
+        itemIndex: sentenceToNodeIndex[pendingJump.sentenceIndex] ?? null,
+        offsetY: null,
+        animated: pendingJump.animated,
+        align: pendingJump.align,
+      });
+      return;
+    }
+
+    const sentenceLayout = sentenceLayoutsRef.current.get(pendingJump.sentenceIndex);
+    if (!sentenceLayout) {
+      const itemIndex = sentenceToNodeIndex[pendingJump.sentenceIndex];
+      const itemLayout =
+        typeof itemIndex === "number" ? itemLayoutsRef.current.get(itemIndex) : null;
+      if (itemLayout && !pendingJump.coarseScrolled) {
+        const targetY = Math.max(
+          0,
+          pendingJump.align === "center"
+            ? itemLayout.y - viewportHeightRef.current / 2 + itemLayout.height / 2
+            : itemLayout.y,
+        );
+        pendingJumpRef.current = {
+          ...pendingJump,
+          coarseScrolled: true,
+          expiresAt: getNow() + 5000,
+        };
+        scrollRef.current?.scrollTo({ y: targetY, animated: pendingJump.animated });
+        scrollOffsetRef.current = targetY;
+        emitBenchmarkEvent({
+          type: "jump",
+          phase: "coarse",
+          sentenceIndex: pendingJump.sentenceIndex,
+          itemIndex,
+          offsetY: targetY,
+          animated: pendingJump.animated,
+          align: pendingJump.align,
+        });
+      }
+      return;
+    }
+
+    const targetY = Math.max(
+      0,
+      pendingJump.align === "center"
+        ? sentenceLayout.y - viewportHeightRef.current / 2 + sentenceLayout.height / 2
+        : sentenceLayout.y,
+    );
+    pendingJumpRef.current = null;
+    scrollRef.current?.scrollTo({ y: targetY, animated: pendingJump.animated });
+    scrollOffsetRef.current = targetY;
+    emitBenchmarkEvent({
+      type: "jump",
+      phase: "fine",
+      sentenceIndex: pendingJump.sentenceIndex,
+      itemIndex: sentenceToNodeIndex[pendingJump.sentenceIndex] ?? null,
+      offsetY: targetY,
+      animated: pendingJump.animated,
+      align: pendingJump.align,
+    });
+    reportVisibleRange();
+  }, [emitBenchmarkEvent, reportVisibleRange, sentenceToNodeIndex]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      jumpToSentence: (sentenceIndex, options = {}) => {
+        const targetChunkIndex = findPinnedChunkForSentence(plan, sentenceIndex);
+        const animated = options.animated ?? false;
+        const align = options.align ?? "start";
+        emitBenchmarkEvent({
+          type: "jump",
+          phase: "requested",
+          sentenceIndex,
+          itemIndex: sentenceToNodeIndex[sentenceIndex] ?? null,
+          offsetY: scrollOffsetRef.current,
+          animated,
+          align,
+        });
+
+        if (targetChunkIndex === null) {
+          emitBenchmarkEvent({
+            type: "jump",
+            phase: "failed",
+            sentenceIndex,
+            itemIndex: null,
+            offsetY: null,
+            animated,
+            align,
+          });
+          return;
+        }
+
+        appendChunksThrough(targetChunkIndex, "pinned-jump");
+        pendingJumpRef.current = {
+          sentenceIndex,
+          animated,
+          align,
+          expiresAt: getNow() + 5000,
+          coarseScrolled: false,
+        };
+        setTimeout(tryPendingJump, 0);
+      },
+    }),
+    [appendChunksThrough, emitBenchmarkEvent, plan, sentenceToNodeIndex, tryPendingJump],
+  );
+
+  useEffect(() => {
+    appendedChunksRef.current.clear();
+    chunkLayoutsRef.current.clear();
+    itemLayoutsRef.current.clear();
+    itemLocalLayoutsRef.current.clear();
+    sentenceLayoutsRef.current.clear();
+    sentenceLocalLayoutsRef.current.clear();
+    mountedChunkLimitRef.current = initialChunkIndexes.length;
+    setMountedChunkLimit(initialChunkIndexes.length);
+    emitBenchmarkEvent({
+      type: "background-load-start",
+      batchId: null,
+      sentenceCount: plan.totalSentenceCount,
+      listenerCount: 0,
+      pendingBatchCount: plan.chunks.length,
+      delayMs: 0,
+      cpuBurnMs: 0,
+      reason: pinnedChunkReason,
+      eventTimeMs: getNow(),
+    });
+    publishChunkAppendEvents(initialChunkIndexes.length);
+  }, [emitBenchmarkEvent, initialChunkIndexes.length, plan.chunks.length, plan.totalSentenceCount, publishChunkAppendEvents]);
+
+  useEffect(() => {
+    tryPendingJump();
+  }, [mountedChunkLimit, tryPendingJump]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollIdleTimerRef.current !== null) {
+        clearTimeout(scrollIdleTimerRef.current);
+      }
+    };
+  }, []);
+
+  const recordItemLayout = useCallback(
+    (node: NativeReadingNode, itemIndex: number, layout: ItemLayout) => {
+      const previous = itemLayoutsRef.current.get(itemIndex) ?? null;
+      itemLayoutsRef.current.set(itemIndex, layout);
+      sentenceLocalLayoutsRef.current.forEach((sentenceLayout, sentenceIndex) => {
+        if (sentenceLayout.itemIndex !== itemIndex) {
+          return;
+        }
+        sentenceLayoutsRef.current.set(sentenceIndex, {
+          y: layout.y + sentenceLayout.localY,
+          height: sentenceLayout.height,
+        });
+      });
+      const { sentenceStartIndex, sentenceEndIndex } = getNodeSentenceRange(node);
+      emitBenchmarkEvent({
+        type: "cell-layout",
+        itemIndex,
+        nodeKind: node.kind,
+        y: layout.y,
+        height: layout.height,
+        previousY: previous?.y ?? null,
+        previousHeight: previous?.height ?? null,
+        deltaY: previous ? layout.y - previous.y : null,
+        deltaHeight: previous ? layout.height - previous.height : null,
+        sentenceStartIndex,
+        sentenceEndIndex,
+        viewportTop: scrollOffsetRef.current,
+        viewportBottom: scrollOffsetRef.current + viewportHeightRef.current,
+        contentHeight: contentHeightRef.current,
+        activeSentenceIndex: sentenceStartIndex,
+        positionRelativeToViewport:
+          layout.y + layout.height < scrollOffsetRef.current
+            ? "above"
+            : layout.y > scrollOffsetRef.current + viewportHeightRef.current
+              ? "below"
+              : "inside",
+      });
+      reportVisibleRange();
+      tryPendingJump();
+    },
+    [emitBenchmarkEvent, reportVisibleRange, tryPendingJump],
+  );
+
+  const handleChunkLayout = useCallback(
+    (
+      chunk: PinnedReadingChunk,
+      event: { nativeEvent: { layout: ItemLayout } },
+    ) => {
+      const chunkLayout = event.nativeEvent.layout;
+      chunkLayoutsRef.current.set(chunk.chunkIndex, chunkLayout);
+      chunk.nodes.forEach((node, offset) => {
+        const itemIndex = chunk.nodeStartIndex + offset;
+        const localLayout = itemLocalLayoutsRef.current.get(itemIndex)?.layout;
+        if (!localLayout) {
+          return;
+        }
+        recordItemLayout(node, itemIndex, {
+          y: chunkLayout.y + localLayout.y,
+          height: localLayout.height,
+        });
+      });
+    },
+    [recordItemLayout],
+  );
+
+  const handleItemLayout = useCallback(
+    (
+      chunkIndex: number,
+      node: NativeReadingNode,
+      itemIndex: number,
+      event: { nativeEvent: { layout: ItemLayout } },
+    ) => {
+      const localLayout = event.nativeEvent.layout;
+      itemLocalLayoutsRef.current.set(itemIndex, {
+        chunkIndex,
+        layout: localLayout,
+      });
+      const chunkLayout = chunkLayoutsRef.current.get(chunkIndex);
+      recordItemLayout(node, itemIndex, {
+        y: (chunkLayout?.y ?? 0) + localLayout.y,
+        height: localLayout.height,
+      });
+    },
+    [recordItemLayout],
+  );
+
+  const handleSentenceLayout = useCallback(
+    (sentenceIndex: number, localY: number, height = 0) => {
+      const itemIndex = sentenceToNodeIndex[sentenceIndex];
+      if (typeof itemIndex === "number") {
+        sentenceLocalLayoutsRef.current.set(sentenceIndex, {
+          itemIndex,
+          localY,
+          height,
+        });
+      }
+      const itemLayout =
+        typeof itemIndex === "number" ? itemLayoutsRef.current.get(itemIndex) : null;
+      sentenceLayoutsRef.current.set(sentenceIndex, {
+        y: (itemLayout?.y ?? 0) + localY,
+        height,
+      });
+      tryPendingJump();
+    },
+    [sentenceToNodeIndex, tryPendingJump],
+  );
+
+  const renderNode = (node: NativeReadingNode, itemIndex: number) => {
+    if (node.kind === "article-header") {
+      return (
+        <View style={styles.header}>
+          <Text style={styles.eyebrow}>Reading Mode</Text>
+          <Text style={styles.title}>{node.title}</Text>
+          {node.metaLine ? <Text style={styles.meta}>{node.metaLine}</Text> : null}
+        </View>
+      );
+    }
+
+    if (node.kind === "paragraph") {
+      return (
+        <NativeParagraphBlock
+          node={node}
+          itemIndex={itemIndex}
+          showHighlights={showHighlights}
+          lightweight={false}
+          isScrolling={false}
+          highlightSet={highlightSet}
+          studyWordSet={studyWordSet}
+          studyPhraseSet={studyPhraseSet}
+          knownWords={knownWords}
+          unclearSentenceMap={unclearSentenceMap}
+          collocationStore={collocationStore}
+          getCollocations={getCollocations}
+          getScrollTouchState={getScrollTouchState}
+          onBenchmarkEvent={emitBenchmarkEvent}
+          onSentenceLayout={handleSentenceLayout}
+          onWordPress={onWordPress}
+          onSentencePress={onSentencePress}
+        />
+      );
+    }
+
+    if (node.kind === "image") {
+      const imageUrl = buildReadingAssetUrl({
+        baseUrl,
+        sourceId,
+        assetPath: node.imagePath,
+        accessToken,
+      });
+      return (
+        <NativeImageBlock
+          node={node}
+          imageUrl={imageUrl}
+          resolveMissingDimensions={false}
+          onPressImage={onImagePress}
+        />
+      );
+    }
+
+    return (
+      <View style={styles.heading}>
+        <Text style={node.kind === "subtitle" ? styles.subtitleText : styles.headingText}>
+          {node.text}
+        </Text>
+      </View>
+    );
+  };
+
+  return (
+    <ScrollView
+      ref={scrollRef}
+      testID="pinned-reading-renderer"
+      style={styles.scrollView}
+      contentContainerStyle={styles.contentContainer}
+      scrollEventThrottle={16}
+      keyboardShouldPersistTaps="always"
+      onScrollBeginDrag={() => {
+        isDraggingRef.current = true;
+        setScrollActivity(true);
+      }}
+      onScrollEndDrag={() => {
+        isDraggingRef.current = false;
+        lastScrollEndAtRef.current = getNow();
+        scheduleScrollIdle();
+      }}
+      onMomentumScrollBegin={() => {
+        isMomentumRef.current = true;
+        setScrollActivity(true);
+      }}
+      onMomentumScrollEnd={() => {
+        isMomentumRef.current = false;
+        lastMomentumEndAtRef.current = getNow();
+        setScrollActivity(false);
+      }}
+      onContentSizeChange={(_width, height) => {
+        contentHeightRef.current = height;
+        tryPendingJump();
+      }}
+      onLayout={(event) => {
+        viewportHeightRef.current = event.nativeEvent.layout.height;
+        reportVisibleRange();
+        tryPendingJump();
+      }}
+      onScroll={(event) => {
+        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+        const nextOffsetY = contentOffset.y;
+        const previousOffsetY = scrollOffsetRef.current;
+        scrollDirectionRef.current =
+          nextOffsetY > previousOffsetY + 2
+            ? "down"
+            : nextOffsetY < previousOffsetY - 2
+              ? "up"
+              : scrollDirectionRef.current;
+        scrollOffsetRef.current = nextOffsetY;
+        lastScrollEventAtRef.current = getNow();
+        viewportHeightRef.current = layoutMeasurement.height;
+        contentHeightRef.current = contentSize.height;
+        setScrollActivity(true);
+        scheduleScrollIdle();
+        reportVisibleRange();
+
+        if (
+          nextOffsetY + layoutMeasurement.height >=
+          contentSize.height -
+            Math.max(
+              appendThresholdMinPx,
+              layoutMeasurement.height * appendThresholdViewportMultiplier,
+            )
+        ) {
+          appendNextChunks(appendBufferChunkCount);
+        }
+
+        const now = getNow();
+        if (now - lastBenchmarkScrollReportAtRef.current >= benchmarkScrollReportIntervalMs) {
+          lastBenchmarkScrollReportAtRef.current = now;
+          emitBenchmarkEvent({
+            type: "scroll",
+            offsetY: nextOffsetY,
+            direction: scrollDirectionRef.current,
+            viewportHeight: layoutMeasurement.height,
+            contentHeight: contentSize.height,
+            activeSentenceIndex: lastVisibleSentenceRef.current,
+            eventTimeMs: now,
+          });
+        }
+      }}
+    >
+      {debugLabel ? (
+        <View style={styles.summaryPill}>
+          <Text style={styles.summaryText}>
+            {debugLabel} · {mountedChunks.length}/{plan.chunks.length} chunks
+          </Text>
+        </View>
+      ) : null}
+      {mountedChunks.map((chunk) => (
+        <View
+          key={chunk.chunkIndex}
+          testID={`pinned-chunk-${chunk.chunkIndex}`}
+          onLayout={(event) => handleChunkLayout(chunk, event)}
+        >
+          {showChunkMarkers ? (
+            <Text style={styles.chunkMarker}>
+              chunk {chunk.chunkIndex + 1}/{plan.chunks.length} · sentences {getChunkDisplayRange(chunk)}
+            </Text>
+          ) : null}
+          {chunk.nodes.map((node, offset) => {
+            const itemIndex = chunk.nodeStartIndex + offset;
+            return (
+              <View
+                key={node.nodeId}
+                testID={`pinned-node-${itemIndex}`}
+                onLayout={(event) =>
+                  handleItemLayout(chunk.chunkIndex, node, itemIndex, event)
+                }
+              >
+                {renderNode(node, itemIndex)}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </ScrollView>
+  );
+});
+
+const styles = StyleSheet.create({
+  scrollView: {
+    backgroundColor: "#f4f5f7",
+  },
+  contentContainer: {
+    backgroundColor: "#f4f5f7",
+    paddingBottom: 72,
+  },
+  summaryPill: {
+    alignSelf: "center",
+    backgroundColor: "rgba(181, 118, 20, 0.1)",
+    borderColor: "rgba(181, 118, 20, 0.24)",
+    borderRadius: 999,
+    borderWidth: 1,
+    marginTop: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  summaryText: {
+    color: "#8a5a12",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  chunkMarker: {
+    color: "#8a5a12",
+    fontFamily: "monospace",
+    fontSize: 10,
+    letterSpacing: 0.6,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    textTransform: "uppercase",
+  },
+  header: {
+    paddingBottom: 34,
+    paddingHorizontal: 24,
+    paddingTop: 34,
+  },
+  eyebrow: {
+    color: "#b57614",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+    marginBottom: 18,
+    textTransform: "uppercase",
+  },
+  title: {
+    color: "#1b1f24",
+    fontFamily: "Merriweather",
+    fontSize: 32,
+    fontWeight: "700",
+    letterSpacing: -0.6,
+    lineHeight: 38,
+  },
+  meta: {
+    borderTopColor: "rgba(28, 28, 30, 0.12)",
+    borderTopWidth: 1,
+    color: "#6b7280",
+    fontFamily: "monospace",
+    fontSize: 11,
+    letterSpacing: 0.8,
+    lineHeight: 18,
+    marginTop: 18,
+    paddingTop: 14,
+    textTransform: "uppercase",
+  },
+  heading: {
+    paddingBottom: 8,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+  },
+  headingText: {
+    color: "#1b1f24",
+    fontSize: 26,
+    fontWeight: "700",
+    lineHeight: 34,
+  },
+  subtitleText: {
+    color: "#4b5563",
+    fontSize: 18,
+    fontStyle: "italic",
+    lineHeight: 28,
+  },
+});
+
+export type { NativePinnedReadingRendererProps };

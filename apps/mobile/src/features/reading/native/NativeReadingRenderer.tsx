@@ -91,6 +91,11 @@ type ItemLayout = {
   height: number;
 };
 
+type NativeReadingItemRange = {
+  firstIndex: number;
+  lastIndex: number;
+};
+
 const RECENT_JUMP_LAYOUT_ADJUSTMENTS = 2;
 const PENDING_JUMP_EXPIRE_MS = 1200;
 const SCROLL_IDLE_MS = 500;
@@ -98,9 +103,67 @@ const SCROLL_ACTIVE_REPORT_INTERVAL_MS = 96;
 const BENCHMARK_SCROLL_REPORT_INTERVAL_MS = 120;
 const SCROLL_DIRECTION_THRESHOLD = 2;
 const PREENTER_VIEWPORT_MULTIPLIER = 1.25;
+const LIGHTWEIGHT_VIEWPORT_MARGIN_MULTIPLIER = 1.25;
 const LOOKUP_PRIORITY_WINDOW_MS = 600;
 const VISUAL_FLUSH_RETRY_MS = 50;
 const DEFERRED_COLLOCATION_FLUSH_BATCH_SIZE = 1;
+const RETAINED_ITEM_COUNT_BEHIND = 12;
+const PREPARED_ITEM_COUNT_AHEAD = 6;
+
+export const getBoundedReadingRetentionRange = ({
+  firstIndex,
+  lastIndex,
+  direction,
+  nodeCount,
+  retainedBehindCount = RETAINED_ITEM_COUNT_BEHIND,
+  preparedAheadCount = PREPARED_ITEM_COUNT_AHEAD,
+}: {
+  firstIndex: number;
+  lastIndex: number;
+  direction: ReadingScrollDirection;
+  nodeCount: number;
+  retainedBehindCount?: number;
+  preparedAheadCount?: number;
+}): NativeReadingItemRange | null => {
+  if (
+    typeof nodeCount !== "number" ||
+    !Number.isFinite(nodeCount) ||
+    nodeCount <= 0
+  ) {
+    return null;
+  }
+
+  if (
+    typeof firstIndex !== "number" ||
+    typeof lastIndex !== "number" ||
+    !Number.isFinite(firstIndex) ||
+    !Number.isFinite(lastIndex)
+  ) {
+    return null;
+  }
+
+  const normalizedFirst = Math.max(
+    0,
+    Math.min(Math.floor(firstIndex), nodeCount - 1),
+  );
+  const normalizedLast = Math.max(
+    normalizedFirst,
+    Math.min(Math.floor(lastIndex), nodeCount - 1),
+  );
+  const behindCount = Number.isFinite(retainedBehindCount)
+    ? Math.max(0, Math.floor(retainedBehindCount))
+    : 0;
+  const aheadCount = Number.isFinite(preparedAheadCount)
+    ? Math.max(0, Math.floor(preparedAheadCount))
+    : 0;
+  const beforeCount = direction === "up" ? aheadCount : behindCount;
+  const afterCount = direction === "up" ? behindCount : aheadCount;
+
+  return {
+    firstIndex: Math.max(0, normalizedFirst - beforeCount),
+    lastIndex: Math.min(nodeCount - 1, normalizedLast + afterCount),
+  };
+};
 
 const getNow = () =>
   typeof performance !== "undefined" && typeof performance.now === "function"
@@ -189,6 +252,7 @@ export const NativeReadingRenderer = forwardRef<
   const suppressVisualFlushUntilRef = useRef(0);
   const hasLightweightParagraphsRef = useRef(false);
   const lightweightRowIndicesRef = useRef<Set<number>>(new Set());
+  const retainedItemRangeRef = useRef<NativeReadingItemRange | null>(null);
   const onScrollActivityChangeRef = useRef(onScrollActivityChange);
   const onBenchmarkEventRef = useRef(onBenchmarkEvent);
   const viewabilityConfigRef = useRef({
@@ -376,6 +440,15 @@ export const NativeReadingRenderer = forwardRef<
         return "immediate";
       }
 
+      const retainedItemRange = retainedItemRangeRef.current;
+      if (
+        retainedItemRange &&
+        itemIndex >= retainedItemRange.firstIndex &&
+        itemIndex <= retainedItemRange.lastIndex
+      ) {
+        return "immediate";
+      }
+
       if (!itemLayout || viewportHeight <= 0) {
         return "defer";
       }
@@ -413,6 +486,50 @@ export const NativeReadingRenderer = forwardRef<
     },
     [criticalSentenceRange, intersectsSentenceRange],
   );
+
+  const shouldRenderLightweightParagraph = useCallback(
+    (node: NativeParagraphNode, itemIndex: number) => {
+      if (!isScrollActiveRef.current) {
+        return false;
+      }
+
+      if (visibleItemIndicesRef.current.has(itemIndex)) {
+        return false;
+      }
+
+      if (intersectsSentenceRange(node, criticalSentenceRange)) {
+        return false;
+      }
+
+      const retainedItemRange = retainedItemRangeRef.current;
+      if (
+        retainedItemRange &&
+        itemIndex >= retainedItemRange.firstIndex &&
+        itemIndex <= retainedItemRange.lastIndex
+      ) {
+        return false;
+      }
+
+      const itemLayout = itemLayoutsRef.current.get(itemIndex);
+      const viewportHeight = viewportHeightRef.current;
+      if (!itemLayout || viewportHeight <= 0) {
+        return false;
+      }
+
+      const viewportTop = scrollOffsetRef.current;
+      const viewportBottom = viewportTop + viewportHeight;
+      const marginPx = viewportHeight * LIGHTWEIGHT_VIEWPORT_MARGIN_MULTIPLIER;
+      const itemTop = itemLayout.y;
+      const itemBottom = itemLayout.y + itemLayout.height;
+
+      return (
+        itemBottom < viewportTop - marginPx ||
+        itemTop > viewportBottom + marginPx
+      );
+    },
+    [criticalSentenceRange, intersectsSentenceRange],
+  );
+
   const subscribeCollocationUpdates = useCallback(
     (
       node: NativeParagraphNode,
@@ -621,6 +738,7 @@ export const NativeReadingRenderer = forwardRef<
     registryRef.current = registry;
     itemLayoutsRef.current = new Map();
     visibleItemIndicesRef.current = new Set();
+    retainedItemRangeRef.current = null;
     lastViewableSentenceAnchorRef.current = null;
     pendingJumpRef.current = null;
   }, [sentenceToNodeIndex]);
@@ -986,6 +1104,12 @@ export const NativeReadingRenderer = forwardRef<
         const firstIndex = sortedIndices[0];
         const lastIndex = sortedIndices[sortedIndices.length - 1];
         const direction = scrollDirectionRef.current;
+        retainedItemRangeRef.current = getBoundedReadingRetentionRange({
+          firstIndex,
+          lastIndex,
+          direction,
+          nodeCount: nodes.length,
+        });
         const visibleSentenceRanges = sortedIndices
           .map((index) => getNodeSentenceRange(nodes[index]))
           .filter(
@@ -1143,10 +1267,7 @@ export const NativeReadingRenderer = forwardRef<
       }
 
       if (item.kind === "paragraph") {
-        const lightweight =
-          isScrollActiveRef.current &&
-          !visibleItemIndicesRef.current.has(index) &&
-          !intersectsSentenceRange(item, criticalSentenceRange);
+        const lightweight = shouldRenderLightweightParagraph(item, index);
         if (lightweight) {
           hasLightweightParagraphsRef.current = true;
           lightweightRowIndicesRef.current.add(index);
@@ -1228,13 +1349,13 @@ export const NativeReadingRenderer = forwardRef<
       highlightSet,
       beginLookupPriorityWindow,
       getScrollTouchState,
-      intersectsSentenceRange,
       legacyGetCollocations,
       knownWords,
       unclearSentenceMap,
       onImagePress,
       onSentencePress,
       onWordPress,
+      shouldRenderLightweightParagraph,
       showHighlights,
       sourceId,
       subscribeCollocationUpdates,
