@@ -44,6 +44,45 @@ export interface ReadingBenchmarkScrollRunStats {
   tapCancels: number;
 }
 
+export interface ReadingBenchmarkScrollRunComparisonReport {
+  baselineRunId: number;
+  candidateRunId: number;
+  direction: ReadingScrollDirection | "mixed";
+  durationMsDelta: number;
+  deltaYDelta: number | null;
+  visibleSentenceDelta: number | null;
+  layoutShiftCountDelta: number;
+  hydratedRowsDelta: number;
+  tapCommitsDelta: number;
+  tapCancelsDelta: number;
+  profileMaxActualMsDelta: number | null;
+  profileAverageActualMsDelta: number | null;
+  profileCommitCountDelta: number;
+  eventCountDeltas: Record<string, number>;
+}
+
+const deltaOrNull = (
+  baseline: number | null,
+  candidate: number | null,
+): number | null =>
+  baseline === null || candidate === null ? null : candidate - baseline;
+
+const buildEventCountDeltas = (
+  baseline: Record<string, number>,
+  candidate: Record<string, number>,
+): Record<string, number> => {
+  const eventTypes = Array.from(
+    new Set([...Object.keys(baseline), ...Object.keys(candidate)]),
+  ).sort();
+
+  return Object.fromEntries(
+    eventTypes.map((eventType) => [
+      eventType,
+      (candidate[eventType] ?? 0) - (baseline[eventType] ?? 0),
+    ]),
+  );
+};
+
 export function buildReadingBenchmarkDataReport({
   data,
   nodeCount,
@@ -101,4 +140,44 @@ export function buildReadingBenchmarkScrollRunReport({
   run: ReadingBenchmarkScrollRunStats;
 }) {
   return run;
+}
+
+export function buildReadingBenchmarkScrollRunComparisonReport({
+  baseline,
+  candidate,
+}: {
+  baseline: ReadingBenchmarkScrollRunStats;
+  candidate: ReadingBenchmarkScrollRunStats;
+}): ReadingBenchmarkScrollRunComparisonReport {
+  return {
+    baselineRunId: baseline.runId,
+    candidateRunId: candidate.runId,
+    direction:
+      baseline.direction === candidate.direction ? baseline.direction : "mixed",
+    durationMsDelta: candidate.durationMs - baseline.durationMs,
+    deltaYDelta: deltaOrNull(baseline.deltaY, candidate.deltaY),
+    visibleSentenceDelta: deltaOrNull(
+      baseline.endVisibleSentence,
+      candidate.endVisibleSentence,
+    ),
+    layoutShiftCountDelta:
+      candidate.layoutShiftCount - baseline.layoutShiftCount,
+    hydratedRowsDelta: candidate.hydratedRows - baseline.hydratedRows,
+    tapCommitsDelta: candidate.tapCommits - baseline.tapCommits,
+    tapCancelsDelta: candidate.tapCancels - baseline.tapCancels,
+    profileMaxActualMsDelta: deltaOrNull(
+      baseline.profileStats.maxActualMs,
+      candidate.profileStats.maxActualMs,
+    ),
+    profileAverageActualMsDelta: deltaOrNull(
+      baseline.profileStats.averageActualMs,
+      candidate.profileStats.averageActualMs,
+    ),
+    profileCommitCountDelta:
+      candidate.profileStats.commitCount - baseline.profileStats.commitCount,
+    eventCountDeltas: buildEventCountDeltas(
+      baseline.eventCounts,
+      candidate.eventCounts,
+    ),
+  };
 }
