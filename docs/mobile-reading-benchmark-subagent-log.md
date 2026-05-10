@@ -122,3 +122,14 @@ Append coordinator-summarized results here after each subagent finishes so later
 - Tests: `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkData.test.ts src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `471` tests).
 - Device smoke: ADB captured `[ReadingBenchmark] data` for `repeat-4x` on `emulator-5554`.
 - Key finding: `repeat-4x` emits comparable identifiers (`912` sentences, `284` blocks, `renderNodes:540`) and showed heavier initial profile cost on emulator (`maxActualMs` about `196.6 ms`). Next useful step is controlled baseline-vs-long scroll runs to compare layout shifts and hydration cost.
+
+### 3. Scroll Run Comparison Helper
+
+- Subagent branch: `agent/reading-benchmark-output-compare`
+- Commits:
+  - `2e5aa371 feat: add reading benchmark scroll comparison`
+  - `1302733f docs: record reading benchmark comparison attempt`
+- Attempt: added a helper for comparing two `scroll-run` benchmark outputs.
+- Result: introduced `buildReadingBenchmarkScrollRunComparisonReport` with signed deltas for runtime, scroll, visibility, layout shift, hydration, tap, profile, and event-count fields.
+- Tests: `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts` passed (`104` files / `469` tests).
+- Key finding: existing `scroll-run` JSON already has enough stable fields for baseline-vs-candidate diffing. Next useful step is a CLI/logcat parser or UI action that compares two captured scroll runs.
