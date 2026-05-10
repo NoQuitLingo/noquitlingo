@@ -155,3 +155,16 @@ Append coordinator-summarized results here after each subagent finishes so later
 - Result: `scroll-run` now includes `renderWindow` summary fields derived from `viewable-range` events while preserving existing `[ReadingBenchmark]` fields.
 - Tests: `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `469` tests).
 - Key finding: existing `viewable-range` events are enough to correlate render-window movement with `layoutShiftCount`, hydration, and profiler max duration. Next useful step is an ADB baseline-vs-long scroll capture comparing `renderWindow.rangeChangeCount` and span deltas.
+
+### 6. Gesture Latency Summary
+
+- Subagent branch: `agent/reading-benchmark-gesture-latency`
+- Commits:
+  - `da0501f2 feat: summarize reading benchmark tap latency`
+  - `802087bc docs: record reading benchmark gesture latency attempt`
+- Attempt: added gesture latency and cancellation summary instrumentation to reading benchmark `scroll-run`.
+- Result: `scroll-run` now includes `tapSummary` while preserving existing `tapCommits` and `tapCancels`.
+- Tests:
+  - `pnpm --filter @lumoralingo/mobile test -- src/features/reading/benchmark/readingBenchmarkReport.test.ts src/features/reading/benchmark/ReadingBenchmarkScreen.test.tsx` passed (`104` files / `470` tests).
+  - `pnpm --filter @lumoralingo/mobile typecheck` passed.
+- Key finding: existing tap events already contain enough timing, movement, drag, and scroll-proximity data for per-scroll-run gesture diagnostics. Next useful step is deterministic ADB drag-cancel capture comparing `tapSummary.cancelReasons`, `nearScrollCancels`, and `durationMs` across baseline vs long corpus.
