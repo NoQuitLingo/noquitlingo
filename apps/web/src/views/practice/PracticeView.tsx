@@ -5,12 +5,18 @@ import {
   continuePracticeSession,
   getPracticeSession,
   getPracticeToday,
+  updatePracticeSettings,
 } from "../../api/practice";
 import AppTopNav from "../../components/layout/AppTopNav";
 import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
+import PracticeSettingsPanel from "./PracticeSettingsPanel";
 import PracticeSessionRestore from "./PracticeSessionRestore";
 import PracticeToday from "./PracticeToday";
-import type { PracticeSession, PracticeTodayResponse } from "./types";
+import type {
+  PracticeSession,
+  PracticeSettingsUpdate,
+  PracticeTodayResponse,
+} from "./types";
 
 type PracticeTab = "today" | "history" | "settings";
 
@@ -29,6 +35,7 @@ export default function PracticeView() {
   const [error, setError] = useState<string | null>(null);
   const initialQuickAction = searchParams.get("quick");
   const sessionIdParam = searchParams.get("session_id");
+  const tabParam = searchParams.get("tab");
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +56,16 @@ export default function PracticeView() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      tabParam === "today" ||
+      tabParam === "history" ||
+      tabParam === "settings"
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
 
   useEffect(() => {
     if (!sessionIdParam) {
@@ -96,6 +113,16 @@ export default function PracticeView() {
     } catch (err) {
       console.error("Failed to continue practice variation", err);
       setError("Could not continue that practice session yet.");
+    }
+  };
+
+  const updateSettings = async (changes: PracticeSettingsUpdate) => {
+    try {
+      const settings = await updatePracticeSettings(changes);
+      setToday((current) => (current ? { ...current, settings } : current));
+    } catch (err) {
+      console.error("Failed to update practice settings", err);
+      setError("Could not update practice settings yet.");
     }
   };
 
@@ -169,9 +196,16 @@ export default function PracticeView() {
             <PracticeHistoryTimeline onRestoreSession={restoreSession} />
           ) : null}
           {!loading && !error && activeTab === "settings" ? (
-            <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
-              Practice settings
-            </div>
+            today?.settings ? (
+              <PracticeSettingsPanel
+                settings={today.settings}
+                onChange={(changes) => void updateSettings(changes)}
+              />
+            ) : (
+              <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+                Practice settings are temporarily unavailable.
+              </div>
+            )
           ) : null}
         </div>
       </main>

@@ -9,6 +9,7 @@ import {
   FolderOpen,
   FileUp,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useGlobalState } from "../context/GlobalContext";
 import {
   createWordbook,
@@ -862,6 +863,20 @@ const SettingsPage = () => {
                     </div>
                   ) : null}
                 </div>
+              </SettingsRow>
+            </SettingsSection>
+
+            <SettingsSection title="Practice Defaults" icon={Gauge}>
+              <SettingsRow
+                title="Practice flow settings"
+                description="Tune feedback language, default difficulty, reflection prompts, and skeleton hints from the Practice page."
+              >
+                <Link
+                  to="/practice?tab=settings"
+                  className="inline-flex items-center justify-center rounded-lg border border-border bg-bg-elevated px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-bg-surface"
+                >
+                  Open Practice Settings
+                </Link>
               </SettingsRow>
             </SettingsSection>
 
