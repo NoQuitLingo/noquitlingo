@@ -12,6 +12,9 @@ interface PracticeStepperProps {
   starterPrompt: string;
   goal?: string | null;
   whyThisTask?: string | null;
+  onDone?: () => void;
+  onPracticeOneMore?: () => void;
+  onViewHistory?: () => void;
 }
 
 type StepperState =
@@ -24,6 +27,9 @@ export default function PracticeStepper({
   starterPrompt,
   goal,
   whyThisTask,
+  onDone,
+  onPracticeOneMore,
+  onViewHistory,
 }: PracticeStepperProps) {
   const [stepperState, setStepperState] =
     useState<StepperState>("waiting_user_output");
@@ -155,27 +161,39 @@ export default function PracticeStepper({
       {stepperState === "completed_minimum" ? (
         <div className="mt-5 rounded-2xl border border-accent-primary/30 bg-bg-elevated p-4">
           <h3 className="text-lg font-semibold text-text-primary">
-            You've completed today's practice. You can stop here.
+            Done. This counts.
           </h3>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
-            If you want more, continue with a variation or ask for deeper
-            analysis.
+            You finished the useful loop: write once, fix one thing, revise once.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {[
-              "Practice one more variation",
-              "Try another ability",
-              "End and reflect",
-              "Deep analysis",
-            ].map((label) => (
+            {onDone ? (
               <button
-                key={label}
                 type="button"
+                onClick={onDone}
+                className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
+              >
+                Done for today
+              </button>
+            ) : null}
+            {onPracticeOneMore ? (
+              <button
+                type="button"
+                onClick={onPracticeOneMore}
                 className="rounded-full border border-border bg-bg-base/80 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
               >
-                {label}
+                Practice one more
               </button>
-            ))}
+            ) : null}
+            {onViewHistory ? (
+              <button
+                type="button"
+                onClick={onViewHistory}
+                className="rounded-full border border-border bg-bg-base/80 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
+              >
+                Past practice
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}

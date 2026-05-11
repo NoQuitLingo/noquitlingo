@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import {
   continuePracticeSession,
@@ -24,6 +24,7 @@ const resolveTimezone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export default function PracticeView() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PracticeTab>("today");
   const [today, setToday] = useState<PracticeTodayResponse | null>(null);
@@ -214,12 +215,17 @@ export default function PracticeView() {
                 <PracticeToday
                   today={today}
                   initialQuickAction={sessionIdParam ? null : initialQuickAction}
+                  onDone={() => navigate("/nav")}
+                  onShowHistory={showHistory}
                 />
               )}
             </>
           ) : null}
           {!loading && !error && activeTab === "history" ? (
-            <PracticeHistoryTimeline onRestoreSession={restoreSession} />
+            <PracticeHistoryTimeline
+              onRestoreSession={restoreSession}
+              onContinueSession={(sessionId) => void continueVariation(sessionId)}
+            />
           ) : null}
           {!loading && !error && activeTab === "settings" ? (
             today?.settings ? (

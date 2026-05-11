@@ -43,13 +43,13 @@ export default function PracticeSettingsPanel({
   return (
     <section className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
       <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-        Practice Defaults
+        Practice preferences
       </p>
       <h2 className="mt-2 text-xl font-semibold text-text-primary">
-        Keep practice low-pressure
+        Feedback and difficulty
       </h2>
       <p className="mt-2 text-sm leading-6 text-text-secondary">
-        These defaults shape AI feedback and startup prompts without changing the
+        These quiet defaults shape the daily sentence loop without changing the
         rest of your learning settings.
       </p>
 

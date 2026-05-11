@@ -85,6 +85,9 @@ describe("PracticeHistoryTimeline", () => {
     expect(screen.getByText("I tired today.")).toBeVisible();
     expect(screen.getByText("I am tired today.")).toBeVisible();
     expect(screen.getByText("Use be before tired.")).toBeVisible();
-    expect(screen.getByRole("button", { name: /restore scene/i })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /practice from this again/i }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: /view details/i })).toBeVisible();
   });
 });

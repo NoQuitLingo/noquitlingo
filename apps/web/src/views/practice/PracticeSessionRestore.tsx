@@ -30,7 +30,7 @@ export default function PracticeSessionRestore({
   return (
     <section className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
       <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-        Restored Scene
+        Saved sentence
       </p>
       <h2 className="mt-2 text-xl font-semibold text-text-primary">
         {session.ai_recommended_goal || session.title || "Practice session"}
@@ -77,23 +77,17 @@ export default function PracticeSessionRestore({
       <div className="mt-5 flex flex-wrap gap-2">
         <button
           type="button"
-          className="rounded-full border border-border bg-bg-base/80 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
-        >
-          Continue this session
-        </button>
-        <button
-          type="button"
           onClick={() => onContinueVariation(session.id)}
           className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
         >
-          Practice another variation
+          Practice from this again
         </button>
         <button
           type="button"
           onClick={onBackToHistory}
           className="rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
         >
-          Back to history
+          Past practice
         </button>
       </div>
     </section>

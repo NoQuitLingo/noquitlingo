@@ -10,6 +10,8 @@ import PracticeStepper from "./PracticeStepper";
 interface PracticeTodayProps {
   today: PracticeTodayResponse | null;
   initialQuickAction?: string | null;
+  onDone?: () => void;
+  onShowHistory?: () => void;
 }
 
 const resolveTimezone = () =>
@@ -18,6 +20,8 @@ const resolveTimezone = () =>
 export default function PracticeToday({
   today,
   initialQuickAction,
+  onDone,
+  onShowHistory,
 }: PracticeTodayProps) {
   const [checkIn, setCheckIn] = useState("");
   const [recommendation, setRecommendation] =
@@ -140,10 +144,14 @@ export default function PracticeToday({
 
         {activeSession ? (
           <PracticeStepper
+            key={activeSession.id}
             sessionId={activeSession.id}
             goal={practiceGoal}
             whyThisTask={whyThisTask}
             starterPrompt={starterPrompt}
+            onDone={onDone}
+            onPracticeOneMore={() => void startPractice("one_minute")}
+            onViewHistory={onShowHistory}
           />
         ) : null}
       </div>

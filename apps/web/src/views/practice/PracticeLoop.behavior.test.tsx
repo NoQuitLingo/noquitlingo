@@ -58,6 +58,6 @@ describe("PracticeStepper", () => {
     await waitFor(() => {
       expect(api.completePracticeSession).toHaveBeenCalled();
     });
-    expect(screen.getByText(/you've completed today's practice/i)).toBeVisible();
+    expect(screen.getByText(/done\. this counts/i)).toBeVisible();
   });
 });

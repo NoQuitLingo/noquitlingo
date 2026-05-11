@@ -5,16 +5,8 @@ import type { PracticeDay, PracticeSession, PracticeStep } from "./types";
 
 interface PracticeHistoryTimelineProps {
   onRestoreSession: (sessionId: number) => void;
+  onContinueSession?: (sessionId: number) => void;
 }
-
-type HistoryFilter = "all" | "useful" | "needs_practice" | "continued";
-
-const FILTERS: Array<{ id: HistoryFilter; label: string }> = [
-  { id: "all", label: "All" },
-  { id: "useful", label: "Useful" },
-  { id: "needs_practice", label: "Needs practice" },
-  { id: "continued", label: "Continued" },
-];
 
 const formatSessionTime = (value: string) => {
   const parsed = new Date(value);
@@ -45,10 +37,9 @@ const getFeedbackLabels = (session: PracticeSession) => {
 
 export default function PracticeHistoryTimeline({
   onRestoreSession,
+  onContinueSession,
 }: PracticeHistoryTimelineProps) {
   const [days, setDays] = useState<PracticeDay[]>([]);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<HistoryFilter>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [continuingSessionId, setContinuingSessionId] = useState<number | null>(
@@ -59,7 +50,7 @@ export default function PracticeHistoryTimeline({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    getPracticeDays({ q: query, filter })
+    getPracticeDays()
       .then((response) => {
         if (!cancelled) setDays(response.items || []);
       })
@@ -73,7 +64,7 @@ export default function PracticeHistoryTimeline({
     return () => {
       cancelled = true;
     };
-  }, [filter, query]);
+  }, []);
 
   const handleContinue = async (sessionId: number) => {
     setContinuingSessionId(sessionId);
@@ -91,31 +82,18 @@ export default function PracticeHistoryTimeline({
     <section className="flex flex-col gap-4">
       <div className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <label className="text-sm font-medium text-text-secondary md:min-w-72">
-            Search practice history
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="mt-2 w-full rounded-2xl border border-border bg-bg-base/80 px-4 py-2 text-sm text-text-primary outline-none focus:border-accent-primary/60"
-              placeholder="reason, tired, question..."
-            />
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {FILTERS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setFilter(item.id)}
-                className={`rounded-full border px-3 py-2 text-sm font-semibold transition-colors ${
-                  filter === item.id
-                    ? "border-accent-primary/50 bg-bg-elevated text-text-primary"
-                    : "border-border bg-bg-base/70 text-text-secondary hover:border-accent-primary/40 hover:text-text-primary"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div>
+            <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
+              Past practice
+            </p>
+            <h2 className="mt-2 text-lg font-semibold text-text-primary">
+              Practice from a saved sentence.
+            </h2>
           </div>
+          <p className="max-w-md text-sm leading-6 text-text-secondary">
+            History stays day-based. Use a session when you want to continue from
+            the same context.
+          </p>
         </div>
       </div>
 
@@ -201,20 +179,24 @@ export default function PracticeHistoryTimeline({
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => onRestoreSession(session.id)}
+                      onClick={() =>
+                        onContinueSession
+                          ? onContinueSession(session.id)
+                          : void handleContinue(session.id)
+                      }
+                      disabled={continuingSessionId === session.id}
                       className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                     >
-                      Restore scene
+                      {continuingSessionId === session.id
+                        ? "Starting..."
+                        : "Practice from this again"}
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleContinue(session.id)}
-                      disabled={continuingSessionId === session.id}
+                      onClick={() => onRestoreSession(session.id)}
                       className="rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary disabled:opacity-60"
                     >
-                      {continuingSessionId === session.id
-                        ? "Continuing..."
-                        : "Continue variation"}
+                      View details
                     </button>
                   </div>
                 </div>
