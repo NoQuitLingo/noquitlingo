@@ -76,7 +76,7 @@ describe("PracticeView", () => {
     });
   });
 
-  it("starts a low-pressure practice session from a quick action", async () => {
+  it("starts a focused practice session from one primary action", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -84,15 +84,20 @@ describe("PracticeView", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/you can write one sentence/i)).toBeVisible();
+    expect(await screen.findByText(/one sentence is enough/i)).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: /1 minute start/i }));
+    await user.click(
+      screen.getByRole("button", { name: /start today's sentence/i }),
+    );
 
     await waitFor(() => {
       expect(practiceMocks.recommendPracticeSession).toHaveBeenCalledWith(
         expect.objectContaining({ quick_action: "one_minute" }),
       );
     });
+    expect(
+      screen.queryByRole("button", { name: /ai choose for me/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Write one sentence about today")).toBeVisible();
     expect(
       screen.getByText("Write one English sentence about today."),

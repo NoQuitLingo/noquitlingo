@@ -1295,11 +1295,11 @@ export default function NavDashboard() {
                           Today Practice
                         </p>
                         <h2 className="mt-2 text-xl font-semibold text-text-primary">
-                          Start with one sentence
+                          One sentence is enough
                         </h2>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-                          You can write one sentence about today, describe
-                          something nearby, or let AI choose the easiest task.
+                          Write one sentence. Fix one thing. Stop when you&apos;re
+                          done.
                         </p>
                         <p className="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-text-muted">
                           {practiceToday?.active_session
@@ -1312,24 +1312,21 @@ export default function NavDashboard() {
                       <div className="flex flex-wrap gap-2 md:justify-end">
                         <button
                           type="button"
-                          onClick={() => navigate("/practice?quick=one_minute")}
+                          onClick={() => navigate("/practice")}
                           className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                         >
-                          1 minute start
+                          {practiceToday?.active_session
+                            ? "Continue today's sentence"
+                            : practiceToday?.day.session_count
+                              ? "View today's practice"
+                              : "Start today's sentence"}
                         </button>
                         <button
                           type="button"
-                          onClick={() => navigate("/practice?quick=ai_choose")}
+                          onClick={() => navigate("/practice?tab=history")}
                           className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
                         >
-                          AI choose for me
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => navigate("/practice")}
-                          className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
-                        >
-                          Open practice
+                          Past practice
                         </button>
                       </div>
                     </div>

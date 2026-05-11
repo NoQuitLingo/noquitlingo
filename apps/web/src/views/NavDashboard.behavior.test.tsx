@@ -179,8 +179,10 @@ describe("NavDashboard behavior", () => {
     );
 
     expect(await screen.findByText("Today Practice")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /1 minute start/i }));
+    await user.click(
+      screen.getByRole("button", { name: /start today's sentence/i }),
+    );
 
-    expect(navMocks.navigate).toHaveBeenCalledWith("/practice?quick=one_minute");
+    expect(navMocks.navigate).toHaveBeenCalledWith("/practice");
   });
 });

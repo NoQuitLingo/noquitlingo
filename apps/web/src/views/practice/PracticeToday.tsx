@@ -5,21 +5,12 @@ import type {
   PracticeRecommendResponse,
   PracticeTodayResponse,
 } from "./types";
-import PracticeCoachPanel from "./PracticeCoachPanel";
 import PracticeStepper from "./PracticeStepper";
 
 interface PracticeTodayProps {
   today: PracticeTodayResponse | null;
   initialQuickAction?: string | null;
 }
-
-const QUICK_ACTIONS = [
-  { id: "one_minute", label: "1 minute start" },
-  { id: "ai_choose", label: "AI choose for me" },
-  { id: "today_sentence", label: "Write one sentence about today" },
-  { id: "practice_sentence", label: "Practice a sentence" },
-  { id: "nearby", label: "Describe something nearby" },
-];
 
 const resolveTimezone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -31,6 +22,7 @@ export default function PracticeToday({
   const [checkIn, setCheckIn] = useState("");
   const [recommendation, setRecommendation] =
     useState<PracticeRecommendResponse | null>(null);
+  const [showContext, setShowContext] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const autoStartedRef = useRef(false);
@@ -85,45 +77,49 @@ export default function PracticeToday({
     "Write one sentence in English about something that happened today.";
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="flex min-w-0 flex-col gap-5">
       <div className="flex min-w-0 flex-col gap-5">
         <section className="rounded-[2rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
           <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
-            Soft Start
+            One sentence is enough.
           </p>
           <h2 className="mt-2 text-xl font-semibold text-text-primary">
-            Choose a gentle start.
+            Start with today.
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-text-secondary">
-            You can write one sentence about today, tell me what you want to
-            practice, describe something near you, or ask me to choose the
-            easiest task.
+            We&apos;ll pick the easiest useful prompt. You only need to write one
+            sentence.
           </p>
           {!activeSession ? (
             <>
-              <label className="mt-5 block text-sm font-medium text-text-secondary">
-                Optional check-in
-                <textarea
-                  value={checkIn}
-                  onChange={(event) => setCheckIn(event.target.value)}
-                  rows={3}
-                  className="mt-2 w-full rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary/60"
-                  placeholder="I am tired today, but I can do one short sentence."
-                />
-              </label>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {QUICK_ACTIONS.map((action) => (
-                  <button
-                    key={action.id}
-                    type="button"
-                    onClick={() => void startPractice(action.id)}
-                    disabled={starting}
-                    className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition-colors hover:border-accent-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {action.label}
-                  </button>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowContext((current) => !current)}
+                className="mt-5 rounded-full border border-border bg-bg-base/70 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
+                aria-expanded={showContext}
+              >
+                Add context, if it helps
+              </button>
+              {showContext ? (
+                <label className="mt-4 block text-sm font-medium text-text-secondary">
+                  What should the prompt know?
+                  <textarea
+                    value={checkIn}
+                    onChange={(event) => setCheckIn(event.target.value)}
+                    rows={3}
+                    className="mt-2 w-full rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary/60"
+                    placeholder="I am tired today, but I can do one short sentence."
+                  />
+                </label>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => void startPractice("one_minute")}
+                disabled={starting}
+                className="mt-5 rounded-full bg-accent-primary px-5 py-2 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {starting ? "Starting..." : "Start today's sentence"}
+              </button>
             </>
           ) : null}
           {error ? (
@@ -152,8 +148,6 @@ export default function PracticeToday({
           />
         ) : null}
       </div>
-
-      <PracticeCoachPanel />
     </div>
   );
 }
