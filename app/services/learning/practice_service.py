@@ -1,0 +1,221 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from sqlalchemy import desc, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
+from app.models.learning.learning_orm import (
+    PracticeDay,
+    PracticeMemory,
+    PracticeSession,
+    PracticeSettings,
+    PracticeStep,
+)
+from app.models.learning.practice_schemas import (
+    PracticeSettingsUpdate,
+    PracticeStepCreate,
+)
+
+
+class PracticeService:
+    def resolve_local_day(
+        self,
+        timezone: str | None,
+        now: datetime | None = None,
+    ) -> tuple[date, str]:
+        current = ensure_utc_datetime(now or utc_now()) or utc_now()
+        requested = (timezone or "UTC").strip() or "UTC"
+        try:
+            zone = ZoneInfo(requested)
+        except ZoneInfoNotFoundError:
+            zone = ZoneInfo("UTC")
+            requested = "UTC"
+        return current.astimezone(zone).date(), requested
+
+    def build_session_card_summary(self, session: Any) -> dict[str, Any]:
+        original_output = None
+        revised_output = None
+        feedback_preview = None
+        for step in getattr(session, "steps", []) or []:
+            if step.step_type == "user_output" and not original_output:
+                original_output = step.user_input
+            elif step.step_type == "revision" and not revised_output:
+                revised_output = step.user_input
+            elif step.step_type == "ai_feedback" and not feedback_preview:
+                response = step.ai_response or {}
+                feedback_preview = response.get("one_priority_fix") or response.get(
+                    "positive_note"
+                )
+        return {
+            "original_output": original_output,
+            "revised_output": revised_output,
+            "feedback_preview": feedback_preview,
+        }
+
+    async def get_or_create_settings(
+        self,
+        db: AsyncSession,
+        user_id: str,
+    ) -> PracticeSettings:
+        result = await db.execute(
+            select(PracticeSettings).where(PracticeSettings.user_id == user_id)
+        )
+        settings = result.scalar_one_or_none()
+        if settings:
+            return settings
+        settings = PracticeSettings(user_id=user_id)
+        db.add(settings)
+        await db.commit()
+        await db.refresh(settings)
+        return settings
+
+    async def update_settings(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        payload: PracticeSettingsUpdate,
+    ) -> PracticeSettings:
+        settings = await self.get_or_create_settings(db, user_id)
+        updates = payload.model_dump(exclude_unset=True)
+        for key, value in updates.items():
+            setattr(settings, key, value)
+        await db.commit()
+        await db.refresh(settings)
+        return settings
+
+    async def get_or_create_day(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        timezone: str | None,
+    ) -> PracticeDay:
+        local_date, resolved_tz = self.resolve_local_day(timezone)
+        result = await db.execute(
+            select(PracticeDay).where(
+                PracticeDay.user_id == user_id,
+                PracticeDay.local_date == local_date,
+                PracticeDay.timezone == resolved_tz,
+            )
+        )
+        day = result.scalar_one_or_none()
+        if day:
+            return day
+        day = PracticeDay(
+            user_id=user_id,
+            local_date=local_date,
+            timezone=resolved_tz,
+        )
+        db.add(day)
+        await db.commit()
+        await db.refresh(day)
+        return day
+
+    async def create_session(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        day: PracticeDay,
+        origin: str,
+        title: str | None,
+        recommendation: dict[str, Any],
+        context_snapshot: dict[str, Any],
+    ) -> PracticeSession:
+        session = PracticeSession(
+            user_id=user_id,
+            day_id=day.id,
+            origin=origin,
+            title=title,
+            ai_recommended_goal=recommendation.get("goal"),
+            difficulty=recommendation.get("difficulty"),
+            context_snapshot=context_snapshot,
+        )
+        db.add(session)
+        await db.flush()
+        await self.append_step(
+            db,
+            user_id=user_id,
+            session_id=session.id,
+            payload=PracticeStepCreate(
+                step_type="task",
+                prompt=recommendation.get("starter_prompt"),
+                ai_response=recommendation,
+            ),
+            commit=False,
+        )
+        day.session_count = (day.session_count or 0) + 1
+        await db.commit()
+        await db.refresh(session)
+        return session
+
+    async def append_step(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        session_id: int,
+        payload: PracticeStepCreate,
+        commit: bool = True,
+    ) -> PracticeStep:
+        next_order_result = await db.execute(
+            select(func.coalesce(func.max(PracticeStep.step_order), 0) + 1).where(
+                PracticeStep.session_id == session_id,
+                PracticeStep.user_id == user_id,
+            )
+        )
+        next_order = int(next_order_result.scalar() or 1)
+        step = PracticeStep(
+            user_id=user_id,
+            session_id=session_id,
+            step_order=next_order,
+            step_type=payload.step_type,
+            prompt=payload.prompt,
+            user_input=payload.user_input,
+            ai_response=payload.ai_response,
+            feedback_mode=payload.feedback_mode,
+            metadata_json=payload.metadata,
+        )
+        db.add(step)
+        if commit:
+            await db.commit()
+            await db.refresh(step)
+        return step
+
+    async def list_days(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        limit: int,
+        offset: int,
+    ) -> list[PracticeDay]:
+        result = await db.execute(
+            select(PracticeDay)
+            .where(PracticeDay.user_id == user_id)
+            .order_by(desc(PracticeDay.local_date))
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+    async def list_active_memories(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        limit: int = 20,
+    ) -> list[PracticeMemory]:
+        result = await db.execute(
+            select(PracticeMemory)
+            .where(PracticeMemory.user_id == user_id, PracticeMemory.status == "active")
+            .order_by(desc(PracticeMemory.updated_at))
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+
+practice_service = PracticeService()
