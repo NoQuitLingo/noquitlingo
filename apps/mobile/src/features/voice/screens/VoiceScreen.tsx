@@ -1,6 +1,6 @@
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useEffectEvent, useMemo } from "react";
 import {
   Mic,
   Volume2,
@@ -24,6 +24,17 @@ interface TranscriptItem {
   text: string;
   isUser: boolean;
 }
+
+type VoiceClientEvent = {
+  type:
+    | "status"
+    | "transcript"
+    | "audio_start"
+    | "audio_end"
+    | "error"
+    | "interrupted";
+  payload?: any;
+};
 
 type VoicePracticeMode = "scenario" | "reading";
 
@@ -81,44 +92,7 @@ export default function VoiceLabScreen() {
     readingCandidates[0] ||
     null;
 
-  useEffect(() => {
-    // Subscribe to events
-    const unsubscribe = mobileVoiceClient.on((event) => {
-      switch (event.type) {
-        case "status":
-          if (event.payload === "connected") setStatus("connecting");
-          if (event.payload === "ready") setStatus("ready");
-          if (event.payload === "disconnected") setStatus("disconnected");
-          break;
-        case "transcript":
-          handleTranscript(event.payload.text, event.payload.isUser);
-          break;
-        case "audio_start":
-          setStatus("speaking");
-          break;
-        case "audio_end":
-          setStatus("ready");
-          break;
-        case "error":
-          console.error("Voice Error:", event.payload);
-          setStatus("disconnected");
-          break;
-      }
-    });
-
-    return () => {
-      unsubscribe();
-      mobileVoiceClient.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!selectedReadingSourceId && readingCandidates[0]?.source_id) {
-      setSelectedReadingSourceId(readingCandidates[0].source_id);
-    }
-  }, [readingCandidates, selectedReadingSourceId]);
-
-  const handleTranscript = (text: string, isUser: boolean) => {
+  const handleTranscript = useEffectEvent((text: string, isUser: boolean) => {
     // Gemini sends partials or fulls? The backend sends "text" chunks.
     // We'll append to current if same speaker, or new bubble if switched.
 
@@ -134,7 +108,46 @@ export default function VoiceLabScreen() {
     setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     }, 100);
-  };
+  });
+
+  const handleVoiceEvent = useEffectEvent((event: VoiceClientEvent) => {
+    switch (event.type) {
+      case "status":
+        if (event.payload === "connected") setStatus("connecting");
+        if (event.payload === "ready") setStatus("ready");
+        if (event.payload === "disconnected") setStatus("disconnected");
+        break;
+      case "transcript":
+        handleTranscript(event.payload.text, event.payload.isUser);
+        break;
+      case "audio_start":
+        setStatus("speaking");
+        break;
+      case "audio_end":
+        setStatus("ready");
+        break;
+      case "error":
+        console.error("Voice Error:", event.payload);
+        setStatus("disconnected");
+        break;
+    }
+  });
+
+  useEffect(() => {
+    // Subscribe to events
+    const unsubscribe = mobileVoiceClient.on(handleVoiceEvent);
+
+    return () => {
+      unsubscribe();
+      mobileVoiceClient.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedReadingSourceId && readingCandidates[0]?.source_id) {
+      setSelectedReadingSourceId(readingCandidates[0].source_id);
+    }
+  }, [readingCandidates, selectedReadingSourceId]);
 
   const toggleSession = () => {
     if (status === "disconnected") {

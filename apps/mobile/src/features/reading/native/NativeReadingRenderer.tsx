@@ -2,6 +2,7 @@ import React, {
   forwardRef,
   useCallback,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -273,8 +274,6 @@ export const NativeReadingRenderer = forwardRef<
   const hasLightweightParagraphsRef = useRef(false);
   const lightweightRowIndicesRef = useRef<Set<number>>(new Set());
   const retainedItemRangeRef = useRef<NativeReadingItemRange | null>(null);
-  const onScrollActivityChangeRef = useRef(onScrollActivityChange);
-  const onBenchmarkEventRef = useRef(onBenchmarkEvent);
   const viewabilityConfigRef = useRef({
     itemVisiblePercentThreshold: 1,
     minimumViewTime: 80,
@@ -288,11 +287,7 @@ export const NativeReadingRenderer = forwardRef<
   const pendingCollocationListenersRef = useRef<Set<() => void>>(new Set());
   const lastBenchmarkScrollReportAtRef = useRef(0);
 
-  useEffect(() => {
-    onBenchmarkEventRef.current = onBenchmarkEvent;
-  }, [onBenchmarkEvent]);
-
-  const emitBenchmarkEvent = useCallback((event: NativeReadingBenchmarkEvent) => {
+  const emitBenchmarkEvent = useEffectEvent((event: NativeReadingBenchmarkEvent) => {
     if (event.type === "tap" && event.phase === "press-in") {
       markMobilePerformance("reading:lookup:start");
     }
@@ -304,8 +299,12 @@ export const NativeReadingRenderer = forwardRef<
         "reading:lookup:end",
       );
     }
-    onBenchmarkEventRef.current?.(event);
-  }, []);
+    onBenchmarkEvent?.(event);
+  });
+
+  const emitScrollActivityChange = useEffectEvent((isScrolling: boolean) => {
+    onScrollActivityChange?.(isScrolling);
+  });
 
   const flushPendingCollocationUpdates = useCallback(() => {
     if (pendingCollocationListenersRef.current.size === 0) {
@@ -366,10 +365,6 @@ export const NativeReadingRenderer = forwardRef<
     };
   }, []);
 
-  useEffect(() => {
-    onScrollActivityChangeRef.current = onScrollActivityChange;
-  }, [onScrollActivityChange]);
-
   const setScrollActivity = useCallback((isScrolling: boolean) => {
     if (isScrollActiveRef.current === isScrolling) {
       return;
@@ -392,7 +387,7 @@ export const NativeReadingRenderer = forwardRef<
       direction: scrollDirectionRef.current,
       lightweightRowsPending: lightweightRowIndicesRef.current.size,
     });
-    onScrollActivityChangeRef.current?.(isScrolling);
+    emitScrollActivityChange(isScrolling);
     if (!isScrolling) {
       flushPendingCollocationUpdates();
       if (hasLightweightParagraphsRef.current) {
@@ -401,7 +396,7 @@ export const NativeReadingRenderer = forwardRef<
         setScrollRenderEpoch((previous) => previous + 1);
       }
     }
-  }, [emitBenchmarkEvent, flushPendingCollocationUpdates]);
+  }, [flushPendingCollocationUpdates]);
 
   const finishScrollIdleIfStale = useCallback(() => {
     const elapsedMs = getNow() - lastScrollEventAtRef.current;
@@ -796,7 +791,7 @@ export const NativeReadingRenderer = forwardRef<
     }
 
     return activeSentenceIndex !== null;
-  }, [emitBenchmarkEvent, getCurrentItemOffsets, onVisibleSentenceChange]);
+  }, [getCurrentItemOffsets, onVisibleSentenceChange]);
 
   const getSentenceAbsoluteOffset = useCallback(
     (
@@ -912,7 +907,7 @@ export const NativeReadingRenderer = forwardRef<
       }
       return true;
     },
-    [emitBenchmarkEvent, getSentenceAbsoluteOffset, notifyPendingJumpSettled],
+    [getSentenceAbsoluteOffset, notifyPendingJumpSettled],
   );
 
   const performCoarseAdjustment = useCallback(
@@ -947,7 +942,7 @@ export const NativeReadingRenderer = forwardRef<
       });
       return true;
     },
-    [emitBenchmarkEvent, getItemOffset],
+    [getItemOffset],
   );
 
   const performItemIndexAdjustment = useCallback(
@@ -979,7 +974,7 @@ export const NativeReadingRenderer = forwardRef<
       });
       return true;
     },
-    [emitBenchmarkEvent],
+    [],
   );
 
   const scheduleFineAdjustment = useCallback(
@@ -1155,7 +1150,6 @@ export const NativeReadingRenderer = forwardRef<
       performFineAdjustment(sentenceIndex, false, { align, keepPending: true });
     },
     [
-      emitBenchmarkEvent,
       performCoarseAdjustment,
       performFineAdjustment,
       performItemIndexAdjustment,
@@ -1212,7 +1206,7 @@ export const NativeReadingRenderer = forwardRef<
     }
 
     return sentenceIndex !== null;
-  }, [emitBenchmarkEvent, getViewableParagraphAnchor, onVisibleSentenceChange]);
+  }, [getViewableParagraphAnchor, onVisibleSentenceChange]);
 
   const reportActiveSentenceDuringScroll = useCallback(
     (force = false) => {
@@ -1288,7 +1282,7 @@ export const NativeReadingRenderer = forwardRef<
         }
       }
     },
-    [emitBenchmarkEvent, nodes, publishFallbackVisibleParagraph, reportActiveSentence],
+    [nodes, publishFallbackVisibleParagraph, reportActiveSentence],
   );
 
   const handleViewableItemsChanged = useCallback(
@@ -1355,7 +1349,6 @@ export const NativeReadingRenderer = forwardRef<
     [
       getViewableParagraphAnchor,
       getItemOffset,
-      emitBenchmarkEvent,
       nodes,
       onViewableItemRangeChange,
       onViewableSentenceAnchorChange,
@@ -1555,7 +1548,6 @@ export const NativeReadingRenderer = forwardRef<
       baseUrl,
       collocationStore,
       criticalSentenceRange,
-      emitBenchmarkEvent,
       handleSentenceLayout,
       highlightSet,
       intersectsSentenceRange,
