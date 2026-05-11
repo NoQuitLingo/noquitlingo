@@ -10,9 +10,16 @@ const benchmarkScreenMocks = vi.hoisted(() => ({
   jumpToSentence: vi.fn(),
 }));
 
+const performanceMarkMocks = vi.hoisted(() => ({
+  markMobilePerformance: vi.fn(),
+  measureMobilePerformance: vi.fn(),
+}));
+
 vi.mock("expo-router", () => ({
   useRouter: () => ({ back: vi.fn() }),
 }));
+
+vi.mock("../../../utils/mobilePerformanceMarks", () => performanceMarkMocks);
 
 vi.mock("../native/NativeReadingRenderer", async () => {
   const React = await import("react");
@@ -87,7 +94,33 @@ import ReadingBenchmarkScreen from "./ReadingBenchmarkScreen";
 describe("ReadingBenchmarkScreen profiling", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.clearAllMocks();
     vi.restoreAllMocks();
+  });
+
+  it("emits performance marks around benchmark stress runs", () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "info").mockImplementation(() => {});
+
+    renderWithProviders(<ReadingBenchmarkScreen />);
+    fireEvent.press(screen.getByText("Async Burst"));
+
+    expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
+      "reading:benchmark:run:start",
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
+      "reading:benchmark:run:end",
+    );
+    expect(performanceMarkMocks.measureMobilePerformance).toHaveBeenCalledWith(
+      "reading:benchmark:run",
+      "reading:benchmark:run:start",
+      "reading:benchmark:run:end",
+    );
   });
 
   it("does not count the displayed stats refresh as another renderer profile sample", () => {

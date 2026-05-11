@@ -10,6 +10,10 @@ import React, {
 } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
+import {
+  markMobilePerformance,
+  measureMobilePerformance,
+} from "../../../utils/mobilePerformanceMarks";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
@@ -358,6 +362,17 @@ export const NativePinnedReadingRenderer = forwardRef<
   }, [onViewableItemRangeChange]);
 
   const emitBenchmarkEvent = useCallback((event: NativeReadingBenchmarkEvent) => {
+    if (event.type === "tap" && event.phase === "press-in") {
+      markMobilePerformance("reading:lookup:start");
+    }
+    if (event.type === "lookup-handler-end") {
+      markMobilePerformance("reading:lookup:end");
+      measureMobilePerformance(
+        "reading:lookup:latency",
+        "reading:lookup:start",
+        "reading:lookup:end",
+      );
+    }
     onBenchmarkEventRef.current?.(event);
   }, []);
 
@@ -371,6 +386,16 @@ export const NativePinnedReadingRenderer = forwardRef<
         return;
       }
 
+      if (isScrolling) {
+        markMobilePerformance("reading:scroll:start");
+      } else {
+        markMobilePerformance("reading:scroll:end");
+        measureMobilePerformance(
+          "reading:scroll:active",
+          "reading:scroll:start",
+          "reading:scroll:end",
+        );
+      }
       isScrollActiveRef.current = isScrolling;
       onScrollActivityChangeRef.current?.(isScrolling);
       emitBenchmarkEvent({

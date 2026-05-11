@@ -23,6 +23,10 @@ import type {
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import {
+  markMobilePerformance,
+  measureMobilePerformance,
+} from "../../../utils/mobilePerformanceMarks";
+import {
   createReadingBenchmarkCollocationStore,
   getReadingBenchmarkData,
   type ReadingBenchmarkData,
@@ -934,6 +938,12 @@ export default function ReadingBenchmarkScreen() {
 
   const finishStressRun = useCallback(
     (mode: BenchmarkStressMode, totalSentenceCount: number) => {
+      markMobilePerformance("reading:benchmark:run:end");
+      measureMobilePerformance(
+        "reading:benchmark:run",
+        "reading:benchmark:run:start",
+        "reading:benchmark:run:end",
+      );
       handleBenchmarkEvent({
         type: "background-load-end",
         batchId: null,
@@ -961,6 +971,7 @@ export default function ReadingBenchmarkScreen() {
       >,
     ) => {
       clearStressTimers();
+      markMobilePerformance("reading:benchmark:run:start");
       asyncCollocationStore.reset();
       stressEventsRef.current = [];
       stressActiveRef.current = true;

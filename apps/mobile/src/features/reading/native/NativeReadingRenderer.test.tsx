@@ -1,6 +1,6 @@
 import React from "react";
 import { act, create } from "react-test-renderer";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 let latestLegendListProps: any;
 const positionAtIndex = vi.fn((index: number) => index * 240);
@@ -11,6 +11,13 @@ const legendListApi = {
     positionAtIndex,
   })),
 };
+
+const performanceMarkMocks = vi.hoisted(() => ({
+  markMobilePerformance: vi.fn(),
+  measureMobilePerformance: vi.fn(),
+}));
+
+vi.mock("../../../utils/mobilePerformanceMarks", () => performanceMarkMocks);
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -103,6 +110,10 @@ const consoleErrorSpy = vi
 
 afterAll(() => {
   consoleErrorSpy.mockRestore();
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
 });
 
 import {
@@ -222,6 +233,74 @@ describe("NativeReadingRenderer", () => {
     });
 
     expect(onVisibleSentenceChange).toHaveBeenCalledWith(0);
+  });
+
+  it("emits performance marks around scroll activity", () => {
+    renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onScrollBeginDrag?.();
+      latestLegendListProps.onMomentumScrollEnd?.();
+    });
+
+    expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
+      "reading:scroll:start",
+    );
+    expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
+      "reading:scroll:end",
+    );
+    expect(performanceMarkMocks.measureMobilePerformance).toHaveBeenCalledWith(
+      "reading:scroll:active",
+      "reading:scroll:start",
+      "reading:scroll:end",
+    );
+  });
+
+  it("emits performance marks around committed lookup taps", async () => {
+    vi.useFakeTimers();
+    try {
+      const tree = renderTree(
+        <NativeReadingRenderer
+          nodes={nodes}
+          sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+          getCollocations={() => []}
+          onWordPress={vi.fn()}
+        />,
+      );
+      const token = tree.root.find(
+        (instance) => instance.props.testID === "token-0-focus",
+      );
+      const pressEvent = {
+        stopPropagation: vi.fn(),
+        nativeEvent: { pageX: 10, pageY: 20 },
+      };
+
+      await act(async () => {
+        token.props.onPressIn(pressEvent);
+        token.props.onPressOut(pressEvent);
+        vi.runOnlyPendingTimers();
+      });
+
+      expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
+        "reading:lookup:start",
+      );
+      expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
+        "reading:lookup:end",
+      );
+      expect(performanceMarkMocks.measureMobilePerformance).toHaveBeenCalledWith(
+        "reading:lookup:latency",
+        "reading:lookup:start",
+        "reading:lookup:end",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("hydrates only the viewable item offset when viewability changes", () => {
