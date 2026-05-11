@@ -1215,6 +1215,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/realtime-captions/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Realtime Caption Config */
+        get: operations["realtime_caption_config_api_realtime_captions_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/sources": {
         parameters: {
             query?: never;
@@ -1846,6 +1863,211 @@ export interface paths {
          */
         get: operations["get_dictionary_word_api_dictionary__source___word__get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Today */
+        get: operations["get_today_api_practice_today_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/sessions/recommend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recommend Session */
+        post: operations["recommend_session_api_practice_sessions_recommend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Days */
+        get: operations["list_days_api_practice_days_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/days/{day_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Day */
+        get: operations["get_day_api_practice_days__day_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Session */
+        get: operations["get_session_api_practice_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/sessions/{session_id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append Step */
+        post: operations["append_step_api_practice_sessions__session_id__steps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/sessions/{session_id}/ai-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Ai Feedback */
+        post: operations["create_ai_feedback_api_practice_sessions__session_id__ai_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/sessions/{session_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Session */
+        post: operations["complete_session_api_practice_sessions__session_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/sessions/{session_id}/user-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save User Feedback */
+        post: operations["save_user_feedback_api_practice_sessions__session_id__user_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/sessions/{session_id}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue Session */
+        post: operations["continue_session_api_practice_sessions__session_id__continue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Memories */
+        get: operations["list_memories_api_practice_memories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_practice_settings_get"];
+        /** Update Settings */
+        put: operations["update_settings_api_practice_settings_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5604,6 +5826,297 @@ export interface components {
              */
             playback_rate: number;
         };
+        /** PracticeAIFeedback */
+        PracticeAIFeedback: {
+            /** Positive Note */
+            positive_note: string;
+            /** One Priority Fix */
+            one_priority_fix: string;
+            /** Natural Version */
+            natural_version: string;
+            /** Revision Prompt */
+            revision_prompt: string;
+            /** Optional Deep Dive */
+            optional_deep_dive?: string | null;
+            /** Suggested Memory Candidates */
+            suggested_memory_candidates?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** PracticeAIOutputRequest */
+        PracticeAIOutputRequest: {
+            /** User Input */
+            user_input: string;
+            /** Prompt */
+            prompt?: string | null;
+        };
+        /** PracticeCompleteRequest */
+        PracticeCompleteRequest: {
+            user_feedback?: components["schemas"]["PracticeFeedbackRequest"];
+        };
+        /** PracticeDayRead */
+        PracticeDayRead: {
+            /** Id */
+            id: number;
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
+            /** Timezone */
+            timezone: string;
+            /** Status */
+            status: string;
+            /** Daily Summary */
+            daily_summary?: string | null;
+            /** Daily Memory Summary */
+            daily_memory_summary?: string | null;
+            /**
+             * Session Count
+             * @default 0
+             */
+            session_count: number;
+            /**
+             * Total Minutes
+             * @default 0
+             */
+            total_minutes: number;
+            /** Sessions */
+            sessions?: components["schemas"]["PracticeSessionRead"][];
+        };
+        /** PracticeDaysResponse */
+        PracticeDaysResponse: {
+            /** Items */
+            items?: components["schemas"]["PracticeDayRead"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** PracticeFeedbackRequest */
+        PracticeFeedbackRequest: {
+            /** Labels */
+            labels?: string[];
+            /** Note */
+            note?: string | null;
+        };
+        /** PracticeMemoryRead */
+        PracticeMemoryRead: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Content */
+            content: string;
+            /** Evidence Session Ids */
+            evidence_session_ids?: number[];
+            /**
+             * Confidence
+             * @default 0.5
+             */
+            confidence: number;
+            /**
+             * Status
+             * @default active
+             */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PracticeRecommendRequest */
+        PracticeRecommendRequest: {
+            /** Quick Action */
+            quick_action?: string | null;
+            /** Check In */
+            check_in?: string | null;
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+            /** Source Session Id */
+            source_session_id?: number | null;
+        };
+        /** PracticeRecommendResponse */
+        PracticeRecommendResponse: {
+            day: components["schemas"]["PracticeDayRead"];
+            session: components["schemas"]["PracticeSessionRead"];
+            recommendation: components["schemas"]["PracticeRecommendation"];
+        };
+        /** PracticeRecommendation */
+        PracticeRecommendation: {
+            /** Goal */
+            goal: string;
+            /** Why This Task */
+            why_this_task: string;
+            /** Starter Prompt */
+            starter_prompt: string;
+            /** Expected User Action */
+            expected_user_action: string;
+            /**
+             * Difficulty
+             * @default core
+             */
+            difficulty: string;
+            /**
+             * Feedback Style
+             * @default light
+             */
+            feedback_style: string;
+            /**
+             * Next Step Policy
+             * @default minimum_then_optional
+             */
+            next_step_policy: string;
+        };
+        /** PracticeSessionRead */
+        PracticeSessionRead: {
+            /** Id */
+            id: number;
+            /** Day Id */
+            day_id: number;
+            /** Origin */
+            origin: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "completed" | "abandoned";
+            /** Title */
+            title?: string | null;
+            /** Ai Recommended Goal */
+            ai_recommended_goal?: string | null;
+            /** Difficulty */
+            difficulty?: string | null;
+            /** Context Snapshot */
+            context_snapshot?: {
+                [key: string]: unknown;
+            };
+            /** Summary */
+            summary?: string | null;
+            /** Suggested Review Points */
+            suggested_review_points?: {
+                [key: string]: unknown;
+            }[];
+            /** User Feedback */
+            user_feedback?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Steps */
+            steps?: components["schemas"]["PracticeStepRead"][];
+        };
+        /** PracticeSettingsRead */
+        PracticeSettingsRead: {
+            /** User Id */
+            user_id: string;
+            /**
+             * Feedback Language
+             * @default mixed
+             * @enum {string}
+             */
+            feedback_language: "zh" | "en" | "mixed";
+            /**
+             * Difficulty Preference
+             * @default auto
+             * @enum {string}
+             */
+            difficulty_preference: "auto" | "easy" | "core" | "stretch";
+            /**
+             * Reflection Prompt Enabled
+             * @default true
+             */
+            reflection_prompt_enabled: boolean;
+            /**
+             * Skeleton Hints Enabled
+             * @default true
+             */
+            skeleton_hints_enabled: boolean;
+        };
+        /** PracticeSettingsUpdate */
+        PracticeSettingsUpdate: {
+            /** Feedback Language */
+            feedback_language?: ("zh" | "en" | "mixed") | null;
+            /** Difficulty Preference */
+            difficulty_preference?: ("auto" | "easy" | "core" | "stretch") | null;
+            /** Reflection Prompt Enabled */
+            reflection_prompt_enabled?: boolean | null;
+            /** Skeleton Hints Enabled */
+            skeleton_hints_enabled?: boolean | null;
+        };
+        /** PracticeStepCreate */
+        PracticeStepCreate: {
+            /** Step Type */
+            step_type: string;
+            /** Prompt */
+            prompt?: string | null;
+            /** User Input */
+            user_input?: string | null;
+            /** Ai Response */
+            ai_response?: {
+                [key: string]: unknown;
+            };
+            /** Feedback Mode */
+            feedback_mode?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** PracticeStepRead */
+        PracticeStepRead: {
+            /** Id */
+            id: number;
+            /** Step Order */
+            step_order: number;
+            /** Step Type */
+            step_type: string;
+            /** Prompt */
+            prompt?: string | null;
+            /** User Input */
+            user_input?: string | null;
+            /** Ai Response */
+            ai_response?: {
+                [key: string]: unknown;
+            };
+            /** Feedback Mode */
+            feedback_mode?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PracticeTodayResponse */
+        PracticeTodayResponse: {
+            day: components["schemas"]["PracticeDayRead"];
+            settings: components["schemas"]["PracticeSettingsRead"];
+            active_session?: components["schemas"]["PracticeSessionRead"] | null;
+        };
         /**
          * PrefetchCollocationsRequest
          * @description Request to prefetch collocations for upcoming sentences.
@@ -8884,6 +9397,28 @@ export interface operations {
             };
         };
     };
+    realtime_caption_config_api_realtime_captions_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     discover_sources_api_discover_sources_get: {
         parameters: {
             query?: {
@@ -10041,6 +10576,425 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollinsWord"] | components["schemas"]["LDOCEWord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_today_api_practice_today_get: {
+        parameters: {
+            query?: {
+                timezone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeTodayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recommend_session_api_practice_sessions_recommend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeRecommendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeRecommendResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_days_api_practice_days_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                q?: string | null;
+                filter?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeDaysResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_day_api_practice_days__day_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeDayRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_api_practice_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    append_step_api_practice_sessions__session_id__steps_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeStepCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeStepRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_feedback_api_practice_sessions__session_id__ai_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeAIOutputRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeAIFeedback"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_session_api_practice_sessions__session_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_user_feedback_api_practice_sessions__session_id__user_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_session_api_practice_sessions__session_id__continue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PracticeRecommendRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeRecommendResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_memories_api_practice_memories_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeMemoryRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_api_practice_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSettingsRead"];
+                };
+            };
+        };
+    };
+    update_settings_api_practice_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSettingsRead"];
                 };
             };
             /** @description Validation Error */

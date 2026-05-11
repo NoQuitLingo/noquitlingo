@@ -98,7 +98,7 @@ export default function PracticeStepper({
               type="button"
               onClick={() => void handleFeedback()}
               disabled={!userOutput.trim() || busy}
-              className="w-fit rounded-full bg-accent-primary px-5 py-2 text-sm font-semibold text-white shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-fit rounded-full bg-accent-primary px-5 py-2 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
             >
               {busy ? "Getting feedback..." : "Get light feedback"}
             </button>
@@ -134,7 +134,7 @@ export default function PracticeStepper({
                 type="button"
                 onClick={() => void handleComplete()}
                 disabled={!revision.trim() || busy}
-                className="w-fit rounded-full bg-accent-primary px-5 py-2 text-sm font-semibold text-white shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-fit rounded-full bg-accent-primary px-5 py-2 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {busy ? "Completing..." : "Complete today's minimum"}
               </button>
@@ -171,7 +171,9 @@ export default function PracticeStepper({
         </div>
       ) : null}
 
-      {error ? <p className="mt-3 text-sm text-red-500">{error}</p> : null}
+      {error ? (
+        <p className="mt-3 text-sm text-semantic-danger">{error}</p>
+      ) : null}
     </section>
   );
 }

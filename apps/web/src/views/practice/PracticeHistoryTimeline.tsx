@@ -202,7 +202,7 @@ export default function PracticeHistoryTimeline({
                     <button
                       type="button"
                       onClick={() => onRestoreSession(session.id)}
-                      className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-white shadow-sm"
+                      className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                     >
                       Restore scene
                     </button>

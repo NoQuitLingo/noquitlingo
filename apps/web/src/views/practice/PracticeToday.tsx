@@ -127,7 +127,7 @@ export default function PracticeToday({
             </>
           ) : null}
           {error ? (
-            <p className="mt-3 text-sm text-red-500">{error}</p>
+            <p className="mt-3 text-sm text-semantic-danger">{error}</p>
           ) : null}
         </section>
 
