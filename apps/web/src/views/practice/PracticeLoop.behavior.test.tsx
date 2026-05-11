@@ -1,0 +1,60 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  appendPracticeStep: vi.fn(),
+  completePracticeSession: vi.fn(),
+  requestPracticeAIFeedback: vi.fn(),
+}));
+
+vi.mock("../../api/practice", () => api);
+
+import PracticeStepper from "./PracticeStepper";
+
+describe("PracticeStepper", () => {
+  beforeEach(() => {
+    api.appendPracticeStep.mockReset();
+    api.completePracticeSession.mockReset();
+    api.requestPracticeAIFeedback.mockReset();
+    api.requestPracticeAIFeedback.mockResolvedValue({
+      positive_note: "You made a clear attempt.",
+      one_priority_fix: "Use be before tired.",
+      natural_version: "I am tired today because I slept late.",
+      revision_prompt: "Rewrite it once with be before tired.",
+      suggested_memory_candidates: [],
+    });
+    api.appendPracticeStep.mockResolvedValue({});
+    api.completePracticeSession.mockResolvedValue({});
+  });
+
+  it("requires output, shows light feedback, and asks for one revision", async () => {
+    const user = userEvent.setup();
+    render(
+      <PracticeStepper
+        sessionId={2}
+        starterPrompt="Write one sentence about today."
+      />,
+    );
+
+    await user.type(
+      screen.getByLabelText(/your sentence/i),
+      "I tired today because sleep late.",
+    );
+    await user.click(screen.getByRole("button", { name: /get light feedback/i }));
+
+    expect(await screen.findByText("Use be before tired.")).toBeVisible();
+    await user.type(
+      screen.getByLabelText(/revise once/i),
+      "I am tired today because I slept late.",
+    );
+    await user.click(
+      screen.getByRole("button", { name: /complete today's minimum/i }),
+    );
+
+    await waitFor(() => {
+      expect(api.completePracticeSession).toHaveBeenCalled();
+    });
+    expect(screen.getByText(/you've completed today's practice/i)).toBeVisible();
+  });
+});

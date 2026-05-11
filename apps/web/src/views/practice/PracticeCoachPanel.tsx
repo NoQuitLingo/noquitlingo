@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 const COACH_ACTIONS = [
   "Help me build a skeleton",
   "Ask me a follow-up",
@@ -7,6 +9,8 @@ const COACH_ACTIONS = [
 ];
 
 export default function PracticeCoachPanel() {
+  const [activeAction, setActiveAction] = useState<string | null>(null);
+
   return (
     <aside className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-4 shadow-sm">
       <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
@@ -24,12 +28,19 @@ export default function PracticeCoachPanel() {
           <button
             key={action}
             type="button"
+            onClick={() => setActiveAction(action)}
             className="rounded-2xl border border-border bg-bg-base/70 px-3 py-2 text-left text-sm font-medium text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
           >
             {action}
           </button>
         ))}
       </div>
+      {activeAction ? (
+        <p className="mt-4 rounded-2xl border border-border bg-bg-base/70 px-3 py-2 text-sm leading-6 text-text-secondary">
+          {activeAction} will use your current attempt once the full coach
+          actions are connected.
+        </p>
+      ) : null}
     </aside>
   );
 }
