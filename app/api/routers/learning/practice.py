@@ -1,0 +1,457 @@
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps.auth import get_current_user_id
+from app.core.db import get_db
+from app.models.learning.practice_schemas import (
+    PracticeAIFeedback,
+    PracticeAIOutputRequest,
+    PracticeCompleteRequest,
+    PracticeDayRead,
+    PracticeDaysResponse,
+    PracticeFeedbackRequest,
+    PracticeMemoryRead,
+    PracticeRecommendRequest,
+    PracticeRecommendResponse,
+    PracticeSessionRead,
+    PracticeSettingsRead,
+    PracticeSettingsUpdate,
+    PracticeStepCreate,
+    PracticeStepRead,
+    PracticeTodayResponse,
+)
+from app.services.learning.practice_ai_service import practice_ai_service
+from app.services.learning.practice_service import practice_service
+
+router = APIRouter(prefix="/api/practice", tags=["practice"])
+
+
+def _settings_to_read(settings: Any) -> PracticeSettingsRead:
+    return PracticeSettingsRead(
+        user_id=settings.user_id,
+        feedback_language=settings.feedback_language,
+        difficulty_preference=settings.difficulty_preference,
+        reflection_prompt_enabled=settings.reflection_prompt_enabled,
+        skeleton_hints_enabled=settings.skeleton_hints_enabled,
+    )
+
+
+def _step_to_read(step: Any) -> PracticeStepRead:
+    return PracticeStepRead(
+        id=step.id,
+        step_order=step.step_order,
+        step_type=step.step_type,
+        prompt=step.prompt,
+        user_input=step.user_input,
+        ai_response=step.ai_response or {},
+        feedback_mode=step.feedback_mode,
+        metadata=step.metadata_json or {},
+        created_at=step.created_at,
+    )
+
+
+def _session_to_read(session: Any, steps: list[Any] | None = None) -> PracticeSessionRead:
+    return PracticeSessionRead(
+        id=session.id,
+        day_id=session.day_id,
+        origin=session.origin,
+        status=session.status,
+        title=session.title,
+        ai_recommended_goal=session.ai_recommended_goal,
+        difficulty=session.difficulty,
+        context_snapshot=session.context_snapshot or {},
+        summary=session.summary,
+        suggested_review_points=session.suggested_review_points or [],
+        user_feedback=session.user_feedback or {},
+        started_at=session.started_at,
+        completed_at=session.completed_at,
+        steps=[_step_to_read(step) for step in steps or []],
+    )
+
+
+def _day_to_read(
+    day: Any,
+    sessions: list[Any] | None = None,
+    session_steps: dict[int, list[Any]] | None = None,
+) -> PracticeDayRead:
+    session_steps = session_steps or {}
+    return PracticeDayRead(
+        id=day.id,
+        local_date=day.local_date,
+        timezone=day.timezone,
+        status=day.status,
+        daily_summary=day.daily_summary,
+        daily_memory_summary=day.daily_memory_summary,
+        session_count=day.session_count or 0,
+        total_minutes=day.total_minutes or 0,
+        sessions=[
+            _session_to_read(session, session_steps.get(session.id, []))
+            for session in sessions or []
+        ],
+    )
+
+
+def _memory_to_read(memory: Any) -> PracticeMemoryRead:
+    return PracticeMemoryRead(
+        id=memory.id,
+        kind=memory.kind,
+        content=memory.content,
+        evidence_session_ids=memory.evidence_session_ids or [],
+        confidence=memory.confidence,
+        status=memory.status,
+        updated_at=memory.updated_at,
+    )
+
+
+async def _build_context(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    day: Any,
+    settings: Any,
+    source_session_id: int | None = None,
+) -> dict[str, Any]:
+    memories = await practice_service.list_active_memories(db, user_id=user_id)
+    context: dict[str, Any] = {
+        "settings": _settings_to_read(settings).model_dump(mode="json"),
+        "day": _day_to_read(day).model_dump(mode="json"),
+        "memories": [
+            {
+                "kind": memory.kind,
+                "content": memory.content,
+                "confidence": memory.confidence,
+            }
+            for memory in memories
+        ],
+    }
+    if source_session_id is not None:
+        source_session = await practice_service.get_session(
+            db, user_id=user_id, session_id=source_session_id
+        )
+        if source_session:
+            source_steps = await practice_service.list_steps_for_session(
+                db, user_id=user_id, session_id=source_session_id
+            )
+            context["source_session"] = _session_to_read(
+                source_session, source_steps
+            ).model_dump(mode="json")
+    return context
+
+
+async def _session_or_404(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    session_id: int,
+):
+    session = await practice_service.get_session(
+        db, user_id=user_id, session_id=session_id
+    )
+    if not session:
+        raise HTTPException(status_code=404, detail="practice session not found")
+    return session
+
+
+@router.get("/today", response_model=PracticeTodayResponse)
+async def get_today(
+    timezone: str = Query(default="UTC"),
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeTodayResponse:
+    day = await practice_service.get_or_create_day(db, current_user_id, timezone)
+    settings = await practice_service.get_or_create_settings(db, current_user_id)
+    sessions = await practice_service.list_sessions_for_day(
+        db, user_id=current_user_id, day_id=day.id
+    )
+    active = next((session for session in sessions if session.status == "active"), None)
+    active_steps = []
+    if active:
+        active_steps = await practice_service.list_steps_for_session(
+            db, user_id=current_user_id, session_id=active.id
+        )
+    return PracticeTodayResponse(
+        day=_day_to_read(day),
+        settings=_settings_to_read(settings),
+        active_session=_session_to_read(active, active_steps) if active else None,
+    )
+
+
+@router.post("/sessions/recommend", response_model=PracticeRecommendResponse)
+async def recommend_session(
+    payload: PracticeRecommendRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeRecommendResponse:
+    day = await practice_service.get_or_create_day(
+        db, current_user_id, payload.timezone
+    )
+    settings = await practice_service.get_or_create_settings(db, current_user_id)
+    context = await _build_context(
+        db,
+        user_id=current_user_id,
+        day=day,
+        settings=settings,
+        source_session_id=payload.source_session_id,
+    )
+    recommendation = await practice_ai_service.recommend_task(
+        request=payload,
+        context=context,
+    )
+    session = await practice_service.create_session(
+        db,
+        user_id=current_user_id,
+        day=day,
+        origin="today_card" if payload.quick_action else "practice_page",
+        title=recommendation.goal,
+        recommendation=recommendation.model_dump(mode="json"),
+        context_snapshot=context,
+    )
+    return PracticeRecommendResponse(
+        day=_day_to_read(day),
+        session=_session_to_read(session),
+        recommendation=recommendation,
+    )
+
+
+@router.get("/days", response_model=PracticeDaysResponse)
+async def list_days(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    q: str | None = Query(default=None),
+    filter: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeDaysResponse:
+    del q, filter
+    days = await practice_service.list_days(
+        db, user_id=current_user_id, limit=limit, offset=offset
+    )
+    total = await practice_service.count_days(db, user_id=current_user_id)
+    items = []
+    for day in days:
+        sessions = await practice_service.list_sessions_for_day(
+            db, user_id=current_user_id, day_id=day.id
+        )
+        session_steps = {
+            session.id: await practice_service.list_steps_for_session(
+                db, user_id=current_user_id, session_id=session.id
+            )
+            for session in sessions
+        }
+        items.append(_day_to_read(day, sessions, session_steps))
+    return PracticeDaysResponse(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/days/{day_id}", response_model=PracticeDayRead)
+async def get_day(
+    day_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeDayRead:
+    day = await practice_service.get_day(db, user_id=current_user_id, day_id=day_id)
+    if not day:
+        raise HTTPException(status_code=404, detail="practice day not found")
+    sessions = await practice_service.list_sessions_for_day(
+        db, user_id=current_user_id, day_id=day.id
+    )
+    session_steps = {
+        session.id: await practice_service.list_steps_for_session(
+            db, user_id=current_user_id, session_id=session.id
+        )
+        for session in sessions
+    }
+    return _day_to_read(day, sessions, session_steps)
+
+
+@router.get("/sessions/{session_id}", response_model=PracticeSessionRead)
+async def get_session(
+    session_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeSessionRead:
+    session = await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session_id
+    )
+    return _session_to_read(session, steps)
+
+
+@router.post("/sessions/{session_id}/steps", response_model=PracticeStepRead)
+async def append_step(
+    session_id: int,
+    payload: PracticeStepCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeStepRead:
+    await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    step = await practice_service.append_step(
+        db,
+        user_id=current_user_id,
+        session_id=session_id,
+        payload=payload,
+    )
+    return _step_to_read(step)
+
+
+@router.post("/sessions/{session_id}/ai-feedback", response_model=PracticeAIFeedback)
+async def create_ai_feedback(
+    session_id: int,
+    payload: PracticeAIOutputRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeAIFeedback:
+    session = await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    if not payload.user_input.strip():
+        raise HTTPException(status_code=400, detail="user_input is required")
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session_id
+    )
+    context = {"session": _session_to_read(session, steps).model_dump(mode="json")}
+    feedback = await practice_ai_service.generate_feedback(
+        user_input=payload.user_input,
+        prompt=payload.prompt,
+        context=context,
+    )
+    await practice_service.append_step(
+        db,
+        user_id=current_user_id,
+        session_id=session_id,
+        payload=PracticeStepCreate(
+            step_type="user_output",
+            prompt=payload.prompt,
+            user_input=payload.user_input,
+        ),
+    )
+    await practice_service.append_step(
+        db,
+        user_id=current_user_id,
+        session_id=session_id,
+        payload=PracticeStepCreate(
+            step_type="ai_feedback",
+            ai_response=feedback.model_dump(mode="json"),
+            feedback_mode="light",
+        ),
+    )
+    return feedback
+
+
+@router.post("/sessions/{session_id}/complete", response_model=PracticeSessionRead)
+async def complete_session(
+    session_id: int,
+    payload: PracticeCompleteRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeSessionRead:
+    session = await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session_id
+    )
+    context = {"session": _session_to_read(session, steps).model_dump(mode="json")}
+    summary = await practice_ai_service.complete_session_summary(context)
+    session = await practice_service.complete_session(
+        db,
+        user_id=current_user_id,
+        session=session,
+        summary_payload=summary,
+        user_feedback=payload.user_feedback.model_dump(mode="json"),
+    )
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session.id
+    )
+    return _session_to_read(session, steps)
+
+
+@router.post("/sessions/{session_id}/user-feedback", response_model=PracticeSessionRead)
+async def save_user_feedback(
+    session_id: int,
+    payload: PracticeFeedbackRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeSessionRead:
+    session = await practice_service.save_user_feedback(
+        db,
+        user_id=current_user_id,
+        session_id=session_id,
+        feedback=payload.model_dump(mode="json"),
+    )
+    if not session:
+        raise HTTPException(status_code=404, detail="practice session not found")
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session.id
+    )
+    return _session_to_read(session, steps)
+
+
+@router.post("/sessions/{session_id}/continue", response_model=PracticeRecommendResponse)
+async def continue_session(
+    session_id: int,
+    payload: PracticeRecommendRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeRecommendResponse:
+    await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    request = (payload or PracticeRecommendRequest()).model_copy(
+        update={"source_session_id": session_id}
+    )
+    day = await practice_service.get_or_create_day(db, current_user_id, request.timezone)
+    settings = await practice_service.get_or_create_settings(db, current_user_id)
+    context = await _build_context(
+        db,
+        user_id=current_user_id,
+        day=day,
+        settings=settings,
+        source_session_id=session_id,
+    )
+    recommendation = await practice_ai_service.recommend_task(
+        request=request,
+        context=context,
+    )
+    session = await practice_service.create_session(
+        db,
+        user_id=current_user_id,
+        day=day,
+        origin="continuation",
+        title=recommendation.goal,
+        recommendation=recommendation.model_dump(mode="json"),
+        context_snapshot=context,
+    )
+    return PracticeRecommendResponse(
+        day=_day_to_read(day),
+        session=_session_to_read(session),
+        recommendation=recommendation,
+    )
+
+
+@router.get("/memories", response_model=list[PracticeMemoryRead])
+async def list_memories(
+    limit: int = Query(default=20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> list[PracticeMemoryRead]:
+    memories = await practice_service.list_active_memories(
+        db, user_id=current_user_id, limit=limit
+    )
+    return [_memory_to_read(memory) for memory in memories]
+
+
+@router.get("/settings", response_model=PracticeSettingsRead)
+async def get_settings(
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeSettingsRead:
+    settings = await practice_service.get_or_create_settings(db, current_user_id)
+    return _settings_to_read(settings)
+
+
+@router.put("/settings", response_model=PracticeSettingsRead)
+async def update_settings(
+    payload: PracticeSettingsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeSettingsRead:
+    settings = await practice_service.update_settings(db, current_user_id, payload)
+    return _settings_to_read(settings)

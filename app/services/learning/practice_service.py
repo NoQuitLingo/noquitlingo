@@ -202,6 +202,81 @@ class PracticeService:
         )
         return list(result.scalars().all())
 
+    async def count_days(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+    ) -> int:
+        result = await db.execute(
+            select(func.count(PracticeDay.id)).where(PracticeDay.user_id == user_id)
+        )
+        return int(result.scalar() or 0)
+
+    async def get_day(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        day_id: int,
+    ) -> PracticeDay | None:
+        result = await db.execute(
+            select(PracticeDay).where(
+                PracticeDay.user_id == user_id,
+                PracticeDay.id == day_id,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def list_sessions_for_day(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        day_id: int,
+    ) -> list[PracticeSession]:
+        result = await db.execute(
+            select(PracticeSession)
+            .where(
+                PracticeSession.user_id == user_id,
+                PracticeSession.day_id == day_id,
+            )
+            .order_by(desc(PracticeSession.started_at))
+        )
+        return list(result.scalars().all())
+
+    async def get_session(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        session_id: int,
+    ) -> PracticeSession | None:
+        result = await db.execute(
+            select(PracticeSession).where(
+                PracticeSession.user_id == user_id,
+                PracticeSession.id == session_id,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def list_steps_for_session(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        session_id: int,
+    ) -> list[PracticeStep]:
+        result = await db.execute(
+            select(PracticeStep)
+            .where(
+                PracticeStep.user_id == user_id,
+                PracticeStep.session_id == session_id,
+            )
+            .order_by(PracticeStep.step_order)
+        )
+        return list(result.scalars().all())
+
     async def list_active_memories(
         self,
         db: AsyncSession,
@@ -216,6 +291,94 @@ class PracticeService:
             .limit(limit)
         )
         return list(result.scalars().all())
+
+    async def save_user_feedback(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        session_id: int,
+        feedback: dict[str, Any],
+    ) -> PracticeSession | None:
+        session = await self.get_session(db, user_id=user_id, session_id=session_id)
+        if not session:
+            return None
+        session.user_feedback = feedback
+        await db.commit()
+        await db.refresh(session)
+        return session
+
+    async def save_memory_candidates(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        session_id: int,
+        candidates: list[dict[str, Any]],
+        commit: bool = True,
+    ) -> list[PracticeMemory]:
+        memories: list[PracticeMemory] = []
+        for candidate in candidates:
+            content = str(candidate.get("content") or "").strip()
+            if not content:
+                continue
+            confidence_raw = candidate.get("confidence", 0.5)
+            try:
+                confidence = float(confidence_raw)
+            except (TypeError, ValueError):
+                confidence = 0.5
+            memory = PracticeMemory(
+                user_id=user_id,
+                kind=str(candidate.get("kind") or "observation"),
+                content=content,
+                evidence_session_ids=[session_id],
+                confidence=max(0.0, min(confidence, 1.0)),
+            )
+            db.add(memory)
+            memories.append(memory)
+        if commit:
+            await db.commit()
+            for memory in memories:
+                await db.refresh(memory)
+        return memories
+
+    async def complete_session(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        session: PracticeSession,
+        summary_payload: dict[str, Any],
+        user_feedback: dict[str, Any],
+    ) -> PracticeSession:
+        session.status = "completed"
+        session.completed_at = session.completed_at or utc_now()
+        session.summary = summary_payload.get("session_summary")
+        session.suggested_review_points = summary_payload.get(
+            "suggested_review_points", []
+        )
+        session.user_feedback = user_feedback
+        await self.append_step(
+            db,
+            user_id=user_id,
+            session_id=session.id,
+            payload=PracticeStepCreate(
+                step_type="summary",
+                ai_response=summary_payload,
+                metadata={"source": "practice_completion"},
+            ),
+            commit=False,
+        )
+        await self.save_memory_candidates(
+            db,
+            user_id=user_id,
+            session_id=session.id,
+            candidates=summary_payload.get("memory_candidates", []),
+            commit=False,
+        )
+        await db.commit()
+        await db.refresh(session)
+        return session
 
 
 practice_service = PracticeService()
