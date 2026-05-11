@@ -10,6 +10,21 @@ DifficultyPreference = Literal["auto", "easy", "core", "stretch"]
 PracticeSessionStatus = Literal["active", "completed", "abandoned"]
 
 
+def normalize_suggested_review_points(value: Any) -> List[Dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    normalized: List[Dict[str, Any]] = []
+    for item in value:
+        if isinstance(item, dict):
+            normalized.append(item)
+            continue
+        if isinstance(item, str):
+            content = item.strip()
+            if content:
+                normalized.append({"content": content})
+    return normalized
+
+
 class PracticeSettingsRead(BaseModel):
     user_id: str
     feedback_language: FeedbackLanguage = "mixed"

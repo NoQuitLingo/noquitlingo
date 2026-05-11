@@ -9,6 +9,7 @@ from app.models.learning.practice_schemas import (
     PracticeAIFeedback,
     PracticeRecommendation,
     PracticeRecommendRequest,
+    normalize_suggested_review_points,
 )
 from app.services.core.llm import llm_service
 
@@ -159,6 +160,9 @@ class PracticeAIService:
             }
             if not required.issubset(parsed):
                 raise ValueError("completion summary is missing required keys")
+            parsed["suggested_review_points"] = normalize_suggested_review_points(
+                parsed.get("suggested_review_points")
+            )
             return parsed
         except (RuntimeError, json.JSONDecodeError, ValueError, TypeError):
             return self.fallback_completion_summary()

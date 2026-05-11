@@ -96,6 +96,35 @@ async def test_completion_summary_falls_back_with_expected_shape(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_completion_summary_coerces_string_review_points(monkeypatch):
+    service = PracticeAIService()
+
+    async def fake_complete(**_kwargs):
+        return json.dumps(
+            {
+                "session_summary": "Completed one sentence.",
+                "skills_practiced": [],
+                "usable_expressions": [],
+                "suggested_review_points": [
+                    "past tense irregular verbs (get -> got)",
+                    "prepositions: 'in front of' vs 'at'",
+                ],
+                "next_recommendation": None,
+                "memory_candidates": [],
+            }
+        )
+
+    monkeypatch.setattr(service, "_complete_json", fake_complete)
+
+    result = await service.complete_session_summary({"steps": []})
+
+    assert result["suggested_review_points"] == [
+        {"content": "past tense irregular verbs (get -> got)"},
+        {"content": "prepositions: 'in front of' vs 'at'"},
+    ]
+
+
+@pytest.mark.asyncio
 async def test_memory_extraction_falls_back_to_empty_list(monkeypatch):
     service = PracticeAIService()
 

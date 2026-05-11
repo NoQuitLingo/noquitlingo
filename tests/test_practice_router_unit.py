@@ -81,3 +81,31 @@ async def test_recommend_creates_recoverable_session(monkeypatch):
     assert response.session.id == 2
     assert response.recommendation.goal == "Practice one sentence"
     assert response.day.local_date.isoformat() == "2026-05-11"
+
+
+def test_session_response_accepts_string_review_points_from_legacy_ai_payload():
+    session = SimpleNamespace(
+        id=3,
+        day_id=1,
+        origin="practice_page",
+        status="completed",
+        title="Practice one sentence",
+        ai_recommended_goal="Practice one sentence",
+        difficulty="easy",
+        context_snapshot={},
+        summary="Completed a short practice loop.",
+        suggested_review_points=[
+            "past tense irregular verbs (get -> got)",
+            "prepositions: 'in front of' vs 'at'",
+        ],
+        user_feedback={},
+        started_at=datetime(2026, 5, 11, tzinfo=UTC),
+        completed_at=datetime(2026, 5, 11, 0, 5, tzinfo=UTC),
+    )
+
+    response = router._session_to_read(session, [])
+
+    assert response.suggested_review_points == [
+        {"content": "past tense irregular verbs (get -> got)"},
+        {"content": "prepositions: 'in front of' vs 'at'"},
+    ]

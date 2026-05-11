@@ -23,6 +23,7 @@ from app.models.learning.practice_schemas import (
     PracticeStepCreate,
     PracticeStepRead,
     PracticeTodayResponse,
+    normalize_suggested_review_points,
 )
 from app.services.learning.practice_ai_service import practice_ai_service
 from app.services.learning.practice_service import practice_service
@@ -65,7 +66,9 @@ def _session_to_read(session: Any, steps: list[Any] | None = None) -> PracticeSe
         difficulty=session.difficulty,
         context_snapshot=session.context_snapshot or {},
         summary=session.summary,
-        suggested_review_points=session.suggested_review_points or [],
+        suggested_review_points=normalize_suggested_review_points(
+            session.suggested_review_points
+        ),
         user_feedback=session.user_feedback or {},
         started_at=session.started_at,
         completed_at=session.completed_at,
