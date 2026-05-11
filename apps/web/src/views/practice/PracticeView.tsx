@@ -1,10 +1,16 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-import { getPracticeToday } from "../../api/practice";
+import {
+  continuePracticeSession,
+  getPracticeSession,
+  getPracticeToday,
+} from "../../api/practice";
 import AppTopNav from "../../components/layout/AppTopNav";
+import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
+import PracticeSessionRestore from "./PracticeSessionRestore";
 import PracticeToday from "./PracticeToday";
-import type { PracticeTodayResponse } from "./types";
+import type { PracticeSession, PracticeTodayResponse } from "./types";
 
 type PracticeTab = "today" | "history" | "settings";
 
@@ -12,12 +18,17 @@ const resolveTimezone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export default function PracticeView() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PracticeTab>("today");
   const [today, setToday] = useState<PracticeTodayResponse | null>(null);
+  const [restoredSession, setRestoredSession] = useState<PracticeSession | null>(
+    null,
+  );
+  const [restoreLoading, setRestoreLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const initialQuickAction = searchParams.get("quick");
+  const sessionIdParam = searchParams.get("session_id");
 
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +49,55 @@ export default function PracticeView() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!sessionIdParam) {
+      setRestoredSession(null);
+      return;
+    }
+    const sessionId = Number.parseInt(sessionIdParam, 10);
+    if (!Number.isFinite(sessionId)) return;
+    let cancelled = false;
+    setActiveTab("today");
+    setRestoreLoading(true);
+    getPracticeSession(sessionId)
+      .then((session) => {
+        if (!cancelled) setRestoredSession(session);
+      })
+      .catch((err) => {
+        console.error("Failed to restore practice session", err);
+        if (!cancelled) setError("Could not restore that practice session.");
+      })
+      .finally(() => {
+        if (!cancelled) setRestoreLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionIdParam]);
+
+  const restoreSession = (sessionId: number) => {
+    setActiveTab("today");
+    setSearchParams({ session_id: String(sessionId) });
+  };
+
+  const backToHistory = () => {
+    setRestoredSession(null);
+    setSearchParams({});
+    setActiveTab("history");
+  };
+
+  const continueVariation = async (sessionId: number) => {
+    try {
+      const response = await continuePracticeSession(sessionId);
+      setRestoredSession(response.session);
+      setSearchParams({ session_id: String(response.session.id) });
+      setActiveTab("today");
+    } catch (err) {
+      console.error("Failed to continue practice variation", err);
+      setError("Could not continue that practice session yet.");
+    }
+  };
 
   return (
     <div className="flex h-safe-viewport flex-col overflow-hidden bg-bg-base text-text-primary">
@@ -85,15 +145,28 @@ export default function PracticeView() {
             </div>
           ) : null}
           {!loading && !error && activeTab === "today" ? (
-            <PracticeToday
-              today={today}
-              initialQuickAction={initialQuickAction}
-            />
+            <>
+              {restoreLoading ? (
+                <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+                  Restoring practice session...
+                </div>
+              ) : null}
+              {restoredSession ? (
+                <PracticeSessionRestore
+                  session={restoredSession}
+                  onBackToHistory={backToHistory}
+                  onContinueVariation={(sessionId) => void continueVariation(sessionId)}
+                />
+              ) : (
+                <PracticeToday
+                  today={today}
+                  initialQuickAction={sessionIdParam ? null : initialQuickAction}
+                />
+              )}
+            </>
           ) : null}
           {!loading && !error && activeTab === "history" ? (
-            <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
-              History timeline
-            </div>
+            <PracticeHistoryTimeline onRestoreSession={restoreSession} />
           ) : null}
           {!loading && !error && activeTab === "settings" ? (
             <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">

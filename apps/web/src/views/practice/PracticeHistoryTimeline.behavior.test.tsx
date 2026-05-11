@@ -1,0 +1,90 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  getPracticeDays: vi.fn(),
+  continuePracticeSession: vi.fn(),
+}));
+
+vi.mock("../../api/practice", () => api);
+
+import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
+
+describe("PracticeHistoryTimeline", () => {
+  beforeEach(() => {
+    api.getPracticeDays.mockReset();
+    api.continuePracticeSession.mockReset();
+    api.getPracticeDays.mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          local_date: "2026-05-11",
+          timezone: "UTC",
+          status: "active",
+          daily_summary: "Practiced reasons and ongoing states.",
+          daily_memory_summary: "Skeleton hints worked well.",
+          session_count: 1,
+          total_minutes: 6,
+          sessions: [
+            {
+              id: 2,
+              day_id: 1,
+              origin: "practice_page",
+              status: "completed",
+              title: "Describe today",
+              ai_recommended_goal: "Describe today",
+              difficulty: "core",
+              context_snapshot: {},
+              summary: "The user improved the sentence.",
+              suggested_review_points: [],
+              user_feedback: { labels: ["useful"] },
+              started_at: "2026-05-11T12:00:00Z",
+              completed_at: "2026-05-11T12:06:00Z",
+              steps: [
+                {
+                  id: 1,
+                  step_order: 1,
+                  step_type: "user_output",
+                  user_input: "I tired today.",
+                  ai_response: {},
+                  metadata: {},
+                  created_at: "2026-05-11T12:01:00Z",
+                },
+                {
+                  id: 2,
+                  step_order: 2,
+                  step_type: "ai_feedback",
+                  ai_response: { one_priority_fix: "Use be before tired." },
+                  metadata: {},
+                  created_at: "2026-05-11T12:02:00Z",
+                },
+                {
+                  id: 3,
+                  step_order: 3,
+                  step_type: "revision",
+                  user_input: "I am tired today.",
+                  ai_response: {},
+                  metadata: {},
+                  created_at: "2026-05-11T12:03:00Z",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    });
+  });
+
+  it("shows day summaries and enough session content while scrolling", async () => {
+    render(<PracticeHistoryTimeline onRestoreSession={vi.fn()} />);
+
+    expect(await screen.findByText(/Practiced reasons/i)).toBeVisible();
+    expect(screen.getByText("I tired today.")).toBeVisible();
+    expect(screen.getByText("I am tired today.")).toBeVisible();
+    expect(screen.getByText("Use be before tired.")).toBeVisible();
+    expect(screen.getByRole("button", { name: /restore scene/i })).toBeVisible();
+  });
+});
