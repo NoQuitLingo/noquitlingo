@@ -38,6 +38,11 @@ vi.mock("react-native", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
+  localStorageAdapter: {
+    getItem: vi.fn(() => null),
+    setItem: vi.fn(),
+    removeItem: vi.fn(),
+  },
   podcastApi: {
     session: {
       start: vi.fn(),

@@ -7,7 +7,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "buildCacheProvider": {
       "plugin": "expo-build-disk-cache",
       "options": {
@@ -34,7 +33,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#111318"
       },
-      "edgeToEdgeEnabled": true,
       "package": "com.lumoralingo.practice",
       "permissions": [
         "INTERNET",
@@ -49,7 +47,10 @@
     },
     "plugins": [
       "expo-router",
-      "./plugins/with-expo-audio-playback"
+      "./plugins/with-expo-audio-playback",
+      "expo-audio",
+      "expo-image",
+      "expo-sharing"
     ],
     "extra": {
       "router": {},

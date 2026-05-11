@@ -32,8 +32,8 @@
   },
   "pnpm": {
     "overrides": {
-      "react": "19.1.0",
-      "react-dom": "19.1.0",
+      "react": "19.2.0",
+      "react-dom": "19.2.0",
       "@types/react": "19.1.0",
       "use-sync-external-store": "1.1.0"
     },
@@ -45,5 +45,9 @@
     "patchedDependencies": {
       "react-native-css-interop@0.2.1": "patches/react-native-css-interop@0.2.1.patch"
     }
+  },
+  "dependencies": {
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
   }
 }
