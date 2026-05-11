@@ -69,7 +69,6 @@ function RootContent() {
   const authMode = params.mode;
   const router = useRouter();
   const queryCacheScopeRef = useRef<string | null>(null);
-  const isReadingBenchmarkRoute = segments[0] === "reading-benchmark";
 
   // Load Fonts
   const [fontsLoaded] = useFonts({
@@ -83,10 +82,6 @@ function RootContent() {
 
   // Init Auth & Services & AppState Listener
   useEffect(() => {
-    if (isReadingBenchmarkRoute) {
-      return undefined;
-    }
-
     void (async () => {
       await initializeAuthRuntimeFromStorage();
       await initializeAuth();
@@ -106,7 +101,7 @@ function RootContent() {
     return () => {
       subscription.remove();
     };
-  }, [initializeAuth, isReadingBenchmarkRoute]);
+  }, [initializeAuth]);
 
   useEffect(() => {
     void notificationService.syncDailyReminder(
@@ -138,7 +133,6 @@ function RootContent() {
 
   // Auth Guard
   useEffect(() => {
-    if (isReadingBenchmarkRoute) return;
     if (!isInitialized || !fontsLoaded) return;
 
     const redirectTarget = getMobileAuthGuardRedirect({
@@ -150,15 +144,15 @@ function RootContent() {
     if (redirectTarget) {
       router.replace(redirectTarget as never);
     }
-  }, [user, segments, authMode, isInitialized, fontsLoaded, isReadingBenchmarkRoute]);
+  }, [user, segments, authMode, isInitialized, fontsLoaded]);
 
   useEffect(() => {
-    if (fontsLoaded && (isInitialized || isReadingBenchmarkRoute)) {
+    if (fontsLoaded && isInitialized) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, isInitialized, isReadingBenchmarkRoute]);
+  }, [fontsLoaded, isInitialized]);
 
-  if (!fontsLoaded || (!isInitialized && !isReadingBenchmarkRoute)) {
+  if (!fontsLoaded || !isInitialized) {
     return (
       <View
         className="flex-1 justify-center items-center bg-bg-base"
@@ -185,7 +179,6 @@ function RootContent() {
         <Stack.Screen name="voice-lab" />
         <Stack.Screen name="sources" />
         <Stack.Screen name="sentence-study" />
-        <Stack.Screen name="reading-benchmark" />
         <Stack.Screen name="review-queue" />
         <Stack.Screen name="weak-points" />
         <Stack.Screen name="study/[id]" />

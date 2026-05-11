@@ -54,7 +54,6 @@ import {
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { DiscoverRailSection } from "../components/DiscoverRailSection";
-import { ReadingBenchmarkEntryCard } from "../../reading/benchmark/ReadingBenchmarkEntryCard";
 import {
   NavHomeLoadingSkeleton,
   NavSourcesLoadingSkeleton,
@@ -848,12 +847,6 @@ export default function NavScreen() {
                     Pick up where you left off.
                   </Text>
                 </View>
-
-                <ReadingBenchmarkEntryCard
-                  onPress={() =>
-                    openPath(mobileRoutes.readingBenchmark(), "reading_benchmark")
-                  }
-                />
 
                 {continueItems.length === 0 ? (
                   <NoHistoryTaskHero

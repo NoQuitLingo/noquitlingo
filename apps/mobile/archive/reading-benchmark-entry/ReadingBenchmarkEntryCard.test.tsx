@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { fireEvent, screen } from "@testing-library/react-native/pure";
 
-import { renderWithProviders } from "../../../test/renderWithProviders";
+import { renderWithProviders } from "../../src/test/renderWithProviders";
 import { ReadingBenchmarkEntryCard } from "./ReadingBenchmarkEntryCard";
 
 vi.mock("lucide-react-native", () => ({

@@ -1,7 +1,7 @@
 import { Text, TouchableOpacity, View } from "react-native";
 import { ArrowRight } from "lucide-react-native";
 
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 interface ReadingBenchmarkEntryCardProps {
   onPress: () => void;
