@@ -61,6 +61,8 @@ interface NativePinnedReadingRendererProps {
   showChunkMarkers?: boolean;
   maxParagraphsPerChunk?: number;
   initialChunkCount?: number;
+  initialSentenceIndex?: number | null;
+  initialAfterChunkCount?: number;
 }
 
 type ItemLayout = {
@@ -74,6 +76,7 @@ type PendingJump = {
   align: "start" | "center";
   expiresAt: number;
   coarseScrolled: boolean;
+  onSettled?: () => void;
 };
 
 type ItemLocalLayout = {
@@ -87,14 +90,30 @@ type SentenceLocalLayout = {
   height: number;
 };
 
+type MountedChunkRange = {
+  start: number;
+  end: number;
+};
+
+type PendingPrependCompensation = {
+  startIndex: number;
+  endIndex: number;
+  previousOffsetY: number;
+};
+
 const pinnedChunkReason = "pinned-chunks";
 const defaultMaxParagraphsPerPinnedChunk = 4;
 const defaultInitialPinnedChunkCount = 2;
+const defaultInitialAfterPinnedChunkCount = 1;
 const appendThresholdMinPx = 900;
 const appendThresholdViewportMultiplier = 1.25;
+const prependThresholdMinPx = 120;
+const prependThresholdViewportMultiplier = 0.18;
 const appendBufferChunkCount = 1;
 const scrollActivityIdleMs = 220;
 const benchmarkScrollReportIntervalMs = 120;
+
+const emptyMountedChunkRange: MountedChunkRange = { start: 0, end: -1 };
 
 const getNow = () =>
   typeof performance !== "undefined" && typeof performance.now === "function"
@@ -191,6 +210,8 @@ export const NativePinnedReadingRenderer = forwardRef<
     showChunkMarkers = false,
     maxParagraphsPerChunk = defaultMaxParagraphsPerPinnedChunk,
     initialChunkCount = defaultInitialPinnedChunkCount,
+    initialSentenceIndex,
+    initialAfterChunkCount = defaultInitialAfterPinnedChunkCount,
   },
   ref,
 ) {
@@ -198,14 +219,29 @@ export const NativePinnedReadingRenderer = forwardRef<
     () => buildPinnedChunkPlan(nodes, { maxParagraphsPerChunk }),
     [maxParagraphsPerChunk, nodes],
   );
-  const initialChunkIndexes = useMemo(
-    () => selectInitialPinnedChunks(plan, { initialChunkCount }),
-    [initialChunkCount, plan],
-  );
-  const [mountedChunkLimit, setMountedChunkLimit] = useState(
-    initialChunkIndexes.length,
-  );
-  const mountedChunkLimitRef = useRef(initialChunkIndexes.length);
+  const initialChunkRange = useMemo<MountedChunkRange>(() => {
+    const targetSentenceIndex =
+      typeof initialSentenceIndex === "number" &&
+      Number.isFinite(initialSentenceIndex)
+        ? initialSentenceIndex
+        : null;
+    const initialChunkIndexes = selectInitialPinnedChunks(plan, {
+      targetSentenceIndex,
+      initialChunkCount,
+      afterTargetChunkCount: initialAfterChunkCount,
+    });
+    if (!initialChunkIndexes.length) {
+      return emptyMountedChunkRange;
+    }
+
+    return {
+      start: initialChunkIndexes[0],
+      end: initialChunkIndexes[initialChunkIndexes.length - 1],
+    };
+  }, [initialAfterChunkCount, initialChunkCount, initialSentenceIndex, plan]);
+  const [mountedChunkRange, setMountedChunkRange] =
+    useState<MountedChunkRange>(initialChunkRange);
+  const mountedChunkRangeRef = useRef<MountedChunkRange>(initialChunkRange);
   const scrollRef = useRef<ScrollView | null>(null);
   const chunkLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
   const itemLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
@@ -228,6 +264,8 @@ export const NativePinnedReadingRenderer = forwardRef<
   const pendingJumpRef = useRef<PendingJump | null>(null);
   const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const appendedChunksRef = useRef<Set<number>>(new Set());
+  const pendingPrependCompensationRef =
+    useRef<PendingPrependCompensation | null>(null);
   const lastVisibleSentenceRef = useRef<number | null>(null);
   const onBenchmarkEventRef = useRef(onBenchmarkEvent);
   const onScrollActivityChangeRef = useRef(onScrollActivityChange);
@@ -238,8 +276,11 @@ export const NativePinnedReadingRenderer = forwardRef<
   const onViewableItemRangeChangeRef = useRef(onViewableItemRangeChange);
 
   const mountedChunks = useMemo(
-    () => plan.chunks.slice(0, mountedChunkLimit),
-    [mountedChunkLimit, plan.chunks],
+    () =>
+      mountedChunkRange.end >= mountedChunkRange.start
+        ? plan.chunks.slice(mountedChunkRange.start, mountedChunkRange.end + 1)
+        : [],
+    [mountedChunkRange, plan.chunks],
   );
 
   useEffect(() => {
@@ -267,8 +308,8 @@ export const NativePinnedReadingRenderer = forwardRef<
   }, []);
 
   useEffect(() => {
-    mountedChunkLimitRef.current = mountedChunkLimit;
-  }, [mountedChunkLimit]);
+    mountedChunkRangeRef.current = mountedChunkRange;
+  }, [mountedChunkRange]);
 
   const setScrollActivity = useCallback(
     (isScrolling: boolean) => {
@@ -338,8 +379,17 @@ export const NativePinnedReadingRenderer = forwardRef<
   );
 
   const publishChunkAppendEvents = useCallback(
-    (nextLimit: number, reason = pinnedChunkReason) => {
-      for (let index = 0; index < Math.min(plan.chunks.length, nextLimit); index += 1) {
+    (range: MountedChunkRange, reason = pinnedChunkReason) => {
+      const start = Math.max(0, range.start);
+      const end = Math.min(plan.chunks.length - 1, range.end);
+      if (end < start) {
+        return;
+      }
+
+      const mountedChunkCount = end - start + 1;
+      const unmountedChunkCount = start + Math.max(0, plan.chunks.length - end - 1);
+
+      for (let index = start; index <= end; index += 1) {
         const chunk = plan.chunks[index];
         if (!chunk || appendedChunksRef.current.has(index)) {
           continue;
@@ -347,14 +397,13 @@ export const NativePinnedReadingRenderer = forwardRef<
 
         prepareChunkSentences(chunk);
         appendedChunksRef.current.add(index);
-        const pendingBatchCount = Math.max(0, plan.chunks.length - index - 1);
         const now = getNow();
         emitBenchmarkEvent({
           type: "background-load-batch",
           batchId: index + 1,
           sentenceCount: chunk.sentenceCount,
           listenerCount: 0,
-          pendingBatchCount,
+          pendingBatchCount: unmountedChunkCount,
           delayMs: 0,
           cpuBurnMs: 0,
           reason,
@@ -363,7 +412,7 @@ export const NativePinnedReadingRenderer = forwardRef<
         emitBenchmarkEvent({
           type: "pinned-chunk-append",
           chunkIndex: index,
-          mountedChunkCount: nextLimit,
+          mountedChunkCount,
           totalChunkCount: plan.chunks.length,
           nodeStartIndex: chunk.nodeStartIndex,
           nodeEndIndex: chunk.nodeEndIndex,
@@ -380,23 +429,80 @@ export const NativePinnedReadingRenderer = forwardRef<
 
   const appendChunksThrough = useCallback(
     (chunkIndex: number, reason = pinnedChunkReason) => {
-      const requestedLimit = Math.min(plan.chunks.length, chunkIndex + 1);
-      const nextLimit = Math.max(mountedChunkLimitRef.current, requestedLimit);
-      mountedChunkLimitRef.current = nextLimit;
-      setMountedChunkLimit(nextLimit);
-      publishChunkAppendEvents(nextLimit, reason);
+      if (!plan.chunks.length) {
+        return;
+      }
+      const current = mountedChunkRangeRef.current;
+      const requestedEnd = Math.min(plan.chunks.length - 1, Math.max(0, chunkIndex));
+      const nextRange = {
+        start: Math.max(0, Math.min(current.start, requestedEnd)),
+        end: Math.max(current.end, requestedEnd),
+      };
+      if (nextRange.start === current.start && nextRange.end === current.end) {
+        return;
+      }
+      mountedChunkRangeRef.current = nextRange;
+      setMountedChunkRange(nextRange);
+      publishChunkAppendEvents(nextRange, reason);
+    },
+    [plan.chunks.length, publishChunkAppendEvents],
+  );
+
+  const prependChunksThrough = useCallback(
+    (
+      chunkIndex: number,
+      reason = "pinned-prepend",
+      options: { preserveVisiblePosition?: boolean } = {},
+    ) => {
+      if (!plan.chunks.length) {
+        return;
+      }
+      const current = mountedChunkRangeRef.current;
+      const requestedStart = Math.max(0, Math.min(chunkIndex, plan.chunks.length - 1));
+      const nextRange = {
+        start: Math.min(current.start, requestedStart),
+        end: Math.max(current.end, requestedStart),
+      };
+      if (nextRange.start === current.start && nextRange.end === current.end) {
+        return;
+      }
+
+      if (options.preserveVisiblePosition !== false && nextRange.start < current.start) {
+        const pending = pendingPrependCompensationRef.current;
+        pendingPrependCompensationRef.current = {
+          startIndex: Math.min(pending?.startIndex ?? nextRange.start, nextRange.start),
+          endIndex: Math.max(pending?.endIndex ?? current.start - 1, current.start - 1),
+          previousOffsetY: pending?.previousOffsetY ?? scrollOffsetRef.current,
+        };
+      }
+
+      mountedChunkRangeRef.current = nextRange;
+      setMountedChunkRange(nextRange);
+      publishChunkAppendEvents(nextRange, reason);
     },
     [plan.chunks.length, publishChunkAppendEvents],
   );
 
   const appendNextChunks = useCallback(
     (count = 1, reason = pinnedChunkReason) => {
-      if (mountedChunkLimitRef.current >= plan.chunks.length) {
+      const current = mountedChunkRangeRef.current;
+      if (current.end >= plan.chunks.length - 1) {
         return;
       }
-      appendChunksThrough(mountedChunkLimitRef.current + count - 1, reason);
+      appendChunksThrough(current.end + count, reason);
     },
     [appendChunksThrough, plan.chunks.length],
+  );
+
+  const prependPreviousChunks = useCallback(
+    (count = 1, reason = "pinned-prepend") => {
+      const current = mountedChunkRangeRef.current;
+      if (current.start <= 0) {
+        return;
+      }
+      prependChunksThrough(current.start - count, reason);
+    },
+    [prependChunksThrough],
   );
 
   const reportVisibleRange = useCallback(() => {
@@ -435,6 +541,28 @@ export const NativePinnedReadingRenderer = forwardRef<
       });
     }
   }, [emitBenchmarkEvent, nodes]);
+
+  const compensatePendingPrepend = useCallback(() => {
+    const pending = pendingPrependCompensationRef.current;
+    if (!pending) {
+      return;
+    }
+
+    let prependedHeight = 0;
+    for (let index = pending.startIndex; index <= pending.endIndex; index += 1) {
+      const layout = chunkLayoutsRef.current.get(index);
+      if (!layout) {
+        return;
+      }
+      prependedHeight += layout.height;
+    }
+
+    pendingPrependCompensationRef.current = null;
+    const nextOffsetY = Math.max(0, pending.previousOffsetY + prependedHeight);
+    scrollRef.current?.scrollTo({ y: nextOffsetY, animated: false });
+    scrollOffsetRef.current = nextOffsetY;
+    reportVisibleRange();
+  }, [reportVisibleRange]);
 
   const tryPendingJump = useCallback(() => {
     const pendingJump = pendingJumpRef.current;
@@ -496,6 +624,7 @@ export const NativePinnedReadingRenderer = forwardRef<
     pendingJumpRef.current = null;
     scrollRef.current?.scrollTo({ y: targetY, animated: pendingJump.animated });
     scrollOffsetRef.current = targetY;
+    pendingJump.onSettled?.();
     emitBenchmarkEvent({
       type: "jump",
       phase: "fine",
@@ -538,18 +667,33 @@ export const NativePinnedReadingRenderer = forwardRef<
           return;
         }
 
-        appendChunksThrough(targetChunkIndex, "pinned-jump");
+        const currentRange = mountedChunkRangeRef.current;
+        if (targetChunkIndex < currentRange.start) {
+          prependChunksThrough(targetChunkIndex, "pinned-jump", {
+            preserveVisiblePosition: false,
+          });
+        } else {
+          appendChunksThrough(targetChunkIndex, "pinned-jump");
+        }
         pendingJumpRef.current = {
           sentenceIndex,
           animated,
           align,
           expiresAt: getNow() + 5000,
           coarseScrolled: false,
+          onSettled: options.onSettled,
         };
         setTimeout(tryPendingJump, 0);
       },
     }),
-    [appendChunksThrough, emitBenchmarkEvent, plan, sentenceToNodeIndex, tryPendingJump],
+    [
+      appendChunksThrough,
+      emitBenchmarkEvent,
+      plan,
+      prependChunksThrough,
+      sentenceToNodeIndex,
+      tryPendingJump,
+    ],
   );
 
   useEffect(() => {
@@ -559,8 +703,9 @@ export const NativePinnedReadingRenderer = forwardRef<
     itemLocalLayoutsRef.current.clear();
     sentenceLayoutsRef.current.clear();
     sentenceLocalLayoutsRef.current.clear();
-    mountedChunkLimitRef.current = initialChunkIndexes.length;
-    setMountedChunkLimit(initialChunkIndexes.length);
+    pendingPrependCompensationRef.current = null;
+    mountedChunkRangeRef.current = initialChunkRange;
+    setMountedChunkRange(initialChunkRange);
     emitBenchmarkEvent({
       type: "background-load-start",
       batchId: null,
@@ -572,12 +717,18 @@ export const NativePinnedReadingRenderer = forwardRef<
       reason: pinnedChunkReason,
       eventTimeMs: getNow(),
     });
-    publishChunkAppendEvents(initialChunkIndexes.length);
-  }, [emitBenchmarkEvent, initialChunkIndexes.length, plan.chunks.length, plan.totalSentenceCount, publishChunkAppendEvents]);
+    publishChunkAppendEvents(initialChunkRange);
+  }, [
+    emitBenchmarkEvent,
+    initialChunkRange,
+    plan.chunks.length,
+    plan.totalSentenceCount,
+    publishChunkAppendEvents,
+  ]);
 
   useEffect(() => {
     tryPendingJump();
-  }, [mountedChunkLimit, tryPendingJump]);
+  }, [mountedChunkRange, tryPendingJump]);
 
   useEffect(() => {
     return () => {
@@ -648,8 +799,9 @@ export const NativePinnedReadingRenderer = forwardRef<
           height: localLayout.height,
         });
       });
+      compensatePendingPrepend();
     },
-    [recordItemLayout],
+    [compensatePendingPrepend, recordItemLayout],
   );
 
   const handleItemLayout = useCallback(
@@ -766,6 +918,9 @@ export const NativePinnedReadingRenderer = forwardRef<
       onScrollBeginDrag={() => {
         isDraggingRef.current = true;
         setScrollActivity(true);
+        if (scrollOffsetRef.current <= prependThresholdMinPx) {
+          prependPreviousChunks(appendBufferChunkCount, "pinned-prepend-drag");
+        }
       }}
       onScrollEndDrag={() => {
         isDraggingRef.current = false;
@@ -817,6 +972,17 @@ export const NativePinnedReadingRenderer = forwardRef<
             )
         ) {
           appendNextChunks(appendBufferChunkCount);
+        }
+
+        if (
+          scrollDirectionRef.current === "up" &&
+          nextOffsetY <=
+            Math.max(
+              prependThresholdMinPx,
+              layoutMeasurement.height * prependThresholdViewportMultiplier,
+            )
+        ) {
+          prependPreviousChunks(appendBufferChunkCount);
         }
 
         const now = getNow();

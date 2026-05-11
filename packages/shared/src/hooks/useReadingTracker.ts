@@ -25,6 +25,7 @@ export interface UseReadingTrackerProps {
   articleTitle: string;
   sentences: string[];
   sourceType?: string;
+  initialProgressSuppressed?: boolean;
 }
 
 export interface ReadingTrackerState {
@@ -34,6 +35,7 @@ export interface ReadingTrackerState {
   pendingActivityMs: number;
   currentAnchor: ContentAnchor | null;
   progressDirty: boolean;
+  progressSuppressed: boolean;
   wordClickCount: number;
 }
 
@@ -53,6 +55,21 @@ function getLocalDateString(date = new Date()): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function createInitialTrackerState(
+  progressSuppressed = false,
+): ReadingTrackerState {
+  return {
+    isActive: true,
+    activeStartTime: Date.now(),
+    totalActiveMs: 0,
+    pendingActivityMs: 0,
+    currentAnchor: null,
+    progressDirty: false,
+    progressSuppressed,
+    wordClickCount: 0,
+  };
 }
 
 function encodeKeyPart(value: string): string {
@@ -157,18 +174,33 @@ export function useReadingTracker({
   articleTitle: _articleTitle,
   sentences: _sentences,
   sourceType = "epub",
+  initialProgressSuppressed = false,
 }: UseReadingTrackerProps) {
   const sourceIdRef = useRef(articleId);
   const sourceTypeRef = useRef(sourceType);
-  const stateRef = useRef<ReadingTrackerState>({
-    isActive: true,
-    activeStartTime: Date.now(),
-    totalActiveMs: 0,
-    pendingActivityMs: 0,
-    currentAnchor: null,
-    progressDirty: false,
-    wordClickCount: 0,
-  });
+  const activeArticleIdRef = useRef(articleId);
+  const suppressionSeededArticleIdRef = useRef(
+    initialProgressSuppressed ? articleId : "",
+  );
+  const stateRef = useRef<ReadingTrackerState>(
+    createInitialTrackerState(initialProgressSuppressed),
+  );
+
+  if (activeArticleIdRef.current !== articleId) {
+    activeArticleIdRef.current = articleId;
+    sourceIdRef.current = articleId;
+    sourceTypeRef.current = sourceType;
+    stateRef.current = createInitialTrackerState(initialProgressSuppressed);
+    suppressionSeededArticleIdRef.current = initialProgressSuppressed
+      ? articleId
+      : "";
+  } else if (
+    initialProgressSuppressed &&
+    suppressionSeededArticleIdRef.current !== articleId
+  ) {
+    stateRef.current.progressSuppressed = true;
+    suppressionSeededArticleIdRef.current = articleId;
+  }
 
   const timerRef = useRef<{
     idle: ReturnType<typeof setTimeout> | null;
@@ -303,7 +335,12 @@ export function useReadingTracker({
 
   const flushProgress = useCallback(async () => {
     const anchor = stateRef.current.currentAnchor;
-    if (!anchor || !stateRef.current.progressDirty || !sourceIdRef.current) {
+    if (
+      !anchor ||
+      !stateRef.current.progressDirty ||
+      stateRef.current.progressSuppressed ||
+      !sourceIdRef.current
+    ) {
       return;
     }
 
@@ -400,9 +437,14 @@ export function useReadingTracker({
         return;
       }
 
+      onInteraction();
+
+      if (stateRef.current.progressSuppressed) {
+        return;
+      }
+
       stateRef.current.currentAnchor = normalized;
       stateRef.current.progressDirty = true;
-      onInteraction();
 
       if (options.immediate) {
         void flushProgress();
@@ -412,6 +454,13 @@ export function useReadingTracker({
     },
     [flushProgress, onInteraction, scheduleProgressFlush],
   );
+
+  const setProgressSuppressed = useCallback((suppressed: boolean) => {
+    stateRef.current.progressSuppressed = suppressed;
+    if (!suppressed) {
+      void flushProgress();
+    }
+  }, [flushProgress]);
 
   const setContentSource = useCallback(
     (sourceId: string, sourceType = sourceTypeRef.current) => {
@@ -462,15 +511,7 @@ export function useReadingTracker({
       return undefined;
     }
 
-    stateRef.current = {
-      isActive: true,
-      activeStartTime: Date.now(),
-      totalActiveMs: 0,
-      pendingActivityMs: 0,
-      currentAnchor: null,
-      progressDirty: false,
-      wordClickCount: 0,
-    };
+    stateRef.current = createInitialTrackerState(initialProgressSuppressed);
     resetIdleTimer();
     void retryPendingProgress();
     timerRef.current.activity = setInterval(() => {
@@ -519,6 +560,7 @@ export function useReadingTracker({
     articleId,
     flushActivity,
     flushProgress,
+    initialProgressSuppressed,
     recordActiveTime,
     resetIdleTimer,
     retryPendingProgress,
@@ -532,5 +574,6 @@ export function useReadingTracker({
     onInteraction,
     flushProgress,
     flushActivity,
+    setProgressSuppressed,
   };
 }

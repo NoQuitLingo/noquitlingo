@@ -972,6 +972,95 @@ describe("NativeReadingRenderer", () => {
     });
   });
 
+  it("can prefer list item index for restored sentence jumps", () => {
+    legendListApi.scrollToIndex.mockClear();
+    legendListApi.scrollToOffset.mockClear();
+
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      rendererRef.current?.jumpToSentence(1, {
+        animated: false,
+        align: "center",
+        preferItemIndex: true,
+      });
+    });
+
+    expect(legendListApi.scrollToIndex).toHaveBeenCalledWith({
+      index: 1,
+      animated: false,
+      viewPosition: 0.5,
+    });
+    expect(legendListApi.scrollToOffset).not.toHaveBeenCalled();
+  });
+
+  it("starts restored readers at the sentence owner item", () => {
+    renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        initialSentenceIndex={1}
+      />,
+    );
+
+    expect(latestLegendListProps.initialScrollIndex).toBe(1);
+    expect(latestLegendListProps.getItemLayout(null, 1)).toEqual({
+      length: 176,
+      offset: 92,
+      index: 1,
+    });
+  });
+
+  it("notifies restored jumps only after a measured fine adjustment", () => {
+    legendListApi.scrollToIndex.mockClear();
+    legendListApi.scrollToOffset.mockClear();
+    const onSettled = vi.fn();
+
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      rendererRef.current?.jumpToSentence(1, {
+        animated: false,
+        align: "center",
+        preferItemIndex: true,
+        onSettled,
+      });
+    });
+
+    expect(onSettled).not.toHaveBeenCalled();
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+    });
+
+    expect(onSettled).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      latestLegendListProps.onContentSizeChange?.(360, 1400);
+    });
+
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
   it("retries coarse sentence jumps as dynamic content size grows before target layout mounts", () => {
     legendListApi.scrollToIndex.mockClear();
     legendListApi.scrollToOffset.mockClear();

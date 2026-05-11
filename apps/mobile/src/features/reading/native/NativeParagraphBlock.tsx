@@ -20,6 +20,7 @@ interface NativeParagraphBlockProps {
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
   knownWords?: Set<string>;
+  decorationsFrozen?: boolean;
   unclearSentenceMap?: Record<number, unknown>;
   collocationStore?: CollocationStore;
   subscribeCollocationUpdates?: (
@@ -62,6 +63,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   studyWordSet,
   studyPhraseSet,
   knownWords,
+  decorationsFrozen = false,
   unclearSentenceMap,
   collocationStore,
   subscribeCollocationUpdates,
@@ -81,7 +83,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   );
   const subscribeCollocations = React.useCallback(
     (listener: () => void) => {
-      if (lightweight) {
+      if (lightweight || decorationsFrozen) {
         return () => {};
       }
 
@@ -100,6 +102,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     },
     [
       collocationStore,
+      decorationsFrozen,
       itemIndex,
       lightweight,
       node,
@@ -109,10 +112,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   );
   const getCollocationSnapshot = React.useCallback(
     () =>
-      lightweight
+      lightweight || decorationsFrozen
         ? ""
         : collocationStore?.getSentencesSnapshot(subscribedSentences) || "",
-    [collocationStore, lightweight, subscribedSentences],
+    [collocationStore, decorationsFrozen, lightweight, subscribedSentences],
   );
   React.useSyncExternalStore(
     subscribeCollocations,
@@ -188,22 +191,23 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         const sentenceIndex = node.sentenceStartIndex + offset;
 
         const unclearInfo = unclearSentenceMap?.[sentenceIndex];
-        const sentenceCollocations = lightweight
-          ? emptyCollocations
-          : collocationStore?.getCollocations(sentence) ||
-            getCollocations?.(sentence) ||
-            emptyCollocations;
+        const sentenceCollocations =
+          lightweight || decorationsFrozen
+            ? emptyCollocations
+            : collocationStore?.getCollocations(sentence) ||
+              getCollocations?.(sentence) ||
+              emptyCollocations;
 
         return (
           <NativeSentence
             key={`${node.nodeId}:${sentenceIndex}`}
             text={sentence}
             sentenceIndex={sentenceIndex}
-            showHighlights={showHighlights}
+            showHighlights={decorationsFrozen ? false : showHighlights}
             lightweight={lightweight}
             highlightSet={highlightSet}
-            studyWordSet={studyWordSet}
-            studyPhraseSet={studyPhraseSet}
+            studyWordSet={decorationsFrozen ? undefined : studyWordSet}
+            studyPhraseSet={decorationsFrozen ? undefined : studyPhraseSet}
             knownWords={knownWords}
             collocations={sentenceCollocations}
             resolveLookupText={resolveLookupText}

@@ -84,7 +84,7 @@ describe("pinnedReadingChunks", () => {
     expect(findPinnedChunkForSentence(plan, 99)).toBeNull();
   });
 
-  it("selects initial chunks before and around a resume target", () => {
+  it("selects initial chunks from the resume target forward", () => {
     const plan = buildPinnedChunkPlan(nodes, { maxParagraphsPerChunk: 2 });
 
     expect(
@@ -92,7 +92,13 @@ describe("pinnedReadingChunks", () => {
         targetSentenceIndex: 8,
         afterTargetChunkCount: 0,
       }),
-    ).toEqual([0, 1, 2]);
+    ).toEqual([2]);
+    expect(
+      selectInitialPinnedChunks(plan, {
+        targetSentenceIndex: 4,
+        afterTargetChunkCount: 1,
+      }),
+    ).toEqual([1, 2]);
     expect(selectInitialPinnedChunks(plan, { initialChunkCount: 2 })).toEqual([
       0,
       1,

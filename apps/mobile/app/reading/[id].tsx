@@ -107,6 +107,7 @@ import {
   NativeReadingRenderer,
   type NativeReadingRendererHandle,
 } from "../../src/features/reading/native/NativeReadingRenderer";
+import { NativePinnedReadingRenderer } from "../../src/features/reading/native/NativePinnedReadingRenderer";
 import type {
   NativeReadingNode,
   ReadingScrollDirection,
@@ -278,6 +279,7 @@ function ReadingScreen() {
   const {
     onPageView: trackPageView,
     onSentenceView: trackSentenceView,
+    setProgressSuppressed: setTrackerProgressSuppressed,
     onWordClick: trackWordClick,
     setContentSource: setTrackerContentSource,
   } = tracker;
@@ -732,16 +734,6 @@ function ReadingScreen() {
     [renderArticle],
   );
   const isPageReader = readerChromeState.readerMode === "page";
-  const requestedPinnedReadingRenderer = renderer === "pinned" && !isPageReader;
-
-  useEffect(() => {
-    if (!requestedPinnedReadingRenderer) {
-      return;
-    }
-    console.warn(
-      "[ReadingPinned] disabled for real Reading; falling back to virtualized renderer",
-    );
-  }, [requestedPinnedReadingRenderer]);
 
   const resumeAnchor = useMemo(() => getResumeAnchor(article), [article]);
   const resumeSentenceIndex =
@@ -750,6 +742,8 @@ function ReadingScreen() {
     resumeAnchor?.kind === "page" ? resumeAnchor.index : null;
   const resumeNonce = typeof resume_nonce === "string" ? resume_nonce : "";
   const isContinueResumeRequest = resume === "1" || Boolean(resumeNonce);
+  const shouldUsePinnedReadingRenderer =
+    !isPageReader && (renderer === "pinned" || isContinueResumeRequest);
   const restoreRequestKey = useMemo(() => {
     const normalizedSourceId = articleSourceId.trim();
     if (!normalizedSourceId) {
@@ -1385,14 +1379,19 @@ function ReadingScreen() {
     }),
     [collocationDisplayLevel, collocationStore],
   );
+  const restoreLayoutLockRange =
+    !isPageReader && shouldSuppressAnchorReportForRestore(restorePhase)
+      ? criticalSentenceRange
+      : null;
 
   const markRestoreSettled = useCallback(() => {
     restoreSettleCancelRef.current?.();
     restoreSettleCancelRef.current = scheduleReaderRestoreSettled(() => {
+      setTrackerProgressSuppressed(false);
       setRestorePhase("restored");
       restoreSettleCancelRef.current = null;
     });
-  }, [setRestorePhase]);
+  }, [setRestorePhase, setTrackerProgressSuppressed]);
 
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
@@ -1404,15 +1403,38 @@ function ReadingScreen() {
     ) {
       return;
     }
+    const canRestoreCurrentReaderAnchor = isPageReader
+      ? resumeAnchor.kind === "page"
+      : resumeAnchor.kind === "sentence";
+    if (!canRestoreCurrentReaderAnchor) {
+      setTrackerProgressSuppressed(false);
+      return;
+    }
+    setTrackerProgressSuppressed(true);
     setRestorePhase("restorePending");
-  }, [articleSourceId, restoreRequestKey, resumeAnchor, setRestorePhase]);
+  }, [
+    articleSourceId,
+    isPageReader,
+    restoreRequestKey,
+    resumeAnchor,
+    setRestorePhase,
+    setTrackerProgressSuppressed,
+  ]);
 
   const handleVisibleSentenceChange = useCallback(
     (sentenceIndex: number) => {
       const suppressForRestore = shouldSuppressAnchorReportForRestore(
         restorePhaseRef.current,
       );
-      if (suppressForRestore) {
+      const normalizedSourceId = articleSourceId.trim();
+      const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
+      const pendingInitialRestore = Boolean(
+        !isPageReader &&
+          resumeAnchor?.kind === "sentence" &&
+          normalizedSourceId &&
+          resumedSourceRef.current !== appliedRestoreKey,
+      );
+      if (suppressForRestore || pendingInitialRestore) {
         return;
       }
 
@@ -1422,7 +1444,13 @@ function ReadingScreen() {
       );
       trackSentenceView(sentenceIndex);
     },
-    [trackSentenceView],
+    [
+      articleSourceId,
+      isPageReader,
+      restoreRequestKey,
+      resumeAnchor,
+      trackSentenceView,
+    ],
   );
 
   const handleVisiblePageChange = useCallback(
@@ -1758,6 +1786,8 @@ function ReadingScreen() {
         rendererRef.current?.jumpToSentence(restorePlan.sentenceIndex, {
           animated: restorePlan.behavior !== "auto",
           align: "center",
+          preferItemIndex: true,
+          onSettled: markRestoreSettled,
         });
       };
       if (typeof requestAnimationFrame === "function") {
@@ -1772,7 +1802,6 @@ function ReadingScreen() {
       ) {
         resumedSourceRef.current = appliedRestoreKey;
       }
-      markRestoreSettled();
     };
 
     if (restorePlan.waitForInteractions) {
@@ -1964,6 +1993,31 @@ function ReadingScreen() {
             onImagePress={handleImagePress}
             onVisiblePageChange={handleVisiblePageChange}
           />
+        ) : shouldUsePinnedReadingRenderer ? (
+          <NativePinnedReadingRenderer
+            key={articleSourceId}
+            ref={rendererRef}
+            nodes={normalizedArticleNodes.nodes}
+            sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
+            collocationStore={filteredCollocationStore}
+            sourceId={articleSourceId}
+            baseUrl={getApiBaseUrl()}
+            accessToken={accessToken}
+            showHighlights={showHighlights}
+            highlightSet={visibleHighlightSet}
+            studyWordSet={renderArticle?.studyWordSet}
+            studyPhraseSet={renderArticle?.studyPhraseSet}
+            knownWords={masteredLookupTexts}
+            unclearSentenceMap={renderArticle?.unclearSentenceMap}
+            onWordPress={handleWordClick}
+            onSentencePress={handleRendererSentencePress}
+            onImagePress={handleImagePress}
+            onVisibleSentenceChange={handleVisibleSentenceChange}
+            onViewableSentenceAnchorChange={handleViewableSentenceAnchorChange}
+            onViewableItemRangeChange={handleViewableItemRangeChange}
+            onScrollActivityChange={handleReaderScrollActivityChange}
+            initialSentenceIndex={resumeSentenceIndex}
+          />
         ) : (
           <NativeReadingRenderer
             key={articleSourceId}
@@ -1973,6 +2027,7 @@ function ReadingScreen() {
             collocationStore={filteredCollocationStore}
             richSentenceWindow={richSentenceWindow}
             criticalSentenceRange={criticalSentenceRange}
+            restoreLayoutLockRange={restoreLayoutLockRange}
             interactiveSentenceIndex={interactiveSentenceIndex}
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}
@@ -1990,6 +2045,7 @@ function ReadingScreen() {
             onViewableSentenceAnchorChange={handleViewableSentenceAnchorChange}
             onViewableItemRangeChange={handleViewableItemRangeChange}
             onScrollActivityChange={handleReaderScrollActivityChange}
+            initialSentenceIndex={resumeSentenceIndex}
           />
         )}
       </View>

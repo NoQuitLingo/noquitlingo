@@ -3,6 +3,7 @@ import { readingApi } from "@lumoralingo/api";
 import { getPendingReadingProgress, useReadingTracker } from "./useReadingTracker";
 import { useMemo } from "react";
 import { normalizeStudyHighlights } from "../utils/collocationHighlight";
+import { parseResumeAnchor } from "../utils/contentReaderMode";
 
 // Types (Mirrored from Mobile/Web)
 export interface ContentBlock {
@@ -122,6 +123,14 @@ export function useArticleReader(articleId: string) {
     () => resolveReadingTrackerArticleId(articleId, article),
     [article, articleId],
   );
+  const initialProgressSuppressed = useMemo(() => {
+    const metadata = article?.metadata as
+      | { resume_anchor?: unknown }
+      | null
+      | undefined;
+    const anchor = parseResumeAnchor({ metadata: metadata ?? null });
+    return Boolean(anchor && anchor.index > 0);
+  }, [article?.metadata]);
 
   // 2. Prepare Sentences for Tracker
   const sentences = useMemo(() => {
@@ -141,6 +150,7 @@ export function useArticleReader(articleId: string) {
     articleTitle: article?.title || "",
     sentences,
     sourceType: "epub", // Assuming EPUB for now
+    initialProgressSuppressed,
   });
 
   return {

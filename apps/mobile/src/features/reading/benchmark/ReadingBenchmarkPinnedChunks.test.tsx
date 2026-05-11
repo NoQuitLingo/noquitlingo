@@ -215,6 +215,70 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     );
   });
 
+  it("starts a resumed reader at the target chunk without mounting previous context", () => {
+    render(
+      <NativePinnedReadingRenderer
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={2}
+        initialSentenceIndex={9}
+      />,
+    );
+
+    expect(screen.queryByTestId("pinned-chunk-0")).toBeNull();
+    expect(screen.queryByTestId("pinned-chunk-1")).toBeNull();
+    expect(screen.getByTestId("pinned-chunk-2")).toBeTruthy();
+    expect(screen.getByTestId("pinned-chunk-3")).toBeTruthy();
+  });
+
+  it("prepends the previous rich chunk only after upward scroll near the top", () => {
+    render(
+      <NativePinnedReadingRenderer
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={2}
+        initialSentenceIndex={9}
+      />,
+    );
+
+    expect(screen.queryByTestId("pinned-chunk-1")).toBeNull();
+
+    act(() => {
+      fireEvent.scroll(screen.getByTestId("pinned-reading-renderer"), {
+        nativeEvent: {
+          contentOffset: { y: 96 },
+          contentSize: { height: 1300 },
+          layoutMeasurement: { height: 500 },
+        },
+      });
+    });
+
+    expect(screen.queryByTestId("pinned-chunk-1")).toBeNull();
+
+    act(() => {
+      fireEvent.scroll(screen.getByTestId("pinned-reading-renderer"), {
+        nativeEvent: {
+          contentOffset: { y: 0 },
+          contentSize: { height: 1300 },
+          layoutMeasurement: { height: 500 },
+        },
+      });
+    });
+
+    expect(screen.getByTestId("pinned-chunk-1")).toBeTruthy();
+    expect(
+      paragraphBlockMock.render.mock.calls.some(
+        ([props]) => props.itemIndex === 5 && props.lightweight === false,
+      ),
+    ).toBe(true);
+  });
+
   it("does not recursively append chunks from content-size changes at the top", () => {
     const events: any[] = [];
 

@@ -36,6 +36,14 @@ const normalizePositiveInteger = (value: number | undefined, fallback: number) =
     ? Math.max(1, Math.floor(value))
     : fallback;
 
+const normalizeNonNegativeInteger = (
+  value: number | undefined,
+  fallback: number,
+) =>
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.floor(value))
+    : fallback;
+
 const getNodeSentenceCount = (node: NativeReadingNode): number =>
   node.kind === "paragraph" ? node.sentences.length : 0;
 
@@ -168,7 +176,7 @@ export function selectInitialPinnedChunks(
   ) {
     const targetChunkIndex = findPinnedChunkForSentence(plan, targetSentenceIndex);
     if (targetChunkIndex !== null) {
-      const afterTargetChunkCount = normalizePositiveInteger(
+      const afterTargetChunkCount = normalizeNonNegativeInteger(
         options.afterTargetChunkCount,
         defaultAfterTargetChunkCount,
       );
@@ -176,7 +184,10 @@ export function selectInitialPinnedChunks(
         plan.chunks.length - 1,
         targetChunkIndex + afterTargetChunkCount,
       );
-      return Array.from({ length: finalChunkIndex + 1 }, (_, index) => index);
+      return Array.from(
+        { length: finalChunkIndex - targetChunkIndex + 1 },
+        (_, offset) => targetChunkIndex + offset,
+      );
     }
   }
 
