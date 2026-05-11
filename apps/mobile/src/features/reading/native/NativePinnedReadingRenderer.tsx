@@ -505,6 +505,8 @@ export const NativePinnedReadingRenderer = forwardRef<
     [prependChunksThrough],
   );
 
+  const tryPendingJumpRef = useRef<(() => void) | null>(null);
+
   const reportVisibleRange = useCallback(() => {
     const range = getVisibleItemRange({
       itemLayouts: itemLayoutsRef.current,
@@ -512,6 +514,7 @@ export const NativePinnedReadingRenderer = forwardRef<
       offsetY: scrollOffsetRef.current,
       viewportHeight: viewportHeightRef.current,
     });
+    tryPendingJumpRef.current?.();
     if (!range) {
       return;
     }
@@ -570,6 +573,7 @@ export const NativePinnedReadingRenderer = forwardRef<
       return;
     }
     if (getNow() > pendingJump.expiresAt) {
+      const onSettled = pendingJump.onSettled;
       pendingJumpRef.current = null;
       emitBenchmarkEvent({
         type: "jump",
@@ -580,6 +584,7 @@ export const NativePinnedReadingRenderer = forwardRef<
         animated: pendingJump.animated,
         align: pendingJump.align,
       });
+      onSettled?.();
       return;
     }
 
@@ -636,6 +641,10 @@ export const NativePinnedReadingRenderer = forwardRef<
     });
     reportVisibleRange();
   }, [emitBenchmarkEvent, reportVisibleRange, sentenceToNodeIndex]);
+
+  useEffect(() => {
+    tryPendingJumpRef.current = tryPendingJump;
+  }, [tryPendingJump]);
 
   useImperativeHandle(
     ref,

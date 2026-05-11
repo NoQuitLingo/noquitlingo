@@ -36,6 +36,13 @@ test.db-wal
 .agent/skills/*
 .turbo/
 .expo/
+
+# Expo native projects accidentally generated at the monorepo root
+/android/
+/ios/
+/app.json
+/expo-env.d.ts
+
 apps/web/test-results/
 apps/web/playwright-report/
 
