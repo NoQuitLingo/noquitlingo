@@ -61,6 +61,7 @@ async def test_get_daily_study_time_merges_v1_and_v2_podcast_days():
         results=[
             _ExecResult(rows=[]),  # sentence days
             _ExecResult(rows=[]),  # reading days
+            _ExecResult(rows=[]),  # visual reading days
             _ExecResult(rows=[]),  # voice days
             _ExecResult(rows=[]),  # review days
             _ExecResult(rows=[(d1, 100)]),  # podcast v1

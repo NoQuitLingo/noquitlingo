@@ -34,11 +34,12 @@ class _FakeAsyncSessionFactory:
 
 @pytest.mark.asyncio
 async def test_api_get_study_time_detail_passes_timezone(monkeypatch):
-    async def fake_get_daily_study_time(days, user_id, timezone, db):
+    async def fake_get_daily_study_time(days, user_id, timezone, granularity, db):
         return {
             "days": days,
             "user_id": user_id,
             "timezone": timezone,
+            "granularity": granularity,
             "series": [],
         }
 
@@ -46,23 +47,26 @@ async def test_api_get_study_time_detail_passes_timezone(monkeypatch):
 
     result = await router.api_get_study_time_detail(
         days=14,
+        granularity="day",
         tz="Asia/Shanghai",
         user_id="u1",
         db=object(),
     )
     assert result["days"] == 14
     assert result["timezone"] == "Asia/Shanghai"
+    assert result["granularity"] == "day"
 
 
 @pytest.mark.asyncio
 async def test_api_get_study_time_detail_falls_back_to_utc_for_invalid_timezone(
     monkeypatch,
 ):
-    async def fake_get_daily_study_time(days, user_id, timezone, db):
+    async def fake_get_daily_study_time(days, user_id, timezone, granularity, db):
         return {
             "days": days,
             "user_id": user_id,
             "timezone": timezone,
+            "granularity": granularity,
             "series": [],
         }
 
@@ -70,6 +74,7 @@ async def test_api_get_study_time_detail_falls_back_to_utc_for_invalid_timezone(
 
     result = await router.api_get_study_time_detail(
         days=14,
+        granularity="day",
         tz="",
         user_id="u1",
         db=object(),
@@ -84,7 +89,7 @@ async def test_api_get_study_time_detail_cache_key_changes_with_podcast_version(
 ):
     cache = _VersionedCacheService()
 
-    async def fake_get_daily_study_time(days, user_id, timezone, db):
+    async def fake_get_daily_study_time(days, user_id, timezone, granularity, db):
         return {"daily": [], "podcast_channels": [], "meta": {}}
 
     monkeypatch.setattr(router, "cache_service", cache)
@@ -92,6 +97,7 @@ async def test_api_get_study_time_detail_cache_key_changes_with_podcast_version(
 
     await router.api_get_study_time_detail(
         days=14,
+        granularity="day",
         tz="Asia/Shanghai",
         user_id="u1",
         db=object(),
@@ -99,6 +105,7 @@ async def test_api_get_study_time_detail_cache_key_changes_with_podcast_version(
     cache.podcast_version = 1
     await router.api_get_study_time_detail(
         days=14,
+        granularity="day",
         tz="Asia/Shanghai",
         user_id="u1",
         db=object(),

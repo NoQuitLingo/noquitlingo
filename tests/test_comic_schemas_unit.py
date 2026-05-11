@@ -8,9 +8,12 @@ def test_source_type_includes_comic():
 
 def test_comic_library_dirs_default_from_content_and_local_roots(tmp_path):
     settings = Settings(
+        _env_file=None,
         USER_HOME=tmp_path / "home",
         CONTENT_DOWNLOAD_DIR=str(tmp_path / "downloads"),
         LOCAL_RESOURCES_DIR=str(tmp_path / "local-resources"),
+        COMIC_LIBRARY_DIR="",
+        LOCAL_COMIC_LIBRARY_DIR="",
     )
 
     assert settings.comic_library_dir == tmp_path / "downloads" / "comics"
@@ -21,6 +24,7 @@ def test_comic_library_dirs_default_from_content_and_local_roots(tmp_path):
 
 def test_comic_library_dirs_support_explicit_overrides(tmp_path):
     settings = Settings(
+        _env_file=None,
         USER_HOME=tmp_path / "home",
         COMIC_LIBRARY_DIR=str(tmp_path / "comic-main"),
         LOCAL_COMIC_LIBRARY_DIR=str(tmp_path / "comic-local"),
