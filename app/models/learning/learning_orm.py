@@ -483,3 +483,182 @@ class UserWordbookEntry(Base):
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
+
+
+class PracticeDay(Base):
+    """Local-day container for practice sessions."""
+
+    __tablename__ = "practice_days"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "local_date",
+            "timezone",
+            name="uq_practice_days_user_date_timezone",
+        ),
+        Index("idx_practice_days_user_date", "user_id", "local_date"),
+        CheckConstraint(
+            "status IN ('active', 'completed')",
+            name="ck_practice_days_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    local_date: Mapped[date] = mapped_column(Date, nullable=False)
+    timezone: Mapped[str] = mapped_column(Text, nullable=False, default="UTC")
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    daily_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    daily_memory_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    session_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PracticeSession(Base):
+    """Recoverable practice scene within a PracticeDay."""
+
+    __tablename__ = "practice_sessions"
+    __table_args__ = (
+        Index("idx_practice_sessions_user_started", "user_id", "started_at"),
+        Index("idx_practice_sessions_day_started", "day_id", "started_at"),
+        CheckConstraint(
+            "status IN ('active', 'completed', 'abandoned')",
+            name="ck_practice_sessions_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    day_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("practice_days.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    origin: Mapped[str] = mapped_column(Text, nullable=False, default="practice_page")
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    ai_recommended_goal: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    difficulty: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    context_snapshot: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    suggested_review_points: Mapped[List[Dict[str, Any]]] = mapped_column(
+        JSON, default=list
+    )
+    user_feedback: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    started_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PracticeStep(Base):
+    """Ordered user or AI step inside a practice session."""
+
+    __tablename__ = "practice_steps"
+    __table_args__ = (
+        UniqueConstraint(
+            "session_id",
+            "step_order",
+            name="uq_practice_steps_session_order",
+        ),
+        Index("idx_practice_steps_session_order", "session_id", "step_order"),
+        Index("idx_practice_steps_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    session_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("practice_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    step_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    step_type: Mapped[str] = mapped_column(Text, nullable=False)
+    prompt: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    user_input: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    ai_response: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    feedback_mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+
+
+class PracticeMemory(Base):
+    """Compressed cross-session memory for future practice recommendations."""
+
+    __tablename__ = "practice_memories"
+    __table_args__ = (
+        Index("idx_practice_memories_user_status", "user_id", "status"),
+        Index("idx_practice_memories_user_kind", "user_id", "kind"),
+        CheckConstraint(
+            "status IN ('active', 'archived')",
+            name="ck_practice_memories_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_session_ids: Mapped[List[int]] = mapped_column(JSON, default=list)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PracticeSettings(Base):
+    """Practice defaults for one user."""
+
+    __tablename__ = "practice_settings"
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_practice_settings_user"),
+        CheckConstraint(
+            "feedback_language IN ('zh', 'en', 'mixed')",
+            name="ck_practice_settings_feedback_language",
+        ),
+        CheckConstraint(
+            "difficulty_preference IN ('auto', 'easy', 'core', 'stretch')",
+            name="ck_practice_settings_difficulty",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    feedback_language: Mapped[str] = mapped_column(Text, nullable=False, default="mixed")
+    difficulty_preference: Mapped[str] = mapped_column(
+        Text, nullable=False, default="auto"
+    )
+    reflection_prompt_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    skeleton_hints_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
