@@ -20,6 +20,10 @@ vi.mock("react-native", async () => {
       View: createHostComponent("Animated.View"),
       Value: class {
         constructor(public value: number) {}
+
+        interpolate(config: unknown) {
+          return { type: "interpolation", config };
+        }
       },
       loop: () => ({ start: vi.fn(), stop: vi.fn() }),
       sequence: () => ({}),
@@ -81,6 +85,16 @@ describe("NavHomeSkeleton", () => {
     expect(text).toContain("Explore Collections");
   });
 
+  it("renders animated shimmer overlays on the full mobile home skeleton", () => {
+    const tree = renderTree(<NavHomeLoadingSkeleton contentWidth={360} />);
+    const shimmerNodes = tree.root.findAll(
+      (node) => node.props.testID === "nav-home-skeleton-shimmer",
+    );
+
+    expect(shimmerNodes.length).toBeGreaterThan(0);
+    expect(JSON.stringify(shimmerNodes[0].props.style)).toContain("translateX");
+  });
+
   it("renders source placeholders without visible loading copy or ActivityIndicator", () => {
     const tree = renderTree(<NavSourcesLoadingSkeleton />);
     const copy = visibleText(tree);
@@ -88,5 +102,14 @@ describe("NavHomeSkeleton", () => {
     expect(tree.root.findAllByType("ActivityIndicator")).toHaveLength(0);
     expect(JSON.stringify(tree.toJSON())).toContain("Loading source collections");
     expect(copy).not.toContain("Loading source collections");
+  });
+
+  it("renders animated shimmer overlays on source placeholders", () => {
+    const tree = renderTree(<NavSourcesLoadingSkeleton />);
+    const shimmerNodes = tree.root.findAll(
+      (node) => node.props.testID === "nav-home-skeleton-shimmer",
+    );
+
+    expect(shimmerNodes.length).toBeGreaterThan(0);
   });
 });

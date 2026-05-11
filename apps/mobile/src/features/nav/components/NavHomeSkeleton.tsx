@@ -18,32 +18,79 @@ type SkeletonBlockProps = {
   style?: ViewStyle;
 };
 
-function useSkeletonPulse() {
+function useSkeletonMotion() {
   const opacity = useRef(new Animated.Value(0.58)).current;
+  const shimmer = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const animation = Animated.loop(
+    const pulseAnimation = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, {
           toValue: 1,
           duration: 760,
+          isInteraction: false,
           useNativeDriver: true,
         }),
         Animated.timing(opacity, {
           toValue: 0.58,
           duration: 760,
+          isInteraction: false,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    const shimmerAnimation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmer, {
+          toValue: 1,
+          duration: 1450,
+          isInteraction: false,
+          useNativeDriver: true,
+        }),
+        Animated.timing(shimmer, {
+          toValue: 0,
+          duration: 0,
+          isInteraction: false,
           useNativeDriver: true,
         }),
       ]),
     );
 
-    animation.start();
+    pulseAnimation.start();
+    shimmerAnimation.start();
     return () => {
-      animation.stop();
+      pulseAnimation.stop();
+      shimmerAnimation.stop();
     };
-  }, [opacity]);
+  }, [opacity, shimmer]);
 
-  return opacity;
+  return { pulse: opacity, shimmer };
+}
+
+function SkeletonShimmer({
+  shimmer,
+  travelDistance,
+}: {
+  shimmer: Animated.Value;
+  travelDistance: number;
+}) {
+  const translateX = shimmer.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-96, travelDistance],
+  });
+
+  return (
+    <Animated.View
+      testID="nav-home-skeleton-shimmer"
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+      style={[
+        styles.sheen,
+        { transform: [{ translateX }, { rotateZ: "10deg" }] },
+      ]}
+    />
+  );
 }
 
 function SkeletonBlock({
@@ -69,9 +116,11 @@ function SkeletonBlock({
 function ContinueCardSkeleton({
   width,
   pulse,
+  shimmer,
 }: {
   width: number;
   pulse: Animated.Value;
+  shimmer: Animated.Value;
 }) {
   return (
     <View className="mr-3" style={{ width }}>
@@ -89,6 +138,7 @@ function ContinueCardSkeleton({
           radius={14}
           style={styles.coverGlyph}
         />
+        <SkeletonShimmer shimmer={shimmer} travelDistance={width + 120} />
       </View>
       <View className="mt-2">
         <SkeletonBlock pulse={pulse} height={13} width="82%" />
@@ -104,7 +154,13 @@ function ContinueCardSkeleton({
   );
 }
 
-function SourceCardSkeleton({ pulse }: { pulse: Animated.Value }) {
+function SourceCardSkeleton({
+  pulse,
+  shimmer,
+}: {
+  pulse: Animated.Value;
+  shimmer: Animated.Value;
+}) {
   return (
     <View className="rounded-2xl border px-4 py-4" style={styles.sourceCard}>
       <View className="flex-row items-center justify-between">
@@ -140,12 +196,13 @@ function SourceCardSkeleton({ pulse }: { pulse: Animated.Value }) {
           ))}
         </View>
       </View>
+      <SkeletonShimmer shimmer={shimmer} travelDistance={420} />
     </View>
   );
 }
 
 export function NavHomeLoadingSkeleton({ contentWidth }: { contentWidth: number }) {
-  const pulse = useSkeletonPulse();
+  const { pulse, shimmer } = useSkeletonMotion();
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
 
   return (
@@ -169,7 +226,12 @@ export function NavHomeLoadingSkeleton({ contentWidth }: { contentWidth: number 
 
       <View className="flex-row overflow-hidden">
         {[0, 1, 2].map((item) => (
-          <ContinueCardSkeleton key={item} width={continueCardWidth} pulse={pulse} />
+          <ContinueCardSkeleton
+            key={item}
+            width={continueCardWidth}
+            pulse={pulse}
+            shimmer={shimmer}
+          />
         ))}
       </View>
 
@@ -185,7 +247,7 @@ export function NavHomeLoadingSkeleton({ contentWidth }: { contentWidth: number 
 
       <View className="gap-2.5">
         {[0, 1, 2].map((item) => (
-          <SourceCardSkeleton key={item} pulse={pulse} />
+          <SourceCardSkeleton key={item} pulse={pulse} shimmer={shimmer} />
         ))}
       </View>
     </View>
@@ -193,7 +255,7 @@ export function NavHomeLoadingSkeleton({ contentWidth }: { contentWidth: number 
 }
 
 export function NavSourcesLoadingSkeleton() {
-  const pulse = useSkeletonPulse();
+  const { pulse, shimmer } = useSkeletonMotion();
 
   return (
     <View
@@ -203,7 +265,7 @@ export function NavSourcesLoadingSkeleton() {
     >
       <View className="gap-2.5">
         {[0, 1, 2].map((item) => (
-          <SourceCardSkeleton key={item} pulse={pulse} />
+          <SourceCardSkeleton key={item} pulse={pulse} shimmer={shimmer} />
         ))}
       </View>
     </View>
@@ -213,6 +275,15 @@ export function NavSourcesLoadingSkeleton() {
 const styles = StyleSheet.create({
   block: {
     backgroundColor: rgbaToken("107, 114, 128", 0.15),
+  },
+  sheen: {
+    position: "absolute",
+    top: -12,
+    bottom: -12,
+    left: -72,
+    width: 64,
+    borderRadius: 999,
+    backgroundColor: rgbaToken("255, 255, 255", 0.56),
   },
   coverCard: {
     aspectRatio: 2 / 3,
@@ -245,6 +316,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   sourceCard: {
+    position: "relative",
+    overflow: "hidden",
     backgroundColor: rgbaToken("249, 250, 251", 0.94),
     borderColor: colorTokens.border.subtle,
   },

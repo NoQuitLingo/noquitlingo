@@ -20,8 +20,9 @@ function SkeletonSheen() {
   return (
     <div
       data-skeleton-sheen="true"
+      data-skeleton-animation="shimmer"
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-bg-elevated/75 to-transparent opacity-50 animate-pulse"
+      className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-bg-elevated/80 to-transparent opacity-60 animate-skeleton-shimmer"
     />
   );
 }
@@ -72,23 +73,23 @@ function CollectionCardSkeleton({ index }: { index: number }) {
       <SkeletonSheen />
       <div className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b ${toneClass}`} />
       <div className="relative flex items-center justify-between gap-3 sm:gap-5">
-      <div className="min-w-0 flex-1 space-y-3">
-        <SkeletonBlock className="h-4 w-1/2 sm:h-5" />
-        <div className="space-y-2">
-          <SkeletonBlock className="h-3 w-full" />
-          <SkeletonBlock className="h-3 w-2/3" />
+        <div className="min-w-0 flex-1 space-y-3">
+          <SkeletonBlock className="h-4 w-1/2 sm:h-5" />
+          <div className="space-y-2">
+            <SkeletonBlock className="h-3 w-full" />
+            <SkeletonBlock className="h-3 w-2/3" />
+          </div>
+          <SkeletonBlock className="h-3 w-24" />
         </div>
-        <SkeletonBlock className="h-3 w-24" />
-      </div>
-      <div className="flex w-[84px] shrink-0 -space-x-5 justify-end sm:w-[108px] sm:-space-x-7">
-        {[0, 1, 2].map((item) => (
-          <div
-            key={item}
-            className={`h-14 w-10 rounded-lg border border-border-subtle bg-gradient-to-br ${toneClass} shadow-sm`}
-            style={{ opacity: 1 - item * 0.14, zIndex: 3 - item + index }}
-          />
-        ))}
-      </div>
+        <div className="flex w-[84px] shrink-0 -space-x-5 justify-end sm:w-[108px] sm:-space-x-7">
+          {[0, 1, 2].map((item) => (
+            <div
+              key={item}
+              className={`h-14 w-10 rounded-lg border border-border-subtle bg-gradient-to-br ${toneClass} shadow-sm`}
+              style={{ opacity: 1 - item * 0.14, zIndex: 3 - item + index }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

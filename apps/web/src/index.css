@@ -192,6 +192,26 @@
 }
 
 @layer utilities {
+  @keyframes skeleton-shimmer {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
+  .animate-skeleton-shimmer {
+    animation: skeleton-shimmer 1.45s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-skeleton-shimmer {
+      animation: none;
+      transform: translateX(0);
+    }
+  }
+
   /* Safe Viewport Height – prevents mobile browser chrome (address bar, bottom toolbar)
      from clipping content. Uses 100vh as fallback; 100dvh overrides in modern browsers.
      NEVER pair with min-h-screen, as min-height: 100vh would override height: 100dvh. */
