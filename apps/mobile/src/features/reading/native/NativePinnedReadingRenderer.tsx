@@ -5,6 +5,7 @@ import React, {
   useImperativeHandle,
   useMemo,
   useRef,
+  startTransition,
   useState,
 } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -120,6 +121,45 @@ const getNow = () =>
     ? performance.now()
     : Date.now();
 
+const scheduleAfterCurrentFrame = (callback: () => void) => {
+  let cancelled = false;
+  let frameId: number | null = null;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+
+  const run = () => {
+    if (!cancelled) {
+      callback();
+    }
+  };
+
+  if (typeof requestAnimationFrame === "function") {
+    frameId = requestAnimationFrame(() => {
+      frameId = null;
+      timerId = setTimeout(() => {
+        timerId = null;
+        run();
+      }, 0);
+    });
+  } else {
+    timerId = setTimeout(() => {
+      timerId = null;
+      run();
+    }, 0);
+  }
+
+  return () => {
+    cancelled = true;
+    if (frameId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(frameId);
+      frameId = null;
+    }
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+};
+
 const getNodeSentenceRange = (node: NativeReadingNode | undefined) => {
   if (node?.kind !== "paragraph") {
     return { sentenceStartIndex: null, sentenceEndIndex: null };
@@ -151,32 +191,43 @@ const getVisibleItemRange = ({
 }) => {
   const viewportTop = offsetY;
   const viewportBottom = offsetY + viewportHeight;
-  const visibleIndices = Array.from(itemLayouts.entries())
-    .filter(
-      ([, layout]) =>
-        layout.y + layout.height >= viewportTop && layout.y <= viewportBottom,
-    )
-    .map(([index]) => index)
-    .sort((left, right) => left - right);
+  let firstIndex: number | null = null;
+  let lastIndex: number | null = null;
+  let sentenceStartIndex: number | null = null;
+  let sentenceEndIndex: number | null = null;
 
-  if (!visibleIndices.length) {
+  itemLayouts.forEach((layout, index) => {
+    if (layout.y + layout.height < viewportTop || layout.y > viewportBottom) {
+      return;
+    }
+
+    firstIndex = firstIndex === null ? index : Math.min(firstIndex, index);
+    lastIndex = lastIndex === null ? index : Math.max(lastIndex, index);
+
+    const range = getNodeSentenceRange(nodes[index]);
+    if (range.sentenceStartIndex !== null) {
+      sentenceStartIndex =
+        sentenceStartIndex === null
+          ? range.sentenceStartIndex
+          : Math.min(sentenceStartIndex, range.sentenceStartIndex);
+    }
+    if (range.sentenceEndIndex !== null) {
+      sentenceEndIndex =
+        sentenceEndIndex === null
+          ? range.sentenceEndIndex
+          : Math.max(sentenceEndIndex, range.sentenceEndIndex);
+    }
+  });
+
+  if (firstIndex === null || lastIndex === null) {
     return null;
   }
-
-  const firstIndex = visibleIndices[0];
-  const lastIndex = visibleIndices[visibleIndices.length - 1];
-  const sentenceStarts = visibleIndices
-    .map((index) => getNodeSentenceRange(nodes[index]).sentenceStartIndex)
-    .filter((value): value is number => value !== null);
-  const sentenceEnds = visibleIndices
-    .map((index) => getNodeSentenceRange(nodes[index]).sentenceEndIndex)
-    .filter((value): value is number => value !== null);
 
   return {
     firstIndex,
     lastIndex,
-    sentenceStartIndex: sentenceStarts.length ? Math.min(...sentenceStarts) : null,
-    sentenceEndIndex: sentenceEnds.length ? Math.max(...sentenceEnds) : null,
+    sentenceStartIndex,
+    sentenceEndIndex,
   };
 };
 
@@ -263,6 +314,9 @@ export const NativePinnedReadingRenderer = forwardRef<
   const lastMomentumEndAtRef = useRef<number | null>(null);
   const pendingJumpRef = useRef<PendingJump | null>(null);
   const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduledAppendCancelRef = useRef<(() => void) | null>(null);
+  const scheduledAppendTargetRef = useRef<number | null>(null);
+  const scheduledAppendReasonRef = useRef(pinnedChunkReason);
   const appendedChunksRef = useRef<Set<number>>(new Set());
   const pendingPrependCompensationRef =
     useRef<PendingPrependCompensation | null>(null);
@@ -379,15 +433,23 @@ export const NativePinnedReadingRenderer = forwardRef<
   );
 
   const publishChunkAppendEvents = useCallback(
-    (range: MountedChunkRange, reason = pinnedChunkReason) => {
-      const start = Math.max(0, range.start);
-      const end = Math.min(plan.chunks.length - 1, range.end);
-      if (end < start) {
+    (
+      mountedRange: MountedChunkRange,
+      reason = pinnedChunkReason,
+      changedRange: MountedChunkRange = mountedRange,
+    ) => {
+      const mountedStart = Math.max(0, mountedRange.start);
+      const mountedEnd = Math.min(plan.chunks.length - 1, mountedRange.end);
+      if (mountedEnd < mountedStart) {
         return;
       }
+      const start = Math.max(mountedStart, changedRange.start);
+      const end = Math.min(mountedEnd, changedRange.end);
+      if (end < start) return;
 
-      const mountedChunkCount = end - start + 1;
-      const unmountedChunkCount = start + Math.max(0, plan.chunks.length - end - 1);
+      const mountedChunkCount = mountedEnd - mountedStart + 1;
+      const unmountedChunkCount =
+        mountedStart + Math.max(0, plan.chunks.length - mountedEnd - 1);
 
       for (let index = start; index <= end; index += 1) {
         const chunk = plan.chunks[index];
@@ -443,7 +505,10 @@ export const NativePinnedReadingRenderer = forwardRef<
       }
       mountedChunkRangeRef.current = nextRange;
       setMountedChunkRange(nextRange);
-      publishChunkAppendEvents(nextRange, reason);
+      publishChunkAppendEvents(nextRange, reason, {
+        start: Math.max(nextRange.start, current.end + 1),
+        end: nextRange.end,
+      });
     },
     [plan.chunks.length, publishChunkAppendEvents],
   );
@@ -478,9 +543,65 @@ export const NativePinnedReadingRenderer = forwardRef<
 
       mountedChunkRangeRef.current = nextRange;
       setMountedChunkRange(nextRange);
-      publishChunkAppendEvents(nextRange, reason);
+      publishChunkAppendEvents(nextRange, reason, {
+        start: nextRange.start,
+        end: Math.min(nextRange.end, current.start - 1),
+      });
     },
     [plan.chunks.length, publishChunkAppendEvents],
+  );
+
+  const cancelScheduledAppend = useCallback(() => {
+    scheduledAppendCancelRef.current?.();
+    scheduledAppendCancelRef.current = null;
+    scheduledAppendTargetRef.current = null;
+    scheduledAppendReasonRef.current = pinnedChunkReason;
+  }, []);
+
+  const scheduleAppendChunksThrough = useCallback(
+    (chunkIndex: number, reason = pinnedChunkReason) => {
+      if (!plan.chunks.length) {
+        return;
+      }
+
+      const requestedEnd = Math.min(
+        plan.chunks.length - 1,
+        Math.max(0, chunkIndex),
+      );
+      const current = mountedChunkRangeRef.current;
+      if (requestedEnd <= current.end) {
+        return;
+      }
+
+      if (
+        scheduledAppendTargetRef.current !== null &&
+        scheduledAppendTargetRef.current >= requestedEnd
+      ) {
+        return;
+      }
+
+      scheduledAppendTargetRef.current = requestedEnd;
+      scheduledAppendReasonRef.current = reason;
+      if (scheduledAppendCancelRef.current) {
+        return;
+      }
+
+      scheduledAppendCancelRef.current = scheduleAfterCurrentFrame(() => {
+        scheduledAppendCancelRef.current = null;
+        const target = scheduledAppendTargetRef.current;
+        const pendingReason = scheduledAppendReasonRef.current;
+        scheduledAppendTargetRef.current = null;
+        scheduledAppendReasonRef.current = pinnedChunkReason;
+        if (target === null || target <= mountedChunkRangeRef.current.end) {
+          return;
+        }
+
+        startTransition(() => {
+          appendChunksThrough(target, pendingReason);
+        });
+      });
+    },
+    [appendChunksThrough, plan.chunks.length],
   );
 
   const appendNextChunks = useCallback(
@@ -489,9 +610,9 @@ export const NativePinnedReadingRenderer = forwardRef<
       if (current.end >= plan.chunks.length - 1) {
         return;
       }
-      appendChunksThrough(current.end + count, reason);
+      scheduleAppendChunksThrough(current.end + count, reason);
     },
-    [appendChunksThrough, plan.chunks.length],
+    [plan.chunks.length, scheduleAppendChunksThrough],
   );
 
   const prependPreviousChunks = useCallback(
@@ -706,6 +827,7 @@ export const NativePinnedReadingRenderer = forwardRef<
   );
 
   useEffect(() => {
+    cancelScheduledAppend();
     appendedChunksRef.current.clear();
     chunkLayoutsRef.current.clear();
     itemLayoutsRef.current.clear();
@@ -728,6 +850,7 @@ export const NativePinnedReadingRenderer = forwardRef<
     });
     publishChunkAppendEvents(initialChunkRange);
   }, [
+    cancelScheduledAppend,
     emitBenchmarkEvent,
     initialChunkRange,
     plan.chunks.length,
@@ -744,8 +867,9 @@ export const NativePinnedReadingRenderer = forwardRef<
       if (scrollIdleTimerRef.current !== null) {
         clearTimeout(scrollIdleTimerRef.current);
       }
+      cancelScheduledAppend();
     };
-  }, []);
+  }, [cancelScheduledAppend]);
 
   const recordItemLayout = useCallback(
     (node: NativeReadingNode, itemIndex: number, layout: ItemLayout) => {

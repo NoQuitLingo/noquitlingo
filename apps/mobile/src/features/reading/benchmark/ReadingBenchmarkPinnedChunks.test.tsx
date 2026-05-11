@@ -184,7 +184,7 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     );
   });
 
-  it("appends prepared chunks near the bottom", () => {
+  it("appends prepared chunks near the bottom", async () => {
     const events: any[] = [];
 
     render(
@@ -208,6 +208,48 @@ describe("ReadingBenchmarkPinnedChunks", () => {
           layoutMeasurement: { height: 600 },
         },
       });
+    });
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 2 }),
+    );
+  });
+
+  it("defers downward chunk append until after the scroll task yields", async () => {
+    const events: any[] = [];
+
+    render(
+      <NativePinnedReadingRenderer
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        onBenchmarkEvent={(event) => events.push(event)}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={2}
+      />,
+    );
+
+    act(() => {
+      fireEvent.scroll(screen.getByTestId("pinned-reading-renderer"), {
+        nativeEvent: {
+          contentOffset: { y: 900 },
+          contentSize: { height: 1500 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+    });
+
+    expect(events).not.toContainEqual(
+      expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 2 }),
+    );
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
     expect(events).toContainEqual(
