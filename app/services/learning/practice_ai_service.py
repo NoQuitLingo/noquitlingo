@@ -1,0 +1,202 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from pydantic import ValidationError
+
+from app.models.learning.practice_schemas import (
+    PracticeAIFeedback,
+    PracticeRecommendation,
+    PracticeRecommendRequest,
+)
+from app.services.core.llm import llm_service
+
+
+PRACTICE_SYSTEM_PROMPT = """
+You are an English practice coach inside LumoraLingo.
+Do not act as a translator. Ask the user to produce English first when possible.
+If the user is stuck, provide skeletons, chunks, or partial frames, not a full answer.
+Keep feedback low-pressure by default: praise one useful thing, choose one priority fix, and give one natural version.
+Recommend practice from the provided user context. There is no fixed sentence-pattern library.
+Return strict JSON only.
+""".strip()
+
+
+class PracticeAIService:
+    async def _complete_json(
+        self,
+        *,
+        messages: list[dict[str, str]],
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+    ) -> str:
+        return await llm_service.create_primary_json_completion(
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            empty_content_retries=1,
+        )
+
+    async def recommend_task(
+        self,
+        *,
+        request: PracticeRecommendRequest,
+        context: dict[str, Any],
+    ) -> PracticeRecommendation:
+        payload = {
+            "quick_action": request.quick_action,
+            "check_in": request.check_in,
+            "context": context,
+            "required_shape": {
+                "goal": "string",
+                "why_this_task": "string",
+                "starter_prompt": "string",
+                "expected_user_action": "string",
+                "difficulty": "easy|core|stretch",
+                "feedback_style": "light",
+                "next_step_policy": "minimum_then_optional",
+            },
+        }
+        try:
+            content = await self._complete_json(
+                messages=[
+                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+                max_tokens=800,
+                temperature=0.4,
+            )
+            return PracticeRecommendation.model_validate_json(content)
+        except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
+            return self.fallback_recommendation()
+
+    def fallback_recommendation(self) -> PracticeRecommendation:
+        return PracticeRecommendation(
+            goal="Write one sentence about today",
+            why_this_task="This keeps practice easy to start even when AI is unavailable.",
+            starter_prompt="Write one sentence in English about something that happened today.",
+            expected_user_action="Write one English sentence.",
+            difficulty="easy",
+            feedback_style="light",
+            next_step_policy="minimum_then_optional",
+        )
+
+    async def generate_feedback(
+        self,
+        *,
+        user_input: str,
+        prompt: str | None,
+        context: dict[str, Any],
+    ) -> PracticeAIFeedback:
+        payload = {
+            "prompt": prompt,
+            "user_input": user_input,
+            "context": context,
+            "required_shape": {
+                "positive_note": "string",
+                "one_priority_fix": "string",
+                "natural_version": "string",
+                "revision_prompt": "string",
+                "optional_deep_dive": "string|null",
+                "suggested_memory_candidates": [],
+            },
+        }
+        try:
+            content = await self._complete_json(
+                messages=[
+                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+                max_tokens=1000,
+                temperature=0.3,
+            )
+            return PracticeAIFeedback.model_validate_json(content)
+        except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
+            return PracticeAIFeedback(
+                positive_note="You wrote a complete practice attempt.",
+                one_priority_fix="Try making the sentence clearer and more complete.",
+                natural_version=user_input,
+                revision_prompt="Rewrite it once in a clearer way.",
+                optional_deep_dive=None,
+                suggested_memory_candidates=[],
+            )
+
+    async def complete_session_summary(
+        self,
+        session_context: dict[str, Any],
+    ) -> dict[str, Any]:
+        payload = {
+            "session_context": session_context,
+            "required_shape": {
+                "session_summary": "string",
+                "skills_practiced": [],
+                "usable_expressions": [],
+                "suggested_review_points": [],
+                "next_recommendation": "string|null",
+                "memory_candidates": [],
+            },
+        }
+        try:
+            content = await self._complete_json(
+                messages=[
+                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+                max_tokens=1000,
+                temperature=0.3,
+            )
+            parsed = json.loads(content)
+            if not isinstance(parsed, dict):
+                raise ValueError("completion summary must be an object")
+            required = {
+                "session_summary",
+                "skills_practiced",
+                "usable_expressions",
+                "suggested_review_points",
+                "next_recommendation",
+                "memory_candidates",
+            }
+            if not required.issubset(parsed):
+                raise ValueError("completion summary is missing required keys")
+            return parsed
+        except (RuntimeError, json.JSONDecodeError, ValueError, TypeError):
+            return self.fallback_completion_summary()
+
+    def fallback_completion_summary(self) -> dict[str, Any]:
+        return {
+            "session_summary": "Completed a short English practice loop.",
+            "skills_practiced": [],
+            "usable_expressions": [],
+            "suggested_review_points": [],
+            "next_recommendation": None,
+            "memory_candidates": [],
+        }
+
+    async def extract_memory_candidates(
+        self,
+        session_context: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        payload = {
+            "session_context": session_context,
+            "instruction": "Extract only reusable future recommendation memories.",
+            "required_shape": [{"kind": "string", "content": "string", "confidence": 0.5}],
+        }
+        try:
+            content = await self._complete_json(
+                messages=[
+                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+                max_tokens=700,
+                temperature=0.2,
+            )
+            parsed = json.loads(content)
+            if not isinstance(parsed, list):
+                raise ValueError("memory candidates must be a list")
+            return [item for item in parsed if isinstance(item, dict)]
+        except (RuntimeError, json.JSONDecodeError, ValueError, TypeError):
+            return []
+
+
+practice_ai_service = PracticeAIService()
