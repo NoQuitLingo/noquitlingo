@@ -1,0 +1,101 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const practiceMocks = vi.hoisted(() => ({
+  getPracticeToday: vi.fn(),
+  recommendPracticeSession: vi.fn(),
+}));
+
+vi.mock("../../api/practice", () => practiceMocks);
+
+vi.mock("../../components/layout/AppTopNav", () => ({
+  default: () => <nav aria-label="Primary navigation" />,
+}));
+
+import PracticeView from "./PracticeView";
+
+describe("PracticeView", () => {
+  beforeEach(() => {
+    practiceMocks.getPracticeToday.mockReset();
+    practiceMocks.recommendPracticeSession.mockReset();
+    practiceMocks.getPracticeToday.mockResolvedValue({
+      day: {
+        id: 1,
+        local_date: "2026-05-11",
+        timezone: "UTC",
+        status: "active",
+        session_count: 0,
+        total_minutes: 0,
+        sessions: [],
+      },
+      settings: {
+        user_id: "u1",
+        feedback_language: "mixed",
+        difficulty_preference: "auto",
+        reflection_prompt_enabled: true,
+        skeleton_hints_enabled: true,
+      },
+      active_session: null,
+    });
+    practiceMocks.recommendPracticeSession.mockResolvedValue({
+      day: {
+        id: 1,
+        local_date: "2026-05-11",
+        timezone: "UTC",
+        status: "active",
+        session_count: 1,
+        total_minutes: 0,
+        sessions: [],
+      },
+      session: {
+        id: 2,
+        day_id: 1,
+        origin: "practice_page",
+        status: "active",
+        title: "Write one sentence about today",
+        ai_recommended_goal: "Write one sentence about today",
+        difficulty: "easy",
+        context_snapshot: {},
+        suggested_review_points: [],
+        user_feedback: {},
+        started_at: "2026-05-11T12:00:00Z",
+        completed_at: null,
+        steps: [],
+      },
+      recommendation: {
+        goal: "Write one sentence about today",
+        why_this_task: "It is the easiest start.",
+        starter_prompt: "Write one English sentence about today.",
+        expected_user_action: "Write one sentence.",
+        difficulty: "easy",
+        feedback_style: "light",
+        next_step_policy: "minimum_then_optional",
+      },
+    });
+  });
+
+  it("starts a low-pressure practice session from a quick action", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PracticeView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/you can write one sentence/i)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /1 minute start/i }));
+
+    await waitFor(() => {
+      expect(practiceMocks.recommendPracticeSession).toHaveBeenCalledWith(
+        expect.objectContaining({ quick_action: "one_minute" }),
+      );
+    });
+    expect(screen.getByText("Write one sentence about today")).toBeVisible();
+    expect(
+      screen.getByText("Write one English sentence about today."),
+    ).toBeVisible();
+  });
+});

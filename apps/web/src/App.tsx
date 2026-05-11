@@ -26,6 +26,7 @@ const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
 const VoiceMode = lazy(() => import("./views/VoiceMode"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
+const PracticeView = lazy(() => import("./views/practice/PracticeView"));
 const LabCalibration = lazy(() => import("./components/lab/LabCalibration"));
 const SentenceStudy = lazy(() => import("./components/sentence-study"));
 const ReviewHub = lazy(() => import("./views/ReviewHub"));
@@ -201,6 +202,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <SentenceStudy />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/practice"
+          element={
+            <ProtectedRoute>
+              <PracticeView />
             </ProtectedRoute>
           }
         />
