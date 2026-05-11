@@ -195,7 +195,7 @@ class PracticeService:
     ) -> list[PracticeDay]:
         result = await db.execute(
             select(PracticeDay)
-            .where(PracticeDay.user_id == user_id)
+            .where(PracticeDay.user_id == user_id, PracticeDay.session_count > 0)
             .order_by(desc(PracticeDay.local_date))
             .offset(offset)
             .limit(limit)
@@ -209,7 +209,10 @@ class PracticeService:
         user_id: str,
     ) -> int:
         result = await db.execute(
-            select(func.count(PracticeDay.id)).where(PracticeDay.user_id == user_id)
+            select(func.count(PracticeDay.id)).where(
+                PracticeDay.user_id == user_id,
+                PracticeDay.session_count > 0,
+            )
         )
         return int(result.scalar() or 0)
 

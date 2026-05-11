@@ -65,8 +65,10 @@ export default function PracticeView() {
       tabParam === "settings"
     ) {
       setActiveTab(tabParam);
+    } else if (!sessionIdParam) {
+      setActiveTab("today");
     }
-  }, [tabParam]);
+  }, [sessionIdParam, tabParam]);
 
   useEffect(() => {
     if (!sessionIdParam) {
@@ -101,15 +103,20 @@ export default function PracticeView() {
 
   const backToHistory = () => {
     setRestoredSession(null);
-    setSearchParams({});
+    setSearchParams({ tab: "history" });
     setActiveTab("history");
   };
 
   const continueVariation = async (sessionId: number) => {
     try {
       const response = await continuePracticeSession(sessionId);
-      setRestoredSession(response.session);
-      setSearchParams({ session_id: String(response.session.id) });
+      setRestoredSession(null);
+      setToday((current) =>
+        current
+          ? { ...current, day: response.day, active_session: response.session }
+          : current,
+      );
+      setSearchParams({});
       setActiveTab("today");
     } catch (err) {
       console.error("Failed to continue practice variation", err);

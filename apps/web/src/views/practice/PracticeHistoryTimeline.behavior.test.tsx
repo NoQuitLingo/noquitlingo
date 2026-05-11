@@ -90,4 +90,30 @@ describe("PracticeHistoryTimeline", () => {
     ).toBeVisible();
     expect(screen.getByRole("button", { name: /view details/i })).toBeVisible();
   });
+
+  it("does not show empty placeholder days as history", async () => {
+    api.getPracticeDays.mockResolvedValueOnce({
+      items: [
+        {
+          id: 1,
+          local_date: "2026-05-12",
+          timezone: "UTC",
+          status: "active",
+          daily_summary: null,
+          daily_memory_summary: null,
+          session_count: 0,
+          total_minutes: 0,
+          sessions: [],
+        },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    });
+
+    render(<PracticeHistoryTimeline onRestoreSession={vi.fn()} />);
+
+    expect(await screen.findByText(/no practice history yet/i)).toBeVisible();
+    expect(screen.queryByText("Practice day")).not.toBeInTheDocument();
+  });
 });

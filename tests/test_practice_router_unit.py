@@ -35,6 +35,9 @@ class _FakePracticeService:
     async def list_active_memories(self, _db, *, user_id, limit=20):
         return []
 
+    async def list_steps_for_session(self, _db, *, user_id, session_id):
+        return []
+
     async def create_session(self, _db, **kwargs):
         return SimpleNamespace(
             id=2,
@@ -67,6 +70,50 @@ class _FakeAIService:
         )
 
 
+class _FakeContinuationPracticeService(_FakePracticeService):
+    async def get_session(self, _db, *, user_id, session_id):
+        return SimpleNamespace(
+            id=session_id,
+            day_id=1,
+            origin="practice_page",
+            status="completed",
+            title="Old sentence",
+            ai_recommended_goal="Old sentence",
+            difficulty="core",
+            context_snapshot={},
+            summary="Old summary",
+            suggested_review_points=[],
+            user_feedback={},
+            started_at=datetime(2026, 5, 11, tzinfo=UTC),
+            completed_at=datetime(2026, 5, 11, 0, 5, tzinfo=UTC),
+        )
+
+    async def list_steps_for_session(self, _db, *, user_id, session_id):
+        if session_id == 4:
+            return [
+                SimpleNamespace(
+                    id=9,
+                    step_order=1,
+                    step_type="task",
+                    prompt="Write one sentence from the saved context.",
+                    user_input=None,
+                    ai_response={"goal": "Continue from the saved sentence"},
+                    feedback_mode=None,
+                    metadata_json={},
+                    created_at=datetime(2026, 5, 11, tzinfo=UTC),
+                )
+            ]
+        return []
+
+    async def create_session(self, _db, **kwargs):
+        session = await super().create_session(_db, **kwargs)
+        session.id = 4
+        session.title = kwargs["recommendation"]["goal"]
+        session.ai_recommended_goal = kwargs["recommendation"]["goal"]
+        session.steps = []
+        return session
+
+
 @pytest.mark.asyncio
 async def test_recommend_creates_recoverable_session(monkeypatch):
     monkeypatch.setattr(router, "practice_service", _FakePracticeService())
@@ -81,6 +128,23 @@ async def test_recommend_creates_recoverable_session(monkeypatch):
     assert response.session.id == 2
     assert response.recommendation.goal == "Practice one sentence"
     assert response.day.local_date.isoformat() == "2026-05-11"
+
+
+@pytest.mark.asyncio
+async def test_continue_session_returns_new_task_step(monkeypatch):
+    monkeypatch.setattr(router, "practice_service", _FakeContinuationPracticeService())
+    monkeypatch.setattr(router, "practice_ai_service", _FakeAIService())
+
+    response = await router.continue_session(
+        2,
+        PracticeRecommendRequest(timezone="UTC"),
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.session.id == 4
+    assert response.session.steps[0].step_type == "task"
+    assert response.session.steps[0].prompt == "Write one sentence from the saved context."
 
 
 def test_session_response_accepts_string_review_points_from_legacy_ai_payload():

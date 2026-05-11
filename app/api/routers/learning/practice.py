@@ -213,9 +213,12 @@ async def recommend_session(
         recommendation=recommendation.model_dump(mode="json"),
         context_snapshot=context,
     )
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session.id
+    )
     return PracticeRecommendResponse(
         day=_day_to_read(day),
-        session=_session_to_read(session),
+        session=_session_to_read(session, steps),
         recommendation=recommendation,
     )
 
@@ -422,9 +425,12 @@ async def continue_session(
         recommendation=recommendation.model_dump(mode="json"),
         context_snapshot=context,
     )
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session.id
+    )
     return PracticeRecommendResponse(
         day=_day_to_read(day),
-        session=_session_to_read(session),
+        session=_session_to_read(session, steps),
         recommendation=recommendation,
     )
 
