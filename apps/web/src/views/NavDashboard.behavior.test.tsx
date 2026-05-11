@@ -15,6 +15,7 @@ const navMocks = vi.hoisted(() => ({
   getEpubCatalog: vi.fn(),
   getComicCatalog: vi.fn(),
   getContinueItems: vi.fn(),
+  getPracticeToday: vi.fn(),
   getDiscoverSources: vi.fn(),
   getPodcastFeeds: vi.fn(),
   getSubscriptionShelf: vi.fn(),
@@ -57,6 +58,7 @@ vi.mock("../api/navDashboard", () => ({
   getEpubCatalog: navMocks.getEpubCatalog,
   getComicCatalog: navMocks.getComicCatalog,
   getContinueItems: navMocks.getContinueItems,
+  getPracticeToday: navMocks.getPracticeToday,
   getDiscoverSources: navMocks.getDiscoverSources,
   getPodcastFeeds: navMocks.getPodcastFeeds,
   getSubscriptionShelf: navMocks.getSubscriptionShelf,
@@ -86,6 +88,7 @@ describe("NavDashboard behavior", () => {
     navMocks.getEpubCatalog.mockReset();
     navMocks.getComicCatalog.mockReset();
     navMocks.getContinueItems.mockReset();
+    navMocks.getPracticeToday.mockReset();
     navMocks.getDiscoverSources.mockReset();
     navMocks.getPodcastFeeds.mockReset();
     navMocks.getSubscriptionShelf.mockReset();
@@ -117,6 +120,25 @@ describe("NavDashboard behavior", () => {
         },
       ],
     });
+    navMocks.getPracticeToday.mockResolvedValue({
+      day: {
+        id: 1,
+        local_date: "2026-05-11",
+        timezone: "UTC",
+        status: "active",
+        session_count: 0,
+        total_minutes: 0,
+        sessions: [],
+      },
+      settings: {
+        user_id: "u1",
+        feedback_language: "mixed",
+        difficulty_preference: "auto",
+        reflection_prompt_enabled: true,
+        skeleton_hints_enabled: true,
+      },
+      active_session: null,
+    });
   });
 
   it("opens a loaded continue item from the authenticated nav shell", async () => {
@@ -145,5 +167,20 @@ describe("NavDashboard behavior", () => {
         "/reading?source_id=epub%3Atime-machine%3A0",
       );
     });
+  });
+
+  it("opens practice from the Today Practice card", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Today Practice")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /1 minute start/i }));
+
+    expect(navMocks.navigate).toHaveBeenCalledWith("/practice?quick=one_minute");
   });
 });

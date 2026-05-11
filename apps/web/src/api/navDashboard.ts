@@ -20,6 +20,12 @@ export const getContinueItems = async () => {
   return apiGet("/api/content/continue");
 };
 
+export const getPracticeToday = async () => {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const params = new URLSearchParams({ timezone });
+  return apiGet(`/api/practice/today?${params.toString()}`);
+};
+
 export const getDiscoverSources = async () => {
   return apiGet("/api/discover/sources");
 };

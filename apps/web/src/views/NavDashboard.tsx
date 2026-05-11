@@ -32,6 +32,7 @@ import {
   getEpubCatalog,
   getEpubUnitsWithStatus,
   getPodcastFeeds,
+  getPracticeToday,
   getSubscriptionShelf,
   getSubscriptions,
 } from "../api/navDashboard";
@@ -90,6 +91,7 @@ import type {
   SubscriptionItem,
   UnitItem,
 } from "./navDashboard/types";
+import type { PracticeTodayResponse } from "./practice/types";
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
 const SHELF_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -208,6 +210,8 @@ export default function NavDashboard() {
   >({});
   const [comicCatalog, setComicCatalog] = useState<ComicCatalogItem[]>([]);
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
+  const [practiceToday, setPracticeToday] =
+    useState<PracticeTodayResponse | null>(null);
   const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
   const [discoverSources, setDiscoverSources] = useState<SourceDiscoverItem[]>(
     [],
@@ -502,6 +506,29 @@ export default function NavDashboard() {
           }
           setPodcastFeeds(podcastItems);
         });
+
+        void getPracticeToday()
+          .then((practiceResp) => {
+            if (
+              !isCurrentDashboardRequest(
+                requestVersion,
+                dashboardRequestVersionRef.current,
+              )
+            ) {
+              return;
+            }
+            setPracticeToday(practiceResp as PracticeTodayResponse);
+          })
+          .catch(() => {
+            if (
+              isCurrentDashboardRequest(
+                requestVersion,
+                dashboardRequestVersionRef.current,
+              )
+            ) {
+              setPracticeToday(null);
+            }
+          });
 
         const { continueItems } = await bootstrap.critical;
 
@@ -1258,6 +1285,55 @@ export default function NavDashboard() {
                       onOpenDiscover={handleNoHistoryOpenDiscover}
                     />
                   )}
+                </section>
+
+                <section className="mb-7 sm:mb-10">
+                  <div className={`${elevatedCardClass} rounded-[2rem] p-5`}>
+                    <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                      <div className="min-w-0">
+                        <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
+                          Today Practice
+                        </p>
+                        <h2 className="mt-2 text-xl font-semibold text-text-primary">
+                          Start with one sentence
+                        </h2>
+                        <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
+                          You can write one sentence about today, describe
+                          something nearby, or let AI choose the easiest task.
+                        </p>
+                        <p className="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-text-muted">
+                          {practiceToday?.active_session
+                            ? "In progress"
+                            : practiceToday?.day.session_count
+                              ? `${practiceToday.day.session_count} session today`
+                              : "Not started"}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2 md:justify-end">
+                        <button
+                          type="button"
+                          onClick={() => navigate("/practice?quick=one_minute")}
+                          className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
+                        >
+                          1 minute start
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate("/practice?quick=ai_choose")}
+                          className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
+                        >
+                          AI choose for me
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate("/practice")}
+                          className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
+                        >
+                          Open practice
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </section>
 
                 <section>
