@@ -71,27 +71,36 @@ export default function PracticeToday({
 
   const activeSession = recommendation?.session || today?.active_session || null;
   const activeRecommendation = recommendation?.recommendation || null;
+  const taskStep = activeSession?.steps.find((step) => step.step_type === "task");
+  const savedWhyThisTask = taskStep?.ai_response?.["why_this_task"];
   const starterPrompt =
     activeRecommendation?.starter_prompt ||
-    activeSession?.steps.find((step) => step.step_type === "task")?.prompt ||
+    taskStep?.prompt ||
     "Write one sentence in English about something that happened today.";
+  const practiceGoal =
+    activeRecommendation?.goal ||
+    activeSession?.ai_recommended_goal ||
+    activeSession?.title ||
+    "Write it once. Make it better once.";
+  const whyThisTask =
+    activeRecommendation?.why_this_task ||
+    (typeof savedWhyThisTask === "string" ? savedWhyThisTask : null);
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex min-w-0 flex-col gap-5">
-        <section className="rounded-[2rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
-          <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
-            One sentence is enough.
-          </p>
-          <h2 className="mt-2 text-xl font-semibold text-text-primary">
-            Start with today.
-          </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-text-secondary">
-            We&apos;ll pick the easiest useful prompt. You only need to write one
-            sentence.
-          </p>
-          {!activeSession ? (
-            <>
+        {!activeSession ? (
+          <section className="rounded-[2rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
+            <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
+              One sentence is enough.
+            </p>
+            <h2 className="mt-2 text-xl font-semibold text-text-primary">
+              Start with today.
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-text-secondary">
+              We&apos;ll pick the easiest useful prompt. You only need to write one
+              sentence.
+            </p>
               <button
                 type="button"
                 onClick={() => setShowContext((current) => !current)}
@@ -120,30 +129,20 @@ export default function PracticeToday({
               >
                 {starting ? "Starting..." : "Start today's sentence"}
               </button>
-            </>
-          ) : null}
-          {error ? (
-            <p className="mt-3 text-sm text-semantic-danger">{error}</p>
-          ) : null}
-        </section>
-
-        {activeRecommendation ? (
-          <section className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
-            <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-              Recommended Task
-            </p>
-            <h2 className="mt-2 text-xl font-semibold text-text-primary">
-              {activeRecommendation.goal}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-text-secondary">
-              {activeRecommendation.why_this_task}
-            </p>
           </section>
+        ) : null}
+
+        {error ? (
+          <p className="rounded-2xl border border-border bg-bg-surface p-4 text-sm text-semantic-danger">
+            {error}
+          </p>
         ) : null}
 
         {activeSession ? (
           <PracticeStepper
             sessionId={activeSession.id}
+            goal={practiceGoal}
+            whyThisTask={whyThisTask}
             starterPrompt={starterPrompt}
           />
         ) : null}

@@ -10,6 +10,8 @@ import type { PracticeAIFeedback } from "./types";
 interface PracticeStepperProps {
   sessionId: number;
   starterPrompt: string;
+  goal?: string | null;
+  whyThisTask?: string | null;
 }
 
 type StepperState =
@@ -20,6 +22,8 @@ type StepperState =
 export default function PracticeStepper({
   sessionId,
   starterPrompt,
+  goal,
+  whyThisTask,
 }: PracticeStepperProps) {
   const [stepperState, setStepperState] =
     useState<StepperState>("waiting_user_output");
@@ -71,11 +75,16 @@ export default function PracticeStepper({
   return (
     <section className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
       <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-        Minimum Loop
+        Today&apos;s sentence
       </p>
       <h2 className="mt-2 text-xl font-semibold text-text-primary">
-        Write first, then revise once
+        {goal || "Write it once. Make it better once."}
       </h2>
+      {whyThisTask ? (
+        <p className="mt-2 text-sm leading-6 text-text-secondary">
+          {whyThisTask}
+        </p>
+      ) : null}
       <p className="mt-3 rounded-2xl border border-border bg-bg-base/70 px-4 py-3 text-sm leading-6 text-text-secondary">
         {starterPrompt}
       </p>
@@ -100,7 +109,7 @@ export default function PracticeStepper({
               disabled={!userOutput.trim() || busy}
               className="w-fit rounded-full bg-accent-primary px-5 py-2 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {busy ? "Getting feedback..." : "Get light feedback"}
+              {busy ? "Getting feedback..." : "Fix one thing"}
             </button>
           ) : null}
 
@@ -136,7 +145,7 @@ export default function PracticeStepper({
                 disabled={!revision.trim() || busy}
                 className="w-fit rounded-full bg-accent-primary px-5 py-2 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {busy ? "Completing..." : "Complete today's minimum"}
+                {busy ? "Completing..." : "Finish for today"}
               </button>
             </>
           ) : null}

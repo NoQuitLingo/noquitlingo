@@ -33,6 +33,8 @@ describe("PracticeStepper", () => {
     render(
       <PracticeStepper
         sessionId={2}
+        goal="Write one sentence about today"
+        whyThisTask="This keeps the task small."
         starterPrompt="Write one sentence about today."
       />,
     );
@@ -41,7 +43,8 @@ describe("PracticeStepper", () => {
       screen.getByLabelText(/your sentence/i),
       "I tired today because sleep late.",
     );
-    await user.click(screen.getByRole("button", { name: /get light feedback/i }));
+    expect(screen.getByText("Write one sentence about today")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /fix one thing/i }));
 
     expect(await screen.findByText("Use be before tired.")).toBeVisible();
     await user.type(
@@ -49,7 +52,7 @@ describe("PracticeStepper", () => {
       "I am tired today because I slept late.",
     );
     await user.click(
-      screen.getByRole("button", { name: /complete today's minimum/i }),
+      screen.getByRole("button", { name: /finish for today/i }),
     );
 
     await waitFor(() => {
