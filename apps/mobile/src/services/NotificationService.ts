@@ -1,23 +1,58 @@
 import * as Device from "expo-device";
-import * as Notifications from "expo-notifications";
+import type * as ExpoNotifications from "expo-notifications";
 import { Platform } from "react-native";
 import { mobileRoutes } from "../navigation/routes";
 
-// Configure how notifications behave when the app is foregrounded
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    // Expo SDK 54 NotificationBehavior includes banner/list flags
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+type NotificationsModule = typeof ExpoNotifications;
+
+let notificationsModulePromise: Promise<NotificationsModule | null> | null = null;
+let notificationHandlerConfigured = false;
+
+const configureNotificationHandler = (Notifications: NotificationsModule) => {
+  if (notificationHandlerConfigured) return;
+  notificationHandlerConfigured = true;
+
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        // Expo SDK 54 NotificationBehavior includes banner/list flags
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
+    });
+  } catch (error) {
+    console.warn("Failed to configure notification handler", error);
+  }
+};
+
+const getNotificationsModule = async () => {
+  if (!notificationsModulePromise) {
+    notificationsModulePromise = import("expo-notifications")
+      .then((Notifications) => {
+        configureNotificationHandler(Notifications);
+        return Notifications;
+      })
+      .catch((error) => {
+        console.warn(
+          "expo-notifications is unavailable in this environment",
+          error,
+        );
+        return null;
+      });
+  }
+
+  return notificationsModulePromise;
+};
 
 class NotificationService {
   async isSupported() {
     try {
+      const Notifications = await getNotificationsModule();
+      if (!Notifications) return false;
+
       await Notifications.getPermissionsAsync();
       return true;
     } catch {
@@ -27,6 +62,9 @@ class NotificationService {
 
   async registerForPushNotificationsAsync() {
     try {
+      const Notifications = await getNotificationsModule();
+      if (!Notifications) return false;
+
       if (Platform.OS === "android") {
         await Notifications.setNotificationChannelAsync("daily-reminder", {
           name: "Daily Reminder",
@@ -65,6 +103,9 @@ class NotificationService {
     minute: number,
     isEnabled: boolean,
   ) {
+    const Notifications = await getNotificationsModule();
+    if (!Notifications) return false;
+
     // 1. Cancel all existing first to avoid duplicates
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
@@ -83,7 +124,7 @@ class NotificationService {
       minute,
       repeats: true,
       type: Notifications.SchedulableTriggerInputTypes.DAILY,
-    } as Notifications.DailyTriggerInput;
+    } as ExpoNotifications.DailyTriggerInput;
 
     // Fix for type safety if needed, but 'type' is explicit above
     try {
@@ -105,6 +146,9 @@ class NotificationService {
 
   // Debugging helper
   async checkScheduled() {
+    const Notifications = await getNotificationsModule();
+    if (!Notifications) return;
+
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     console.log(
       "Scheduled Notifications:",
