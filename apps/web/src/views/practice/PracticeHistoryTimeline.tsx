@@ -21,6 +21,13 @@ const findStep = (steps: PracticeStep[], type: string) =>
   steps.find((step) => step.step_type === type);
 
 const getFeedbackPreview = (session: PracticeSession) => {
+  const latestAssistant = [...session.steps]
+    .reverse()
+    .find((step) => step.step_type === "assistant_message");
+  if (latestAssistant) {
+    const message = latestAssistant.ai_response?.assistant_message || latestAssistant.prompt;
+    if (typeof message === "string" && message.trim()) return message.trim();
+  }
   const feedback = findStep(session.steps, "ai_feedback");
   return String(
     feedback?.ai_response?.one_priority_fix ||
@@ -36,14 +43,27 @@ const getFeedbackLabels = (session: PracticeSession) => {
 };
 
 const getRestoreLabel = (session: PracticeSession) =>
-  session.status === "completed" ? "Review sentence" : "Finish draft";
+  session.status === "completed" ? "Continue conversation" : "Resume conversation";
 
 const hasWrittenSentence = (session: PracticeSession) =>
   session.steps.some(
     (step) =>
-      (step.step_type === "user_output" || step.step_type === "revision") &&
-      Boolean(step.user_input?.trim()),
+      (["user_output", "revision", "user_message"].includes(step.step_type) &&
+        Boolean(step.user_input?.trim())) ||
+      (["assistant_message", "ai_feedback"].includes(step.step_type) &&
+        Object.keys(step.ai_response || {}).length > 0),
   );
+
+const getLatestUserMessage = (session: PracticeSession) => {
+  const step = [...session.steps]
+    .reverse()
+    .find(
+      (item) =>
+        ["user_message", "revision", "user_output"].includes(item.step_type) &&
+        Boolean(item.user_input?.trim()),
+    );
+  return step?.user_input?.trim() || "";
+};
 
 export default function PracticeHistoryTimeline({
   onRestoreSession,
@@ -108,11 +128,12 @@ export default function PracticeHistoryTimeline({
                 Practice history
               </p>
               <h2 className="mt-2 text-lg font-semibold text-text-primary">
-                Past sentences
+                Conversations
               </h2>
             </div>
             <p className="max-w-md text-sm leading-6 text-text-secondary">
-              Return to a sentence, or start a new one from the same idea.
+              Reopen a previous Practice conversation and keep talking in the
+              same session.
             </p>
         </div>
       </div>
@@ -141,7 +162,7 @@ export default function PracticeHistoryTimeline({
           <div className="flex flex-col gap-1 border-b border-border pb-4 md:flex-row md:items-end md:justify-between">
             <div>
               <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-                {day.local_date} · {day.session_count} sentences · {day.total_minutes} min
+                {day.local_date} · {day.session_count} conversations · {day.total_minutes} min
               </p>
               <h2 className="mt-2 text-lg font-semibold text-text-primary">
                 {day.daily_summary || "Practice day"}
@@ -156,9 +177,7 @@ export default function PracticeHistoryTimeline({
 
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
             {day.sessions.map((session) => {
-              const original = findStep(session.steps, "user_output")?.user_input;
-              const revision = findStep(session.steps, "revision")?.user_input;
-              const displaySentence = revision || original;
+              const displaySentence = getLatestUserMessage(session);
               const feedbackPreview = getFeedbackPreview(session);
               const feedbackLabels = getFeedbackLabels(session);
               return (
@@ -166,25 +185,29 @@ export default function PracticeHistoryTimeline({
                   key={session.id}
                   className="rounded-[1.5rem] border border-border bg-bg-base/70 p-4 transition-colors hover:border-accent-primary/40"
                 >
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                    {formatSessionTime(session.started_at)} · {session.difficulty || "core"}
-                  </p>
-                  {displaySentence ? (
-                    <p className="mt-3 line-clamp-3 rounded-2xl bg-bg-elevated px-4 py-3 text-base leading-7 text-text-primary">
-                      {displaySentence}
+                  <button
+                    type="button"
+                    onClick={() => onRestoreSession(session.id)}
+                    className="block w-full cursor-pointer rounded-[1.25rem] text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent-primary/40"
+                  >
+                    <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                      {formatSessionTime(session.started_at)} · {session.difficulty || "core"}
                     </p>
-                  ) : null}
-                  <h3 className="mt-3 text-sm font-semibold text-text-primary">
-                    {session.ai_recommended_goal || session.title || "Practice"}
-                  </h3>
-                  {revision && original ? (
-                    <p className="mt-2 line-clamp-1 text-sm leading-6 text-text-secondary">
-                      Original: {original}
+                    <h3 className="mt-3 text-sm font-semibold text-text-primary">
+                      {session.ai_recommended_goal || session.title || "Practice conversation"}
+                    </h3>
+                    {displaySentence ? (
+                      <p className="mt-3 line-clamp-3 rounded-2xl bg-bg-elevated px-4 py-3 text-base leading-7 text-text-primary">
+                        {displaySentence}
+                      </p>
+                    ) : null}
+                    <p className="mt-2 line-clamp-2 text-sm leading-6 text-text-secondary">
+                      {feedbackPreview}
                     </p>
-                  ) : null}
-                  <p className="mt-2 line-clamp-2 text-sm leading-6 text-text-secondary">
-                    {feedbackPreview}
-                  </p>
+                    <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent-primary">
+                      {getRestoreLabel(session)}
+                    </p>
+                  </button>
                   {feedbackLabels.length > 0 ? (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {feedbackLabels.map((label) => (
@@ -200,20 +223,13 @@ export default function PracticeHistoryTimeline({
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => onRestoreSession(session.id)}
-                      className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
-                    >
-                      {getRestoreLabel(session)}
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => void handleContinue(session.id)}
                       disabled={continuingSessionId === session.id}
                       className="rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary disabled:opacity-60"
                     >
                       {continuingSessionId === session.id
                         ? "Starting..."
-                        : "Continue this idea"}
+                        : "Start new from this"}
                     </button>
                   </div>
                 </div>

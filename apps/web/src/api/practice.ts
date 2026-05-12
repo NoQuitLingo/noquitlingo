@@ -1,6 +1,7 @@
 import { apiGet, apiPost, apiPut } from "./auth";
 import type {
   PracticeAIFeedback,
+  PracticeContextRead,
   PracticeDaysResponse,
   PracticeRecommendRequest,
   PracticeRecommendResponse,
@@ -10,6 +11,8 @@ import type {
   PracticeStep,
   PracticeStepCreatePayload,
   PracticeTodayResponse,
+  PracticeTurnRequest,
+  PracticeTurnResponse,
   PracticeUserFeedbackPayload,
 } from "../views/practice/types";
 
@@ -47,6 +50,22 @@ export const getPracticeSession = async (sessionId: number) => {
   return apiGet(
     `/api/practice/sessions/${sessionId}`,
   ) as Promise<PracticeSession>;
+};
+
+export const getPracticeSessionContext = async (sessionId: number) => {
+  return apiGet(
+    `/api/practice/sessions/${sessionId}/context`,
+  ) as Promise<PracticeContextRead>;
+};
+
+export const postPracticeTurn = async (
+  sessionId: number,
+  payload: PracticeTurnRequest,
+) => {
+  return apiPost(
+    `/api/practice/sessions/${sessionId}/turns`,
+    payload,
+  ) as Promise<PracticeTurnResponse>;
 };
 
 export const appendPracticeStep = async (

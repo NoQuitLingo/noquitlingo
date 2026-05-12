@@ -30,7 +30,7 @@ class PracticeService:
             .where(
                 PracticeSession.user_id == user_id,
                 PracticeStep.user_id == user_id,
-                PracticeStep.step_type.in_(("user_output", "revision")),
+                PracticeStep.step_type.in_(("user_output", "revision", "user_message")),
                 PracticeStep.user_input.is_not(None),
                 func.length(func.trim(PracticeStep.user_input)) > 0,
             )

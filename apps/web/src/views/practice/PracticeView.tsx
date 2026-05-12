@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 import {
   continuePracticeSession,
+  getPracticeSessionContext,
   getPracticeSession,
   getPracticeToday,
   updatePracticeSettings,
@@ -12,6 +13,7 @@ import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
 import PracticeSettingsPanel from "./PracticeSettingsPanel";
 import PracticeToday from "./PracticeToday";
 import type {
+  PracticeContextRead,
   PracticeRecommendResponse,
   PracticeSession,
   PracticeSettingsUpdate,
@@ -32,6 +34,10 @@ export default function PracticeView() {
   const [restoredSession, setRestoredSession] = useState<PracticeSession | null>(
     null,
   );
+  const [contextOpen, setContextOpen] = useState(false);
+  const [contextData, setContextData] = useState<PracticeContextRead | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
+  const [contextError, setContextError] = useState<string | null>(null);
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -128,9 +134,24 @@ export default function PracticeView() {
 
   const handleSessionStarted = (response: PracticeRecommendResponse) => {
     setActivePractice(response);
+    setRestoredSession(null);
     setToday((current) =>
       current
         ? { ...current, day: response.day, active_session: response.session }
+        : current,
+    );
+  };
+
+  const handleSessionUpdated = (session: PracticeSession) => {
+    setActivePractice((current) =>
+      current && current.session.id === session.id ? { ...current, session } : current,
+    );
+    setRestoredSession((current) =>
+      current && current.id === session.id ? session : current,
+    );
+    setToday((current) =>
+      current && current.active_session?.id === session.id
+        ? { ...current, active_session: session }
         : current,
     );
   };
@@ -185,6 +206,31 @@ export default function PracticeView() {
   const todayForPractice = restoredSession && today
     ? { ...today, active_session: restoredSession }
     : today;
+  const currentSession =
+    restoredSession || activePractice?.session || today?.active_session || null;
+  const currentSessionId = currentSession?.id ?? null;
+  const currentSessionStepCount = currentSession?.steps.length ?? 0;
+
+  useEffect(() => {
+    if (!contextOpen || !currentSessionId) return;
+    let cancelled = false;
+    setContextLoading(true);
+    setContextError(null);
+    getPracticeSessionContext(currentSessionId)
+      .then((data) => {
+        if (!cancelled) setContextData(data);
+      })
+      .catch((err) => {
+        console.error("Failed to load practice context", err);
+        if (!cancelled) setContextError("Could not load context yet.");
+      })
+      .finally(() => {
+        if (!cancelled) setContextLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [contextOpen, currentSessionId, currentSessionStepCount]);
 
   return (
     <div className="flex h-safe-viewport flex-col overflow-hidden bg-bg-base text-text-primary">
@@ -198,10 +244,11 @@ export default function PracticeView() {
                   Practice
                 </p>
                 <h1 className="mt-2 text-2xl font-semibold text-text-primary">
-                  Today&apos;s sentence
+                  Practice conversation
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-                  One sentence. One useful fix. Keep going when you want.
+                  Natural language first. Lumora uses your context to choose the
+                  next useful move.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 md:justify-end">
@@ -211,7 +258,7 @@ export default function PracticeView() {
                     onClick={showToday}
                     className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                   >
-                    Today&apos;s sentence
+                    Conversation
                   </button>
                 ) : null}
                 <button
@@ -223,6 +270,15 @@ export default function PracticeView() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setContextOpen((current) => !current)}
+                  disabled={!currentSession}
+                  aria-expanded={contextOpen}
+                  className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Context
+                </button>
+                <button
+                  type="button"
                   onClick={showSettings}
                   className="rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-border hover:bg-bg-elevated hover:text-text-primary"
                 >
@@ -231,6 +287,58 @@ export default function PracticeView() {
               </div>
             </div>
           </header>
+
+          {contextOpen ? (
+            <section className="rounded-[1.75rem] border border-border bg-bg-surface/95 p-5 shadow-sm">
+              <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
+                    weAI context
+                  </p>
+                  <h2 className="mt-2 text-lg font-semibold text-text-primary">
+                    What Lumora is using now
+                  </h2>
+                </div>
+                <p className="max-w-md text-sm leading-6 text-text-secondary">
+                  This is a readable summary of the injected context, not the raw
+                  hidden prompt.
+                </p>
+              </div>
+              {contextLoading ? (
+                <p className="mt-4 text-sm text-text-secondary">Loading context...</p>
+              ) : null}
+              {contextError ? (
+                <p className="mt-4 text-sm text-semantic-danger">{contextError}</p>
+              ) : null}
+              {contextData && !contextLoading ? (
+                <div className="mt-5 grid gap-3 md:grid-cols-2">
+                  <div className="rounded-2xl border border-border bg-bg-base/70 p-4 md:col-span-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+                      Summary
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-text-primary">
+                      {contextData.summary}
+                    </p>
+                  </div>
+                  {contextData.sections.map((section) => (
+                    <div
+                      key={section.title}
+                      className="rounded-2xl border border-border bg-bg-base/70 p-4"
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+                        {section.title}
+                      </p>
+                      <ul className="mt-3 space-y-2 text-sm leading-6 text-text-secondary">
+                        {section.items.map((item, index) => (
+                          <li key={`${section.title}-${index}`}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
 
           {loading ? (
             <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
@@ -255,8 +363,8 @@ export default function PracticeView() {
                   activePractice={restoredSession ? null : activePractice}
                   initialQuickAction={sessionIdParam ? null : initialQuickAction}
                   restoredSessionId={restoredSession?.id ?? null}
-                  onContinueSession={(sessionId) => void continueVariation(sessionId)}
                   onSessionStarted={handleSessionStarted}
+                  onSessionUpdated={handleSessionUpdated}
                 />
               ) : null}
             </>

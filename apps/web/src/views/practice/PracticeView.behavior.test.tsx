@@ -6,8 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const practiceMocks = vi.hoisted(() => ({
   continuePracticeSession: vi.fn(),
   getPracticeDays: vi.fn(),
+  getPracticeSessionContext: vi.fn(),
   getPracticeSession: vi.fn(),
   getPracticeToday: vi.fn(),
+  postPracticeTurn: vi.fn(),
   recommendPracticeSession: vi.fn(),
 }));
 
@@ -24,8 +26,10 @@ describe("PracticeView", () => {
     practiceMocks.getPracticeToday.mockReset();
     practiceMocks.recommendPracticeSession.mockReset();
     practiceMocks.getPracticeDays.mockReset();
+    practiceMocks.getPracticeSessionContext.mockReset();
     practiceMocks.getPracticeSession.mockReset();
     practiceMocks.continuePracticeSession.mockReset();
+    practiceMocks.postPracticeTurn.mockReset();
     practiceMocks.getPracticeToday.mockResolvedValue({
       day: {
         id: 1,
@@ -125,6 +129,16 @@ describe("PracticeView", () => {
           ai_response: {},
           metadata: {},
           created_at: "2026-05-11T12:03:00Z",
+        },
+      ],
+    });
+    practiceMocks.getPracticeSessionContext.mockResolvedValue({
+      session_id: 2,
+      summary: "Write one sentence about today",
+      sections: [
+        {
+          title: "Current recommendation",
+          items: ["Uses today's quick-start goal."],
         },
       ],
     });
@@ -273,7 +287,7 @@ describe("PracticeView", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/one sentence\. one useful fix/i)).toBeVisible();
+    expect(await screen.findByText(/practice conversation/i)).toBeVisible();
 
     await waitFor(() => {
       expect(practiceMocks.recommendPracticeSession).toHaveBeenCalledWith(
@@ -287,7 +301,6 @@ describe("PracticeView", () => {
       screen.queryByRole("button", { name: /ai choose for me/i }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /history/i })).toBeVisible();
-    expect(screen.getByText("Write one sentence about today")).toBeVisible();
     expect(screen.getByText("It is the easiest start.")).toBeVisible();
     expect(
       screen.getByText("Write one English sentence about today."),
@@ -307,7 +320,7 @@ describe("PracticeView", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: /review sentence/i }),
+      await screen.findByRole("button", { name: /describe today/i }),
     );
 
     await waitFor(() => {
@@ -319,7 +332,7 @@ describe("PracticeView", () => {
     expect(practiceMocks.continuePracticeSession).not.toHaveBeenCalled();
   });
 
-  it("continues the restored sentence idea into a new closed-loop practice", async () => {
+  it("restores a history session without creating a variation", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={["/practice?tab=history"]}>
@@ -328,26 +341,16 @@ describe("PracticeView", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: /review sentence/i }),
-    );
-    await user.click(
-      await screen.findByRole("button", { name: /continue this idea/i }),
+      await screen.findByRole("button", { name: /describe today/i }),
     );
 
     await waitFor(() => {
-      expect(practiceMocks.continuePracticeSession).toHaveBeenCalledWith(
-        3,
-        expect.objectContaining({ timezone: expect.any(String) }),
-      );
+      expect(practiceMocks.getPracticeSession).toHaveBeenCalledWith(3);
     });
-    expect(
-      await screen.findByText("Continue from the saved sentence"),
-    ).toBeVisible();
-    expect(screen.getByText("Write one sentence from the saved context.")).toBeVisible();
-    expect(screen.getByText(/continuing from last sentence/i)).toBeVisible();
-    expect(screen.getByText("I had a tiring workday.")).toBeVisible();
+    expect(practiceMocks.continuePracticeSession).not.toHaveBeenCalled();
     expect(screen.getByText("Use be before tired.")).toBeVisible();
-    expect(screen.getByText("I am tired today.")).toBeVisible();
+    expect(screen.getAllByText("I am tired today.")[0]).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /message/i })).toBeVisible();
   });
 
   it("starts a new variation from history when requested", async () => {
@@ -359,7 +362,7 @@ describe("PracticeView", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: /continue this idea/i }),
+      await screen.findByRole("button", { name: /start new from this/i }),
     );
 
     await waitFor(() => {
@@ -368,9 +371,7 @@ describe("PracticeView", () => {
         expect.objectContaining({ timezone: expect.any(String) }),
       );
     });
-    expect(
-      await screen.findByText("Continue from the saved sentence"),
-    ).toBeVisible();
+    expect(await screen.findByText("It builds on your last revision.")).toBeVisible();
     expect(screen.getByText("Write one sentence from the saved context.")).toBeVisible();
   });
 
@@ -388,7 +389,7 @@ describe("PracticeView", () => {
 
     await user.click(screen.getByRole("button", { name: /history/i }));
     await user.click(
-      await screen.findByRole("button", { name: /today's sentence/i }),
+      await screen.findByRole("button", { name: /^conversation$/i }),
     );
 
     expect(screen.getByText("Write one English sentence about today.")).toBeVisible();
@@ -435,12 +436,34 @@ describe("PracticeView", () => {
 
     await user.click(screen.getByRole("button", { name: /history/i }));
     await user.click(
-      await screen.findByRole("button", { name: /today's sentence/i }),
+      await screen.findByRole("button", { name: /^conversation$/i }),
     );
 
     await waitFor(() => {
       expect(practiceMocks.getPracticeSession).toHaveBeenCalledWith(2);
     });
     expect((await screen.findAllByText("I am tired today."))[0]).toBeVisible();
+  });
+
+  it("shows readable injected context for the current conversation", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PracticeView />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText("Write one English sentence about today."),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /context/i }));
+
+    await waitFor(() => {
+      expect(practiceMocks.getPracticeSessionContext).toHaveBeenCalledWith(2);
+    });
+    expect(await screen.findByText(/what lumora is using now/i)).toBeVisible();
+    expect(screen.getByText("Current recommendation")).toBeVisible();
+    expect(screen.getByText("Uses today's quick-start goal.")).toBeVisible();
   });
 });

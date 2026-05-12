@@ -13,6 +13,8 @@ from app.models.learning.practice_schemas import (
     PracticeStepCreate,
     PracticeRecommendRequest,
     PracticeRecommendation,
+    PracticeTurnDecision,
+    PracticeTurnRequest,
 )
 
 
@@ -393,6 +395,57 @@ class _FeedbackOrderAIService(_FakeAIService):
         )
 
 
+class _ConversationTurnPracticeService(_FeedbackOrderPracticeService):
+    def __init__(self, *, status="completed"):
+        super().__init__()
+        self.session_status = status
+        self.appended = []
+
+    async def get_session(self, _db, *, user_id, session_id):
+        return SimpleNamespace(
+            id=session_id,
+            day_id=1,
+            origin="practice_page",
+            status=self.session_status,
+            title="Describe today",
+            ai_recommended_goal="Describe today",
+            difficulty="core",
+            context_snapshot={"settings": {"feedback_language": "mixed"}},
+            summary=(
+                "Completed a short practice loop."
+                if self.session_status == "completed"
+                else None
+            ),
+            suggested_review_points=[],
+            user_feedback={},
+            started_at=datetime(2026, 5, 11, tzinfo=UTC),
+            completed_at=(
+                datetime(2026, 5, 11, 0, 5, tzinfo=UTC)
+                if self.session_status == "completed"
+                else None
+            ),
+            source_session_id=None,
+        )
+
+
+class _ConversationTurnAIService(_FakeAIService):
+    async def generate_conversation_turn(
+        self, *, user_message, client_intent, session_context
+    ):
+        assert user_message == "Can I keep going?"
+        assert client_intent is None
+        assert session_context["session"]["id"] == 2
+        assert session_context["visible_context"]["session_id"] == 2
+        return PracticeTurnDecision(
+            assistant_message="Yes. Write one more short sentence.",
+            next_action="request_revision",
+            context_used=["Recent conversation"],
+            loop_state={"turn_count": 1},
+            suggested_memory_candidates=[],
+            session_summary="The user resumed the practice conversation.",
+        )
+
+
 class _ExistingFeedbackPracticeService(_FeedbackOrderPracticeService):
     def __init__(self):
         super().__init__()
@@ -659,6 +712,47 @@ async def test_build_context_does_not_nest_source_sessions(monkeypatch):
     assert context["source_session"]["context_snapshot"] == {
         "request": {"check_in": "Work was tiring."}
     }
+
+
+@pytest.mark.asyncio
+async def test_conversation_turn_continues_completed_session(monkeypatch):
+    practice_service = _ConversationTurnPracticeService(status="completed")
+    monkeypatch.setattr(router, "practice_service", practice_service)
+    monkeypatch.setattr(router, "practice_ai_service", _ConversationTurnAIService())
+
+    response = await router.create_conversation_turn(
+        2,
+        PracticeTurnRequest(message="Can I keep going?"),
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.session.status == "completed"
+    assert response.session.summary == "The user resumed the practice conversation."
+    assert response.assistant_step.step_type == "assistant_message"
+    assert response.assistant_step.prompt == "Yes. Write one more short sentence."
+    assert [step.step_type for step in practice_service.appended] == [
+        "user_message",
+        "assistant_message",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_conversation_turn_rejects_abandoned_session(monkeypatch):
+    practice_service = _ConversationTurnPracticeService(status="abandoned")
+    monkeypatch.setattr(router, "practice_service", practice_service)
+    monkeypatch.setattr(router, "practice_ai_service", _ConversationTurnAIService())
+
+    with pytest.raises(HTTPException) as exc_info:
+        await router.create_conversation_turn(
+            2,
+            PracticeTurnRequest(message="Can I keep going?"),
+            db=object(),
+            current_user_id="u1",
+        )
+
+    assert exc_info.value.status_code == 409
+    assert practice_service.appended == []
 
 
 @pytest.mark.asyncio

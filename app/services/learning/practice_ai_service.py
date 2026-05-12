@@ -9,6 +9,7 @@ from app.models.learning.practice_schemas import (
     PracticeAIFeedback,
     PracticeRecommendation,
     PracticeRecommendRequest,
+    PracticeTurnDecision,
     normalize_suggested_review_points,
 )
 from app.services.core.llm import llm_service
@@ -20,6 +21,7 @@ Do not act as a translator. Ask the user to produce English first when possible.
 If the user is stuck, provide skeletons, chunks, or partial frames, not a full answer.
 Keep feedback low-pressure by default: praise one useful thing, choose one priority fix, and give one natural version.
 Recommend practice from the provided user context. There is no fixed sentence-pattern library.
+In conversational practice, control the closed loop dynamically: ask, scaffold, correct, request a revision, recap, or recommend the next move based on the conversation.
 Return strict JSON only.
 """.strip()
 
@@ -82,6 +84,55 @@ class PracticeAIService:
             feedback_style="light",
             next_step_policy="minimum_then_optional",
         )
+
+    async def generate_conversation_turn(
+        self,
+        *,
+        user_message: str,
+        session_context: dict[str, Any],
+        client_intent: str | None = None,
+    ) -> PracticeTurnDecision:
+        payload = {
+            "user_message": user_message,
+            "client_intent": client_intent,
+            "session_context": session_context,
+            "instruction": (
+                "Respond as the next natural chat turn. Keep the learning loop closed "
+                "without exposing a fixed UI stepper. If the user writes English, give one "
+                "useful correction or follow-up. If the user writes meta-language or Chinese, "
+                "understand the intent and steer them back toward producing useful English."
+            ),
+            "required_shape": {
+                "assistant_message": "string",
+                "next_action": "ask_user|give_feedback|request_revision|scaffold|recap|recommend_next|complete_session",
+                "context_used": ["string"],
+                "loop_state": {},
+                "suggested_memory_candidates": [],
+                "session_summary": "string|null",
+            },
+        }
+        try:
+            content = await self._complete_json(
+                messages=[
+                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+                max_tokens=1000,
+                temperature=0.45,
+            )
+            return PracticeTurnDecision.model_validate_json(content)
+        except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
+            return PracticeTurnDecision(
+                assistant_message=(
+                    "I hear you. Keep it simple: write one short English sentence, "
+                    "and I will help you make it sound more natural."
+                ),
+                next_action="ask_user",
+                context_used=[],
+                loop_state={"fallback": True},
+                suggested_memory_candidates=[],
+                session_summary=None,
+            )
 
     async def generate_feedback(
         self,

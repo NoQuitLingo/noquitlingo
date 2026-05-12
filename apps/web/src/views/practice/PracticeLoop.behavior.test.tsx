@@ -3,41 +3,93 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
-  appendPracticeStep: vi.fn(),
-  completePracticeSession: vi.fn(),
-  requestPracticeAIFeedback: vi.fn(),
+  postPracticeTurn: vi.fn(),
 }));
 
 vi.mock("../../api/practice", () => api);
 
 import PracticeStepper from "./PracticeStepper";
+import type { PracticeSession } from "./types";
+
+const session = (overrides: Partial<PracticeSession> = {}): PracticeSession => ({
+  id: 2,
+  day_id: 1,
+  origin: "practice_page",
+  status: "active",
+  title: "Write one sentence about today",
+  ai_recommended_goal: "Write one sentence about today",
+  difficulty: "easy",
+  context_snapshot: {},
+  summary: null,
+  suggested_review_points: [],
+  user_feedback: {},
+  started_at: "2026-05-11T12:00:00Z",
+  completed_at: null,
+  steps: [
+    {
+      id: 1,
+      step_order: 1,
+      step_type: "task",
+      prompt: "Write one sentence about today.",
+      ai_response: {
+        why_this_task: "This keeps the task small.",
+        starter_prompt: "Write one sentence about today.",
+      },
+      metadata: {},
+      created_at: "2026-05-11T12:00:00Z",
+    },
+  ],
+  ...overrides,
+});
 
 describe("PracticeStepper", () => {
   beforeEach(() => {
-    api.appendPracticeStep.mockReset();
-    api.completePracticeSession.mockReset();
-    api.requestPracticeAIFeedback.mockReset();
-    api.requestPracticeAIFeedback.mockResolvedValue({
-      positive_note: "You made a clear attempt.",
-      one_priority_fix: "Use be before tired.",
-      natural_version: "I am tired today because I slept late.",
-      revision_prompt: "Rewrite it once with be before tired.",
-      suggested_memory_candidates: [],
-    });
-    api.appendPracticeStep.mockResolvedValue({});
-    api.completePracticeSession.mockResolvedValue({});
+    api.postPracticeTurn.mockReset();
   });
 
-  it("keeps the active practice loop conversational without done actions", async () => {
+  it("sends natural language as a conversation turn", async () => {
     const user = userEvent.setup();
-    const handleNextPrompt = vi.fn().mockResolvedValue(undefined);
+    const updatedSession = session({
+      steps: [
+        ...session().steps,
+        {
+          id: 2,
+          step_order: 2,
+          step_type: "user_message",
+          user_input: "I tired today because sleep late.",
+          ai_response: {},
+          metadata: {},
+          created_at: "2026-05-11T12:01:00Z",
+        },
+        {
+          id: 3,
+          step_order: 3,
+          step_type: "assistant_message",
+          prompt: "Good start. Say: I am tired today because I slept late.",
+          ai_response: {
+            assistant_message:
+              "Good start. Say: I am tired today because I slept late.",
+            next_action: "give_feedback",
+            context_used: [],
+            loop_state: {},
+            suggested_memory_candidates: [],
+          },
+          metadata: {},
+          created_at: "2026-05-11T12:02:00Z",
+        },
+      ],
+    });
+    api.postPracticeTurn.mockResolvedValue({
+      session: updatedSession,
+      assistant_step: updatedSession.steps[2],
+      context: { session_id: 2, summary: "Practice", sections: [] },
+      turn: updatedSession.steps[2].ai_response,
+    });
+    const handleSessionUpdated = vi.fn();
     render(
       <PracticeStepper
-        sessionId={2}
-        goal="Write one sentence about today"
-        whyThisTask="This keeps the task small."
-        starterPrompt="Write one sentence about today."
-        onPracticeOneMore={handleNextPrompt}
+        session={session()}
+        onSessionUpdated={handleSessionUpdated}
       />,
     );
 
@@ -46,30 +98,25 @@ describe("PracticeStepper", () => {
     ).toBeVisible();
     expect(screen.getByRole("textbox", { name: /message/i })).toBeVisible();
     expect(
-      screen.getByRole("button", { name: /send for feedback/i }),
+      screen.getByRole("button", { name: /^send$/i }),
     ).toBeDisabled();
 
     await user.type(
       screen.getByRole("textbox", { name: /message/i }),
       "I tired today because sleep late.",
     );
-    expect(screen.getByText("Write one sentence about today")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /send for feedback/i }));
-
-    expect(await screen.findByText("Use be before tired.")).toBeVisible();
-    expect(screen.getByRole("textbox", { name: /message/i })).toHaveValue("");
-    await user.type(
-      screen.getByRole("textbox", { name: /message/i }),
-      "I am tired today because I slept late.",
-    );
-    await user.click(
-      screen.getByRole("button", { name: /send revision/i }),
-    );
+    expect(screen.getByText("Write one sentence about today.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^send$/i }));
 
     await waitFor(() => {
-      expect(api.completePracticeSession).toHaveBeenCalled();
+      expect(api.postPracticeTurn).toHaveBeenCalledWith(2, {
+        message: "I tired today because sleep late.",
+      });
     });
-    expect(handleNextPrompt).toHaveBeenCalled();
+    expect(handleSessionUpdated).toHaveBeenCalledWith(updatedSession);
+    expect(
+      await screen.findByText(/I am tired today because I slept late/i),
+    ).toBeVisible();
     expect(screen.queryByText(/done for today/i)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /practice one more/i }),
@@ -82,102 +129,78 @@ describe("PracticeStepper", () => {
   it("restores saved progress from existing session steps", () => {
     render(
       <PracticeStepper
-        sessionId={3}
-        goal="Describe today"
-        starterPrompt="Write one sentence about today."
-        status="completed"
-        mode="restored"
-        initialSteps={[
-          {
-            id: 1,
-            step_order: 1,
-            step_type: "user_output",
-            user_input: "I tired today.",
-            ai_response: {},
-            metadata: {},
-            created_at: "2026-05-11T12:01:00Z",
-          },
-          {
-            id: 2,
-            step_order: 2,
-            step_type: "ai_feedback",
-            ai_response: {
-              positive_note: "You made a clear attempt.",
-              one_priority_fix: "Use be before tired.",
-              natural_version: "I am tired today.",
-              revision_prompt: "Rewrite it once.",
+        session={session({
+          id: 3,
+          status: "completed",
+          title: "Describe today",
+          ai_recommended_goal: "Describe today",
+          steps: [
+            {
+              id: 1,
+              step_order: 1,
+              step_type: "user_output",
+              user_input: "I tired today.",
+              ai_response: {},
+              metadata: {},
+              created_at: "2026-05-11T12:01:00Z",
             },
-            metadata: {},
-            created_at: "2026-05-11T12:02:00Z",
-          },
-          {
-            id: 3,
-            step_order: 3,
-            step_type: "revision",
-            user_input: "I am tired today.",
-            ai_response: {},
-            metadata: {},
-            created_at: "2026-05-11T12:03:00Z",
-          },
-        ]}
+            {
+              id: 2,
+              step_order: 2,
+              step_type: "ai_feedback",
+              ai_response: {
+                positive_note: "You made a clear attempt.",
+                one_priority_fix: "Use be before tired.",
+                natural_version: "I am tired today.",
+                revision_prompt: "Rewrite it once.",
+              },
+              metadata: {},
+              created_at: "2026-05-11T12:02:00Z",
+            },
+            {
+              id: 3,
+              step_order: 3,
+              step_type: "revision",
+              user_input: "I am tired today.",
+              ai_response: {},
+              metadata: {},
+              created_at: "2026-05-11T12:03:00Z",
+            },
+          ],
+        })}
       />,
     );
 
     expect(screen.getAllByText("I tired today.")[0]).toBeVisible();
     expect(screen.getAllByText("Use be before tired.")[0]).toBeVisible();
     expect(screen.getAllByText("I am tired today.")[0]).toBeVisible();
-    expect(screen.getByText(/review sentence/i)).toBeVisible();
+    expect(screen.getByRole("button", { name: /^send$/i })).toBeVisible();
   });
 
-  it("offers continuation instead of exit-first actions when reviewing a saved sentence", () => {
-    const handleContinue = vi.fn();
+  it("does not expose old manual completion actions", () => {
     render(
       <PracticeStepper
-        sessionId={3}
-        goal="Describe today"
-        starterPrompt="Write one sentence about today."
-        status="completed"
-        initialSteps={[
-          {
-            id: 1,
-            step_order: 1,
-            step_type: "user_output",
-            user_input: "I tired today.",
-            ai_response: {},
-            metadata: {},
-            created_at: "2026-05-11T12:01:00Z",
-          },
-          {
-            id: 2,
-            step_order: 2,
-            step_type: "ai_feedback",
-            ai_response: {
-              positive_note: "You made a clear attempt.",
-              one_priority_fix: "Use be before tired.",
-              natural_version: "I am tired today.",
-              revision_prompt: "Rewrite it once.",
+        session={session({
+          status: "completed",
+          steps: [
+            ...session().steps,
+            {
+              id: 2,
+              step_order: 2,
+              step_type: "revision",
+              user_input: "I am tired today.",
+              ai_response: {},
+              metadata: {},
+              created_at: "2026-05-11T12:03:00Z",
             },
-            metadata: {},
-            created_at: "2026-05-11T12:02:00Z",
-          },
-          {
-            id: 3,
-            step_order: 3,
-            step_type: "revision",
-            user_input: "I am tired today.",
-            ai_response: {},
-            metadata: {},
-            created_at: "2026-05-11T12:03:00Z",
-          },
-        ]}
-        mode="restored"
-        onContinueIdea={handleContinue}
+          ],
+        })}
       />,
     );
 
     expect(
-      screen.getByRole("button", { name: /continue this idea/i }),
-    ).toBeVisible();
+      screen.queryByRole("button", { name: /continue this idea/i }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /done for today/i }),
     ).not.toBeInTheDocument();

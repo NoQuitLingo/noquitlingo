@@ -96,12 +96,36 @@ export interface PracticeAIFeedback {
   suggested_memory_candidates: Array<Record<string, unknown>>;
 }
 
-export interface PracticeContinuationContext {
-  context?: string;
-  contextLabel?: string;
-  sentence?: string;
-  feedback?: string;
-  goal?: string;
+export interface PracticeContextSection {
+  title: string;
+  items: string[];
+}
+
+export interface PracticeContextRead {
+  session_id: number;
+  summary: string;
+  sections: PracticeContextSection[];
+}
+
+export interface PracticeTurnRequest {
+  message: string;
+  client_intent?: string;
+}
+
+export interface PracticeTurnDecision {
+  assistant_message: string;
+  next_action: string;
+  context_used: string[];
+  loop_state: Record<string, unknown>;
+  suggested_memory_candidates: Array<Record<string, unknown>>;
+  session_summary?: string | null;
+}
+
+export interface PracticeTurnResponse {
+  session: PracticeSession;
+  assistant_step: PracticeStep;
+  context: PracticeContextRead;
+  turn: PracticeTurnDecision;
 }
 
 export interface PracticeStepCreatePayload {

@@ -97,6 +97,31 @@ class PracticeAIFeedback(BaseModel):
     suggested_memory_candidates: List[Dict[str, Any]] = Field(default_factory=list)
 
 
+class PracticeContextSection(BaseModel):
+    title: str
+    items: List[str] = Field(default_factory=list)
+
+
+class PracticeContextRead(BaseModel):
+    session_id: int
+    summary: str
+    sections: List[PracticeContextSection] = Field(default_factory=list)
+
+
+class PracticeTurnRequest(BaseModel):
+    message: str
+    client_intent: Optional[str] = None
+
+
+class PracticeTurnDecision(BaseModel):
+    assistant_message: str
+    next_action: str = "ask_user"
+    context_used: List[str] = Field(default_factory=list)
+    loop_state: Dict[str, Any] = Field(default_factory=dict)
+    suggested_memory_candidates: List[Dict[str, Any]] = Field(default_factory=list)
+    session_summary: Optional[str] = None
+
+
 class PracticeCompleteRequest(BaseModel):
     user_feedback: PracticeFeedbackRequest = Field(default_factory=PracticeFeedbackRequest)
 
@@ -141,6 +166,13 @@ class PracticeRecommendResponse(BaseModel):
     day: PracticeDayRead
     session: PracticeSessionRead
     recommendation: PracticeRecommendation
+
+
+class PracticeTurnResponse(BaseModel):
+    session: PracticeSessionRead
+    assistant_step: PracticeStepRead
+    context: PracticeContextRead
+    turn: PracticeTurnDecision
 
 
 class PracticeDaysResponse(BaseModel):

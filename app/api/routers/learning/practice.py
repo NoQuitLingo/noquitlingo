@@ -12,6 +12,8 @@ from app.models.learning.practice_schemas import (
     PracticeAIFeedback,
     PracticeAIOutputRequest,
     PracticeCompleteRequest,
+    PracticeContextRead,
+    PracticeContextSection,
     PracticeDayRead,
     PracticeDaysResponse,
     PracticeFeedbackRequest,
@@ -25,6 +27,8 @@ from app.models.learning.practice_schemas import (
     PracticeStepCreate,
     PracticeStepRead,
     PracticeTodayResponse,
+    PracticeTurnRequest,
+    PracticeTurnResponse,
     normalize_suggested_review_points,
 )
 from app.services.learning.practice_ai_service import practice_ai_service
@@ -81,7 +85,7 @@ def _session_to_read(session: Any, steps: list[Any] | None = None) -> PracticeSe
 
 def _session_has_written_sentence(steps: list[Any]) -> bool:
     return any(
-        step.step_type in {"user_output", "revision"}
+        step.step_type in {"user_output", "revision", "user_message"}
         and bool((step.user_input or "").strip())
         for step in steps
     )
@@ -106,6 +110,126 @@ def _feedback_from_step(step: Any) -> PracticeAIFeedback:
         ),
         suggested_memory_candidates=candidates if isinstance(candidates, list) else [],
     )
+
+
+def _coerce_str(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _assistant_text_from_step(step: Any) -> str:
+    response = step.ai_response if isinstance(step.ai_response, dict) else {}
+    if step.step_type == "task":
+        why = _coerce_str(response.get("why_this_task"))
+        prompt = _coerce_str(response.get("starter_prompt")) or _coerce_str(step.prompt)
+        return "\n\n".join(part for part in [why, prompt] if part)
+    if step.step_type == "ai_feedback":
+        parts = [
+            _coerce_str(response.get("positive_note")),
+            _coerce_str(response.get("one_priority_fix")),
+            _coerce_str(response.get("natural_version")),
+            _coerce_str(response.get("revision_prompt")),
+        ]
+        return "\n".join(part for part in parts if part)
+    if step.step_type == "assistant_message":
+        return _coerce_str(response.get("assistant_message")) or _coerce_str(step.prompt)
+    if step.step_type == "summary":
+        return _coerce_str(response.get("session_summary")) or _coerce_str(step.prompt)
+    return _coerce_str(step.prompt)
+
+
+def _source_session_context_items(source_session: dict[str, Any]) -> list[str]:
+    steps = source_session.get("steps") if isinstance(source_session.get("steps"), list) else []
+    items: list[str] = []
+    title = _coerce_str(source_session.get("ai_recommended_goal")) or _coerce_str(
+        source_session.get("title")
+    )
+    if title:
+        items.append(f"Source goal: {title}")
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        step_type = _coerce_str(step.get("step_type"))
+        user_input = _coerce_str(step.get("user_input"))
+        ai_response = step.get("ai_response") if isinstance(step.get("ai_response"), dict) else {}
+        if step_type in {"revision", "user_output", "user_message"} and user_input:
+            items.append(f"Previous user language: {user_input}")
+            break
+        feedback = _coerce_str(ai_response.get("one_priority_fix")) or _coerce_str(
+            ai_response.get("positive_note")
+        )
+        if feedback:
+            items.append(f"Previous feedback: {feedback}")
+    return items[:4]
+
+
+async def _visible_context_for_session(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    session: Any,
+    steps: list[Any],
+) -> PracticeContextRead:
+    context = session.context_snapshot if isinstance(session.context_snapshot, dict) else {}
+    sections: list[PracticeContextSection] = []
+    task_step = _find_step(steps, "task")
+    task_response = task_step.ai_response if task_step and isinstance(task_step.ai_response, dict) else {}
+    recommendation_items = [
+        item
+        for item in [
+            _coerce_str(task_response.get("goal")) or _coerce_str(session.ai_recommended_goal),
+            _coerce_str(task_response.get("why_this_task")),
+            _coerce_str(task_response.get("starter_prompt")) or _coerce_str(getattr(task_step, "prompt", None)),
+        ]
+        if item
+    ]
+    if recommendation_items:
+        sections.append(
+            PracticeContextSection(title="Current recommendation", items=recommendation_items)
+        )
+
+    settings = context.get("settings") if isinstance(context.get("settings"), dict) else {}
+    settings_items = [
+        item
+        for item in [
+            f"Feedback language: {settings.get('feedback_language')}",
+            f"Difficulty preference: {settings.get('difficulty_preference')}",
+        ]
+        if item and not item.endswith("None")
+    ]
+    if settings_items:
+        sections.append(PracticeContextSection(title="Practice settings", items=settings_items))
+
+    memories = await practice_service.list_active_memories(db, user_id=user_id, limit=8)
+    memory_items = [memory.content for memory in memories if memory.content]
+    if memory_items:
+        sections.append(PracticeContextSection(title="Active memories", items=memory_items))
+
+    source_session = context.get("source_session")
+    if isinstance(source_session, dict):
+        source_items = _source_session_context_items(source_session)
+        if source_items:
+            sections.append(PracticeContextSection(title="Source context", items=source_items))
+
+    recent_items: list[str] = []
+    for step in steps[-8:]:
+        if step.step_type in {"user_message", "user_output", "revision"}:
+            text = _coerce_str(step.user_input)
+            if text:
+                recent_items.append(f"User: {text}")
+        elif step.step_type in {"assistant_message", "ai_feedback", "summary"}:
+            text = _assistant_text_from_step(step)
+            if text:
+                recent_items.append(f"Coach: {text}")
+    if recent_items:
+        sections.append(PracticeContextSection(title="Recent conversation", items=recent_items))
+
+    summary = (
+        _coerce_str(session.summary)
+        or _coerce_str(session.ai_recommended_goal)
+        or _coerce_str(session.title)
+        or "AI is using your current practice session, settings, active memories, and recent turns."
+    )
+    return PracticeContextRead(session_id=session.id, summary=summary, sections=sections)
 
 
 def _ensure_active_session(session: Any) -> None:
@@ -410,6 +534,101 @@ async def get_session(
         db, user_id=current_user_id, session_id=session_id
     )
     return _session_to_read(session, steps)
+
+
+@router.get("/sessions/{session_id}/context", response_model=PracticeContextRead)
+async def get_session_context(
+    session_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeContextRead:
+    session = await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session_id
+    )
+    return await _visible_context_for_session(
+        db, user_id=current_user_id, session=session, steps=steps
+    )
+
+
+@router.post("/sessions/{session_id}/turns", response_model=PracticeTurnResponse)
+async def create_conversation_turn(
+    session_id: int,
+    payload: PracticeTurnRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+) -> PracticeTurnResponse:
+    session = await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    if session.status == "abandoned":
+        raise HTTPException(status_code=409, detail="practice session is abandoned")
+    message = payload.message.strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="message is required")
+
+    await practice_service.append_step(
+        db,
+        user_id=current_user_id,
+        session_id=session_id,
+        payload=PracticeStepCreate(
+            step_type="user_message",
+            user_input=message,
+            metadata={"client_intent": payload.client_intent}
+            if payload.client_intent
+            else {},
+        ),
+    )
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session_id
+    )
+    context = await _visible_context_for_session(
+        db, user_id=current_user_id, session=session, steps=steps
+    )
+    session_payload = _session_to_read(session, steps).model_dump(mode="json")
+    turn = await practice_ai_service.generate_conversation_turn(
+        user_message=message,
+        client_intent=payload.client_intent,
+        session_context={
+            "session": session_payload,
+            "visible_context": context.model_dump(mode="json"),
+        },
+    )
+    if turn.session_summary:
+        session.summary = turn.session_summary
+    assistant_step = await practice_service.append_step(
+        db,
+        user_id=current_user_id,
+        session_id=session_id,
+        payload=PracticeStepCreate(
+            step_type="assistant_message",
+            prompt=turn.assistant_message,
+            ai_response=turn.model_dump(mode="json"),
+            feedback_mode="conversation",
+            metadata={
+                "next_action": turn.next_action,
+                "context_used": turn.context_used,
+                "loop_state": turn.loop_state,
+            },
+        ),
+    )
+    if turn.suggested_memory_candidates:
+        await practice_service.save_memory_candidates(
+            db,
+            user_id=current_user_id,
+            session_id=session_id,
+            candidates=turn.suggested_memory_candidates,
+        )
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session_id
+    )
+    context = await _visible_context_for_session(
+        db, user_id=current_user_id, session=session, steps=steps
+    )
+    return PracticeTurnResponse(
+        session=_session_to_read(session, steps),
+        assistant_step=_step_to_read(assistant_step),
+        context=context,
+        turn=turn,
+    )
 
 
 @router.post("/sessions/{session_id}/steps", response_model=PracticeStepRead)
