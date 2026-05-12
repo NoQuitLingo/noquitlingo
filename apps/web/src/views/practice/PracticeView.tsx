@@ -10,7 +10,6 @@ import {
 import AppTopNav from "../../components/layout/AppTopNav";
 import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
 import PracticeSettingsPanel from "./PracticeSettingsPanel";
-import PracticeSessionRestore from "./PracticeSessionRestore";
 import PracticeToday from "./PracticeToday";
 import type {
   PracticeSession,
@@ -101,12 +100,6 @@ export default function PracticeView() {
     setSearchParams({ session_id: String(sessionId) });
   };
 
-  const backToHistory = () => {
-    setRestoredSession(null);
-    setSearchParams({ tab: "history" });
-    setActiveTab("history");
-  };
-
   const continueVariation = async (sessionId: number) => {
     try {
       const response = await continuePracticeSession(sessionId);
@@ -135,19 +128,26 @@ export default function PracticeView() {
   };
 
   const showToday = () => {
+    setRestoredSession(null);
     setSearchParams({});
     setActiveTab("today");
   };
 
   const showHistory = () => {
+    setRestoredSession(null);
     setSearchParams({ tab: "history" });
     setActiveTab("history");
   };
 
   const showSettings = () => {
+    setRestoredSession(null);
     setSearchParams({ tab: "settings" });
     setActiveTab("settings");
   };
+
+  const todayForPractice = restoredSession && today
+    ? { ...today, active_session: restoredSession }
+    : today;
 
   return (
     <div className="flex h-safe-viewport flex-col overflow-hidden bg-bg-base text-text-primary">
@@ -212,20 +212,14 @@ export default function PracticeView() {
                   Restoring practice session...
                 </div>
               ) : null}
-              {restoredSession ? (
-                <PracticeSessionRestore
-                  session={restoredSession}
-                  onBackToHistory={backToHistory}
-                  onContinueVariation={(sessionId) => void continueVariation(sessionId)}
-                />
-              ) : (
+              {!restoreLoading ? (
                 <PracticeToday
-                  today={today}
+                  today={todayForPractice}
                   initialQuickAction={sessionIdParam ? null : initialQuickAction}
                   onDone={() => navigate("/nav")}
                   onShowHistory={showHistory}
                 />
-              )}
+              ) : null}
             </>
           ) : null}
           {!loading && !error && activeTab === "history" ? (

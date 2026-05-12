@@ -80,6 +80,54 @@ describe("PracticeView", () => {
         next_step_policy: "minimum_then_optional",
       },
     });
+    practiceMocks.getPracticeSession.mockResolvedValue({
+      id: 3,
+      day_id: 1,
+      origin: "practice_page",
+      status: "completed",
+      title: "Describe today",
+      ai_recommended_goal: "Describe today",
+      difficulty: "core",
+      context_snapshot: {},
+      summary: "The user improved the sentence.",
+      suggested_review_points: [],
+      user_feedback: {},
+      started_at: "2026-05-11T12:00:00Z",
+      completed_at: "2026-05-11T12:05:00Z",
+      steps: [
+        {
+          id: 1,
+          step_order: 1,
+          step_type: "user_output",
+          user_input: "I tired today.",
+          ai_response: {},
+          metadata: {},
+          created_at: "2026-05-11T12:01:00Z",
+        },
+        {
+          id: 2,
+          step_order: 2,
+          step_type: "ai_feedback",
+          ai_response: {
+            positive_note: "You made a clear attempt.",
+            one_priority_fix: "Use be before tired.",
+            natural_version: "I am tired today.",
+            revision_prompt: "Rewrite it once.",
+          },
+          metadata: {},
+          created_at: "2026-05-11T12:02:00Z",
+        },
+        {
+          id: 3,
+          step_order: 3,
+          step_type: "revision",
+          user_input: "I am tired today.",
+          ai_response: {},
+          metadata: {},
+          created_at: "2026-05-11T12:03:00Z",
+        },
+      ],
+    });
     practiceMocks.getPracticeDays.mockResolvedValue({
       items: [
         {
@@ -202,7 +250,7 @@ describe("PracticeView", () => {
     ).toBeVisible();
   });
 
-  it("opens a continued history session in the writing loop", async () => {
+  it("restores a history session with saved progress", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={["/practice?tab=history"]}>
@@ -215,12 +263,32 @@ describe("PracticeView", () => {
     );
 
     await waitFor(() => {
+      expect(practiceMocks.getPracticeSession).toHaveBeenCalledWith(3);
+    });
+    expect(await screen.findByText("I tired today.")).toBeVisible();
+    expect(screen.getByText("Use be before tired.")).toBeVisible();
+    expect(screen.getByText("I am tired today.")).toBeVisible();
+    expect(practiceMocks.continuePracticeSession).not.toHaveBeenCalled();
+  });
+
+  it("starts a new variation from history when requested", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/practice?tab=history"]}>
+        <PracticeView />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /practice one more/i }),
+    );
+
+    await waitFor(() => {
       expect(practiceMocks.continuePracticeSession).toHaveBeenCalledWith(3);
     });
     expect(
       await screen.findByText("Continue from the saved sentence"),
     ).toBeVisible();
     expect(screen.getByText("Write one sentence from the saved context.")).toBeVisible();
-    expect(screen.queryByText("No original output saved.")).not.toBeInTheDocument();
   });
 });

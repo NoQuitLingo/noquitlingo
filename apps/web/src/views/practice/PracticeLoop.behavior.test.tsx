@@ -60,4 +60,53 @@ describe("PracticeStepper", () => {
     });
     expect(screen.getByText(/done\. this counts/i)).toBeVisible();
   });
+
+  it("restores saved progress from existing session steps", () => {
+    render(
+      <PracticeStepper
+        sessionId={3}
+        goal="Describe today"
+        starterPrompt="Write one sentence about today."
+        status="completed"
+        initialSteps={[
+          {
+            id: 1,
+            step_order: 1,
+            step_type: "user_output",
+            user_input: "I tired today.",
+            ai_response: {},
+            metadata: {},
+            created_at: "2026-05-11T12:01:00Z",
+          },
+          {
+            id: 2,
+            step_order: 2,
+            step_type: "ai_feedback",
+            ai_response: {
+              positive_note: "You made a clear attempt.",
+              one_priority_fix: "Use be before tired.",
+              natural_version: "I am tired today.",
+              revision_prompt: "Rewrite it once.",
+            },
+            metadata: {},
+            created_at: "2026-05-11T12:02:00Z",
+          },
+          {
+            id: 3,
+            step_order: 3,
+            step_type: "revision",
+            user_input: "I am tired today.",
+            ai_response: {},
+            metadata: {},
+            created_at: "2026-05-11T12:03:00Z",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("I tired today.")).toBeVisible();
+    expect(screen.getByText("Use be before tired.")).toBeVisible();
+    expect(screen.getByText("I am tired today.")).toBeVisible();
+    expect(screen.getByText(/done\. this counts/i)).toBeVisible();
+  });
 });

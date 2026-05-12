@@ -185,20 +185,20 @@ export default function PracticeHistoryTimeline({
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => void handleContinue(session.id)}
-                      disabled={continuingSessionId === session.id}
+                      onClick={() => onRestoreSession(session.id)}
                       className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                     >
-                      {continuingSessionId === session.id
-                        ? "Starting..."
-                        : "Practice from this again"}
+                      Practice from this again
                     </button>
                     <button
                       type="button"
-                      onClick={() => onRestoreSession(session.id)}
+                      onClick={() => void handleContinue(session.id)}
+                      disabled={continuingSessionId === session.id}
                       className="rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary disabled:opacity-60"
                     >
-                      View details
+                      {continuingSessionId === session.id
+                        ? "Starting..."
+                        : "Practice one more"}
                     </button>
                   </div>
                 </div>

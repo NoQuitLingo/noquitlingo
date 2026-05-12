@@ -88,7 +88,7 @@ describe("PracticeHistoryTimeline", () => {
     expect(
       screen.getByRole("button", { name: /practice from this again/i }),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: /view details/i })).toBeVisible();
+    expect(screen.getByRole("button", { name: /practice one more/i })).toBeVisible();
   });
 
   it("does not show empty placeholder days as history", async () => {

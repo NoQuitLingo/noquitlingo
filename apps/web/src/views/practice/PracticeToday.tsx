@@ -149,6 +149,8 @@ export default function PracticeToday({
             goal={practiceGoal}
             whyThisTask={whyThisTask}
             starterPrompt={starterPrompt}
+            initialSteps={activeSession.steps}
+            status={activeSession.status}
             onDone={onDone}
             onPracticeOneMore={() => void startPractice("one_minute")}
             onViewHistory={onShowHistory}

@@ -5,13 +5,15 @@ import {
   completePracticeSession,
   requestPracticeAIFeedback,
 } from "../../api/practice";
-import type { PracticeAIFeedback } from "./types";
+import type { PracticeAIFeedback, PracticeSession, PracticeStep } from "./types";
 
 interface PracticeStepperProps {
   sessionId: number;
   starterPrompt: string;
   goal?: string | null;
   whyThisTask?: string | null;
+  initialSteps?: PracticeStep[];
+  status?: PracticeSession["status"];
   onDone?: () => void;
   onPracticeOneMore?: () => void;
   onViewHistory?: () => void;
@@ -22,20 +24,66 @@ type StepperState =
   | "waiting_revision"
   | "completed_minimum";
 
+const findStep = (steps: PracticeStep[], type: string) =>
+  steps.find((step) => step.step_type === type);
+
+const asString = (value: unknown, fallback = "") =>
+  typeof value === "string" ? value : fallback;
+
+const asSuggestedMemoryCandidates = (value: unknown) =>
+  Array.isArray(value) ? (value as Array<Record<string, unknown>>) : [];
+
+const toSavedFeedback = (
+  step: PracticeStep | undefined,
+): PracticeAIFeedback | null => {
+  if (!step) return null;
+  const response = step.ai_response || {};
+  return {
+    positive_note: asString(response.positive_note, "You made a clear attempt."),
+    one_priority_fix: asString(response.one_priority_fix),
+    natural_version: asString(response.natural_version),
+    revision_prompt: asString(response.revision_prompt, "Rewrite it once."),
+    optional_deep_dive: asString(response.optional_deep_dive) || null,
+    suggested_memory_candidates: asSuggestedMemoryCandidates(
+      response.suggested_memory_candidates,
+    ),
+  };
+};
+
+const resolveInitialState = ({
+  status,
+  savedFeedback,
+  savedRevision,
+}: {
+  status?: PracticeSession["status"];
+  savedFeedback: PracticeAIFeedback | null;
+  savedRevision?: string | null;
+}): StepperState => {
+  if (status === "completed" || savedRevision?.trim()) return "completed_minimum";
+  if (savedFeedback) return "waiting_revision";
+  return "waiting_user_output";
+};
+
 export default function PracticeStepper({
   sessionId,
   starterPrompt,
   goal,
   whyThisTask,
+  initialSteps = [],
+  status,
   onDone,
   onPracticeOneMore,
   onViewHistory,
 }: PracticeStepperProps) {
-  const [stepperState, setStepperState] =
-    useState<StepperState>("waiting_user_output");
-  const [userOutput, setUserOutput] = useState("");
-  const [revision, setRevision] = useState("");
-  const [feedback, setFeedback] = useState<PracticeAIFeedback | null>(null);
+  const savedUserOutput = findStep(initialSteps, "user_output")?.user_input || "";
+  const savedRevision = findStep(initialSteps, "revision")?.user_input || "";
+  const savedFeedback = toSavedFeedback(findStep(initialSteps, "ai_feedback"));
+  const [stepperState, setStepperState] = useState<StepperState>(() =>
+    resolveInitialState({ status, savedFeedback, savedRevision }),
+  );
+  const [userOutput, setUserOutput] = useState(savedUserOutput);
+  const [revision, setRevision] = useState(savedRevision);
+  const [feedback, setFeedback] = useState<PracticeAIFeedback | null>(savedFeedback);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -166,6 +214,45 @@ export default function PracticeStepper({
           <p className="mt-2 text-sm leading-6 text-text-secondary">
             You finished the useful loop: write once, fix one thing, revise once.
           </p>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {userOutput ? (
+              <div className="rounded-2xl border border-border bg-bg-base/70 p-4">
+                <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
+                  Original
+                </p>
+                <p className="mt-2 text-sm leading-6 text-text-secondary">
+                  {userOutput}
+                </p>
+              </div>
+            ) : null}
+            {revision ? (
+              <div className="rounded-2xl border border-border bg-bg-base/70 p-4">
+                <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
+                  Revision
+                </p>
+                <p className="mt-2 text-sm leading-6 text-text-primary">
+                  {revision}
+                </p>
+              </div>
+            ) : null}
+          </div>
+          {feedback ? (
+            <div className="mt-3 rounded-2xl border border-border bg-bg-base/70 p-4">
+              <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
+                Feedback
+              </p>
+              {feedback.positive_note ? (
+                <p className="mt-2 text-sm font-semibold text-text-primary">
+                  {feedback.positive_note}
+                </p>
+              ) : null}
+              {feedback.one_priority_fix ? (
+                <p className="mt-2 text-sm leading-6 text-text-secondary">
+                  {feedback.one_priority_fix}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="mt-4 flex flex-wrap gap-2">
             {onDone ? (
               <button
