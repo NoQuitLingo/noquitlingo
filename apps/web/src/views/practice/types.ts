@@ -95,6 +95,14 @@ export interface PracticeAIFeedback {
   suggested_memory_candidates: Array<Record<string, unknown>>;
 }
 
+export interface PracticeContinuationContext {
+  context?: string;
+  contextLabel?: string;
+  sentence?: string;
+  feedback?: string;
+  goal?: string;
+}
+
 export interface PracticeStepCreatePayload {
   step_type: string;
   prompt?: string;

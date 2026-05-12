@@ -5,7 +5,12 @@ import {
   completePracticeSession,
   requestPracticeAIFeedback,
 } from "../../api/practice";
-import type { PracticeAIFeedback, PracticeSession, PracticeStep } from "./types";
+import type {
+  PracticeAIFeedback,
+  PracticeContinuationContext,
+  PracticeSession,
+  PracticeStep,
+} from "./types";
 
 interface PracticeStepperProps {
   sessionId: number;
@@ -15,6 +20,7 @@ interface PracticeStepperProps {
   initialSteps?: PracticeStep[];
   status?: PracticeSession["status"];
   mode?: "today" | "restored";
+  continuationContext?: PracticeContinuationContext | null;
   onDone?: () => void;
   onPracticeOneMore?: () => void;
   onContinueIdea?: () => void;
@@ -74,6 +80,7 @@ export default function PracticeStepper({
   initialSteps = [],
   status,
   mode = "today",
+  continuationContext,
   onDone,
   onPracticeOneMore,
   onContinueIdea,
@@ -188,6 +195,57 @@ export default function PracticeStepper({
               {starterPrompt}
             </p>
           </div>
+          {continuationContext ? (
+            <div className="mt-4 rounded-[1.5rem] border border-border bg-bg-elevated p-4 shadow-sm">
+              <div className="flex flex-col gap-1 md:flex-row md:items-end md:justify-between">
+                <div>
+                  <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                    Continuing from last sentence
+                  </p>
+                  {continuationContext.goal ? (
+                    <p className="mt-1 text-sm font-semibold text-text-primary">
+                      {continuationContext.goal}
+                    </p>
+                  ) : null}
+                </div>
+                <p className="text-xs text-text-muted">
+                  Keep the last context visible while you write.
+                </p>
+              </div>
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                {continuationContext.context ? (
+                  <div className="rounded-2xl border border-border bg-bg-base/70 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+                      {continuationContext.contextLabel || "Last context"}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-text-secondary">
+                      {continuationContext.context}
+                    </p>
+                  </div>
+                ) : null}
+                {continuationContext.sentence ? (
+                  <div className="rounded-2xl border border-border bg-bg-base/70 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+                      Last sentence
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-text-primary">
+                      {continuationContext.sentence}
+                    </p>
+                  </div>
+                ) : null}
+                {continuationContext.feedback ? (
+                  <div className="rounded-2xl border border-border bg-bg-base/70 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+                      Last feedback
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-text-secondary">
+                      {continuationContext.feedback}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
 
           {stepperState !== "completed_minimum" ? (
             <div className="mt-5 flex flex-col gap-5">

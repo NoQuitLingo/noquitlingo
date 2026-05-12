@@ -120,7 +120,11 @@ async def test_recommend_creates_recoverable_session(monkeypatch):
     monkeypatch.setattr(router, "practice_ai_service", _FakeAIService())
 
     response = await router.recommend_session(
-        PracticeRecommendRequest(quick_action="one_minute", timezone="UTC"),
+        PracticeRecommendRequest(
+            quick_action="one_minute",
+            check_in="I had a tiring workday.",
+            timezone="UTC",
+        ),
         db=object(),
         current_user_id="u1",
     )
@@ -128,6 +132,11 @@ async def test_recommend_creates_recoverable_session(monkeypatch):
     assert response.session.id == 2
     assert response.recommendation.goal == "Practice one sentence"
     assert response.day.local_date.isoformat() == "2026-05-11"
+    assert response.session.context_snapshot["request"] == {
+        "quick_action": "one_minute",
+        "check_in": "I had a tiring workday.",
+        "timezone": "UTC",
+    }
 
 
 @pytest.mark.asyncio
@@ -145,6 +154,8 @@ async def test_continue_session_returns_new_task_step(monkeypatch):
     assert response.session.id == 4
     assert response.session.steps[0].step_type == "task"
     assert response.session.steps[0].prompt == "Write one sentence from the saved context."
+    assert response.session.context_snapshot["request"]["source_session_id"] == 2
+    assert response.session.context_snapshot["source_session"]["id"] == 2
 
 
 def test_session_response_accepts_string_review_points_from_legacy_ai_payload():

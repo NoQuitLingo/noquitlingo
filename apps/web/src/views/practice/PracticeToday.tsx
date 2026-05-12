@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { recommendPracticeSession } from "../../api/practice";
 import type {
+  PracticeContinuationContext,
   PracticeRecommendResponse,
+  PracticeSession,
+  PracticeStep,
   PracticeTodayResponse,
 } from "./types";
 import PracticeStepper from "./PracticeStepper";
@@ -18,6 +21,65 @@ interface PracticeTodayProps {
 
 const resolveTimezone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const getString = (record: Record<string, unknown> | null, key: string) => {
+  const value = record?.[key];
+  return typeof value === "string" ? value.trim() : "";
+};
+
+const getSourceSteps = (sourceSession: Record<string, unknown>) =>
+  Array.isArray(sourceSession.steps)
+    ? (sourceSession.steps.filter(isRecord) as unknown as PracticeStep[])
+    : [];
+
+const findStep = (steps: PracticeStep[], type: string) =>
+  steps.find((step) => step.step_type === type);
+
+const getResponseString = (step: PracticeStep | undefined, key: string) =>
+  isRecord(step?.ai_response) ? getString(step.ai_response, key) : "";
+
+const buildContinuationContext = (
+  session: PracticeSession | null,
+): PracticeContinuationContext | null => {
+  const sourceSession = session?.context_snapshot.source_session;
+  if (!isRecord(sourceSession)) return null;
+
+  const sourceContext = sourceSession.context_snapshot;
+  const request = isRecord(sourceContext) && isRecord(sourceContext.request)
+    ? sourceContext.request
+    : null;
+  const steps = getSourceSteps(sourceSession);
+  const taskStep = findStep(steps, "task");
+  const originalStep = findStep(steps, "user_output");
+  const feedbackStep = findStep(steps, "ai_feedback");
+  const revisionStep = findStep(steps, "revision");
+  const checkIn = getString(request, "check_in");
+  const prompt = taskStep?.prompt?.trim() || "";
+  const context = checkIn || prompt;
+  const sentence =
+    revisionStep?.user_input?.trim() ||
+    getResponseString(feedbackStep, "natural_version") ||
+    originalStep?.user_input?.trim() ||
+    "";
+  const feedback =
+    getResponseString(feedbackStep, "one_priority_fix") ||
+    getResponseString(feedbackStep, "positive_note");
+  const goal =
+    getString(sourceSession, "ai_recommended_goal") ||
+    getString(sourceSession, "title");
+
+  if (!context && !sentence && !feedback && !goal) return null;
+  return {
+    context,
+    contextLabel: checkIn ? "Last context" : "Last prompt",
+    sentence,
+    feedback,
+    goal,
+  };
+};
 
 export default function PracticeToday({
   today,
@@ -95,6 +157,7 @@ export default function PracticeToday({
     (typeof savedWhyThisTask === "string" ? savedWhyThisTask : null);
   const isRestoredSession =
     Boolean(restoredSessionId) && activeSession?.id === restoredSessionId;
+  const continuationContext = buildContinuationContext(activeSession);
   const continueCurrentIdea = () => {
     if (activeSession && onContinueSession) {
       onContinueSession(activeSession.id);
@@ -164,6 +227,7 @@ export default function PracticeToday({
             initialSteps={activeSession.steps}
             status={activeSession.status}
             mode={isRestoredSession ? "restored" : "today"}
+            continuationContext={continuationContext}
             onDone={onDone}
             onPracticeOneMore={() => void startPractice("one_minute")}
             onContinueIdea={isRestoredSession ? continueCurrentIdea : undefined}

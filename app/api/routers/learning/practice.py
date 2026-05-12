@@ -110,6 +110,18 @@ def _memory_to_read(memory: Any) -> PracticeMemoryRead:
     )
 
 
+def _request_to_context(payload: PracticeRecommendRequest) -> dict[str, Any]:
+    context: dict[str, Any] = {}
+    for key, value in payload.model_dump(mode="json").items():
+        if isinstance(value, str):
+            value = value.strip()
+            if value:
+                context[key] = value
+        elif value is not None:
+            context[key] = value
+    return context
+
+
 async def _build_context(
     db: AsyncSession,
     *,
@@ -200,6 +212,7 @@ async def recommend_session(
         settings=settings,
         source_session_id=payload.source_session_id,
     )
+    context["request"] = _request_to_context(payload)
     recommendation = await practice_ai_service.recommend_task(
         request=payload,
         context=context,
@@ -412,6 +425,7 @@ async def continue_session(
         settings=settings,
         source_session_id=session_id,
     )
+    context["request"] = _request_to_context(request)
     recommendation = await practice_ai_service.recommend_task(
         request=request,
         context=context,
