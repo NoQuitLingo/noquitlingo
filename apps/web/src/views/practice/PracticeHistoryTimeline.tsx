@@ -38,6 +38,13 @@ const getFeedbackLabels = (session: PracticeSession) => {
 const getRestoreLabel = (session: PracticeSession) =>
   session.status === "completed" ? "Review sentence" : "Finish draft";
 
+const hasWrittenSentence = (session: PracticeSession) =>
+  session.steps.some(
+    (step) =>
+      (step.step_type === "user_output" || step.step_type === "revision") &&
+      Boolean(step.user_input?.trim()),
+  );
+
 export default function PracticeHistoryTimeline({
   onRestoreSession,
   onContinueSession,
@@ -85,7 +92,12 @@ export default function PracticeHistoryTimeline({
     }
   };
 
-  const visibleDays = days.filter((day) => day.sessions.length > 0);
+  const visibleDays = days
+    .map((day) => {
+      const sessions = day.sessions.filter(hasWrittenSentence);
+      return { ...day, sessions, session_count: sessions.length };
+    })
+    .filter((day) => day.sessions.length > 0);
 
   return (
     <section className="flex flex-col gap-4">

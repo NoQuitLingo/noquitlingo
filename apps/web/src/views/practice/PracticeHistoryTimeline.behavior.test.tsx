@@ -23,9 +23,35 @@ describe("PracticeHistoryTimeline", () => {
           status: "active",
           daily_summary: "Practiced reasons and ongoing states.",
           daily_memory_summary: "Skeleton hints worked well.",
-          session_count: 1,
+          session_count: 2,
           total_minutes: 6,
           sessions: [
+            {
+              id: 3,
+              day_id: 1,
+              origin: "continuation",
+              status: "active",
+              title: "Continue from the saved sentence",
+              ai_recommended_goal: "Continue from the saved sentence",
+              difficulty: "easy",
+              context_snapshot: {},
+              summary: null,
+              suggested_review_points: [],
+              user_feedback: {},
+              started_at: "2026-05-11T12:08:00Z",
+              completed_at: null,
+              steps: [
+                {
+                  id: 4,
+                  step_order: 1,
+                  step_type: "task",
+                  prompt: "Write one sentence from the saved context.",
+                  ai_response: {},
+                  metadata: {},
+                  created_at: "2026-05-11T12:08:00Z",
+                },
+              ],
+            },
             {
               id: 2,
               day_id: 1,
@@ -85,6 +111,9 @@ describe("PracticeHistoryTimeline", () => {
     expect(screen.getByText(/I tired today\./i)).toBeVisible();
     expect(screen.getByText("I am tired today.")).toBeVisible();
     expect(screen.getByText("Use be before tired.")).toBeVisible();
+    expect(screen.getByText(/2026-05-11 · 1 sentences · 6 min/i)).toBeVisible();
+    expect(screen.queryByText("Continue from the saved sentence")).not.toBeInTheDocument();
+    expect(screen.queryByText("No feedback summary yet.")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /review sentence/i }),
     ).toBeVisible();

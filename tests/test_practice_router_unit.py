@@ -114,6 +114,88 @@ class _FakeContinuationPracticeService(_FakePracticeService):
         return session
 
 
+class _FakeHistoryPracticeService(_FakePracticeService):
+    async def list_days(self, _db, *, user_id, limit, offset):
+        return [
+            SimpleNamespace(
+                id=1,
+                local_date=date(2026, 5, 12),
+                timezone="UTC",
+                status="active",
+                daily_summary=None,
+                daily_memory_summary=None,
+                session_count=2,
+                total_minutes=0,
+            )
+        ]
+
+    async def count_days(self, _db, *, user_id):
+        return 1
+
+    async def list_sessions_for_day(self, _db, *, user_id, day_id):
+        return [
+            SimpleNamespace(
+                id=10,
+                day_id=day_id,
+                origin="continuation",
+                status="active",
+                title="Empty continuation",
+                ai_recommended_goal="Empty continuation",
+                difficulty="easy",
+                context_snapshot={},
+                summary=None,
+                suggested_review_points=[],
+                user_feedback={},
+                started_at=datetime(2026, 5, 12, 9, 0, tzinfo=UTC),
+                completed_at=None,
+            ),
+            SimpleNamespace(
+                id=11,
+                day_id=day_id,
+                origin="practice_page",
+                status="completed",
+                title="Real sentence",
+                ai_recommended_goal="Real sentence",
+                difficulty="core",
+                context_snapshot={},
+                summary="The user wrote a sentence.",
+                suggested_review_points=[],
+                user_feedback={},
+                started_at=datetime(2026, 5, 12, 9, 5, tzinfo=UTC),
+                completed_at=datetime(2026, 5, 12, 9, 10, tzinfo=UTC),
+            ),
+        ]
+
+    async def list_steps_for_session(self, _db, *, user_id, session_id):
+        if session_id == 10:
+            return [
+                SimpleNamespace(
+                    id=20,
+                    step_order=1,
+                    step_type="task",
+                    prompt="Write one sentence from the saved context.",
+                    user_input=None,
+                    ai_response={},
+                    feedback_mode=None,
+                    metadata_json={},
+                    created_at=datetime(2026, 5, 12, 9, 0, tzinfo=UTC),
+                )
+            ]
+        return [
+            SimpleNamespace(
+                id=21,
+                step_order=1,
+                step_type="user_output",
+                prompt=None,
+                user_input="I am tired today.",
+                ai_response={},
+                feedback_mode=None,
+                metadata_json={},
+                created_at=datetime(2026, 5, 12, 9, 6, tzinfo=UTC),
+            )
+        ]
+
+
 @pytest.mark.asyncio
 async def test_recommend_creates_recoverable_session(monkeypatch):
     monkeypatch.setattr(router, "practice_service", _FakePracticeService())
@@ -156,6 +238,22 @@ async def test_continue_session_returns_new_task_step(monkeypatch):
     assert response.session.steps[0].prompt == "Write one sentence from the saved context."
     assert response.session.context_snapshot["request"]["source_session_id"] == 2
     assert response.session.context_snapshot["source_session"]["id"] == 2
+
+
+@pytest.mark.asyncio
+async def test_list_days_omits_task_only_continuation_sessions(monkeypatch):
+    monkeypatch.setattr(router, "practice_service", _FakeHistoryPracticeService())
+
+    response = await router.list_days(
+        limit=20,
+        offset=0,
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.total == 1
+    assert response.items[0].session_count == 1
+    assert [session.id for session in response.items[0].sessions] == [11]
 
 
 def test_session_response_accepts_string_review_points_from_legacy_ai_payload():

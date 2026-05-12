@@ -76,6 +76,14 @@ def _session_to_read(session: Any, steps: list[Any] | None = None) -> PracticeSe
     )
 
 
+def _session_has_written_sentence(steps: list[Any]) -> bool:
+    return any(
+        step.step_type in {"user_output", "revision"}
+        and bool((step.user_input or "").strip())
+        for step in steps
+    )
+
+
 def _day_to_read(
     day: Any,
     sessions: list[Any] | None = None,
@@ -89,7 +97,7 @@ def _day_to_read(
         status=day.status,
         daily_summary=day.daily_summary,
         daily_memory_summary=day.daily_memory_summary,
-        session_count=day.session_count or 0,
+        session_count=len(sessions) if sessions is not None else day.session_count or 0,
         total_minutes=day.total_minutes or 0,
         sessions=[
             _session_to_read(session, session_steps.get(session.id, []))
@@ -255,13 +263,19 @@ async def list_days(
         sessions = await practice_service.list_sessions_for_day(
             db, user_id=current_user_id, day_id=day.id
         )
-        session_steps = {
-            session.id: await practice_service.list_steps_for_session(
+        session_steps = {}
+        visible_sessions = []
+        for session in sessions:
+            steps = await practice_service.list_steps_for_session(
                 db, user_id=current_user_id, session_id=session.id
             )
-            for session in sessions
-        }
-        items.append(_day_to_read(day, sessions, session_steps))
+            if not _session_has_written_sentence(steps):
+                continue
+            visible_sessions.append(session)
+            session_steps[session.id] = steps
+        if not visible_sessions:
+            continue
+        items.append(_day_to_read(day, visible_sessions, session_steps))
     return PracticeDaysResponse(items=items, total=total, limit=limit, offset=offset)
 
 
@@ -277,13 +291,17 @@ async def get_day(
     sessions = await practice_service.list_sessions_for_day(
         db, user_id=current_user_id, day_id=day.id
     )
-    session_steps = {
-        session.id: await practice_service.list_steps_for_session(
+    session_steps = {}
+    visible_sessions = []
+    for session in sessions:
+        steps = await practice_service.list_steps_for_session(
             db, user_id=current_user_id, session_id=session.id
         )
-        for session in sessions
-    }
-    return _day_to_read(day, sessions, session_steps)
+        if not _session_has_written_sentence(steps):
+            continue
+        visible_sessions.append(session)
+        session_steps[session.id] = steps
+    return _day_to_read(day, visible_sessions, session_steps)
 
 
 @router.get("/sessions/{session_id}", response_model=PracticeSessionRead)
