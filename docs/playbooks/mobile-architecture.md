@@ -76,6 +76,14 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Current non-Android native `Live CC` uses the existing `expo-audio` player, `AudioService.startLiveCaptionSampleStream`, and `mobileLiveCaptionController.ts` to stream playback samples to the backend realtime-caption WebSocket proxy; keep it gated to a playable audio URI plus native sampling support. Android must not use `expo-audio` sampling because it is Visualizer-backed waveform data rather than decoded PCM; Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap and mirrors playback pause/resume/seek/rate changes from the normal Podcast player.
 - Live CC is not an Intensive Listening mode and should not be shown inside the transcript-backed player.
 
+## Mobile Style Guardrails
+
+- Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.
+- Mobile full-screen/page backgrounds must have explicit RN `style` fallbacks (`surfaceStyles.page` / `surfaceStyles.pageBackground`) in addition to `bg-bg-base`; do not rely on NativeWind alone for opaque roots, and do not place fixed-height backdrop wash bands behind scroll views because they create visible white/gray split lines during Home scrolling.
+- Mobile foundation alpha backgrounds (`bg-bg-base/xx`, `bg-bg-surface/xx`, `bg-bg-elevated/xx`) are banned in source; use `StyleSheet`/`nativeWindFallbacks` with explicit `rgba(...)` and keep `apps/mobile/src/styles/mobilePageBackground.test.ts` green.
+- Mobile podcast detail styling must reuse `apps/mobile/src/components/podcast/podcastStyles.ts` (web-aligned accent/border/tint constants) and `apps/mobile/src/components/podcast/transcriptStatus.ts`; avoid `border-*/xx` alpha token classes on podcast detail/search/header surfaces because NativeWind fallback can render black borders on real devices.
+- Mobile style guardrail command: `pnpm --filter @lumoralingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
+
 ## Debug Route Parity
 
 - Mobile review debug pages:

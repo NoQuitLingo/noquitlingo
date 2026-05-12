@@ -64,3 +64,11 @@ description: Use when changing /nav information architecture, no-history onboard
 - `/performance` contribution graph (`apps/web/src/components/performance/widgets/StudyContributionGraph.tsx`) uses fixed ~1-year geometry with absolute minute thresholds (`0`, `1-14`, `15-44`, `45-89`, `>=90`) from dedicated 365-day `GET /api/performance/study-time` fetch.
 - Contribution graph mobile layout pitfall: do not wrap the calendar with `flex ... justify-center` inside a horizontal scroller; it causes centered clipping and incorrect scroll range. Use a width-preserving wrapper (`w-max min-w-full`) so `scrollWidth` reflects the true content width.
 - Contribution graph mobile auto-align pitfall: avoid one-time guard refs that skip follow-up effects under React StrictMode. Initial alignment must tolerate late layout by using delayed retries plus resize/mutation re-alignment.
+
+## Media URL Resolution
+
+- All web media/resource URL resolution must be centralized in `apps/web/src/utils/mediaUrl.ts`. For browser-native URL sinks (`img/src`, `audio/src`, `sendBeacon`, etc.) use `resolveBackendResourceUrl` / `buildContentAssetUrl` / `resolveCoverImageUrl`. Avoid ad-hoc `resolveApiUrl(...)` or relative `/api/...` string assembly in views/components.
+- Nav cover/thumbnail URLs from backend payloads (especially relative `/api/content/asset?...`) must be resolved with backend-origin helpers so desktop/web backend override does not fall back to local dev origin and trigger `404`.
+- For cross-origin desktop override over plain HTTP IP origins, nav cover asset URLs should include access-token query fallback (`token=...`) because refresh-token cookies may be unavailable on subresource requests; otherwise `/api/content/asset` can fail with `401`.
+- Content asset token-query fallback policy is centralized: `mediaUrl` uses `accessTokenFallback: auto` for `/api/content/asset` and `never` for non-asset endpoints (e.g. podcast session beacon/audio playback URLs).
+- Guardrail via `apps/web/scripts/check-content-asset-url.mjs` (`pnpm --filter @lumoralingo/web run lint:asset-url`) blocks new hardcoded `/api/content/asset?...` usage outside `mediaUrl.ts`.

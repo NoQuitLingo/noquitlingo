@@ -211,29 +211,22 @@ uv run pytest tests/test_deepgram_websocket.py -v
 
 ## Environment Configuration
 
-Create a `.env` file in the project root:
+Create a `.env` file in the project root (see `.env.example` for full options):
 
 ```env
 # Required for LLM features
 DEEPSEEK_API_KEY=your_key
-DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
 MODEL_NAME=deepseek-chat
 
 # Required for Voice feature
 GEMINI_API_KEY=your_key
-DASHSCOPE_API_KEY=your_key # Alibaba Cloud Dashscope (Qwen)
 
-# Database (defaults to local postgres)
+# Database
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice
-SQL_ECHO=false  # Set true to log SQL statements and parameters
 
-# Network / TLS
-OUTBOUND_SSL_VERIFY=true  # Keep true in production; set false only for trusted local proxy debugging
-
-# Authentication (IMPORTANT: Change SECRET_KEY in production!)
-# Generate with: openssl rand -hex 32
+# Authentication (Generate with: openssl rand -hex 32)
 SECRET_KEY=your-32-byte-hex-secret-key
-ALLOW_REGISTRATION=true  # Set to false to disable public registration
+ALLOW_REGISTRATION=true
 ```
 
 ## Database Management
@@ -351,16 +344,8 @@ The application supports loading multiple MDX dictionaries simultaneously.
   - Navigation consistency is strict: use `navigateBackOr` and reuse `AppTopNav` across top-level routes; `Library` and `Discover` source tabs remain responsibility-split.
   - Podcast collection routing/count contracts on nav (`/nav?collection=podcast`, `/api/podcast/feeds`) must be preserved.
   - Theme contracts remain token-driven (`bg`/`semantic`/`chart` split), and performance heatmap keeps dedicated 365-day data contract.
-  - Study-time timezone contract is strict: analytics timestamps use UTC semantics (`TIMESTAMPTZ`), and DB sessions enforce UTC in `app/core/db.py`; do not reintroduce naive local-wall-clock assumptions in performance queries.
-  - `/api/performance/study-time` timezone handling must stay IANA-based (`tz` query), with invalid values falling back to `UTC` and response metadata including requested/resolved timezone context.
-  - Daily study-time output must prune future local-day buckets (relative to the resolved timezone) to avoid phantom "tomorrow" bars on the stats heatmap.
-  - Web media/resource URL resolution must be centralized in `apps/web/src/utils/mediaUrl.ts`; for browser-native URL sinks (`img/src`, `audio/src`, `sendBeacon`, etc.) use `resolveBackendResourceUrl` / `buildContentAssetUrl` / `resolveCoverImageUrl`, and avoid ad-hoc `resolveApiUrl(...)` or relative `/api/...` string assembly in views/components.
-  - Nav cover/thumbnail URLs from backend payloads (especially relative `/api/content/asset?...`) must be resolved with backend-origin helpers so desktop/web backend override does not fall back to local dev origin and trigger `404`.
-  - For cross-origin desktop override over plain HTTP IP origins, nav cover asset URLs should include access-token query fallback (`token=...`) because refresh-token cookies may be unavailable on subresource requests; otherwise `/api/content/asset` can fail with `401`.
-  - Content asset token-query fallback policy is centralized: `mediaUrl` uses `accessTokenFallback: auto` for `/api/content/asset` and `never` for non-asset endpoints (e.g. podcast session beacon/audio playback URLs).
-  - Guardrail remains enabled via `apps/web/scripts/check-content-asset-url.mjs` (`pnpm --filter @lumoralingo/web run lint:asset-url`) to block new hardcoded `/api/content/asset?...` usage outside `mediaUrl.ts`.
-  - Performance heatmap mobile geometry must keep the horizontal scroller width-truthful (`w-max min-w-full`) and must not use `justify-center` wrappers that produce centered clipping and broken right-edge auto-alignment.
-  - Performance heatmap right-edge auto-alignment must tolerate delayed layout (mobile real devices + StrictMode): do not depend on one-time guard refs; keep delayed retries with resize/mutation re-alignment.
+  - Study-time timezone contract: timestamps use UTC semantics (`TIMESTAMPTZ`); `/api/performance/study-time` uses IANA timezone (`tz` query) with invalid fallback to `UTC`; daily output prunes future local-day buckets.
+  - Web media/resource URL resolution must be centralized in `apps/web/src/utils/mediaUrl.ts`; use `resolveBackendResourceUrl` / `buildContentAssetUrl` / `resolveCoverImageUrl`, avoid ad-hoc `/api/...` strings. Content asset URLs use `accessTokenFallback: auto` for cross-origin desktop; guardrail: `pnpm --filter @lumoralingo/web run lint:asset-url`.
 
 ### Vocabulary Context History
 
@@ -407,21 +392,15 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
 - Detailed runtime/transcription rules moved to `docs/playbooks/podcast-system-runtime.md`.
 - Memory contract (keep in mind):
   - Favorites remain server-backed (`podcast_favorite_episodes` + `/api/podcast/favorites*`).
-  - Backend router split under `/api/podcast` (feed/session/download/transcription routes) is stable and should stay modular.
-  - Feed detail uses server-side `q` filtering and optional `resume_episode`; podcast session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
-  - Podcast progress authority is `podcast_episode_progress`: `position_seconds` is the only saved playback position, controls resume and visible progress bars, and may move backward during rewind/replay; `is_finished` remains sticky and independent from the progress bar. Do not reintroduce podcast progress authority through `content_progress_cursors`, `user_episode_states`, or high-water/furthest progress fields.
-  - Performance aggregation is version-aware: v2 sessions aggregate from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, while v1 stays on `podcast_listening_sessions.total_active_seconds` fallback (no double count).
-  - Intensive podcast v2 tracking may mark bounded paused transcript work as study-active through snapshot `is_interacting`; stats still read only committed delta rows, but those rows can now include active jump/lookup windows in intensive mode.
-  - Podcast v2 delta timestamp contract is UTC-aware (`podcast_listening_deltas.occurred_at`): keep epoch/client timestamp conversion in UTC and avoid naive datetime writes.
-  - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics, no client-estimated study-time merge into performance totals).
-  - Podcast web playback/session URL sinks must go through `resolveBackendResourceUrl` in `apps/web/src/utils/mediaUrl.ts` (including `sendBeacon` ingest URL and remote `audio_url` playback fallback) so backend override applies consistently.
-  - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
-  - Podcast offline scope must derive from active account context (account-bound backend origin + active-account token), not legacy `user_settings`/global `access_token`; otherwise cross-backend ID contamination causes downloads badge/list mismatch and wrong episode metadata.
-  - Mobile podcast library subscription ordering must mirror web feed-access prioritization: entering a subscribed feed bumps a scoped local access counter, and library channel cards sort descending by that counter so recently/frequently opened channels surface first.
-  - Podcast layout keeps `AppTopNav` consistency, and playback UI state remains driven by native audio events + mediaSession interruption guards.
-  - Podcast Live CC provider routing stays backend-owned through `/api/realtime-captions/ws?provider=...`; `fun_asr` uses `DASHSCOPE_API_KEY`, while `xfyun_rtasr` uses backend-only `XFYUN_RTASR_APP_ID` / `XFYUN_RTASR_ACCESS_KEY_ID` / `XFYUN_RTASR_ACCESS_KEY_SECRET` and paced PCM16 16 kHz frames.
-  - Xfyun RTASR `seg_id` values can increment for cumulative revisions of the same recognition window; backend mapping must diff against the prior emitted cumulative text (token-tail tolerant), not treat `seg_id` as a stable utterance key, or Live CC repeats entire paragraphs.
-  - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the playbook runbook.
+  - Podcast progress authority is `podcast_episode_progress`: `position_seconds` is the only saved playback position; `is_finished` is independent and sticky. Do not reintroduce progress authority through `content_progress_cursors` or `user_episode_states`.
+  - Session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
+  - Performance aggregation is version-aware: v2 from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, v1 from `podcast_listening_sessions.total_active_seconds` fallback (no double count).
+  - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics).
+  - Podcast web playback/session URL sinks must go through `resolveBackendResourceUrl` in `apps/web/src/utils/mediaUrl.ts` so backend override applies consistently.
+  - Podcast offline scope must derive from active account context (account-bound backend origin + active-account token).
+  - Downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
+  - Live CC provider routing stays backend-owned; Intensive Listening remains transcript-backed and must not show Live CC controls.
+  - Intensive transcription contract is preserved in the playbook runbook.
 
 ### Audiobook System
 
@@ -445,12 +424,12 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 ### Comic Provider Boundaries
 
-- **Provider**: `app/services/content_providers/comic/provider.py` currently supports ZIP/CBZ archives only; do not add RAR/7z/PDF/MOBI/OCR without a dependency and threat-model review.
-- **Manifest contract**: `ComicManifest` is the single backend source of truth for comic catalog, units, bundle, asset, and progress metadata. Build it through `app/services/content_providers/comic/manifest.py` and cache it through `manifest_cache.py` instead of re-listing archive pages ad hoc.
-- **Asset path contract**: clients must treat comic page assets as opaque `pages/{index}` paths. Do not expose raw archive entry names in client-facing asset URLs.
-- **Metadata contract**: catalog and bundle metadata should come from the manifest. Catalog items expose ComicInfo metadata, cover asset path, page count, and thumbnail URL; bundle metadata additionally exposes page refs with byte sizes, optional dimensions, roles, and reading direction.
-- **Invalid archive contract**: invalid ZIP/CBZ files remain visible in catalog with `page_count=0` and `metadata.error`, but they must not resolve for units, bundle, asset, or progress access.
-- **Visual Reading completion/history contract**: comic completion is durable on `content_progress.is_completed` + `completed_at`; reaching the final page sets completion idempotently, rereading may move the saved page backward without clearing completion, Continue hides explicit completed items plus legacy final-page progress, and comic catalog responses should expose `card_state`, progress labels, and missing-file problem items for Web/Mobile libraries.
+- Detailed contract moved to `docs/playbooks/comic-content-protocol.md`.
+- Memory contract (keep in mind):
+  - Provider supports ZIP/CBZ only; do not add RAR/7z/PDF/MOBI/OCR without dependency and threat-model review.
+  - `ComicManifest` is the single backend source of truth for catalog, units, bundle, asset, and progress metadata.
+  - Clients must treat comic page assets as opaque `pages/{index}` paths; do not expose raw archive entry names.
+  - Comic completion is durable on `content_progress.is_completed` + `completed_at`; rereading may move saved page backward without clearing completion.
 
 ### EPUB Provider Boundaries
 
@@ -499,6 +478,12 @@ Unified rendering system for different content types (epub, podcast, audiobook).
 - Use `getCollocations` callback (NOT static collocations array) - each sentence needs its own collocations
 - `MemoizedSentence.jsx` re-exports `SentenceBlock` - always use `SentenceBlock` for new code
 - Collocation detection outputs `reasoning` (English rationale) + `difficulty` (1/2/3) + optional `confidence`; frontend/mobile apply global real-time filtering via `collocationDisplayLevel` (`basic|core|full`) across reading/sentence-study/podcast/audiobook/review flows
+- Reading wordlist highlight toggle must only control `highlightSet` (CET/COCA); do not gate study highlights with the same flag
+- Reading study highlight baseline hydrates from global `bundle.study_highlights` (SentenceStudy clicks), then merges source-scoped lookup logs
+- If wordlist switching appears ineffective, first verify `/api/books/` is non-empty (seed via `uv run python scripts/seed_word_lists.py`)
+- Cross-mode continuity: Sentence Study unknown-word continuity depends on `bundle.study_highlights` global aggregation
+- Pass custom logic via props; the renderer handles all rendering internally
+- Reading progressive collocation loading must keep container-scoped sentence re-observation (MutationObserver on the reading container, not global document)
 
 ### Coach Service (Agentic)
 
@@ -578,17 +563,13 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 
 ### 4.5 Content Review Queues
 
-- Content-level review queues remain separate from the sentence-level SM-2 queue; do not merge Reading/Podcast content review into `review_items` / `/api/review/*`.
-- The shared substrate is `content_review_items`, `content_review_signals`, and `content_review_sessions` (ORM: `app/models/learning/content_review_orm.py`; service: `app/services/learning/content_review_service.py`).
-- `/review` is the segmented landing page for `Sentence`, `Reading`, and `Podcast`; sentence SM-2 remains the dedicated in-session route at `/review/sentences`.
-- Reading auto-enrolls once on first chapter completion through `app/api/routers/content_interfaces/reading.py` + `content_review_service.upsert_reading_chapter_item`; later ordinary rereads must not create duplicates or reschedule the content-review item.
-- Reading content-review mode reuses `/reading` with query context (`review_mode=content_review`, `review_item_id=...`); keep normal `WordInspector` behavior while also recording token-level or collocation-level difficulty signals with sentence context.
-- Podcast review enrollment is manual from intensive-player completion via `POST /api/content-review/podcast/{episode_id}/enqueue`; the old podcast sentence-level `Add All to Review` study-basket path is removed.
-- Content-review session start is resume-first: `POST /api/content-review/items/{item_id}/sessions` should return the existing active session for ordinary re-entry instead of interrupting it and creating a fresh one.
-- `content_review_sessions.progress_state` + `progress_updated_at` own in-progress Podcast Review resume state; `result_summary` remains final-outcome data only.
-- Podcast review web resume is keyed by `signal_key` (not only array index) and autosaves through `PUT /api/content-review/items/{item_id}/sessions/{session_id}/progress`.
-- Content-review completion and abandon writes are keyed by `review_session_id` and must remain idempotent; repeated completion/abandon for the same session must return stored results without double-applying scheduling.
-- Interrupted content-review sessions do not change schedule; only explicit abandon resets the item back to stage 0.
+- Detailed rules moved to `docs/playbooks/content-review-queues.md`.
+- Memory contract (keep in mind):
+  - Content-level review queues remain separate from sentence-level SM-2; do not merge Reading/Podcast content review into `review_items` / `/api/review/*`.
+  - Reading auto-enrolls once on first chapter completion; later rereads must not create duplicates or reschedule.
+  - Podcast review enrollment is manual from intensive-player completion; old sentence-level `Add All to Review` path is removed.
+  - Session start is resume-first; Podcast review web resume is keyed by `signal_key`.
+  - Completion and abandon writes are idempotent; only explicit abandon resets item to stage 0.
 
 ### 5. Async/Sync Hybrid
 
@@ -635,18 +616,6 @@ Windows testing conflicts, Tailwind CSS variable issues, NativeWind alpha syntax
 
 See: [Content Renderer Playbook](docs/playbooks/content-renderer.md) for detailed pitfalls and solutions.
 
-**Quick Reference**:
-
-- Use `studyWordSet` + `studyPhraseSet` (NOT `studyHighlightSet`)
-- Use `getCollocations` callback (NOT static collocations array)
-- `MemoizedSentence.jsx` re-exports `SentenceBlock` - always use `SentenceBlock` for new code
-- Reading wordlist highlight toggle must only control `highlightSet` (CET/COCA); do not gate study highlights with the same flag
-- Reading study highlight baseline should hydrate from global `bundle.study_highlights` (SentenceStudy word/phrase clicks), then merge source-scoped lookup logs for sidebar/actions
-- If wordlist switching appears ineffective, first verify `/api/books/` is non-empty (seed via `uv run python scripts/seed_word_lists.py`)
-- Cross-mode continuity contract: Sentence Study unknown-word continuity into Reading depends on `bundle.study_highlights` global aggregation (from `SentenceLearningRecord` clicks)
-- When using renderer, pass custom logic via props (renderer handles all rendering internally)
-- Reading progressive collocation loading must keep container-scoped sentence re-observation (MutationObserver on the reading container, not global document). If removed, newly lazy-rendered sentences show text but never trigger collocation extraction/rendering.
-
 ### Mobile Viewport & Full-Screen Layout Pitfalls
 
 Web 全屏页面（精听播放器、Audiobook 播放器）在真机移动浏览器上的三个高频陷阱，DevTools 模拟器无法复现。See: [Mobile Viewport Pitfalls Playbook](docs/playbooks/mobile-viewport-pitfalls.md)
@@ -665,23 +634,15 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 
 - Detailed mobile architecture rules moved to `docs/playbooks/mobile-architecture.md`.
 - Memory contract (keep in mind):
-  - Reading/Sentence Study list entry stays shared in `UnifiedArticleListMobile.tsx`, with catalog/units legacy compatibility (`items/books`, `units/articles`).
-  - Mobile Reading article rendering is native-first under `apps/mobile/src/features/reading/native/` (`NativeReadingRenderer` + sentence anchor registry + bottom-sheet lookup sheet); do not reintroduce the old mobile `WebView`/`htmlGenerator.ts` reading path.
-  - Mobile Reading chrome must stay web-aligned: fixed toolbar has actions only (no persistent article title), article title lives in scrollable content with duplicate leading heading suppressed, and Lookups remains a right-middle floating trigger rather than a toolbar item.
-  - Mobile Reading lookup bottom sheet should own sheet motion separately from modal/backdrop lifecycle: bind drag gestures to a wide handle area, translate the sheet while dragging, use `Modal animationType="none"`, and hide/disable the backdrop immediately when drag-close is committed before unmounting after sheet animation.
+  - Reading/Sentence Study list entry stays shared in `UnifiedArticleListMobile.tsx`.
+  - Mobile Reading article rendering is native-first under `apps/mobile/src/features/reading/native/`; do not reintroduce the old mobile `WebView`/`htmlGenerator.ts` reading path.
   - Mobile reading collocation/filter semantics must stay aligned with web `SentenceBlock.tsx`, with single-source filtering logic in `packages/shared/src/utils/collocationHighlight.ts`.
-  - Mobile Reading highlight rendering must preserve the rich/plain window architecture: rich windows use wrapped token `Text` boxes with real `borderBottomColor` for study/collocation underlines, while off-window sentences stay plain for fast scrolling. Do not use RN inline `textDecorationColor`, do not merge short study phrases into one RN `Text`, do not reintroduce experimental native `LumoraReadingText`, and do not make the whole article rich-rendered; detailed failed attempts and final values are in `docs/playbooks/mobile-dev-pitfalls.md` section 20.
   - `CollocationLevelSwitch.tsx` remains the shared UI for `collocationDisplayLevel` across reading/sentence-study/podcast/audiobook mobile flows.
   - Settings parity with web is strict (`podcastSpeed`, `transcriptionRemote*` key semantics and provider-specific parameter mapping).
-  - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.
-  - Mobile full-screen/page backgrounds must have explicit RN `style` fallbacks (`surfaceStyles.page` / `surfaceStyles.pageBackground`) in addition to `bg-bg-base`; do not rely on NativeWind alone for opaque roots, and do not place fixed-height backdrop wash bands behind scroll views because they create visible white/gray split lines during Home scrolling.
-  - Mobile foundation alpha backgrounds (`bg-bg-base/xx`, `bg-bg-surface/xx`, `bg-bg-elevated/xx`) are banned in source; use `StyleSheet`/`nativeWindFallbacks` with explicit `rgba(...)` and keep `apps/mobile/src/styles/mobilePageBackground.test.ts` green.
-  - Mobile podcast detail styling must reuse `apps/mobile/src/components/podcast/podcastStyles.ts` (web-aligned accent/border/tint constants) and `apps/mobile/src/components/podcast/transcriptStatus.ts`; avoid `border-*/xx` alpha token classes on podcast detail/search/header surfaces because NativeWind fallback can render black borders on real devices.
-  - Mobile style guardrail command is `pnpm --filter @lumoralingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
-  - Mobile podcast playlists/OPML routes and unified player deep-link shape (`/player/[sourceType]/[contentId]`) must remain aligned.
-  - Mobile audio playback and recording should use `expo-audio`; `expo-av` has been removed from `apps/mobile` and `apps/mobile/src/utils/noExpoAvDependency.test.ts` guards against reintroducing it.
-  - Mobile podcast Live CC belongs only to normal playback (`apps/mobile/app/podcast/player.tsx`); non-Android transport uses `expo-audio` sample events through `AudioService.startLiveCaptionSampleStream` + `mobileLiveCaptionController.ts`, while Android uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap because Expo Android sampling is Visualizer-backed waveform data; Intensive Listening remains transcript-backed and must not show Live CC controls.
-  - Mobile review debug routes (`/performance/debug`, `/performance/memory-debug`) remain exposed via stats tab.
+  - Mobile audio playback and recording should use `expo-audio`; `expo-av` has been removed and `apps/mobile/src/utils/noExpoAvDependency.test.ts` guards against reintroducing it.
+  - Mobile parity card shells must keep critical visuals in RN `StyleSheet`; foundation alpha backgrounds (`bg-bg-base/xx`, etc.) are banned, use explicit `rgba(...)`.
+  - Mobile style guardrail: `pnpm --filter @lumoralingo/mobile run lint:styles`.
+  - Mobile podcast Live CC belongs only to normal playback; Intensive Listening remains transcript-backed.
 
 ## Playbooks (Detailed Tool Guides)
 
@@ -691,6 +652,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | ------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Enhanced API Client**        | [docs/playbooks/api-client.md](docs/playbooks/api-client.md)                                           | **HTTP 请求** - 便利方法、错误处理、流式响应、超时控制                                                                                                                         |
 | **Content Renderer**           | [docs/playbooks/content-renderer.md](docs/playbooks/content-renderer.md)                               | **内容渲染** - SentenceBlock、Collocation、Renderer 架构                                                                                                                       |
+| **Content Review Queues**      | [docs/playbooks/content-review-queues.md](docs/playbooks/content-review-queues.md)                     | **内容复习** - Reading/Podcast 复习 enrollment、session 生命周期、进度持久化与 scheduling                                                                                      |
 | **Mobile Architecture**        | [docs/playbooks/mobile-architecture.md](docs/playbooks/mobile-architecture.md)                         | **移动端开发** - 架构契约、跨端内容流与设置一致性                                                                                                                              |
 | **Mobile Dev Pitfalls**        | [docs/playbooks/mobile-dev-pitfalls.md](docs/playbooks/mobile-dev-pitfalls.md)                         | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className                                                                                                               |
 | Mobile React Profiler          | [docs/playbooks/mobile-react-profiler.md](docs/playbooks/mobile-react-profiler.md)                     | **移动端性能排查** - React DevTools Profiler 导出解析、commit/fiber 热点定位、Reading/List 首屏渲染优化                                                                        |
@@ -711,6 +673,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Podcast System Runtime         | [docs/playbooks/podcast-system-runtime.md](docs/playbooks/podcast-system-runtime.md)                   | **Podcast 开发** - 收藏/播放/播放队列/AI 转写与精听契约                                                                                                                        |
 | Unified Unfamiliar Highlights  | [docs/playbooks/unified-unfamiliar-highlights.md](docs/playbooks/unified-unfamiliar-highlights.md)     | **跨材料词汇高亮** - 全局收集、来源保留、Mark Known 回收契约                                                                                                                   |
 | Content Source Subscription v1 | [docs/playbooks/content-source-subscriptions-v1.md](docs/playbooks/content-source-subscriptions-v1.md) | 订阅源发现/订阅/书架/下载编排与访问控制契约                                                                                                                                    |
+| Comic Content Protocol         | [docs/playbooks/comic-content-protocol.md](docs/playbooks/comic-content-protocol.md)                   | **漫画内容** - ZIP/CBZ catalog、units、bundle、asset、progress 协议契约                                                                                                        |
 | Local Deployment               | [docs/playbooks/local-deployment.md](docs/playbooks/local-deployment.md)                               | Docker 本地/内网部署                                                                                                                                                           |
 | Voice Integrations             | [docs/playbooks/voice-integrations.md](docs/playbooks/voice-integrations.md)                           | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API                                                                                                                             |
 | AUI Streaming Protocol         | [docs/playbooks/aui-streaming-protocol.md](docs/playbooks/aui-streaming-protocol.md)                   | 实现或调试 Agent 实时流式 UI 更新                                                                                                                                              |
