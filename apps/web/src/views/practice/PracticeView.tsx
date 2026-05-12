@@ -164,7 +164,7 @@ export default function PracticeView() {
                   Today&apos;s sentence
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-                  Write one sentence. Fix one thing. Stop when you&apos;re done.
+                  One sentence. One useful fix. Then you&apos;re done.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 md:justify-end">
@@ -182,12 +182,12 @@ export default function PracticeView() {
                   onClick={showHistory}
                   className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
                 >
-                  Past practice
+                  Past sentences
                 </button>
                 <button
                   type="button"
                   onClick={showSettings}
-                  className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
+                  className="rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-border hover:bg-bg-elevated hover:text-text-primary"
                 >
                   Preferences
                 </button>
@@ -216,8 +216,10 @@ export default function PracticeView() {
                 <PracticeToday
                   today={todayForPractice}
                   initialQuickAction={sessionIdParam ? null : initialQuickAction}
+                  restoredSessionId={restoredSession?.id ?? null}
                   onDone={() => navigate("/nav")}
                   onShowHistory={showHistory}
+                  onContinueSession={(sessionId) => void continueVariation(sessionId)}
                 />
               ) : null}
             </>

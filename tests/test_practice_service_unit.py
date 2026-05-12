@@ -29,6 +29,21 @@ class _CaptureSession:
         return self.result
 
 
+class _MemoryCaptureSession:
+    def __init__(self):
+        self.added = []
+        self.committed = False
+
+    def add(self, item):
+        self.added.append(item)
+
+    async def commit(self):
+        self.committed = True
+
+    async def refresh(self, item):
+        return None
+
+
 def test_resolve_local_date_falls_back_to_utc_for_bad_timezone():
     service = PracticeService()
     now = datetime(2026, 5, 11, 16, 30, tzinfo=UTC)
@@ -79,3 +94,27 @@ async def test_count_days_ignores_empty_placeholder_days():
 
     assert "session_count" in str(session.statement)
     assert ">" in str(session.statement)
+
+
+async def test_save_memory_candidates_accepts_string_candidates_from_ai_output():
+    service = PracticeService()
+    session = _MemoryCaptureSession()
+
+    memories = await service.save_memory_candidates(
+        session,
+        user_id="u1",
+        session_id=9,
+        candidates=[
+            "Remember to use be before tired.",
+            {"kind": "grammar", "content": "Use I am tired, not I tired.", "confidence": "0.8"},
+        ],
+    )
+
+    assert [memory.content for memory in memories] == [
+        "Remember to use be before tired.",
+        "Use I am tired, not I tired.",
+    ]
+    assert memories[0].kind == "observation"
+    assert memories[1].kind == "grammar"
+    assert memories[1].confidence == 0.8
+    assert session.committed is True

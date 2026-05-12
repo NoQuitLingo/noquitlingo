@@ -10,8 +10,10 @@ import PracticeStepper from "./PracticeStepper";
 interface PracticeTodayProps {
   today: PracticeTodayResponse | null;
   initialQuickAction?: string | null;
+  restoredSessionId?: number | null;
   onDone?: () => void;
   onShowHistory?: () => void;
+  onContinueSession?: (sessionId: number) => void;
 }
 
 const resolveTimezone = () =>
@@ -20,8 +22,10 @@ const resolveTimezone = () =>
 export default function PracticeToday({
   today,
   initialQuickAction,
+  restoredSessionId,
   onDone,
   onShowHistory,
+  onContinueSession,
 }: PracticeTodayProps) {
   const [checkIn, setCheckIn] = useState("");
   const [recommendation, setRecommendation] =
@@ -89,39 +93,47 @@ export default function PracticeToday({
   const whyThisTask =
     activeRecommendation?.why_this_task ||
     (typeof savedWhyThisTask === "string" ? savedWhyThisTask : null);
+  const isRestoredSession =
+    Boolean(restoredSessionId) && activeSession?.id === restoredSessionId;
+  const continueCurrentIdea = () => {
+    if (activeSession && onContinueSession) {
+      onContinueSession(activeSession.id);
+    }
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex min-w-0 flex-col gap-5">
         {!activeSession ? (
-          <section className="rounded-[2rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
-            <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
-              One sentence is enough.
-            </p>
-            <h2 className="mt-2 text-xl font-semibold text-text-primary">
-              Start with today.
-            </h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-text-secondary">
-              We&apos;ll pick the easiest useful prompt. You only need to write one
-              sentence.
-            </p>
+          <section className="rounded-[2rem] border border-border bg-bg-surface/95 p-5 shadow-sm md:p-6">
+            <div className="max-w-2xl">
+              <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
+                Today&apos;s sentence
+              </p>
+              <h2 className="mt-2 text-3xl font-semibold text-text-primary md:text-4xl">
+                One sentence. One useful fix.
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-text-secondary md:text-base md:leading-7">
+                Write once. Fix one thing. Leave with a better sentence.
+              </p>
+            </div>
               <button
                 type="button"
                 onClick={() => setShowContext((current) => !current)}
-                className="mt-5 rounded-full border border-border bg-bg-base/70 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
+                className="mt-6 rounded-full border border-border bg-bg-base/70 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
                 aria-expanded={showContext}
               >
-                Add context, if it helps
+                Tailor the prompt
               </button>
               {showContext ? (
                 <label className="mt-4 block text-sm font-medium text-text-secondary">
-                  What should the prompt know?
+                  Optional context
                   <textarea
                     value={checkIn}
                     onChange={(event) => setCheckIn(event.target.value)}
                     rows={3}
                     className="mt-2 w-full rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary/60"
-                    placeholder="I am tired today, but I can do one short sentence."
+                    placeholder="Work, travel, emails, anything on your mind."
                   />
                 </label>
               ) : null}
@@ -129,9 +141,9 @@ export default function PracticeToday({
                 type="button"
                 onClick={() => void startPractice("one_minute")}
                 disabled={starting}
-                className="mt-5 rounded-full bg-accent-primary px-5 py-2 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-5 rounded-full bg-accent-primary px-5 py-2.5 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {starting ? "Starting..." : "Start today's sentence"}
+                {starting ? "Finding a small prompt..." : "Start writing"}
               </button>
           </section>
         ) : null}
@@ -151,8 +163,10 @@ export default function PracticeToday({
             starterPrompt={starterPrompt}
             initialSteps={activeSession.steps}
             status={activeSession.status}
+            mode={isRestoredSession ? "restored" : "today"}
             onDone={onDone}
             onPracticeOneMore={() => void startPractice("one_minute")}
+            onContinueIdea={isRestoredSession ? continueCurrentIdea : undefined}
             onViewHistory={onShowHistory}
           />
         ) : null}

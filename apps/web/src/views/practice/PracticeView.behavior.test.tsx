@@ -230,10 +230,10 @@ describe("PracticeView", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/one sentence is enough/i)).toBeVisible();
+    expect(await screen.findByText(/one sentence\. one useful fix/i)).toBeVisible();
 
     await user.click(
-      screen.getByRole("button", { name: /start today's sentence/i }),
+      screen.getByRole("button", { name: /start writing/i }),
     );
 
     await waitFor(() => {
@@ -259,7 +259,7 @@ describe("PracticeView", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: /practice from this again/i }),
+      await screen.findByRole("button", { name: /review sentence/i }),
     );
 
     await waitFor(() => {
@@ -267,8 +267,32 @@ describe("PracticeView", () => {
     });
     expect(await screen.findByText("I tired today.")).toBeVisible();
     expect(screen.getByText("Use be before tired.")).toBeVisible();
-    expect(screen.getByText("I am tired today.")).toBeVisible();
+    expect(screen.getAllByText("I am tired today.")[0]).toBeVisible();
     expect(practiceMocks.continuePracticeSession).not.toHaveBeenCalled();
+  });
+
+  it("continues the restored sentence idea into a new closed-loop practice", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/practice?tab=history"]}>
+        <PracticeView />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /review sentence/i }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /continue this idea/i }),
+    );
+
+    await waitFor(() => {
+      expect(practiceMocks.continuePracticeSession).toHaveBeenCalledWith(3);
+    });
+    expect(
+      await screen.findByText("Continue from the saved sentence"),
+    ).toBeVisible();
+    expect(screen.getByText("Write one sentence from the saved context.")).toBeVisible();
   });
 
   it("starts a new variation from history when requested", async () => {
@@ -280,7 +304,7 @@ describe("PracticeView", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: /practice one more/i }),
+      await screen.findByRole("button", { name: /continue this idea/i }),
     );
 
     await waitFor(() => {

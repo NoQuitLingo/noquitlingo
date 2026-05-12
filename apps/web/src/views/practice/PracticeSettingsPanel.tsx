@@ -46,11 +46,10 @@ export default function PracticeSettingsPanel({
         Practice preferences
       </p>
       <h2 className="mt-2 text-xl font-semibold text-text-primary">
-        Feedback and difficulty
+        Preferences
       </h2>
       <p className="mt-2 text-sm leading-6 text-text-secondary">
-        These quiet defaults shape the daily sentence loop without changing the
-        rest of your learning settings.
+        Set the default feel of feedback. You can still just write.
       </p>
 
       <div className="mt-5 space-y-5">

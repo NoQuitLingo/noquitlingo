@@ -82,13 +82,13 @@ describe("PracticeHistoryTimeline", () => {
     render(<PracticeHistoryTimeline onRestoreSession={vi.fn()} />);
 
     expect(await screen.findByText(/Practiced reasons/i)).toBeVisible();
-    expect(screen.getByText("I tired today.")).toBeVisible();
+    expect(screen.getByText(/I tired today\./i)).toBeVisible();
     expect(screen.getByText("I am tired today.")).toBeVisible();
     expect(screen.getByText("Use be before tired.")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: /practice from this again/i }),
+      screen.getByRole("button", { name: /review sentence/i }),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: /practice one more/i })).toBeVisible();
+    expect(screen.getByRole("button", { name: /continue this idea/i })).toBeVisible();
   });
 
   it("does not show empty placeholder days as history", async () => {

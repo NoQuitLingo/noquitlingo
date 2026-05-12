@@ -317,22 +317,30 @@ class PracticeService:
         *,
         user_id: str,
         session_id: int,
-        candidates: list[dict[str, Any]],
+        candidates: list[Any],
         commit: bool = True,
     ) -> list[PracticeMemory]:
         memories: list[PracticeMemory] = []
         for candidate in candidates:
-            content = str(candidate.get("content") or "").strip()
+            if isinstance(candidate, str):
+                content = candidate.strip()
+                kind = "observation"
+                confidence_raw = 0.5
+            elif isinstance(candidate, dict):
+                content = str(candidate.get("content") or "").strip()
+                kind = str(candidate.get("kind") or "observation")
+                confidence_raw = candidate.get("confidence", 0.5)
+            else:
+                continue
             if not content:
                 continue
-            confidence_raw = candidate.get("confidence", 0.5)
             try:
                 confidence = float(confidence_raw)
             except (TypeError, ValueError):
                 confidence = 0.5
             memory = PracticeMemory(
                 user_id=user_id,
-                kind=str(candidate.get("kind") or "observation"),
+                kind=kind,
                 content=content,
                 evidence_session_ids=[session_id],
                 confidence=max(0.0, min(confidence, 1.0)),

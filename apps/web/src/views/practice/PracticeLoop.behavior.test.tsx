@@ -58,10 +58,61 @@ describe("PracticeStepper", () => {
     await waitFor(() => {
       expect(api.completePracticeSession).toHaveBeenCalled();
     });
-    expect(screen.getByText(/done\. this counts/i)).toBeVisible();
+    expect(screen.getByText(/done for today/i)).toBeVisible();
   });
 
   it("restores saved progress from existing session steps", () => {
+    render(
+      <PracticeStepper
+        sessionId={3}
+        goal="Describe today"
+        starterPrompt="Write one sentence about today."
+        status="completed"
+        mode="restored"
+        initialSteps={[
+          {
+            id: 1,
+            step_order: 1,
+            step_type: "user_output",
+            user_input: "I tired today.",
+            ai_response: {},
+            metadata: {},
+            created_at: "2026-05-11T12:01:00Z",
+          },
+          {
+            id: 2,
+            step_order: 2,
+            step_type: "ai_feedback",
+            ai_response: {
+              positive_note: "You made a clear attempt.",
+              one_priority_fix: "Use be before tired.",
+              natural_version: "I am tired today.",
+              revision_prompt: "Rewrite it once.",
+            },
+            metadata: {},
+            created_at: "2026-05-11T12:02:00Z",
+          },
+          {
+            id: 3,
+            step_order: 3,
+            step_type: "revision",
+            user_input: "I am tired today.",
+            ai_response: {},
+            metadata: {},
+            created_at: "2026-05-11T12:03:00Z",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("I tired today.")).toBeVisible();
+    expect(screen.getByText("Use be before tired.")).toBeVisible();
+    expect(screen.getAllByText("I am tired today.")[0]).toBeVisible();
+    expect(screen.getByText(/review sentence/i)).toBeVisible();
+  });
+
+  it("offers continuation instead of exit-first actions when reviewing a saved sentence", () => {
+    const handleContinue = vi.fn();
     render(
       <PracticeStepper
         sessionId={3}
@@ -101,12 +152,16 @@ describe("PracticeStepper", () => {
             created_at: "2026-05-11T12:03:00Z",
           },
         ]}
+        mode="restored"
+        onContinueIdea={handleContinue}
       />,
     );
 
-    expect(screen.getByText("I tired today.")).toBeVisible();
-    expect(screen.getByText("Use be before tired.")).toBeVisible();
-    expect(screen.getByText("I am tired today.")).toBeVisible();
-    expect(screen.getByText(/done\. this counts/i)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /continue this idea/i }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /done for today/i }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -35,6 +35,9 @@ const getFeedbackLabels = (session: PracticeSession) => {
   return Array.isArray(labels) ? labels.map(String) : [];
 };
 
+const getRestoreLabel = (session: PracticeSession) =>
+  session.status === "completed" ? "Review sentence" : "Finish draft";
+
 export default function PracticeHistoryTimeline({
   onRestoreSession,
   onContinueSession,
@@ -89,17 +92,16 @@ export default function PracticeHistoryTimeline({
       <div className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-              Past practice
+              <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
+                Practice history
+              </p>
+              <h2 className="mt-2 text-lg font-semibold text-text-primary">
+                Past sentences
+              </h2>
+            </div>
+            <p className="max-w-md text-sm leading-6 text-text-secondary">
+              Return to a sentence, or start a new one from the same idea.
             </p>
-            <h2 className="mt-2 text-lg font-semibold text-text-primary">
-              Practice from a saved sentence.
-            </h2>
-          </div>
-          <p className="max-w-md text-sm leading-6 text-text-secondary">
-            History stays day-based. Use a session when you want to continue from
-            the same context.
-          </p>
         </div>
       </div>
 
@@ -127,7 +129,7 @@ export default function PracticeHistoryTimeline({
           <div className="flex flex-col gap-1 border-b border-border pb-4 md:flex-row md:items-end md:justify-between">
             <div>
               <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-                {day.local_date} · {day.session_count} sessions · {day.total_minutes} min
+                {day.local_date} · {day.session_count} sentences · {day.total_minutes} min
               </p>
               <h2 className="mt-2 text-lg font-semibold text-text-primary">
                 {day.daily_summary || "Practice day"}
@@ -144,6 +146,7 @@ export default function PracticeHistoryTimeline({
             {day.sessions.map((session) => {
               const original = findStep(session.steps, "user_output")?.user_input;
               const revision = findStep(session.steps, "revision")?.user_input;
+              const displaySentence = revision || original;
               const feedbackPreview = getFeedbackPreview(session);
               const feedbackLabels = getFeedbackLabels(session);
               return (
@@ -154,17 +157,17 @@ export default function PracticeHistoryTimeline({
                   <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
                     {formatSessionTime(session.started_at)} · {session.difficulty || "core"}
                   </p>
-                  <h3 className="mt-2 text-base font-semibold text-text-primary">
-                    {session.ai_recommended_goal || session.title || "Practice"}
-                  </h3>
-                  {original ? (
-                    <p className="mt-3 line-clamp-2 text-sm leading-6 text-text-secondary">
-                      {original}
+                  {displaySentence ? (
+                    <p className="mt-3 line-clamp-3 rounded-2xl bg-bg-elevated px-4 py-3 text-base leading-7 text-text-primary">
+                      {displaySentence}
                     </p>
                   ) : null}
-                  {revision ? (
-                    <p className="mt-2 line-clamp-2 rounded-2xl bg-bg-elevated px-3 py-2 text-sm leading-6 text-text-primary">
-                      {revision}
+                  <h3 className="mt-3 text-sm font-semibold text-text-primary">
+                    {session.ai_recommended_goal || session.title || "Practice"}
+                  </h3>
+                  {revision && original ? (
+                    <p className="mt-2 line-clamp-1 text-sm leading-6 text-text-secondary">
+                      Original: {original}
                     </p>
                   ) : null}
                   <p className="mt-2 line-clamp-2 text-sm leading-6 text-text-secondary">
@@ -188,7 +191,7 @@ export default function PracticeHistoryTimeline({
                       onClick={() => onRestoreSession(session.id)}
                       className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                     >
-                      Practice from this again
+                      {getRestoreLabel(session)}
                     </button>
                     <button
                       type="button"
@@ -198,7 +201,7 @@ export default function PracticeHistoryTimeline({
                     >
                       {continuingSessionId === session.id
                         ? "Starting..."
-                        : "Practice one more"}
+                        : "Continue this idea"}
                     </button>
                   </div>
                 </div>
