@@ -331,7 +331,10 @@ describe("PracticeView", () => {
     );
 
     await waitFor(() => {
-      expect(practiceMocks.continuePracticeSession).toHaveBeenCalledWith(3);
+      expect(practiceMocks.continuePracticeSession).toHaveBeenCalledWith(
+        3,
+        expect.objectContaining({ timezone: expect.any(String) }),
+      );
     });
     expect(
       await screen.findByText("Continue from the saved sentence"),
@@ -356,11 +359,87 @@ describe("PracticeView", () => {
     );
 
     await waitFor(() => {
-      expect(practiceMocks.continuePracticeSession).toHaveBeenCalledWith(3);
+      expect(practiceMocks.continuePracticeSession).toHaveBeenCalledWith(
+        3,
+        expect.objectContaining({ timezone: expect.any(String) }),
+      );
     });
     expect(
       await screen.findByText("Continue from the saved sentence"),
     ).toBeVisible();
     expect(screen.getByText("Write one sentence from the saved context.")).toBeVisible();
+  });
+
+  it("keeps a newly started session visible after switching tabs", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PracticeView />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /start writing/i }),
+    );
+    expect(
+      await screen.findByText("Write one English sentence about today."),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /past sentences/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /today's sentence/i }),
+    );
+
+    expect(screen.getByText("Write one English sentence about today.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /start writing/i })).not.toBeInTheDocument();
+  });
+
+  it("refreshes the active session when returning to today", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PracticeView />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /start writing/i }),
+    );
+    practiceMocks.getPracticeSession.mockResolvedValueOnce({
+      id: 2,
+      day_id: 1,
+      origin: "practice_page",
+      status: "completed",
+      title: "Write one sentence about today",
+      ai_recommended_goal: "Write one sentence about today",
+      difficulty: "easy",
+      context_snapshot: {},
+      summary: "Completed a short practice loop.",
+      suggested_review_points: [],
+      user_feedback: {},
+      started_at: "2026-05-11T12:00:00Z",
+      completed_at: "2026-05-11T12:05:00Z",
+      steps: [
+        {
+          id: 1,
+          step_order: 1,
+          step_type: "revision",
+          user_input: "I am tired today.",
+          ai_response: {},
+          metadata: {},
+          created_at: "2026-05-11T12:03:00Z",
+        },
+      ],
+    });
+
+    await user.click(screen.getByRole("button", { name: /past sentences/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /today's sentence/i }),
+    );
+
+    await waitFor(() => {
+      expect(practiceMocks.getPracticeSession).toHaveBeenCalledWith(2);
+    });
+    expect((await screen.findAllByText("I am tired today."))[0]).toBeVisible();
   });
 });

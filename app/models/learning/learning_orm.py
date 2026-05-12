@@ -12,6 +12,7 @@ from sqlalchemy import (
     Index,
     UniqueConstraint,
     ForeignKey,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -527,6 +528,18 @@ class PracticeSession(Base):
     __table_args__ = (
         Index("idx_practice_sessions_user_started", "user_id", "started_at"),
         Index("idx_practice_sessions_day_started", "day_id", "started_at"),
+        Index("idx_practice_sessions_source_session", "user_id", "source_session_id"),
+        Index(
+            "uq_practice_active_continuation_source",
+            "user_id",
+            "source_session_id",
+            unique=True,
+            postgresql_where=text(
+                "origin = 'continuation' "
+                "AND status = 'active' "
+                "AND source_session_id IS NOT NULL"
+            ),
+        ),
         CheckConstraint(
             "status IN ('active', 'completed', 'abandoned')",
             name="ck_practice_sessions_status",
@@ -543,6 +556,7 @@ class PracticeSession(Base):
     )
     origin: Mapped[str] = mapped_column(Text, nullable=False, default="practice_page")
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    source_session_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     ai_recommended_goal: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     difficulty: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

@@ -12,6 +12,7 @@ import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
 import PracticeSettingsPanel from "./PracticeSettingsPanel";
 import PracticeToday from "./PracticeToday";
 import type {
+  PracticeRecommendResponse,
   PracticeSession,
   PracticeSettingsUpdate,
   PracticeTodayResponse,
@@ -27,6 +28,8 @@ export default function PracticeView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PracticeTab>("today");
   const [today, setToday] = useState<PracticeTodayResponse | null>(null);
+  const [activePractice, setActivePractice] =
+    useState<PracticeRecommendResponse | null>(null);
   const [restoredSession, setRestoredSession] = useState<PracticeSession | null>(
     null,
   );
@@ -43,7 +46,10 @@ export default function PracticeView() {
     setError(null);
     getPracticeToday(resolveTimezone())
       .then((data) => {
-        if (!cancelled) setToday(data);
+        if (!cancelled) {
+          setToday(data);
+          if (data.active_session) setActivePractice(null);
+        }
       })
       .catch((err) => {
         console.error("Failed to load practice today", err);
@@ -96,13 +102,17 @@ export default function PracticeView() {
   }, [sessionIdParam]);
 
   const restoreSession = (sessionId: number) => {
+    setActivePractice(null);
     setActiveTab("today");
     setSearchParams({ session_id: String(sessionId) });
   };
 
   const continueVariation = async (sessionId: number) => {
     try {
-      const response = await continuePracticeSession(sessionId);
+      const response = await continuePracticeSession(sessionId, {
+        timezone: resolveTimezone(),
+      });
+      setActivePractice(response);
       setRestoredSession(null);
       setToday((current) =>
         current
@@ -114,6 +124,33 @@ export default function PracticeView() {
     } catch (err) {
       console.error("Failed to continue practice variation", err);
       setError("Could not continue that practice session yet.");
+    }
+  };
+
+  const handleSessionStarted = (response: PracticeRecommendResponse) => {
+    setActivePractice(response);
+    setToday((current) =>
+      current
+        ? { ...current, day: response.day, active_session: response.session }
+        : current,
+    );
+  };
+
+  const refreshCurrentSession = async () => {
+    const sessionId = activePractice?.session.id ?? today?.active_session?.id;
+    if (!sessionId) return;
+    try {
+      const session = await getPracticeSession(sessionId);
+      setActivePractice((current) =>
+        current && current.session.id === session.id
+          ? { ...current, session }
+          : current,
+      );
+      setToday((current) =>
+        current ? { ...current, active_session: session } : current,
+      );
+    } catch (err) {
+      console.error("Failed to refresh active practice session", err);
     }
   };
 
@@ -131,6 +168,7 @@ export default function PracticeView() {
     setRestoredSession(null);
     setSearchParams({});
     setActiveTab("today");
+    void refreshCurrentSession();
   };
 
   const showHistory = () => {
@@ -215,11 +253,13 @@ export default function PracticeView() {
               {!restoreLoading ? (
                 <PracticeToday
                   today={todayForPractice}
+                  activePractice={restoredSession ? null : activePractice}
                   initialQuickAction={sessionIdParam ? null : initialQuickAction}
                   restoredSessionId={restoredSession?.id ?? null}
                   onDone={() => navigate("/nav")}
                   onShowHistory={showHistory}
                   onContinueSession={(sessionId) => void continueVariation(sessionId)}
+                  onSessionStarted={handleSessionStarted}
                 />
               ) : null}
             </>

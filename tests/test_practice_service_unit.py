@@ -1,6 +1,8 @@
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
+from sqlalchemy.exc import IntegrityError
+
 from app.services.learning.practice_service import PracticeService
 
 
@@ -10,6 +12,9 @@ class _ExecResult:
         self._rows = rows or []
 
     def scalar(self):
+        return self._scalar_value
+
+    def scalar_one_or_none(self):
         return self._scalar_value
 
     def scalars(self):
@@ -39,6 +44,32 @@ class _MemoryCaptureSession:
 
     async def commit(self):
         self.committed = True
+
+    async def refresh(self, item):
+        return None
+
+
+class _UniqueRaceSession:
+    def __init__(self, existing):
+        self.existing = existing
+        self.execute_count = 0
+        self.added = []
+        self.rollback_called = False
+
+    async def execute(self, _stmt):
+        self.execute_count += 1
+        if self.execute_count == 1:
+            return _ExecResult(scalar_value=None)
+        return _ExecResult(scalar_value=self.existing)
+
+    def add(self, item):
+        self.added.append(item)
+
+    async def commit(self):
+        raise IntegrityError("insert practice row", {}, Exception("unique"))
+
+    async def rollback(self):
+        self.rollback_called = True
 
     async def refresh(self, item):
         return None
@@ -76,24 +107,58 @@ def test_session_card_extracts_original_revision_and_feedback():
     assert card["feedback_preview"] == "Use be before tired."
 
 
-async def test_list_days_ignores_empty_placeholder_days():
+async def test_list_days_filters_to_days_with_written_steps():
     service = PracticeService()
     session = _CaptureSession(_ExecResult(rows=[]))
 
     await service.list_days(session, user_id="u1", limit=20, offset=0)
 
-    assert "session_count" in str(session.statement)
-    assert ">" in str(session.statement)
+    statement = str(session.statement)
+    assert "practice_sessions" in statement
+    assert "practice_steps" in statement
+    assert "step_type" in statement
+    assert "user_input" in statement
 
 
-async def test_count_days_ignores_empty_placeholder_days():
+async def test_count_days_filters_to_days_with_written_steps():
     service = PracticeService()
     session = _CaptureSession(_ExecResult(scalar_value=0))
 
     await service.count_days(session, user_id="u1")
 
-    assert "session_count" in str(session.statement)
-    assert ">" in str(session.statement)
+    statement = str(session.statement)
+    assert "practice_sessions" in statement
+    assert "practice_steps" in statement
+    assert "step_type" in statement
+    assert "user_input" in statement
+
+
+async def test_get_or_create_settings_recovers_from_unique_race():
+    service = PracticeService()
+    existing = SimpleNamespace(user_id="u1")
+    session = _UniqueRaceSession(existing)
+
+    settings = await service.get_or_create_settings(session, "u1")
+
+    assert settings is existing
+    assert session.rollback_called is True
+    assert session.execute_count == 2
+
+
+async def test_get_or_create_day_recovers_from_unique_race():
+    service = PracticeService()
+    existing = SimpleNamespace(
+        user_id="u1",
+        local_date=date(2026, 5, 11),
+        timezone="UTC",
+    )
+    session = _UniqueRaceSession(existing)
+
+    day = await service.get_or_create_day(session, "u1", "UTC")
+
+    assert day is existing
+    assert session.rollback_called is True
+    assert session.execute_count == 2
 
 
 async def test_save_memory_candidates_accepts_string_candidates_from_ai_output():

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -62,6 +63,7 @@ def _session_to_read(session: Any, steps: list[Any] | None = None) -> PracticeSe
         day_id=session.day_id,
         origin=session.origin,
         status=session.status,
+        source_session_id=getattr(session, "source_session_id", None),
         title=session.title,
         ai_recommended_goal=session.ai_recommended_goal,
         difficulty=session.difficulty,
@@ -83,6 +85,32 @@ def _session_has_written_sentence(steps: list[Any]) -> bool:
         and bool((step.user_input or "").strip())
         for step in steps
     )
+
+
+def _find_step(steps: list[Any], step_type: str) -> Any | None:
+    return next((step for step in steps if step.step_type == step_type), None)
+
+
+def _feedback_from_step(step: Any) -> PracticeAIFeedback:
+    response = step.ai_response if isinstance(step.ai_response, dict) else {}
+    candidates = response.get("suggested_memory_candidates")
+    return PracticeAIFeedback(
+        positive_note=str(response.get("positive_note") or "You made a clear attempt."),
+        one_priority_fix=str(response.get("one_priority_fix") or ""),
+        natural_version=str(response.get("natural_version") or ""),
+        revision_prompt=str(response.get("revision_prompt") or "Rewrite it once."),
+        optional_deep_dive=(
+            response.get("optional_deep_dive")
+            if isinstance(response.get("optional_deep_dive"), str)
+            else None
+        ),
+        suggested_memory_candidates=candidates if isinstance(candidates, list) else [],
+    )
+
+
+def _ensure_active_session(session: Any) -> None:
+    if session.status != "active":
+        raise HTTPException(status_code=409, detail="practice session is not active")
 
 
 def _recommendation_from_session(session: Any, steps: list[Any]) -> PracticeRecommendation:
@@ -164,6 +192,19 @@ def _request_to_context(payload: PracticeRecommendRequest) -> dict[str, Any]:
     return context
 
 
+def _compact_source_session_payload(session: Any, steps: list[Any]) -> dict[str, Any]:
+    payload = _session_to_read(session, steps).model_dump(mode="json")
+    context_snapshot = payload.get("context_snapshot")
+    request = (
+        context_snapshot.get("request")
+        if isinstance(context_snapshot, dict)
+        and isinstance(context_snapshot.get("request"), dict)
+        else {}
+    )
+    payload["context_snapshot"] = {"request": request} if request else {}
+    return payload
+
+
 async def _build_context(
     db: AsyncSession,
     *,
@@ -193,9 +234,9 @@ async def _build_context(
             source_steps = await practice_service.list_steps_for_session(
                 db, user_id=user_id, session_id=source_session_id
             )
-            context["source_session"] = _session_to_read(
+            context["source_session"] = _compact_source_session_payload(
                 source_session, source_steps
-            ).model_dump(mode="json")
+            )
     return context
 
 
@@ -211,6 +252,25 @@ async def _session_or_404(
     if not session:
         raise HTTPException(status_code=404, detail="practice session not found")
     return session
+
+
+async def _existing_continuation_response(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    existing: Any,
+) -> PracticeRecommendResponse:
+    day = await practice_service.get_day(db, user_id=user_id, day_id=existing.day_id)
+    if not day:
+        raise HTTPException(status_code=404, detail="practice day not found")
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=user_id, session_id=existing.id
+    )
+    return PracticeRecommendResponse(
+        day=_day_to_read(day),
+        session=_session_to_read(existing, steps),
+        recommendation=_recommendation_from_session(existing, steps),
+    )
 
 
 @router.get("/today", response_model=PracticeTodayResponse)
@@ -264,6 +324,7 @@ async def recommend_session(
         user_id=current_user_id,
         day=day,
         origin="today_card" if payload.quick_action else "practice_page",
+        source_session_id=payload.source_session_id,
         title=recommendation.goal,
         recommendation=recommendation.model_dump(mode="json"),
         context_snapshot=context,
@@ -358,7 +419,21 @@ async def append_step(
     db: AsyncSession = Depends(get_db),
     current_user_id: str = Depends(get_current_user_id),
 ) -> PracticeStepRead:
-    await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    session = await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    steps = await practice_service.list_steps_for_session(
+        db, user_id=current_user_id, session_id=session_id
+    )
+    existing = _find_step(steps, payload.step_type)
+    if existing and payload.step_type in {"user_output", "revision"}:
+        existing_input = (existing.user_input or "").strip()
+        requested_input = (payload.user_input or "").strip()
+        if requested_input and requested_input != existing_input:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{payload.step_type} already exists",
+            )
+        return _step_to_read(existing)
+    _ensure_active_session(session)
     step = await practice_service.append_step(
         db,
         user_id=current_user_id,
@@ -381,21 +456,36 @@ async def create_ai_feedback(
     steps = await practice_service.list_steps_for_session(
         db, user_id=current_user_id, session_id=session_id
     )
+    existing_feedback = _find_step(steps, "ai_feedback")
+    if existing_feedback:
+        return _feedback_from_step(existing_feedback)
+    _ensure_active_session(session)
+    existing_output = _find_step(steps, "user_output")
+    user_input = payload.user_input.strip()
+    if existing_output:
+        saved_input = (existing_output.user_input or "").strip()
+        if saved_input and saved_input != user_input:
+            raise HTTPException(status_code=409, detail="user_output already exists")
+        user_input = saved_input or user_input
+    else:
+        await practice_service.append_step(
+            db,
+            user_id=current_user_id,
+            session_id=session_id,
+            payload=PracticeStepCreate(
+                step_type="user_output",
+                prompt=payload.prompt,
+                user_input=user_input,
+            ),
+        )
+        steps = await practice_service.list_steps_for_session(
+            db, user_id=current_user_id, session_id=session_id
+        )
     context = {"session": _session_to_read(session, steps).model_dump(mode="json")}
     feedback = await practice_ai_service.generate_feedback(
-        user_input=payload.user_input,
+        user_input=user_input,
         prompt=payload.prompt,
         context=context,
-    )
-    await practice_service.append_step(
-        db,
-        user_id=current_user_id,
-        session_id=session_id,
-        payload=PracticeStepCreate(
-            step_type="user_output",
-            prompt=payload.prompt,
-            user_input=payload.user_input,
-        ),
     )
     await practice_service.append_step(
         db,
@@ -421,6 +511,11 @@ async def complete_session(
     steps = await practice_service.list_steps_for_session(
         db, user_id=current_user_id, session_id=session_id
     )
+    if session.status == "completed":
+        return _session_to_read(session, steps)
+    _ensure_active_session(session)
+    if not _find_step(steps, "revision"):
+        raise HTTPException(status_code=400, detail="revision is required")
     context = {"session": _session_to_read(session, steps).model_dump(mode="json")}
     summary = await practice_ai_service.complete_session_summary(context)
     session = await practice_service.complete_session(
@@ -474,18 +569,8 @@ async def continue_session(
         source_session_id=session_id,
     )
     if existing:
-        day = await practice_service.get_day(
-            db, user_id=current_user_id, day_id=existing.day_id
-        )
-        if not day:
-            raise HTTPException(status_code=404, detail="practice day not found")
-        steps = await practice_service.list_steps_for_session(
-            db, user_id=current_user_id, session_id=existing.id
-        )
-        return PracticeRecommendResponse(
-            day=_day_to_read(day),
-            session=_session_to_read(existing, steps),
-            recommendation=_recommendation_from_session(existing, steps),
+        return await _existing_continuation_response(
+            db, user_id=current_user_id, existing=existing
         )
     day = await practice_service.get_or_create_day(db, current_user_id, request.timezone)
     settings = await practice_service.get_or_create_settings(db, current_user_id)
@@ -501,15 +586,30 @@ async def continue_session(
         request=request,
         context=context,
     )
-    session = await practice_service.create_session(
-        db,
-        user_id=current_user_id,
-        day=day,
-        origin="continuation",
-        title=recommendation.goal,
-        recommendation=recommendation.model_dump(mode="json"),
-        context_snapshot=context,
-    )
+    try:
+        session = await practice_service.create_session(
+            db,
+            user_id=current_user_id,
+            day=day,
+            origin="continuation",
+            source_session_id=session_id,
+            title=recommendation.goal,
+            recommendation=recommendation.model_dump(mode="json"),
+            context_snapshot=context,
+        )
+    except IntegrityError:
+        if hasattr(db, "rollback"):
+            await db.rollback()
+        existing = await practice_service.find_active_continuation_for_source(
+            db,
+            user_id=current_user_id,
+            source_session_id=session_id,
+        )
+        if not existing:
+            raise
+        return await _existing_continuation_response(
+            db, user_id=current_user_id, existing=existing
+        )
     steps = await practice_service.list_steps_for_session(
         db, user_id=current_user_id, session_id=session.id
     )

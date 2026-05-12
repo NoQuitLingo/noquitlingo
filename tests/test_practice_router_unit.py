@@ -2,15 +2,24 @@ from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 
 from app.api.routers.learning import practice as router
 from app.models.learning.practice_schemas import (
+    PracticeAIFeedback,
+    PracticeAIOutputRequest,
+    PracticeCompleteRequest,
+    PracticeStepCreate,
     PracticeRecommendRequest,
     PracticeRecommendation,
 )
 
 
 class _FakePracticeService:
+    def __init__(self):
+        self.last_create_kwargs = None
+
     async def get_or_create_day(self, _db, user_id, timezone):
         return SimpleNamespace(
             id=1,
@@ -39,6 +48,7 @@ class _FakePracticeService:
         return []
 
     async def create_session(self, _db, **kwargs):
+        self.last_create_kwargs = kwargs
         return SimpleNamespace(
             id=2,
             day_id=1,
@@ -53,6 +63,7 @@ class _FakePracticeService:
             user_feedback={},
             started_at=datetime(2026, 5, 11, tzinfo=UTC),
             completed_at=None,
+            source_session_id=kwargs.get("source_session_id"),
             steps=[],
         )
 
@@ -75,6 +86,14 @@ class _FailingAIService:
         raise AssertionError("existing continuation should not request a new task")
 
 
+class _FailingPracticeAIService(_FailingAIService):
+    async def generate_feedback(self, **_kwargs):
+        raise AssertionError("existing feedback should be reused")
+
+    async def complete_session_summary(self, _context):
+        raise AssertionError("existing completion should be reused")
+
+
 class _FakeContinuationPracticeService(_FakePracticeService):
     async def get_session(self, _db, *, user_id, session_id):
         return SimpleNamespace(
@@ -91,6 +110,7 @@ class _FakeContinuationPracticeService(_FakePracticeService):
             user_feedback={},
             started_at=datetime(2026, 5, 11, tzinfo=UTC),
             completed_at=datetime(2026, 5, 11, 0, 5, tzinfo=UTC),
+            source_session_id=None,
         )
 
     async def list_steps_for_session(self, _db, *, user_id, session_id):
@@ -142,6 +162,7 @@ class _FakeExistingContinuationPracticeService(_FakeContinuationPracticeService)
             user_feedback={},
             started_at=datetime(2026, 5, 11, 0, 10, tzinfo=UTC),
             completed_at=None,
+            source_session_id=source_session_id,
         )
 
     async def get_day(self, _db, *, user_id, day_id):
@@ -187,6 +208,25 @@ class _FakeExistingContinuationPracticeService(_FakeContinuationPracticeService)
         raise AssertionError("existing continuation should be reused")
 
 
+class _FakeContinuationCollisionPracticeService(_FakeExistingContinuationPracticeService):
+    def __init__(self):
+        super().__init__()
+        self.find_calls = 0
+
+    async def find_active_continuation_for_source(
+        self, _db, *, user_id, source_session_id
+    ):
+        self.find_calls += 1
+        if self.find_calls == 1:
+            return None
+        return await super().find_active_continuation_for_source(
+            _db, user_id=user_id, source_session_id=source_session_id
+        )
+
+    async def create_session(self, _db, **kwargs):
+        raise IntegrityError("insert practice session", {}, Exception("unique"))
+
+
 class _FakeHistoryPracticeService(_FakePracticeService):
     async def list_days(self, _db, *, user_id, limit, offset):
         return [
@@ -221,6 +261,7 @@ class _FakeHistoryPracticeService(_FakePracticeService):
                 user_feedback={},
                 started_at=datetime(2026, 5, 12, 9, 0, tzinfo=UTC),
                 completed_at=None,
+                source_session_id=9,
             ),
             SimpleNamespace(
                 id=11,
@@ -236,6 +277,7 @@ class _FakeHistoryPracticeService(_FakePracticeService):
                 user_feedback={},
                 started_at=datetime(2026, 5, 12, 9, 5, tzinfo=UTC),
                 completed_at=datetime(2026, 5, 12, 9, 10, tzinfo=UTC),
+                source_session_id=None,
             ),
         ]
 
@@ -269,6 +311,223 @@ class _FakeHistoryPracticeService(_FakePracticeService):
         ]
 
 
+class _NestedSourceContextPracticeService(_FakePracticeService):
+    async def get_session(self, _db, *, user_id, session_id):
+        return SimpleNamespace(
+            id=session_id,
+            day_id=1,
+            origin="continuation",
+            status="completed",
+            title="Nested source",
+            ai_recommended_goal="Nested source",
+            difficulty="core",
+            context_snapshot={
+                "request": {"check_in": "Work was tiring."},
+                "source_session": {"id": 1, "context_snapshot": {"source_session": {}}},
+            },
+            summary=None,
+            suggested_review_points=[],
+            user_feedback={},
+            started_at=datetime(2026, 5, 11, tzinfo=UTC),
+            completed_at=datetime(2026, 5, 11, 0, 5, tzinfo=UTC),
+            source_session_id=1,
+        )
+
+
+class _FeedbackOrderPracticeService(_FakePracticeService):
+    def __init__(self):
+        super().__init__()
+        self.appended = []
+
+    async def get_session(self, _db, *, user_id, session_id):
+        return SimpleNamespace(
+            id=session_id,
+            day_id=1,
+            origin="practice_page",
+            status="active",
+            title="Describe today",
+            ai_recommended_goal="Describe today",
+            difficulty="core",
+            context_snapshot={},
+            summary=None,
+            suggested_review_points=[],
+            user_feedback={},
+            started_at=datetime(2026, 5, 11, tzinfo=UTC),
+            completed_at=None,
+            source_session_id=None,
+        )
+
+    async def list_steps_for_session(self, _db, *, user_id, session_id):
+        return list(self.appended)
+
+    async def append_step(self, _db, *, user_id, session_id, payload):
+        step = SimpleNamespace(
+            id=len(self.appended) + 1,
+            step_order=len(self.appended) + 1,
+            step_type=payload.step_type,
+            prompt=payload.prompt,
+            user_input=payload.user_input,
+            ai_response=payload.ai_response,
+            feedback_mode=payload.feedback_mode,
+            metadata_json=payload.metadata,
+            created_at=datetime(2026, 5, 11, tzinfo=UTC),
+        )
+        self.appended.append(step)
+        return step
+
+
+class _FeedbackOrderAIService(_FakeAIService):
+    def __init__(self, practice_service):
+        self.practice_service = practice_service
+
+    async def generate_feedback(self, *, user_input, prompt, context):
+        assert [step.step_type for step in self.practice_service.appended] == [
+            "user_output"
+        ]
+        return PracticeAIFeedback(
+            positive_note="You made a clear attempt.",
+            one_priority_fix="Use be before tired.",
+            natural_version="I am tired today.",
+            revision_prompt="Rewrite it once.",
+            suggested_memory_candidates=[],
+        )
+
+
+class _ExistingFeedbackPracticeService(_FeedbackOrderPracticeService):
+    def __init__(self):
+        super().__init__()
+        self.appended = [
+            SimpleNamespace(
+                id=1,
+                step_order=1,
+                step_type="user_output",
+                prompt="Write one sentence.",
+                user_input="I tired today.",
+                ai_response={},
+                feedback_mode=None,
+                metadata_json={},
+                created_at=datetime(2026, 5, 11, tzinfo=UTC),
+            ),
+            SimpleNamespace(
+                id=2,
+                step_order=2,
+                step_type="ai_feedback",
+                prompt=None,
+                user_input=None,
+                ai_response={
+                    "positive_note": "You made a clear attempt.",
+                    "one_priority_fix": "Use be before tired.",
+                    "natural_version": "I am tired today.",
+                    "revision_prompt": "Rewrite it once.",
+                    "suggested_memory_candidates": [],
+                },
+                feedback_mode="light",
+                metadata_json={},
+                created_at=datetime(2026, 5, 11, 0, 1, tzinfo=UTC),
+            ),
+        ]
+
+    async def append_step(self, _db, *, user_id, session_id, payload):
+        raise AssertionError("existing feedback should not append duplicate steps")
+
+
+class _CompletePracticeService(_FeedbackOrderPracticeService):
+    def __init__(self, *, status="active", include_revision=True):
+        super().__init__()
+        self.session_status = status
+        self.appended = [
+            SimpleNamespace(
+                id=1,
+                step_order=1,
+                step_type="user_output",
+                prompt="Write one sentence.",
+                user_input="I tired today.",
+                ai_response={},
+                feedback_mode=None,
+                metadata_json={},
+                created_at=datetime(2026, 5, 11, tzinfo=UTC),
+            ),
+            SimpleNamespace(
+                id=2,
+                step_order=2,
+                step_type="ai_feedback",
+                prompt=None,
+                user_input=None,
+                ai_response={
+                    "positive_note": "You made a clear attempt.",
+                    "one_priority_fix": "Use be before tired.",
+                    "natural_version": "I am tired today.",
+                    "revision_prompt": "Rewrite it once.",
+                    "suggested_memory_candidates": [],
+                },
+                feedback_mode="light",
+                metadata_json={},
+                created_at=datetime(2026, 5, 11, 0, 1, tzinfo=UTC),
+            ),
+        ]
+        if include_revision:
+            self.appended.append(
+                SimpleNamespace(
+                    id=3,
+                    step_order=3,
+                    step_type="revision",
+                    prompt="Rewrite it once.",
+                    user_input="I am tired today.",
+                    ai_response={},
+                    feedback_mode=None,
+                    metadata_json={},
+                    created_at=datetime(2026, 5, 11, 0, 2, tzinfo=UTC),
+                )
+            )
+        if status == "completed":
+            self.appended.append(
+                SimpleNamespace(
+                    id=4,
+                    step_order=4,
+                    step_type="summary",
+                    prompt=None,
+                    user_input=None,
+                    ai_response={
+                        "session_summary": "Completed a short practice loop.",
+                        "suggested_review_points": [],
+                        "memory_candidates": [],
+                    },
+                    feedback_mode=None,
+                    metadata_json={"source": "practice_completion"},
+                    created_at=datetime(2026, 5, 11, 0, 3, tzinfo=UTC),
+                )
+            )
+
+    async def get_session(self, _db, *, user_id, session_id):
+        return SimpleNamespace(
+            id=session_id,
+            day_id=1,
+            origin="practice_page",
+            status=self.session_status,
+            title="Describe today",
+            ai_recommended_goal="Describe today",
+            difficulty="core",
+            context_snapshot={},
+            summary=(
+                "Completed a short practice loop."
+                if self.session_status == "completed"
+                else None
+            ),
+            suggested_review_points=[],
+            user_feedback={},
+            started_at=datetime(2026, 5, 11, tzinfo=UTC),
+            completed_at=(
+                datetime(2026, 5, 11, 0, 5, tzinfo=UTC)
+                if self.session_status == "completed"
+                else None
+            ),
+            source_session_id=None,
+        )
+
+    async def complete_session(self, _db, **_kwargs):
+        raise AssertionError("existing completed session should not complete again")
+
+
 @pytest.mark.asyncio
 async def test_recommend_creates_recoverable_session(monkeypatch):
     monkeypatch.setattr(router, "practice_service", _FakePracticeService())
@@ -296,7 +555,8 @@ async def test_recommend_creates_recoverable_session(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_continue_session_returns_new_task_step(monkeypatch):
-    monkeypatch.setattr(router, "practice_service", _FakeContinuationPracticeService())
+    practice_service = _FakeContinuationPracticeService()
+    monkeypatch.setattr(router, "practice_service", practice_service)
     monkeypatch.setattr(router, "practice_ai_service", _FakeAIService())
 
     response = await router.continue_session(
@@ -311,6 +571,7 @@ async def test_continue_session_returns_new_task_step(monkeypatch):
     assert response.session.steps[0].prompt == "Write one sentence from the saved context."
     assert response.session.context_snapshot["request"]["source_session_id"] == 2
     assert response.session.context_snapshot["source_session"]["id"] == 2
+    assert practice_service.last_create_kwargs["source_session_id"] == 2
 
 
 @pytest.mark.asyncio
@@ -333,6 +594,26 @@ async def test_continue_session_reuses_existing_active_continuation(monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_continue_session_reuses_continuation_after_unique_collision(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "practice_service",
+        _FakeContinuationCollisionPracticeService(),
+    )
+    monkeypatch.setattr(router, "practice_ai_service", _FakeAIService())
+
+    response = await router.continue_session(
+        2,
+        PracticeRecommendRequest(timezone="UTC"),
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.session.id == 5
+    assert response.recommendation.goal == "Continue from the saved sentence"
+
+
+@pytest.mark.asyncio
 async def test_list_days_omits_task_only_continuation_sessions(monkeypatch):
     monkeypatch.setattr(router, "practice_service", _FakeHistoryPracticeService())
 
@@ -346,6 +627,168 @@ async def test_list_days_omits_task_only_continuation_sessions(monkeypatch):
     assert response.total == 1
     assert response.items[0].session_count == 1
     assert [session.id for session in response.items[0].sessions] == [11]
+
+
+@pytest.mark.asyncio
+async def test_build_context_does_not_nest_source_sessions(monkeypatch):
+    monkeypatch.setattr(router, "practice_service", _NestedSourceContextPracticeService())
+
+    context = await router._build_context(
+        object(),
+        user_id="u1",
+        day=SimpleNamespace(
+            id=1,
+            local_date=date(2026, 5, 11),
+            timezone="UTC",
+            status="active",
+            daily_summary=None,
+            daily_memory_summary=None,
+            session_count=1,
+            total_minutes=0,
+        ),
+        settings=SimpleNamespace(
+            user_id="u1",
+            feedback_language="mixed",
+            difficulty_preference="auto",
+            reflection_prompt_enabled=True,
+            skeleton_hints_enabled=True,
+        ),
+        source_session_id=2,
+    )
+
+    assert context["source_session"]["context_snapshot"] == {
+        "request": {"check_in": "Work was tiring."}
+    }
+
+
+@pytest.mark.asyncio
+async def test_ai_feedback_saves_user_output_before_requesting_ai(monkeypatch):
+    practice_service = _FeedbackOrderPracticeService()
+    monkeypatch.setattr(router, "practice_service", practice_service)
+    monkeypatch.setattr(router, "practice_ai_service", _FeedbackOrderAIService(practice_service))
+
+    response = await router.create_ai_feedback(
+        2,
+        PracticeAIOutputRequest(
+            user_input="I tired today.",
+            prompt="Write one sentence.",
+        ),
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.one_priority_fix == "Use be before tired."
+    assert [step.step_type for step in practice_service.appended] == [
+        "user_output",
+        "ai_feedback",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_ai_feedback_reuses_existing_feedback_without_duplicate_steps(monkeypatch):
+    practice_service = _ExistingFeedbackPracticeService()
+    monkeypatch.setattr(router, "practice_service", practice_service)
+    monkeypatch.setattr(router, "practice_ai_service", _FailingPracticeAIService())
+
+    response = await router.create_ai_feedback(
+        2,
+        PracticeAIOutputRequest(
+            user_input="I tired today.",
+            prompt="Write one sentence.",
+        ),
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.natural_version == "I am tired today."
+    assert [step.step_type for step in practice_service.appended] == [
+        "user_output",
+        "ai_feedback",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_complete_session_reuses_existing_completed_summary(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "practice_service",
+        _CompletePracticeService(status="completed", include_revision=True),
+    )
+    monkeypatch.setattr(router, "practice_ai_service", _FailingPracticeAIService())
+
+    response = await router.complete_session(
+        2,
+        PracticeCompleteRequest(),
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.status == "completed"
+    assert [step.step_type for step in response.steps] == [
+        "user_output",
+        "ai_feedback",
+        "revision",
+        "summary",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_complete_session_requires_revision(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "practice_service",
+        _CompletePracticeService(status="active", include_revision=False),
+    )
+    monkeypatch.setattr(router, "practice_ai_service", _FailingPracticeAIService())
+
+    with pytest.raises(HTTPException) as exc_info:
+        await router.complete_session(
+            2,
+            PracticeCompleteRequest(),
+            db=object(),
+            current_user_id="u1",
+        )
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "revision is required"
+
+
+@pytest.mark.asyncio
+async def test_append_step_reuses_existing_revision_on_completed_session(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "practice_service",
+        _CompletePracticeService(status="completed", include_revision=True),
+    )
+
+    response = await router.append_step(
+        2,
+        PracticeStepCreate(step_type="revision", user_input="I am tired today."),
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.step_type == "revision"
+    assert response.user_input == "I am tired today."
+
+
+@pytest.mark.asyncio
+async def test_append_step_rejects_new_step_on_completed_session(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "practice_service",
+        _CompletePracticeService(status="completed", include_revision=True),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await router.append_step(
+            2,
+            PracticeStepCreate(step_type="revision", user_input="I feel rested today."),
+            db=object(),
+            current_user_id="u1",
+        )
+
+    assert exc_info.value.status_code == 409
 
 
 def test_session_response_accepts_string_review_points_from_legacy_ai_payload():

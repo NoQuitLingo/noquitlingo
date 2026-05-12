@@ -5,6 +5,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import desc, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
@@ -22,6 +23,20 @@ from app.models.learning.practice_schemas import (
 
 
 class PracticeService:
+    def _written_day_ids_query(self, user_id: str):
+        return (
+            select(PracticeSession.day_id)
+            .join(PracticeStep, PracticeStep.session_id == PracticeSession.id)
+            .where(
+                PracticeSession.user_id == user_id,
+                PracticeStep.user_id == user_id,
+                PracticeStep.step_type.in_(("user_output", "revision")),
+                PracticeStep.user_input.is_not(None),
+                func.length(func.trim(PracticeStep.user_input)) > 0,
+            )
+            .distinct()
+        )
+
     def resolve_local_day(
         self,
         timezone: str | None,
@@ -69,7 +84,17 @@ class PracticeService:
             return settings
         settings = PracticeSettings(user_id=user_id)
         db.add(settings)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            result = await db.execute(
+                select(PracticeSettings).where(PracticeSettings.user_id == user_id)
+            )
+            settings = result.scalar_one_or_none()
+            if settings:
+                return settings
+            raise
         await db.refresh(settings)
         return settings
 
@@ -110,7 +135,21 @@ class PracticeService:
             timezone=resolved_tz,
         )
         db.add(day)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            result = await db.execute(
+                select(PracticeDay).where(
+                    PracticeDay.user_id == user_id,
+                    PracticeDay.local_date == local_date,
+                    PracticeDay.timezone == resolved_tz,
+                )
+            )
+            day = result.scalar_one_or_none()
+            if day:
+                return day
+            raise
         await db.refresh(day)
         return day
 
@@ -124,11 +163,13 @@ class PracticeService:
         title: str | None,
         recommendation: dict[str, Any],
         context_snapshot: dict[str, Any],
+        source_session_id: int | None = None,
     ) -> PracticeSession:
         session = PracticeSession(
             user_id=user_id,
             day_id=day.id,
             origin=origin,
+            source_session_id=source_session_id,
             title=title,
             ai_recommended_goal=recommendation.get("goal"),
             difficulty=recommendation.get("difficulty"),
@@ -161,6 +202,14 @@ class PracticeService:
         payload: PracticeStepCreate,
         commit: bool = True,
     ) -> PracticeStep:
+        await db.execute(
+            select(PracticeSession.id)
+            .where(
+                PracticeSession.user_id == user_id,
+                PracticeSession.id == session_id,
+            )
+            .with_for_update()
+        )
         next_order_result = await db.execute(
             select(func.coalesce(func.max(PracticeStep.step_order), 0) + 1).where(
                 PracticeStep.session_id == session_id,
@@ -193,9 +242,13 @@ class PracticeService:
         limit: int,
         offset: int,
     ) -> list[PracticeDay]:
+        written_day_ids = self._written_day_ids_query(user_id)
         result = await db.execute(
             select(PracticeDay)
-            .where(PracticeDay.user_id == user_id, PracticeDay.session_count > 0)
+            .where(
+                PracticeDay.user_id == user_id,
+                PracticeDay.id.in_(written_day_ids),
+            )
             .order_by(desc(PracticeDay.local_date))
             .offset(offset)
             .limit(limit)
@@ -208,10 +261,11 @@ class PracticeService:
         *,
         user_id: str,
     ) -> int:
+        written_day_ids = self._written_day_ids_query(user_id)
         result = await db.execute(
             select(func.count(PracticeDay.id)).where(
                 PracticeDay.user_id == user_id,
-                PracticeDay.session_count > 0,
+                PracticeDay.id.in_(written_day_ids),
             )
         )
         return int(result.scalar() or 0)
@@ -276,6 +330,21 @@ class PracticeService:
                 PracticeSession.user_id == user_id,
                 PracticeSession.origin == "continuation",
                 PracticeSession.status == "active",
+                PracticeSession.source_session_id == source_session_id,
+            )
+            .order_by(desc(PracticeSession.started_at))
+        )
+        session = result.scalars().first()
+        if session:
+            return session
+
+        result = await db.execute(
+            select(PracticeSession)
+            .where(
+                PracticeSession.user_id == user_id,
+                PracticeSession.origin == "continuation",
+                PracticeSession.status == "active",
+                PracticeSession.source_session_id.is_(None),
             )
             .order_by(desc(PracticeSession.started_at))
         )

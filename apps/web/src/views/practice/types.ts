@@ -36,6 +36,7 @@ export interface PracticeSession {
   day_id: number;
   origin: string;
   status: "active" | "completed" | "abandoned";
+  source_session_id?: number | null;
   title?: string | null;
   ai_recommended_goal?: string | null;
   difficulty?: string | null;

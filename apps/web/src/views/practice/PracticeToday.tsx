@@ -12,11 +12,13 @@ import PracticeStepper from "./PracticeStepper";
 
 interface PracticeTodayProps {
   today: PracticeTodayResponse | null;
+  activePractice?: PracticeRecommendResponse | null;
   initialQuickAction?: string | null;
   restoredSessionId?: number | null;
   onDone?: () => void;
   onShowHistory?: () => void;
   onContinueSession?: (sessionId: number) => void;
+  onSessionStarted?: (response: PracticeRecommendResponse) => void;
 }
 
 const resolveTimezone = () =>
@@ -83,11 +85,13 @@ const buildContinuationContext = (
 
 export default function PracticeToday({
   today,
+  activePractice,
   initialQuickAction,
   restoredSessionId,
   onDone,
   onShowHistory,
   onContinueSession,
+  onSessionStarted,
 }: PracticeTodayProps) {
   const [checkIn, setCheckIn] = useState("");
   const [recommendation, setRecommendation] =
@@ -108,6 +112,7 @@ export default function PracticeToday({
         timezone: today?.day.timezone || resolveTimezone(),
       });
       setRecommendation(response);
+      onSessionStarted?.(response);
     } catch (err) {
       console.error("Failed to start practice", err);
       setError("Could not start practice. Try again in a moment.");
@@ -129,6 +134,7 @@ export default function PracticeToday({
           timezone: today?.day.timezone || resolveTimezone(),
         });
         setRecommendation(response);
+        onSessionStarted?.(response);
       } catch (err) {
         console.error("Failed to start practice", err);
         setError("Could not start practice. Try again in a moment.");
@@ -137,10 +143,12 @@ export default function PracticeToday({
       }
     };
     void startInitialPractice();
-  }, [checkIn, initialQuickAction, today?.day.timezone]);
+  }, [checkIn, initialQuickAction, onSessionStarted, today?.day.timezone]);
 
-  const activeSession = recommendation?.session || today?.active_session || null;
-  const activeRecommendation = recommendation?.recommendation || null;
+  const activeSession =
+    recommendation?.session || activePractice?.session || today?.active_session || null;
+  const activeRecommendation =
+    recommendation?.recommendation || activePractice?.recommendation || null;
   const taskStep = activeSession?.steps.find((step) => step.step_type === "task");
   const savedWhyThisTask = taskStep?.ai_response?.["why_this_task"];
   const starterPrompt =
@@ -219,7 +227,7 @@ export default function PracticeToday({
 
         {activeSession ? (
           <PracticeStepper
-            key={activeSession.id}
+            key={`${activeSession.id}:${activeSession.status}:${activeSession.steps.length}`}
             sessionId={activeSession.id}
             goal={practiceGoal}
             whyThisTask={whyThisTask}

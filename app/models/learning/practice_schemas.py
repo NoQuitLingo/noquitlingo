@@ -106,6 +106,7 @@ class PracticeSessionRead(BaseModel):
     day_id: int
     origin: str
     status: PracticeSessionStatus
+    source_session_id: Optional[int] = None
     title: Optional[str] = None
     ai_recommended_goal: Optional[str] = None
     difficulty: Optional[str] = None
