@@ -266,8 +266,7 @@ describe("PracticeView", () => {
     });
   });
 
-  it("starts a focused practice session from one primary action", async () => {
-    const user = userEvent.setup();
+  it("opens today's practice directly in a chat loop", async () => {
     render(
       <MemoryRouter>
         <PracticeView />
@@ -276,22 +275,27 @@ describe("PracticeView", () => {
 
     expect(await screen.findByText(/one sentence\. one useful fix/i)).toBeVisible();
 
-    await user.click(
-      screen.getByRole("button", { name: /start writing/i }),
-    );
-
     await waitFor(() => {
       expect(practiceMocks.recommendPracticeSession).toHaveBeenCalledWith(
         expect.objectContaining({ quick_action: "one_minute" }),
       );
     });
     expect(
+      screen.queryByRole("button", { name: /start writing/i }),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole("button", { name: /ai choose for me/i }),
     ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /history/i })).toBeVisible();
     expect(screen.getByText("Write one sentence about today")).toBeVisible();
+    expect(screen.getByText("It is the easiest start.")).toBeVisible();
     expect(
       screen.getByText("Write one English sentence about today."),
     ).toBeVisible();
+    expect(
+      screen.getByRole("log", { name: /practice conversation/i }),
+    ).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /message/i })).toBeVisible();
   });
 
   it("restores a history session with saved progress", async () => {
@@ -309,8 +313,8 @@ describe("PracticeView", () => {
     await waitFor(() => {
       expect(practiceMocks.getPracticeSession).toHaveBeenCalledWith(3);
     });
-    expect(await screen.findByText("I tired today.")).toBeVisible();
-    expect(screen.getByText("Use be before tired.")).toBeVisible();
+    expect((await screen.findAllByText("I tired today."))[0]).toBeVisible();
+    expect(screen.getAllByText("Use be before tired.")[0]).toBeVisible();
     expect(screen.getAllByText("I am tired today.")[0]).toBeVisible();
     expect(practiceMocks.continuePracticeSession).not.toHaveBeenCalled();
   });
@@ -378,14 +382,11 @@ describe("PracticeView", () => {
       </MemoryRouter>,
     );
 
-    await user.click(
-      await screen.findByRole("button", { name: /start writing/i }),
-    );
     expect(
       await screen.findByText("Write one English sentence about today."),
     ).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: /past sentences/i }));
+    await user.click(screen.getByRole("button", { name: /history/i }));
     await user.click(
       await screen.findByRole("button", { name: /today's sentence/i }),
     );
@@ -402,9 +403,9 @@ describe("PracticeView", () => {
       </MemoryRouter>,
     );
 
-    await user.click(
-      await screen.findByRole("button", { name: /start writing/i }),
-    );
+    expect(
+      await screen.findByText("Write one English sentence about today."),
+    ).toBeVisible();
     practiceMocks.getPracticeSession.mockResolvedValueOnce({
       id: 2,
       day_id: 1,
@@ -432,7 +433,7 @@ describe("PracticeView", () => {
       ],
     });
 
-    await user.click(screen.getByRole("button", { name: /past sentences/i }));
+    await user.click(screen.getByRole("button", { name: /history/i }));
     await user.click(
       await screen.findByRole("button", { name: /today's sentence/i }),
     );

@@ -28,37 +28,55 @@ describe("PracticeStepper", () => {
     api.completePracticeSession.mockResolvedValue({});
   });
 
-  it("requires output, shows light feedback, and asks for one revision", async () => {
+  it("keeps the active practice loop conversational without done actions", async () => {
     const user = userEvent.setup();
+    const handleNextPrompt = vi.fn().mockResolvedValue(undefined);
     render(
       <PracticeStepper
         sessionId={2}
         goal="Write one sentence about today"
         whyThisTask="This keeps the task small."
         starterPrompt="Write one sentence about today."
+        onPracticeOneMore={handleNextPrompt}
       />,
     );
 
+    expect(
+      screen.getByRole("log", { name: /practice conversation/i }),
+    ).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /message/i })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /send for feedback/i }),
+    ).toBeDisabled();
+
     await user.type(
-      screen.getByLabelText(/your sentence/i),
+      screen.getByRole("textbox", { name: /message/i }),
       "I tired today because sleep late.",
     );
     expect(screen.getByText("Write one sentence about today")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /fix one thing/i }));
+    await user.click(screen.getByRole("button", { name: /send for feedback/i }));
 
     expect(await screen.findByText("Use be before tired.")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /message/i })).toHaveValue("");
     await user.type(
-      screen.getByLabelText(/revise once/i),
+      screen.getByRole("textbox", { name: /message/i }),
       "I am tired today because I slept late.",
     );
     await user.click(
-      screen.getByRole("button", { name: /finish for today/i }),
+      screen.getByRole("button", { name: /send revision/i }),
     );
 
     await waitFor(() => {
       expect(api.completePracticeSession).toHaveBeenCalled();
     });
-    expect(screen.getByText(/done for today/i)).toBeVisible();
+    expect(handleNextPrompt).toHaveBeenCalled();
+    expect(screen.queryByText(/done for today/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /practice one more/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /past sentences/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("restores saved progress from existing session steps", () => {
@@ -105,8 +123,8 @@ describe("PracticeStepper", () => {
       />,
     );
 
-    expect(screen.getByText("I tired today.")).toBeVisible();
-    expect(screen.getByText("Use be before tired.")).toBeVisible();
+    expect(screen.getAllByText("I tired today.")[0]).toBeVisible();
+    expect(screen.getAllByText("Use be before tired.")[0]).toBeVisible();
     expect(screen.getAllByText("I am tired today.")[0]).toBeVisible();
     expect(screen.getByText(/review sentence/i)).toBeVisible();
   });

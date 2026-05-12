@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import {
   continuePracticeSession,
@@ -24,7 +24,6 @@ const resolveTimezone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export default function PracticeView() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PracticeTab>("today");
   const [today, setToday] = useState<PracticeTodayResponse | null>(null);
@@ -202,7 +201,7 @@ export default function PracticeView() {
                   Today&apos;s sentence
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-                  One sentence. One useful fix. Then you&apos;re done.
+                  One sentence. One useful fix. Keep going when you want.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 md:justify-end">
@@ -220,7 +219,7 @@ export default function PracticeView() {
                   onClick={showHistory}
                   className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
                 >
-                  Past sentences
+                  History
                 </button>
                 <button
                   type="button"
@@ -256,8 +255,6 @@ export default function PracticeView() {
                   activePractice={restoredSession ? null : activePractice}
                   initialQuickAction={sessionIdParam ? null : initialQuickAction}
                   restoredSessionId={restoredSession?.id ?? null}
-                  onDone={() => navigate("/nav")}
-                  onShowHistory={showHistory}
                   onContinueSession={(sessionId) => void continueVariation(sessionId)}
                   onSessionStarted={handleSessionStarted}
                 />

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 import {
   appendPracticeStep,
@@ -21,10 +21,8 @@ interface PracticeStepperProps {
   status?: PracticeSession["status"];
   mode?: "today" | "restored";
   continuationContext?: PracticeContinuationContext | null;
-  onDone?: () => void;
-  onPracticeOneMore?: () => void;
+  onPracticeOneMore?: () => Promise<void> | void;
   onContinueIdea?: () => void;
-  onViewHistory?: () => void;
 }
 
 type StepperState =
@@ -81,10 +79,8 @@ export default function PracticeStepper({
   status,
   mode = "today",
   continuationContext,
-  onDone,
   onPracticeOneMore,
   onContinueIdea,
-  onViewHistory,
 }: PracticeStepperProps) {
   const savedUserOutput = findStep(initialSteps, "user_output")?.user_input || "";
   const savedRevision = findStep(initialSteps, "revision")?.user_input || "";
@@ -98,13 +94,38 @@ export default function PracticeStepper({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isRestoredReview = mode === "restored";
-  const stageLabel =
-    stepperState === "waiting_user_output"
-      ? "Write"
-      : stepperState === "waiting_revision"
-        ? "Fix"
-        : "Done";
   const finalSentence = revision || feedback?.natural_version || userOutput;
+  const composerValue = stepperState === "waiting_revision" ? revision : userOutput;
+  const composerDisabled = stepperState === "completed_minimum" || busy;
+  const composerHint =
+    stepperState === "waiting_revision"
+      ? feedback?.revision_prompt || "Try the fix in one revised sentence."
+      : "Write just one sentence.";
+  const sendLabel =
+    stepperState === "waiting_revision"
+      ? busy
+        ? "Saving..."
+        : "Send revision"
+      : busy
+        ? "Getting feedback..."
+        : "Send for feedback";
+
+  const setComposerValue = (value: string) => {
+    if (stepperState === "waiting_revision") {
+      setRevision(value);
+      return;
+    }
+    setUserOutput(value);
+  };
+
+  const handleComposerSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (stepperState === "waiting_revision") {
+      void handleComplete();
+      return;
+    }
+    void handleFeedback();
+  };
 
   const handleFeedback = async () => {
     if (!userOutput.trim() || busy) return;
@@ -136,6 +157,10 @@ export default function PracticeStepper({
         user_input: revision.trim(),
       });
       await completePracticeSession(sessionId);
+      if (onPracticeOneMore && !isRestoredReview) {
+        await onPracticeOneMore();
+        return;
+      }
       setStepperState("completed_minimum");
     } catch (err) {
       console.error("Failed to complete practice", err);
@@ -147,56 +172,46 @@ export default function PracticeStepper({
 
   return (
     <section className="overflow-hidden rounded-[2rem] border border-border bg-bg-surface/95 shadow-sm">
-      <div className="grid gap-0 lg:grid-cols-[9rem_minmax(0,1fr)]">
-        <aside className="border-b border-border bg-bg-base/60 p-5 lg:border-b-0 lg:border-r">
-          <p className="text-[11px] uppercase tracking-[0.24em] text-text-muted">
-            Practice loop
-          </p>
-          <div className="mt-4 flex gap-2 lg:flex-col">
-            {(["Write", "Fix", "Done"] as const).map((step) => {
-              const active = step === stageLabel;
-              return (
-                <div
-                  key={step}
-                  className={`rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
-                    active
-                      ? "border-accent-primary bg-accent-primary text-text-inverse"
-                      : "border-border bg-bg-elevated text-text-muted"
-                  }`}
-                >
-                  {step}
-                </div>
-              );
-            })}
+      <div className="flex min-h-[620px] flex-col bg-bg-base/50">
+        <div
+          role="log"
+          aria-label="Practice conversation"
+          aria-live="polite"
+          className="flex flex-1 flex-col gap-5 overflow-y-auto p-5 md:p-6"
+        >
+          <div className="flex items-start gap-3">
+            <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-sm font-semibold text-accent-primary">
+              L
+            </div>
+            <div className="min-w-0 flex-1 rounded-[1.5rem] rounded-tl-md border border-border bg-bg-elevated px-4 py-4 shadow-sm">
+              <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                {isRestoredReview ? "Saved sentence" : "Practice coach"}
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold text-text-primary">
+                {stepperState === "completed_minimum"
+                  ? isRestoredReview
+                    ? "Review sentence"
+                    : "Revision saved"
+                  : goal || "Write one sentence"}
+              </h2>
+              {whyThisTask ? (
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
+                  {whyThisTask}
+                </p>
+              ) : null}
+              <div className="mt-4 rounded-[1.25rem] border border-border bg-bg-base/70 px-4 py-3">
+                <p className="text-[11px] uppercase tracking-[0.2em] text-text-muted">
+                  Try this
+                </p>
+                <p className="mt-2 text-sm leading-6 text-text-primary">
+                  {starterPrompt}
+                </p>
+              </div>
+            </div>
           </div>
-        </aside>
 
-        <div className="p-5 md:p-6">
-          <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-            {isRestoredReview ? "Saved sentence" : "Today's sentence"}
-          </p>
-          <h2 className="mt-2 text-2xl font-semibold text-text-primary">
-            {stepperState === "completed_minimum"
-              ? isRestoredReview
-                ? "Review sentence"
-                : "Done for today"
-              : goal || "Write one sentence"}
-          </h2>
-          {whyThisTask ? (
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-              {whyThisTask}
-            </p>
-          ) : null}
-          <div className="mt-4 rounded-[1.5rem] border border-border bg-bg-base/70 px-4 py-3">
-            <p className="text-[11px] uppercase tracking-[0.2em] text-text-muted">
-              Prompt
-            </p>
-            <p className="mt-2 text-sm leading-6 text-text-secondary">
-              {starterPrompt}
-            </p>
-          </div>
           {continuationContext ? (
-            <div className="mt-4 rounded-[1.5rem] border border-border bg-bg-elevated p-4 shadow-sm">
+            <div className="rounded-[1.5rem] border border-border bg-bg-elevated p-4 shadow-sm">
               <div className="flex flex-col gap-1 md:flex-row md:items-end md:justify-between">
                 <div>
                   <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
@@ -247,98 +262,59 @@ export default function PracticeStepper({
             </div>
           ) : null}
 
-          {stepperState !== "completed_minimum" ? (
-            <div className="mt-5 flex flex-col gap-5">
-              <label className="block text-sm font-medium text-text-secondary">
-                Your sentence
-                <textarea
-                  value={userOutput}
-                  onChange={(event) => setUserOutput(event.target.value)}
-                  disabled={stepperState !== "waiting_user_output" || busy}
-                  rows={5}
-                  className="mt-2 min-h-[150px] w-full rounded-[1.5rem] border border-border bg-bg-elevated px-5 py-4 text-base leading-7 text-text-primary shadow-sm outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary/60 disabled:opacity-70"
-                  placeholder="Write just one sentence."
-                />
-              </label>
-              {stepperState === "waiting_user_output" ? (
-                <button
-                  type="button"
-                  onClick={() => void handleFeedback()}
-                  disabled={!userOutput.trim() || busy}
-                  className="w-fit rounded-full bg-accent-primary px-5 py-2.5 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {busy ? "Getting feedback..." : "Fix one thing"}
-                </button>
-              ) : null}
+          {feedback && userOutput ? (
+            <div className="flex justify-end">
+              <div className="max-w-2xl rounded-[1.5rem] bg-accent-primary px-4 py-3 text-sm leading-6 text-text-inverse shadow-sm">
+                {userOutput}
+              </div>
+            </div>
+          ) : null}
 
-              {feedback ? (
-                <div className="rounded-[1.5rem] border border-border bg-bg-elevated p-4 shadow-sm">
-                  <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
-                    One thing to fix
-                  </p>
-                  <div className="mt-3 grid gap-3 md:grid-cols-3">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
-                        Good
-                      </p>
-                      <p className="mt-1 text-sm leading-6 text-text-primary">
-                        {feedback.positive_note}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
-                        Fix
-                      </p>
-                      <p className="mt-1 text-sm leading-6 text-text-secondary">
-                        {feedback.one_priority_fix}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-bg-base/70 px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
-                        Better
-                      </p>
-                      <p className="mt-1 text-sm leading-6 text-text-primary">
-                        {feedback.natural_version}
-                      </p>
-                    </div>
+          {feedback ? (
+            <div className="flex items-start gap-3">
+              <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-sm font-semibold text-accent-primary">
+                L
+              </div>
+              <div className="min-w-0 flex-1 rounded-[1.5rem] rounded-tl-md border border-border bg-bg-elevated p-4 shadow-sm">
+                <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
+                  One useful fix
+                </p>
+                <div className="mt-3 grid gap-3 md:grid-cols-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+                      Good
+                    </p>
+                    <p className="mt-1 text-sm leading-6 text-text-primary">
+                      {feedback.positive_note}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+                      Fix
+                    </p>
+                    <p className="mt-1 text-sm leading-6 text-text-secondary">
+                      {feedback.one_priority_fix}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-bg-base/70 px-3 py-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+                      Better
+                    </p>
+                    <p className="mt-1 text-sm leading-6 text-text-primary">
+                      {feedback.natural_version}
+                    </p>
                   </div>
                 </div>
-              ) : null}
-
-              {stepperState === "waiting_revision" ? (
-                <>
-                  <label className="block text-sm font-medium text-text-secondary">
-                    Revise once
-                    <textarea
-                      value={revision}
-                      onChange={(event) => setRevision(event.target.value)}
-                      rows={5}
-                      className="mt-2 min-h-[140px] w-full rounded-[1.5rem] border border-border bg-bg-elevated px-5 py-4 text-base leading-7 text-text-primary shadow-sm outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary/60"
-                      placeholder={
-                        feedback?.revision_prompt ||
-                        "Rewrite your sentence with the fix."
-                      }
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => void handleComplete()}
-                    disabled={!revision.trim() || busy}
-                    className="w-fit rounded-full bg-accent-primary px-5 py-2.5 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {busy ? "Completing..." : "Finish for today"}
-                  </button>
-                </>
-              ) : null}
+              </div>
             </div>
           ) : null}
 
           {stepperState === "completed_minimum" ? (
-            <div className="mt-5">
+            <div className="rounded-[1.5rem] border border-border bg-bg-base/70 p-4">
               <p className="text-sm leading-6 text-text-secondary">
                 {isRestoredReview
                   ? "This is the sentence you saved. Continue the idea when you're ready."
-                  : "You wrote one sentence and made it better."}
+                  : "Revision saved. You can keep writing from the next prompt."}
               </p>
               {finalSentence ? (
                 <blockquote className="mt-4 rounded-[1.75rem] border border-border bg-bg-elevated px-5 py-5 text-xl leading-9 text-text-primary shadow-sm md:px-6 md:text-2xl md:leading-10">
@@ -346,7 +322,7 @@ export default function PracticeStepper({
                 </blockquote>
               ) : null}
               <details
-                className="mt-4 rounded-[1.5rem] border border-border bg-bg-base/70 p-4"
+                className="mt-4 rounded-[1.5rem] border border-border bg-bg-elevated p-4"
                 open={isRestoredReview}
               >
                 <summary className="cursor-pointer text-sm font-semibold text-text-primary">
@@ -354,7 +330,7 @@ export default function PracticeStepper({
                 </summary>
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   {userOutput ? (
-                    <div className="rounded-2xl border border-border bg-bg-elevated p-4">
+                    <div className="rounded-2xl border border-border bg-bg-base/70 p-4">
                       <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
                         Original
                       </p>
@@ -364,7 +340,7 @@ export default function PracticeStepper({
                     </div>
                   ) : null}
                   {revision ? (
-                    <div className="rounded-2xl border border-border bg-bg-elevated p-4">
+                    <div className="rounded-2xl border border-border bg-bg-base/70 p-4">
                       <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
                         Revision
                       </p>
@@ -375,7 +351,7 @@ export default function PracticeStepper({
                   ) : null}
                 </div>
                 {feedback ? (
-                  <div className="mt-3 rounded-2xl border border-border bg-bg-elevated p-4">
+                  <div className="mt-3 rounded-2xl border border-border bg-bg-base/70 p-4">
                     <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
                       Feedback
                     </p>
@@ -392,67 +368,52 @@ export default function PracticeStepper({
                   </div>
                 ) : null}
               </details>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {isRestoredReview ? (
-                  <>
-                    {onContinueIdea ? (
-                      <button
-                        type="button"
-                        onClick={onContinueIdea}
-                        className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
-                      >
-                        Continue this idea
-                      </button>
-                    ) : null}
-                    {onViewHistory ? (
-                      <button
-                        type="button"
-                        onClick={onViewHistory}
-                        className="rounded-full border border-border bg-bg-base/80 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
-                      >
-                        Back to past sentences
-                      </button>
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    {onDone ? (
-                      <button
-                        type="button"
-                        onClick={onDone}
-                        className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
-                      >
-                        Back to home
-                      </button>
-                    ) : null}
-                    {onPracticeOneMore ? (
-                      <button
-                        type="button"
-                        onClick={onPracticeOneMore}
-                        className="rounded-full border border-border bg-bg-base/80 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
-                      >
-                        Practice one more
-                      </button>
-                    ) : null}
-                    {onViewHistory ? (
-                      <button
-                        type="button"
-                        onClick={onViewHistory}
-                        className="rounded-full border border-border bg-bg-base/80 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
-                      >
-                        Past sentences
-                      </button>
-                    ) : null}
-                  </>
-                )}
-              </div>
+              {isRestoredReview && onContinueIdea ? (
+                <button
+                  type="button"
+                  onClick={onContinueIdea}
+                  className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
+                >
+                  Continue this idea
+                </button>
+              ) : null}
             </div>
           ) : null}
 
           {error ? (
-            <p className="mt-3 text-sm text-semantic-danger">{error}</p>
+            <p className="text-sm text-semantic-danger">{error}</p>
           ) : null}
         </div>
+
+        {stepperState !== "completed_minimum" ? (
+          <form
+            aria-label="Practice message composer"
+            onSubmit={handleComposerSubmit}
+            className="border-t border-border bg-bg-surface/95 p-4 md:p-5"
+          >
+            <label className="sr-only" htmlFor={`practice-message-${sessionId}`}>
+              Message
+            </label>
+            <div className="flex flex-col gap-3 rounded-[1.5rem] border border-border bg-bg-elevated p-3 shadow-sm md:flex-row md:items-end">
+              <textarea
+                id={`practice-message-${sessionId}`}
+                value={composerValue}
+                onChange={(event) => setComposerValue(event.target.value)}
+                disabled={composerDisabled}
+                rows={3}
+                className="min-h-[86px] flex-1 resize-none rounded-[1.1rem] border border-transparent bg-bg-base/70 px-4 py-3 text-base leading-7 text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary/60 disabled:opacity-70"
+                placeholder={composerHint}
+              />
+              <button
+                type="submit"
+                disabled={!composerValue.trim() || composerDisabled}
+                className="rounded-full bg-accent-primary px-5 py-3 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60 md:mb-1"
+              >
+                {sendLabel}
+              </button>
+            </div>
+          </form>
+        ) : null}
       </div>
     </section>
   );

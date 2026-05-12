@@ -15,8 +15,6 @@ interface PracticeTodayProps {
   activePractice?: PracticeRecommendResponse | null;
   initialQuickAction?: string | null;
   restoredSessionId?: number | null;
-  onDone?: () => void;
-  onShowHistory?: () => void;
   onContinueSession?: (sessionId: number) => void;
   onSessionStarted?: (response: PracticeRecommendResponse) => void;
 }
@@ -88,15 +86,11 @@ export default function PracticeToday({
   activePractice,
   initialQuickAction,
   restoredSessionId,
-  onDone,
-  onShowHistory,
   onContinueSession,
   onSessionStarted,
 }: PracticeTodayProps) {
-  const [checkIn, setCheckIn] = useState("");
   const [recommendation, setRecommendation] =
     useState<PracticeRecommendResponse | null>(null);
-  const [showContext, setShowContext] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const autoStartedRef = useRef(false);
@@ -108,7 +102,6 @@ export default function PracticeToday({
     try {
       const response = await recommendPracticeSession({
         quick_action: quickAction,
-        check_in: checkIn.trim() || undefined,
         timezone: today?.day.timezone || resolveTimezone(),
       });
       setRecommendation(response);
@@ -122,15 +115,23 @@ export default function PracticeToday({
   };
 
   useEffect(() => {
-    if (!initialQuickAction || autoStartedRef.current) return;
+    if (
+      autoStartedRef.current ||
+      restoredSessionId ||
+      recommendation ||
+      activePractice ||
+      today?.active_session ||
+      !today
+    ) {
+      return;
+    }
     autoStartedRef.current = true;
     const startInitialPractice = async () => {
       setStarting(true);
       setError(null);
       try {
         const response = await recommendPracticeSession({
-          quick_action: initialQuickAction,
-          check_in: checkIn.trim() || undefined,
+          quick_action: initialQuickAction || "one_minute",
           timezone: today?.day.timezone || resolveTimezone(),
         });
         setRecommendation(response);
@@ -143,7 +144,14 @@ export default function PracticeToday({
       }
     };
     void startInitialPractice();
-  }, [checkIn, initialQuickAction, onSessionStarted, today?.day.timezone]);
+  }, [
+    activePractice,
+    initialQuickAction,
+    onSessionStarted,
+    recommendation,
+    restoredSessionId,
+    today,
+  ]);
 
   const activeSession =
     recommendation?.session || activePractice?.session || today?.active_session || null;
@@ -175,47 +183,21 @@ export default function PracticeToday({
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex min-w-0 flex-col gap-5">
-        {!activeSession ? (
+        {!activeSession && starting ? (
           <section className="rounded-[2rem] border border-border bg-bg-surface/95 p-5 shadow-sm md:p-6">
-            <div className="max-w-2xl">
-              <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
-                Today&apos;s sentence
-              </p>
-              <h2 className="mt-2 text-3xl font-semibold text-text-primary md:text-4xl">
-                One sentence. One useful fix.
-              </h2>
-              <p className="mt-3 text-sm leading-6 text-text-secondary md:text-base md:leading-7">
-                Write once. Fix one thing. Leave with a better sentence.
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-sm font-semibold text-accent-primary">
+                L
+              </div>
+              <div className="min-w-0 rounded-[1.5rem] border border-border bg-bg-elevated px-4 py-3">
+                <p className="text-xs uppercase tracking-[0.22em] text-text-muted">
+                  Practice coach
+                </p>
+                <p className="mt-2 text-sm leading-6 text-text-secondary">
+                  Preparing a small prompt from your recent practice...
+                </p>
+              </div>
             </div>
-              <button
-                type="button"
-                onClick={() => setShowContext((current) => !current)}
-                className="mt-6 rounded-full border border-border bg-bg-base/70 px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
-                aria-expanded={showContext}
-              >
-                Tailor the prompt
-              </button>
-              {showContext ? (
-                <label className="mt-4 block text-sm font-medium text-text-secondary">
-                  Optional context
-                  <textarea
-                    value={checkIn}
-                    onChange={(event) => setCheckIn(event.target.value)}
-                    rows={3}
-                    className="mt-2 w-full rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary/60"
-                    placeholder="Work, travel, emails, anything on your mind."
-                  />
-                </label>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => void startPractice("one_minute")}
-                disabled={starting}
-                className="mt-5 rounded-full bg-accent-primary px-5 py-2.5 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {starting ? "Finding a small prompt..." : "Start writing"}
-              </button>
           </section>
         ) : null}
 
@@ -236,10 +218,8 @@ export default function PracticeToday({
             status={activeSession.status}
             mode={isRestoredSession ? "restored" : "today"}
             continuationContext={continuationContext}
-            onDone={onDone}
-            onPracticeOneMore={() => void startPractice("one_minute")}
+            onPracticeOneMore={() => startPractice("one_minute")}
             onContinueIdea={isRestoredSession ? continueCurrentIdea : undefined}
-            onViewHistory={onShowHistory}
           />
         ) : null}
       </div>

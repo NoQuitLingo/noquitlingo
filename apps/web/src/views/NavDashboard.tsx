@@ -1298,8 +1298,8 @@ export default function NavDashboard() {
                           One sentence is enough
                         </h2>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-                          Write one sentence. Fix one thing. Stop when you&apos;re
-                          done.
+                          Write one sentence. Get one useful fix. Keep going if
+                          you want.
                         </p>
                         <p className="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-text-muted">
                           {practiceToday?.active_session
