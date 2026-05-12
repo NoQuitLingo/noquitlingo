@@ -70,6 +70,11 @@ class _FakeAIService:
         )
 
 
+class _FailingAIService:
+    async def recommend_task(self, *, request, context):
+        raise AssertionError("existing continuation should not request a new task")
+
+
 class _FakeContinuationPracticeService(_FakePracticeService):
     async def get_session(self, _db, *, user_id, session_id):
         return SimpleNamespace(
@@ -112,6 +117,74 @@ class _FakeContinuationPracticeService(_FakePracticeService):
         session.ai_recommended_goal = kwargs["recommendation"]["goal"]
         session.steps = []
         return session
+
+    async def find_active_continuation_for_source(
+        self, _db, *, user_id, source_session_id
+    ):
+        return None
+
+
+class _FakeExistingContinuationPracticeService(_FakeContinuationPracticeService):
+    async def find_active_continuation_for_source(
+        self, _db, *, user_id, source_session_id
+    ):
+        return SimpleNamespace(
+            id=5,
+            day_id=1,
+            origin="continuation",
+            status="active",
+            title="Continue from the saved sentence",
+            ai_recommended_goal="Continue from the saved sentence",
+            difficulty="easy",
+            context_snapshot={"request": {"source_session_id": source_session_id}},
+            summary=None,
+            suggested_review_points=[],
+            user_feedback={},
+            started_at=datetime(2026, 5, 11, 0, 10, tzinfo=UTC),
+            completed_at=None,
+        )
+
+    async def get_day(self, _db, *, user_id, day_id):
+        return SimpleNamespace(
+            id=day_id,
+            local_date=date(2026, 5, 11),
+            timezone="UTC",
+            status="active",
+            daily_summary=None,
+            daily_memory_summary=None,
+            session_count=1,
+            total_minutes=0,
+        )
+
+    async def list_steps_for_session(self, _db, *, user_id, session_id):
+        if session_id == 5:
+            return [
+                SimpleNamespace(
+                    id=30,
+                    step_order=1,
+                    step_type="task",
+                    prompt="Write one sentence from the saved context.",
+                    user_input=None,
+                    ai_response={
+                        "goal": "Continue from the saved sentence",
+                        "why_this_task": "It builds on your last revision.",
+                        "starter_prompt": "Write one sentence from the saved context.",
+                        "expected_user_action": "Write in English.",
+                        "difficulty": "easy",
+                        "feedback_style": "light",
+                        "next_step_policy": "minimum_then_optional",
+                    },
+                    feedback_mode=None,
+                    metadata_json={},
+                    created_at=datetime(2026, 5, 11, 0, 10, tzinfo=UTC),
+                )
+            ]
+        return await super().list_steps_for_session(
+            _db, user_id=user_id, session_id=session_id
+        )
+
+    async def create_session(self, _db, **kwargs):
+        raise AssertionError("existing continuation should be reused")
 
 
 class _FakeHistoryPracticeService(_FakePracticeService):
@@ -238,6 +311,25 @@ async def test_continue_session_returns_new_task_step(monkeypatch):
     assert response.session.steps[0].prompt == "Write one sentence from the saved context."
     assert response.session.context_snapshot["request"]["source_session_id"] == 2
     assert response.session.context_snapshot["source_session"]["id"] == 2
+
+
+@pytest.mark.asyncio
+async def test_continue_session_reuses_existing_active_continuation(monkeypatch):
+    monkeypatch.setattr(
+        router, "practice_service", _FakeExistingContinuationPracticeService()
+    )
+    monkeypatch.setattr(router, "practice_ai_service", _FailingAIService())
+
+    response = await router.continue_session(
+        2,
+        PracticeRecommendRequest(timezone="UTC"),
+        db=object(),
+        current_user_id="u1",
+    )
+
+    assert response.session.id == 5
+    assert response.session.steps[0].step_type == "task"
+    assert response.recommendation.goal == "Continue from the saved sentence"
 
 
 @pytest.mark.asyncio

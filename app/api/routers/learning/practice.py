@@ -15,6 +15,7 @@ from app.models.learning.practice_schemas import (
     PracticeDaysResponse,
     PracticeFeedbackRequest,
     PracticeMemoryRead,
+    PracticeRecommendation,
     PracticeRecommendRequest,
     PracticeRecommendResponse,
     PracticeSessionRead,
@@ -81,6 +82,39 @@ def _session_has_written_sentence(steps: list[Any]) -> bool:
         step.step_type in {"user_output", "revision"}
         and bool((step.user_input or "").strip())
         for step in steps
+    )
+
+
+def _recommendation_from_session(session: Any, steps: list[Any]) -> PracticeRecommendation:
+    task_step = next((step for step in steps if step.step_type == "task"), None)
+    ai_response = (
+        task_step.ai_response
+        if task_step and isinstance(task_step.ai_response, dict)
+        else {}
+    )
+    return PracticeRecommendation(
+        goal=str(
+            ai_response.get("goal")
+            or session.ai_recommended_goal
+            or session.title
+            or "Continue from the saved sentence"
+        ),
+        why_this_task=str(
+            ai_response.get("why_this_task") or "It builds on your last sentence."
+        ),
+        starter_prompt=str(
+            ai_response.get("starter_prompt")
+            or getattr(task_step, "prompt", None)
+            or "Write one sentence from the saved context."
+        ),
+        expected_user_action=str(
+            ai_response.get("expected_user_action") or "Write one English sentence."
+        ),
+        difficulty=str(ai_response.get("difficulty") or session.difficulty or "core"),
+        feedback_style=str(ai_response.get("feedback_style") or "light"),
+        next_step_policy=str(
+            ai_response.get("next_step_policy") or "minimum_then_optional"
+        ),
     )
 
 
@@ -434,6 +468,25 @@ async def continue_session(
     request = (payload or PracticeRecommendRequest()).model_copy(
         update={"source_session_id": session_id}
     )
+    existing = await practice_service.find_active_continuation_for_source(
+        db,
+        user_id=current_user_id,
+        source_session_id=session_id,
+    )
+    if existing:
+        day = await practice_service.get_day(
+            db, user_id=current_user_id, day_id=existing.day_id
+        )
+        if not day:
+            raise HTTPException(status_code=404, detail="practice day not found")
+        steps = await practice_service.list_steps_for_session(
+            db, user_id=current_user_id, session_id=existing.id
+        )
+        return PracticeRecommendResponse(
+            day=_day_to_read(day),
+            session=_session_to_read(existing, steps),
+            recommendation=_recommendation_from_session(existing, steps),
+        )
     day = await practice_service.get_or_create_day(db, current_user_id, request.timezone)
     settings = await practice_service.get_or_create_settings(db, current_user_id)
     context = await _build_context(

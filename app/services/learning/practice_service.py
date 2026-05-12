@@ -263,6 +263,37 @@ class PracticeService:
         )
         return result.scalar_one_or_none()
 
+    async def find_active_continuation_for_source(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        source_session_id: int,
+    ) -> PracticeSession | None:
+        result = await db.execute(
+            select(PracticeSession)
+            .where(
+                PracticeSession.user_id == user_id,
+                PracticeSession.origin == "continuation",
+                PracticeSession.status == "active",
+            )
+            .order_by(desc(PracticeSession.started_at))
+        )
+        for session in result.scalars().all():
+            context = (
+                session.context_snapshot
+                if isinstance(session.context_snapshot, dict)
+                else {}
+            )
+            request = (
+                context.get("request")
+                if isinstance(context.get("request"), dict)
+                else {}
+            )
+            if str(request.get("source_session_id")) == str(source_session_id):
+                return session
+        return None
+
     async def list_steps_for_session(
         self,
         db: AsyncSession,
