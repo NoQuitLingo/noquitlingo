@@ -310,7 +310,9 @@ function AppRoutes() {
           path="/debug/voxtral-realtime"
           element={
             isDev ? (
-              <VoxtralRealtimeDebugView />
+              <ProtectedRoute>
+                <VoxtralRealtimeDebugView />
+              </ProtectedRoute>
             ) : (
               <Navigate to="/nav" replace />
             )

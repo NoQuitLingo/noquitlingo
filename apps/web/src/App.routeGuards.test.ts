@@ -1,0 +1,28 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const sourceRoot = dirname(fileURLToPath(import.meta.url));
+const appSource = readFileSync(resolve(sourceRoot, "App.tsx"), "utf8");
+
+function getRouteElementBlock(path: string) {
+  const pathIndex = appSource.indexOf(`path="${path}"`);
+  expect(pathIndex).toBeGreaterThanOrEqual(0);
+  const nextRouteIndex = appSource.indexOf("<Route", pathIndex + 1);
+  return appSource.slice(pathIndex, nextRouteIndex);
+}
+
+describe("App route guardrails", () => {
+  it("protects every development debug view route behind authentication", () => {
+    for (const routePath of [
+      "/debug",
+      "/debug/review-schedule",
+      "/debug/memory-curve",
+      "/debug/analytics-tracker",
+      "/debug/voxtral-realtime",
+    ]) {
+      expect(getRouteElementBlock(routePath)).toContain("<ProtectedRoute>");
+    }
+  });
+});

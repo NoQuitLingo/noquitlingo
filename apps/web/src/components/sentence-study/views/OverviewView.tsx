@@ -87,7 +87,7 @@ const OverviewView = ({
   const isStreaming = !overview && !!overviewStreamContent;
 
   return (
-    <div className="relative flex h-safe-viewport flex-col overflow-hidden bg-bg-base font-sans text-text-primary">
+    <div className="relative flex h-safe-viewport-titlebar flex-col overflow-hidden bg-bg-base font-sans text-text-primary">
       {/* Background Ambience */}
       <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
