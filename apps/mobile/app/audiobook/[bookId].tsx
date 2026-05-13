@@ -6,6 +6,7 @@ import {
   ScrollView,
   FlatList,
   Alert,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -24,9 +25,15 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react-native";
-import { audiobookApi, proficiencyApi, type AudiobookBundle } from "@lumoralingo/api";
+import {
+  audiobookApi,
+  contentProgressApi,
+  proficiencyApi,
+  type AudiobookBundle,
+} from "@lumoralingo/api";
 import {
   filterCollocationsByLevel,
+  notifyContentProgressChanged,
   useCollocationLoader,
 } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
@@ -37,6 +44,11 @@ import CollocationLevelSwitch from "../../src/components/content/CollocationLeve
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import {
+  buildAudiobookProgressAnchor,
+  getAudiobookResumeSeconds,
+  parseAudiobookStartAtSeconds,
+} from "../../src/features/audiobook/audiobookProgress";
 
 type SubtitleSegment = {
   text: string;
@@ -65,11 +77,12 @@ function resolveAudioUrl(
 export default function AudiobookPlayerScreen() {
   const { bookId, startAt } = useLocalSearchParams<{
     bookId: string;
-    startAt?: string;
+    startAt?: string | string[];
   }>();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const initialSeekSeconds = Number(startAt ?? "");
+  const initialSeekSeconds = parseAudiobookStartAtSeconds(startAt);
+  const hasExplicitStartAt = initialSeekSeconds !== null;
   const [track, setTrack] = useState(0);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -77,6 +90,7 @@ export default function AudiobookPlayerScreen() {
   const [positionMillis, setPositionMillis] = useState(0);
   const [durationMillis, setDurationMillis] = useState(1);
   const soundRef = useRef<AudioPlayer | null>(null);
+  const latestPositionSecondsRef = useRef(0);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
     null,
   );
@@ -120,6 +134,12 @@ export default function AudiobookPlayerScreen() {
     enabled: !!bookId,
   });
 
+  const progressQuery = useQuery({
+    queryKey: ["audiobook", "content-progress", bookId],
+    queryFn: () => contentProgressApi.getProgress("audiobook", bookId || ""),
+    enabled: !!bookId && track === 0 && !hasExplicitStartAt,
+  });
+
   const tracks = data?.metadata?.tracks || [];
 
   const segments = useMemo<SubtitleSegment[]>(() => {
@@ -140,6 +160,11 @@ export default function AudiobookPlayerScreen() {
   }, [data?.blocks]);
 
   const currentTime = positionMillis / 1000;
+  const resumeSeconds = hasExplicitStartAt
+    ? (initialSeekSeconds ?? 0)
+    : getAudiobookResumeSeconds(progressQuery.data, segments);
+  const shouldWaitForProgress =
+    !!bookId && track === 0 && !hasExplicitStartAt && !progressQuery.isFetched;
   const activeSegmentIndex = useMemo(() => {
     return segments.findIndex(
       (seg) => currentTime >= seg.startTime && currentTime <= seg.endTime + 0.2,
@@ -215,8 +240,9 @@ export default function AudiobookPlayerScreen() {
               className={
                 active
                   ? "text-accent-warning underline"
-                  : "text-accent-warning/90 underline"
+                  : "underline"
               }
+              style={active ? undefined : styles.warningTextSoft}
             >
               {phrase}
             </Text>,
@@ -264,6 +290,7 @@ export default function AudiobookPlayerScreen() {
   useEffect(() => {
     const setup = async () => {
       if (!data || !bookId) return;
+      if (shouldWaitForProgress) return;
 
       if (soundRef.current) {
         soundStatusSubscriptionRef.current?.remove();
@@ -280,6 +307,7 @@ export default function AudiobookPlayerScreen() {
         "playbackStatusUpdate",
         (status: AudioStatus) => {
           if (!status.isLoaded) return;
+          latestPositionSecondsRef.current = status.currentTime;
           setPositionMillis(status.currentTime * 1000);
           setDurationMillis(status.duration * 1000 || 1);
           setIsPlaying(status.playing);
@@ -289,10 +317,13 @@ export default function AudiobookPlayerScreen() {
 
       soundRef.current = sound;
       soundStatusSubscriptionRef.current = subscription;
-      if (Number.isFinite(initialSeekSeconds) && initialSeekSeconds >= 0) {
-        await sound.seekTo(initialSeekSeconds);
-        setPositionMillis(initialSeekSeconds * 1000);
+      const setupSeekSeconds = resumeSeconds ?? 0;
+      if (setupSeekSeconds > 0) {
+        await sound.seekTo(setupSeekSeconds);
+        latestPositionSecondsRef.current = setupSeekSeconds;
+        setPositionMillis(setupSeekSeconds * 1000);
       } else {
+        latestPositionSecondsRef.current = 0;
         setPositionMillis(0);
       }
       setDurationMillis(1);
@@ -314,12 +345,50 @@ export default function AudiobookPlayerScreen() {
         soundRef.current = null;
       }
     };
-  }, [data, bookId, initialSeekSeconds, track]);
+  }, [data, bookId, resumeSeconds, shouldWaitForProgress, track]);
+
+  const persistProgressAt = useCallback(
+    async (positionSeconds: number) => {
+      if (!bookId || track !== 0) return;
+      const anchor = buildAudiobookProgressAnchor(segments, positionSeconds);
+      if (!anchor) return;
+
+      await contentProgressApi.putProgress({
+        source_type: "audiobook",
+        source_id: bookId,
+        anchor,
+      });
+      notifyContentProgressChanged({
+        sourceType: "audiobook",
+        contentId: bookId,
+        status: "progress",
+        origin: "mobile",
+      });
+      queryClient.setQueryData(["audiobook", "content-progress", bookId], {
+        source_type: "audiobook",
+        source_id: bookId,
+        anchor,
+        updated_at: new Date().toISOString(),
+      });
+    },
+    [bookId, queryClient, segments, track],
+  );
+
+  useEffect(() => {
+    return () => {
+      void persistProgressAt(latestPositionSecondsRef.current).catch((e) => {
+        console.warn("Failed to persist audiobook progress", e);
+      });
+    };
+  }, [persistProgressAt]);
 
   const togglePlay = async () => {
     if (!soundRef.current) return;
     if (isPlaying) {
       soundRef.current.pause();
+      void persistProgressAt(currentTime).catch((e) => {
+        console.warn("Failed to persist audiobook progress", e);
+      });
       trackEvent({
         event_name: "audiobook_pause",
         module: "audiobook",
@@ -379,6 +448,11 @@ export default function AudiobookPlayerScreen() {
     if (!soundRef.current) return;
     const nextMillis = Math.max(0, Math.min(seconds * 1000, durationMillis));
     await soundRef.current.seekTo(nextMillis / 1000);
+    latestPositionSecondsRef.current = nextMillis / 1000;
+    setPositionMillis(nextMillis);
+    void persistProgressAt(nextMillis / 1000).catch((e) => {
+      console.warn("Failed to persist audiobook progress", e);
+    });
     trackEvent({
       event_name: "audiobook_seek",
       module: "audiobook",
@@ -492,7 +566,7 @@ export default function AudiobookPlayerScreen() {
               onPress={() => setTrack(item.index)}
               className={`mr-2 px-3 py-2 rounded-lg border ${
                 item.index === track
-                  ? "bg-accent-primary/20 border-accent-primary"
+                  ? "border-accent-primary"
                   : "bg-bg-surface border-border-default"
               }`}
               style={
@@ -595,7 +669,7 @@ export default function AudiobookPlayerScreen() {
           <TouchableOpacity
             className={`p-3 rounded-lg mb-2 border ${
               index === activeSegmentIndex
-                ? "bg-accent-primary/10 border-accent-primary/30"
+                ? "border-accent-primary"
                 : "bg-bg-surface border-border-default"
             }`}
             style={
@@ -641,3 +715,9 @@ export default function AudiobookPlayerScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  warningTextSoft: {
+    color: "rgba(245, 158, 11, 0.9)",
+  },
+});

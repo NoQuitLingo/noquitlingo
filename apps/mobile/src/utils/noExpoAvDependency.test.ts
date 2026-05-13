@@ -68,3 +68,18 @@ describe("mobile reading renderer boundary", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("mobile WebView dependency boundary", () => {
+  it("does not keep stale WebView packages in mobile dependencies", () => {
+    const packageJson = JSON.parse(
+      readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),
+    ) as { dependencies?: Record<string, string> };
+
+    expect(packageJson.dependencies || {}).not.toHaveProperty(
+      "react-native-webview",
+    );
+    expect(packageJson.dependencies || {}).not.toHaveProperty(
+      "react-native-web-webview",
+    );
+  });
+});
