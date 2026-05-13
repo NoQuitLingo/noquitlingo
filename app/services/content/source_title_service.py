@@ -4,20 +4,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.content import source_subscription_service
 from app.services.content_providers.epub_provider import EpubProvider
-from app.services.core.source_id import parse_epub_source_id
+from app.services.core.source_id import parse_epub_source_id, parse_source_id
 
 
 def derive_source_title(source_type: str, source_id: Optional[str]) -> Optional[str]:
     if not source_id:
         return None
 
-    parts = source_id.split(":")
-    if source_type == "epub" and len(parts) >= 3:
-        return parts[1].replace("_", " ").replace("-", " ")
-    if source_type == "audiobook" and len(parts) >= 3:
-        return f"{parts[1].replace('_', ' ')} (Track {parts[2]})"
-    if source_type == "podcast" and len(parts) >= 2:
-        return f"Episode {parts[-1]}"
+    parsed = parse_source_id(source_id)
+    if parsed and parsed.source_type == source_type:
+        if source_type == "epub":
+            return parsed.item_id.replace("_", " ").replace("-", " ")
+        if source_type == "audiobook":
+            return f"{parsed.item_id.replace('_', ' ')} (Track {parsed.unit_index})"
+
+    if source_type == "podcast":
+        if parsed and parsed.source_type == "podcast":
+            return f"Episode {parsed.unit_index}"
+        prefix, separator, episode_reference = source_id.rpartition(":")
+        if separator and prefix:
+            return f"Episode {episode_reference}"
 
     return source_id
 

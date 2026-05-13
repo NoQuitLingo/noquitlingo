@@ -56,6 +56,29 @@ async def test_get_dict_asset_security_disk_and_fallback(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_dict_asset_reads_disk_file_in_threadpool(monkeypatch):
+    base_dir = Path("resources/dictionaries")
+    base_dir.mkdir(parents=True, exist_ok=True)
+    disk_file = base_dir / "_unit_threadpool_asset.css"
+    disk_file.write_bytes(b"body{}")
+
+    calls = []
+
+    async def fake_run_in_threadpool(func, *args, **kwargs):
+        calls.append(getattr(func, "__name__", repr(func)))
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
+    try:
+        resp = await router.get_dict_asset("_unit_threadpool_asset.css")
+    finally:
+        disk_file.unlink(missing_ok=True)
+
+    assert resp.body == b"body{}"
+    assert "read_bytes" in calls
+
+
+@pytest.mark.asyncio
 async def test_context_paths(monkeypatch):
     monkeypatch.setattr(router.llm_service, "async_client", None)
     no_client = await router.api_dict_context(

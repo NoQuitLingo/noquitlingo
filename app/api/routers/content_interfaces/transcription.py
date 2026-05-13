@@ -54,6 +54,19 @@ _jobs: dict[str, dict[str, Any]] = {}
 _jobs_lock = asyncio.Lock()
 
 
+def _save_upload_to_path(source_file: Any, destination: Path) -> None:
+    with open(destination, "wb") as buffer:
+        shutil.copyfileobj(source_file, buffer)
+
+
+async def _save_upload_file(source_file: Any, destination: Path) -> None:
+    def save_upload() -> None:
+        _save_upload_to_path(source_file, destination)
+
+    save_upload.__name__ = "_save_upload_to_path"
+    await run_in_threadpool(save_upload)
+
+
 def _normalize_origin(origin: str) -> str | None:
     raw = (origin or "").strip()
     if not raw:
@@ -251,8 +264,7 @@ async def transcribe_audio(
         audio_path = temp_dir / safe_name
 
         try:
-            with open(audio_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
+            await _save_upload_file(file.file, audio_path)
             audio_input = AudioInput(_local_path=audio_path, _is_temp=True)
             source_label = safe_name
         except Exception:
@@ -350,8 +362,7 @@ async def submit_transcription_job(
         safe_name = Path(file.filename or "audio.bin").name
         audio_path = temp_dir / safe_name
         try:
-            with open(audio_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
+            await _save_upload_file(file.file, audio_path)
             audio_input = AudioInput(_local_path=audio_path, _is_temp=True)
             source_label = safe_name
         except Exception:

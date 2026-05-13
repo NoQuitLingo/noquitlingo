@@ -63,7 +63,7 @@ async def enqueue_podcast_content_review_item(
             user_id=user_id,
             episode_id=episode_id,
             unclear_marks=(
-                [mark.model_dump() for mark in req.unclear_marks]
+                [mark.model_dump(mode="json") for mark in req.unclear_marks]
                 if req.unclear_marks is not None
                 else None
             ),
@@ -137,7 +137,7 @@ async def update_content_review_session_progress(
             user_id=user_id,
             item_id=item_id,
             review_session_id=session_id,
-            progress_state=req.progress_state.model_dump(),
+            progress_state=req.progress_state.model_dump(mode="json"),
         )
     except (
         content_review_service.ContentReviewItemNotFoundError,
@@ -196,7 +196,7 @@ async def complete_content_review_item(
             item_id=item_id,
             review_session_id=req.review_session_id,
             signal_count=req.signal_count,
-            signals=[signal.model_dump() for signal in req.signals],
+            signals=[signal.model_dump(mode="json") for signal in req.signals],
             result_summary=req.result_summary,
         )
     except (

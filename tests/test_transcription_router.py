@@ -318,6 +318,29 @@ async def test_transcribe_audio_file_path_success_and_save_error(tmp_path, monke
 
 
 @pytest.mark.asyncio
+async def test_transcribe_audio_upload_save_runs_in_threadpool(tmp_path, monkeypatch):
+    temp_dir = tmp_path / "upload_threadpool"
+    temp_dir.mkdir()
+    monkeypatch.setattr(router.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
+
+    calls = []
+
+    async def fake_run_in_threadpool(func, *args, **kwargs):
+        calls.append(getattr(func, "__name__", repr(func)))
+        if getattr(func, "__name__", "") == "do_transcription":
+            return {"text": "ok"}
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
+
+    upload = UploadFile(filename="sample.wav", file=BytesIO(b"abc"))
+    out = await router.transcribe_audio(file=upload, audio_url=None, api_key="k1")
+
+    assert out == {"text": "ok"}
+    assert "_save_upload_to_path" in calls
+
+
+@pytest.mark.asyncio
 async def test_transcribe_audio_engine_unavailable_and_http_passthrough(monkeypatch):
     class _AudioFactory:
         @staticmethod
@@ -416,6 +439,41 @@ async def test_submit_job_validation_file_paths_and_status_fallback(
             file=upload3, audio_url=None, api_key="k1"
         )
     assert exc4.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_submit_job_upload_save_runs_in_threadpool(tmp_path, monkeypatch):
+    router._jobs.clear()
+    temp_dir = tmp_path / "job_upload_threadpool"
+    temp_dir.mkdir()
+    monkeypatch.setattr(router.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
+    monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job-threadpool"))
+
+    calls = []
+
+    async def fake_run_in_threadpool(func, *args, **kwargs):
+        calls.append(getattr(func, "__name__", repr(func)))
+        return func(*args, **kwargs)
+
+    created_tasks = []
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
+    monkeypatch.setattr(router.asyncio, "create_task", fake_create_task)
+
+    upload = UploadFile(filename="job.wav", file=BytesIO(b"abc"))
+    submitted = await router.submit_transcription_job(
+        file=upload, audio_url=None, api_key="k1"
+    )
+
+    assert submitted == {"job_id": "job-threadpool", "status": router._JobStatus.PENDING}
+    assert "_save_upload_to_path" in calls
+    assert (temp_dir / "job.wav").exists()
+    assert len(created_tasks) == 1
 
 
 @pytest.mark.asyncio

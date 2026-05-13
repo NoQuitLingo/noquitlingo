@@ -22,6 +22,18 @@ class _FakeEpubProvider:
         ]
 
 
+def test_derive_source_title_uses_central_source_id_parser_for_structured_ids():
+    assert source_title_service.derive_source_title("epub", "epub:stable-book:1") == (
+        "stable book"
+    )
+    assert source_title_service.derive_source_title("audiobook", "audiobook:book_1:2") == (
+        "book 1 (Track 2)"
+    )
+    assert source_title_service.derive_source_title("epub", "epub:book:not-a-number") == (
+        "epub:book:not-a-number"
+    )
+
+
 @pytest.mark.asyncio
 async def test_resolve_epub_source_title_from_provider_metadata(monkeypatch):
     async def _resolve_filename(db, *, user_id, item_reference):

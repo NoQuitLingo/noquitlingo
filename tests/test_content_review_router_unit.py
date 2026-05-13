@@ -333,3 +333,81 @@ async def test_enqueue_podcast_content_review_item(monkeypatch):
 
     assert payload.item_id == 77
     assert payload.created is True
+
+
+@pytest.mark.asyncio
+async def test_content_review_router_passes_json_serializable_payloads(monkeypatch):
+    router = _load_router_module()
+    captured = {}
+    event_time = datetime(2026, 4, 18, 12, 0, tzinfo=UTC)
+
+    async def fake_complete(**kwargs):
+        captured["complete"] = kwargs
+        return {
+            "review_item_id": 7,
+            "review_session_id": 70,
+            "status": "completed",
+            "result_stage": 2,
+            "result_next_due_at": datetime.now(UTC),
+            "signal_count": 1,
+            "result_summary": {},
+        }
+
+    async def fake_update(**kwargs):
+        captured["update"] = kwargs
+        return {
+            "review_session_id": kwargs["review_session_id"],
+            "progress_state": kwargs["progress_state"],
+        }
+
+    monkeypatch.setattr(
+        router.content_review_service,
+        "complete_content_review_session",
+        fake_complete,
+    )
+    monkeypatch.setattr(
+        router.content_review_service,
+        "update_content_review_session_progress",
+        fake_update,
+    )
+
+    await router.complete_content_review_item(
+        item_id=7,
+        req=CompleteContentReviewRequest(
+            review_session_id=70,
+            signal_count=1,
+            signals=[
+                {
+                    "signal_type": "podcast_unclear_sentence",
+                    "signal_key": "podcast:7:1",
+                    "sentence_index": 1,
+                    "sentence_text": "Hard line",
+                    "metadata": {"reviewed_at": event_time},
+                }
+            ],
+        ),
+        user_id="u1",
+        db=object(),
+    )
+    await router.update_content_review_session_progress(
+        item_id=7,
+        session_id=70,
+        req=UpdateContentReviewProgressRequest(
+            progress_state={"review_type": "podcast_episode"}
+        ),
+        user_id="u1",
+        db=object(),
+    )
+
+    assert captured["complete"]["signals"][0]["metadata"]["reviewed_at"] == (
+        "2026-04-18T12:00:00Z"
+    )
+    assert captured["update"]["progress_state"] == {
+        "review_type": "podcast_episode",
+        "active_signal_key": None,
+        "completed_signal_keys": [],
+        "session_fail_counts": {},
+        "revealed_signal_keys": [],
+        "context_visible_signal_keys": [],
+        "review_complete": False,
+    }

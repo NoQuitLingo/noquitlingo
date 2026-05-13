@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Response, HTTPException, Depends
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 import os
 from pathlib import Path
@@ -45,8 +46,7 @@ async def get_dict_asset(file_path: str):
     # 1. Check disk
     if requested_path.exists() and requested_path.is_file():
         media_type, _ = mimetypes.guess_type(requested_path)
-        with open(requested_path, "rb") as f:
-            content = f.read()
+        content = await run_in_threadpool(requested_path.read_bytes)
         return Response(
             content=content, media_type=media_type or "application/octet-stream"
         )

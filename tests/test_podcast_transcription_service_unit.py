@@ -251,3 +251,122 @@ async def test_save_episode_transcription_result_raises_for_unknown_episode():
         )
 
     assert db.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_run_transcription_job_streams_download_and_writes_chunks_via_threadpool(
+    tmp_path,
+    monkeypatch,
+):
+    status_updates = []
+
+    class _FakeUpdateResult:
+        def where(self, *args, **kwargs):
+            _ = (args, kwargs)
+            return self
+
+        def values(self, **kwargs):
+            status_updates.append(kwargs)
+            return self
+
+    class _FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def execute(self, stmt):
+            _ = stmt
+
+        async def commit(self):
+            pass
+
+    class _FakeSessionFactory:
+        def __call__(self):
+            return _FakeSession()
+
+    class _FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        async def aiter_bytes(self):
+            yield b"abc"
+            yield b"def"
+
+    class _FakeStreamContext:
+        def __init__(self):
+            self.response = _FakeResponse()
+
+        async def __aenter__(self):
+            return self.response
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    class _FakeAsyncClient:
+        def __init__(self, **kwargs):
+            _ = kwargs
+            self.get_called = False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        def stream(self, method, url):
+            assert method == "GET"
+            assert url == "https://example.com/audio.mp3"
+            return _FakeStreamContext()
+
+        async def get(self, _url):  # pragma: no cover - guardrail
+            raise AssertionError("download must use streaming, not full response buffering")
+
+    class _FakeSegment:
+        def to_dict(self):
+            return {"start": 0.0, "end": 1.0, "text": "hello"}
+
+    class _FakeResult:
+        full_text = "hello"
+        segments = [_FakeSegment()]
+
+    class _FakeAudioInput:
+        def __init__(self, path):
+            self.path = path
+            self.cleaned = False
+
+        @classmethod
+        def from_file(cls, path):
+            return cls(path)
+
+        def cleanup(self):
+            self.cleaned = True
+
+    threadpool_calls = []
+
+    async def fake_run_in_threadpool(func, *args, **kwargs):
+        threadpool_calls.append(getattr(func, "__name__", repr(func)))
+        if getattr(func, "__name__", "") == "do_transcription":
+            return _FakeResult()
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(transcription_service.tempfile, "mkdtemp", lambda prefix: str(tmp_path))
+    monkeypatch.setattr(transcription_service, "update", lambda _model: _FakeUpdateResult())
+
+    import httpx
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+
+    await transcription_service.run_transcription_job(
+        episode_id=42,
+        audio_url="https://example.com/audio.mp3",
+        session_factory=_FakeSessionFactory(),
+        run_in_threadpool_fn=fake_run_in_threadpool,
+        audio_input_cls=_FakeAudioInput,
+    )
+
+    assert (tmp_path / "audio.mp3").read_bytes() == b"abcdef"
+    assert "_append_bytes_to_file" in threadpool_calls
+    assert status_updates[0]["transcript_status"] == "processing"
+    assert status_updates[-1]["transcript_status"] == "completed"

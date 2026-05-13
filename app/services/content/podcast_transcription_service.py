@@ -117,6 +117,11 @@ def cleanup_transcription_artifact(file_path: str | Path) -> None:
             metadata_path.unlink()
 
 
+def _append_bytes_to_file(file_path: Path, chunk: bytes) -> None:
+    with open(file_path, "ab") as file_obj:
+        file_obj.write(chunk)
+
+
 async def stage_mobile_transcription_upload(
     *,
     file: Any,
@@ -407,10 +412,16 @@ async def run_transcription_job(
                 proxy=proxies,
                 headers={"User-Agent": BROWSER_USER_AGENT},
             ) as client:
-                response = await client.get(audio_url)
-                response.raise_for_status()
-                with open(audio_path, "wb") as file_obj:
-                    file_obj.write(response.content)
+                await run_in_threadpool_fn(audio_path.write_bytes, b"")
+                async with client.stream("GET", audio_url) as response:
+                    response.raise_for_status()
+                    async for chunk in response.aiter_bytes():
+                        if chunk:
+                            await run_in_threadpool_fn(
+                                _append_bytes_to_file,
+                                audio_path,
+                                chunk,
+                            )
             logger.info(
                 "Episode %s downloaded audio to %s (%d bytes)",
                 episode_id,
