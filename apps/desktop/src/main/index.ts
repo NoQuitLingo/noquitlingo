@@ -19,6 +19,7 @@ import {
   writeFile as writeFileAsync,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   IPC_CHANNELS,
   type DesktopRendererLogPayload,
@@ -34,7 +35,7 @@ import {
   resolveDesktopIconPath,
   resolvePreloadPath,
 } from "./paths";
-import { isDesktopPathAllowed } from "./pathSecurity";
+import { isDesktopPathAllowed, normalizeFsPath } from "./pathSecurity";
 import { applyDesktopRendererPolish } from "./rendererPolish";
 import {
   applyNativeRoundedShape,
@@ -70,6 +71,10 @@ let logWriteCount = 0;
 
 const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
 const LOG_ROTATION_CHECK_INTERVAL = 200;
+const DIAGNOSTICS_SAFE_IPC_CHANNELS = new Set<string>([
+  IPC_CHANNELS.openLogDir,
+  IPC_CHANNELS.retryLoad,
+]);
 
 const desktopAutoUpdater = createDesktopAutoUpdater({
   isPackaged: app.isPackaged,
@@ -339,11 +344,58 @@ function isTrustedIpcSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return getOrigin(event.sender.getURL()) === appOrigin;
 }
 
+function isTrustedDiagnosticsIpcSender(
+  event: IpcMainEvent | IpcMainInvokeEvent,
+  channel: string,
+): boolean {
+  if (!DIAGNOSTICS_SAFE_IPC_CHANNELS.has(channel)) {
+    return false;
+  }
+
+  const senderFrame = event.senderFrame;
+  if (senderFrame && senderFrame !== event.sender.mainFrame) {
+    return false;
+  }
+
+  const senderUrl = senderFrame?.url || event.sender.getURL();
+  if (!senderUrl) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(senderUrl);
+    if (parsed.protocol !== "file:") {
+      return false;
+    }
+
+    const diagnosticsPath = normalizeFsPath(
+      join(__dirname, "../renderer/index.html"),
+    );
+    return normalizeFsPath(fileURLToPath(parsed)) === diagnosticsPath;
+  } catch {
+    return false;
+  }
+}
+
 function assertTrustedIpcSender(
   event: IpcMainInvokeEvent,
   channel: string,
 ): void {
   if (isTrustedIpcSender(event)) {
+    return;
+  }
+
+  const senderUrl =
+    event.senderFrame?.url || event.sender.getURL() || "unknown";
+  logDesktop(`Blocked IPC channel ${channel} from ${senderUrl}`);
+  throw new Error("Unauthorized IPC sender");
+}
+
+function assertTrustedDiagnosticsIpcSender(
+  event: IpcMainInvokeEvent,
+  channel: string,
+): void {
+  if (isTrustedIpcSender(event) || isTrustedDiagnosticsIpcSender(event, channel)) {
     return;
   }
 
@@ -884,7 +936,7 @@ const trayManager = createTrayManager({
 });
 
 ipcMain.handle(IPC_CHANNELS.openLogDir, async (event) => {
-  assertTrustedIpcSender(event, IPC_CHANNELS.openLogDir);
+  assertTrustedDiagnosticsIpcSender(event, IPC_CHANNELS.openLogDir);
   const result = await shell.openPath(getDesktopLogDir());
   return result || "";
 });
@@ -901,7 +953,10 @@ ipcMain.handle(IPC_CHANNELS.writeRendererLog, async (event, rawPayload: unknown)
 });
 
 ipcMain.on(IPC_CHANNELS.retryLoad, (event) => {
-  if (!isTrustedIpcSender(event)) {
+  if (
+    !isTrustedIpcSender(event) &&
+    !isTrustedDiagnosticsIpcSender(event, IPC_CHANNELS.retryLoad)
+  ) {
     const senderUrl =
       event.senderFrame?.url || event.sender.getURL() || "unknown";
     logDesktop(

@@ -16,6 +16,7 @@ import type {
   SaveFileToPathResult,
   SaveFileToPathRequest,
   WriteTextFileRequest,
+  LumoraDesktopApi,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
 
@@ -207,4 +208,4 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.windowClose);
     return Boolean(result);
   },
-});
+} satisfies LumoraDesktopApi);

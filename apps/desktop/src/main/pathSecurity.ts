@@ -1,6 +1,8 @@
 import { app } from "electron";
-import { isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type { NativePathName } from "../shared/ipc";
+
+const allowedAppDataSubdirectoryNames = ["lumoralingo"];
 
 export function normalizeFsPath(filePath: string): string {
   const resolvedPath = resolve(filePath);
@@ -42,6 +44,17 @@ function getAllowedPathRoots(): string[] {
     } catch {
       // Ignore unavailable path roots.
     }
+  }
+
+  try {
+    const appDataPath = app.getPath("appData");
+    if (appDataPath) {
+      for (const subdirectoryName of allowedAppDataSubdirectoryNames) {
+        roots.add(normalizeFsPath(join(appDataPath, subdirectoryName)));
+      }
+    }
+  } catch {
+    // Ignore unavailable scoped appData roots.
   }
 
   return Array.from(roots);

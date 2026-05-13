@@ -36,6 +36,24 @@ import {
 } from "./fileDialogUtils";
 import { isValidNativePathName } from "./pathSecurity";
 
+const MAX_READ_FILE_BYTES = 100 * 1024 * 1024;
+
+async function isDesktopReadableFileAllowed(
+  filePath: string,
+  isDesktopPathAllowed: (targetPath: string) => boolean,
+): Promise<boolean> {
+  if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+    return false;
+  }
+
+  try {
+    const stats = await statAsync(filePath);
+    return stats.isFile() && stats.size <= MAX_READ_FILE_BYTES;
+  } catch {
+    return false;
+  }
+}
+
 interface RegisterFileSystemIpcHandlersOptions {
   getMainWindow: () => BrowserWindow | null;
   assertTrustedIpcSender: (event: IpcMainInvokeEvent, channel: string) => void;
@@ -281,7 +299,7 @@ export function registerFileSystemIpcHandlers({
     }
 
     const filePath = rawFilePath.trim();
-    if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+    if (!(await isDesktopReadableFileAllowed(filePath, isDesktopPathAllowed))) {
       return null;
     }
 
@@ -302,7 +320,7 @@ export function registerFileSystemIpcHandlers({
     }
 
     const filePath = rawFilePath.trim();
-    if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+    if (!(await isDesktopReadableFileAllowed(filePath, isDesktopPathAllowed))) {
       return null;
     }
 
