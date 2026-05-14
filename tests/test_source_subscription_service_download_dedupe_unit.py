@@ -4,7 +4,12 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from app.models.orm import ContentSource, DownloadRecord, SourceItem
+from app.models.orm import (
+    ContentSource,
+    DownloadRecord,
+    SourceItem,
+    UserSourceSubscription,
+)
 from app.models.content.source_subscription_schemas import LearningMode
 from app.services.content import source_subscription_service
 
@@ -296,3 +301,129 @@ async def test_resolve_user_accessible_epub_filename_repairs_stale_missing_book_
     assert record.status == "completed"
     assert record.local_path == str(canonical_path)
     assert record.last_error is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_user_accessible_epub_filename_materializes_local_book_reference(
+    db_session, monkeypatch, tmp_path
+):
+    local_book_path = tmp_path / "library" / "books" / "Book" / "Book.epub"
+    local_book_path.parent.mkdir(parents=True)
+    local_book_path.write_bytes(b"epub-bytes")
+    converted_dir = tmp_path / "cache" / "converted-epub"
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "content_paths",
+        SimpleNamespace(
+            downloaded_reading=tmp_path / "downloads" / "reading",
+            converted_epub_cache=converted_dir,
+        ),
+    )
+
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    subscription = UserSourceSubscription(
+        user_id="user-a",
+        source_db_id=source.id,
+        status="active",
+        pinned=False,
+    )
+    db_session.add(subscription)
+    await db_session.flush()
+
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book-abc",
+        title="Local Book",
+        item_type="book",
+        status="active",
+        capabilities_json={LearningMode.READING.value: "native"},
+        detail_json={
+            "local_book_id": "local-book-abc",
+            "source_path": str(local_book_path),
+            "source_root": str(tmp_path / "library" / "books"),
+            "source_folder": str(local_book_path.parent),
+            "source_format": "epub",
+        },
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.commit()
+
+    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+        db_session,
+        user_id="user-a",
+        item_reference="local-book-abc",
+    )
+
+    assert resolved == "local-cache/local-book-abc.epub"
+    assert (converted_dir / "local-book-abc.epub").read_bytes() == b"epub-bytes"
+    assert item.detail_json["epub_filename"] == "local-cache/local-book-abc.epub"
+
+
+@pytest.mark.asyncio
+async def test_resolve_user_accessible_epub_filename_reuses_local_book_epub_filename(
+    db_session, monkeypatch
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    subscription = UserSourceSubscription(
+        user_id="user-a",
+        source_db_id=source.id,
+        status="active",
+        pinned=False,
+    )
+    db_session.add(subscription)
+    await db_session.flush()
+
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book-cached",
+        title="Cached Local Book",
+        item_type="book",
+        status="active",
+        capabilities_json={LearningMode.READING.value: "native"},
+        detail_json={
+            "local_book_id": "local-book-cached",
+            "source_path": "unused.epub",
+            "source_format": "epub",
+            "epub_filename": "local-cache/local-book-cached.epub",
+        },
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.commit()
+
+    async def fail_materialize(*_args, **_kwargs):
+        raise AssertionError("existing epub_filename should not rematerialize")
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "materialize_local_book_epub",
+        fail_materialize,
+    )
+
+    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+        db_session,
+        user_id="user-a",
+        item_reference="local-book-cached",
+    )
+
+    assert resolved == "local-cache/local-book-cached.epub"

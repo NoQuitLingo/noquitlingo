@@ -3,6 +3,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.content.source_subscription_schemas import (
     DiscoverSourceType,
@@ -16,7 +17,7 @@ from app.services.content.local_book_library import (
     LocalBookRecord,
     scan_local_book_library,
 )
-from app.services.content.local_book_cover_service import build_local_book_cover_url
+from app.services.content.local_book_metadata_service import enrich_local_book_metadata
 from app.services.content.podcast_service import podcast_service
 from app.services.content.resource_paths import content_paths
 from app.services.content.source_subscription_discover import invalidate_discover_json
@@ -62,6 +63,26 @@ def _local_book_mode_capabilities(record: LocalBookRecord) -> Dict[str, str]:
     return capabilities
 
 
+def _local_book_mode_capabilities_for_metadata(
+    record: LocalBookRecord,
+    metadata_status: str,
+    epub_filename: str | None,
+) -> Dict[str, str]:
+    capabilities = _local_book_mode_capabilities(record)
+    if record.primary_format not in CONVERTIBLE_FORMATS:
+        return capabilities
+
+    if epub_filename:
+        capabilities[LearningMode.READING.value] = ModeCapabilityState.NATIVE.value
+        capabilities[LearningMode.SENTENCE_STUDY.value] = ModeCapabilityState.NATIVE.value
+    elif metadata_status in {"needs_tool", "failed"}:
+        capabilities[LearningMode.READING.value] = ModeCapabilityState.UNSUPPORTED.value
+        capabilities[LearningMode.SENTENCE_STUDY.value] = (
+            ModeCapabilityState.UNSUPPORTED.value
+        )
+    return capabilities
+
+
 def _local_book_size_bytes(record: LocalBookRecord) -> int | None:
     if record.primary_path is None:
         return None
@@ -85,6 +106,13 @@ def _local_book_summary(record: LocalBookRecord) -> str:
 
 
 def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
+    metadata = enrich_local_book_metadata(
+        record,
+        local_epub_dir=content_paths.downloaded_reading,
+        converted_epub_dir=content_paths.converted_epub_cache,
+        converter_binary=settings.EBOOK_CONVERT_BINARY,
+        timeout_seconds=settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
+    )
     detail: Dict[str, Any] = {
         "book_id": record.id,
         "local_book_id": record.id,
@@ -96,22 +124,34 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
         "author": record.author,
         "lang": record.language,
         "filename": None,
+        "metadata_status": metadata.metadata_status,
+        "metadata_message": metadata.metadata_message,
     }
+    if metadata.epub_filename:
+        detail["epub_filename"] = metadata.epub_filename
     return {
         "item_id": record.id,
         "item_type": "book",
         "title": record.title,
-        "cover_url": build_local_book_cover_url(record),
+        "cover_url": metadata.cover_url,
         "summary": _local_book_summary(record),
         "author": record.author,
         "lang": record.language,
         "resources": {"native": []},
-        "mode_capabilities": _local_book_mode_capabilities(record),
+        "mode_capabilities": _local_book_mode_capabilities_for_metadata(
+            record,
+            metadata.metadata_status,
+            metadata.epub_filename,
+        ),
         "size_bytes": _local_book_size_bytes(record),
         "book_id": record.id,
         "filename": detail["filename"],
         "detail_json": detail,
     }
+
+
+def _local_book_entries(root) -> List[Dict[str, Any]]:
+    return [_local_book_entry(record) for record in scan_local_book_library(root)]
 
 
 def _audiobook_mode_capabilities() -> Dict[str, str]:
@@ -289,8 +329,7 @@ async def refresh_reading_source_items(
     items: List[Dict[str, Any]] = []
 
     if source_detail.get("provider") == builtin_local_provider:
-        records = await run_in_threadpool(scan_local_book_library, content_paths.local_books)
-        items = [_local_book_entry(record) for record in records]
+        items = await run_in_threadpool(_local_book_entries, content_paths.local_books)
     else:
         items_url = source_detail.get("items_url")
         if not isinstance(items_url, str) or not items_url.strip():

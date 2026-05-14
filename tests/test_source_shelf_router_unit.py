@@ -7,6 +7,36 @@ from sqlalchemy import select
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.orm import SourceItem
 from app.services.content import source_subscription_service as subscription_service
+from tests.helpers.epub_fixtures import EpubFixtureSpec, EpubResource, write_epub_fixture
+
+
+async def _get_local_reading_subscription_id(client) -> int:
+    subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
+    assert subscriptions_resp.status_code == 200
+    local_sub = next(
+        item
+        for item in subscriptions_resp.json()["items"]
+        if item["source_id"] == subscription_service.BUILTIN_READING_SOURCE_ID
+    )
+    return local_sub["subscription_id"]
+
+
+def _write_epub_cover_fixture(path):
+    write_epub_fixture(
+        path,
+        EpubFixtureSpec(
+            title="Converted Local Book",
+            resources=[
+                EpubResource(
+                    item_id="cover-image",
+                    href="Images/cover.jpg",
+                    data=b"converted-cover",
+                    media_type="image/jpeg",
+                )
+            ],
+            cover_id="cover-image",
+        ),
+    )
 
 
 def test_build_shelf_item_can_skip_cover_payload():
@@ -447,6 +477,8 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
     from app.services.content import source_subscription_refresh as refresh_ops
     from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
 
+    monkeypatch.setattr(refresh_ops.settings, "EBOOK_CONVERT_BINARY", "ebook-convert")
+
     mobi = tmp_path / "mobi" / "Don Norman" / "Book (84)" / "Book.mobi"
     mobi.parent.mkdir(parents=True, exist_ok=True)
     mobi.write_bytes(b"mobi")
@@ -497,16 +529,222 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
 
 
 @pytest.mark.asyncio
+async def test_local_reading_shelf_enriches_mobi_cover_when_conversion_succeeds(
+    client, monkeypatch, tmp_path
+):
+    from app.services.content import local_book_cover_service
+    from app.services.content import local_book_metadata_service as metadata_ops
+    from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+
+    paths = SimpleNamespace(
+        local_books=tmp_path / "library" / "books",
+        downloaded_reading=tmp_path / "downloads" / "reading",
+        converted_epub_cache=tmp_path / "cache" / "converted-epub",
+    )
+    mobi = paths.local_books / "Don Norman" / "Book (84)" / "Book.mobi"
+    mobi.parent.mkdir(parents=True, exist_ok=True)
+    mobi.write_bytes(b"mobi")
+
+    def fake_scan(_root):
+        return [
+            LocalBookRecord(
+                id="local-book-converted-cover",
+                root=paths.local_books,
+                folder=mobi.parent,
+                title="The Design of Everyday Things",
+                author="Don Norman",
+                language="eng",
+                formats=(LocalBookFormat("mobi", mobi, mobi.stat().st_size),),
+                primary_format="mobi",
+                primary_path=mobi,
+                cover_path=None,
+                metadata_path=None,
+                status="needs_conversion",
+            )
+        ]
+
+    conversion_calls = []
+
+    def fake_ensure(record, **kwargs):
+        conversion_calls.append(record.id)
+        output_path = kwargs["converted_epub_dir"] / f"{record.id}.epub"
+        _write_epub_cover_fixture(output_path)
+        return f"local-cache/{record.id}.epub"
+
+    monkeypatch.setattr(refresh_ops, "content_paths", paths)
+    monkeypatch.setattr(local_book_cover_service, "content_paths", paths)
+    monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
+    monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fake_ensure)
+
+    subscription_id = await _get_local_reading_subscription_id(client)
+    shelf_resp = await client.get(
+        f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
+    )
+
+    assert shelf_resp.status_code == 200
+    [item] = shelf_resp.json()["items"]
+    assert item["cover_url"] == (
+        "/api/content/asset?source_id=local-book:local-book-converted-cover:0&path=cover"
+    )
+    assert item["mode_capabilities"]["reading"] == "native"
+    assert item["mode_capabilities"]["sentence_study"] == "native"
+    assert conversion_calls == ["local-book-converted-cover"]
+
+
+@pytest.mark.asyncio
+async def test_local_reading_shelf_reuses_cached_epub_without_reconversion(
+    client, monkeypatch, tmp_path
+):
+    from app.services.content import local_book_cover_service
+    from app.services.content import local_book_metadata_service as metadata_ops
+    from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+
+    paths = SimpleNamespace(
+        local_books=tmp_path / "library" / "books",
+        downloaded_reading=tmp_path / "downloads" / "reading",
+        converted_epub_cache=tmp_path / "cache" / "converted-epub",
+    )
+    mobi = paths.local_books / "Don Norman" / "Book (84)" / "Book.mobi"
+    mobi.parent.mkdir(parents=True, exist_ok=True)
+    mobi.write_bytes(b"mobi")
+
+    def fake_scan(_root):
+        return [
+            LocalBookRecord(
+                id="local-book-cache-reuse",
+                root=paths.local_books,
+                folder=mobi.parent,
+                title="The Design of Everyday Things",
+                author="Don Norman",
+                language="eng",
+                formats=(LocalBookFormat("mobi", mobi, mobi.stat().st_size),),
+                primary_format="mobi",
+                primary_path=mobi,
+                cover_path=None,
+                metadata_path=None,
+                status="needs_conversion",
+            )
+        ]
+
+    conversion_calls = []
+
+    def fake_ensure(record, **kwargs):
+        conversion_calls.append(record.id)
+        output_path = kwargs["converted_epub_dir"] / f"{record.id}.epub"
+        _write_epub_cover_fixture(output_path)
+        return f"local-cache/{record.id}.epub"
+
+    monkeypatch.setattr(refresh_ops, "content_paths", paths)
+    monkeypatch.setattr(local_book_cover_service, "content_paths", paths)
+    monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
+    monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fake_ensure)
+
+    subscription_id = await _get_local_reading_subscription_id(client)
+
+    first_resp = await client.get(
+        f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
+    )
+    second_resp = await client.get(
+        f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
+    )
+
+    assert first_resp.status_code == 200
+    assert second_resp.status_code == 200
+    assert conversion_calls == ["local-book-cache-reuse"]
+
+
+@pytest.mark.asyncio
+async def test_local_reading_shelf_persists_metadata_status_when_converter_missing(
+    client, db_session, monkeypatch, tmp_path
+):
+    from app.services.content import local_book_cover_service
+    from app.services.content import local_book_metadata_service as metadata_ops
+    from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content.book_conversion_service import BookConversionError
+    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+
+    paths = SimpleNamespace(
+        local_books=tmp_path / "library" / "books",
+        downloaded_reading=tmp_path / "downloads" / "reading",
+        converted_epub_cache=tmp_path / "cache" / "converted-epub",
+    )
+    azw3 = paths.local_books / "Magazine" / "Issue.azw3"
+    azw3.parent.mkdir(parents=True, exist_ok=True)
+    azw3.write_bytes(b"azw3")
+
+    def fake_scan(_root):
+        return [
+            LocalBookRecord(
+                id="local-book-needs-tool",
+                root=paths.local_books,
+                folder=azw3.parent,
+                title="Converted Later",
+                author=None,
+                language="eng",
+                formats=(LocalBookFormat("azw3", azw3, azw3.stat().st_size),),
+                primary_format="azw3",
+                primary_path=azw3,
+                cover_path=None,
+                metadata_path=None,
+                status="needs_conversion",
+            )
+        ]
+
+    def fake_ensure(_record, **_kwargs):
+        raise BookConversionError(
+            "ebook-convert is required to convert MOBI/AZW/AZW3 local books to EPUB."
+        )
+
+    monkeypatch.setattr(refresh_ops, "content_paths", paths)
+    monkeypatch.setattr(local_book_cover_service, "content_paths", paths)
+    monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
+    monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fake_ensure)
+
+    subscription_id = await _get_local_reading_subscription_id(client)
+    shelf_resp = await client.get(
+        f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
+    )
+
+    assert shelf_resp.status_code == 200
+    stmt = select(SourceItem).where(SourceItem.item_id == "local-book-needs-tool")
+    result = await db_session.execute(stmt)
+    source_item = result.scalar_one()
+    detail = source_item.detail_json
+    assert detail["metadata_status"] == "needs_tool"
+    assert "ebook-convert" in detail["metadata_message"]
+    [item] = shelf_resp.json()["items"]
+    assert item["mode_capabilities"]["reading"] == "unsupported"
+    assert item["mode_capabilities"]["sentence_study"] == "unsupported"
+
+
+@pytest.mark.asyncio
 async def test_open_mobi_local_book_materializes_epub_before_reading(
     client, monkeypatch, tmp_path
 ):
+    from app.services.content import local_book_cover_service
+    from app.services.content import local_book_metadata_service as metadata_ops
     from app.services.content import source_subscription_refresh as refresh_ops
     from app.services.content import source_subscription_service as service
+    from app.services.content.book_conversion_service import BookConversionError
     from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
 
-    mobi = tmp_path / "mobi" / "Don Norman" / "Book (84)" / "Book.mobi"
+    monkeypatch.setattr(refresh_ops.settings, "EBOOK_CONVERT_BINARY", "ebook-convert")
+
+    fake_paths = SimpleNamespace(
+        local_books=tmp_path / "library" / "books",
+        downloaded_reading=tmp_path / "downloads" / "reading",
+        converted_epub_cache=tmp_path / "cache" / "converted-epub",
+    )
+    monkeypatch.setattr(refresh_ops, "content_paths", fake_paths)
+    monkeypatch.setattr(local_book_cover_service, "content_paths", fake_paths)
+
+    mobi = fake_paths.local_books / "Don Norman" / "Book (84)" / "Book.mobi"
     mobi.parent.mkdir(parents=True, exist_ok=True)
     mobi.write_bytes(b"mobi")
+    cover = mobi.parent / "cover.jpg"
+    cover.write_bytes(b"cover-bytes")
 
     monkeypatch.setattr(
         refresh_ops,
@@ -522,12 +760,17 @@ async def test_open_mobi_local_book_materializes_epub_before_reading(
                 formats=(LocalBookFormat("mobi", mobi, mobi.stat().st_size),),
                 primary_format="mobi",
                 primary_path=mobi,
-                cover_path=None,
+                cover_path=cover,
                 metadata_path=None,
                 status="needs_conversion",
             )
         ],
     )
+
+    def fake_refresh_materialize(_record, **_kwargs):
+        raise BookConversionError("ebook-convert is required for this test")
+
+    monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fake_refresh_materialize)
 
     async def fake_materialize(*, db, item):
         _ = db
@@ -560,13 +803,80 @@ async def test_open_mobi_local_book_materializes_epub_before_reading(
 
 
 @pytest.mark.asyncio
+async def test_open_local_book_with_existing_epub_filename_skips_materialization(
+    client, db_session, monkeypatch, tmp_path
+):
+    source = subscription_service.ContentSource(
+        source_id="local-existing-epub-source",
+        source_type="reading",
+        title="Local Existing EPUB",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    subscription = subscription_service.UserSourceSubscription(
+        user_id="default_user",
+        source_db_id=source.id,
+        status="active",
+        pinned=False,
+    )
+    db_session.add(subscription)
+    await db_session.flush()
+
+    mobi = tmp_path / "Book.mobi"
+    mobi.write_bytes(b"mobi")
+    source_item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book-existing-epub",
+        title="Existing EPUB Local Book",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "derivable"},
+        detail_json={
+            "local_book_id": "local-book-existing-epub",
+            "source_path": str(mobi),
+            "source_format": "mobi",
+            "epub_filename": "local-cache/local-book-existing-epub.epub",
+        },
+        resources_json={},
+    )
+    db_session.add(source_item)
+    await db_session.commit()
+
+    async def fail_materialize(**_kwargs):
+        raise AssertionError("existing epub_filename should skip materialization")
+
+    monkeypatch.setattr(
+        subscription_service,
+        "materialize_local_book_epub",
+        fail_materialize,
+    )
+
+    open_resp = await client.post(
+        f"/api/shelf/items/{source_item.id}/open",
+        json={"mode": "reading"},
+    )
+
+    assert open_resp.status_code == 200
+    assert open_resp.json()["query"]["book_id"] == (
+        "local-cache/local-book-existing-epub.epub"
+    )
+
+
+@pytest.mark.asyncio
 async def test_open_local_epub_item_does_not_require_download(
     client, monkeypatch, tmp_path
 ):
     from app.services.content import source_subscription_refresh as refresh_ops
     from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
 
-    fake_paths = SimpleNamespace(local_books=tmp_path / "library" / "books")
+    fake_paths = SimpleNamespace(
+        local_books=tmp_path / "library" / "books",
+        downloaded_reading=tmp_path / "downloads" / "reading",
+        converted_epub_cache=tmp_path / "cache" / "converted-epub",
+    )
     monkeypatch.setattr(refresh_ops, "content_paths", fake_paths)
 
     epub = fake_paths.local_books / "test-book.epub"

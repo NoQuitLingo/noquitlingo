@@ -38,6 +38,17 @@ export const buildEpubCoverMap = (
   return coverMap;
 };
 
+const canOpenReadingShelfItem = (item: ShelfItem) => {
+  const capabilities = item.mode_capabilities;
+  if (!capabilities || typeof capabilities !== "object") return true;
+  const hasReadingCaps = "reading" in capabilities || "sentence_study" in capabilities;
+  if (!hasReadingCaps) return true;
+  return (
+    capabilities.reading !== "unsupported" ||
+    capabilities.sentence_study !== "unsupported"
+  );
+};
+
 export const buildCollectionSources = ({
   comicCatalog,
   downloads,
@@ -72,6 +83,7 @@ export const buildCollectionSources = ({
       const isBuiltinLocal = sub.source_id.startsWith("builtin:");
       const shelf = (shelfBySubscription[sub.subscription_id] || []).filter(
         (item) => {
+          if (!canOpenReadingShelfItem(item)) return false;
           if (isBuiltinLocal) return true;
           const status = downloadStatusByItemId.get(item.item_db_id);
           return status === "completed";

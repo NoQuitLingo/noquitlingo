@@ -871,13 +871,58 @@ async def resolve_user_accessible_epub_filename(
 ) -> Optional[str]:
     provider = EpubProvider()
     filename = provider.resolve_filename(item_reference)
-    if not filename:
-        return None
-    if is_local_epub_filename(filename):
-        return filename
-    if await _user_has_completed_epub_download(db, user_id=user_id, filename=filename):
-        return filename
+    if filename:
+        if is_local_epub_filename(filename):
+            return filename
+        if await _user_has_completed_epub_download(db, user_id=user_id, filename=filename):
+            return filename
+    local_filename = await _resolve_user_accessible_local_book_epub_filename(
+        db,
+        user_id=user_id,
+        item_reference=item_reference,
+    )
+    if local_filename:
+        return local_filename
     return None
+
+
+async def _resolve_user_accessible_local_book_epub_filename(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item_reference: str,
+) -> Optional[str]:
+    stmt = (
+        select(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .join(
+            UserSourceSubscription,
+            UserSourceSubscription.source_db_id == ContentSource.id,
+        )
+        .where(SourceItem.item_id == item_reference)
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(UserSourceSubscription.user_id == user_id)
+        .where(UserSourceSubscription.status == "active")
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    item = result.scalar_one_or_none()
+    if item is None:
+        return None
+
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    existing_filename = detail.get("epub_filename")
+    if isinstance(existing_filename, str) and is_local_epub_filename(existing_filename):
+        return existing_filename
+    if not isinstance(detail.get("local_book_id"), str):
+        return None
+
+    try:
+        return await materialize_local_book_epub(db, item)
+    except ValueError:
+        return None
 
 
 async def has_user_completed_native_download(

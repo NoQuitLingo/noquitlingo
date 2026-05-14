@@ -73,4 +73,48 @@ describe("buildCollectionSources", () => {
       },
     ]);
   });
+
+  it("omits reading shelf items when Reading and Sentence Study are unsupported", () => {
+    const sources = buildCollectionSources({
+      downloads: [],
+      epubCoverByItemId: {},
+      epubDetails: {},
+      podcastFeeds: [],
+      shelfBySubscription: {
+        1: [
+          {
+            item_db_id: 101,
+            item_id: "local-book-pdf",
+            title: "Local PDF",
+            mode_capabilities: {
+              reading: "unsupported",
+              sentence_study: "unsupported",
+            },
+          },
+          {
+            item_db_id: 102,
+            item_id: "local-book-epub",
+            title: "Local EPUB",
+            mode_capabilities: {
+              reading: "native",
+              sentence_study: "derivable",
+            },
+          },
+        ],
+      },
+      subscriptions: [
+        {
+          subscription_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+        },
+      ],
+      comicCatalog: [],
+    });
+
+    expect(sources.reading.map((source) => source.itemId)).toEqual([
+      "local-book-epub",
+    ]);
+  });
 });

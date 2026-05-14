@@ -21,6 +21,7 @@ export interface ShelfItem {
   title: string;
   cover_url?: string | null;
   summary?: string | null;
+  mode_capabilities?: Record<string, string>;
 }
 
 export interface DownloadItem {

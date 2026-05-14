@@ -4,6 +4,10 @@ import mimetypes
 import posixpath
 from pathlib import Path
 
+from app.services.content.local_book_cache_names import (
+    build_local_book_cache_path,
+    legacy_local_book_cache_path,
+)
 from app.services.content.local_book_library import LocalBookRecord, scan_local_book_library
 from app.services.content.resource_paths import content_paths
 from app.services.content_providers.epub.asset_service import read_resource_bytes
@@ -77,11 +81,15 @@ def _safe_cover_epub_path(record: LocalBookRecord) -> Path | None:
         if source_path.is_file() and _is_relative_to(source_path, record.root):
             return source_path
 
-    cached_path = (content_paths.converted_epub_cache / f"{record.id}.epub").resolve()
-    if cached_path.is_file() and _is_relative_to(
-        cached_path, content_paths.converted_epub_cache
+    for candidate in (
+        build_local_book_cache_path(record, content_paths.converted_epub_cache),
+        legacy_local_book_cache_path(record, content_paths.converted_epub_cache),
     ):
-        return cached_path
+        cached_path = candidate.resolve()
+        if cached_path.is_file() and _is_relative_to(
+            cached_path, content_paths.converted_epub_cache
+        ):
+            return cached_path
     return None
 
 

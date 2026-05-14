@@ -9,6 +9,10 @@ from app.services.content.local_book_library import (
     CONVERTIBLE_FORMATS,
     LocalBookRecord,
 )
+from app.services.content.local_book_cache_names import (
+    build_local_book_cache_path,
+    legacy_local_book_cache_path,
+)
 
 
 class BookConversionError(RuntimeError):
@@ -32,7 +36,10 @@ def ensure_local_book_epub(
         raise BookConversionError(f"Local book source file does not exist: {source_path}")
 
     converted_epub_dir.mkdir(parents=True, exist_ok=True)
-    output_path = converted_epub_dir / f"{record.id}.epub"
+    output_path = build_local_book_cache_path(record, converted_epub_dir)
+    legacy_path = legacy_local_book_cache_path(record, converted_epub_dir)
+
+    _migrate_legacy_cache_artifact(legacy_path, output_path)
 
     if record.primary_format == "epub":
         if _has_cached_epub(output_path):
@@ -71,6 +78,17 @@ def _local_cache_filename(output_path: Path) -> str:
     return f"local-cache/{output_path.name}"
 
 
+def _migrate_legacy_cache_artifact(legacy_path: Path, output_path: Path) -> None:
+    if legacy_path == output_path or not legacy_path.is_file() or output_path.exists():
+        return
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(legacy_path), str(output_path))
+    legacy_log = legacy_path.with_suffix(".log")
+    output_log = output_path.with_suffix(".log")
+    if legacy_log.is_file() and not output_log.exists():
+        shutil.move(str(legacy_log), str(output_log))
+
+
 def _has_cached_epub(path: Path) -> bool:
     return path.is_file() and path.stat().st_size > 0
 
@@ -87,11 +105,19 @@ def _resolve_converter_binary(configured_binary: str) -> str:
     )
 
 
+def is_ebook_converter_available(configured_binary: str) -> bool:
+    if configured_binary.strip():
+        return True
+    return shutil.which("ebook-convert") is not None
+
+
 def _run_converter(command: list[str], timeout_seconds: int) -> str:
     completed = subprocess.run(
         command,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout_seconds,
         check=True,
     )
