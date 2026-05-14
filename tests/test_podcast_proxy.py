@@ -6,33 +6,32 @@ from fastapi import HTTPException
 from app.api.routers.content_interfaces.podcast import _proxy_image
 
 # Test setup
-# We override the podcast_cache_dir for testing to avoid cluttering the real cache
+# We override the podcast download cache for testing to avoid cluttering real content.
 TEST_CACHE_DIR = Path("tests/temp_cache")
 
 
 @pytest.fixture(autouse=True)
 def clean_cache():
     """Clean up cache directory before and after tests."""
-    # Since settings is already instantiated in podcast.py, patching Settings.podcast_cache_dir property
-    # might not work if it's accessed via the instance.
-    # Instead, we patch the 'settings' object in app.api.routers.content_interfaces.podcast directly.
-
     with patch(
         "app.api.routers.content_interfaces.podcast_common.settings"
     ) as mock_settings:
-        mock_settings.podcast_cache_dir = TEST_CACHE_DIR
-        # Also need to mock other settings accessed
         mock_settings.PROXY_URL = None
         mock_settings.SECRET_KEY = "test-secret"
+        mock_settings.OUTBOUND_SSL_VERIFY = True
+        with patch(
+            "app.api.routers.content_interfaces.podcast_common.content_paths"
+        ) as mock_paths:
+            mock_paths.downloaded_podcasts = TEST_CACHE_DIR
 
-        if TEST_CACHE_DIR.exists():
-            shutil.rmtree(TEST_CACHE_DIR)
-        TEST_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            if TEST_CACHE_DIR.exists():
+                shutil.rmtree(TEST_CACHE_DIR)
+            TEST_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-        yield
+            yield
 
-        if TEST_CACHE_DIR.exists():
-            shutil.rmtree(TEST_CACHE_DIR)
+            if TEST_CACHE_DIR.exists():
+                shutil.rmtree(TEST_CACHE_DIR)
 
 
 @pytest.mark.asyncio

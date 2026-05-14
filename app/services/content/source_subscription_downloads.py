@@ -22,6 +22,7 @@ from app.models.content.source_subscription_schemas import (
     ModeCapabilityState,
 )
 from app.models.orm import ContentSource, DownloadRecord, SourceItem
+from app.services.content.resource_paths import content_paths
 
 
 SHARED_DOWNLOAD_USER_ID = "__lumoralingo_shared_download__"
@@ -153,7 +154,7 @@ def _resolve_download_path(
         relative = Path(item.item_id)
         if relative.is_absolute() or any(part == ".." for part in relative.parts):
             raise ValueError("Invalid item_id path for book resource")
-        epub_root = Path(settings.epub_library_dir).resolve()
+        epub_root = content_paths.downloaded_reading.resolve()
         target = (epub_root / relative).resolve()
         try:
             if not target.is_relative_to(epub_root):
@@ -165,7 +166,7 @@ def _resolve_download_path(
 
     parsed = urlparse(audio_url)
     ext = Path(parsed.path).suffix or ".mp3"
-    base_dir = settings.content_download_dir / "podcasts" / user_id
+    base_dir = content_paths.downloaded_podcasts / user_id
     base_dir.mkdir(parents=True, exist_ok=True)
     stem = _safe_file_stem(item.item_id)[:64]
     return base_dir / f"{item.id}_{stem}_{mode_value}{ext}"

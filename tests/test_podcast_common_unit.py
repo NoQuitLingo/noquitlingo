@@ -86,11 +86,15 @@ async def test_proxy_image_validation_and_cache_hit(monkeypatch, tmp_path):
         module,
         "settings",
         SimpleNamespace(
-            podcast_cache_dir=tmp_path,
             PROXY_URL=None,
             OUTBOUND_SSL_VERIFY=True,
             SECRET_KEY="secret",
         ),
+    )
+    monkeypatch.setattr(
+        module,
+        "content_paths",
+        SimpleNamespace(downloaded_podcasts=tmp_path),
     )
 
     with pytest.raises(HTTPException) as exc:
@@ -117,11 +121,15 @@ async def test_proxy_image_fetch_paths(monkeypatch, tmp_path):
         module,
         "settings",
         SimpleNamespace(
-            podcast_cache_dir=tmp_path,
             PROXY_URL=None,
             OUTBOUND_SSL_VERIFY=True,
             SECRET_KEY="secret",
         ),
+    )
+    monkeypatch.setattr(
+        module,
+        "content_paths",
+        SimpleNamespace(downloaded_podcasts=tmp_path),
     )
     _patch_httpx(monkeypatch)
 

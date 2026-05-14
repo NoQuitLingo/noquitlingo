@@ -3,7 +3,6 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.content.source_subscription_schemas import (
     DiscoverSourceType,
@@ -18,6 +17,7 @@ from app.services.content.local_book_library import (
     scan_local_book_library,
 )
 from app.services.content.podcast_service import podcast_service
+from app.services.content.resource_paths import content_paths
 from app.services.content.source_subscription_discover import invalidate_discover_json
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 
@@ -70,18 +70,6 @@ def _local_book_size_bytes(record: LocalBookRecord) -> int | None:
     return None
 
 
-def _local_epub_filename(record: LocalBookRecord) -> str | None:
-    if record.primary_format != "epub" or record.primary_path is None:
-        return None
-    try:
-        relative = record.primary_path.resolve().relative_to(
-            settings.local_epub_library_dir.resolve()
-        )
-    except ValueError:
-        return None
-    return f"local/{relative.as_posix()}"
-
-
 def _local_book_summary(record: LocalBookRecord) -> str:
     if record.primary_format == "epub":
         return "Local EPUB resource"
@@ -106,7 +94,7 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
         "status": record.status,
         "author": record.author,
         "lang": record.language,
-        "filename": _local_epub_filename(record),
+        "filename": None,
     }
     return {
         "item_id": record.id,
@@ -300,9 +288,7 @@ async def refresh_reading_source_items(
     items: List[Dict[str, Any]] = []
 
     if source_detail.get("provider") == builtin_local_provider:
-        records = await run_in_threadpool(
-            scan_local_book_library, settings.local_resources_dir
-        )
+        records = await run_in_threadpool(scan_local_book_library, content_paths.local_books)
         items = [_local_book_entry(record) for record in records]
     else:
         items_url = source_detail.get("items_url")

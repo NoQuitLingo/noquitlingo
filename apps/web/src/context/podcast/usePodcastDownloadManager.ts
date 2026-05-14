@@ -220,10 +220,13 @@ export const usePodcastDownloadManager = ({
   const resolvePodcastSubdirectory = useCallback((basePath: string): string => {
     const trimmed = basePath.trim().replace(/[\\/]+$/g, "");
     const lower = trimmed.toLowerCase();
-    if (lower.endsWith("\\podcasts") || lower.endsWith("/podcasts")) {
+    if (
+      lower.endsWith("\\downloads\\podcasts") ||
+      lower.endsWith("/downloads/podcasts")
+    ) {
       return trimmed;
     }
-    return `${trimmed}/podcasts`;
+    return `${trimmed}/downloads/podcasts`;
   }, []);
 
   const resolveDesktopDownloadDir = useCallback(async (): Promise<string> => {

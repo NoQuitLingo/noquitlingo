@@ -176,18 +176,21 @@ function normalizeDirectoryPath(value: string): string {
   return value.trim().replace(/[\\/]+$/g, "");
 }
 
-function appendPodcastSubdirectory(basePath: string): string {
+function appendPodcastDownloadSubdirectory(basePath: string): string {
   const normalized = normalizeDirectoryPath(basePath);
   if (!normalized) {
     return "";
   }
 
   const lower = normalized.toLowerCase();
-  if (lower.endsWith("\\podcasts") || lower.endsWith("/podcasts")) {
+  if (
+    lower.endsWith("\\downloads\\podcasts") ||
+    lower.endsWith("/downloads/podcasts")
+  ) {
     return normalized;
   }
 
-  return `${normalized}/podcasts`;
+  return `${normalized}/downloads/podcasts`;
 }
 
 function readConfiguredPodcastDirectoryFromSettings(): string | null {
@@ -206,7 +209,7 @@ function readConfiguredPodcastDirectoryFromSettings(): string | null {
       typeof parsed.desktopContentDownloadDir === "string"
         ? parsed.desktopContentDownloadDir
         : "";
-    const podcastDir = appendPodcastSubdirectory(configured);
+    const podcastDir = appendPodcastDownloadSubdirectory(configured);
     return podcastDir || null;
   } catch {
     return null;
@@ -223,7 +226,7 @@ async function listPodcastSearchDirectories(): Promise<string[]> {
 
   const downloadsDir = await getDesktopSystemPath("downloads");
   if (downloadsDir) {
-    const fallback = appendPodcastSubdirectory(downloadsDir);
+    const fallback = appendPodcastDownloadSubdirectory(downloadsDir);
     if (fallback) {
       dirs.add(fallback);
     }

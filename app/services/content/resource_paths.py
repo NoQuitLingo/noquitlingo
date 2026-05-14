@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from app.config import settings
+
+
+@dataclass(frozen=True)
+class ContentResourcePaths:
+    root: Path
+    local_books: Path
+    local_comics: Path
+    local_audiobooks: Path
+    downloaded_reading: Path
+    downloaded_podcasts: Path
+    converted_epub_cache: Path
+    cover_cache: Path
+    manifest_cache: Path
+    transcription_staging: Path
+
+    @classmethod
+    def from_root(cls, root: Path | str) -> "ContentResourcePaths":
+        root_path = Path(root).expanduser()
+        paths = cls(
+            root=root_path,
+            local_books=root_path / "library" / "books",
+            local_comics=root_path / "library" / "comics",
+            local_audiobooks=root_path / "library" / "audiobooks",
+            downloaded_reading=root_path / "downloads" / "reading",
+            downloaded_podcasts=root_path / "downloads" / "podcasts",
+            converted_epub_cache=root_path / "cache" / "converted-epub",
+            cover_cache=root_path / "cache" / "covers",
+            manifest_cache=root_path / "cache" / "manifests",
+            transcription_staging=root_path / "staging" / "transcription",
+        )
+        for path in paths.all_dirs():
+            path.mkdir(parents=True, exist_ok=True)
+        return paths
+
+    def all_dirs(self) -> tuple[Path, ...]:
+        return (
+            self.root,
+            self.local_books,
+            self.local_comics,
+            self.local_audiobooks,
+            self.downloaded_reading,
+            self.downloaded_podcasts,
+            self.converted_epub_cache,
+            self.cover_cache,
+            self.manifest_cache,
+            self.transcription_staging,
+        )
+
+
+content_paths = ContentResourcePaths.from_root(settings.content_root)

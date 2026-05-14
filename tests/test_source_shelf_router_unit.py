@@ -561,13 +561,10 @@ async def test_open_local_epub_item_does_not_require_download(
     from app.services.content import source_subscription_refresh as refresh_ops
     from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
 
-    fake_settings = SimpleNamespace(
-        local_resources_dir=tmp_path,
-        local_epub_library_dir=tmp_path / "epub",
-    )
-    monkeypatch.setattr(refresh_ops, "settings", fake_settings)
+    fake_paths = SimpleNamespace(local_books=tmp_path / "library" / "books")
+    monkeypatch.setattr(refresh_ops, "content_paths", fake_paths)
 
-    epub = tmp_path / "epub" / "test-book.epub"
+    epub = fake_paths.local_books / "test-book.epub"
     epub.parent.mkdir(parents=True, exist_ok=True)
     epub.write_bytes(b"epub")
 
@@ -591,6 +588,17 @@ async def test_open_local_epub_item_does_not_require_download(
 
     monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
 
+    async def fake_materialize(*, db, item):
+        _ = db
+        assert item.item_id == "local-book-test"
+        return "local-cache/local-book-test.epub"
+
+    monkeypatch.setattr(
+        subscription_service,
+        "materialize_local_book_epub",
+        fake_materialize,
+    )
+
     subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
     assert subscriptions_resp.status_code == 200
     subscriptions = subscriptions_resp.json()["items"]
@@ -612,3 +620,4 @@ async def test_open_local_epub_item_does_not_require_download(
     )
     assert open_resp.status_code == 200
     assert open_resp.json()["path"] == "/reading"
+    assert open_resp.json()["query"]["book_id"] == "local-cache/local-book-test.epub"

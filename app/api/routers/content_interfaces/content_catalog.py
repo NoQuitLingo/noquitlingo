@@ -186,7 +186,7 @@ def list_epub_books(allowed_filenames: Optional[set[str]] = None):
             books = [
                 book
                 for book in books
-                if str(book.get("filename", "")).startswith("local/")
+                if str(book.get("filename", "")).startswith("local-cache/")
                 or str(book.get("filename", "")) in allowed_filenames
             ]
 

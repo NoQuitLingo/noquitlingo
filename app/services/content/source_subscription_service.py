@@ -39,6 +39,7 @@ from app.services.content.podcast_service import podcast_service
 from app.services.content.podcast_transcription_service import (
     queue_episode_transcription,
 )
+from app.services.content.resource_paths import content_paths
 from app.services.content.book_conversion_service import (
     BookConversionError,
     ensure_local_book_epub,
@@ -844,7 +845,7 @@ async def has_user_completed_native_download(
 
 
 def is_local_epub_filename(filename: str) -> bool:
-    return filename.startswith("local/") or filename.startswith("local-cache/")
+    return filename.startswith("local-cache/")
 
 
 def is_local_epub_source_item(item: SourceItem) -> bool:
@@ -923,8 +924,8 @@ async def materialize_local_book_epub(db: AsyncSession, item: SourceItem) -> str
         filename = await run_in_threadpool(
             ensure_local_book_epub,
             record,
-            local_epub_dir=settings.local_epub_library_dir,
-            converted_epub_dir=settings.local_converted_epub_dir,
+            local_epub_dir=content_paths.downloaded_reading,
+            converted_epub_dir=content_paths.converted_epub_cache,
             converter_binary=settings.EBOOK_CONVERT_BINARY,
             timeout_seconds=settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
         )

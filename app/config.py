@@ -26,15 +26,7 @@ def _parse_string_list(v):
 class Settings(BaseSettings):
     # App Paths
     USER_HOME: Path = Path(os.path.expanduser("~/.lumoralingo"))
-    # Unified content download root (used by source-subscription downloads)
-    CONTENT_DOWNLOAD_DIR: str = ""
-    EPUB_LIBRARY_DIR: str = ""
-    COMIC_LIBRARY_DIR: str = ""
-    LOCAL_RESOURCES_DIR: str = ""
-    LOCAL_EPUB_LIBRARY_DIR: str = ""
-    LOCAL_COMIC_LIBRARY_DIR: str = ""
-    LOCAL_AUDIOBOOK_LIBRARY_DIR: str = ""
-    LOCAL_CONVERTED_EPUB_DIR: str = ""
+    CONTENT_ROOT: str = ""
     EBOOK_CONVERT_BINARY: str = ""
     EBOOK_CONVERT_TIMEOUT_SECONDS: int = 300
 
@@ -260,84 +252,12 @@ class Settings(BaseSettings):
             return fallback
 
     @property
-    def content_download_dir(self) -> Path:
-        raw = self.CONTENT_DOWNLOAD_DIR.strip()
+    def content_root(self) -> Path:
+        raw = self.CONTENT_ROOT.strip()
         if raw:
             path = Path(raw).expanduser()
         else:
-            path = self.home_dir / "downloads"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def epub_library_dir(self) -> Path:
-        override = self.EPUB_LIBRARY_DIR.strip()
-        if override:
-            path = Path(override).expanduser()
-            path.mkdir(parents=True, exist_ok=True)
-            return path
-
-        path = self.content_download_dir / "epub"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def comic_library_dir(self) -> Path:
-        override = self.COMIC_LIBRARY_DIR.strip()
-        if override:
-            path = Path(override).expanduser()
-        else:
-            path = self.content_download_dir / "comics"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def local_resources_dir(self) -> Path:
-        raw = self.LOCAL_RESOURCES_DIR.strip()
-        if raw:
-            path = Path(raw).expanduser()
-        else:
-            path = self.home_dir / "local-resources"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def local_epub_library_dir(self) -> Path:
-        override = self.LOCAL_EPUB_LIBRARY_DIR.strip()
-        if override:
-            path = Path(override).expanduser()
-        else:
-            path = self.local_resources_dir / "epub"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def local_comic_library_dir(self) -> Path:
-        override = self.LOCAL_COMIC_LIBRARY_DIR.strip()
-        if override:
-            path = Path(override).expanduser()
-        else:
-            path = self.local_resources_dir / "comics"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def local_audiobook_library_dir(self) -> Path:
-        override = self.LOCAL_AUDIOBOOK_LIBRARY_DIR.strip()
-        if override:
-            path = Path(override).expanduser()
-        else:
-            path = self.local_resources_dir / "audiobooks"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def local_converted_epub_dir(self) -> Path:
-        override = self.LOCAL_CONVERTED_EPUB_DIR.strip()
-        if override:
-            path = Path(override).expanduser()
-        else:
-            path = self.content_download_dir / ".lumoralingo" / "converted-epub"
+            path = self.home_dir / "content"
         path.mkdir(parents=True, exist_ok=True)
         return path
 
@@ -350,13 +270,6 @@ class Settings(BaseSettings):
     @property
     def progress_file(self) -> Path:
         return self.home_dir / "progress.json"
-
-    @property
-    def podcast_cache_dir(self) -> Path:
-        """Directory for caching podcast assets (images, audio)."""
-        path = self.content_download_dir / "podcasts"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
 
     @property
     def export_file(self) -> Path:

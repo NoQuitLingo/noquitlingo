@@ -83,7 +83,6 @@ def test_settings_helpers_and_model_availability(tmp_path):
     assert s.TRANSCRIPTION_SERVICE_API_KEYS == ["k1", "k2", "k3"]
     assert s.home_dir.exists()
     assert s.themes_dir.exists()
-    assert s.podcast_cache_dir.exists()
     assert s.progress_file.name == "progress.json"
     assert s.export_file.name == "exported_practice.csv"
 
@@ -108,26 +107,21 @@ def test_settings_helpers_and_model_availability(tmp_path):
     assert "network" in msg3
 
 
-def test_local_converted_epub_dir_defaults_under_content_download_dir(tmp_path):
+def test_content_root_defaults_under_user_home(tmp_path):
+    settings = Settings(USER_HOME=tmp_path / "home", CONTENT_ROOT="")
+
+    assert settings.content_root == tmp_path / "home" / "content"
+    assert settings.content_root.exists()
+
+
+def test_content_root_override(tmp_path):
     settings = Settings(
         USER_HOME=tmp_path / "home",
-        CONTENT_DOWNLOAD_DIR=str(tmp_path / "downloads"),
-        LOCAL_CONVERTED_EPUB_DIR="",
+        CONTENT_ROOT=str(tmp_path / "content-root"),
     )
 
-    assert settings.local_converted_epub_dir == (
-        tmp_path / "downloads" / ".lumoralingo" / "converted-epub"
-    )
-
-
-def test_local_converted_epub_dir_override(tmp_path):
-    settings = Settings(
-        USER_HOME=tmp_path / "home",
-        CONTENT_DOWNLOAD_DIR=str(tmp_path / "downloads"),
-        LOCAL_CONVERTED_EPUB_DIR=str(tmp_path / "cache"),
-    )
-
-    assert settings.local_converted_epub_dir == tmp_path / "cache"
+    assert settings.content_root == tmp_path / "content-root"
+    assert settings.content_root.exists()
 
 
 def test_ebook_conversion_settings_defaults():

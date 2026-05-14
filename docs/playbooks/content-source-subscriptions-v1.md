@@ -37,16 +37,17 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 
 ## Storage Root and Path Contracts
 
-- Unified download root: `CONTENT_DOWNLOAD_DIR` (default `~/.lumoralingo/downloads`).
-- Native reading path: `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}`.
-- Native podcast shared artifact path: `<CONTENT_DOWNLOAD_DIR>/podcasts/__lumoralingo_shared_download__/...`.
-- EPUB provider catalog root defaults to `<CONTENT_DOWNLOAD_DIR>/epub` (or `EPUB_LIBRARY_DIR` override).
-- Converted local EPUB cache defaults to `<CONTENT_DOWNLOAD_DIR>/.lumoralingo/converted-epub` (`LOCAL_CONVERTED_EPUB_DIR` override).
-- Desktop setting `desktopContentDownloadDir` is persisted in desktop snapshot and injected as backend `CONTENT_DOWNLOAD_DIR`, `LOCAL_RESOURCES_DIR`, and `LOCAL_CONVERTED_EPUB_DIR` for managed runtime.
+- Public content storage config is `CONTENT_ROOT` (default `<USER_HOME>/content`).
+- Backend derives library, download, cache, and staging paths from `app/services/content/resource_paths.py`.
+- Native reading downloads persist under `CONTENT_ROOT/downloads/reading/{item_id}`.
+- Native podcast shared artifacts persist under `CONTENT_ROOT/downloads/podcasts/__lumoralingo_shared_download__/...`.
+- EPUB provider catalogs downloaded reading plus converted local-book cache.
+- Converted local EPUB cache lives under `CONTENT_ROOT/cache/converted-epub` and uses the `local-cache/` EPUB provider prefix.
+- Desktop setting `desktopContentDownloadDir` is persisted in desktop snapshot and injected as backend `CONTENT_ROOT`; backend owns all child path layout.
 
 ## Access Control Rules (Critical)
 
-- Reading catalog and bundle endpoints (`/api/content/catalog/epub`, `/api/content/units/epub/{item_id}`, `/api/content/units/epub/{item_id}/with-status`, `/api/content/bundle`, `/api/content/asset`) must enforce per-user EPUB access by completed user download records (plus `local/*` built-in library files).
+- Reading catalog and bundle endpoints (`/api/content/catalog/epub`, `/api/content/units/epub/{item_id}`, `/api/content/units/epub/{item_id}/with-status`, `/api/content/bundle`, `/api/content/asset`) must enforce per-user EPUB access by completed user download records or managed `local-cache/` local-book materializations.
 - `/api/content/asset` supports access-token header and refresh-token cookie fallback (`get_current_user_id_with_access_or_refresh`) so authenticated `<img>` loading still respects per-user checks.
 - Shelf open guard: `/api/shelf/items/{item_db_id}/open` for `book` reading/sentence-study requires completed user-native download record.
 
@@ -57,9 +58,11 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
   - `builtin:audiobook:local`
 - Built-in local subscriptions are always active and cannot be unsubscribed (`DELETE /api/subscriptions/{id}` returns 400).
 - Storage split:
-  - remote downloads stay under `CONTENT_DOWNLOAD_DIR`
-  - built-in local reading scans unified `LOCAL_RESOURCES_DIR` for Calibre-style book folders and simple local book files
-  - built-in local audiobooks still scan `LOCAL_AUDIOBOOK_LIBRARY_DIR` (default `<LOCAL_RESOURCES_DIR>/audiobooks`)
+  - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
+  - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`
+  - built-in local Reading scans `CONTENT_ROOT/library/books` for Calibre-style book folders and simple local book files
+  - comics scan `CONTENT_ROOT/library/comics`
+  - built-in local audiobooks scan `CONTENT_ROOT/library/audiobooks`
 - Local reading format contract:
   - EPUB is native when already readable by the EPUB provider; external local EPUBs can be copied into the managed cache on open.
   - MOBI/AZW/AZW3 are catalog-visible as derivable and materialize to EPUB through Calibre `ebook-convert` before Reading/Sentence Study opens.

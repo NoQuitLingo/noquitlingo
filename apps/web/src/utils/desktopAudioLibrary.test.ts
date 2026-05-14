@@ -97,10 +97,12 @@ describe("desktopAudioLibrary", () => {
 
     const episodeId = 21190;
     const localPath =
-      "C:/content/nce-content-download-test/podcasts/21190_episode.mp3";
+      "C:/content/nce-content-download-test/downloads/podcasts/21190_episode.mp3";
     listDesktopDirectoryMock.mockImplementation(
       async (directoryPath: string) => {
-        if (directoryPath.includes("nce-content-download-test/podcasts")) {
+        if (
+          directoryPath.includes("nce-content-download-test/downloads/podcasts")
+        ) {
           return [
             {
               name: "21190_episode.mp3",

@@ -157,19 +157,20 @@ When backend OpenAPI models change, run `pnpm gen:types` to regenerate frontend 
 
 ## Content and Local Resources
 
-The repository currently expects or supports local content under these paths:
+Dictionary resources remain under `resources/dictionaries/`. Learning content uses one root configured by `CONTENT_ROOT`.
 
-- `resources/dictionaries/`
-- `resources/epub/`
-- `resources/audiobooks/`
-- `resources/podcasts/`
+Backend-owned content layout:
 
-Useful environment overrides in `.env`:
-
-- `CONTENT_DOWNLOAD_DIR`
-- `LOCAL_EPUB_LIBRARY_DIR`
-- `LOCAL_AUDIOBOOK_LIBRARY_DIR`
-- `LOCAL_RESOURCES_DIR`
+```text
+CONTENT_ROOT/
+├── library/books
+├── library/comics
+├── library/audiobooks
+├── downloads/reading
+├── downloads/podcasts
+├── cache/converted-epub
+└── staging/transcription
+```
 
 ## Documentation
 

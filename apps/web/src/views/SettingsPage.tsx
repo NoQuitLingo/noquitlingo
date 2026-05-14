@@ -407,13 +407,13 @@ const SettingsPage = () => {
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
   const activeWordbookCount = activeWordbooks.length;
   const activeWordbookNames = activeWordbooks.map((book) => book.name);
-  const contentDownloadDir = settings.desktopContentDownloadDir?.trim() || "";
-  const effectiveDownloadDir =
-    contentDownloadDir || desktopDownloadsPath || "system Downloads folder";
-  const audiobookDownloadDir =
-    effectiveDownloadDir === "system Downloads folder"
-      ? "<system Downloads>/audiobooks"
-      : `${effectiveDownloadDir.replace(/[\\/]$/, "")}/audiobooks`;
+  const contentRootDir = settings.desktopContentDownloadDir?.trim() || "";
+  const effectiveContentRoot =
+    contentRootDir || desktopDownloadsPath || "system Downloads folder";
+  const audiobookLibraryDir =
+    effectiveContentRoot === "system Downloads folder"
+      ? "<system Downloads>/library/audiobooks"
+      : `${effectiveContentRoot.replace(/[\\/]$/, "")}/library/audiobooks`;
 
   const syncActiveWordsToGlobal = async () => {
     const activeWordsResponse = await getActiveWordbookWords();
@@ -1040,14 +1040,14 @@ const SettingsPage = () => {
                     </SettingsRow>
 
                     <SettingsRow
-                      title="Content Download Directory"
-                      description={`Unified base directory for all learning downloads (reading, podcast, audiobook). Current path: ${effectiveDownloadDir}. AudioBook files are always loaded from: ${audiobookDownloadDir}. Files are organized into subfolders automatically.`}
+                      title="Content Root Directory"
+                      description={`Unified root for learning content. Current path: ${effectiveContentRoot}. Audiobook files are loaded from: ${audiobookLibraryDir}. The backend organizes library, downloads, cache, and staging subfolders automatically.`}
                     >
                       <div className="flex items-center gap-2">
                         <button
                           onClick={async () => {
                             const selected = await pickDesktopDirectory(
-                              "Choose content download directory",
+                              "Choose content root directory",
                             );
                             if (selected) {
                               updateSetting(
@@ -1055,7 +1055,7 @@ const SettingsPage = () => {
                                 selected,
                               );
                               setDesktopActionMessage(
-                                "Content download directory updated. Applied automatically.",
+                                "Content root directory updated. Applied automatically.",
                               );
                             }
                           }}

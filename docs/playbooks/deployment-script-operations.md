@@ -24,7 +24,7 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 ## Docker Persistence Defaults
 
 - `deploy/docker-compose.yml` mounts named volume `app-data` to `/var/lib/lumoralingo`.
-- Default `USER_HOME` / `CONTENT_DOWNLOAD_DIR` point to this mounted volume so downloaded libraries survive container recreation.
+- Default `USER_HOME` / `CONTENT_ROOT` point to this mounted volume so downloaded libraries, local libraries, caches, and staging resources survive container recreation.
 - Production compose now runs `app` and `dictionary-service` as sibling services. `app` should use `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_BASE_URL=http://dictionary-service:8011`, and `DICTIONARY_SERVICE_MANAGED=false`.
 - `dictionary-service` mounts `../resources:/app/resources:ro` just like `app`, but remains internal-only behind nginx.
 - `dictionary-service` container health should probe `http://localhost:8011/readyz`; keep `healthz` only as compatibility alias, not as the primary readiness target.

@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from app.config import settings
+from app.services.content.resource_paths import content_paths
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.manifest import build_comic_manifest
 from app.services.content_providers.comic.manifest_cache import comic_manifest_cache
@@ -15,8 +15,8 @@ SUPPORTED_COMIC_ARCHIVE_EXTENSIONS = {".cbz", ".zip"}
 
 class ComicLibraryRepository:
     def __init__(self, main_dir: Path | None = None, local_dir: Path | None = None):
-        self.main_dir = Path(main_dir or settings.comic_library_dir)
-        self.local_dir = Path(local_dir or settings.local_comic_library_dir)
+        self.main_dir = Path(main_dir or content_paths.local_comics)
+        self.local_dir = Path(local_dir or self.main_dir)
 
     def _iter_roots(self) -> list[tuple[Path, str]]:
         roots = [(self.main_dir, "")]

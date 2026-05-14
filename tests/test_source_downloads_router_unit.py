@@ -2,13 +2,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.config import settings
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.services.content import source_subscription_downloads as download_ops
 from app.services.content import source_subscription_service as subscription_service
+from app.services.content.resource_paths import ContentResourcePaths
 
 
 @pytest.mark.asyncio
-async def test_download_records_flow(client, db_session, monkeypatch):
+async def test_download_records_flow(client, db_session, monkeypatch, tmp_path):
+    paths = ContentResourcePaths.from_root(tmp_path / "content")
+    monkeypatch.setattr(download_ops, "content_paths", paths)
+
     async def fake_preview(db, rss_url):
         _ = db
         return SimpleNamespace(
@@ -124,7 +128,12 @@ async def test_download_records_flow(client, db_session, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_download_without_mode_auto_picks_native(client, db_session, monkeypatch):
+async def test_download_without_mode_auto_picks_native(
+    client, db_session, monkeypatch, tmp_path
+):
+    paths = ContentResourcePaths.from_root(tmp_path / "content")
+    monkeypatch.setattr(download_ops, "content_paths", paths)
+
     source_id = "awesome-english-ebooks-01_economist"
 
     async def fake_builtin_detail(requested_source_id):
@@ -209,9 +218,9 @@ async def test_download_without_mode_auto_picks_native(client, db_session, monke
     local_path = download_resp.json()["download"]["local_path"]
     assert isinstance(local_path, str)
     normalized = local_path.replace("\\", "/")
-    expected_root = str(settings.content_download_dir).replace("\\", "/").rstrip("/")
+    expected_root = str(paths.downloaded_reading).replace("\\", "/").rstrip("/")
     assert normalized.startswith(expected_root)
-    assert normalized.endswith("/epub/econ-2026-03-01")
+    assert normalized.endswith("/econ-2026-03-01")
 
     download_with_undefined = await client.post(
         f"/api/shelf/items/{item_db_id}/download",

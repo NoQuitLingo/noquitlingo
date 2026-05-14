@@ -35,9 +35,6 @@ def ensure_local_book_epub(
     output_path = converted_epub_dir / f"{record.id}.epub"
 
     if record.primary_format == "epub":
-        local_filename = _local_epub_filename(source_path, local_epub_dir)
-        if local_filename:
-            return local_filename
         if _has_cached_epub(output_path):
             return _local_cache_filename(output_path)
         shutil.copy2(source_path, output_path)
@@ -68,14 +65,6 @@ def ensure_local_book_epub(
     if output:
         _write_conversion_log(output_path, output)
     return _local_cache_filename(output_path)
-
-
-def _local_epub_filename(source_path: Path, local_epub_dir: Path) -> str | None:
-    try:
-        relative = source_path.resolve().relative_to(local_epub_dir.resolve())
-    except ValueError:
-        return None
-    return f"local/{relative.as_posix()}"
 
 
 def _local_cache_filename(output_path: Path) -> str:

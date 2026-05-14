@@ -37,18 +37,18 @@ def test_module_cache_set_get_and_invalidate_by_mtime(tmp_path):
     assert _get_cached_epub("book.epub", epub_dir) is None
 
 
-def test_module_cache_resolves_local_scoped_filenames_from_local_root(tmp_path):
+def test_module_cache_resolves_local_cache_scoped_filenames_from_cache_root(tmp_path):
     module._epub_cache.clear()
 
-    local_dir = tmp_path / "local"
-    local_dir.mkdir()
-    file_path = local_dir / "book.epub"
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    file_path = cache_dir / "book.epub"
     file_path.write_bytes(b"v1")
     mtime = file_path.stat().st_mtime
 
-    _set_cached_epub("local/book.epub", {"ok": True}, mtime)
+    _set_cached_epub("local-cache/book.epub", {"ok": True}, mtime)
 
-    assert _get_cached_epub("local/book.epub", local_dir) == {"ok": True}
+    assert _get_cached_epub("local-cache/book.epub", cache_dir) == {"ok": True}
 
 
 def test_compute_book_id_changes_after_file_modification(tmp_path):
@@ -85,9 +85,8 @@ def test_resolve_filename_by_name_and_stable_id(monkeypatch, tmp_path):
 
 def test_epub_provider_resolves_local_cache_prefix(tmp_path):
     provider = EpubProvider()
-    provider.EPUB_DIR = tmp_path / "downloads" / "epub"
-    provider.LOCAL_EPUB_DIR = tmp_path / "local" / "epub"
-    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    provider.EPUB_DIR = tmp_path / "content" / "downloads" / "reading"
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "content" / "cache" / "converted-epub"
     cached = provider.LOCAL_CACHE_EPUB_DIR / "local-book-abc.epub"
     cached.parent.mkdir(parents=True, exist_ok=True)
     cached.write_bytes(b"epub")
@@ -100,9 +99,8 @@ def test_epub_provider_resolves_local_cache_prefix(tmp_path):
 
 def test_epub_provider_lists_local_cache_books(monkeypatch, tmp_path):
     provider = EpubProvider()
-    provider.EPUB_DIR = tmp_path / "downloads" / "epub"
-    provider.LOCAL_EPUB_DIR = tmp_path / "local" / "epub"
-    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    provider.EPUB_DIR = tmp_path / "content" / "downloads" / "reading"
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "content" / "cache" / "converted-epub"
     cached = provider.LOCAL_CACHE_EPUB_DIR / "local-book-abc.epub"
     cached.parent.mkdir(parents=True, exist_ok=True)
     cached.write_bytes(b"epub")
@@ -114,6 +112,18 @@ def test_epub_provider_lists_local_cache_books(monkeypatch, tmp_path):
     books = provider.list_books()
 
     assert any(book["filename"] == "local-cache/local-book-abc.epub" for book in books)
+
+
+def test_epub_provider_does_not_list_user_library_books(tmp_path):
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path / "content" / "downloads" / "reading"
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "content" / "cache" / "converted-epub"
+    local_book = tmp_path / "content" / "library" / "books" / "book.epub"
+    local_book.parent.mkdir(parents=True, exist_ok=True)
+    local_book.write_bytes(b"epub")
+    module._book_list_cache.clear()
+
+    assert provider.list_books() == []
 
 
 def test_get_image_exact_and_basename_fallback(monkeypatch):
@@ -162,7 +172,6 @@ def test_get_image_does_not_serve_manifest_backed_non_image_resources(tmp_path):
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     body = "<h1>Chapter</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
     write_epub_fixture(
@@ -189,7 +198,6 @@ def test_get_image_reads_manifest_backed_image_from_epub_container(tmp_path):
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     body = '<h1>Chapter</h1><img src="../Images/panel.webp" alt="Panel"/>'
     write_epub_fixture(
@@ -222,7 +230,6 @@ def test_get_image_exact_non_image_manifest_match_does_not_fall_back_by_basename
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     body = "<h1>Chapter</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
     write_epub_fixture(
@@ -267,7 +274,6 @@ def test_get_image_uses_legacy_image_cache_when_package_metadata_unavailable(
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     body = "<h1>Chapter</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
     write_epub_fixture(
@@ -373,7 +379,6 @@ def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tm
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
     provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
 
     book_file = tmp_path / "sample.epub"
@@ -404,7 +409,6 @@ def test_get_articles_uses_spine_order(tmp_path):
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     body_a = "<h1>A</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
     body_b = "<h1>B</h1><p>" + "Bravo chapter sentence. " * 8 + "</p>"
@@ -430,7 +434,6 @@ def test_get_articles_skips_non_linear_spine_documents(tmp_path):
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     toc_body = "<h1>TOC</h1><p>" + "Navigation entry sentence. " * 8 + "</p>"
     body_a = "<h1>A</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
@@ -459,7 +462,6 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     body_a = "<h1>A</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
     body_b = "<h1>B</h1><p>" + "Bravo chapter sentence. " * 8 + "</p>"
@@ -533,7 +535,6 @@ def test_get_toc_falls_back_to_article_titles(tmp_path):
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     body_a = "<h1>A</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
     body_b = "<h1>B</h1><p>" + "Bravo chapter sentence. " * 8 + "</p>"
@@ -576,7 +577,6 @@ def test_get_articles_resolves_image_paths_against_document_path(tmp_path):
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
-    provider.LOCAL_EPUB_DIR = tmp_path / "local"
 
     body = (
         '<h1>Chapter</h1><img src="../Images/panel.jpg" alt="Panel"/>'

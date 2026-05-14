@@ -164,7 +164,7 @@ test environment account:
   - `deploy.sh` defaults to preloaded-image deployment (`--no-build`); use `--build` only when server-side build is intentionally required.
   - `deploy/.env.build` is the deploy-only config source (`DEPLOY_BUILD_ON_SERVER`, `DEPLOY_APP_IMAGE`, `DEPLOY_APP_TAG`), while runtime app settings stay in `deploy/.env`.
   - `prod-rollback.sh` always takes a `pre_rollback` snapshot and prioritizes app-internal health verification.
-  - Deploy persistence depends on `/var/lib/lumoralingo` (`app-data` volume + default `USER_HOME`/`CONTENT_DOWNLOAD_DIR`).
+  - Deploy persistence depends on `/var/lib/lumoralingo` (`app-data` volume + default `USER_HOME`/`CONTENT_ROOT`).
   - `restore.sh` / `health-check.sh` read DB identity from `deploy/.env`; `backup.sh` enforces env checks and strict shell mode.
   - CORS/WS allowlist envs (`CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS`) are list fields and should use JSON array strings in `deploy/.env`; because deploy scripts use `source .env`, wrap those JSON values with outer single quotes (for example `'["http://127.0.0.1:5173"]'`) so shell parsing does not strip inner JSON quotes and trigger startup `SettingsError`.
 
@@ -398,10 +398,10 @@ Detailed contract moved to `docs/playbooks/content-protocol-epub.md`.
 - Memory contract (keep in mind):
   - Discover/subscription/shelf/download APIs are stable under `source_subscriptions.py` + `SourceSubscriptionsView` (`/sources`) orchestration.
   - `download_records` is the status source of truth; native downloads use shared artifact rows, while user rows still track personal status/history.
-  - Reading native downloads persist under `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}` and per-user EPUB access checks must remain enforced on catalog/units/bundle/asset endpoints.
-  - Desktop web settings now use one unified download base directory (`desktopContentDownloadDir`); podcast offline audio is stored under `<desktopContentDownloadDir>/podcasts`.
+  - Reading native downloads persist under `CONTENT_ROOT/downloads/reading/{item_id}` and per-user EPUB access checks must remain enforced on catalog/units/bundle/asset endpoints.
+  - Desktop web settings now use one unified content root (`desktopContentDownloadDir`) injected as backend `CONTENT_ROOT`; podcast offline audio is stored under `CONTENT_ROOT/downloads/podcasts`.
   - Built-in local subscriptions (`builtin:reading:local`, `builtin:audiobook:local`) are always active and non-unsubscribable; local-library directories stay isolated from remote download storage.
-  - Built-in local Reading scans unified `LOCAL_RESOURCES_DIR` for Calibre-style book folders; EPUB is native, MOBI/AZW/AZW3 materialize to the managed `LOCAL_CONVERTED_EPUB_DIR` cache through Calibre `ebook-convert`, and PDF remains catalog-visible but unsupported.
+  - Built-in local Reading scans `CONTENT_ROOT/library/books` for Calibre-style book folders; EPUB/MOBI/AZW/AZW3 materialize to the managed `CONTENT_ROOT/cache/converted-epub` cache through Calibre `ebook-convert`, and PDF remains catalog-visible but unsupported.
   - Podcast-in-library view must reuse channel discovery UI (`PodcastChannelDiscovery`) and keep `/podcast/search` behavior aligned.
   - Discover fetch remains GitHub-token-aware with TTL cache + stale-while-refresh single-flight behavior, and discover tab avoids duplicate bootstrap fetches.
 

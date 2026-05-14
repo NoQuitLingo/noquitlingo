@@ -10,6 +10,7 @@ from app.models.content.podcast_schemas import (
     FeedDetailResponse,
     FeedResponse,
 )
+from app.services.content.resource_paths import content_paths
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +102,7 @@ async def proxy_image(url: str, filename: str = "image.jpg"):
     if not url.startswith("http"):
         raise HTTPException(status_code=400, detail="Invalid URL protocol")
 
-    cache_dir = settings.podcast_cache_dir
+    cache_dir = content_paths.downloaded_podcasts
     url_hash = hashlib.md5(url.encode("utf-8")).hexdigest()
 
     try:

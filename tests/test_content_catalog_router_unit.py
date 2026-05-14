@@ -247,6 +247,23 @@ def test_list_epub_books_success_and_error(monkeypatch):
     assert exc.value.status_code == 500
 
 
+def test_list_epub_books_allows_managed_local_cache_without_download(monkeypatch):
+    class _ProviderOK:
+        def list_books(self):
+            return [
+                {"id": "local", "filename": "local-cache/local-book.epub"},
+                {"id": "remote", "filename": "remote-book.epub"},
+            ]
+
+    _patch_epub_provider(monkeypatch, _ProviderOK)
+
+    payload = router.list_epub_books(allowed_filenames=set())
+
+    assert [book["filename"] for book in payload["books"]] == [
+        "local-cache/local-book.epub"
+    ]
+
+
 def test_list_epub_articles_filters_and_fallbacks(monkeypatch):
     class _Provider:
         def list_books(self):

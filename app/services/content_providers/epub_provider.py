@@ -15,7 +15,7 @@ from app.models.content.content_schemas import (
     BlockType,
     SourceType,
 )
-from app.config import settings
+from app.services.content.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.epub.asset_service import (
     get_resource_media_type,
@@ -54,8 +54,6 @@ def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
 
     entry = _epub_cache[filename]
     filepath = (epub_dir / filename).resolve()
-    if not filepath.exists() and filename.startswith("local/"):
-        filepath = (epub_dir / filename[len("local/") :]).resolve()
     if not filepath.exists() and filename.startswith("local-cache/"):
         filepath = (epub_dir / filename[len("local-cache/") :]).resolve()
 
@@ -167,7 +165,7 @@ class EpubProvider(BaseContentProvider):
     Supports image extraction and serving.
     """
 
-    # Default EPUB directory (same as legacy service)
+    # Default EPUB directory for tests that construct the class without settings.
     EPUB_DIR = Path("resources/epub")
 
     @property
@@ -190,9 +188,8 @@ class EpubProvider(BaseContentProvider):
         }
 
     def __init__(self):
-        self.EPUB_DIR = Path(settings.epub_library_dir)
-        self.LOCAL_EPUB_DIR = Path(settings.local_epub_library_dir)
-        self.LOCAL_CACHE_EPUB_DIR = Path(settings.local_converted_epub_dir)
+        self.EPUB_DIR = content_paths.downloaded_reading
+        self.LOCAL_CACHE_EPUB_DIR = content_paths.converted_epub_cache
         self._current_book: Optional[epub.EpubBook] = None
         self._current_package: Optional[EpubPackage] = None
         self._current_epub_path: Optional[Path] = None
@@ -203,21 +200,14 @@ class EpubProvider(BaseContentProvider):
     def _iter_epub_roots(self) -> List[tuple[Path, str]]:
         roots: List[tuple[Path, str]] = []
         roots.append((self.EPUB_DIR, ""))
-        if self.LOCAL_EPUB_DIR.resolve() != self.EPUB_DIR.resolve():
-            roots.append((self.LOCAL_EPUB_DIR, "local/"))
-        resolved_roots = {root.resolve() for root, _ in roots}
-        if self.LOCAL_CACHE_EPUB_DIR.resolve() not in resolved_roots:
+        if self.LOCAL_CACHE_EPUB_DIR.resolve() != self.EPUB_DIR.resolve():
             roots.append((self.LOCAL_CACHE_EPUB_DIR, "local-cache/"))
         return roots
 
     def _resolve_scoped_filepath(
         self, filename: str
     ) -> Optional[tuple[Path, Path, str]]:
-        if filename.startswith("local/"):
-            relative = filename[len("local/") :]
-            base = self.LOCAL_EPUB_DIR
-            prefix = "local/"
-        elif filename.startswith("local-cache/"):
+        if filename.startswith("local-cache/"):
             relative = filename[len("local-cache/") :]
             base = self.LOCAL_CACHE_EPUB_DIR
             prefix = "local-cache/"
@@ -256,9 +246,7 @@ class EpubProvider(BaseContentProvider):
 
         books: List[Dict[str, Any]] = []
         for f, prefix, _, size_bytes in discovered:
-            if prefix == "local/":
-                root = self.LOCAL_EPUB_DIR
-            elif prefix == "local-cache/":
+            if prefix == "local-cache/":
                 root = self.LOCAL_CACHE_EPUB_DIR
             else:
                 root = self.EPUB_DIR

@@ -144,9 +144,9 @@ def _find_epub_book_for_source(
         or books_by_filename.get(item_id)
         or books_by_filename.get(str(source_id))
         or books_by_id.get(str(source_id))
-        or books_by_filename.get(f"local/{item_id}")
-        or books_by_id.get(f"local/{item_id}")
-        or books_by_filename.get(item_id.removeprefix("local/"))
+        or books_by_filename.get(f"local-cache/{item_id}")
+        or books_by_id.get(f"local-cache/{item_id}")
+        or books_by_filename.get(item_id.removeprefix("local-cache/"))
     )
 
 

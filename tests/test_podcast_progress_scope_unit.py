@@ -529,15 +529,15 @@ async def test_continue_items_does_not_load_epub_articles_for_dashboard(
             {
                 "test-book": {
                     "id": "test-book",
-                    "filename": "local/test-book.epub",
+                    "filename": "local-cache/test-book.epub",
                     "title": "Test Book",
                     "thumbnail_url": "/covers/test-book.jpg",
                 }
             },
             {
-                "local/test-book.epub": {
+                "local-cache/test-book.epub": {
                     "id": "test-book",
-                    "filename": "local/test-book.epub",
+                    "filename": "local-cache/test-book.epub",
                     "title": "Test Book",
                     "thumbnail_url": "/covers/test-book.jpg",
                 }
