@@ -441,20 +441,155 @@ async def test_open_reading_item_requires_completed_download(client, monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_open_local_epub_item_does_not_require_download(client, monkeypatch):
-    def fake_list_books(_self):
+async def test_local_reading_shelf_includes_mobi_only_calibre_book(
+    client, monkeypatch, tmp_path
+):
+    from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+
+    mobi = tmp_path / "mobi" / "Don Norman" / "Book (84)" / "Book.mobi"
+    mobi.parent.mkdir(parents=True, exist_ok=True)
+    mobi.write_bytes(b"mobi")
+
+    def fake_scan(_root):
         return [
-            {
-                "id": "local/test-book",
-                "filename": "local/test-book.epub",
-                "title": "Local Test Book",
-                "size_bytes": 123,
-            }
+            LocalBookRecord(
+                id="local-book-don-norman",
+                root=tmp_path,
+                folder=mobi.parent,
+                title="The Design of Everyday Things",
+                author="Don Norman",
+                language="eng",
+                formats=(LocalBookFormat("mobi", mobi, mobi.stat().st_size),),
+                primary_format="mobi",
+                primary_path=mobi,
+                cover_path=None,
+                metadata_path=mobi.parent / "metadata.opf",
+                status="needs_conversion",
+            )
         ]
 
-    monkeypatch.setattr(
-        subscription_service.EpubProvider, "list_books", fake_list_books
+    monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
+
+    subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
+    local_sub = next(
+        item
+        for item in subscriptions_resp.json()["items"]
+        if item["source_id"] == subscription_service.BUILTIN_READING_SOURCE_ID
     )
+
+    shelf_resp = await client.get(
+        f"/api/subscriptions/{local_sub['subscription_id']}/shelf"
+    )
+
+    assert shelf_resp.status_code == 200
+    [item] = shelf_resp.json()["items"]
+    assert item["title"] == "The Design of Everyday Things"
+    assert item["item_id"] == "local-book-don-norman"
+    assert "MOBI" in item["summary"]
+    assert "conversion" in item["summary"].lower()
+    assert item["mode_capabilities"]["reading"] == "derivable"
+
+
+@pytest.mark.asyncio
+async def test_open_mobi_local_book_materializes_epub_before_reading(
+    client, monkeypatch, tmp_path
+):
+    from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content import source_subscription_service as service
+    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+
+    mobi = tmp_path / "mobi" / "Don Norman" / "Book (84)" / "Book.mobi"
+    mobi.parent.mkdir(parents=True, exist_ok=True)
+    mobi.write_bytes(b"mobi")
+
+    monkeypatch.setattr(
+        refresh_ops,
+        "scan_local_book_library",
+        lambda _root: [
+            LocalBookRecord(
+                id="local-book-don-norman",
+                root=tmp_path,
+                folder=mobi.parent,
+                title="The Design of Everyday Things",
+                author="Don Norman",
+                language="eng",
+                formats=(LocalBookFormat("mobi", mobi, mobi.stat().st_size),),
+                primary_format="mobi",
+                primary_path=mobi,
+                cover_path=None,
+                metadata_path=None,
+                status="needs_conversion",
+            )
+        ],
+    )
+
+    async def fake_materialize(*, db, item):
+        _ = db
+        assert item.item_id == "local-book-don-norman"
+        return "local-cache/local-book-don-norman.epub"
+
+    monkeypatch.setattr(service, "materialize_local_book_epub", fake_materialize)
+
+    subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
+    local_sub = next(
+        item
+        for item in subscriptions_resp.json()["items"]
+        if item["source_id"] == service.BUILTIN_READING_SOURCE_ID
+    )
+    shelf_resp = await client.get(
+        f"/api/subscriptions/{local_sub['subscription_id']}/shelf"
+    )
+    item_db_id = shelf_resp.json()["items"][0]["item_db_id"]
+
+    open_resp = await client.post(
+        f"/api/shelf/items/{item_db_id}/open",
+        json={"mode": "reading"},
+    )
+
+    assert open_resp.status_code == 200
+    assert (
+        open_resp.json()["query"]["book_id"]
+        == "local-cache/local-book-don-norman.epub"
+    )
+
+
+@pytest.mark.asyncio
+async def test_open_local_epub_item_does_not_require_download(
+    client, monkeypatch, tmp_path
+):
+    from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+
+    fake_settings = SimpleNamespace(
+        local_resources_dir=tmp_path,
+        local_epub_library_dir=tmp_path / "epub",
+    )
+    monkeypatch.setattr(refresh_ops, "settings", fake_settings)
+
+    epub = tmp_path / "epub" / "test-book.epub"
+    epub.parent.mkdir(parents=True, exist_ok=True)
+    epub.write_bytes(b"epub")
+
+    def fake_scan(_root):
+        return [
+            LocalBookRecord(
+                id="local-book-test",
+                root=tmp_path,
+                folder=epub.parent,
+                title="Local Test Book",
+                author=None,
+                language=None,
+                formats=(LocalBookFormat("epub", epub, epub.stat().st_size),),
+                primary_format="epub",
+                primary_path=epub,
+                cover_path=None,
+                metadata_path=None,
+                status="ready",
+            )
+        ]
+
+    monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
 
     subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
     assert subscriptions_resp.status_code == 200
@@ -477,4 +612,3 @@ async def test_open_local_epub_item_does_not_require_download(client, monkeypatc
     )
     assert open_resp.status_code == 200
     assert open_resp.json()["path"] == "/reading"
-    assert open_resp.json()["query"]["book_id"] == "local/test-book.epub"

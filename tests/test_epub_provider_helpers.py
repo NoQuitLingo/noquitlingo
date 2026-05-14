@@ -83,6 +83,39 @@ def test_resolve_filename_by_name_and_stable_id(monkeypatch, tmp_path):
     assert provider.resolve_filename("missing") is None
 
 
+def test_epub_provider_resolves_local_cache_prefix(tmp_path):
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path / "downloads" / "epub"
+    provider.LOCAL_EPUB_DIR = tmp_path / "local" / "epub"
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    cached = provider.LOCAL_CACHE_EPUB_DIR / "local-book-abc.epub"
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    cached.write_bytes(b"epub")
+
+    assert (
+        provider.resolve_filename("local-cache/local-book-abc.epub")
+        == "local-cache/local-book-abc.epub"
+    )
+
+
+def test_epub_provider_lists_local_cache_books(monkeypatch, tmp_path):
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path / "downloads" / "epub"
+    provider.LOCAL_EPUB_DIR = tmp_path / "local" / "epub"
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    cached = provider.LOCAL_CACHE_EPUB_DIR / "local-book-abc.epub"
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    cached.write_bytes(b"epub")
+
+    monkeypatch.setattr(module, "_compute_book_id", lambda _path: "abc")
+    monkeypatch.setattr(module, "_compute_book_cover_path", lambda _path: None)
+    module._book_list_cache.clear()
+
+    books = provider.list_books()
+
+    assert any(book["filename"] == "local-cache/local-book-abc.epub" for book in books)
+
+
 def test_get_image_exact_and_basename_fallback(monkeypatch):
     provider = EpubProvider()
     provider._cached_images = {
@@ -341,6 +374,7 @@ def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tm
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
     provider.LOCAL_EPUB_DIR = tmp_path / "local"
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
 
     book_file = tmp_path / "sample.epub"
     book_file.write_bytes(b"book-bytes")

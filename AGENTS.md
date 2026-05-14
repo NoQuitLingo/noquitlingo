@@ -401,6 +401,7 @@ Detailed contract moved to `docs/playbooks/content-protocol-epub.md`.
   - Reading native downloads persist under `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}` and per-user EPUB access checks must remain enforced on catalog/units/bundle/asset endpoints.
   - Desktop web settings now use one unified download base directory (`desktopContentDownloadDir`); podcast offline audio is stored under `<desktopContentDownloadDir>/podcasts`.
   - Built-in local subscriptions (`builtin:reading:local`, `builtin:audiobook:local`) are always active and non-unsubscribable; local-library directories stay isolated from remote download storage.
+  - Built-in local Reading scans unified `LOCAL_RESOURCES_DIR` for Calibre-style book folders; EPUB is native, MOBI/AZW/AZW3 materialize to the managed `LOCAL_CONVERTED_EPUB_DIR` cache through Calibre `ebook-convert`, and PDF remains catalog-visible but unsupported.
   - Podcast-in-library view must reuse channel discovery UI (`PodcastChannelDiscovery`) and keep `/podcast/search` behavior aligned.
   - Discover fetch remains GitHub-token-aware with TTL cache + stale-while-refresh single-flight behavior, and discover tab avoids duplicate bootstrap fetches.
 

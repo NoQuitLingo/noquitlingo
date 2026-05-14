@@ -1,10 +1,9 @@
 from typing import Any, Dict, List, Set, Tuple
-from urllib.parse import quote
-
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.content.source_subscription_schemas import (
     DiscoverSourceType,
@@ -13,10 +12,14 @@ from app.models.content.source_subscription_schemas import (
 )
 from app.models.orm import ContentSource, SourceItem
 from app.services.content.content_service import content_service
+from app.services.content.local_book_library import (
+    CONVERTIBLE_FORMATS,
+    LocalBookRecord,
+    scan_local_book_library,
+)
 from app.services.content.podcast_service import podcast_service
 from app.services.content.source_subscription_discover import invalidate_discover_json
 from app.services.content_providers.audiobook_provider import AudiobookProvider
-from app.services.content_providers.epub_provider import EpubProvider
 
 
 def _podcast_mode_capabilities() -> Dict[str, str]:
@@ -38,6 +41,87 @@ def _reading_mode_capabilities() -> Dict[str, str]:
         LearningMode.PODCAST_INTENSIVE.value: ModeCapabilityState.UNSUPPORTED.value,
         LearningMode.AUDIOBOOK_CASUAL.value: ModeCapabilityState.UNSUPPORTED.value,
         LearningMode.AUDIOBOOK_TIMELINE.value: ModeCapabilityState.UNSUPPORTED.value,
+    }
+
+
+def _local_book_mode_capabilities(record: LocalBookRecord) -> Dict[str, str]:
+    capabilities = _reading_mode_capabilities()
+    if record.primary_format == "epub":
+        return capabilities
+    if record.primary_format in CONVERTIBLE_FORMATS:
+        capabilities[LearningMode.READING.value] = ModeCapabilityState.DERIVABLE.value
+        capabilities[LearningMode.SENTENCE_STUDY.value] = (
+            ModeCapabilityState.DERIVABLE.value
+        )
+        return capabilities
+    capabilities[LearningMode.READING.value] = ModeCapabilityState.UNSUPPORTED.value
+    capabilities[LearningMode.SENTENCE_STUDY.value] = (
+        ModeCapabilityState.UNSUPPORTED.value
+    )
+    return capabilities
+
+
+def _local_book_size_bytes(record: LocalBookRecord) -> int | None:
+    if record.primary_path is None:
+        return None
+    for book_format in record.formats:
+        if book_format.path == record.primary_path:
+            return book_format.size_bytes
+    return None
+
+
+def _local_epub_filename(record: LocalBookRecord) -> str | None:
+    if record.primary_format != "epub" or record.primary_path is None:
+        return None
+    try:
+        relative = record.primary_path.resolve().relative_to(
+            settings.local_epub_library_dir.resolve()
+        )
+    except ValueError:
+        return None
+    return f"local/{relative.as_posix()}"
+
+
+def _local_book_summary(record: LocalBookRecord) -> str:
+    if record.primary_format == "epub":
+        return "Local EPUB resource"
+    if record.primary_format in CONVERTIBLE_FORMATS:
+        return (
+            f"Local {record.primary_format.upper()} resource. "
+            "Conversion to EPUB is required before reading."
+        )
+    if record.primary_format == "pdf":
+        return "Local PDF resource. PDF reading is not supported yet."
+    return "Local book resource"
+
+
+def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
+    detail: Dict[str, Any] = {
+        "book_id": record.id,
+        "local_book_id": record.id,
+        "source_format": record.primary_format,
+        "source_path": str(record.primary_path) if record.primary_path else None,
+        "source_root": str(record.root),
+        "source_folder": str(record.folder),
+        "status": record.status,
+        "author": record.author,
+        "lang": record.language,
+        "filename": _local_epub_filename(record),
+    }
+    return {
+        "item_id": record.id,
+        "item_type": "book",
+        "title": record.title,
+        "cover_url": None,
+        "summary": _local_book_summary(record),
+        "author": record.author,
+        "lang": record.language,
+        "resources": {"native": []},
+        "mode_capabilities": _local_book_mode_capabilities(record),
+        "size_bytes": _local_book_size_bytes(record),
+        "book_id": record.id,
+        "filename": detail["filename"],
+        "detail_json": detail,
     }
 
 
@@ -216,50 +300,10 @@ async def refresh_reading_source_items(
     items: List[Dict[str, Any]] = []
 
     if source_detail.get("provider") == builtin_local_provider:
-        provider = content_service.get_provider("epub")
-        if not isinstance(provider, EpubProvider):
-            raise ValueError("EPUB provider not available")
-        books = await run_in_threadpool(provider.list_books)
-        for book in books:
-            if not isinstance(book, dict):
-                continue
-            filename = str(book.get("filename") or "").strip()
-            if not filename:
-                continue
-            if not filename.startswith("local/"):
-                continue
-            book_id = book.get("id")
-            source_item_id = (
-                str(book_id).strip()
-                if isinstance(book_id, str) and book_id.strip()
-                else filename
-            )
-            cover_path_raw = book.get("cover_path")
-            cover_path = ""
-            if isinstance(cover_path_raw, str):
-                cover_path = cover_path_raw.strip()
-            cover_url = None
-            if cover_path:
-                encoded_path = quote(cover_path, safe="")
-                cover_url = (
-                    f"/api/content/asset?source_id=epub:{source_item_id}:0&"
-                    f"path={encoded_path}"
-                )
-
-            items.append(
-                {
-                    "item_id": filename,
-                    "item_type": "book",
-                    "title": book.get("title") or filename,
-                    "cover_url": cover_url,
-                    "summary": "Local EPUB resource",
-                    "resources": {"native": []},
-                    "mode_capabilities": _reading_mode_capabilities(),
-                    "size_bytes": book.get("size_bytes"),
-                    "book_id": book.get("id"),
-                    "filename": filename,
-                }
-            )
+        records = await run_in_threadpool(
+            scan_local_book_library, settings.local_resources_dir
+        )
+        items = [_local_book_entry(record) for record in records]
     else:
         items_url = source_detail.get("items_url")
         if not isinstance(items_url, str) or not items_url.strip():
@@ -323,6 +367,9 @@ async def refresh_reading_source_items(
             "book_id": entry.get("book_id"),
             "filename": entry.get("filename"),
         }
+        entry_detail = entry.get("detail_json")
+        if isinstance(entry_detail, dict):
+            payload_detail.update(entry_detail)
         if primary_download_url:
             payload_detail["download_url"] = primary_download_url
 

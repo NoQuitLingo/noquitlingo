@@ -56,6 +56,8 @@ def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
     filepath = (epub_dir / filename).resolve()
     if not filepath.exists() and filename.startswith("local/"):
         filepath = (epub_dir / filename[len("local/") :]).resolve()
+    if not filepath.exists() and filename.startswith("local-cache/"):
+        filepath = (epub_dir / filename[len("local-cache/") :]).resolve()
 
     # Check if file still exists and hasn't been modified
     if not filepath.exists():
@@ -190,6 +192,7 @@ class EpubProvider(BaseContentProvider):
     def __init__(self):
         self.EPUB_DIR = Path(settings.epub_library_dir)
         self.LOCAL_EPUB_DIR = Path(settings.local_epub_library_dir)
+        self.LOCAL_CACHE_EPUB_DIR = Path(settings.local_converted_epub_dir)
         self._current_book: Optional[epub.EpubBook] = None
         self._current_package: Optional[EpubPackage] = None
         self._current_epub_path: Optional[Path] = None
@@ -202,6 +205,9 @@ class EpubProvider(BaseContentProvider):
         roots.append((self.EPUB_DIR, ""))
         if self.LOCAL_EPUB_DIR.resolve() != self.EPUB_DIR.resolve():
             roots.append((self.LOCAL_EPUB_DIR, "local/"))
+        resolved_roots = {root.resolve() for root, _ in roots}
+        if self.LOCAL_CACHE_EPUB_DIR.resolve() not in resolved_roots:
+            roots.append((self.LOCAL_CACHE_EPUB_DIR, "local-cache/"))
         return roots
 
     def _resolve_scoped_filepath(
@@ -211,6 +217,10 @@ class EpubProvider(BaseContentProvider):
             relative = filename[len("local/") :]
             base = self.LOCAL_EPUB_DIR
             prefix = "local/"
+        elif filename.startswith("local-cache/"):
+            relative = filename[len("local-cache/") :]
+            base = self.LOCAL_CACHE_EPUB_DIR
+            prefix = "local-cache/"
         else:
             relative = filename
             base = self.EPUB_DIR
@@ -246,7 +256,12 @@ class EpubProvider(BaseContentProvider):
 
         books: List[Dict[str, Any]] = []
         for f, prefix, _, size_bytes in discovered:
-            root = self.LOCAL_EPUB_DIR if prefix == "local/" else self.EPUB_DIR
+            if prefix == "local/":
+                root = self.LOCAL_EPUB_DIR
+            elif prefix == "local-cache/":
+                root = self.LOCAL_CACHE_EPUB_DIR
+            else:
+                root = self.EPUB_DIR
             relative_filename = prefix + str(f.relative_to(root)).replace("\\", "/")
             book_id = _compute_book_id(f)
             cover_path = _compute_book_cover_path(f)

@@ -108,6 +108,35 @@ def test_settings_helpers_and_model_availability(tmp_path):
     assert "network" in msg3
 
 
+def test_local_converted_epub_dir_defaults_under_content_download_dir(tmp_path):
+    settings = Settings(
+        USER_HOME=tmp_path / "home",
+        CONTENT_DOWNLOAD_DIR=str(tmp_path / "downloads"),
+        LOCAL_CONVERTED_EPUB_DIR="",
+    )
+
+    assert settings.local_converted_epub_dir == (
+        tmp_path / "downloads" / ".lumoralingo" / "converted-epub"
+    )
+
+
+def test_local_converted_epub_dir_override(tmp_path):
+    settings = Settings(
+        USER_HOME=tmp_path / "home",
+        CONTENT_DOWNLOAD_DIR=str(tmp_path / "downloads"),
+        LOCAL_CONVERTED_EPUB_DIR=str(tmp_path / "cache"),
+    )
+
+    assert settings.local_converted_epub_dir == tmp_path / "cache"
+
+
+def test_ebook_conversion_settings_defaults():
+    settings = Settings()
+
+    assert settings.EBOOK_CONVERT_BINARY == ""
+    assert settings.EBOOK_CONVERT_TIMEOUT_SECONDS > 0
+
+
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     fake_settings = types.SimpleNamespace(
         SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32"

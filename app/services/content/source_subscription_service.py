@@ -3,8 +3,10 @@ import logging
 import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -37,6 +39,11 @@ from app.services.content.podcast_service import podcast_service
 from app.services.content.podcast_transcription_service import (
     queue_episode_transcription,
 )
+from app.services.content.book_conversion_service import (
+    BookConversionError,
+    ensure_local_book_epub,
+)
+from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
 from app.services.content.source_subscription_discover import (
     fetch_discover_json,
 )
@@ -812,7 +819,7 @@ async def resolve_user_accessible_epub_filename(
     filename = provider.resolve_filename(item_reference)
     if not filename:
         return None
-    if filename.startswith("local/"):
+    if is_local_epub_filename(filename):
         return filename
     if await _user_has_completed_epub_download(db, user_id=user_id, filename=filename):
         return filename
@@ -836,14 +843,104 @@ async def has_user_completed_native_download(
     return result.scalar_one_or_none() is not None
 
 
+def is_local_epub_filename(filename: str) -> bool:
+    return filename.startswith("local/") or filename.startswith("local-cache/")
+
+
 def is_local_epub_source_item(item: SourceItem) -> bool:
     if item.item_type != "book":
         return False
-    if item.item_id.startswith("local/"):
+    if is_local_epub_filename(item.item_id):
         return True
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    if isinstance(detail.get("local_book_id"), str):
+        return True
+    epub_filename = detail.get("epub_filename")
+    if isinstance(epub_filename, str) and is_local_epub_filename(epub_filename):
+        return True
     filename = detail.get("filename")
-    return isinstance(filename, str) and filename.startswith("local/")
+    return isinstance(filename, str) and is_local_epub_filename(filename)
+
+
+def _local_book_record_from_source_item(item: SourceItem) -> LocalBookRecord:
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    source_path_raw = detail.get("source_path")
+    source_format = detail.get("source_format")
+    local_book_id = detail.get("local_book_id")
+    if not isinstance(local_book_id, str) or not local_book_id.strip():
+        raise ValueError("Shelf item is not a local book")
+    if not isinstance(source_path_raw, str) or not source_path_raw.strip():
+        raise ValueError("Local book source path is missing")
+    if not isinstance(source_format, str) or not source_format.strip():
+        raise ValueError("Local book source format is missing")
+
+    source_path = Path(source_path_raw).expanduser()
+    source_root_raw = detail.get("source_root")
+    source_folder_raw = detail.get("source_folder")
+    root = (
+        Path(source_root_raw).expanduser()
+        if isinstance(source_root_raw, str) and source_root_raw.strip()
+        else source_path.parent
+    )
+    folder = (
+        Path(source_folder_raw).expanduser()
+        if isinstance(source_folder_raw, str) and source_folder_raw.strip()
+        else source_path.parent
+    )
+    size_bytes = (
+        source_path.stat().st_size if source_path.is_file() else item.size_bytes or 0
+    )
+    return LocalBookRecord(
+        id=local_book_id,
+        root=root,
+        folder=folder,
+        title=item.title,
+        author=detail.get("author") if isinstance(detail.get("author"), str) else None,
+        language=detail.get("lang") if isinstance(detail.get("lang"), str) else None,
+        formats=(
+            LocalBookFormat(
+                source_format.lower().lstrip("."),
+                source_path,
+                size_bytes,
+            ),
+        ),
+        primary_format=source_format.lower().lstrip("."),
+        primary_path=source_path,
+        cover_path=None,
+        metadata_path=None,
+        status=detail.get("status") if isinstance(detail.get("status"), str) else "ready",
+    )
+
+
+async def materialize_local_book_epub(db: AsyncSession, item: SourceItem) -> str:
+    detail = dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
+    existing_filename = detail.get("epub_filename")
+    if isinstance(existing_filename, str) and existing_filename.strip():
+        return existing_filename
+
+    record = _local_book_record_from_source_item(item)
+    try:
+        filename = await run_in_threadpool(
+            ensure_local_book_epub,
+            record,
+            local_epub_dir=settings.local_epub_library_dir,
+            converted_epub_dir=settings.local_converted_epub_dir,
+            converter_binary=settings.EBOOK_CONVERT_BINARY,
+            timeout_seconds=settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
+        )
+    except BookConversionError as exc:
+        raise ValueError(str(exc)) from exc
+
+    detail["epub_filename"] = filename
+    item.detail_json = detail
+    capabilities = (
+        dict(item.capabilities_json) if isinstance(item.capabilities_json, dict) else {}
+    )
+    capabilities[LearningMode.READING.value] = ModeCapabilityState.NATIVE.value
+    capabilities[LearningMode.SENTENCE_STUDY.value] = ModeCapabilityState.NATIVE.value
+    item.capabilities_json = capabilities
+    await db.commit()
+    return filename
 
 
 def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse:
@@ -862,11 +959,16 @@ def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse
                 query={"mode": LearningMode.PODCAST_INTENSIVE.value},
             )
     if item.item_type == "book":
+        book_reference = (
+            detail.get("epub_filename")
+            if isinstance(detail.get("epub_filename"), str)
+            else item.item_id
+        )
         if mode == LearningMode.READING:
-            return OpenItemResponse(path="/reading", query={"book_id": item.item_id})
+            return OpenItemResponse(path="/reading", query={"book_id": book_reference})
         if mode == LearningMode.SENTENCE_STUDY:
             return OpenItemResponse(
-                path="/sentence-study", query={"book_id": item.item_id}
+                path="/sentence-study", query={"book_id": book_reference}
             )
     if item.item_type == "audiobook_book":
         if mode == LearningMode.AUDIOBOOK_CASUAL:

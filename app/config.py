@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     LOCAL_EPUB_LIBRARY_DIR: str = ""
     LOCAL_COMIC_LIBRARY_DIR: str = ""
     LOCAL_AUDIOBOOK_LIBRARY_DIR: str = ""
+    LOCAL_CONVERTED_EPUB_DIR: str = ""
+    EBOOK_CONVERT_BINARY: str = ""
+    EBOOK_CONVERT_TIMEOUT_SECONDS: int = 300
 
     # LLM Settings
     LLM_PROVIDER: str = "deepseek"
@@ -325,6 +328,16 @@ class Settings(BaseSettings):
             path = Path(override).expanduser()
         else:
             path = self.local_resources_dir / "audiobooks"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def local_converted_epub_dir(self) -> Path:
+        override = self.LOCAL_CONVERTED_EPUB_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+        else:
+            path = self.content_download_dir / ".lumoralingo" / "converted-epub"
         path.mkdir(parents=True, exist_ok=True)
         return path
 

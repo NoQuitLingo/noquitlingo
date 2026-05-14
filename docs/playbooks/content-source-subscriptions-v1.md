@@ -41,7 +41,8 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 - Native reading path: `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}`.
 - Native podcast shared artifact path: `<CONTENT_DOWNLOAD_DIR>/podcasts/__lumoralingo_shared_download__/...`.
 - EPUB provider catalog root defaults to `<CONTENT_DOWNLOAD_DIR>/epub` (or `EPUB_LIBRARY_DIR` override).
-- Desktop setting `desktopContentDownloadDir` is persisted in desktop snapshot and injected as backend `CONTENT_DOWNLOAD_DIR` for managed runtime.
+- Converted local EPUB cache defaults to `<CONTENT_DOWNLOAD_DIR>/.lumoralingo/converted-epub` (`LOCAL_CONVERTED_EPUB_DIR` override).
+- Desktop setting `desktopContentDownloadDir` is persisted in desktop snapshot and injected as backend `CONTENT_DOWNLOAD_DIR`, `LOCAL_RESOURCES_DIR`, and `LOCAL_CONVERTED_EPUB_DIR` for managed runtime.
 
 ## Access Control Rules (Critical)
 
@@ -57,7 +58,13 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 - Built-in local subscriptions are always active and cannot be unsubscribed (`DELETE /api/subscriptions/{id}` returns 400).
 - Storage split:
   - remote downloads stay under `CONTENT_DOWNLOAD_DIR`
-  - built-in local scans `LOCAL_EPUB_LIBRARY_DIR` / `LOCAL_AUDIOBOOK_LIBRARY_DIR` (default `<home>/.lumoralingo/local-resources/{epub|audiobooks}`)
+  - built-in local reading scans unified `LOCAL_RESOURCES_DIR` for Calibre-style book folders and simple local book files
+  - built-in local audiobooks still scan `LOCAL_AUDIOBOOK_LIBRARY_DIR` (default `<LOCAL_RESOURCES_DIR>/audiobooks`)
+- Local reading format contract:
+  - EPUB is native when already readable by the EPUB provider; external local EPUBs can be copied into the managed cache on open.
+  - MOBI/AZW/AZW3 are catalog-visible as derivable and materialize to EPUB through Calibre `ebook-convert` before Reading/Sentence Study opens.
+  - PDF remains catalog-visible but unsupported for Reading/Sentence Study until a separate PDF design exists.
+  - Converted EPUBs use the `local-cache/` EPUB provider prefix and must not be written into user/Calibre source folders.
 
 ## Web UX Contracts for Podcast Source in Library
 

@@ -140,6 +140,24 @@ async def open_item(
                 )
                 if not has_download:
                     raise ValueError("Item is not downloaded yet")
+            else:
+                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                if isinstance(detail.get("local_book_id"), str) and not isinstance(
+                    detail.get("epub_filename"), str
+                ):
+                    epub_filename = (
+                        await source_subscription_service.materialize_local_book_epub(
+                            db=db,
+                            item=item,
+                        )
+                    )
+                    updated_detail = (
+                        dict(item.detail_json)
+                        if isinstance(item.detail_json, dict)
+                        else {}
+                    )
+                    updated_detail["epub_filename"] = epub_filename
+                    item.detail_json = updated_detail
 
         return source_subscription_service.build_open_payload(item, req.mode)
     except ValueError as exc:
