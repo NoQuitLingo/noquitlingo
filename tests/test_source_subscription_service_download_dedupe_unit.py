@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -160,3 +161,138 @@ async def test_resolve_user_accessible_epub_filename_is_user_scoped(
 
     assert user_a == "econ-2026-03-08.epub"
     assert user_b is None
+
+
+@pytest.mark.asyncio
+async def test_list_accessible_epub_filenames_repairs_stale_missing_book_path(
+    db_session, monkeypatch, tmp_path
+):
+    filename = "04_atlantic/2026.03.02/Atlantic_2026.03.02.epub"
+    canonical_path = tmp_path / "downloads" / "reading" / filename
+    canonical_path.parent.mkdir(parents=True)
+    canonical_path.write_bytes(b"epub-bytes")
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "content_paths",
+        SimpleNamespace(downloaded_reading=tmp_path / "downloads" / "reading"),
+    )
+
+    source = ContentSource(
+        source_id="awesome-english-ebooks-04_atlantic",
+        source_type="reading",
+        title="Atlantic",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=filename,
+        title="The Atlantic 2026-03-02",
+        item_type="book",
+        status="active",
+        capabilities_json={LearningMode.READING.value: "native"},
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    record = DownloadRecord(
+        user_id="user-a",
+        source_db_id=source.id,
+        item_db_id=item.id,
+        mode=LearningMode.READING.value,
+        storage_backend="server_fs",
+        local_path=str(tmp_path / "epub" / filename),
+        status="missing",
+        progress_bytes=0,
+        total_bytes=len(b"epub-bytes"),
+        last_error="Local file not found",
+    )
+    db_session.add(record)
+    await db_session.commit()
+
+    accessible = await source_subscription_service.list_accessible_epub_filenames(
+        db_session,
+        user_id="user-a",
+    )
+
+    assert accessible == {filename}
+    assert record.status == "completed"
+    assert record.local_path == str(canonical_path)
+    assert record.progress_bytes == len(b"epub-bytes")
+    assert record.last_error is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_user_accessible_epub_filename_repairs_stale_missing_book_path(
+    db_session, monkeypatch, tmp_path
+):
+    filename = "01_economist/te_2026.02.28/TheEconomist.2026.02.28.epub"
+    canonical_path = tmp_path / "downloads" / "reading" / filename
+    canonical_path.parent.mkdir(parents=True)
+    canonical_path.write_bytes(b"epub-bytes")
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "content_paths",
+        SimpleNamespace(downloaded_reading=tmp_path / "downloads" / "reading"),
+    )
+
+    class _Provider:
+        def resolve_filename(self, item_reference: str):
+            assert item_reference == "book-ref"
+            return filename
+
+    monkeypatch.setattr(source_subscription_service, "EpubProvider", _Provider)
+
+    source = ContentSource(
+        source_id="awesome-english-ebooks-01_economist",
+        source_type="reading",
+        title="Economist",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=filename,
+        title="The Economist 2026-02-28",
+        item_type="book",
+        status="active",
+        capabilities_json={LearningMode.READING.value: "native"},
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    record = DownloadRecord(
+        user_id="user-a",
+        source_db_id=source.id,
+        item_db_id=item.id,
+        mode=LearningMode.READING.value,
+        storage_backend="server_fs",
+        local_path=str(tmp_path / "epub" / filename),
+        status="missing",
+        progress_bytes=0,
+        total_bytes=len(b"epub-bytes"),
+        last_error="Local file not found",
+    )
+    db_session.add(record)
+    await db_session.commit()
+
+    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+        db_session,
+        user_id="user-a",
+        item_reference="book-ref",
+    )
+
+    assert resolved == filename
+    assert record.status == "completed"
+    assert record.local_path == str(canonical_path)
+    assert record.last_error is None

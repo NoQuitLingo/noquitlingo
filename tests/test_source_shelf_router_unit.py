@@ -450,6 +450,8 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
     mobi = tmp_path / "mobi" / "Don Norman" / "Book (84)" / "Book.mobi"
     mobi.parent.mkdir(parents=True, exist_ok=True)
     mobi.write_bytes(b"mobi")
+    cover = mobi.parent / "cover.jpg"
+    cover.write_bytes(b"cover-bytes")
 
     def fake_scan(_root):
         return [
@@ -463,7 +465,7 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
                 formats=(LocalBookFormat("mobi", mobi, mobi.stat().st_size),),
                 primary_format="mobi",
                 primary_path=mobi,
-                cover_path=None,
+                cover_path=cover,
                 metadata_path=mobi.parent / "metadata.opf",
                 status="needs_conversion",
             )
@@ -479,7 +481,7 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
     )
 
     shelf_resp = await client.get(
-        f"/api/subscriptions/{local_sub['subscription_id']}/shelf"
+        f"/api/subscriptions/{local_sub['subscription_id']}/shelf?include_cover=true"
     )
 
     assert shelf_resp.status_code == 200
@@ -489,6 +491,9 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
     assert "MOBI" in item["summary"]
     assert "conversion" in item["summary"].lower()
     assert item["mode_capabilities"]["reading"] == "derivable"
+    assert item["cover_url"] == (
+        "/api/content/asset?source_id=local-book:local-book-don-norman:0&path=cover"
+    )
 
 
 @pytest.mark.asyncio

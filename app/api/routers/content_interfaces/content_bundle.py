@@ -11,6 +11,10 @@ from app.models.content.content_schemas import SourceType
 from app.services.content import source_subscription_service
 from app.services.content import content_bundle_overlay_service
 from app.services.content.content_service import content_service
+from app.services.content.local_book_cover_service import (
+    LOCAL_BOOK_SOURCE_TYPE,
+    get_local_book_cover_asset,
+)
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.epub.asset_service import resolve_document_href
@@ -184,6 +188,17 @@ async def get_content_asset(
             image_data, content_type = provider.get_image(resolved, path)
         except ComicArchiveError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return Response(
+            content=image_data,
+            media_type=content_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    if parsed.source_type == LOCAL_BOOK_SOURCE_TYPE:
+        result = get_local_book_cover_asset(parsed.item_id, path)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Local book cover not found")
+        image_data, content_type = result
         return Response(
             content=image_data,
             media_type=content_type,

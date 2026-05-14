@@ -702,6 +702,31 @@ async def test_get_content_asset_denies_inaccessible_epub(monkeypatch):
     assert exc.value.status_code == 404
 
 
+@pytest.mark.asyncio
+async def test_get_content_asset_serves_local_book_cover(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "parse_source_id",
+        lambda _sid: SimpleNamespace(
+            source_type="local-book", item_id="local-book-1", unit_index=0
+        ),
+    )
+    monkeypatch.setattr(
+        router,
+        "get_local_book_cover_asset",
+        lambda item_id, asset_path: (b"cover-bytes", "image/jpeg"),
+        raising=False,
+    )
+
+    response = await router.get_content_asset(
+        "local-book:local-book-1:0", "cover", user_id="u1", db=object()
+    )
+
+    assert response.status_code == 200
+    assert response.media_type == "image/jpeg"
+    assert response.body == b"cover-bytes"
+
+
 def test_get_epub_image_success_not_found_and_error(monkeypatch):
     class _ProviderOK:
         def get_image(self, _filename, _image_path):

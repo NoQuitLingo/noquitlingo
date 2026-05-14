@@ -16,6 +16,7 @@ from app.services.content.local_book_library import (
     LocalBookRecord,
     scan_local_book_library,
 )
+from app.services.content.local_book_cover_service import build_local_book_cover_url
 from app.services.content.podcast_service import podcast_service
 from app.services.content.resource_paths import content_paths
 from app.services.content.source_subscription_discover import invalidate_discover_json
@@ -100,7 +101,7 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
         "item_id": record.id,
         "item_type": "book",
         "title": record.title,
-        "cover_url": None,
+        "cover_url": build_local_book_cover_url(record),
         "summary": _local_book_summary(record),
         "author": record.author,
         "lang": record.language,

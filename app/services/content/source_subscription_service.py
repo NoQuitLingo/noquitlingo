@@ -773,21 +773,65 @@ async def list_accessible_epub_filenames(
     user_id: str,
 ) -> set[str]:
     stmt = (
-        select(SourceItem.item_id)
+        select(SourceItem.item_id, DownloadRecord)
         .join(DownloadRecord, DownloadRecord.item_db_id == SourceItem.id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.status == "completed")
+        .where(DownloadRecord.status.in_({"completed", "missing"}))
         .where(DownloadRecord.storage_backend == "server_fs")
         .where(SourceItem.item_type == "book")
         .where(ContentSource.source_type == DiscoverSourceType.READING.value)
     )
     result = await db.execute(stmt)
-    return {
-        item_id
-        for (item_id,) in result.fetchall()
-        if isinstance(item_id, str) and item_id.strip()
-    }
+    accessible: set[str] = set()
+    repaired = False
+    for item_id, record in result.fetchall():
+        if not isinstance(item_id, str) or not item_id.strip():
+            continue
+        if record.status == "completed":
+            accessible.add(item_id)
+            continue
+        if _repair_stale_missing_epub_download(record, item_id):
+            accessible.add(item_id)
+            repaired = True
+    if repaired:
+        await db.commit()
+    return accessible
+
+
+def _canonical_downloaded_epub_path(filename: str) -> Optional[Path]:
+    relative = Path(filename)
+    if relative.is_absolute() or any(part == ".." for part in relative.parts):
+        return None
+    epub_root = content_paths.downloaded_reading.resolve()
+    target = (epub_root / relative).resolve()
+    try:
+        if not target.is_relative_to(epub_root):
+            return None
+    except ValueError:
+        return None
+    return target
+
+
+def _repair_stale_missing_epub_download(
+    record: DownloadRecord,
+    filename: str,
+) -> bool:
+    if record.status != "missing":
+        return False
+    canonical_path = _canonical_downloaded_epub_path(filename)
+    if canonical_path is None or not canonical_path.is_file():
+        return False
+    size_bytes = canonical_path.stat().st_size
+    if record.total_bytes is not None and record.total_bytes != size_bytes:
+        return False
+    record.local_path = str(canonical_path)
+    record.status = "completed"
+    record.progress_bytes = size_bytes
+    if record.total_bytes is None:
+        record.total_bytes = size_bytes
+    record.last_error = None
+    return True
 
 
 async def _user_has_completed_epub_download(
@@ -796,19 +840,28 @@ async def _user_has_completed_epub_download(
     filename: str,
 ) -> bool:
     stmt = (
-        select(DownloadRecord.id)
+        select(DownloadRecord)
         .join(SourceItem, SourceItem.id == DownloadRecord.item_db_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.status == "completed")
+        .where(DownloadRecord.status.in_({"completed", "missing"}))
         .where(DownloadRecord.storage_backend == "server_fs")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.item_id == filename)
         .where(ContentSource.source_type == DiscoverSourceType.READING.value)
-        .limit(1)
     )
     result = await db.execute(stmt)
-    return result.scalar_one_or_none() is not None
+    repaired = False
+    for record in result.scalars().all():
+        if record.status == "completed":
+            return True
+        if _repair_stale_missing_epub_download(record, filename):
+            repaired = True
+            break
+    if repaired:
+        await db.commit()
+        return True
+    return False
 
 
 async def resolve_user_accessible_epub_filename(
