@@ -58,6 +58,7 @@ import {
   NavHomeLoadingSkeleton,
   NavSourcesLoadingSkeleton,
 } from "../components/NavHomeSkeleton";
+import { NavHomeEntrance } from "../components/NavHomeEntrance";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { cacheProtectedCover } from "../navCoverCache";
@@ -816,228 +817,236 @@ export default function NavScreen() {
         {!loading && !error && view === "home" ? (
           <>
             {shouldShowDiscoverRail ? (
-              <DiscoverRailSection
-                isNoHistoryDiscoverRailActive={isNoHistoryDiscoverRailActive}
-                onCloseDiscoverRail={handleNoHistoryCloseDiscover}
-                subscribeError={subscribeError}
-                discoverErrorMessage={discoverRail?.errorMessage}
-                discoverLoading={discoverQuery.isLoading}
-                discoverRows={discoverRows}
-                discoverCardWidth={discoverCardWidth}
-                activeDiscoverCardKey={activeDiscoverCardKey}
-                setActiveDiscoverCardKey={setActiveDiscoverCardKey}
-                resolveRenderCoverUri={resolveRenderCoverUri}
-                subscribePending={subscribePending}
-                subscribeDiscoverSource={subscribeDiscoverSource}
-                subscribePodcastSource={subscribePodcastSource}
-                openPath={openPath}
-              />
+              <NavHomeEntrance>
+                <DiscoverRailSection
+                  isNoHistoryDiscoverRailActive={isNoHistoryDiscoverRailActive}
+                  onCloseDiscoverRail={handleNoHistoryCloseDiscover}
+                  subscribeError={subscribeError}
+                  discoverErrorMessage={discoverRail?.errorMessage}
+                  discoverLoading={discoverQuery.isLoading}
+                  discoverRows={discoverRows}
+                  discoverCardWidth={discoverCardWidth}
+                  activeDiscoverCardKey={activeDiscoverCardKey}
+                  setActiveDiscoverCardKey={setActiveDiscoverCardKey}
+                  resolveRenderCoverUri={resolveRenderCoverUri}
+                  subscribePending={subscribePending}
+                  subscribeDiscoverSource={subscribeDiscoverSource}
+                  subscribePodcastSource={subscribePodcastSource}
+                  openPath={openPath}
+                />
+              </NavHomeEntrance>
             ) : (
               <>
-                <View className="mb-5 mt-3">
-                  <View
-                    className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <Text className="text-text-muted text-[10px] uppercase font-bold">
-                      Continue Learning
+                <NavHomeEntrance index={0}>
+                  <View className="mb-5 mt-3">
+                    <View
+                      className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
+                      style={nativeWindFallbacks.borderDefault}
+                    >
+                      <Text className="text-text-muted text-[10px] uppercase font-bold">
+                        Continue Learning
+                      </Text>
+                    </View>
+                    <Text className="text-text-primary text-2xl font-bold tracking-tight mt-3">
+                      Pick up where you left off.
                     </Text>
                   </View>
-                  <Text className="text-text-primary text-2xl font-bold tracking-tight mt-3">
-                    Pick up where you left off.
-                  </Text>
-                </View>
 
-                {continueItems.length === 0 ? (
-                  <NoHistoryTaskHero
-                    onStartReading={() =>
-                      handleNoHistoryPrimaryStart("reading")
-                    }
-                    onStartPodcast={() =>
-                      handleNoHistoryPrimaryStart("podcast")
-                    }
-                    onStartAudiobook={() =>
-                      handleNoHistoryPrimaryStart("audiobook")
-                    }
-                    onOpenDiscover={handleNoHistoryOpenDiscover}
-                  />
-                ) : (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ paddingRight: 8 }}
-                  >
-                    {continueItems.map((item, index) => {
-                      const Icon = item.icon;
-                      const path = mapBackendRouteToMobile(item.path);
-                      return (
-                        <View
-                          key={item.id}
-                          className="mr-3"
-                          style={{ width: continueCardWidth }}
-                        >
-                          <TouchableOpacity
-                            activeOpacity={0.72}
-                            onPress={() => {
-                              openPath(item.path, "continue_card");
-                              deferNavSideEffect(() => {
-                                trackEvent({
-                                  event_name: "nav_continue_open",
-                                  module: "nav",
-                                  action: "open_continue_item",
-                                  source_type: item.type,
-                                  content_id: item.id,
-                                  attributes: {
-                                    mode_badge: item.modeBadge,
-                                    path,
-                                  },
-                                });
-                              });
-                            }}
+                  {continueItems.length === 0 ? (
+                    <NoHistoryTaskHero
+                      onStartReading={() =>
+                        handleNoHistoryPrimaryStart("reading")
+                      }
+                      onStartPodcast={() =>
+                        handleNoHistoryPrimaryStart("podcast")
+                      }
+                      onStartAudiobook={() =>
+                        handleNoHistoryPrimaryStart("audiobook")
+                      }
+                      onOpenDiscover={handleNoHistoryOpenDiscover}
+                    />
+                  ) : (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ paddingRight: 8 }}
+                    >
+                      {continueItems.map((item, index) => {
+                        const Icon = item.icon;
+                        const path = mapBackendRouteToMobile(item.path);
+                        return (
+                          <View
+                            key={item.id}
+                            className="mr-3"
+                            style={{ width: continueCardWidth }}
                           >
-                            <CoverCard
-                              title={item.title}
-                              subtitle={item.subtitle}
-                              coverGlyph={item.coverGlyph}
-                              coverImage={resolveRenderCoverUri(
-                                item.coverImage,
-                              )}
-                              toneIndex={index + 1}
-                              typeLabel={item.type}
-                              modeBadge={item.modeBadge}
-                              chapterBadge={item.chapterBadge}
-                              progress={item.progress}
-                            />
-                            <View className="mt-2 min-h-[40px]">
-                              <Text
-                                className="text-text-primary text-xs font-bold"
-                                numberOfLines={1}
-                              >
-                                {item.title}
-                              </Text>
-                              <Text
-                                className="text-text-muted text-[11px]"
-                                numberOfLines={1}
-                              >
-                                {item.subtitle}
-                              </Text>
+                            <TouchableOpacity
+                              activeOpacity={0.72}
+                              onPress={() => {
+                                openPath(item.path, "continue_card");
+                                deferNavSideEffect(() => {
+                                  trackEvent({
+                                    event_name: "nav_continue_open",
+                                    module: "nav",
+                                    action: "open_continue_item",
+                                    source_type: item.type,
+                                    content_id: item.id,
+                                    attributes: {
+                                      mode_badge: item.modeBadge,
+                                      path,
+                                    },
+                                  });
+                                });
+                              }}
+                            >
+                              <CoverCard
+                                title={item.title}
+                                subtitle={item.subtitle}
+                                coverGlyph={item.coverGlyph}
+                                coverImage={resolveRenderCoverUri(
+                                  item.coverImage,
+                                )}
+                                toneIndex={index + 1}
+                                typeLabel={item.type}
+                                modeBadge={item.modeBadge}
+                                chapterBadge={item.chapterBadge}
+                                progress={item.progress}
+                              />
+                              <View className="mt-2 min-h-[40px]">
+                                <Text
+                                  className="text-text-primary text-xs font-bold"
+                                  numberOfLines={1}
+                                >
+                                  {item.title}
+                                </Text>
+                                <Text
+                                  className="text-text-muted text-[11px]"
+                                  numberOfLines={1}
+                                >
+                                  {item.subtitle}
+                                </Text>
+                              </View>
+                              <View className="mt-1 flex-row items-center">
+                                <Icon size={12} color={COLOR_ICON_MUTED} />
+                                <Text className="text-text-secondary text-[10px] ml-1">
+                                  Continue
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
+
+                            <View className="mt-2 h-7">
+                              {item.sourceCollectionId && item.sourceId ? (
+                                <TouchableOpacity
+                                  className="self-start rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 flex-row items-center"
+                                  style={nativeWindFallbacks.borderDefault}
+                                  onPress={() => openSourceFromContinue(item)}
+                                >
+                                  <Text className="text-text-secondary text-[10px] font-bold uppercase">
+                                    Source
+                                  </Text>
+                                  <ArrowRight
+                                    size={11}
+                                    color={COLOR_ICON_SUBTLE}
+                                    style={{ marginLeft: 4 }}
+                                  />
+                                </TouchableOpacity>
+                              ) : null}
                             </View>
-                            <View className="mt-1 flex-row items-center">
-                              <Icon size={12} color={COLOR_ICON_MUTED} />
-                              <Text className="text-text-secondary text-[10px] ml-1">
-                                Continue
-                              </Text>
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+                  )}
+                </NavHomeEntrance>
+
+                <NavHomeEntrance index={1}>
+                  <SectionHeader
+                    title="Explore Collections"
+                    subtitle="Choose a source domain before selecting one source"
+                    rightLabel={`${collections.length} collections`}
+                  />
+
+                  {sourcesLoading ? (
+                    <NavSourcesLoadingSkeleton />
+                  ) : sourcesError ? (
+                    <View
+                      className="bg-bg-surface border border-border-default rounded-2xl p-4"
+                      style={nativeWindFallbacks.borderDefault}
+                    >
+                      <Text className="text-text-primary font-semibold">
+                        Sources unavailable
+                      </Text>
+                      <Text className="text-text-muted text-xs mt-1 leading-5">
+                        {sourcesError instanceof Error
+                          ? sourcesError.message
+                          : "Please retry."}
+                      </Text>
+                      <TouchableOpacity
+                        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                        style={nativeWindFallbacks.borderDefault}
+                        onPress={() => {
+                          void sourcesQuery.refetch();
+                        }}
+                      >
+                        <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                          Retry Sources
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <View className="gap-2.5">
+                      {collections.map((collection) => {
+                        const sourceList = homePreviewSources[collection.id];
+
+                        return (
+                          <TouchableOpacity
+                            key={collection.id}
+                            className="rounded-2xl border px-4 py-4"
+                            style={surfaceStyles.glassCard}
+                            onPress={() => openCollection(collection.id)}
+                          >
+                            <View className="flex-row items-center justify-between">
+                              <View className="flex-1 pr-3">
+                                <Text
+                                  className="text-text-primary text-base font-bold"
+                                  numberOfLines={1}
+                                >
+                                  {collection.title}
+                                </Text>
+                                <Text
+                                  className="text-text-muted text-xs leading-5"
+                                  numberOfLines={2}
+                                >
+                                  {collection.description}
+                                </Text>
+                                <View className="mt-2 flex-row items-center">
+                                  <Text className="text-text-muted text-[10px] font-bold uppercase mr-1">
+                                    {collection.count} sources
+                                  </Text>
+                                  <ArrowRight
+                                    size={12}
+                                    color={COLOR_ICON_SUBTLE}
+                                  />
+                                </View>
+                              </View>
+
+                              <MiniCoverStack
+                                sources={sourceList
+                                  .slice(0, 3)
+                                  .map((source) => ({
+                                    ...source,
+                                    coverImage: resolveRenderCoverUri(
+                                      source.coverImage,
+                                    ),
+                                  }))}
+                              />
                             </View>
                           </TouchableOpacity>
-
-                          <View className="mt-2 h-7">
-                            {item.sourceCollectionId && item.sourceId ? (
-                              <TouchableOpacity
-                                className="self-start rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 flex-row items-center"
-                                style={nativeWindFallbacks.borderDefault}
-                                onPress={() => openSourceFromContinue(item)}
-                              >
-                                <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                                  Source
-                                </Text>
-                                <ArrowRight
-                                  size={11}
-                                  color={COLOR_ICON_SUBTLE}
-                                  style={{ marginLeft: 4 }}
-                                />
-                              </TouchableOpacity>
-                            ) : null}
-                          </View>
-                        </View>
-                      );
-                    })}
-                  </ScrollView>
-                )}
-
-                <SectionHeader
-                  title="Explore Collections"
-                  subtitle="Choose a source domain before selecting one source"
-                  rightLabel={`${collections.length} collections`}
-                />
-
-                {sourcesLoading ? (
-                  <NavSourcesLoadingSkeleton />
-                ) : sourcesError ? (
-                  <View
-                    className="bg-bg-surface border border-border-default rounded-2xl p-4"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <Text className="text-text-primary font-semibold">
-                      Sources unavailable
-                    </Text>
-                    <Text className="text-text-muted text-xs mt-1 leading-5">
-                      {sourcesError instanceof Error
-                        ? sourcesError.message
-                        : "Please retry."}
-                    </Text>
-                    <TouchableOpacity
-                      className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
-                      style={nativeWindFallbacks.borderDefault}
-                      onPress={() => {
-                        void sourcesQuery.refetch();
-                      }}
-                    >
-                      <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                        Retry Sources
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View className="gap-2.5">
-                    {collections.map((collection) => {
-                      const sourceList = homePreviewSources[collection.id];
-
-                      return (
-                        <TouchableOpacity
-                          key={collection.id}
-                          className="rounded-2xl border px-4 py-4"
-                          style={surfaceStyles.glassCard}
-                          onPress={() => openCollection(collection.id)}
-                        >
-                          <View className="flex-row items-center justify-between">
-                            <View className="flex-1 pr-3">
-                              <Text
-                                className="text-text-primary text-base font-bold"
-                                numberOfLines={1}
-                              >
-                                {collection.title}
-                              </Text>
-                              <Text
-                                className="text-text-muted text-xs leading-5"
-                                numberOfLines={2}
-                              >
-                                {collection.description}
-                              </Text>
-                              <View className="mt-2 flex-row items-center">
-                                <Text className="text-text-muted text-[10px] font-bold uppercase mr-1">
-                                  {collection.count} sources
-                                </Text>
-                                <ArrowRight
-                                  size={12}
-                                  color={COLOR_ICON_SUBTLE}
-                                />
-                              </View>
-                            </View>
-
-                            <MiniCoverStack
-                              sources={sourceList.slice(0, 3).map((source) => ({
-                                ...source,
-                                coverImage: resolveRenderCoverUri(
-                                  source.coverImage,
-                                ),
-                              }))}
-                            />
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                )}
+                        );
+                      })}
+                    </View>
+                  )}
+                </NavHomeEntrance>
               </>
             )}
           </>

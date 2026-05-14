@@ -70,7 +70,9 @@ const renderTree = (element: React.ReactElement) => {
 const visibleText = (tree: ReturnType<typeof create>) =>
   tree.root
     .findAllByType("Text")
-    .map((node) => node.children.filter((child) => typeof child === "string").join(""))
+    .map((node) =>
+      node.children.filter((child) => typeof child === "string").join(""),
+    )
     .join("\n");
 
 describe("NavHomeSkeleton", () => {
@@ -95,12 +97,30 @@ describe("NavHomeSkeleton", () => {
     expect(JSON.stringify(shimmerNodes[0].props.style)).toContain("translateX");
   });
 
+  it("keeps shimmer overlays subtle instead of rendering a wide diagonal band", () => {
+    const tree = renderTree(<NavHomeLoadingSkeleton contentWidth={360} />);
+    const shimmerNode = tree.root.findAll(
+      (node) => node.props.testID === "nav-home-skeleton-shimmer",
+    )[0];
+    const style = shimmerNode.props.style as Array<Record<string, unknown>>;
+    const baseStyle = style[0] as { width?: number; backgroundColor?: string };
+    const motionStyle = style[1] as {
+      transform?: Array<Record<string, unknown>>;
+    };
+
+    expect(baseStyle.width).toBeLessThanOrEqual(32);
+    expect(baseStyle.backgroundColor).not.toContain("0.56");
+    expect(JSON.stringify(motionStyle.transform)).not.toContain("rotateZ");
+  });
+
   it("renders source placeholders without visible loading copy or ActivityIndicator", () => {
     const tree = renderTree(<NavSourcesLoadingSkeleton />);
     const copy = visibleText(tree);
 
     expect(tree.root.findAllByType("ActivityIndicator")).toHaveLength(0);
-    expect(JSON.stringify(tree.toJSON())).toContain("Loading source collections");
+    expect(JSON.stringify(tree.toJSON())).toContain(
+      "Loading source collections",
+    );
     expect(copy).not.toContain("Loading source collections");
   });
 

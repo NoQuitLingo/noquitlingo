@@ -1,11 +1,5 @@
 import { useEffect, useRef } from "react";
-import {
-  Animated,
-  StyleSheet,
-  Text,
-  View,
-  type ViewStyle,
-} from "react-native";
+import { Animated, StyleSheet, Text, View, type ViewStyle } from "react-native";
 
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
@@ -19,21 +13,21 @@ type SkeletonBlockProps = {
 };
 
 function useSkeletonMotion() {
-  const opacity = useRef(new Animated.Value(0.58)).current;
+  const opacity = useRef(new Animated.Value(0.54)).current;
   const shimmer = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const pulseAnimation = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, {
-          toValue: 1,
-          duration: 760,
+          toValue: 0.78,
+          duration: 1000,
           isInteraction: false,
           useNativeDriver: true,
         }),
         Animated.timing(opacity, {
-          toValue: 0.58,
-          duration: 760,
+          toValue: 0.54,
+          duration: 1000,
           isInteraction: false,
           useNativeDriver: true,
         }),
@@ -43,7 +37,7 @@ function useSkeletonMotion() {
       Animated.sequence([
         Animated.timing(shimmer, {
           toValue: 1,
-          duration: 1450,
+          duration: 1900,
           isInteraction: false,
           useNativeDriver: true,
         }),
@@ -76,7 +70,7 @@ function SkeletonShimmer({
 }) {
   const translateX = shimmer.interpolate({
     inputRange: [0, 1],
-    outputRange: [-96, travelDistance],
+    outputRange: [-56, travelDistance],
   });
 
   return (
@@ -85,10 +79,7 @@ function SkeletonShimmer({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no"
-      style={[
-        styles.sheen,
-        { transform: [{ translateX }, { rotateZ: "10deg" }] },
-      ]}
+      style={[styles.sheen, { transform: [{ translateX }] }]}
     />
   );
 }
@@ -124,7 +115,10 @@ function ContinueCardSkeleton({
 }) {
   return (
     <View className="mr-3" style={{ width }}>
-      <View className="overflow-hidden rounded-xl border" style={styles.coverCard}>
+      <View
+        className="overflow-hidden rounded-xl border"
+        style={styles.coverCard}
+      >
         <SkeletonBlock
           pulse={pulse}
           height={20}
@@ -149,7 +143,12 @@ function ContinueCardSkeleton({
           style={styles.lineSpacing}
         />
       </View>
-      <SkeletonBlock pulse={pulse} height={26} width={78} style={styles.actionPill} />
+      <SkeletonBlock
+        pulse={pulse}
+        height={26}
+        width={78}
+        style={styles.actionPill}
+      />
     </View>
   );
 }
@@ -178,7 +177,12 @@ function SourceCardSkeleton({
             width="64%"
             style={styles.tightLineSpacing}
           />
-          <SkeletonBlock pulse={pulse} height={12} width={88} style={styles.metaLine} />
+          <SkeletonBlock
+            pulse={pulse}
+            height={12}
+            width={88}
+            style={styles.metaLine}
+          />
         </View>
         <View className="h-14 w-[104px] flex-row items-end justify-end">
           {[0, 1, 2].map((item) => (
@@ -201,7 +205,11 @@ function SourceCardSkeleton({
   );
 }
 
-export function NavHomeLoadingSkeleton({ contentWidth }: { contentWidth: number }) {
+export function NavHomeLoadingSkeleton({
+  contentWidth,
+}: {
+  contentWidth: number;
+}) {
   const { pulse, shimmer } = useSkeletonMotion();
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
 
@@ -221,7 +229,12 @@ export function NavHomeLoadingSkeleton({ contentWidth }: { contentWidth: number 
             Continue Learning
           </Text>
         </View>
-        <SkeletonBlock pulse={pulse} height={27} width="82%" style={styles.heroLine} />
+        <SkeletonBlock
+          pulse={pulse}
+          height={27}
+          width="82%"
+          style={styles.heroLine}
+        />
       </View>
 
       <View className="flex-row overflow-hidden">
@@ -240,7 +253,12 @@ export function NavHomeLoadingSkeleton({ contentWidth }: { contentWidth: number 
           <Text className="text-text-primary text-lg font-bold">
             Explore Collections
           </Text>
-          <SkeletonBlock pulse={pulse} height={11} width={190} style={styles.lineSpacing} />
+          <SkeletonBlock
+            pulse={pulse}
+            height={11}
+            width={190}
+            style={styles.lineSpacing}
+          />
         </View>
         <SkeletonBlock pulse={pulse} height={24} width={82} />
       </View>
@@ -278,12 +296,12 @@ const styles = StyleSheet.create({
   },
   sheen: {
     position: "absolute",
-    top: -12,
-    bottom: -12,
-    left: -72,
-    width: 64,
+    top: -4,
+    bottom: -4,
+    left: -40,
+    width: 28,
     borderRadius: 999,
-    backgroundColor: rgbaToken("255, 255, 255", 0.56),
+    backgroundColor: rgbaToken("255, 255, 255", 0.24),
   },
   coverCard: {
     aspectRatio: 2 / 3,
