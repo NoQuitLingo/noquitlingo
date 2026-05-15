@@ -257,8 +257,16 @@ export default function NavDashboard() {
       const now = Date.now();
       const cacheStillFresh =
         navShelfCache !== null && navShelfCache.expiresAt > now;
+      const cacheCoversSubscriptions =
+        cacheStillFresh &&
+        subItems.every((sub) =>
+          Object.prototype.hasOwnProperty.call(
+            navShelfCache?.shelfBySubscription,
+            sub.subscription_id,
+          ),
+        );
       const shouldSkipNetwork =
-        cacheStillFresh && options?.skipNetworkWhenFresh === true;
+        cacheCoversSubscriptions && options?.skipNetworkWhenFresh === true;
 
       if (cacheStillFresh) {
         const cached: Record<number, ShelfItem[]> = {};
@@ -818,6 +826,15 @@ export default function NavDashboard() {
   const continueItems = useMemo<ContinueItem[]>(() => {
     return buildContinueItems(continueRecords);
   }, [continueRecords]);
+  const activeCollectionSources = activeCollectionId
+    ? collectionSources[activeCollectionId]
+    : [];
+  const priorityContinueCoverIndex = continueItems.findIndex((item) =>
+    Boolean(item.coverImage),
+  );
+  const priorityCollectionCoverIndex = activeCollectionSources.findIndex(
+    (source) => Boolean(source.coverImage),
+  );
 
   const hasSourceData = sourcesLoaded;
   const sourcesInitialLoading = sourcesLoading && !hasSourceData;
@@ -1195,7 +1212,11 @@ export default function NavDashboard() {
                             <CoverCard
                               item={item}
                               forceAspectClass="aspect-[2/3]"
-                              imagePriority={index === 0 ? "high" : undefined}
+                              imagePriority={
+                                index === priorityContinueCoverIndex
+                                  ? "high"
+                                  : undefined
+                              }
                             />
                             <div className="mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px]">
                               <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
@@ -1513,10 +1534,17 @@ export default function NavDashboard() {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                  {collectionSources[activeCollectionId].map((source) => {
+                  {activeCollectionSources.map((source, index) => {
                     const cardBody = (
                       <>
-                        <CoverCard item={source} />
+                        <CoverCard
+                          item={source}
+                          imagePriority={
+                            index === priorityCollectionCoverIndex
+                              ? "high"
+                              : undefined
+                          }
+                        />
                         <div className="mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
                           <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm sm:line-clamp-1">
                             {source.title}
@@ -1571,7 +1599,10 @@ export default function NavDashboard() {
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
                 <div className="mx-auto w-full max-w-[128px] lg:mx-0 lg:max-w-none">
-                  <CoverCard item={activeSource} />
+                  <CoverCard
+                    item={activeSource}
+                    imagePriority={activeSource.coverImage ? "high" : undefined}
+                  />
                 </div>
                 <div>
                   <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-base px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">

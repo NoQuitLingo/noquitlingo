@@ -185,4 +185,154 @@ describe("NavDashboard behavior", () => {
 
     expect(navMocks.navigate).toHaveBeenCalledWith("/practice");
   });
+
+  it("prioritizes the first continue cover that actually has artwork", async () => {
+    navMocks.getContinueItems.mockResolvedValue({
+      items: [
+        {
+          id: "continue-without-cover",
+          source_type: "epub",
+          content_id: "time-machine",
+          source_id: "epub:time-machine:0",
+          mode: "reading",
+          title: "The Time Machine",
+          chapter_title: "Chapter 1",
+          progress_percent: 42,
+          path: "/reading?source_id=epub%3Atime-machine%3A0",
+          cover_image_url: null,
+        },
+        {
+          id: "continue-with-cover",
+          source_type: "epub",
+          content_id: "atlantic",
+          source_id: "epub:065eafb32f935ab9:0",
+          mode: "reading",
+          title: "Atlantic March 2026",
+          chapter_title: "Chapter 1",
+          progress_percent: 12,
+          path: "/reading?source_id=epub%3A065eafb32f935ab9%3A0",
+          cover_image_url:
+            "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg",
+        },
+      ],
+    });
+
+    const { container } = render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Atlantic March 2026");
+
+    const cover = container.querySelector<HTMLImageElement>(
+      'img[src*="065eafb32f935ab9"]',
+    );
+    expect(cover).not.toBeNull();
+    expect(cover).toHaveAttribute("loading", "eager");
+    expect(cover).toHaveAttribute("fetchpriority", "high");
+  });
+
+  it("prioritizes the first reading collection cover on direct collection load", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSubscriptions.mockResolvedValue({
+      items: [
+        {
+          subscription_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+        },
+      ],
+    });
+    navMocks.getSubscriptionShelf.mockImplementation(
+      async (_subscriptionId: number, options?: { includeCover?: boolean }) => ({
+        items: [
+          {
+            item_db_id: 101,
+            item_id: "065eafb32f935ab9",
+            title: "Atlantic March 2026",
+            cover_url:
+              options?.includeCover === true
+                ? "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg"
+                : null,
+            mode_capabilities: {
+              reading: "native",
+              sentence_study: "derivable",
+            },
+          },
+        ],
+      }),
+    );
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Reading Sources");
+    await waitFor(() => {
+      expect(
+        container.querySelector<HTMLImageElement>(
+          'img[src*="065eafb32f935ab9"]',
+        ),
+      ).not.toBeNull();
+    });
+
+    const cover = container.querySelector<HTMLImageElement>(
+      'img[src*="065eafb32f935ab9"]',
+    );
+    expect(cover).not.toBeNull();
+    expect(cover).toHaveAttribute("loading", "eager");
+    expect(cover).toHaveAttribute("fetchpriority", "high");
+  });
+
+  it("prioritizes the active source cover on direct source load", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSubscriptions.mockResolvedValue({
+      items: [
+        {
+          subscription_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+        },
+      ],
+    });
+    navMocks.getSubscriptionShelf.mockResolvedValue({
+      items: [
+        {
+          item_db_id: 101,
+          item_id: "065eafb32f935ab9",
+          title: "Atlantic March 2026",
+          cover_url:
+            "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg",
+          mode_capabilities: {
+            reading: "native",
+            sentence_study: "derivable",
+          },
+        },
+      ],
+    });
+
+    const { container } = render(
+      <MemoryRouter
+        initialEntries={[
+          "/nav?collection=reading&source=epub:1:065eafb32f935ab9",
+        ]}
+      >
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Study Modes");
+
+    const cover = container.querySelector<HTMLImageElement>(
+      'img[src*="065eafb32f935ab9"]',
+    );
+    expect(cover).not.toBeNull();
+    expect(cover).toHaveAttribute("loading", "eager");
+    expect(cover).toHaveAttribute("fetchpriority", "high");
+  });
 });
