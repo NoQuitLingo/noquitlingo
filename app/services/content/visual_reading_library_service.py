@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Protocol
 
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -133,7 +134,7 @@ async def build_visual_reading_catalog(
     user_id: str,
     provider: ComicCatalogProvider,
 ) -> list[dict[str, Any]]:
-    books = provider.list_books()
+    books = await run_in_threadpool(provider.list_books)
     progress_by_source_id = await _comic_progress_by_source_id(db, user_id=user_id)
 
     items: list[dict[str, Any]] = []

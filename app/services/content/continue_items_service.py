@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Any, Optional, cast
 from urllib.parse import quote
 
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -90,7 +91,7 @@ def _clean_epub_chapter_title(value: Any, unit_index: int) -> str | None:
     return title or None
 
 
-def _get_epub_articles_for_continue(
+async def _get_epub_articles_for_continue(
     provider: EpubProvider,
     article_cache: dict[str, list[dict[str, Any]]],
     candidate: str,
@@ -99,7 +100,7 @@ def _get_epub_articles_for_continue(
         return article_cache[candidate]
 
     try:
-        articles = provider.get_articles(candidate)
+        articles = await run_in_threadpool(provider.get_articles, candidate)
     except Exception:
         articles = []
 
@@ -107,7 +108,7 @@ def _get_epub_articles_for_continue(
     return articles
 
 
-def _epub_chapter_title(
+async def _epub_chapter_title(
     provider: EpubProvider,
     article_cache: dict[str, list[dict[str, Any]]],
     book: dict[str, Any],
@@ -120,7 +121,9 @@ def _epub_chapter_title(
             candidates.append(value)
 
     for candidate in candidates:
-        articles = _get_epub_articles_for_continue(provider, article_cache, candidate)
+        articles = await _get_epub_articles_for_continue(
+            provider, article_cache, candidate
+        )
         if 0 <= unit_index < len(articles):
             title = _clean_epub_chapter_title(
                 articles[unit_index].get("title"),
@@ -204,7 +207,7 @@ async def _build_epub_continue_items(
     )
     epub_cursor_rows = cursor_result.scalars().all()
     if epub_cursor_rows:
-        books_by_id, books_by_filename = _book_maps()
+        books_by_id, books_by_filename = await run_in_threadpool(_book_maps)
 
     for cursor in epub_cursor_rows:
         source_id = cursor.content_id
@@ -267,7 +270,7 @@ async def _build_epub_continue_items(
             break
 
         if epub_provider is None:
-            books_by_id, books_by_filename = _book_maps()
+            books_by_id, books_by_filename = await run_in_threadpool(_book_maps)
             epub_provider = EpubProvider()
 
         for progress in epub_progress_rows:
@@ -291,7 +294,7 @@ async def _build_epub_continue_items(
 
             mode = "reading"
 
-            chapter_title = _epub_chapter_title(
+            chapter_title = await _epub_chapter_title(
                 epub_provider,
                 article_cache,
                 book,
@@ -302,7 +305,7 @@ async def _build_epub_continue_items(
             if chapter_title:
                 unit_label = f"{unit_label}: {chapter_title}"
 
-            articles = _get_epub_articles_for_continue(
+            articles = await _get_epub_articles_for_continue(
                 epub_provider,
                 article_cache,
                 parsed.item_id,
@@ -619,7 +622,7 @@ async def _build_comic_continue_items(
     if not progress_rows:
         return []
 
-    catalog_by_id = _comic_catalog_by_id()
+    catalog_by_id = await run_in_threadpool(_comic_catalog_by_id)
     if not catalog_by_id:
         return []
 

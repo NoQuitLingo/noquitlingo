@@ -13,9 +13,11 @@ from app.services.content import source_subscription_service
 from app.services.content.podcast_service import podcast_service
 from app.services.content import visual_reading_library_service
 from app.services.content_providers.comic.provider import ComicProvider
+from app.services.core.cache_service import cache_service
 
 
 COLLECTION_IDS = ("reading", "podcast", "audiobook", "visual-reading")
+SOURCE_SUMMARY_CACHE_TTL_SECONDS = 30
 
 
 def _empty_collections() -> dict[str, SourceCollectionSummary]:
@@ -71,6 +73,42 @@ def _safe_title(value: Any, fallback: str) -> str:
 
 
 async def get_content_source_summary(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    preview_limit: int = 3,
+) -> ContentSourceSummaryResponse:
+    content_ver = await cache_service.get_version("content", user_id)
+    cache_key = cache_service.namespaced(
+        "content",
+        "source-summary",
+        "u",
+        user_id,
+        "ver",
+        str(content_ver),
+        "preview",
+        str(preview_limit),
+    )
+    cached = await cache_service.get(cache_key)
+    if cached is not None:
+        if isinstance(cached, ContentSourceSummaryResponse):
+            return cached
+        return ContentSourceSummaryResponse.model_validate(cached)
+
+    response = await _build_content_source_summary(
+        db,
+        user_id=user_id,
+        preview_limit=preview_limit,
+    )
+    await cache_service.set(
+        cache_key,
+        response,
+        ttl_seconds=SOURCE_SUMMARY_CACHE_TTL_SECONDS,
+    )
+    return response
+
+
+async def _build_content_source_summary(
     db: AsyncSession,
     *,
     user_id: str,

@@ -29,6 +29,63 @@ def test_sort_continue_items_handles_mixed_offset_and_naive_iso_values():
 
 
 @pytest.mark.asyncio
+async def test_epub_continue_offloads_catalog_and_article_parsing(
+    db_session, monkeypatch
+):
+    user_id = "epub_continue_threadpool"
+    source_id = "epub:threaded-book:0"
+    threaded_calls = []
+
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="epub",
+            source_id=source_id,
+            anchor_kind="sentence",
+            anchor_index=0,
+        )
+    )
+    await db_session.commit()
+
+    async def fake_run_in_threadpool(func, *args, **kwargs):
+        threaded_calls.append(getattr(func, "__name__", repr(func)))
+        return func(*args, **kwargs)
+
+    def fake_book_maps():
+        return (
+            {
+                "threaded-book": {
+                    "id": "threaded-book",
+                    "filename": "threaded-book.epub",
+                    "title": "Threaded Book",
+                    "thumbnail_url": None,
+                }
+            },
+            {},
+        )
+
+    class FakeEpubProvider:
+        def get_articles(self, _filename_or_id):
+            return [{"title": "Threaded Chapter", "block_sentence_count": 3}]
+
+        def get_block_sentence_count(self, article):
+            return int(article.get("block_sentence_count") or 0)
+
+    monkeypatch.setattr(
+        continue_items_service, "run_in_threadpool", fake_run_in_threadpool
+    )
+    monkeypatch.setattr(continue_items_service, "_book_maps", fake_book_maps)
+    monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert len(items) == 1
+    assert items[0]["title"] == "Threaded Book"
+    assert "fake_book_maps" in threaded_calls
+    assert "get_articles" in threaded_calls
+
+
+@pytest.mark.asyncio
 async def test_podcast_continue_skips_finished_progress_without_duration(db_session):
     feed = PodcastFeed(
         rss_url="https://example.com/finished-no-duration.xml",
