@@ -3,6 +3,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.services.content_providers import epub_provider as module
 from app.services.content_providers.epub_provider import (
@@ -11,6 +12,7 @@ from app.services.content_providers.epub_provider import (
     _get_cached_epub,
     _set_cached_epub,
 )
+from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
 from tests.helpers.epub_fixtures import (
     EpubDocument,
     EpubFixtureSpec,
@@ -124,6 +126,88 @@ def test_epub_provider_does_not_list_user_library_books(tmp_path):
     module._book_list_cache.clear()
 
     assert provider.list_books() == []
+
+
+def test_toc_document_title_map_prefers_exact_descriptive_titles():
+    provider = EpubProvider()
+    package = EpubPackage(
+        epub_path="book.epub",
+        opf_path="OEBPS/content.opf",
+        opf_dir="OEBPS",
+        title="Book",
+        layout=None,
+        manifest={},
+        resources_by_path={},
+        spine=[],
+        toc=[
+            EpubTocItem(
+                id="section",
+                title="A subheading inside the chapter",
+                href="OEBPS/Text/chapter.xhtml#fragment",
+            ),
+            EpubTocItem(id="number", title="1", href="OEBPS/Text/chapter.xhtml"),
+            EpubTocItem(
+                id="chapter",
+                title="The Real Chapter Title",
+                href="OEBPS/Text/chapter.xhtml",
+            ),
+        ],
+    )
+
+    title_map = provider._build_toc_document_title_map(package)
+
+    assert title_map["OEBPS/Text/chapter.xhtml"] == "The Real Chapter Title"
+    assert title_map["Text/chapter.xhtml"] == "The Real Chapter Title"
+
+
+def test_select_article_title_uses_toc_for_generated_filename_titles():
+    provider = EpubProvider()
+    toc_titles = {"index_split_005.html": "The Psychopathology of Everyday Things"}
+
+    assert (
+        provider._select_article_title(
+            "index_split_005.html",
+            "index_split_005.html",
+            "index_split_005.html",
+            toc_titles,
+        )
+        == "The Psychopathology of Everyday Things"
+    )
+    assert (
+        provider._select_article_title(
+            "Real Heading",
+            "index_split_005.html",
+            "index_split_005.html",
+            toc_titles,
+        )
+        == "Real Heading"
+    )
+
+
+def test_body_fallback_title_recognizes_contents_page():
+    provider = EpubProvider()
+    soup = BeautifulSoup(
+        "<html><body><p>CONTENTS</p><p>Chapter links follow</p></body></html>",
+        "xml",
+    )
+
+    assert provider._extract_body_fallback_title(soup) == "Contents"
+
+
+def test_generated_article_fallback_title_uses_cover_for_image_only_pages():
+    provider = EpubProvider()
+
+    assert (
+        provider._select_generated_article_fallback_title(
+            "titlepage.xhtml",
+            "titlepage.xhtml",
+            "titlepage.xhtml",
+            body_fallback_title=None,
+            image_count=1,
+            full_text="",
+        )
+        == "Cover"
+    )
 
 
 def test_get_image_exact_and_basename_fallback(monkeypatch):

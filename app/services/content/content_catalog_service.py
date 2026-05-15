@@ -106,6 +106,15 @@ def should_include_article_unit(sentence_count: int, content_profile: str) -> bo
     return content_profile in {"image_pages", "fixed_layout"}
 
 
+def build_article_preview(provider, article: dict, full_text: str) -> str:
+    cached_preview = article.get("preview_sentence")
+    if isinstance(cached_preview, str) and cached_preview.strip():
+        return cached_preview
+
+    preview_sentences = provider.split_sentences(full_text)
+    return preview_sentences[0] if preview_sentences else full_text[:200] + "..."
+
+
 def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
     articles_payload = provider.get_articles(filename)
     source_item_id = provider.get_book_id(filename) or filename
@@ -126,8 +135,7 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
             continue
 
         full_text = article.get("full_text", "")
-        preview_sentences = provider.split_sentences(full_text)
-        preview = preview_sentences[0] if preview_sentences else full_text[:200] + "..."
+        preview = build_article_preview(provider, article, full_text)
 
         valid_articles.append(
             {

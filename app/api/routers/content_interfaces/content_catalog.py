@@ -246,9 +246,10 @@ def list_epub_articles(filename: Optional[str] = None):
             ):
                 continue
 
-            preview_sentences = provider.split_sentences(full_text)
-            preview = (
-                preview_sentences[0] if preview_sentences else full_text[:200] + "..."
+            preview = content_catalog_service.build_article_preview(
+                provider,
+                article,
+                full_text,
             )
 
             articles.append(

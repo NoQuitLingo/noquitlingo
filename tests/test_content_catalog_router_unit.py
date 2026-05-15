@@ -490,6 +490,47 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_list_epub_articles_with_status_uses_cached_preview_sentence(monkeypatch):
+    class _Provider:
+        def get_book_id(self, _filename):
+            return "book-1"
+
+        def get_articles(self, _filename):
+            return [
+                {
+                    "title": "Big Chapter",
+                    "full_text": "A long chapter. " * 5000,
+                    "preview_sentence": "A long chapter.",
+                }
+            ]
+
+        def get_block_sentence_count(self, _article):
+            return 3
+
+        def split_sentences(self, _full_text):
+            raise AssertionError("full chapter text should not be split for preview")
+
+        def get_toc(self, _filename):
+            return []
+
+    _patch_epub_provider(monkeypatch, _Provider)
+
+    import app.services.content.content_analysis as analysis_module
+
+    class _AnalysisService:
+        async def get_cached_overviews(self, _titles):
+            return {}
+
+    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
+
+    db = cast(Any, _FakeDB([_ExecResult([]), _ExecResult([])]))
+    result = await router.list_epub_articles_with_status("book-1", "u1", db)
+
+    assert result["total_articles"] == 1
+    assert result["articles"][0]["preview"] == "A long chapter."
+
+
+@pytest.mark.asyncio
 async def test_list_epub_articles_with_status_empty_404_and_500(monkeypatch):
     class _ProviderNoBooks:
         def list_books(self):

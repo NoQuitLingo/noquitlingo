@@ -633,12 +633,140 @@ class EpubProvider(BaseContentProvider):
         layout = (package.layout if package else None) or ""
         return layout.strip().lower() == "pre-paginated"
 
+    def _build_toc_document_title_map(
+        self, package: Optional[EpubPackage]
+    ) -> Dict[str, str]:
+        if package is None or not package.toc:
+            return {}
+
+        candidates: Dict[str, tuple[tuple[int, int, int], str]] = {}
+
+        def add_candidate(path: str, title: str, exact_document_href: bool) -> None:
+            clean_title = " ".join(title.split())
+            if not path or not clean_title:
+                return
+            score = self._score_toc_document_title(clean_title, exact_document_href)
+            for alias in self._toc_path_aliases(path, package):
+                current = candidates.get(alias)
+                if current is None or score > current[0]:
+                    candidates[alias] = (score, clean_title)
+
+        def visit(items: List[EpubTocItem]) -> None:
+            for item in items:
+                if item.href:
+                    path, separator, _fragment = item.href.partition("#")
+                    add_candidate(path, item.title, not separator)
+                visit(list(item.children))
+
+        visit(package.toc)
+        return {path: title for path, (_score, title) in candidates.items()}
+
+    def _toc_path_aliases(self, path: str, package: EpubPackage) -> set[str]:
+        normalized = posixpath.normpath(path.replace("\\", "/"))
+        aliases = {normalized}
+        opf_dir = (package.opf_dir or "").strip("/")
+        if opf_dir:
+            prefix = f"{opf_dir}/"
+            if normalized.startswith(prefix):
+                aliases.add(normalized[len(prefix) :])
+            else:
+                aliases.add(posixpath.normpath(posixpath.join(opf_dir, normalized)))
+        return aliases
+
+    def _score_toc_document_title(
+        self, title: str, exact_document_href: bool
+    ) -> tuple[int, int, int]:
+        exact_score = 1 if exact_document_href else 0
+        lower = title.strip().lower()
+        descriptive_score = 0 if re.fullmatch(r"\d+|[ivxlcdm]+", lower) else 1
+        if re.fullmatch(r".+\.(xhtml|html|htm)", lower):
+            descriptive_score = 0
+        return (exact_score, descriptive_score, len(title))
+
+    def _select_article_title(
+        self,
+        extracted_title: Optional[str],
+        item_name: str,
+        document_path: str,
+        toc_titles: Dict[str, str],
+    ) -> str:
+        title = " ".join((extracted_title or "").split())
+        normalized_item_name = item_name.replace("\\", "/")
+        normalized_document_path = document_path.replace("\\", "/")
+        toc_title = toc_titles.get(normalized_document_path) or toc_titles.get(
+            normalized_item_name
+        )
+        if toc_title and (
+            not title
+            or self._is_generated_article_title(
+                title, normalized_item_name, normalized_document_path
+            )
+        ):
+            return toc_title
+        return title or toc_title or normalized_item_name
+
+    def _extract_body_fallback_title(self, soup: BeautifulSoup) -> Optional[str]:
+        body = soup.find("body") or soup
+        known_section_titles = {
+            "contents": "Contents",
+            "table of contents": "Contents",
+            "copyright": "Copyright",
+            "acknowledgments": "Acknowledgments",
+            "acknowledgements": "Acknowledgments",
+            "references": "References",
+            "index": "Index",
+        }
+        for element in body.find_all(["h1", "h2", "h3", "h4", "p"]):
+            text = " ".join(element.get_text(separator=" ").split())
+            if not text:
+                continue
+            lower = text.lower()
+            if lower in known_section_titles:
+                return known_section_titles[lower]
+            if element.name in {"h1", "h2", "h3", "h4"} and 3 <= len(text) <= 120:
+                return text
+        return None
+
+    def _select_generated_article_fallback_title(
+        self,
+        title: str,
+        item_name: str,
+        document_path: str,
+        *,
+        body_fallback_title: Optional[str],
+        image_count: int,
+        full_text: str,
+    ) -> str:
+        if not self._is_generated_article_title(title, item_name, document_path):
+            return title
+        if body_fallback_title:
+            return body_fallback_title
+        if image_count > 0 and not full_text.strip():
+            return "Cover"
+        return title
+
+    def _is_generated_article_title(
+        self, title: str, item_name: str, document_path: str
+    ) -> bool:
+        normalized_title = title.strip().replace("\\", "/")
+        lower_title = normalized_title.lower()
+        if re.fullmatch(r".+\.(xhtml|html|htm)", lower_title):
+            return True
+        generated_names = {
+            item_name,
+            document_path,
+            posixpath.basename(item_name),
+            posixpath.basename(document_path),
+        }
+        return lower_title in {name.lower() for name in generated_names if name}
+
     def _extract_articles(
         self, book: epub.EpubBook, package: Optional[EpubPackage] = None
     ) -> List[Dict]:
         """Extract all articles/chapters from the book with image positions."""
         articles = []
         fixed_layout = self._is_fixed_layout_package(package)
+        toc_document_titles = self._build_toc_document_title_map(package)
         for item, document_path, spine_index in self._iter_article_items(book, package):
             if item.get_type() == ebooklib.ITEM_DOCUMENT or (
                 item.get_type() == ebooklib.ITEM_UNKNOWN
@@ -650,11 +778,17 @@ class EpubProvider(BaseContentProvider):
 
                     # Get title
                     title_elem = soup.find(["h1", "h2", "h3", "title"])
-                    title = (
-                        title_elem.get_text(strip=True)
-                        if title_elem
-                        else item.get_name()
+                    raw_title = title_elem.get_text(strip=True) if title_elem else None
+                    item_name = (item.get_name() or document_path or "").replace(
+                        "\\", "/"
                     )
+                    title = self._select_article_title(
+                        raw_title,
+                        item_name,
+                        document_path,
+                        toc_document_titles,
+                    )
+                    body_fallback_title = self._extract_body_fallback_title(soup)
 
                     # Determine if it's a TOC page (before cleanup)
                     is_toc = bool(soup.find(class_="calibre_feed_list"))
@@ -697,9 +831,25 @@ class EpubProvider(BaseContentProvider):
                     image_count = sum(
                         1 for block in blocks if block.type.value == "image"
                     )
+                    preview_sentence = next(
+                        (
+                            block.sentences[0]
+                            for block in blocks
+                            if block.type.value == "paragraph" and block.sentences
+                        ),
+                        None,
+                    )
 
                     # Get text content
                     text = soup.get_text(separator=" ", strip=True)
+                    title = self._select_generated_article_fallback_title(
+                        title,
+                        item_name,
+                        document_path,
+                        body_fallback_title=body_fallback_title,
+                        image_count=image_count,
+                        full_text=text,
+                    )
 
                     block_sentence_count = sum(
                         len(block.sentences)
@@ -728,6 +878,7 @@ class EpubProvider(BaseContentProvider):
                             "raw_html": str(soup),  # Store for structured parsing
                             "is_toc": is_toc,
                             "block_sentence_count": block_sentence_count,  # Cached for performance
+                            "preview_sentence": preview_sentence,
                             "document_path": document_path,
                             "document_base_path": posixpath.dirname(document_path),
                             "spine_index": spine_index,
