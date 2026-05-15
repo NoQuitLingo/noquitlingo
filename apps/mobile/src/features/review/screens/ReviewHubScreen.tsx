@@ -1,21 +1,24 @@
 import { contentReviewApi, reviewApi } from "@lumoralingo/api";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter } from "expo-router";
 import {
   AlertTriangle,
+  ArrowRight,
   BookOpen,
   Brain,
+  Clock3,
   Headphones,
-  PlayCircle,
-  RefreshCw,
+  Settings,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
+  StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
@@ -23,7 +26,7 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 
-type ReviewTab = "sentence" | "reading" | "podcast";
+type ReviewModeId = "sentence" | "reading" | "podcast";
 
 type SentencePreviewItem = {
   id: number | string;
@@ -55,68 +58,57 @@ type ReviewHubData = {
   };
 };
 
+type ReviewModeCardData = {
+  id: ReviewModeId;
+  title: string;
+  shortTitle: string;
+  description: string;
+  dueCount: number;
+  queueMeta: string;
+  queueMetaCompact: string;
+  details: string[];
+  startLabel: string;
+  secondaryLabel: string;
+  secondaryText: string;
+  icon: typeof Brain;
+  onStart: () => void;
+  onSecondary: () => void;
+};
+
 const EMPTY_DATA: ReviewHubData = {
   sentence: { dueCount: 0, items: [] },
   reading: { dueCount: 0, totalCount: 0, items: [] },
   podcast: { dueCount: 0, totalCount: 0, items: [] },
 };
 
-const TAB_META: Array<{
-  id: ReviewTab;
-  label: string;
-  description: string;
-  icon: typeof Brain;
-}> = [
-  {
-    id: "sentence",
-    label: "Sentence",
-    description: "SM-2 cards",
-    icon: Brain,
-  },
-  {
-    id: "reading",
-    label: "Reading",
-    description: "Chapters",
-    icon: BookOpen,
-  },
-  {
-    id: "podcast",
-    label: "Podcast",
-    description: "Episodes",
-    icon: Headphones,
-  },
-];
+const ICON_COLOR = "#4b5563";
 
-const normalizeTab = (tab: unknown): ReviewTab => {
-  if (tab === "reading" || tab === "podcast" || tab === "sentence") {
-    return tab;
-  }
-  return "sentence";
-};
+const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
+  `${count} ${count === 1 ? singular : plural}`;
 
-const formatDueLabel = (value?: string | null) => {
-  if (!value) return "Due now";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "Due now";
-  return parsed.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+const formatDueLabel = (count: number) =>
+  count > 0 ? `${count} due now` : "Nothing due now";
+
+const formatDueCompactLabel = (count: number) =>
+  count > 0 ? `${count} due` : "0 due";
+
+const estimateReviewTime = (mode: ReviewModeId, dueCount: number) => {
+  if (dueCount <= 0) return "Anytime";
+  if (mode === "sentence") return `~${Math.max(5, Math.ceil(dueCount / 7))} min`;
+  if (mode === "reading") return `~${Math.max(10, Math.round(dueCount * 0.38))} min`;
+  return `~${Math.max(8, dueCount * 8)} min`;
 };
 
 export default function ReviewHubScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string }>();
-  const activeTab = normalizeTab(params.tab);
+  const insets = useSafeAreaInsets();
   const [data, setData] = useState<ReviewHubData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    trackScreenView("review_hub", { tab: activeTab });
-  }, [activeTab]);
+    trackScreenView("review_hub");
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -159,215 +151,201 @@ export default function ReviewHubScreen() {
     void loadData();
   }, [loadData]);
 
-  const activeItems = useMemo(() => {
-    if (activeTab === "reading") return data.reading.items;
-    if (activeTab === "podcast") return data.podcast.items;
-    return data.sentence.items;
-  }, [activeTab, data]);
-
-  const openSentenceReview = () => {
+  const openSentenceReview = useCallback(() => {
     router.push(mobileRoutes.reviewQueue() as never);
-  };
+  }, [router]);
 
-  const openReadingReview = (item: ContentReviewHubItem) => {
-    const query = new URLSearchParams({
-      review_item_id: String(item.id),
-      review_mode: "content_review",
-    });
-    router.push(
-      `/reading/${encodeURIComponent(item.content_scope_id)}?${query.toString()}` as never,
-    );
-  };
+  const openSettings = useCallback(() => {
+    router.push(mobileRoutes.tabSettings() as never);
+  }, [router]);
 
-  const openPodcastReview = (item: ContentReviewHubItem) => {
-    router.push(`/review/podcast/${encodeURIComponent(String(item.id))}` as never);
-  };
+  const openReadingReview = useCallback(
+    (item?: ContentReviewHubItem) => {
+      if (!item) {
+        router.push(mobileRoutes.readingIndex() as never);
+        return;
+      }
 
-  const renderSummaryCard = ({
-    id,
-    label,
-    description,
-    icon: Icon,
-  }: (typeof TAB_META)[number]) => {
-    const bucket = data[id];
-    const totalCount = "totalCount" in bucket ? bucket.totalCount : undefined;
-    const isActive = activeTab === id;
-
-    return (
-      <TouchableOpacity
-        key={id}
-        className={`flex-1 rounded-3xl p-3 ${isActive ? "bg-accent-primary" : "border border-border-subtle bg-bg-surface"}`}
-        style={isActive ? undefined : nativeWindFallbacks.borderSubtle}
-        onPress={() => router.setParams({ tab: id })}
-      >
-        <Icon size={18} color={isActive ? "#ffffff" : "#1b1f24"} />
-        <Text
-          className={`mt-3 text-[10px] font-bold uppercase tracking-widest ${isActive ? "text-text-inverse" : "text-text-muted"}`}
-        >
-          {label}
-        </Text>
-        <Text
-          className={`mt-1 text-3xl font-serif font-bold ${isActive ? "text-text-inverse" : "text-text-primary"}`}
-        >
-          {bucket.dueCount}
-        </Text>
-        <Text
-          className={`mt-1 text-[10px] ${isActive ? "text-text-inverse" : "text-text-secondary"}`}
-        >
-          {description}
-          {typeof totalCount === "number" ? ` · ${totalCount} total` : ""}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const renderSentenceContent = () => (
-    <View className="gap-4">
-      <SurfaceCard variant="glass" className="rounded-3xl p-5">
-        <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
-          Sentence SM-2
-        </Text>
-        <Text className="text-xl font-serif font-bold text-text-primary mt-2">
-          Keep your sentence cards moving.
-        </Text>
-        <Text className="text-sm text-text-secondary mt-2 leading-5">
-          Reading and Podcast now have separate content-review queues. Sentence
-          review stays in the existing focused card flow.
-        </Text>
-        <TouchableOpacity
-          className="mt-5 rounded-2xl bg-accent-primary px-4 py-4 flex-row items-center justify-center"
-          onPress={openSentenceReview}
-        >
-          <PlayCircle size={16} color="#ffffff" />
-          <Text className="ml-2 text-text-inverse text-xs font-bold uppercase tracking-widest">
-            Open Sentence Review
-          </Text>
-        </TouchableOpacity>
-      </SurfaceCard>
-
-      {data.sentence.items.map((item) => (
-        <TouchableOpacity
-          key={String(item.id)}
-          className="rounded-2xl bg-bg-surface p-4 border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={openSentenceReview}
-        >
-          <Text className="text-sm text-text-secondary leading-5" numberOfLines={3}>
-            {item.sentence_text}
-          </Text>
-        </TouchableOpacity>
-      ))}
-    </View>
+      const query = new URLSearchParams({
+        review_item_id: String(item.id),
+        review_mode: "content_review",
+      });
+      router.push(
+        `/reading/${encodeURIComponent(item.content_scope_id)}?${query.toString()}` as never,
+      );
+    },
+    [router],
   );
 
-  const renderContentReviewRows = () => {
-    const bucket = activeTab === "reading" ? data.reading : data.podcast;
-    const emptyText =
-      activeTab === "reading"
-        ? bucket.totalCount === 0
-          ? "Finished Reading chapters will appear here after their first completion."
-          : "Reading chapters are enrolled, but nothing is due right now."
-        : bucket.totalCount === 0
-          ? "Intensive Podcast episodes with unclear marks will appear here."
-          : "Podcast review is enrolled, but nothing is due right now.";
+  const openPodcastReview = useCallback(
+    (item?: ContentReviewHubItem) => {
+      if (!item) {
+        router.push(mobileRoutes.podcastRoot() as never);
+        return;
+      }
+      router.push(`/review/podcast/${encodeURIComponent(String(item.id))}` as never);
+    },
+    [router],
+  );
 
-    if (bucket.dueCount === 0 || activeItems.length === 0) {
-      return (
-        <View
-          className="rounded-3xl border border-dashed border-border-default bg-bg-surface p-5"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text className="text-sm text-text-secondary leading-5">{emptyText}</Text>
-        </View>
-      );
-    }
+  const modeCards = useMemo<ReviewModeCardData[]>(() => {
+    const firstReadingItem = data.reading.items[0];
+    const firstPodcastItem = data.podcast.items[0];
 
-    return (
-      <View className="gap-3">
-        {activeItems.map((item) => {
-          const contentItem = item as ContentReviewHubItem;
-          const isPodcast = activeTab === "podcast";
-          return (
-            <SurfaceCard
-              key={String(contentItem.id)}
-              className="rounded-3xl p-4"
-              variant="glass"
-            >
-              <TouchableOpacity
-                className="flex-row items-start justify-between gap-3"
-                onPress={() =>
-                  isPodcast
-                    ? openPodcastReview(contentItem)
-                    : openReadingReview(contentItem)
-                }
-              >
-                <View className="flex-1">
-                  <Text className="text-base font-bold text-text-primary" numberOfLines={2}>
-                    {contentItem.title}
-                  </Text>
-                  <Text className="text-xs text-text-secondary mt-1" numberOfLines={2}>
-                    {contentItem.subtitle || "No subtitle"}
-                  </Text>
-                  <Text className="text-[10px] uppercase tracking-widest text-text-muted mt-3">
-                    {formatDueLabel(contentItem.next_due_at)}
-                  </Text>
-                </View>
-                <View
-                  className="rounded-full border border-border-default bg-bg-elevated px-3 py-2"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-[10px] uppercase tracking-widest text-text-primary font-bold">
-                    Review
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </SurfaceCard>
-          );
-        })}
-      </View>
-    );
-  };
+    return [
+      {
+        id: "sentence",
+        title: "Sentence Review",
+        shortTitle: "Sentence",
+        description: "Practice due sentences with quick recall drills.",
+        dueCount: data.sentence.dueCount,
+        queueMeta: pluralize(data.sentence.dueCount, "ready item"),
+        queueMetaCompact: `${data.sentence.dueCount} ready`,
+        details: [
+          `${estimateReviewTime("sentence", data.sentence.dueCount)} estimated`,
+          "Flashcard recall",
+        ],
+        startLabel: "Start sentence review",
+        secondaryLabel: "View queue",
+        secondaryText: "Fast recall drills",
+        icon: Brain,
+        onStart: openSentenceReview,
+        onSecondary: openSentenceReview,
+      },
+      {
+        id: "reading",
+        title: "Article Review",
+        shortTitle: "Article",
+        description:
+          "Revisit articles, highlights, vocabulary, and main ideas in context.",
+        dueCount: data.reading.dueCount,
+        queueMeta: pluralize(data.reading.totalCount, "enrolled article"),
+        queueMetaCompact: `${data.reading.totalCount} enrolled`,
+        details: [
+          `${estimateReviewTime("reading", data.reading.dueCount)} estimated`,
+          pluralize(data.reading.totalCount, "enrolled article"),
+        ],
+        startLabel: "Start article review",
+        secondaryLabel: "Browse articles",
+        secondaryText: "Reading + comprehension",
+        icon: BookOpen,
+        onStart: () => openReadingReview(firstReadingItem),
+        onSecondary: () => openReadingReview(),
+      },
+      {
+        id: "podcast",
+        title: "Podcast Review",
+        shortTitle: "Podcast",
+        description:
+          "Replay audio segments, review transcripts, and practice listening recall.",
+        dueCount: data.podcast.dueCount,
+        queueMeta: pluralize(data.podcast.totalCount, "enrolled episode"),
+        queueMetaCompact: `${data.podcast.totalCount} enrolled`,
+        details: [
+          `${estimateReviewTime("podcast", data.podcast.dueCount)} estimated`,
+          pluralize(data.podcast.totalCount, "enrolled episode"),
+        ],
+        startLabel: "Start podcast review",
+        secondaryLabel: "Browse podcasts",
+        secondaryText: "Listening + transcript",
+        icon: Headphones,
+        onStart: () => openPodcastReview(firstPodcastItem),
+        onSecondary: () => openPodcastReview(),
+      },
+    ];
+  }, [data, openPodcastReview, openReadingReview, openSentenceReview]);
+
+  const totalDue = modeCards.reduce((sum, mode) => sum + mode.dueCount, 0);
+  const readyModeCount = modeCards.filter((mode) => mode.dueCount > 0).length;
+  const readySummary =
+    totalDue > 0
+      ? `You have ${pluralize(totalDue, "item")} ready across ${pluralize(readyModeCount, "review mode")}.`
+      : "No review queue is due right now.";
+  const scrollBottomPadding = Math.max(insets.bottom + 112, 128);
 
   return (
     <SafeScreen>
-      <View
-        className="px-5 pt-2 pb-4 border-b border-border-default bg-bg-surface"
-        style={nativeWindFallbacks.borderBottomDefault}
-      >
-        <View className="flex-row items-center justify-between">
-          <View>
-            <Text className="text-[10px] uppercase tracking-[3px] text-text-muted font-bold">
-              Review
-            </Text>
-            <Text className="text-3xl font-serif font-bold text-text-primary mt-1">
-              Practice Queue
-            </Text>
-          </View>
-          <TouchableOpacity
-            className="h-11 w-11 rounded-2xl bg-bg-elevated border border-border-default items-center justify-center"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={() => void loadData()}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator size="small" color="#1b1f24" />
-            ) : (
-              <RefreshCw size={17} color="#1b1f24" />
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+        contentContainerStyle={[
+          reviewHubStyles.scrollContent,
+          { paddingBottom: scrollBottomPadding },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        <View className="flex-row gap-3 mb-5">{TAB_META.map(renderSummaryCard)}</View>
+        <SurfaceCard variant="glass" className="rounded-[32px] p-4">
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="text-sm font-bold text-accent-primary">Review</Text>
+            <Pressable
+              className="rounded-full border border-border-default bg-bg-base px-3 py-2 flex-row items-center"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={openSettings}
+            >
+              <Settings size={14} color={ICON_COLOR} />
+              <Text className="ml-1.5 text-xs font-bold text-text-secondary">
+                Review settings
+              </Text>
+            </Pressable>
+          </View>
+
+          <Text className="mt-3 text-2xl font-bold tracking-tight text-text-primary">
+            Choose a review mode
+          </Text>
+          <Text className="mt-2 text-sm leading-5 text-text-secondary">
+            Continue your learning queue. {readySummary}
+          </Text>
+
+          <View
+            className="mt-4 border-t border-border-default pt-4"
+            style={nativeWindFallbacks.borderTopDefault}
+          >
+            <View className="mb-2 flex-row items-center justify-between">
+              <Text className="text-sm font-bold text-text-primary">
+                Queue overview
+              </Text>
+              <Text className="text-xs text-text-muted">Due now by type</Text>
+            </View>
+            <View
+              className="overflow-hidden rounded-2xl border border-border-default bg-bg-base"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <View className="flex-row">
+                {modeCards.map((mode, index) => (
+                  <Pressable
+                    key={mode.id}
+                    className="min-w-0 flex-1 px-2 py-2"
+                    style={
+                      index < modeCards.length - 1
+                        ? reviewHubStyles.queueDivider
+                        : undefined
+                    }
+                    onPress={mode.onStart}
+                  >
+                    <Text
+                      className="text-center text-[11px] font-bold text-text-primary"
+                      numberOfLines={1}
+                    >
+                      {mode.shortTitle}
+                    </Text>
+                    <Text className="mt-1 text-center text-[11px] font-semibold text-text-secondary">
+                      {formatDueCompactLabel(mode.dueCount)}
+                    </Text>
+                    <Text
+                      className="mt-0.5 text-center text-[10px] text-text-muted"
+                      numberOfLines={1}
+                    >
+                      {mode.queueMetaCompact}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          </View>
+        </SurfaceCard>
 
         {error ? (
           <View
-            className="rounded-3xl border border-border-default bg-bg-surface p-4 mb-4 flex-row gap-3"
+            className="mt-4 rounded-3xl border border-border-default bg-bg-surface p-4 flex-row gap-3"
             style={nativeWindFallbacks.borderDefault}
           >
             <AlertTriangle size={18} color="#b26a00" />
@@ -376,18 +354,107 @@ export default function ReviewHubScreen() {
         ) : null}
 
         {loading ? (
-          <View className="items-center justify-center py-16">
+          <View className="items-center justify-center py-12">
             <ActivityIndicator size="large" color="#1b1f24" />
             <Text className="text-text-muted text-xs uppercase tracking-widest mt-3">
-              Loading Queues
+              Loading queues
             </Text>
           </View>
-        ) : activeTab === "sentence" ? (
-          renderSentenceContent()
         ) : (
-          renderContentReviewRows()
+          <View className="mt-4 gap-4">
+            {modeCards.map((mode) => (
+              <ReviewModeCard key={mode.id} mode={mode} />
+            ))}
+          </View>
         )}
       </ScrollView>
     </SafeScreen>
   );
 }
+
+function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
+  const Icon = mode.icon;
+
+  return (
+    <View
+      className="overflow-hidden rounded-[32px] border border-border-default bg-bg-surface"
+      style={nativeWindFallbacks.borderDefault}
+    >
+      <Pressable className="p-5" onPress={mode.onStart}>
+        <View className="flex-row items-start justify-between gap-4">
+          <View
+            className="h-12 w-12 items-center justify-center rounded-2xl border border-border-default bg-bg-base"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Icon size={20} color={ICON_COLOR} />
+          </View>
+          <View
+            className="rounded-full border border-border-default bg-bg-base px-3 py-1"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="text-xs font-bold text-text-secondary">
+              {formatDueLabel(mode.dueCount)}
+            </Text>
+          </View>
+        </View>
+
+        <Text className="mt-5 text-2xl font-bold tracking-tight text-text-primary">
+          {mode.title}
+        </Text>
+        <Text className="mt-3 text-sm leading-5 text-text-secondary">
+          {mode.description}
+        </Text>
+
+        <View className="mt-5 flex-row flex-wrap gap-2">
+          {mode.details.map((detail) => (
+            <View
+              key={detail}
+              className="flex-row items-center rounded-full border border-border-default bg-bg-base px-3 py-1.5"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Clock3 size={13} color={ICON_COLOR} />
+              <Text className="ml-1.5 text-xs font-semibold text-text-secondary">
+                {detail}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        <View
+          className="mt-6 self-start rounded-full border border-border-default bg-bg-base px-4 py-2.5 flex-row items-center"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-sm font-bold text-text-primary">
+            {mode.startLabel}
+          </Text>
+          <ArrowRight size={15} color="#1b1f24" style={reviewHubStyles.buttonIcon} />
+        </View>
+      </Pressable>
+
+      <View
+        className="border-t border-border-default px-5 py-3 flex-row items-center justify-between"
+        style={nativeWindFallbacks.borderTopDefault}
+      >
+        <Text className="text-xs text-text-secondary">{mode.secondaryText}</Text>
+        <Pressable onPress={mode.onSecondary}>
+          <Text className="text-xs font-bold text-text-primary">
+            {mode.secondaryLabel}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const reviewHubStyles = StyleSheet.create({
+  buttonIcon: {
+    marginLeft: 6,
+  },
+  queueDivider: {
+    borderRightColor: "#d7dde5",
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
+  scrollContent: {
+    padding: 16,
+  },
+});
