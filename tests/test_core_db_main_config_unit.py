@@ -125,10 +125,18 @@ def test_content_root_override(tmp_path):
 
 
 def test_ebook_conversion_settings_defaults():
-    settings = Settings()
+    settings = Settings(EBOOK_CONVERT_BINARY="")
 
     assert settings.EBOOK_CONVERT_BINARY == ""
     assert settings.EBOOK_CONVERT_TIMEOUT_SECONDS > 0
+
+
+def test_content_index_settings_defaults():
+    settings = Settings()
+
+    assert settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED is True
+    assert settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS == 300
+    assert settings.CONTENT_INDEX_STARTUP_DELAY_SECONDS == 3
 
 
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):

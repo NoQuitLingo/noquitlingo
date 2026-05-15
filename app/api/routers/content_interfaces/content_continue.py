@@ -2,14 +2,39 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
-from app.core.db import get_db
+from app.core.db import AsyncSessionLocal, get_db
 from app.services.content.continue_items_service import (
     build_continue_items,
     sort_continue_items,
 )
 from app.services.core.cache_service import cache_service
+from app.services.core.swr_cache import swr_cache
 
 router = APIRouter()
+CONTINUE_CACHE_FRESH_SECONDS = 30
+CONTINUE_CACHE_STALE_SECONDS = 15 * 60
+
+
+async def _build_continue_response_in_new_session(
+    *,
+    user_id: str,
+    limit: int,
+) -> dict:
+    async with AsyncSessionLocal() as db:
+        items = await build_continue_items(db=db, user_id=user_id)
+    ordered_items = sort_continue_items(items)
+    return {"items": ordered_items[:limit]}
+
+
+async def _build_continue_response(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    limit: int,
+) -> dict:
+    items = await build_continue_items(db=db, user_id=user_id)
+    ordered_items = sort_continue_items(items)
+    return {"items": ordered_items[:limit]}
 
 
 @router.get("/api/content/continue")
@@ -31,12 +56,30 @@ async def get_continue_items(
         "lim",
         str(clamped_limit),
     )
-    cached = await cache_service.get(cache_key)
-    if cached is not None:
+    cached, state = await swr_cache.get(cache_key)
+    if state == "fresh":
+        return cached
+    if state == "stale":
+        await swr_cache.refresh_in_background(
+            cache_key,
+            lambda: _build_continue_response_in_new_session(
+                user_id=user_id,
+                limit=clamped_limit,
+            ),
+            fresh_seconds=CONTINUE_CACHE_FRESH_SECONDS,
+            stale_seconds=CONTINUE_CACHE_STALE_SECONDS,
+        )
         return cached
 
-    items = await build_continue_items(db=db, user_id=user_id)
-    ordered_items = sort_continue_items(items)
-    response = {"items": ordered_items[:clamped_limit]}
-    await cache_service.set(cache_key, response, ttl_seconds=30)
+    response = await _build_continue_response(
+        db,
+        user_id=user_id,
+        limit=clamped_limit,
+    )
+    await swr_cache.set(
+        cache_key,
+        response,
+        fresh_seconds=CONTINUE_CACHE_FRESH_SECONDS,
+        stale_seconds=CONTINUE_CACHE_STALE_SECONDS,
+    )
     return response

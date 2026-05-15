@@ -1060,6 +1060,57 @@
         ]
       }
     },
+    "/api/content/index/refresh": {
+      "post": {
+        "tags": [
+          "content-index"
+        ],
+        "summary": "Refresh Index",
+        "operationId": "refresh_index_api_content_index_refresh_post",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Wait"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/player/{source_type}/{content_id}": {
       "get": {
         "summary": "Get Player Content",
@@ -3468,6 +3519,29 @@
         }
       }
     },
+    "/api/content/source-summary": {
+      "get": {
+        "summary": "Get Content Source Summary",
+        "operationId": "get_content_source_summary_api_content_source_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentSourceSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/discover/sources/{source_id}": {
       "get": {
         "summary": "Discover Source Detail",
@@ -5569,6 +5643,110 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PracticeSessionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/practice/sessions/{session_id}/context": {
+      "get": {
+        "tags": [
+          "practice"
+        ],
+        "summary": "Get Session Context",
+        "operationId": "get_session_context_api_practice_sessions__session_id__context_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PracticeContextRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/practice/sessions/{session_id}/turns": {
+      "post": {
+        "tags": [
+          "practice"
+        ],
+        "summary": "Create Conversation Turn",
+        "operationId": "create_conversation_turn_api_practice_sessions__session_id__turns_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PracticeTurnRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PracticeTurnResponse"
                 }
               }
             }
@@ -11631,6 +11809,24 @@
         ],
         "title": "ContentReviewSignalUpsert"
       },
+      "ContentSourceSummaryResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1.0"
+          },
+          "collections": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SourceCollectionSummary"
+            },
+            "type": "object",
+            "title": "Collections"
+          }
+        },
+        "type": "object",
+        "title": "ContentSourceSummaryResponse"
+      },
       "ContextRequest": {
         "properties": {
           "word": {
@@ -12044,6 +12240,7 @@
         "type": "string",
         "enum": [
           "reading",
+          "visual-reading",
           "podcast",
           "audiobook"
         ],
@@ -14722,6 +14919,51 @@
         "type": "object",
         "title": "PracticeCompleteRequest"
       },
+      "PracticeContextRead": {
+        "properties": {
+          "session_id": {
+            "type": "integer",
+            "title": "Session Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeContextSection"
+            },
+            "type": "array",
+            "title": "Sections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "summary"
+        ],
+        "title": "PracticeContextRead"
+      },
+      "PracticeContextSection": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "PracticeContextSection"
+      },
       "PracticeDayRead": {
         "properties": {
           "id": {
@@ -15017,6 +15259,17 @@
               "abandoned"
             ],
             "title": "Status"
+          },
+          "source_session_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Session Id"
           },
           "title": {
             "anyOf": [
@@ -15373,6 +15626,103 @@
           "settings"
         ],
         "title": "PracticeTodayResponse"
+      },
+      "PracticeTurnDecision": {
+        "properties": {
+          "assistant_message": {
+            "type": "string",
+            "title": "Assistant Message"
+          },
+          "next_action": {
+            "type": "string",
+            "title": "Next Action",
+            "default": "ask_user"
+          },
+          "context_used": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Context Used"
+          },
+          "loop_state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Loop State"
+          },
+          "suggested_memory_candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Suggested Memory Candidates"
+          },
+          "session_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assistant_message"
+        ],
+        "title": "PracticeTurnDecision"
+      },
+      "PracticeTurnRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "client_intent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Intent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "PracticeTurnRequest"
+      },
+      "PracticeTurnResponse": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/PracticeSessionRead"
+          },
+          "assistant_step": {
+            "$ref": "#/components/schemas/PracticeStepRead"
+          },
+          "context": {
+            "$ref": "#/components/schemas/PracticeContextRead"
+          },
+          "turn": {
+            "$ref": "#/components/schemas/PracticeTurnDecision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "assistant_step",
+          "context",
+          "turn"
+        ],
+        "title": "PracticeTurnResponse"
       },
       "PrefetchCollocationsRequest": {
         "properties": {
@@ -16114,6 +16464,96 @@
           "simplify_type"
         ],
         "title": "SimplifyRequest"
+      },
+      "SourceCollectionPreviewItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "stat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_type",
+          "item_id",
+          "title"
+        ],
+        "title": "SourceCollectionPreviewItem"
+      },
+      "SourceCollectionSummary": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "default": 0
+          },
+          "previews": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCollectionPreviewItem"
+            },
+            "type": "array",
+            "title": "Previews"
+          }
+        },
+        "type": "object",
+        "title": "SourceCollectionSummary"
       },
       "SourceDetail": {
         "properties": {

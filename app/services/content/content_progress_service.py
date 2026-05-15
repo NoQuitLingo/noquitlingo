@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -8,10 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.models.content.content_schemas import ContentAnchor, SourceType
-from app.models.orm import ContentActivityDaily, ContentProgress
-from app.services.content import content_catalog_service, source_subscription_service
-from app.services.content_providers.comic.provider import ComicProvider
-from app.services.content_providers.epub_provider import EpubProvider
+from app.models.orm import (
+    ContentActivityDaily,
+    ContentProgress,
+    ContentSource,
+    DownloadRecord,
+    SourceItem,
+    SourceItemUnit,
+)
+from app.services.content import source_subscription_service
 from app.services.core.cache_service import cache_service
 from app.services.core.source_id import parse_epub_source_id, parse_source_id
 from app.services.learning import content_review_service
@@ -33,6 +39,9 @@ class ContentUnitProgressMetadata:
     progress_unit: str
     total: int
     title: str | None = None
+
+
+IndexedUnitStatus = Literal["found", "not_found", "inaccessible", "unit_missing"]
 
 
 def expected_anchor_kind(progress_unit: str) -> str:
@@ -102,6 +111,137 @@ async def get_content_progress(
     return result.scalar_one_or_none()
 
 
+def _detail_dict(item: SourceItem | SourceItemUnit) -> dict:
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    return dict(detail)
+
+
+def _indexed_epub_filename(item: SourceItem) -> str:
+    detail = _detail_dict(item)
+    for key in ("epub_filename", "filename"):
+        value = detail.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return item.item_id
+
+
+def _indexed_epub_item_matches(item: SourceItem, item_reference: str) -> bool:
+    detail = _detail_dict(item)
+    candidates = {
+        item.item_id,
+        _indexed_epub_filename(item),
+        str(detail.get("indexed_epub_book_id") or ""),
+        str(detail.get("book_id") or ""),
+    }
+    return item_reference in {candidate for candidate in candidates if candidate}
+
+
+async def _has_completed_download(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_item_id: int,
+) -> bool:
+    record_id = await db.scalar(
+        select(DownloadRecord.id)
+        .where(DownloadRecord.user_id == user_id)
+        .where(DownloadRecord.item_db_id == source_item_id)
+        .where(DownloadRecord.storage_backend == "server_fs")
+        .where(DownloadRecord.status == "completed")
+        .limit(1)
+    )
+    return record_id is not None
+
+
+async def _user_can_access_indexed_epub_item(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item: SourceItem,
+    source: ContentSource,
+) -> bool:
+    filename = _indexed_epub_filename(item)
+    if (
+        source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID
+        or filename.startswith("local-cache/")
+    ):
+        return True
+    return await _has_completed_download(db, user_id=user_id, source_item_id=item.id)
+
+
+async def _trigger_content_index_refresh(scope: str) -> None:
+    from app.services.content.content_index_service import refresh_content_index
+
+    await refresh_content_index(scope=scope, wait=False, reason="progress-metadata-miss")
+
+
+def _metadata_from_unit(unit: SourceItemUnit) -> ContentUnitProgressMetadata:
+    return ContentUnitProgressMetadata(
+        canonical_source_id=unit.source_id,
+        progress_unit=unit.progress_unit,
+        total=int(unit.progress_total or 0),
+        title=unit.title,
+    )
+
+
+async def _find_indexed_epub_item_rows(
+    db: AsyncSession,
+    *,
+    item_reference: str,
+) -> list[tuple[SourceItem, ContentSource]]:
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_type == "reading")
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+    )
+    return [
+        (item, source)
+        for item, source in result.all()
+        if _indexed_epub_item_matches(item, item_reference)
+    ]
+
+
+async def _resolve_indexed_epub_unit(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item_reference: str,
+    chapter_index: int,
+) -> tuple[IndexedUnitStatus, SourceItemUnit | None]:
+    item_rows = await _find_indexed_epub_item_rows(
+        db,
+        item_reference=item_reference,
+    )
+    if not item_rows:
+        return "not_found", None
+
+    saw_accessible_item = False
+    for item, source in item_rows:
+        if not await _user_can_access_indexed_epub_item(
+            db,
+            user_id=user_id,
+            item=item,
+            source=source,
+        ):
+            continue
+        saw_accessible_item = True
+        unit = await db.scalar(
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == item.id)
+            .where(SourceItemUnit.source_type == SourceType.EPUB.value)
+            .where(SourceItemUnit.unit_index == chapter_index)
+            .where(SourceItemUnit.status == "active")
+            .limit(1)
+        )
+        if unit is not None:
+            return "found", unit
+
+    return ("unit_missing" if saw_accessible_item else "inaccessible"), None
+
+
 async def resolve_content_unit_progress_metadata(
     db: AsyncSession,
     *,
@@ -110,7 +250,7 @@ async def resolve_content_unit_progress_metadata(
     source_id: str,
 ) -> ContentUnitProgressMetadata:
     if source_type == SourceType.COMIC.value:
-        return await _resolve_comic_unit_progress_metadata(source_id=source_id)
+        return await _resolve_comic_unit_progress_metadata(db=db, source_id=source_id)
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400,
@@ -122,71 +262,52 @@ async def resolve_content_unit_progress_metadata(
         raise HTTPException(status_code=400, detail="Invalid EPUB source_id")
     item_id, chapter_index = parsed
 
-    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+    status, unit = await _resolve_indexed_epub_unit(
         db,
         user_id=user_id,
         item_reference=item_id,
+        chapter_index=chapter_index,
     )
-    if not resolved:
+    if status in {"not_found", "inaccessible"}:
         raise HTTPException(
             status_code=404,
             detail="EPUB not found or not accessible",
         )
-
-    provider = EpubProvider()
-    canonical_item_id = provider.get_book_id(resolved) or resolved
-    canonical_source_id = f"epub:{canonical_item_id}:{chapter_index}"
-    articles = provider.get_articles(resolved)
-    if chapter_index < 0 or chapter_index >= len(articles):
-        raise HTTPException(status_code=404, detail="Content unit not found")
-
-    article = articles[chapter_index]
-    sentence_count = provider.get_block_sentence_count(article)
-    content_profile = content_catalog_service.get_article_content_profile(
-        article,
-        sentence_count,
-    )
-    progress_unit = article.get(
-        "progress_unit"
-    ) or content_catalog_service.get_article_progress_unit(content_profile)
-    if progress_unit == "region":
-        progress_unit = "page"
-    total = content_catalog_service.get_article_progress_total(
-        article,
-        sentence_count,
-        progress_unit,
-    )
-    return ContentUnitProgressMetadata(
-        canonical_source_id=canonical_source_id,
-        progress_unit=progress_unit,
-        total=total,
-        title=article.get("title"),
-    )
+    if unit is None:
+        await _trigger_content_index_refresh("reading")
+        raise HTTPException(status_code=404, detail="Indexed EPUB unit not ready")
+    return _metadata_from_unit(unit)
 
 
 async def _resolve_comic_unit_progress_metadata(
     *,
+    db: AsyncSession,
     source_id: str,
 ) -> ContentUnitProgressMetadata:
     parsed = parse_source_id(source_id)
     if not parsed or parsed.source_type != SourceType.COMIC.value:
         raise HTTPException(status_code=400, detail="Invalid comic source_id")
-    provider = ComicProvider()
-    resolved = provider.resolve_item_reference(parsed.item_id)
-    if not resolved:
-        raise HTTPException(status_code=404, detail="Comic not found or not accessible")
-    units_payload = provider.get_units(resolved)
-    units = units_payload.get("units") or []
-    if parsed.unit_index < 0 or parsed.unit_index >= len(units):
-        raise HTTPException(status_code=404, detail="Content unit not found")
-    unit = units[parsed.unit_index]
-    total = int(unit.get("progress_total") or 0)
-    return ContentUnitProgressMetadata(
-        canonical_source_id=str(unit.get("source_id") or source_id),
-        progress_unit=str(unit.get("progress_unit") or "page"),
-        total=total,
-        title=unit.get("title"),
+    result = await db.execute(
+        select(SourceItemUnit)
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            ContentSource.source_id
+            == source_subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID
+        )
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_id == parsed.item_id)
+        .where(SourceItem.status == "active")
+        .where(SourceItemUnit.source_type == SourceType.COMIC.value)
+        .where(SourceItemUnit.unit_index == parsed.unit_index)
+        .where(SourceItemUnit.status == "active")
+        .limit(1)
     )
+    unit = result.scalar_one_or_none()
+    if unit is None:
+        await _trigger_content_index_refresh("visual-reading")
+        raise HTTPException(status_code=404, detail="Indexed comic unit not ready")
+    return _metadata_from_unit(unit)
 
 
 async def _sync_epub_progress_cursor(

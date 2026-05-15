@@ -6,6 +6,14 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import content_catalog as router
+from app.models.orm import (
+    ContentSource,
+    ContentProgress,
+    DownloadRecord,
+    SourceItem,
+    SourceItemUnit,
+    UserSourceSubscription,
+)
 
 
 class _ExecResult:
@@ -30,159 +38,225 @@ class _FakeDB:
         return self._results.pop(0)
 
 
+def _boom(*_args, **_kwargs):
+    raise AssertionError("provider scan must not run in indexed catalog path")
+
+
 def _patch_epub_provider(monkeypatch, provider_cls):
     import app.services.content_providers.epub_provider as epub_provider_module
 
     monkeypatch.setattr(epub_provider_module, "EpubProvider", provider_cls)
 
 
+async def _seed_indexed_epub(db_session, *, user_id="u1"):
+    source = ContentSource(
+        source_id="reading:indexed",
+        source_type="reading",
+        title="Indexed Reading",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id=user_id,
+            source_db_id=source.id,
+            status="active",
+        )
+    )
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="book-1.epub",
+        title="Book One",
+        item_type="book",
+        status="active",
+        cover_url="/cover.jpg",
+        detail_json={"filename": "book-1.epub", "indexed_epub_book_id": "stable-book"},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id=user_id,
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Unit A",
+            preview="Preview",
+            progress_unit="sentence",
+            progress_total=5,
+            content_profile="prose",
+            capabilities_json={"supports_sentence_study": True},
+            detail_json={"filename": "book-1.epub", "sentence_count": 5},
+            status="active",
+            indexed_generation=1,
+        )
+    )
+    await db_session.flush()
+    return item
+
+
+async def _seed_indexed_comic(db_session):
+    source = ContentSource(
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        title="Local Comic Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="comic-id",
+        title="Comic",
+        item_type="comic_book",
+        status="active",
+        cover_url="/thumb.jpg",
+        detail_json={
+            "filename": "comic.cbz",
+            "page_count": 4,
+            "cover_asset_path": "pages/0",
+            "metadata": {},
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="comic:comic-id:0",
+            source_type="comic",
+            unit_index=0,
+            title="Comic",
+            progress_unit="page",
+            progress_total=4,
+            content_profile="image_pages",
+            capabilities_json={},
+            detail_json={"filename": "comic.cbz", "page_count": 4},
+            status="active",
+            indexed_generation=1,
+        )
+    )
+    await db_session.flush()
+    return item
+
+
 @pytest.mark.asyncio
-async def test_get_content_catalog_and_units_endpoints(monkeypatch):
-    monkeypatch.setattr(
-        router,
-        "list_epub_books",
-        lambda allowed_filenames=None: {
-            "books": [
-                {"id": "book-1", "filename": "book-1.epub", "title": "Book One"},
-                {"id": "book-2", "filename": "book-2.epub", "title": "Book Two"},
-            ]
-        },
-    )
-    monkeypatch.setattr(
-        router,
-        "list_epub_articles",
-        lambda filename: {
-            "total_articles": 1,
-            "articles": [{"source_id": f"epub:{filename}:0", "title": "Unit A"}],
-            "toc": [{"id": "toc-a", "title": "Unit A", "children": []}],
-        },
-    )
+async def test_epub_catalog_and_units_read_index_without_provider_scan(
+    db_session, monkeypatch
+):
+    await _seed_indexed_epub(db_session, user_id="u1")
 
-    async def _list_access(_db, user_id):
-        return {"book-1.epub" if user_id == "u1" else "book-2.epub"}
+    class _ProviderBoom:
+        def __init__(self):
+            pass
 
-    monkeypatch.setattr(
-        router.source_subscription_service,
-        "list_accessible_epub_filenames",
-        _list_access,
-    )
+        list_books = _boom
+        get_articles = _boom
+        resolve_filename = _boom
 
-    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
-        _ = user_id
-        return item_reference
+    _patch_epub_provider(monkeypatch, _ProviderBoom)
 
-    monkeypatch.setattr(
-        router.source_subscription_service,
-        "resolve_user_accessible_epub_filename",
-        _resolve,
-    )
+    catalog = await router.get_content_catalog("epub", "u1", db_session)
+    units = await router.get_content_units("epub", "book-1.epub", "u1", db_session)
 
-    catalog = await router.get_content_catalog("epub", "u1", cast(Any, _FakeDB([])))
-    assert catalog["items"][0]["id"] == "book-1"
-
-    units = await router.get_content_units(
-        "epub", "book-1", "u1", cast(Any, _FakeDB([]))
-    )
+    assert catalog["items"][0]["id"] == "book-1.epub"
+    assert catalog["items"][0]["title"] == "Book One"
     assert units["title"] == "Book One"
-    assert units["units"][0]["source_id"] == "epub:book-1:0"
-    assert units["toc"] == [{"id": "toc-a", "title": "Unit A", "children": []}]
+    assert units["units"][0]["source_id"] == "epub:stable-book:0"
+
+
+@pytest.mark.asyncio
+async def test_comic_catalog_and_units_read_index_without_provider_scan(
+    db_session, monkeypatch
+):
+    await _seed_indexed_comic(db_session)
+
+    class _ProviderBoom:
+        list_books = _boom
+        resolve_item_reference = _boom
+        get_units = _boom
+
+    monkeypatch.setattr(router, "ComicProvider", _ProviderBoom)
+
+    catalog = await router.get_content_catalog("comic", "u1", db_session)
+    units = await router.get_content_units("comic", "comic-id", "u1", db_session)
+
+    assert catalog["items"][0]["id"] == "comic-id"
+    assert catalog["items"][0]["source_id"] == "comic:comic-id:0"
+    assert units["units"][0]["progress_unit"] == "page"
+
+
+@pytest.mark.asyncio
+async def test_get_content_catalog_and_units_endpoints(db_session):
+    await _seed_indexed_epub(db_session, user_id="u1")
+
+    catalog = await router.get_content_catalog("epub", "u1", db_session)
+    assert catalog["items"][0]["id"] == "book-1.epub"
+
+    units = await router.get_content_units("epub", "book-1.epub", "u1", db_session)
+    assert units["title"] == "Book One"
+    assert units["units"][0]["source_id"] == "epub:stable-book:0"
+    assert units["toc"] == []
 
     with pytest.raises(HTTPException) as exc:
-        await router.get_content_catalog("podcast", "u1", cast(Any, _FakeDB([])))
+        await router.get_content_catalog("podcast", "u1", db_session)
     assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio
-async def test_get_content_catalog_and_units_supports_comic(monkeypatch):
-    class _Provider:
-        def list_books(self):
-            return [
-                {
-                    "id": "comic-id",
-                    "filename": "comic.cbz",
-                    "title": "Comic",
-                    "page_count": 2,
-                    "cover_asset_path": "pages/0",
-                    "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
-                    "metadata": {"title": "Comic"},
-                }
-            ]
+async def test_get_content_catalog_and_units_supports_comic(db_session):
+    await _seed_indexed_comic(db_session)
 
-        def resolve_item_reference(self, item_reference):
-            return "comic.cbz" if item_reference in {"comic-id", "comic.cbz"} else None
-
-        def get_units(self, filename):
-            assert filename == "comic.cbz"
-            return {
-                "source_type": "comic",
-                "item_id": "comic-id",
-                "title": "Comic",
-                "total_units": 1,
-                "toc": [],
-                "units": [{"source_id": "comic:comic-id:0", "progress_unit": "page"}],
-            }
-
-    monkeypatch.setattr(router, "ComicProvider", _Provider)
-
-    catalog = await router.get_content_catalog(
-        "comic", "u1", cast(Any, _FakeDB([_ExecResult([])]))
-    )
+    catalog = await router.get_content_catalog("comic", "u1", db_session)
     assert catalog["items"][0]["id"] == "comic-id"
     assert catalog["items"][0]["source_id"] == "comic:comic-id:0"
     assert catalog["items"][0]["card_state"] == "new"
     assert catalog["items"][0]["progress"] is None
 
-    units = await router.get_content_units("comic", "comic-id", "u1", cast(Any, _FakeDB([])))
+    units = await router.get_content_units("comic", "comic-id", "u1", db_session)
     assert units["units"][0]["source_id"] == "comic:comic-id:0"
 
 
 @pytest.mark.asyncio
-async def test_get_comic_catalog_includes_progress_and_missing_file_history(monkeypatch):
+async def test_get_comic_catalog_includes_progress_and_missing_file_history(db_session):
     updated_at = datetime(2026, 5, 5, 9, 30)
-
-    class _Provider:
-        def list_books(self):
-            return [
-                {
-                    "id": "comic-id",
-                    "filename": "comic.cbz",
-                    "title": "Comic",
-                    "format": "cbz",
-                    "page_count": 4,
-                    "cover_asset_path": "pages/0",
-                    "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
-                    "metadata": {},
-                }
-            ]
-
-    monkeypatch.setattr(router, "ComicProvider", _Provider)
-
-    db = _FakeDB(
+    await _seed_indexed_comic(db_session)
+    db_session.add_all(
         [
-            _ExecResult(
-                [
-                    SimpleNamespace(
-                        source_id="comic:comic-id:0",
-                        anchor_kind="page",
-                        anchor_index=1,
-                        is_completed=False,
-                        completed_at=None,
-                        updated_at=updated_at,
-                    ),
-                    SimpleNamespace(
-                        source_id="comic:missing-id:0",
-                        anchor_kind="page",
-                        anchor_index=2,
-                        is_completed=False,
-                        completed_at=None,
-                        updated_at=updated_at,
-                    ),
-                ]
-            )
+            ContentProgress(
+                user_id="u1",
+                source_type="comic",
+                source_id="comic:comic-id:0",
+                anchor_kind="page",
+                anchor_index=1,
+                is_completed=False,
+                updated_at=updated_at,
+            ),
+            ContentProgress(
+                user_id="u1",
+                source_type="comic",
+                source_id="comic:missing-id:0",
+                anchor_kind="page",
+                anchor_index=2,
+                is_completed=False,
+                updated_at=updated_at,
+            ),
         ]
     )
+    await db_session.flush()
 
-    catalog = await router.get_content_catalog("comic", "u1", cast(Any, db))
+    catalog = await router.get_content_catalog("comic", "u1", db_session)
 
     assert catalog["items"][0]["card_state"] == "continue"
     assert catalog["items"][0]["native_progress_label"] == "Page 2/4"
@@ -194,37 +268,17 @@ async def test_get_comic_catalog_includes_progress_and_missing_file_history(monk
 
 
 @pytest.mark.asyncio
-async def test_get_content_units_requires_access(monkeypatch):
-    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
-        _ = (user_id, item_reference)
-        return None
-
-    monkeypatch.setattr(
-        router.source_subscription_service,
-        "resolve_user_accessible_epub_filename",
-        _resolve,
-    )
-
+async def test_get_content_units_requires_access(db_session):
     with pytest.raises(HTTPException) as exc:
-        await router.get_content_units("epub", "book-1", "u1", cast(Any, _FakeDB([])))
+        await router.get_content_units("epub", "book-1", "u1", db_session)
     assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_get_content_units_with_status_requires_access(monkeypatch):
-    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
-        _ = (user_id, item_reference)
-        return None
-
-    monkeypatch.setattr(
-        router.source_subscription_service,
-        "resolve_user_accessible_epub_filename",
-        _resolve,
-    )
-
+async def test_get_content_units_with_status_requires_access(db_session):
     with pytest.raises(HTTPException) as exc:
         await router.get_content_units_with_status(
-            "epub", "book-1", "u1", cast(Any, _FakeDB([]))
+            "epub", "book-1", "u1", db_session
         )
     assert exc.value.status_code == 404
 

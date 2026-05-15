@@ -1,6 +1,11 @@
 import pytest
 
-from app.api.routers.content_interfaces import content_catalog as content_catalog_router
+from app.models.orm import (
+    ContentSource,
+    DownloadRecord,
+    SourceItem,
+    UserSourceSubscription,
+)
 from app.services.content_providers import epub_provider as epub_provider_module
 from app.services.content_providers.epub_provider import EpubProvider
 from tests.helpers.epub_fixtures import (
@@ -12,32 +17,42 @@ from tests.helpers.epub_fixtures import (
 
 
 @pytest.mark.asyncio
-async def test_list_epub_books_scopes_to_user_access(client, monkeypatch):
-    async def _list_access(_db, user_id):
-        return {"test_book.epub"} if user_id == "default_user" else set()
-
-    monkeypatch.setattr(
-        content_catalog_router.source_subscription_service,
-        "list_accessible_epub_filenames",
-        _list_access,
+async def test_list_epub_books_scopes_to_user_access(client, db_session):
+    source = ContentSource(
+        source_id="reading:test",
+        source_type="reading",
+        title="Test Reading",
     )
-
-    monkeypatch.setattr(
-        content_catalog_router,
-        "list_epub_books",
-        lambda allowed_filenames=None: {
-            "books": [
-                {
-                    "id": "book_test_id",
-                    "filename": "test_book.epub",
-                    "title": "Test Book",
-                    "size_bytes": 1024 * 1024,
-                }
-            ]
-            if allowed_filenames and "test_book.epub" in allowed_filenames
-            else []
-        },
+    db_session.add(source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="default_user",
+            source_db_id=source.id,
+            status="active",
+        )
     )
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="test_book.epub",
+        title="Test Book",
+        item_type="book",
+        size_bytes=1024 * 1024,
+        status="active",
+        detail_json={"filename": "test_book.epub"},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="default_user",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    await db_session.flush()
 
     response = await client.get("/api/content/catalog/epub")
 
@@ -54,22 +69,7 @@ async def test_list_epub_books_scopes_to_user_access(client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_list_epub_books_empty(client, monkeypatch):
-    async def _list_access(_db, user_id):
-        _ = user_id
-        return set()
-
-    monkeypatch.setattr(
-        content_catalog_router.source_subscription_service,
-        "list_accessible_epub_filenames",
-        _list_access,
-    )
-    monkeypatch.setattr(
-        content_catalog_router,
-        "list_epub_books",
-        lambda allowed_filenames=None: {"books": []},
-    )
-
+async def test_list_epub_books_empty(client):
     response = await client.get("/api/content/catalog/epub")
     assert response.status_code == 200
     data = response.json()

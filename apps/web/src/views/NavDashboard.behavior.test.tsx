@@ -265,7 +265,7 @@ describe("NavDashboard behavior", () => {
     navMocks.getSubscriptions.mockResolvedValue({
       items: [
         {
-          subscription_id: 901,
+          subscription_id: 971,
           source_id: "builtin:reading:local",
           source_type: "reading",
           title: "Local EPUB Library",
@@ -313,6 +313,44 @@ describe("NavDashboard behavior", () => {
     expect(cover).not.toBeNull();
     expect(cover).toHaveAttribute("loading", "eager");
     expect(cover).toHaveAttribute("fetchpriority", "high");
+  });
+
+  it("does not request shelf data for visual-reading subscriptions", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSubscriptions.mockResolvedValue({
+      items: [
+        {
+          subscription_id: 901,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+        },
+        {
+          subscription_id: 999,
+          source_id: "builtin:visual-reading:local",
+          source_type: "visual-reading",
+          title: "Local Comic Library",
+        },
+      ],
+    });
+    navMocks.getSubscriptionShelf.mockResolvedValue({ items: [] });
+
+    render(
+      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Reading Sources");
+    await waitFor(() => {
+      expect(navMocks.getSubscriptionShelf).toHaveBeenCalled();
+    });
+    expect(
+      navMocks.getSubscriptionShelf.mock.calls.map((call) => call[0]),
+    ).toEqual(expect.arrayContaining([901]));
+    expect(
+      navMocks.getSubscriptionShelf.mock.calls.some((call) => call[0] === 999),
+    ).toBe(false);
   });
 
   it("keeps collection loading visible while lazy shelves are still loading", async () => {

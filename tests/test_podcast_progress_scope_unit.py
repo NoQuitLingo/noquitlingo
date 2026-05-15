@@ -11,9 +11,13 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
-from app.models.orm import ContentProgressCursor
+from app.models.orm import ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
 from app.services.content.podcast_progress_service import podcast_progress_service
 from app.services.content.podcast_service import podcast_service
+
+
+def _provider_boom(*_args, **_kwargs):
+    raise AssertionError("provider scan must not run in continue path")
 
 
 class _TrackingSession:
@@ -119,6 +123,52 @@ async def _seed_podcast_scope_data(db_session, user_id: str):
 
     await db_session.commit()
     return subscribed_episode, other_episode
+
+
+async def _seed_indexed_epub_unit(
+    db_session,
+    *,
+    item_id: str,
+    title: str,
+    source_id: str,
+    unit_index: int,
+    cover_url: str | None = None,
+):
+    source = ContentSource(
+        source_id="reading:indexed",
+        source_type="reading",
+        title="Indexed Reading",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=item_id,
+        title=title,
+        item_type="book",
+        status="active",
+        cover_url=cover_url,
+        detail_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=source_id,
+            source_type="epub",
+            unit_index=unit_index,
+            title=f"Chapter {unit_index + 1}",
+            progress_unit="sentence",
+            progress_total=120,
+            content_profile="prose",
+            status="active",
+            detail_json={},
+        )
+    )
 
 
 @pytest.mark.asyncio
@@ -508,6 +558,15 @@ async def test_continue_items_does_not_load_epub_articles_for_dashboard(
     now = datetime.utcnow()
     source_id = "epub:test-book:2"
 
+    await _seed_indexed_epub_unit(
+        db_session,
+        item_id="test-book.epub",
+        title="Test Book",
+        source_id=source_id,
+        unit_index=2,
+        cover_url="/covers/test-book.jpg",
+    )
+
     db_session.add(
         ContentProgressCursor(
             user_id=user_id,
@@ -522,28 +581,7 @@ async def test_continue_items_does_not_load_epub_articles_for_dashboard(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(
-        continue_items_service,
-        "_book_maps",
-        lambda: (
-            {
-                "test-book": {
-                    "id": "test-book",
-                    "filename": "local-cache/test-book.epub",
-                    "title": "Test Book",
-                    "thumbnail_url": "/covers/test-book.jpg",
-                }
-            },
-            {
-                "local-cache/test-book.epub": {
-                    "id": "test-book",
-                    "filename": "local-cache/test-book.epub",
-                    "title": "Test Book",
-                    "thumbnail_url": "/covers/test-book.jpg",
-                }
-            },
-        ),
-    )
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
 
     payload = await get_continue_items(limit=5, user_id=user_id, db=db_session)
 

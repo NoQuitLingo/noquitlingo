@@ -258,3 +258,34 @@ async def test_discover_prefers_builtin_index(client, monkeypatch):
     assert len(payload["items"]) == 1
     assert payload["items"][0]["source_id"] == "awesome-english-ebooks-01_economist"
     assert payload["items"][0]["source_type"] == "reading"
+
+
+@pytest.mark.asyncio
+async def test_list_user_subscriptions_ensures_builtin_visual_reading_source(db_session):
+    rows = await subscription_service.list_user_subscriptions(
+        db_session,
+        user_id="default_user",
+    )
+
+    source_ids = {source.source_id for _sub, source in rows}
+    assert subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID in source_ids
+
+
+@pytest.mark.asyncio
+async def test_builtin_visual_reading_source_cannot_be_unsubscribed(db_session):
+    rows = await subscription_service.list_user_subscriptions(
+        db_session,
+        user_id="default_user",
+    )
+    visual_subscription = next(
+        sub
+        for sub, source in rows
+        if source.source_id == subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID
+    )
+
+    with pytest.raises(ValueError, match="Built-in local sources cannot be unsubscribed"):
+        await subscription_service.disable_subscription(
+            db_session,
+            user_id="default_user",
+            subscription_id=visual_subscription.id,
+        )

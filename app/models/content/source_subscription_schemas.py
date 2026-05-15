@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 class DiscoverSourceType(str, Enum):
     READING = "reading"
+    VISUAL_READING = "visual-reading"
     PODCAST = "podcast"
     AUDIOBOOK = "audiobook"
 

@@ -1,11 +1,15 @@
 from datetime import UTC, date, datetime
-from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
 from app.database import performance_aggregations
+from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
 from app.services.content import continue_items_service
+
+
+def _provider_boom(*_args, **_kwargs):
+    raise AssertionError("provider scan must not run in continue path")
 
 
 class _ScalarRows:
@@ -43,52 +47,60 @@ class _FakeDb:
         return self._results.pop(0)
 
 
-class _FakeEpubProvider:
-    def get_articles(self, _candidate):
-        return [
-            {"title": "One", "block_sentence_count": 8, "content_profile": "prose"},
-            {"title": "Two", "block_sentence_count": 10, "content_profile": "prose"},
-            {"title": "Three", "block_sentence_count": 9, "content_profile": "prose"},
-        ]
-
-    def get_block_sentence_count(self, article):
-        return int(article.get("block_sentence_count") or 0)
-
-
 @pytest.mark.asyncio
-async def test_epub_continue_uses_content_progress_anchor(monkeypatch):
-    monkeypatch.setattr(
-        continue_items_service,
-        "_book_maps",
-        lambda: (
-            {"book": {"id": "book", "filename": "book.epub", "title": "Book"}},
-            {"book.epub": {"id": "book", "filename": "book.epub", "title": "Book"}},
-        ),
+async def test_epub_continue_uses_content_progress_anchor(db_session, monkeypatch):
+    source = ContentSource(
+        source_id="reading:indexed",
+        source_type="reading",
+        title="Indexed Reading",
+        status="active",
     )
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _FakeEpubProvider)
+    db_session.add(source)
+    await db_session.flush()
+
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="book.epub",
+        title="Book",
+        item_type="book",
+        status="active",
+        detail_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:book:2",
+            source_type="epub",
+            unit_index=2,
+            title="Three",
+            progress_unit="sentence",
+            progress_total=9,
+            content_profile="prose",
+            status="active",
+            detail_json={},
+        )
+    )
 
     updated_at = datetime(2026, 4, 30, 12, 0, tzinfo=UTC)
-    db = cast(
-        Any,
-        _FakeDb(
-            [
-                _ExecResult([]),
-                _ExecResult(
-                    [
-                        SimpleNamespace(
-                            source_id="epub:book:2",
-                            anchor_kind="sentence",
-                            anchor_index=4,
-                            updated_at=updated_at,
-                        )
-                    ]
-                )
-            ]
-        ),
+    db_session.add(
+        ContentProgress(
+            user_id="u1",
+            source_type="epub",
+            source_id="epub:book:2",
+            anchor_kind="sentence",
+            anchor_index=4,
+            updated_at=updated_at,
+        )
     )
+    await db_session.commit()
+
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
 
     items = await continue_items_service._build_epub_continue_items(
-        db=db,
+        db=db_session,
         user_id="u1",
     )
 
@@ -96,7 +108,7 @@ async def test_epub_continue_uses_content_progress_anchor(monkeypatch):
     item = items[0]
     assert item["source_id"] == "epub:book:2"
     assert item["progress_percent"] == 56
-    assert item["updated_at"] == updated_at.isoformat()
+    assert item["updated_at"] == updated_at.replace(tzinfo=None).isoformat()
     assert item["path"] == "/reading?source_id=epub%3Abook%3A2"
 
 

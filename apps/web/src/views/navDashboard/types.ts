@@ -4,7 +4,11 @@ export type DashboardView = "home" | "collection" | "source";
 export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
 export type SourceType = "epub" | "podcast" | "audiobook" | "comic";
 
-export type SubscriptionSourceType = "reading" | "podcast" | "audiobook";
+export type SubscriptionSourceType =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading";
 
 export interface SubscriptionItem {
   subscription_id: number;

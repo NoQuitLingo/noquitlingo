@@ -58,6 +58,7 @@ PODCAST_SOURCE_PREFIX = "podcast:rss:"
 BUILTIN_SOURCE_PREFIX = "builtin:"
 BUILTIN_LOCAL_PROVIDER = "builtin_local"
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
+BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
 BUILTIN_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:local"
 _DATE_TOKEN_PATTERN = re.compile(r"(20\d{2})[-./](\d{1,2})[-./](\d{1,2})")
 
@@ -75,6 +76,12 @@ def _builtin_source_definitions() -> List[Dict[str, Any]]:
             "source_type": DiscoverSourceType.READING,
             "title": "Local EPUB Library",
             "summary": "Auto-managed local EPUB resources.",
+        },
+        {
+            "source_id": BUILTIN_VISUAL_READING_SOURCE_ID,
+            "source_type": DiscoverSourceType.VISUAL_READING,
+            "title": "Local Comic Library",
+            "summary": "Auto-managed local ZIP/CBZ visual reading resources.",
         },
         {
             "source_id": BUILTIN_AUDIOBOOK_SOURCE_ID,

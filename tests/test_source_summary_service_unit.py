@@ -4,32 +4,116 @@ from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
     SourceCollectionSummary,
 )
+from app.models.orm import ContentSource, DownloadRecord, SourceItem, UserSourceSubscription
 from app.services.content import source_summary_service
+from app.services.content import visual_reading_library_service
+
+
+class _FakeSessionContext:
+    def __init__(self, db):
+        self.db = db
+
+    async def __aenter__(self):
+        return self.db
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+class _StaleSwrCache:
+    def __init__(self):
+        self.refresh_calls = []
+
+    async def get(self, key):
+        return ContentSourceSummaryResponse(
+            collections={"reading": SourceCollectionSummary(count=99)}
+        ), "stale"
+
+    async def refresh_in_background(
+        self,
+        key,
+        refresh_fn,
+        *,
+        fresh_seconds,
+        stale_seconds,
+    ):
+        self.refresh_calls.append((key, fresh_seconds, stale_seconds))
+        await refresh_fn()
+
+
+class _CachingSwrCache:
+    def __init__(self):
+        self.store = {}
+        self.get_calls = []
+        self.set_calls = []
+
+    async def get(self, key):
+        self.get_calls.append(key)
+        if key not in self.store:
+            return None, "miss"
+        return self.store[key], "fresh"
+
+    async def set(self, key, value, *, fresh_seconds, stale_seconds):
+        self.set_calls.append((key, fresh_seconds, stale_seconds))
+        self.store[key] = value
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_uses_short_ttl_cache(monkeypatch):
+async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatch):
+    swr = _StaleSwrCache()
     build_calls = []
 
     class FakeCacheService:
-        def __init__(self):
-            self.store = {}
-            self.set_calls = []
+        async def get_version(self, domain, user_id):
+            return 11
 
+        def namespaced(self, *parts):
+            return ":".join(parts)
+
+    async def fake_build(db, *, user_id, preview_limit=3):
+        build_calls.append((db, user_id, preview_limit))
+        return ContentSourceSummaryResponse(
+            collections={"reading": SourceCollectionSummary(count=1)}
+        )
+
+    monkeypatch.setattr(source_summary_service, "cache_service", FakeCacheService())
+    monkeypatch.setattr(source_summary_service, "swr_cache", swr, raising=False)
+    monkeypatch.setattr(
+        source_summary_service,
+        "AsyncSessionLocal",
+        lambda: _FakeSessionContext("refresh-db"),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        source_summary_service,
+        "_build_content_source_summary",
+        fake_build,
+    )
+
+    response = await source_summary_service.get_content_source_summary(
+        "request-db",
+        user_id="u1",
+        preview_limit=2,
+    )
+
+    assert response.collections["reading"].count == 99
+    assert build_calls == [("refresh-db", "u1", 2)]
+    assert swr.refresh_calls == [("content:source-summary:u:u1:ver:11:preview:2", 30, 900)]
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_uses_swr_cache(monkeypatch):
+    build_calls = []
+
+    class FakeCacheService:
         async def get_version(self, domain, user_id):
             return 7
 
         def namespaced(self, *parts):
             return ":".join(parts)
 
-        async def get(self, key):
-            return self.store.get(key)
-
-        async def set(self, key, value, ttl_seconds):
-            self.set_calls.append((key, ttl_seconds))
-            self.store[key] = value
-
     fake_cache = FakeCacheService()
+    swr = _CachingSwrCache()
 
     async def fake_build(db, *, user_id, preview_limit=3):
         build_calls.append((db, user_id, preview_limit))
@@ -37,25 +121,124 @@ async def test_content_source_summary_uses_short_ttl_cache(monkeypatch):
             collections={
                 "reading": SourceCollectionSummary(count=len(build_calls)),
             }
-        )
+            )
 
     monkeypatch.setattr(source_summary_service, "cache_service", fake_cache)
+    monkeypatch.setattr(source_summary_service, "swr_cache", swr)
     monkeypatch.setattr(
         source_summary_service,
         "_build_content_source_summary",
         fake_build,
     )
 
-    first = await source_summary_service.get_content_source_summary(
-        object(), user_id="u1"
-    )
+    request_db = object()
+    first = await source_summary_service.get_content_source_summary(request_db, user_id="u1")
     second = await source_summary_service.get_content_source_summary(
         object(), user_id="u1"
     )
 
     assert first.collections["reading"].count == 1
     assert second.collections["reading"].count == 1
-    assert len(build_calls) == 1
-    assert fake_cache.set_calls == [
-        ("content:source-summary:u:u1:ver:7:preview:3", 30)
+    assert build_calls == [(request_db, "u1", 3)]
+    assert swr.get_calls == [
+        "content:source-summary:u:u1:ver:7:preview:3",
+        "content:source-summary:u:u1:ver:7:preview:3",
     ]
+    assert swr.set_calls == [("content:source-summary:u:u1:ver:7:preview:3", 30, 900)]
+
+
+def _boom(*_args, **_kwargs):
+    raise AssertionError("provider-backed visual catalog must not run in source summary")
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_reads_indexed_items_without_visual_provider(
+    db_session,
+    monkeypatch,
+):
+    reading_source = ContentSource(
+        source_id="reading:summary-indexed",
+        source_type="reading",
+        title="Reading Source",
+        status="active",
+    )
+    audiobook_source = ContentSource(
+        source_id="builtin:audiobook:local",
+        source_type="audiobook",
+        title="Local Audiobook Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    visual_source = ContentSource(
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        title="Local Comic Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    db_session.add_all([reading_source, audiobook_source, visual_source])
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="u1",
+            source_db_id=reading_source.id,
+            status="active",
+        )
+    )
+    reading_item = SourceItem(
+        source_db_id=reading_source.id,
+        item_id="summary.epub",
+        title="Summary Reading",
+        item_type="book",
+        status="active",
+        cover_url="/reading.jpg",
+        capabilities_json={"reading": "native"},
+    )
+    audio_item = SourceItem(
+        source_db_id=audiobook_source.id,
+        item_id="audio-1",
+        title="Summary Audio",
+        item_type="audiobook_book",
+        status="active",
+        cover_url="/audio.jpg",
+    )
+    comic_item = SourceItem(
+        source_db_id=visual_source.id,
+        item_id="comic-1",
+        title="Summary Comic",
+        item_type="comic_book",
+        status="active",
+        cover_url="/comic.jpg",
+        detail_json={"format": "cbz", "page_count": 9},
+    )
+    db_session.add_all([reading_item, audio_item, comic_item])
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=reading_source.id,
+            item_db_id=reading_item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    await db_session.flush()
+    monkeypatch.setattr(
+        visual_reading_library_service,
+        "build_visual_reading_catalog",
+        _boom,
+    )
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=3,
+    )
+
+    assert response.collections["reading"].count == 1
+    assert response.collections["reading"].previews[0].title == "Summary Reading"
+    assert response.collections["audiobook"].count == 1
+    assert response.collections["audiobook"].previews[0].cover_url == "/audio.jpg"
+    assert response.collections["visual-reading"].count == 1
+    assert response.collections["visual-reading"].previews[0].title == "Summary Comic"
+    assert response.collections["visual-reading"].previews[0].stat == "9 pages"

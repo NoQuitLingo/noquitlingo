@@ -93,6 +93,23 @@ async def lifespan(app: FastAPI):
     discover_prewarm_task = asyncio.create_task(run_discover_prewarm())
     background_tasks.append(("discover_sources_prewarm", discover_prewarm_task))
 
+    from app.services.content.content_index_service import (
+        run_content_index_startup_prewarm,
+        run_periodic_content_index_scan,
+    )
+
+    if settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED:
+        content_index_prewarm_task = asyncio.create_task(
+            run_content_index_startup_prewarm()
+        )
+        background_tasks.append(("content_index_prewarm", content_index_prewarm_task))
+
+    if int(settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS or 0) > 0:
+        content_index_periodic_task = asyncio.create_task(
+            run_periodic_content_index_scan()
+        )
+        background_tasks.append(("content_index_periodic", content_index_periodic_task))
+
     async def log_context_explain_cache_status():
         await asyncio.sleep(2)
         try:

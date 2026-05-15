@@ -35,6 +35,19 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 - `POST /api/downloads/{download_id}/verify?strict=true` adds checksum verification (`sha256`) on top of fast checks.
 - Derivable `podcast_intensive` preparation writes mode-scoped `download_records` statuses (`queued/downloading/completed/failed`).
 
+## Persistent Content Index Contracts
+
+- File parsing for Reading EPUB, visual-reading ZIP/CBZ, and Audiobook catalog/unit metadata belongs to background content indexers, not `/nav` request paths.
+- `source_items` is the item-level index for books, comics, audiobooks, and podcast-adjacent source shelves.
+- `source_item_units` is the unit-level index for chapters/pages/tracks. Nav-facing continue, source-summary, catalog, units, and progress metadata paths should read this table instead of provider scans.
+- `content_index_states` stores per-scope generation/status/rerun state. Repeated scans are idempotent; stale cleanup only runs after successful scans and only for the latest generation.
+- Manual rebuild command:
+  ```powershell
+  uv run python scripts/rebuild_content_index.py --scope all
+  ```
+- Supported rebuild scopes are `reading`, `visual-reading`, `audiobook`, and `all`. The script runs synchronously, prints JSON stats, and exits non-zero if any selected scope fails.
+- User-level aggregate responses (`/api/content/continue`, `/api/content/source-summary`) use in-memory stale-while-revalidate caching: fresh for 30 seconds, stale for 15 minutes, with refresh builders opening their own DB sessions.
+
 ## Storage Root and Path Contracts
 
 - Public content storage config is `CONTENT_ROOT` (default `<USER_HOME>/content`).

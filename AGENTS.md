@@ -402,6 +402,7 @@ Detailed contract moved to `docs/playbooks/content-protocol-epub.md`.
   - Desktop web settings now use one unified content root (`desktopContentDownloadDir`) injected as backend `CONTENT_ROOT`; podcast offline audio is stored under `CONTENT_ROOT/downloads/podcasts`.
   - Built-in local subscriptions (`builtin:reading:local`, `builtin:audiobook:local`) are always active and non-unsubscribable; local-library directories stay isolated from remote download storage.
   - Built-in local Reading scans `CONTENT_ROOT/library/books` for Calibre-style book folders; EPUB/MOBI/AZW/AZW3 materialize to the managed `CONTENT_ROOT/cache/converted-epub` cache through Calibre `ebook-convert`, and PDF remains catalog-visible but unsupported.
+  - Persistent content index ownership: `source_items` stores item-level metadata, `source_item_units` stores chapter/page/track metadata, and nav-facing continue/source-summary/catalog/units/progress metadata paths should read the index instead of provider filesystem scans. Manual rebuild: `uv run python scripts/rebuild_content_index.py --scope all`.
   - Podcast-in-library view must reuse channel discovery UI (`PodcastChannelDiscovery`) and keep `/podcast/search` behavior aligned.
   - Discover fetch remains GitHub-token-aware with TTL cache + stale-while-refresh single-flight behavior, and discover tab avoids duplicate bootstrap fetches.
 

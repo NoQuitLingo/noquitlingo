@@ -7,43 +7,10 @@ from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 
 from app.models.content.content_schemas import ContentAnchor
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content import content_catalog_service
 from app.services.content import content_progress_service as service
 from app.services.content.content_progress_service import validate_anchor_for_unit
-
-
-class _FakeEpubProvider:
-    def __init__(
-        self,
-        *,
-        book_id: str = "stable-book-id",
-        articles: list[dict] | None = None,
-    ):
-        self._book_id = book_id
-        self._articles = articles or []
-
-    def get_book_id(self, filename: str) -> str:
-        return self._book_id
-
-    def get_articles(self, filename: str) -> list[dict]:
-        return self._articles
-
-    def get_block_sentence_count(self, article: dict) -> int:
-        return int(article.get("block_sentence_count") or 0)
-
-
-class _FakeSourceSubscriptionService:
-    def __init__(self, resolved: str | None):
-        self._resolved = resolved
-
-    async def resolve_user_accessible_epub_filename(
-        self,
-        db,
-        *,
-        user_id: str,
-        item_reference: str,
-    ) -> str | None:
-        return self._resolved
 
 
 class _EmptyExecuteResult:
@@ -142,6 +109,61 @@ async def _noop_progress_cursor(*_args, **_kwargs):
     return SimpleNamespace()
 
 
+def _provider_boom(*_args, **_kwargs):
+    raise AssertionError("provider parsing must not run in progress metadata path")
+
+
+async def _seed_indexed_unit(
+    db_session,
+    *,
+    content_source_id: str,
+    content_source_type: str,
+    item_id: str,
+    item_title: str,
+    unit_source_id: str,
+    unit_source_type: str,
+    unit_index: int,
+    unit_title: str,
+    progress_unit: str,
+    progress_total: int,
+    item_detail: dict | None = None,
+):
+    source = ContentSource(
+        source_id=content_source_id,
+        source_type=content_source_type,
+        title=item_title,
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=item_id,
+        title=item_title,
+        item_type="book" if content_source_type == "reading" else "comic_book",
+        status="active",
+        detail_json=item_detail or {},
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    unit = SourceItemUnit(
+        source_item_id=item.id,
+        source_id=unit_source_id,
+        source_type=unit_source_type,
+        unit_index=unit_index,
+        title=unit_title,
+        progress_unit=progress_unit,
+        progress_total=progress_total,
+        status="active",
+        detail_json={},
+    )
+    db_session.add(unit)
+    await db_session.flush()
+    return item, unit
+
+
 def test_validate_sentence_anchor_accepts_valid_index():
     validate_anchor_for_unit(
         anchor_kind="sentence",
@@ -174,26 +196,135 @@ def test_validate_anchor_rejects_out_of_range_index():
 
 
 @pytest.mark.asyncio
-async def test_resolve_epub_unit_metadata_returns_progress_unit_and_total(monkeypatch):
-    fake_provider = _FakeEpubProvider(
-        articles=[
-            {
-                "title": "Chapter 1",
-                "block_sentence_count": 12,
-                "content_profile": "prose",
-            }
-        ]
+async def test_resolve_epub_unit_metadata_reads_index_without_provider_scan(
+    db_session, monkeypatch
+):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id:2",
+        unit_source_type="epub",
+        unit_index=2,
+        unit_title="Indexed Chapter",
+        progress_unit="sentence",
+        progress_total=12,
+        item_detail={
+            "indexed_epub_book_id": "stable-book-id",
+            "filename": "local-cache/book.epub",
+        },
     )
-    monkeypatch.setattr(service, "EpubProvider", lambda: fake_provider, raising=False)
-    monkeypatch.setattr(
-        service,
-        "source_subscription_service",
-        _FakeSourceSubscriptionService("book.epub"),
-        raising=False,
-    )
+    await db_session.commit()
+    monkeypatch.setattr(service, "EpubProvider", _provider_boom, raising=False)
 
     metadata = await service.resolve_content_unit_progress_metadata(
-        object(),
+        db_session,
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:stable-book-id:2",
+    )
+
+    assert metadata.canonical_source_id == "epub:stable-book-id:2"
+    assert metadata.progress_unit == "sentence"
+    assert metadata.total == 12
+    assert metadata.title == "Indexed Chapter"
+
+
+@pytest.mark.asyncio
+async def test_resolve_comic_unit_metadata_reads_index_without_provider_scan(
+    db_session, monkeypatch
+):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:visual-reading:local",
+        content_source_type="visual-reading",
+        item_id="comic-id",
+        item_title="Indexed Comic",
+        unit_source_id="comic:comic-id:0",
+        unit_source_type="comic",
+        unit_index=0,
+        unit_title="Indexed Comic",
+        progress_unit="page",
+        progress_total=184,
+        item_detail={"page_count": 184},
+    )
+    await db_session.commit()
+    monkeypatch.setattr(service, "ComicProvider", _provider_boom, raising=False)
+
+    metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="user-1",
+        source_type="comic",
+        source_id="comic:comic-id:0",
+    )
+
+    assert metadata.canonical_source_id == "comic:comic-id:0"
+    assert metadata.progress_unit == "page"
+    assert metadata.total == 184
+    assert metadata.title == "Indexed Comic"
+
+
+@pytest.mark.asyncio
+async def test_resolve_epub_missing_index_unit_returns_index_not_ready(
+    db_session, monkeypatch
+):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id:0",
+        unit_source_type="epub",
+        unit_index=0,
+        unit_title="Opening",
+        progress_unit="sentence",
+        progress_total=8,
+        item_detail={"indexed_epub_book_id": "stable-book-id"},
+    )
+    await db_session.commit()
+    monkeypatch.setattr(service, "EpubProvider", _provider_boom, raising=False)
+    scheduled_scopes = []
+
+    async def _fake_trigger(scope: str):
+        scheduled_scopes.append(scope)
+
+    monkeypatch.setattr(service, "_trigger_content_index_refresh", _fake_trigger)
+
+    with pytest.raises(HTTPException) as exc:
+        await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="user-1",
+            source_type="epub",
+            source_id="epub:stable-book-id:5",
+        )
+
+    assert exc.value.status_code == 404
+    assert "index" in str(exc.value.detail).lower()
+    assert scheduled_scopes == ["reading"]
+
+
+@pytest.mark.asyncio
+async def test_resolve_epub_unit_metadata_returns_progress_unit_and_total(db_session):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Book",
+        unit_source_id="epub:book.epub:0",
+        unit_source_type="epub",
+        unit_index=0,
+        unit_title="Chapter 1",
+        progress_unit="sentence",
+        progress_total=12,
+    )
+    await db_session.commit()
+
+    metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
         user_id="user-1",
         source_type="epub",
         source_id="epub:book.epub:0",
@@ -204,20 +335,24 @@ async def test_resolve_epub_unit_metadata_returns_progress_unit_and_total(monkey
 
 
 @pytest.mark.asyncio
-async def test_resolve_epub_unit_metadata_returns_canonical_source_id(monkeypatch):
-    fake_provider = _FakeEpubProvider(
-        articles=[{}, {}, {"block_sentence_count": 8, "content_profile": "prose"}]
+async def test_resolve_epub_unit_metadata_returns_canonical_source_id(db_session):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="filename-alias",
+        item_title="Book",
+        unit_source_id="epub:stable-book-id:2",
+        unit_source_type="epub",
+        unit_index=2,
+        unit_title="Chapter 3",
+        progress_unit="sentence",
+        progress_total=8,
     )
-    monkeypatch.setattr(service, "EpubProvider", lambda: fake_provider, raising=False)
-    monkeypatch.setattr(
-        service,
-        "source_subscription_service",
-        _FakeSourceSubscriptionService("resolved.epub"),
-        raising=False,
-    )
+    await db_session.commit()
 
     metadata = await service.resolve_content_unit_progress_metadata(
-        object(),
+        db_session,
         user_id="user-1",
         source_type="epub",
         source_id="epub:filename-alias:2",
@@ -227,28 +362,24 @@ async def test_resolve_epub_unit_metadata_returns_canonical_source_id(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_resolve_comic_unit_metadata_returns_page_total(monkeypatch):
-    class _Provider:
-        def resolve_item_reference(self, item_reference):
-            return "comic.cbz" if item_reference == "comic-id" else None
-
-        def get_units(self, filename):
-            assert filename == "comic.cbz"
-            return {
-                "units": [
-                    {
-                        "source_id": "comic:comic-id:0",
-                        "title": "Comic",
-                        "progress_unit": "page",
-                        "progress_total": 3,
-                    }
-                ]
-            }
-
-    monkeypatch.setattr(service, "ComicProvider", _Provider, raising=False)
+async def test_resolve_comic_unit_metadata_returns_page_total(db_session):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:visual-reading:local",
+        content_source_type="visual-reading",
+        item_id="comic-id",
+        item_title="Comic",
+        unit_source_id="comic:comic-id:0",
+        unit_source_type="comic",
+        unit_index=0,
+        unit_title="Comic",
+        progress_unit="page",
+        progress_total=3,
+    )
+    await db_session.commit()
 
     metadata = await service.resolve_content_unit_progress_metadata(
-        object(),
+        db_session,
         user_id="user-1",
         source_type="comic",
         source_id="comic:comic-id:0",
@@ -326,17 +457,10 @@ def test_page_progress_total_uses_dense_page_count_not_sentence_count():
 
 
 @pytest.mark.asyncio
-async def test_resolve_epub_unit_metadata_rejects_inaccessible_source(monkeypatch):
-    monkeypatch.setattr(
-        service,
-        "source_subscription_service",
-        _FakeSourceSubscriptionService(None),
-        raising=False,
-    )
-
+async def test_resolve_epub_unit_metadata_rejects_inaccessible_source(db_session):
     with pytest.raises(HTTPException) as exc:
         await service.resolve_content_unit_progress_metadata(
-            object(),
+            db_session,
             user_id="user-1",
             source_type="epub",
             source_id="epub:missing-book:0",

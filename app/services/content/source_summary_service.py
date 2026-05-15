@@ -3,6 +3,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import AsyncSessionLocal
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
     SourceCollectionPreviewItem,
@@ -11,13 +12,13 @@ from app.models.content.source_subscription_schemas import (
 from app.models.orm import SourceItem
 from app.services.content import source_subscription_service
 from app.services.content.podcast_service import podcast_service
-from app.services.content import visual_reading_library_service
-from app.services.content_providers.comic.provider import ComicProvider
 from app.services.core.cache_service import cache_service
+from app.services.core.swr_cache import swr_cache
 
 
 COLLECTION_IDS = ("reading", "podcast", "audiobook", "visual-reading")
-SOURCE_SUMMARY_CACHE_TTL_SECONDS = 30
+SOURCE_SUMMARY_CACHE_FRESH_SECONDS = 30
+SOURCE_SUMMARY_CACHE_STALE_SECONDS = 15 * 60
 
 
 def _empty_collections() -> dict[str, SourceCollectionSummary]:
@@ -89,8 +90,21 @@ async def get_content_source_summary(
         "preview",
         str(preview_limit),
     )
-    cached = await cache_service.get(cache_key)
-    if cached is not None:
+    cached, state = await swr_cache.get(cache_key)
+    if state == "fresh":
+        if isinstance(cached, ContentSourceSummaryResponse):
+            return cached
+        return ContentSourceSummaryResponse.model_validate(cached)
+    if state == "stale":
+        await swr_cache.refresh_in_background(
+            cache_key,
+            lambda: _build_content_source_summary_in_new_session(
+                user_id=user_id,
+                preview_limit=preview_limit,
+            ),
+            fresh_seconds=SOURCE_SUMMARY_CACHE_FRESH_SECONDS,
+            stale_seconds=SOURCE_SUMMARY_CACHE_STALE_SECONDS,
+        )
         if isinstance(cached, ContentSourceSummaryResponse):
             return cached
         return ContentSourceSummaryResponse.model_validate(cached)
@@ -100,12 +114,26 @@ async def get_content_source_summary(
         user_id=user_id,
         preview_limit=preview_limit,
     )
-    await cache_service.set(
+    await swr_cache.set(
         cache_key,
         response,
-        ttl_seconds=SOURCE_SUMMARY_CACHE_TTL_SECONDS,
+        fresh_seconds=SOURCE_SUMMARY_CACHE_FRESH_SECONDS,
+        stale_seconds=SOURCE_SUMMARY_CACHE_STALE_SECONDS,
     )
     return response
+
+
+async def _build_content_source_summary_in_new_session(
+    *,
+    user_id: str,
+    preview_limit: int,
+) -> ContentSourceSummaryResponse:
+    async with AsyncSessionLocal() as db:
+        return await _build_content_source_summary(
+            db,
+            user_id=user_id,
+            preview_limit=preview_limit,
+        )
 
 
 async def _build_content_source_summary(
@@ -179,6 +207,30 @@ async def _build_content_source_summary(
                         )
                     )
 
+        if source_type == "visual-reading":
+            for item in items:
+                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                collections["visual-reading"].count += 1
+                if _preview_limit(collections["visual-reading"].previews, preview_limit):
+                    page_count = detail.get("page_count")
+                    collections["visual-reading"].previews.append(
+                        SourceCollectionPreviewItem(
+                            id=f"comic:{item.item_id}",
+                            source_type="comic",
+                            item_id=item.item_id,
+                            title=_safe_title(item.title, "Untitled comic"),
+                            subtitle=_safe_title(detail.get("format"), "comic").upper(),
+                            cover_url=item.cover_url,
+                            summary=item.summary
+                            or "Image-based story with saved page progress.",
+                            stat=(
+                                f"{page_count} pages"
+                                if isinstance(page_count, int)
+                                else None
+                            ),
+                        )
+                    )
+
     feeds = await podcast_service.get_subscriptions(db, user_id)
     collections["podcast"].count = len(feeds)
     for feed in feeds[: max(preview_limit, 0)]:
@@ -196,31 +248,6 @@ async def _build_content_source_summary(
                     f"{feed.get('episode_count')} episodes"
                     if isinstance(feed.get("episode_count"), int)
                     else "Subscribed"
-                ),
-            )
-        )
-
-    comic_items = await visual_reading_library_service.build_visual_reading_catalog(
-        db=db,
-        user_id=user_id,
-        provider=ComicProvider(),
-    )
-    collections["visual-reading"].count = len(comic_items)
-    for index, item in enumerate(comic_items[: max(preview_limit, 0)]):
-        item_id = _safe_title(item.get("id") or item.get("filename"), f"comic-{index}")
-        collections["visual-reading"].previews.append(
-            SourceCollectionPreviewItem(
-                id=f"comic:{item_id}",
-                source_type="comic",
-                item_id=item_id,
-                title=_safe_title(item.get("title") or item.get("filename"), "Untitled comic"),
-                subtitle=_safe_title(item.get("format"), "comic").upper(),
-                cover_url=item.get("thumbnail_url"),
-                summary="Image-based story with saved page progress.",
-                stat=(
-                    f"{item.get('page_count')} pages"
-                    if isinstance(item.get("page_count"), int)
-                    else None
                 ),
             )
         )

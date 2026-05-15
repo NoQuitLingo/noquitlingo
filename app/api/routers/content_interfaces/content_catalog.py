@@ -1,5 +1,4 @@
 from typing import Optional
-import hashlib
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,9 +8,8 @@ from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
 from app.services.core.cache_service import cache_service
-from app.services.content import source_subscription_service
 from app.services.content import content_catalog_service
-from app.services.content import visual_reading_library_service
+from app.services.content import content_index_query_service
 from app.services.content_providers.comic.provider import ComicProvider
 
 router = APIRouter()
@@ -25,11 +23,9 @@ async def get_content_catalog(
 ):
     """Return provider catalog for a source type."""
     if source_type == SourceType.COMIC.value:
-        provider = ComicProvider()
-        items = await visual_reading_library_service.build_visual_reading_catalog(
+        items = await content_index_query_service.list_indexed_comic_catalog(
             db=db,
             user_id=user_id,
-            provider=provider,
         )
         return {"source_type": source_type, "items": items}
 
@@ -38,34 +34,13 @@ async def get_content_catalog(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
         )
 
-    allowed_filenames = (
-        await source_subscription_service.list_accessible_epub_filenames(
-            db, user_id=user_id
-        )
-    )
-    allowed_hash = hashlib.sha1(
-        "|".join(sorted(allowed_filenames)).encode("utf-8")
-    ).hexdigest()[:12]
-    cache_key = cache_service.namespaced(
-        "content",
-        "catalog",
-        "u",
-        user_id,
-        "st",
-        source_type,
-        "allow",
-        allowed_hash,
-    )
-    cached = await cache_service.get(cache_key)
-    if cached is not None:
-        return cached
-
-    data = list_epub_books(allowed_filenames=allowed_filenames)
     response = {
         "source_type": source_type,
-        "items": data.get("books", []),
+        "items": await content_index_query_service.list_indexed_epub_catalog(
+            db=db,
+            user_id=user_id,
+        ),
     }
-    await cache_service.set(cache_key, response, ttl_seconds=300)
     return response
 
 
@@ -78,41 +53,24 @@ async def get_content_units(
 ):
     """Return units (chapters/articles/tracks) for a catalog item."""
     if source_type == SourceType.COMIC.value:
-        provider = ComicProvider()
-        resolved = provider.resolve_item_reference(item_id)
-        if not resolved:
-            raise HTTPException(status_code=404, detail="Comic not found or not accessible")
-        return provider.get_units(resolved)
+        return await content_index_query_service.list_indexed_units(
+            db=db,
+            user_id=user_id,
+            source_type=source_type,
+            item_id=item_id,
+        )
 
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
         )
 
-    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+    return await content_index_query_service.list_indexed_units(
         db,
         user_id=user_id,
-        item_reference=item_id,
+        source_type=source_type,
+        item_id=item_id,
     )
-    if not resolved:
-        raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
-
-    data = list_epub_articles(filename=resolved)
-    return {
-        "source_type": source_type,
-        "item_id": resolved,
-        "title": next(
-            (
-                item.get("title")
-                for item in list_epub_books().get("books", [])
-                if item.get("id") == resolved or item.get("filename") == resolved
-            ),
-            None,
-        ),
-        "total_units": data.get("total_articles", 0),
-        "toc": data.get("toc", []),
-        "units": data.get("articles", []),
-    }
 
 
 @router.get("/api/content/units/{source_type}/{item_id}/with-status")
@@ -124,24 +82,17 @@ async def get_content_units_with_status(
 ):
     """Return units plus reading/study status for a catalog item."""
     if source_type == SourceType.COMIC.value:
-        provider = ComicProvider()
-        resolved = provider.resolve_item_reference(item_id)
-        if not resolved:
-            raise HTTPException(status_code=404, detail="Comic not found or not accessible")
-        return provider.get_units(resolved)
+        return await content_index_query_service.list_indexed_units(
+            db=db,
+            user_id=user_id,
+            source_type=source_type,
+            item_id=item_id,
+        )
 
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
         )
-
-    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
-        db,
-        user_id=user_id,
-        item_reference=item_id,
-    )
-    if not resolved:
-        raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
 
     content_ver = await cache_service.get_version("content", user_id)
     cache_key = cache_service.namespaced(
@@ -154,22 +105,18 @@ async def get_content_units_with_status(
         "st",
         source_type,
         "item",
-        resolved,
+        item_id,
     )
     cached = await cache_service.get(cache_key)
     if cached is not None:
         return cached
 
-    data = await list_epub_articles_with_status(
-        filename=resolved, user_id=user_id, db=db
+    response = await content_index_query_service.list_indexed_units(
+        db=db,
+        user_id=user_id,
+        source_type=source_type,
+        item_id=item_id,
     )
-    response = {
-        "source_type": source_type,
-        "item_id": resolved,
-        "total_units": data.get("total_articles", 0),
-        "toc": data.get("toc", []),
-        "units": data.get("articles", []),
-    }
     await cache_service.set(cache_key, response, ttl_seconds=60)
     return response
 

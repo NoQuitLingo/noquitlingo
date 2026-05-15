@@ -101,6 +101,9 @@ import type { PracticeTodayResponse } from "./practice/types";
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
 const SHELF_CACHE_TTL_MS = 5 * 60 * 1000;
 
+const usesSubscriptionShelf = (sourceType: string) =>
+  sourceType === "reading" || sourceType === "audiobook";
+
 let navShelfCache: {
   expiresAt: number;
   shelfBySubscription: Record<number, ShelfItem[]>;
@@ -254,7 +257,11 @@ export default function NavDashboard() {
       subItems: SubscriptionItem[],
       options?: { skipNetworkWhenFresh?: boolean },
     ) => {
-      if (subItems.length === 0) {
+      const shelfSubItems = subItems.filter((sub) =>
+        usesSubscriptionShelf(sub.source_type),
+      );
+
+      if (shelfSubItems.length === 0) {
         setShelfBySubscription({});
         setShelfLoading(false);
         navShelfCache = {
@@ -269,7 +276,7 @@ export default function NavDashboard() {
         navShelfCache !== null && navShelfCache.expiresAt > now;
       const cacheCoversSubscriptions =
         cacheStillFresh &&
-        subItems.every((sub) =>
+        shelfSubItems.every((sub) =>
           Object.prototype.hasOwnProperty.call(
             navShelfCache?.shelfBySubscription,
             sub.subscription_id,
@@ -280,7 +287,7 @@ export default function NavDashboard() {
 
       if (cacheStillFresh) {
         const cached: Record<number, ShelfItem[]> = {};
-        for (const sub of subItems) {
+        for (const sub of shelfSubItems) {
           cached[sub.subscription_id] =
             navShelfCache?.shelfBySubscription[sub.subscription_id] || [];
         }
@@ -296,7 +303,7 @@ export default function NavDashboard() {
       setShelfLoading(true);
       try {
         const shelfEntries = await Promise.all(
-          subItems.map(async (sub) => {
+          shelfSubItems.map(async (sub) => {
             try {
               const shelfResp = (await getSubscriptionShelf(
                 sub.subscription_id,
@@ -330,7 +337,7 @@ export default function NavDashboard() {
           shelfBySubscription: shelfMap,
         };
 
-        const readingRemoteSubs = getNavShelfCoverHydrationTargets(subItems);
+        const readingRemoteSubs = getNavShelfCoverHydrationTargets(shelfSubItems);
         if (readingRemoteSubs.length > 0) {
           void (async () => {
             if (requestVersion !== shelfRequestVersionRef.current) {

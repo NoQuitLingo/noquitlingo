@@ -8,7 +8,7 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
-from app.models.orm import ContentProgress, ContentProgressCursor
+from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
 from app.services.content import continue_items_service
 from app.services.content.continue_items_service import (
     _build_comic_continue_items,
@@ -28,6 +28,167 @@ def test_sort_continue_items_handles_mixed_offset_and_naive_iso_values():
     assert [item["id"] for item in sorted_items] == ["newer-naive", "older-aware"]
 
 
+def _provider_boom(*_args, **_kwargs):
+    raise AssertionError("provider scan must not run in continue path")
+
+
+async def _seed_indexed_source_item(
+    db_session,
+    *,
+    source_id="reading:indexed",
+    source_type="reading",
+    item_id="indexed-book.epub",
+    title="Indexed Book",
+    unit_source_id="epub:indexed-book:0",
+    unit_source_type="epub",
+    unit_index=0,
+    unit_title="Indexed Chapter",
+    progress_unit="sentence",
+    progress_total=5,
+    cover_url=None,
+    detail_json=None,
+):
+    source = ContentSource(
+        source_id=source_id,
+        source_type=source_type,
+        title=title,
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=item_id,
+        title=title,
+        item_type="book" if source_type == "reading" else f"{source_type}_book",
+        status="active",
+        cover_url=cover_url,
+        detail_json=detail_json or {},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    unit = SourceItemUnit(
+        source_item_id=item.id,
+        source_id=unit_source_id,
+        source_type=unit_source_type,
+        unit_index=unit_index,
+        title=unit_title,
+        progress_unit=progress_unit,
+        progress_total=progress_total,
+        content_profile="prose",
+        status="active",
+        detail_json={},
+    )
+    db_session.add(unit)
+    await db_session.flush()
+    return item, unit
+
+
+@pytest.mark.asyncio
+async def test_epub_continue_reads_unit_index_without_provider_scan(db_session, monkeypatch):
+    user_id = "epub_index_continue"
+    source_id = "epub:indexed-book:0"
+    await _seed_indexed_source_item(
+        db_session,
+        unit_source_id=source_id,
+        title="Indexed Book",
+    )
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="epub",
+            source_id=source_id,
+            anchor_kind="sentence",
+            anchor_index=1,
+            updated_at=datetime(2026, 5, 5, 9, 30, tzinfo=UTC),
+        )
+    )
+    await db_session.flush()
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert len(items) == 1
+    assert items[0]["title"] == "Indexed Book"
+    assert items[0]["source_id"] == source_id
+    assert items[0]["progress_percent"] == 40
+
+
+@pytest.mark.asyncio
+async def test_comic_continue_reads_unit_index_without_provider_scan(db_session, monkeypatch):
+    user_id = "comic_index_continue"
+    source_id = "comic:indexed-comic:0"
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        item_id="indexed-comic",
+        title="Indexed Comic",
+        unit_source_id=source_id,
+        unit_source_type="comic",
+        progress_unit="page",
+        progress_total=10,
+        cover_url="/comic.jpg",
+        detail_json={"page_count": 10},
+    )
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="comic",
+            source_id=source_id,
+            anchor_kind="page",
+            anchor_index=2,
+            updated_at=datetime(2026, 5, 5, 9, 30, tzinfo=UTC),
+        )
+    )
+    await db_session.flush()
+    monkeypatch.setattr(continue_items_service, "ComicProvider", _provider_boom, raising=False)
+
+    items = await _build_comic_continue_items(db_session, user_id)
+
+    assert len(items) == 1
+    assert items[0]["title"] == "Indexed Comic"
+    assert items[0]["native_progress_label"] == "Page 3/10"
+
+
+@pytest.mark.asyncio
+async def test_audiobook_continue_reads_index_without_provider_scan(db_session, monkeypatch):
+    user_id = "audiobook_index_continue"
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="builtin:audiobook:local",
+        source_type="audiobook",
+        item_id="audio-book",
+        title="Indexed Audio",
+        unit_source_id="audiobook:audio-book:1",
+        unit_source_type="audiobook",
+        progress_unit="time",
+        progress_total=90,
+        cover_url="/audio.jpg",
+    )
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="audiobook",
+            content_id="audio-book",
+            track_index=1,
+            position_seconds=30,
+            duration_seconds=90,
+            is_finished=False,
+            last_mode="timeline",
+        )
+    )
+    await db_session.flush()
+    monkeypatch.setattr(continue_items_service, "AudiobookProvider", _provider_boom, raising=False)
+
+    item = await continue_items_service._build_audiobook_continue_item(db_session, user_id)
+
+    assert item is not None
+    assert item["title"] == "Indexed Audio"
+    assert item["source_id"] == "audiobook:audio-book:1"
+    assert item["progress_percent"] == 33
+
+
 @pytest.mark.asyncio
 async def test_epub_continue_offloads_catalog_and_article_parsing(
     db_session, monkeypatch
@@ -35,6 +196,14 @@ async def test_epub_continue_offloads_catalog_and_article_parsing(
     user_id = "epub_continue_threadpool"
     source_id = "epub:threaded-book:0"
     threaded_calls = []
+
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="threaded-book.epub",
+        title="Threaded Book",
+        unit_source_id=source_id,
+        progress_total=3,
+    )
 
     db_session.add(
         ContentProgress(
@@ -51,38 +220,19 @@ async def test_epub_continue_offloads_catalog_and_article_parsing(
         threaded_calls.append(getattr(func, "__name__", repr(func)))
         return func(*args, **kwargs)
 
-    def fake_book_maps():
-        return (
-            {
-                "threaded-book": {
-                    "id": "threaded-book",
-                    "filename": "threaded-book.epub",
-                    "title": "Threaded Book",
-                    "thumbnail_url": None,
-                }
-            },
-            {},
-        )
-
-    class FakeEpubProvider:
-        def get_articles(self, _filename_or_id):
-            return [{"title": "Threaded Chapter", "block_sentence_count": 3}]
-
-        def get_block_sentence_count(self, article):
-            return int(article.get("block_sentence_count") or 0)
-
     monkeypatch.setattr(
-        continue_items_service, "run_in_threadpool", fake_run_in_threadpool
+        continue_items_service,
+        "run_in_threadpool",
+        fake_run_in_threadpool,
+        raising=False,
     )
-    monkeypatch.setattr(continue_items_service, "_book_maps", fake_book_maps)
-    monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
     assert len(items) == 1
     assert items[0]["title"] == "Threaded Book"
-    assert "fake_book_maps" in threaded_calls
-    assert "get_articles" in threaded_calls
+    assert threaded_calls == []
 
 
 @pytest.mark.asyncio
@@ -128,6 +278,16 @@ async def test_epub_continue_uses_reading_mode_for_content_progress(
     user_id = "epub_continue_content_progress"
     source_id = "epub:fixed-book:0"
 
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="fixed-book.epub",
+        title="Fixed Book",
+        unit_source_id=source_id,
+        unit_title="Fixed Page",
+        progress_unit="page",
+        progress_total=2,
+    )
+
     db_session.add(
         ContentProgress(
             user_id=user_id,
@@ -139,36 +299,7 @@ async def test_epub_continue_uses_reading_mode_for_content_progress(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(
-        continue_items_service,
-        "_book_maps",
-        lambda: (
-            {
-                "fixed-book": {
-                    "id": "fixed-book",
-                    "filename": "fixed-book.epub",
-                    "title": "Fixed Book",
-                    "thumbnail_url": None,
-                }
-            },
-            {},
-        ),
-    )
-
-    class FakeEpubProvider:
-        def get_articles(self, _filename_or_id):
-            return [
-                {
-                    "title": "Fixed Page",
-                    "content_profile": "fixed_layout",
-                    "raw_images": [{"path": "1.jpg"}, {"path": "2.jpg"}],
-                }
-            ]
-
-        def get_block_sentence_count(self, _article):
-            return 1
-
-    monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -185,6 +316,16 @@ async def test_epub_continue_includes_chapter_title_when_available(
     user_id = "epub_continue_chapter_title"
     source_id = "epub:titled-book:1"
 
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="titled-book.epub",
+        title="The Titled Book",
+        unit_source_id=source_id,
+        unit_index=1,
+        unit_title="A Scandal in Bohemia",
+        progress_total=4,
+    )
+
     db_session.add(
         ContentProgress(
             user_id=user_id,
@@ -196,33 +337,7 @@ async def test_epub_continue_includes_chapter_title_when_available(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(
-        continue_items_service,
-        "_book_maps",
-        lambda: (
-            {
-                "titled-book": {
-                    "id": "titled-book",
-                    "filename": "titled-book.epub",
-                    "title": "The Titled Book",
-                    "thumbnail_url": None,
-                }
-            },
-            {},
-        ),
-    )
-
-    class FakeEpubProvider:
-        def get_articles(self, _filename_or_id):
-            return [
-                {"title": "Opening Note", "block_sentence_count": 3},
-                {"title": "A Scandal in Bohemia", "block_sentence_count": 4},
-            ]
-
-        def get_block_sentence_count(self, article):
-            return int(article.get("block_sentence_count") or 0)
-
-    monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -241,6 +356,16 @@ async def test_epub_continue_skips_cursor_finished_by_position(
     user_id = "epub_continue_cursor_complete"
     source_id = "epub:complete-book:18"
 
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="complete-book.epub",
+        title="Complete Book",
+        unit_source_id=source_id,
+        unit_index=18,
+        unit_title="Complete Chapter",
+        progress_total=42,
+    )
+
     db_session.add(
         ContentProgressCursor(
             user_id=user_id,
@@ -254,21 +379,7 @@ async def test_epub_continue_skips_cursor_finished_by_position(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(
-        continue_items_service,
-        "_book_maps",
-        lambda: (
-            {
-                "complete-book": {
-                    "id": "complete-book",
-                    "filename": "complete-book.epub",
-                    "title": "Complete Book",
-                    "thumbnail_url": None,
-                }
-            },
-            {},
-        ),
-    )
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -280,6 +391,14 @@ async def test_epub_continue_scans_past_filtered_recent_progress(
     db_session, monkeypatch
 ):
     user_id = "epub_continue_scan_filtered"
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="valid-book.epub",
+        title="Valid Book",
+        unit_source_id="epub:valid-book:0",
+        unit_title="Valid Chapter",
+        progress_total=3,
+    )
     progress_rows = [
         ("epub:missing-a:0", datetime(2026, 4, 30, 12, 3, tzinfo=UTC)),
         ("epub:missing-b:0", datetime(2026, 4, 30, 12, 2, tzinfo=UTC)),
@@ -299,30 +418,7 @@ async def test_epub_continue_scans_past_filtered_recent_progress(
         )
     await db_session.commit()
 
-    monkeypatch.setattr(
-        continue_items_service,
-        "_book_maps",
-        lambda: (
-            {
-                "valid-book": {
-                    "id": "valid-book",
-                    "filename": "valid-book.epub",
-                    "title": "Valid Book",
-                    "thumbnail_url": None,
-                }
-            },
-            {},
-        ),
-    )
-
-    class FakeEpubProvider:
-        def get_articles(self, _filename_or_id):
-            return [{"title": "Valid Chapter", "block_sentence_count": 3}]
-
-        def get_block_sentence_count(self, article):
-            return int(article.get("block_sentence_count") or 0)
-
-    monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -336,6 +432,20 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
     user_id = "comic_continue_user"
     source_id = "comic:comic-id:0"
 
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        item_id="comic-id",
+        title="Sample Comic",
+        unit_source_id=source_id,
+        unit_source_type="comic",
+        progress_unit="page",
+        progress_total=184,
+        cover_url="/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+        detail_json={"page_count": 184},
+    )
+
     db_session.add(
         ContentProgress(
             user_id=user_id,
@@ -348,21 +458,7 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
     )
     await db_session.commit()
 
-    class FakeComicProvider:
-        def list_books(self):
-            return [
-                {
-                    "id": "comic-id",
-                    "filename": "sample.cbz",
-                    "title": "Sample Comic",
-                    "format": "cbz",
-                    "page_count": 184,
-                    "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
-                    "metadata": {},
-                }
-            ]
-
-    monkeypatch.setattr(continue_items_service, "ComicProvider", FakeComicProvider)
+    monkeypatch.setattr(continue_items_service, "ComicProvider", _provider_boom, raising=False)
 
     items = await _build_comic_continue_items(db_session, user_id)
 
@@ -392,6 +488,19 @@ async def test_comic_continue_skips_completed_page_progress(db_session, monkeypa
     user_id = "comic_continue_completed_user"
     source_id = "comic:completed-comic:0"
 
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        item_id="completed-comic",
+        title="bobby_make_believe",
+        unit_source_id=source_id,
+        unit_source_type="comic",
+        progress_unit="page",
+        progress_total=4,
+        detail_json={"page_count": 4},
+    )
+
     db_session.add(
         ContentProgress(
             user_id=user_id,
@@ -404,21 +513,7 @@ async def test_comic_continue_skips_completed_page_progress(db_session, monkeypa
     )
     await db_session.commit()
 
-    class FakeComicProvider:
-        def list_books(self):
-            return [
-                {
-                    "id": "completed-comic",
-                    "filename": "bobby_make_believe.zip",
-                    "title": "bobby_make_believe",
-                    "format": "zip",
-                    "page_count": 4,
-                    "thumbnail_url": None,
-                    "metadata": {},
-                }
-            ]
-
-    monkeypatch.setattr(continue_items_service, "ComicProvider", FakeComicProvider)
+    monkeypatch.setattr(continue_items_service, "ComicProvider", _provider_boom, raising=False)
 
     items = await _build_comic_continue_items(db_session, user_id)
 
@@ -431,6 +526,19 @@ async def test_comic_continue_skips_explicitly_completed_progress(
 ):
     user_id = "comic_continue_explicit_completed_user"
     source_id = "comic:completed-comic:0"
+
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        item_id="completed-comic",
+        title="bobby_make_believe",
+        unit_source_id=source_id,
+        unit_source_type="comic",
+        progress_unit="page",
+        progress_total=4,
+        detail_json={"page_count": 4},
+    )
 
     db_session.add(
         ContentProgress(
@@ -446,21 +554,7 @@ async def test_comic_continue_skips_explicitly_completed_progress(
     )
     await db_session.commit()
 
-    class FakeComicProvider:
-        def list_books(self):
-            return [
-                {
-                    "id": "completed-comic",
-                    "filename": "bobby_make_believe.zip",
-                    "title": "bobby_make_believe",
-                    "format": "zip",
-                    "page_count": 4,
-                    "thumbnail_url": None,
-                    "metadata": {},
-                }
-            ]
-
-    monkeypatch.setattr(continue_items_service, "ComicProvider", FakeComicProvider)
+    monkeypatch.setattr(continue_items_service, "ComicProvider", _provider_boom, raising=False)
 
     items = await _build_comic_continue_items(db_session, user_id)
 

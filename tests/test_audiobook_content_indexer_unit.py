@@ -1,0 +1,116 @@
+import pytest
+from sqlalchemy import func, select
+
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.services.content import audiobook_content_indexer
+from app.services.content.audiobook_content_indexer import index_audiobook_content
+
+
+class FakeAudiobookProvider:
+    def __init__(self, books, tracks_by_book):
+        self._books = books
+        self._tracks_by_book = tracks_by_book
+
+    def list_audiobooks(self):
+        return list(self._books)
+
+    def get_tracks(self, book_id):
+        return list(self._tracks_by_book[book_id])
+
+
+def _patch_provider(monkeypatch, books, tracks_by_book):
+    monkeypatch.setattr(
+        audiobook_content_indexer,
+        "AudiobookProvider",
+        lambda: FakeAudiobookProvider(books, tracks_by_book),
+    )
+
+
+@pytest.mark.asyncio
+async def test_index_audiobook_content_creates_units_per_track(db_session, monkeypatch):
+    _patch_provider(
+        monkeypatch,
+        [
+            {
+                "id": "audio-book",
+                "title": "Audio Book",
+                "author": "Author",
+                "description": "Description",
+                "track_count": 2,
+                "transcript_status": "has_original",
+                "cover_image_url": "/cover.jpg",
+            }
+        ],
+        {
+            "audio-book": [
+                {
+                    "index": 0,
+                    "title": "Track 1",
+                    "has_subtitles": True,
+                    "start_time": 0,
+                    "end_time": 60,
+                },
+                {
+                    "index": 1,
+                    "title": "Track 2",
+                    "has_subtitles": False,
+                    "start_time": 60,
+                    "end_time": 130,
+                },
+            ]
+        },
+    )
+
+    stats = await index_audiobook_content(db_session, generation=1)
+
+    source = await db_session.scalar(
+        select(ContentSource).where(ContentSource.source_id == "builtin:audiobook:local")
+    )
+    item = await db_session.scalar(select(SourceItem))
+    units = (await db_session.execute(select(SourceItemUnit))).scalars().all()
+    assert stats["indexed_items"] == 1
+    assert stats["indexed_units"] == 2
+    assert source is not None
+    assert source.source_type == "audiobook"
+    assert item.item_id == "audio-book"
+    assert item.detail_json["index_status"] == "indexed"
+    assert [unit.source_id for unit in units] == [
+        "audiobook:audio-book:0",
+        "audiobook:audio-book:1",
+    ]
+    assert units[0].progress_unit == "time"
+    assert units[0].progress_total == 60
+    assert units[1].detail_json["has_subtitles"] is False
+    assert units[1].detail_json["start_time"] == 60
+
+
+@pytest.mark.asyncio
+async def test_index_audiobook_content_rerun_is_idempotent(db_session, monkeypatch):
+    books = [{"id": "audio-book", "title": "Audio Book", "track_count": 1}]
+    tracks_by_book = {
+        "audio-book": [
+            {
+                "index": 0,
+                "title": "Track 1",
+                "has_subtitles": True,
+                "start_time": 0,
+                "end_time": 60,
+            }
+        ]
+    }
+    _patch_provider(monkeypatch, books, tracks_by_book)
+
+    await index_audiobook_content(db_session, generation=1)
+    books[0]["title"] = "Audio Book Updated"
+    tracks_by_book["audio-book"][0]["end_time"] = 90
+    await index_audiobook_content(db_session, generation=2)
+
+    item_count = await db_session.scalar(select(func.count(SourceItem.id)))
+    unit_count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
+    item = await db_session.scalar(select(SourceItem))
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert item_count == 1
+    assert unit_count == 1
+    assert item.title == "Audio Book Updated"
+    assert unit.progress_total == 90
+    assert unit.indexed_generation == 2

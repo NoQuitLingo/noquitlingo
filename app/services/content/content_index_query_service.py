@@ -1,0 +1,301 @@
+from typing import Any
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.orm import (
+    ContentProgress,
+    ContentSource,
+    DownloadRecord,
+    SourceItem,
+    SourceItemUnit,
+    UserSourceSubscription,
+)
+from app.services.content.visual_reading_library_service import (
+    _derive_card_state,
+    _problem_label,
+    _progress_info,
+    _progress_payload,
+    _sort_key,
+    normalize_comic_problem_reason,
+)
+from app.services.core.source_id import parse_source_id
+
+
+BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
+BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
+
+
+def _detail(item: SourceItem) -> dict[str, Any]:
+    return dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
+
+
+def _filename(item: SourceItem) -> str:
+    detail = _detail(item)
+    for key in ("epub_filename", "filename"):
+        value = detail.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return item.item_id
+
+
+async def _completed_download_item_ids(db: AsyncSession, user_id: str) -> set[int]:
+    result = await db.execute(
+        select(DownloadRecord.item_db_id)
+        .where(DownloadRecord.user_id == user_id)
+        .where(DownloadRecord.storage_backend == "server_fs")
+        .where(DownloadRecord.status == "completed")
+    )
+    return {int(value) for value in result.scalars().all() if value is not None}
+
+
+async def _active_subscription_source_ids(db: AsyncSession, user_id: str) -> set[int]:
+    result = await db.execute(
+        select(UserSourceSubscription.source_db_id)
+        .where(UserSourceSubscription.user_id == user_id)
+        .where(UserSourceSubscription.status == "active")
+    )
+    return {int(value) for value in result.scalars().all() if value is not None}
+
+
+async def _indexed_epub_items(
+    db: AsyncSession, user_id: str
+) -> list[tuple[SourceItem, ContentSource]]:
+    completed_downloads = await _completed_download_item_ids(db, user_id)
+    active_subscriptions = await _active_subscription_source_ids(db, user_id)
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_type == "reading")
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
+    )
+    items: list[tuple[SourceItem, ContentSource]] = []
+    for item, source in result.all():
+        filename = _filename(item)
+        is_local = source.source_id == BUILTIN_READING_SOURCE_ID or filename.startswith(
+            "local-cache/"
+        )
+        if is_local and item.source_db_id in active_subscriptions:
+            items.append((item, source))
+        elif item.id in completed_downloads:
+            items.append((item, source))
+    return items
+
+
+def _epub_item_matches(item: SourceItem, item_reference: str) -> bool:
+    detail = _detail(item)
+    candidates = {
+        item.item_id,
+        _filename(item),
+        str(detail.get("indexed_epub_book_id") or ""),
+        str(detail.get("book_id") or ""),
+    }
+    return item_reference in {candidate for candidate in candidates if candidate}
+
+
+async def list_indexed_epub_catalog(
+    db: AsyncSession,
+    user_id: str,
+) -> list[dict[str, Any]]:
+    rows = await _indexed_epub_items(db, user_id)
+    items: list[dict[str, Any]] = []
+    for item, _source in rows:
+        detail = _detail(item)
+        filename = _filename(item)
+        items.append(
+            {
+                "id": item.item_id,
+                "filename": filename,
+                "title": item.title,
+                "cover_url": item.cover_url,
+                "thumbnail_url": item.cover_url,
+                "summary": item.summary,
+                "size_bytes": item.size_bytes,
+                "author": detail.get("author"),
+                "lang": detail.get("lang"),
+                "indexed_epub_book_id": detail.get("indexed_epub_book_id"),
+                "index_status": detail.get("index_status"),
+            }
+        )
+    return items
+
+
+def _unit_payload(unit: SourceItemUnit) -> dict[str, Any]:
+    detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
+    return {
+        "index": unit.unit_index,
+        "title": unit.title,
+        "preview": unit.preview,
+        "source_id": unit.source_id,
+        "sentence_count": int(detail.get("sentence_count") or 0),
+        "progress_total": unit.progress_total,
+        "content_profile": unit.content_profile,
+        "progress_unit": unit.progress_unit,
+        "capabilities": dict(unit.capabilities_json or {}),
+    }
+
+
+async def list_indexed_units(
+    db: AsyncSession,
+    user_id: str,
+    source_type: str,
+    item_id: str,
+) -> dict[str, Any]:
+    if source_type == "epub":
+        rows = await _indexed_epub_items(db, user_id)
+        item = next(
+            (candidate for candidate, _source in rows if _epub_item_matches(candidate, item_id)),
+            None,
+        )
+    elif source_type == "comic":
+        result = await db.execute(
+            select(SourceItem)
+            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+            .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
+            .where(SourceItem.item_id == item_id)
+            .where(SourceItem.status == "active")
+            .limit(1)
+        )
+        item = result.scalar_one_or_none()
+    else:
+        raise HTTPException(status_code=400, detail=f"Unsupported source_type: {source_type}")
+
+    if item is None:
+        raise HTTPException(status_code=404, detail="Indexed content item not found")
+
+    units_result = await db.execute(
+        select(SourceItemUnit)
+        .where(SourceItemUnit.source_item_id == item.id)
+        .where(SourceItemUnit.status == "active")
+        .order_by(SourceItemUnit.unit_index.asc())
+    )
+    units = units_result.scalars().all()
+    if not units:
+        raise HTTPException(status_code=404, detail="Indexed content units not ready")
+
+    return {
+        "source_type": source_type,
+        "item_id": item.item_id,
+        "title": item.title,
+        "total_units": len(units),
+        "toc": _detail(item).get("toc") or [],
+        "units": [_unit_payload(unit) for unit in units],
+    }
+
+
+async def _comic_progress_by_source_id(
+    db: AsyncSession, user_id: str
+) -> dict[str, ContentProgress]:
+    result = await db.execute(
+        select(ContentProgress).where(
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == "comic",
+            ContentProgress.anchor_kind == "page",
+        )
+    )
+    return {str(row.source_id): row for row in result.scalars().all()}
+
+
+async def list_indexed_comic_catalog(
+    db: AsyncSession,
+    user_id: str,
+) -> list[dict[str, Any]]:
+    progress_by_source_id = await _comic_progress_by_source_id(db, user_id)
+    result = await db.execute(
+        select(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
+        .where(SourceItem.status == "active")
+        .order_by(SourceItem.title.asc(), SourceItem.id.asc())
+    )
+    items: list[dict[str, Any]] = []
+    seen_source_ids: set[str] = set()
+    for item in result.scalars().all():
+        detail = _detail(item)
+        metadata = detail.get("metadata") if isinstance(detail.get("metadata"), dict) else {}
+        metadata = dict(metadata)
+        page_count = int(detail.get("page_count") or 0)
+        problem_reason = detail.get("problem_reason")
+        if not isinstance(problem_reason, str):
+            error = metadata.get("error") if isinstance(metadata.get("error"), str) else None
+            problem_reason = normalize_comic_problem_reason(
+                page_count=page_count,
+                error=error,
+            )
+        if problem_reason:
+            metadata["problem_reason"] = problem_reason
+            metadata.setdefault("problem_label", _problem_label(problem_reason))
+        source_id = f"comic:{item.item_id}:0"
+        seen_source_ids.add(source_id)
+        progress = progress_by_source_id.get(source_id)
+        native_progress_label, progress_percent = _progress_info(
+            progress=progress,
+            page_count=page_count,
+        )
+        completed_at = getattr(progress, "completed_at", None) if progress else None
+        items.append(
+            {
+                "id": item.item_id,
+                "filename": detail.get("filename"),
+                "title": item.title,
+                "format": detail.get("format") or "comic",
+                "page_count": page_count,
+                "cover_asset_path": detail.get("cover_asset_path"),
+                "thumbnail_url": item.cover_url,
+                "source_id": source_id,
+                "metadata": metadata,
+                "progress": _progress_payload(progress),
+                "card_state": _derive_card_state(
+                    progress=progress,
+                    page_count=page_count,
+                    problem_reason=problem_reason,
+                ),
+                "last_read_at": progress.updated_at.isoformat() if progress else None,
+                "is_completed": bool(getattr(progress, "is_completed", False))
+                if progress
+                else False,
+                "completed_at": completed_at.isoformat() if completed_at else None,
+                "native_progress_label": native_progress_label,
+                "progress_percent": progress_percent,
+            }
+        )
+
+    for source_id, progress in progress_by_source_id.items():
+        if source_id in seen_source_ids:
+            continue
+        parsed = parse_source_id(source_id)
+        if not parsed or parsed.source_type != "comic":
+            continue
+        problem_reason = "missing_file"
+        items.append(
+            {
+                "id": parsed.item_id,
+                "filename": None,
+                "title": "Missing comic",
+                "format": "comic",
+                "page_count": 0,
+                "cover_asset_path": None,
+                "thumbnail_url": None,
+                "source_id": source_id,
+                "metadata": {
+                    "error": "Missing file",
+                    "problem_reason": problem_reason,
+                    "problem_label": _problem_label(problem_reason),
+                },
+                "progress": _progress_payload(progress),
+                "card_state": "unreadable",
+                "last_read_at": progress.updated_at.isoformat() if progress.updated_at else None,
+                "is_completed": bool(getattr(progress, "is_completed", False)),
+                "completed_at": getattr(progress, "completed_at", None).isoformat()
+                if getattr(progress, "completed_at", None)
+                else None,
+                "native_progress_label": None,
+                "progress_percent": None,
+            }
+        )
+
+    return sorted(items, key=_sort_key)

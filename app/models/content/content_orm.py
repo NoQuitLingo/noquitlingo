@@ -211,6 +211,79 @@ class SourceItem(Base):
     source: Mapped["ContentSource"] = relationship("ContentSource")
 
 
+class SourceItemUnit(Base):
+    """Indexed unit/chapter metadata for source items."""
+
+    __tablename__ = "source_item_units"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_item_id",
+            "unit_index",
+            name="uq_source_item_units_item_index",
+        ),
+        Index("idx_source_item_units_source_id", "source_id"),
+        Index("idx_source_item_units_item_status", "source_item_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_item_id: Mapped[int] = mapped_column(
+        ForeignKey("source_items.id", ondelete="CASCADE"), nullable=False
+    )
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    unit_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    preview: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    progress_unit: Mapped[str] = mapped_column(Text, nullable=False)
+    progress_total: Mapped[int] = mapped_column(Integer, default=0)
+    content_profile: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(Text, default="active")
+    indexed_generation: Mapped[int] = mapped_column(Integer, default=0)
+    indexed_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    item: Mapped["SourceItem"] = relationship("SourceItem")
+
+
+class ContentIndexState(Base):
+    """Durable scan state for content index scopes."""
+
+    __tablename__ = "content_index_states"
+    __table_args__ = (
+        UniqueConstraint("scope", name="uq_content_index_states_scope"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    generation: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(Text, default="idle")
+    rerun_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    stats_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    started_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class DownloadRecord(Base):
     """Unified download and derived artifact records."""
 

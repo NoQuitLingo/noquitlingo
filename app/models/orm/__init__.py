@@ -5,8 +5,10 @@ from app.models.content.content_orm import (
     WordBook,
     WordBookEntry,
     ContentSource,
+    ContentIndexState,
     UserSourceSubscription,
     SourceItem,
+    SourceItemUnit,
     DownloadRecord,
 )
 from app.models.learning.learning_orm import (
@@ -47,8 +49,10 @@ __all__ = [
     "WordBook",
     "WordBookEntry",
     "ContentSource",
+    "ContentIndexState",
     "UserSourceSubscription",
     "SourceItem",
+    "SourceItemUnit",
     "DownloadRecord",
     "VocabLearningLog",
     "UserComprehensionProfile",

@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from .audiobook import router as audiobook_router
 from .books import router as books_router
 from .content import router as content_router
+from .content_index import router as content_index_router
 from .content_player import router as content_player_router
 from .podcast import router as podcast_router
 from .reading import router as reading_router
@@ -14,6 +15,7 @@ from .transcription import router as transcription_router
 
 router = APIRouter()
 router.include_router(content_router)
+router.include_router(content_index_router)
 router.include_router(content_player_router)
 router.include_router(books_router, prefix="/api")
 router.include_router(reading_router)
