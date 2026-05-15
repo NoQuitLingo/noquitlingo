@@ -67,16 +67,19 @@ export const CoverArtwork = ({
   alt = "",
   className,
   loading = "lazy",
+  fetchPriority,
 }: {
   src: string;
   alt?: string;
   className: string;
   loading?: "eager" | "lazy";
+  fetchPriority?: "auto" | "high" | "low";
 }) => (
   <img
     src={sanitizeCoverUrl(src)}
     alt={alt}
     loading={loading}
+    fetchPriority={fetchPriority}
     decoding="async"
     referrerPolicy="no-referrer"
     draggable={false}
@@ -87,9 +90,11 @@ export const CoverArtwork = ({
 export const CoverCard = ({
   item,
   forceAspectClass,
+  imagePriority,
 }: {
   item: CoverCardItem;
   forceAspectClass?: string;
+  imagePriority?: "high";
 }) => {
   const isPodcast = item.type === "Podcast" || item.sourceType === "podcast";
   const label = item.type || (item.sourceType || "source").toUpperCase();
@@ -115,6 +120,8 @@ export const CoverCard = ({
         <CoverArtwork
           src={coverImage}
           className="absolute inset-0 h-full w-full object-cover"
+          loading={imagePriority === "high" ? "eager" : "lazy"}
+          fetchPriority={imagePriority}
         />
       ) : useAudiobookMockCover ? (
         <>

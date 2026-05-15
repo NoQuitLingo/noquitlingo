@@ -24,4 +24,24 @@ describe("CoverCard", () => {
     expect(html).toContain('decoding="async"');
     expect(html).not.toContain("background-image");
   });
+
+  it("eagerly prioritizes cover art when marked as above-the-fold", () => {
+    const html = renderToString(
+      <CoverCard
+        item={{
+          title: "Atomic Habits",
+          subtitle: "Reading source",
+          coverGlyph: "AH",
+          coverTone:
+            "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
+          coverImage: "https://example.com/cover.jpg",
+          sourceType: "epub",
+        }}
+        imagePriority="high"
+      />,
+    );
+
+    expect(html).toContain('loading="eager"');
+    expect(html).toContain('fetchPriority="high"');
+  });
 });

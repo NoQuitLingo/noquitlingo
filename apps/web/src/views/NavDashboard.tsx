@@ -1182,7 +1182,7 @@ export default function NavDashboard() {
 
                   {continueItems.length > 0 ? (
                     <div className="-mx-1 flex items-stretch gap-3 overflow-x-auto px-1 pb-1 no-scrollbar sm:gap-4 sm:pb-2">
-                      {continueItems.map((item) => (
+                      {continueItems.map((item, index) => (
                         <div
                           key={item.id}
                           className="group flex min-w-[132px] max-w-[132px] flex-col sm:min-w-[170px] sm:max-w-[170px]"
@@ -1195,6 +1195,7 @@ export default function NavDashboard() {
                             <CoverCard
                               item={item}
                               forceAspectClass="aspect-[2/3]"
+                              imagePriority={index === 0 ? "high" : undefined}
                             />
                             <div className="mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px]">
                               <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
