@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { buildCollectionSources } from "./sourceCards";
+import {
+  buildCollectionSources,
+  buildSourceSummaryPreviewSources,
+} from "./sourceCards";
 
 describe("buildCollectionSources", () => {
   it("adds readable comics to the Visual Reading collection", () => {
@@ -116,5 +119,47 @@ describe("buildCollectionSources", () => {
     expect(sources.reading.map((source) => source.itemId)).toEqual([
       "local-book-epub",
     ]);
+  });
+});
+
+describe("buildSourceSummaryPreviewSources", () => {
+  it("builds source cards from lightweight summary previews", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      collections: {
+        reading: {
+          count: 1,
+          previews: [
+            {
+              id: "epub:1:book-a",
+              source_type: "epub",
+              item_id: "book-a",
+              title: "Book A",
+              subtitle: "Local Library",
+              summary: "A readable book",
+              stat: "3 chapters",
+              cover_url: "https://example.com/book-a.jpg",
+            },
+          ],
+        },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+
+    expect(sources.reading).toEqual([
+      expect.objectContaining({
+        id: "epub:1:book-a",
+        sourceType: "epub",
+        itemId: "book-a",
+        collectionId: "reading",
+        title: "Book A",
+        subtitle: "Local Library",
+        summary: "A readable book",
+        stat: "3 chapters",
+        coverImage: "https://example.com/book-a.jpg",
+      }),
+    ]);
+    expect(sources.podcast).toEqual([]);
   });
 });

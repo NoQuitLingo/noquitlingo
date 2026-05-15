@@ -33,6 +33,7 @@ import { mobileRoutes } from "../../../navigation/routes";
 import {
   useMobileNavContinueQuery,
   useMobileNavDiscoverRailQuery,
+  useMobileNavSourceSummaryQuery,
   useMobileNavSourcesQuery,
 } from "../queries";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
@@ -78,7 +79,9 @@ import {
   buildCollectionSources,
   buildContinueItems,
   buildDiscoverMarqueeItems,
+  buildSourceSummaryPreviewSources,
   buildSourceModes,
+  shouldShowSourceLoadingState,
 } from "../navDashboardBuilders";
 import {
   ArrowLeft,
@@ -142,6 +145,7 @@ export default function NavScreen() {
   const [accountCacheScopeKey, setAccountCacheScopeKey] = useState<
     string | null
   >(null);
+  const [shouldLoadSources, setShouldLoadSources] = useState(false);
   const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
   const [protectedCoverUriMap, setProtectedCoverUriMap] = useState<
     Record<string, string>
@@ -187,6 +191,7 @@ export default function NavScreen() {
     setSubscribePending({});
     setSubscribedNow({});
     setSubscribeError(null);
+    setShouldLoadSources(false);
     setProtectedCoverUriMap({});
     failedProtectedCoverUrlsRef.current.clear();
     protectedCoverQueuedRef.current.clear();
@@ -224,13 +229,21 @@ export default function NavScreen() {
   }, [imageAuthToken]);
 
   const continueQuery = useMobileNavContinueQuery(accountCacheScopeKey);
-  const sourcesQuery = useMobileNavSourcesQuery(accountCacheScopeKey);
+  const sourceSummaryQuery = useMobileNavSourceSummaryQuery(accountCacheScopeKey);
+  const sourcesQuery = useMobileNavSourcesQuery(
+    accountCacheScopeKey,
+    shouldLoadSources,
+  );
   const { refetch: refetchContinue } = continueQuery;
+  const { refetch: refetchSourceSummary } = sourceSummaryQuery;
   const { refetch: refetchSources } = sourcesQuery;
   const refetchDashboardData = useCallback(() => {
     void refetchContinue();
-    void refetchSources();
-  }, [refetchContinue, refetchSources]);
+    void refetchSourceSummary();
+    if (shouldLoadSources) {
+      void refetchSources();
+    }
+  }, [refetchContinue, refetchSourceSummary, refetchSources, shouldLoadSources]);
 
   useFocusEffect(
     useCallback(() => {
@@ -327,7 +340,9 @@ export default function NavScreen() {
   const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
   const comicCatalogItems = sourcesQuery.data?.comicCatalogItems ?? [];
   const epubCoverByItemId = sourcesQuery.data?.epubCoverByItemId ?? {};
-  const hasSourceData = Boolean(sourcesQuery.data);
+  const sourceSummary = sourceSummaryQuery.data ?? null;
+  const hasFullSourceData = Boolean(sourcesQuery.data);
+  const hasSourceData = Boolean(sourceSummary) || hasFullSourceData;
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     return buildCollectionSources({
@@ -350,27 +365,56 @@ export default function NavScreen() {
     subscriptions,
   ]);
 
+  const sourceSummaryPreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
+    () =>
+      buildSourceSummaryPreviewSources({
+        assetUrlResolver: resolveAssetUrl,
+        summary: sourceSummary,
+      }),
+    [sourceSummary],
+  );
+
+  const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
+    const counts = {} as Record<CollectionId, number>;
+    for (const id of Object.keys(COLLECTION_META) as CollectionId[]) {
+      counts[id] = hasFullSourceData
+        ? collectionSources[id].length
+        : sourceSummary?.collections?.[id]?.count || 0;
+    }
+    return counts;
+  }, [collectionSources, hasFullSourceData, sourceSummary]);
+
   const collections = useMemo(
     () =>
       (Object.keys(COLLECTION_META) as CollectionId[]).map((id) => ({
         id,
         ...COLLECTION_META[id],
-        count: collectionSources[id].length,
+        count: collectionCounts[id] || 0,
       })),
-    [collectionSources],
+    [collectionCounts],
   );
 
   const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
-    () => ({
-      reading: pickRandomPreviewSources(collectionSources.reading, 3),
-      podcast: pickRandomPreviewSources(collectionSources.podcast, 3),
-      audiobook: pickRandomPreviewSources(collectionSources.audiobook, 3),
-      "visual-reading": pickRandomPreviewSources(
-        collectionSources["visual-reading"],
-        3,
-      ),
-    }),
-    [collectionSources, sourcePreviewRefreshKey],
+    () => {
+      const previewSources = hasFullSourceData
+        ? collectionSources
+        : sourceSummaryPreviewSources;
+      return {
+        reading: pickRandomPreviewSources(previewSources.reading, 3),
+        podcast: pickRandomPreviewSources(previewSources.podcast, 3),
+        audiobook: pickRandomPreviewSources(previewSources.audiobook, 3),
+        "visual-reading": pickRandomPreviewSources(
+          previewSources["visual-reading"],
+          3,
+        ),
+      };
+    },
+    [
+      collectionSources,
+      hasFullSourceData,
+      sourcePreviewRefreshKey,
+      sourceSummaryPreviewSources,
+    ],
   );
 
   const activeCollection =
@@ -402,12 +446,7 @@ export default function NavScreen() {
     hasSourceData &&
     isNavFullyEmpty({
       continueItemsCount: continueItems.length,
-      collectionCounts: {
-        reading: collectionSources.reading.length,
-        podcast: collectionSources.podcast.length,
-        audiobook: collectionSources.audiobook.length,
-        "visual-reading": collectionSources["visual-reading"].length,
-      },
+      collectionCounts,
     });
 
   const isNoHistoryHomeState =
@@ -424,6 +463,12 @@ export default function NavScreen() {
   }, [isNoHistoryHomeState]);
 
   useEffect(() => {
+    if (view === "collection" || view === "source") {
+      setShouldLoadSources(true);
+    }
+  }, [view]);
+
+  useEffect(() => {
     if (!shouldShowDiscoverRail) {
       setActiveDiscoverCardKey(null);
     }
@@ -432,8 +477,8 @@ export default function NavScreen() {
   const discoverQuery = useMobileNavDiscoverRailQuery(
     accountCacheScopeKey,
     hasSourceData &&
-      !sourcesQuery.isLoading &&
-      !sourcesQuery.error &&
+      !sourceSummaryQuery.isLoading &&
+      !sourceSummaryQuery.error &&
       view === "home" &&
       shouldShowDiscoverRail,
   );
@@ -483,7 +528,10 @@ export default function NavScreen() {
       }
     }
 
-    for (const group of Object.values(collectionSources)) {
+    const protectedSourceGroups = hasFullSourceData
+      ? collectionSources
+      : sourceSummaryPreviewSources;
+    for (const group of Object.values(protectedSourceGroups)) {
       for (const source of group) {
         if (source.coverImage && isProtectedAssetUrl(source.coverImage)) {
           urls.add(withAuthNonce(source.coverImage));
@@ -498,7 +546,13 @@ export default function NavScreen() {
     }
 
     return Array.from(urls);
-  }, [collectionSources, continueItems, discoverMarqueeItems]);
+  }, [
+    collectionSources,
+    continueItems,
+    discoverMarqueeItems,
+    hasFullSourceData,
+    sourceSummaryPreviewSources,
+  ]);
 
   useEffect(() => {
     if (!accountCacheScopeKey || !imageAuthToken || protectedCoverUrls.length === 0) {
@@ -613,6 +667,7 @@ export default function NavScreen() {
       return;
     }
 
+    setShouldLoadSources(true);
     setActiveCollectionId(collectionId);
     setActiveSourceId(null);
     setView("collection");
@@ -682,7 +737,13 @@ export default function NavScreen() {
 
     if (source) {
       openSource(source);
+      return;
     }
+
+    setShouldLoadSources(true);
+    setActiveCollectionId(item.sourceCollectionId);
+    setActiveSourceId(item.sourceId);
+    setView("source");
   };
 
   const goBack = useCallback(() => {
@@ -725,7 +786,10 @@ export default function NavScreen() {
     try {
       await sourcesApi.createSubscription(item.source_id);
       setSubscribedNow((prev) => ({ ...prev, [key]: true }));
-      await sourcesQuery.refetch();
+      await sourceSummaryQuery.refetch();
+      if (shouldLoadSources) {
+        await sourcesQuery.refetch();
+      }
       await discoverQuery.refetch();
     } catch (error) {
       setSubscribeError(
@@ -748,7 +812,10 @@ export default function NavScreen() {
     try {
       await podcastApi.subscribe(rss);
       setSubscribedNow((prev) => ({ ...prev, [key]: true }));
-      await sourcesQuery.refetch();
+      await sourceSummaryQuery.refetch();
+      if (shouldLoadSources) {
+        await sourcesQuery.refetch();
+      }
       await discoverQuery.refetch();
     } catch (error) {
       setSubscribeError(
@@ -766,9 +833,21 @@ export default function NavScreen() {
   const loading =
     !accountCacheScopeKey || (continueQuery.isLoading && !continueQuery.data);
   const error = !continueQuery.data ? continueQuery.error : null;
-  const sourcesLoading =
+  const homeSourcesLoading =
+    Boolean(accountCacheScopeKey) &&
+    sourceSummaryQuery.isLoading &&
+    !sourceSummary;
+  const homeSourcesError = !sourceSummary ? sourceSummaryQuery.error : null;
+  const collectionSourcesLoading =
     Boolean(accountCacheScopeKey) && sourcesQuery.isLoading && !sourcesQuery.data;
-  const sourcesError = !sourcesQuery.data ? sourcesQuery.error : null;
+  const collectionSourcesError = !sourcesQuery.data ? sourcesQuery.error : null;
+  const sourceViewLoading = shouldShowSourceLoadingState({
+    activeSource,
+    hasFullSourceData,
+    hasSourceDataError: Boolean(collectionSourcesError),
+    isSourceDataLoading: collectionSourcesLoading,
+    view,
+  });
 
   return (
     <SafeAreaView
@@ -966,9 +1045,9 @@ export default function NavScreen() {
                     rightLabel={`${collections.length} collections`}
                   />
 
-                  {sourcesLoading ? (
+                  {homeSourcesLoading ? (
                     <NavSourcesLoadingSkeleton />
-                  ) : sourcesError ? (
+                  ) : homeSourcesError ? (
                     <View
                       className="bg-bg-surface border border-border-default rounded-2xl p-4"
                       style={nativeWindFallbacks.borderDefault}
@@ -977,15 +1056,15 @@ export default function NavScreen() {
                         Sources unavailable
                       </Text>
                       <Text className="text-text-muted text-xs mt-1 leading-5">
-                        {sourcesError instanceof Error
-                          ? sourcesError.message
+                        {homeSourcesError instanceof Error
+                          ? homeSourcesError.message
                           : "Please retry."}
                       </Text>
                       <TouchableOpacity
                         className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
                         style={nativeWindFallbacks.borderDefault}
                         onPress={() => {
-                          void sourcesQuery.refetch();
+                          void sourceSummaryQuery.refetch();
                         }}
                       >
                         <Text className="text-text-secondary text-[11px] font-bold uppercase">
@@ -1081,7 +1160,35 @@ export default function NavScreen() {
               </Text>
             </View>
 
-            {collectionSources[activeCollectionId].length === 0 ? (
+            {collectionSourcesLoading ? (
+              <NavSourcesLoadingSkeleton />
+            ) : collectionSourcesError ? (
+              <View
+                className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-primary font-semibold">
+                  Sources unavailable
+                </Text>
+                <Text className="text-text-muted text-xs mt-1 leading-5">
+                  {collectionSourcesError instanceof Error
+                    ? collectionSourcesError.message
+                    : "Please retry."}
+                </Text>
+                <TouchableOpacity
+                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                  style={nativeWindFallbacks.borderDefault}
+                  onPress={() => {
+                    setShouldLoadSources(true);
+                    void sourcesQuery.refetch();
+                  }}
+                >
+                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                    Retry Sources
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : collectionSources[activeCollectionId].length === 0 ? (
               <View
                 className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
                 style={nativeWindFallbacks.borderDefault}
@@ -1154,6 +1261,67 @@ export default function NavScreen() {
                     </TouchableOpacity>
                   </View>
                 ))}
+              </View>
+            )}
+          </>
+        ) : null}
+
+        {!loading &&
+        !error &&
+        view === "source" &&
+        !activeSource &&
+        activeCollectionId ? (
+          <>
+            <TouchableOpacity
+              className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-bg-surface flex-row items-center"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={goBack}
+            >
+              <ArrowLeft size={14} color={COLOR_ICON_MUTED} />
+              <Text className="text-text-secondary text-xs font-bold uppercase ml-1.5">
+                Back to Sources
+              </Text>
+            </TouchableOpacity>
+
+            {sourceViewLoading ? (
+              <NavSourcesLoadingSkeleton />
+            ) : collectionSourcesError ? (
+              <View
+                className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-primary font-semibold">
+                  Sources unavailable
+                </Text>
+                <Text className="text-text-muted text-xs mt-1 leading-5">
+                  {collectionSourcesError instanceof Error
+                    ? collectionSourcesError.message
+                    : "Please retry."}
+                </Text>
+                <TouchableOpacity
+                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                  style={nativeWindFallbacks.borderDefault}
+                  onPress={() => {
+                    setShouldLoadSources(true);
+                    void sourcesQuery.refetch();
+                  }}
+                >
+                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                    Retry Sources
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View
+                className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-primary font-semibold">
+                  Source not found
+                </Text>
+                <Text className="text-text-muted text-xs mt-1 leading-5">
+                  This source may have been removed or is not available in the current collection.
+                </Text>
               </View>
             )}
           </>

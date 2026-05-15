@@ -8,6 +8,7 @@ const apiMocks = vi.hoisted(() => ({
   },
   sourcesApi: {
     discoverSources: vi.fn(),
+    getSourceSummary: vi.fn(),
     getShelf: vi.fn(),
     listDownloads: vi.fn(),
     listSubscriptions: vi.fn(),
@@ -104,6 +105,40 @@ describe("mobile nav query keys", () => {
     await expect(fetchContinue!()).resolves.toEqual([continueItem]);
     expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
     expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/continue");
+    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
+    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
+    expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
+  });
+
+  it("fetches source summary without waiting for full source-card requests", async () => {
+    const fetchSummary = (
+      navQueries as {
+        fetchMobileNavSourceSummary?: () => Promise<unknown>;
+      }
+    ).fetchMobileNavSourceSummary;
+    expect(fetchSummary).toEqual(expect.any(Function));
+
+    const summary = {
+      collections: {
+        reading: { count: 1, previews: [] },
+        podcast: { count: 2, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    };
+    apiMocks.sourcesApi.getSourceSummary.mockResolvedValue(summary);
+    apiMocks.sourcesApi.listSubscriptions.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    apiMocks.sourcesApi.listDownloads.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    apiMocks.podcastApi.getSubscriptions.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+
+    await expect(fetchSummary!()).resolves.toBe(summary);
+    expect(apiMocks.sourcesApi.getSourceSummary).toHaveBeenCalledTimes(1);
     expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
     expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();

@@ -77,6 +77,27 @@ export interface PodcastTrendingRaw {
   is_subscribed?: boolean;
 }
 
+export interface SourceSummaryPreviewItem {
+  id: string;
+  source_type: SourceType;
+  item_id: string;
+  title: string;
+  subtitle?: string | null;
+  cover_url?: string | null;
+  summary?: string | null;
+  stat?: string | null;
+}
+
+export interface SourceSummaryCollection {
+  count: number;
+  previews: SourceSummaryPreviewItem[];
+}
+
+export interface SourceSummaryResponse {
+  schema_version?: string;
+  collections: Record<CollectionId, SourceSummaryCollection>;
+}
+
 export interface ContinueApiItem {
   id: string;
   source_type: "epub" | "podcast" | "audiobook" | "comic";

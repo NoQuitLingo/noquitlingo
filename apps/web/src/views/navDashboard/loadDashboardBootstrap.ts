@@ -29,6 +29,20 @@ export interface DashboardSourceData<SubscriptionItem, DownloadItem> {
   downloads: DownloadItem[];
 }
 
+export interface DashboardHomeBootstrapFetchers<
+  ContinueItem,
+  SourceSummary,
+  PracticeToday,
+> {
+  getContinueItems: () => Promise<ItemsResponse<ContinueItem>>;
+  getSourceSummary: () => Promise<SourceSummary>;
+  getPracticeToday: () => Promise<PracticeToday>;
+  getSubscriptions?: () => Promise<unknown>;
+  getDownloads?: () => Promise<unknown>;
+  getEpubCatalog?: () => Promise<unknown>;
+  getPodcastFeeds?: () => Promise<unknown>;
+}
+
 const normalizeItems = <T>(value: ItemsResponse<T> | undefined): T[] =>
   Array.isArray(value?.items) ? value.items : [];
 
@@ -79,4 +93,25 @@ export function loadDashboardBootstrap<
     .catch(() => [] as PodcastFeedItem[]);
 
   return { critical, sources, epubCatalog, podcastFeeds };
+}
+
+export function loadDashboardHomeBootstrap<
+  ContinueItem,
+  SourceSummary,
+  PracticeToday,
+>(
+  fetchers: DashboardHomeBootstrapFetchers<
+    ContinueItem,
+    SourceSummary,
+    PracticeToday
+  >,
+) {
+  const critical = fetchers.getContinueItems().then((continueResp) => ({
+    continueItems: normalizeItems(continueResp),
+  }));
+
+  const sourceSummary = fetchers.getSourceSummary();
+  const practiceToday = fetchers.getPracticeToday();
+
+  return { critical, sourceSummary, practiceToday };
 }

@@ -19,7 +19,9 @@ vi.mock("../../utils/navHelpers", () => ({
 import {
   buildCollectionSources,
   buildContinueItems,
+  buildSourceSummaryPreviewSources,
   buildSourceModes,
+  shouldShowSourceLoadingState,
 } from "./navDashboardBuilders";
 
 const emptySourceInput = {
@@ -144,5 +146,98 @@ describe("mobile nav visual reading builders", () => {
         path: "/comic/comic-id",
       }),
     ]);
+  });
+});
+
+describe("mobile source summary preview builders", () => {
+  it("builds source cards from lightweight summary previews", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: (value?: string | null) =>
+        value ? `resolved:${value}` : undefined,
+      summary: {
+        schema_version: "v1",
+        collections: {
+          reading: { count: 0, previews: [] },
+          podcast: {
+            count: 1,
+            previews: [
+              {
+                id: "podcast:feed:42",
+                source_type: "podcast",
+                item_id: "42",
+                title: "Daily English",
+                subtitle: "Podcast channel",
+                summary: "Short daily episodes",
+                stat: "18 episodes",
+                cover_url: "/covers/daily.jpg",
+              },
+            ],
+          },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      },
+    });
+
+    expect(sources.podcast).toEqual([
+      expect.objectContaining({
+        id: "podcast:feed:42",
+        sourceType: "podcast",
+        itemId: "42",
+        collectionId: "podcast",
+        title: "Daily English",
+        subtitle: "Podcast channel",
+        summary: "Short daily episodes",
+        stat: "18 episodes",
+        coverImage: "resolved:/covers/daily.jpg",
+        toneIndex: 0,
+      }),
+    ]);
+    expect(sources.reading).toEqual([]);
+  });
+});
+
+describe("mobile source loading state", () => {
+  it("keeps source view in loading state until full source data can resolve the active source", () => {
+    expect(
+      shouldShowSourceLoadingState({
+        activeSource: null,
+        hasFullSourceData: false,
+        isSourceDataLoading: true,
+        view: "source",
+      }),
+    ).toBe(true);
+  });
+
+  it("does not show source loading once the active source is available or full data has settled", () => {
+    const activeSource = {
+      id: "epub:1:book-a",
+      sourceType: "epub" as const,
+      itemId: "book-a",
+      collectionId: "reading" as const,
+      title: "Book A",
+      subtitle: "Local Library",
+      summary: "Ready",
+      stat: "Ready",
+      coverGlyph: "BA",
+      toneIndex: 0,
+    };
+
+    expect(
+      shouldShowSourceLoadingState({
+        activeSource,
+        hasFullSourceData: false,
+        isSourceDataLoading: true,
+        view: "source",
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowSourceLoadingState({
+        activeSource: null,
+        hasFullSourceData: true,
+        isSourceDataLoading: false,
+        view: "source",
+      }),
+    ).toBe(false);
   });
 });

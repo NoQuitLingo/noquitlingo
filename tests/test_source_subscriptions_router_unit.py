@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
 from app.services.content import source_subscription_service as subscription_service
 
 
@@ -127,6 +128,104 @@ async def test_create_list_and_delete_subscription(client, monkeypatch):
 async def test_discover_invalid_source_id_returns_400(client):
     response = await client.get("/api/discover/sources/not-supported")
     assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_returns_lightweight_counts_and_previews(
+    client, db_session
+):
+    reading_source = subscription_service.ContentSource(
+        source_id="reading:summary-fixture",
+        source_type="reading",
+        title="Summary Reading Feed",
+        detail_json={},
+        status="active",
+    )
+    audiobook_source = subscription_service.ContentSource(
+        source_id="audiobook:summary-fixture",
+        source_type="audiobook",
+        title="Summary Audiobooks",
+        detail_json={},
+        status="active",
+    )
+    db_session.add_all([reading_source, audiobook_source])
+    await db_session.flush()
+
+    reading_subscription = subscription_service.UserSourceSubscription(
+        user_id="default_user",
+        source_db_id=reading_source.id,
+        status="active",
+        pinned=False,
+    )
+    audiobook_subscription = subscription_service.UserSourceSubscription(
+        user_id="default_user",
+        source_db_id=audiobook_source.id,
+        status="active",
+        pinned=False,
+    )
+    db_session.add_all([reading_subscription, audiobook_subscription])
+    await db_session.flush()
+
+    reading_item = subscription_service.SourceItem(
+        source_db_id=reading_source.id,
+        item_id="summary-reading.epub",
+        title="Summary Reading",
+        cover_url="/covers/reading.jpg",
+        item_type="book",
+        status="active",
+        detail_json={},
+        capabilities_json={"reading": "native"},
+        resources_json={},
+    )
+    audiobook_item = subscription_service.SourceItem(
+        source_db_id=audiobook_source.id,
+        item_id="summary-audio",
+        title="Summary Audio",
+        cover_url="/covers/audio.jpg",
+        item_type="audiobook",
+        status="active",
+        detail_json={},
+        capabilities_json={"audiobook_casual": "native"},
+        resources_json={},
+    )
+    db_session.add_all([reading_item, audiobook_item])
+    await db_session.flush()
+
+    db_session.add(
+        subscription_service.DownloadRecord(
+            user_id="default_user",
+            source_db_id=reading_source.id,
+            item_db_id=reading_item.id,
+            mode="reading",
+            storage_backend="server_fs",
+            status="completed",
+            progress_bytes=1,
+        )
+    )
+
+    feed = PodcastFeed(
+        rss_url="https://example.com/summary.rss",
+        title="Summary Podcast",
+        image_url="/covers/podcast.jpg",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+    db_session.add(
+        PodcastFeedSubscription(user_id="default_user", feed_id=feed.id)
+    )
+    await db_session.commit()
+
+    response = await client.get("/api/content/source-summary")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["schema_version"] == "1.0"
+    assert payload["collections"]["reading"]["count"] == 1
+    assert payload["collections"]["reading"]["previews"][0]["title"] == "Summary Reading"
+    assert payload["collections"]["audiobook"]["count"] == 1
+    assert payload["collections"]["audiobook"]["previews"][0]["cover_url"] == "/covers/audio.jpg"
+    assert payload["collections"]["podcast"]["count"] == 1
+    assert payload["collections"]["podcast"]["previews"][0]["title"] == "Summary Podcast"
 
 
 @pytest.mark.asyncio

@@ -5,6 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import NavDashboard from "./NavDashboard";
 
+function createDeferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+
 const navMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   createSubscription: vi.fn(),
@@ -16,6 +24,7 @@ const navMocks = vi.hoisted(() => ({
   getComicCatalog: vi.fn(),
   getContinueItems: vi.fn(),
   getPracticeToday: vi.fn(),
+  getSourceSummary: vi.fn(),
   getDiscoverSources: vi.fn(),
   getPodcastFeeds: vi.fn(),
   getSubscriptionShelf: vi.fn(),
@@ -59,6 +68,7 @@ vi.mock("../api/navDashboard", () => ({
   getComicCatalog: navMocks.getComicCatalog,
   getContinueItems: navMocks.getContinueItems,
   getPracticeToday: navMocks.getPracticeToday,
+  getSourceSummary: navMocks.getSourceSummary,
   getDiscoverSources: navMocks.getDiscoverSources,
   getPodcastFeeds: navMocks.getPodcastFeeds,
   getSubscriptionShelf: navMocks.getSubscriptionShelf,
@@ -89,6 +99,7 @@ describe("NavDashboard behavior", () => {
     navMocks.getComicCatalog.mockReset();
     navMocks.getContinueItems.mockReset();
     navMocks.getPracticeToday.mockReset();
+    navMocks.getSourceSummary.mockReset();
     navMocks.getDiscoverSources.mockReset();
     navMocks.getPodcastFeeds.mockReset();
     navMocks.getSubscriptionShelf.mockReset();
@@ -103,6 +114,15 @@ describe("NavDashboard behavior", () => {
     navMocks.getComicCatalog.mockResolvedValue({ items: [] });
     navMocks.getDiscoverSources.mockResolvedValue({ items: [] });
     navMocks.getPodcastFeeds.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue({
+      schema_version: "1.0",
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
     navMocks.getSubscriptionShelf.mockResolvedValue({ items: [] });
     navMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
     navMocks.getContinueItems.mockResolvedValue({
@@ -225,10 +245,17 @@ describe("NavDashboard behavior", () => {
 
     await screen.findByText("Atlantic March 2026");
 
+    await waitFor(() => {
+      expect(
+        container.querySelector<HTMLImageElement>(
+          'img[src*="065eafb32f935ab9"]',
+        ),
+      ).not.toBeNull();
+    });
+
     const cover = container.querySelector<HTMLImageElement>(
       'img[src*="065eafb32f935ab9"]',
     );
-    expect(cover).not.toBeNull();
     expect(cover).toHaveAttribute("loading", "eager");
     expect(cover).toHaveAttribute("fetchpriority", "high");
   });
@@ -238,7 +265,7 @@ describe("NavDashboard behavior", () => {
     navMocks.getSubscriptions.mockResolvedValue({
       items: [
         {
-          subscription_id: 1,
+          subscription_id: 901,
           source_id: "builtin:reading:local",
           source_type: "reading",
           title: "Local EPUB Library",
@@ -288,6 +315,114 @@ describe("NavDashboard behavior", () => {
     expect(cover).toHaveAttribute("fetchpriority", "high");
   });
 
+  it("keeps collection loading visible while lazy shelves are still loading", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSubscriptions.mockResolvedValue({
+      items: [
+        {
+          subscription_id: 902,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+        },
+      ],
+    });
+    const shelf = createDeferred<{
+      items: Array<{
+        item_db_id: number;
+        item_id: string;
+        title: string;
+        mode_capabilities: Record<string, string>;
+      }>;
+    }>();
+    navMocks.getSubscriptionShelf.mockReturnValue(shelf.promise);
+
+    render(
+      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(navMocks.getSubscriptionShelf).toHaveBeenCalled();
+    });
+    expect(
+      screen.getByRole("status", { name: /loading source collections/i }),
+    ).toBeVisible();
+
+    shelf.resolve({
+      items: [
+        {
+          item_db_id: 101,
+          item_id: "065eafb32f935ab9",
+          title: "Atlantic March 2026",
+          mode_capabilities: {
+            reading: "native",
+            sentence_study: "derivable",
+          },
+        },
+      ],
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText("Atlantic March 2026").length).toBeGreaterThan(0);
+    });
+  });
+
+  it("shows source loading state for direct source links until the source card is available", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSubscriptions.mockResolvedValue({
+      items: [
+        {
+          subscription_id: 903,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+        },
+      ],
+    });
+    const shelf = createDeferred<{
+      items: Array<{
+        item_db_id: number;
+        item_id: string;
+        title: string;
+        mode_capabilities: Record<string, string>;
+      }>;
+    }>();
+    navMocks.getSubscriptionShelf.mockReturnValue(shelf.promise);
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/nav?collection=reading&source=epub:902:065eafb32f935ab9",
+        ]}
+      >
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(navMocks.getSubscriptionShelf).toHaveBeenCalled();
+    });
+    expect(
+      screen.getByRole("status", { name: /loading source collections/i }),
+    ).toBeVisible();
+
+    shelf.resolve({
+      items: [
+        {
+          item_db_id: 101,
+          item_id: "065eafb32f935ab9",
+          title: "Atlantic March 2026",
+          mode_capabilities: {
+            reading: "native",
+            sentence_study: "derivable",
+          },
+        },
+      ],
+    });
+    expect(await screen.findByText("Study Modes")).toBeVisible();
+  });
+
   it("prioritizes the active source cover on direct source load", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     navMocks.getSubscriptions.mockResolvedValue({
@@ -319,7 +454,7 @@ describe("NavDashboard behavior", () => {
     const { container } = render(
       <MemoryRouter
         initialEntries={[
-          "/nav?collection=reading&source=epub:1:065eafb32f935ab9",
+          "/nav?collection=reading&source=epub:903:065eafb32f935ab9",
         ]}
       >
         <NavDashboard />
@@ -327,11 +462,17 @@ describe("NavDashboard behavior", () => {
     );
 
     await screen.findByText("Study Modes");
+    await waitFor(() => {
+      expect(
+        container.querySelector<HTMLImageElement>(
+          'img[src*="065eafb32f935ab9"]',
+        ),
+      ).not.toBeNull();
+    });
 
     const cover = container.querySelector<HTMLImageElement>(
       'img[src*="065eafb32f935ab9"]',
     );
-    expect(cover).not.toBeNull();
     expect(cover).toHaveAttribute("loading", "eager");
     expect(cover).toHaveAttribute("fetchpriority", "high");
   });

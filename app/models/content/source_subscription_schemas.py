@@ -173,3 +173,24 @@ class DownloadVerifyResponse(BaseModel):
     download_id: int
     status: str
     message: str
+
+
+class SourceCollectionPreviewItem(BaseModel):
+    id: str
+    source_type: str
+    item_id: str
+    title: str
+    subtitle: Optional[str] = None
+    cover_url: Optional[str] = None
+    summary: Optional[str] = None
+    stat: Optional[str] = None
+
+
+class SourceCollectionSummary(BaseModel):
+    count: int = 0
+    previews: List[SourceCollectionPreviewItem] = Field(default_factory=list)
+
+
+class ContentSourceSummaryResponse(BaseModel):
+    schema_version: str = "1.0"
+    collections: Dict[str, SourceCollectionSummary] = Field(default_factory=dict)

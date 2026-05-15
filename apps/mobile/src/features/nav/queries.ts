@@ -8,6 +8,7 @@ import {
   type SourceDiscoverItem,
   type SourceDownloadItem,
   type SourceShelfItem,
+  type SourceSummaryResponse,
   type SourceSubscriptionItem,
 } from "@lumoralingo/api";
 import { resolveAssetUrl, safeTitle } from "../../utils/navHelpers";
@@ -87,10 +88,14 @@ export type MobileNavDiscoverRailData = {
   errorMessage: string | null;
 };
 
+export type MobileNavSourceSummary = SourceSummaryResponse;
+
 export const mobileNavQueryKeys = {
   base: (cacheScopeKey: string) => ["mobile-nav", cacheScopeKey] as const,
   continue: (cacheScopeKey: string) =>
     [...mobileNavQueryKeys.base(cacheScopeKey), "continue"] as const,
+  sourceSummary: (cacheScopeKey: string) =>
+    [...mobileNavQueryKeys.base(cacheScopeKey), "source-summary"] as const,
   sources: (cacheScopeKey: string) =>
     [...mobileNavQueryKeys.base(cacheScopeKey), "sources"] as const,
   dashboard: (cacheScopeKey: string) =>
@@ -113,6 +118,10 @@ export async function fetchMobileNavContinueRecords(): Promise<
   )) as ContinueResponse;
 
   return Array.isArray(continueResp?.items) ? continueResp.items : [];
+}
+
+export async function fetchMobileNavSourceSummary(): Promise<MobileNavSourceSummary> {
+  return sourcesApi.getSourceSummary();
 }
 
 export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
@@ -212,12 +221,26 @@ export function useMobileNavContinueQuery(cacheScopeKey: string | null) {
   });
 }
 
-export function useMobileNavSourcesQuery(cacheScopeKey: string | null) {
+export function useMobileNavSourceSummaryQuery(cacheScopeKey: string | null) {
+  const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
+
+  return useQuery({
+    queryKey: mobileNavQueryKeys.sourceSummary(effectiveScopeKey),
+    enabled: Boolean(cacheScopeKey),
+    queryFn: fetchMobileNavSourceSummary,
+    staleTime: 60_000,
+  });
+}
+
+export function useMobileNavSourcesQuery(
+  cacheScopeKey: string | null,
+  enabled = true,
+) {
   const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
 
   return useQuery({
     queryKey: mobileNavQueryKeys.sources(effectiveScopeKey),
-    enabled: Boolean(cacheScopeKey),
+    enabled: Boolean(cacheScopeKey) && enabled,
     queryFn: fetchMobileNavSourceData,
     staleTime: 60_000,
   });

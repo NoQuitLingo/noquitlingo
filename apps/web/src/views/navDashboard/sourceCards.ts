@@ -7,6 +7,7 @@ import type {
   EpubCatalogItem,
   EpubDetail,
   PodcastFeedItem,
+  SourceSummaryResponse,
   ShelfItem,
   SourceCard,
   SubscriptionItem,
@@ -211,4 +212,43 @@ export const buildCollectionSources = ({
     audiobook: audiobookSources,
     "visual-reading": comicSources,
   };
+};
+
+export const buildSourceSummaryPreviewSources = (
+  summary: SourceSummaryResponse | null,
+): Record<CollectionId, SourceCard[]> => {
+  const result: Record<CollectionId, SourceCard[]> = {
+    reading: [],
+    podcast: [],
+    audiobook: [],
+    "visual-reading": [],
+  };
+
+  if (!summary?.collections) return result;
+
+  for (const collectionId of Object.keys(result) as CollectionId[]) {
+    const previews = summary.collections[collectionId]?.previews || [];
+    result[collectionId] = previews.map((item, index) => ({
+      id: item.id,
+      sourceType: item.source_type,
+      itemId: item.item_id,
+      collectionId,
+      title: safeTitle(item.title),
+      subtitle: safeTitle(item.subtitle, COLLECTION_LABELS[collectionId]),
+      summary: item.summary || COLLECTION_LABELS[collectionId],
+      stat: item.stat || "Ready",
+      coverGlyph: titleGlyph(item.title),
+      coverTone: withTone(index),
+      coverImage: resolveCoverImageUrl(item.cover_url),
+    }));
+  }
+
+  return result;
+};
+
+const COLLECTION_LABELS: Record<CollectionId, string> = {
+  reading: "Reading source",
+  podcast: "Podcast channel",
+  audiobook: "Audiobook source",
+  "visual-reading": "Visual reading",
 };

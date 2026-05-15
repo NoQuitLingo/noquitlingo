@@ -70,6 +70,33 @@ export interface SourceDownloadItem {
   updated_at?: string;
 }
 
+export type SourceSummaryCollectionId =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading";
+
+export interface SourceSummaryPreviewItem {
+  id: string;
+  source_type: "epub" | "podcast" | "audiobook" | "comic";
+  item_id: string;
+  title: string;
+  subtitle?: string | null;
+  cover_url?: string | null;
+  summary?: string | null;
+  stat?: string | null;
+}
+
+export interface SourceSummaryCollection {
+  count: number;
+  previews: SourceSummaryPreviewItem[];
+}
+
+export interface SourceSummaryResponse {
+  schema_version: string;
+  collections: Record<SourceSummaryCollectionId, SourceSummaryCollection>;
+}
+
 export const sourcesApi = {
   async discoverSources(query?: string, limit = 20) {
     const params = new URLSearchParams();
@@ -106,6 +133,10 @@ export const sourcesApi = {
       schema_version: string;
       items: SourceSubscriptionItem[];
     }>;
+  },
+
+  async getSourceSummary() {
+    return apiGet("/api/content/source-summary") as Promise<SourceSummaryResponse>;
   },
 
   async deleteSubscription(subscriptionId: number) {

@@ -7,6 +7,7 @@ import {
   type PodcastFeed,
   type SourceDownloadItem,
   type SourceShelfItem,
+  type SourceSummaryResponse,
   type SourceSubscriptionItem,
 } from "@lumoralingo/api";
 import {
@@ -29,6 +30,7 @@ import {
   type ComicCatalogItem,
   type ContinueApiItem,
   type ContinueItem,
+  type DashboardView,
   type DiscoverMarqueeItem,
   type DiscoverRailData,
   type EpubDetail,
@@ -47,6 +49,13 @@ export type BuildCollectionSourcesInput = {
   epubCoverByItemId: Record<string, string>;
   epubDetails: Record<string, EpubDetail>;
   assetUrlResolver: AssetUrlResolver;
+};
+
+const COLLECTION_LABELS: Record<CollectionId, string> = {
+  reading: "Reading source",
+  podcast: "Podcast channel",
+  audiobook: "Audiobook source",
+  "visual-reading": "Visual reading",
 };
 
 export function buildCollectionSources({
@@ -220,6 +229,63 @@ export function buildCollectionSources({
     audiobook: audiobookSources,
     "visual-reading": visualReadingSources,
   };
+}
+
+export function buildSourceSummaryPreviewSources({
+  assetUrlResolver,
+  summary,
+}: {
+  assetUrlResolver: AssetUrlResolver;
+  summary: SourceSummaryResponse | null | undefined;
+}): Record<CollectionId, SourceCard[]> {
+  const result: Record<CollectionId, SourceCard[]> = {
+    reading: [],
+    podcast: [],
+    audiobook: [],
+    "visual-reading": [],
+  };
+
+  if (!summary?.collections) return result;
+
+  for (const collectionId of Object.keys(result) as CollectionId[]) {
+    const previews = summary.collections[collectionId]?.previews || [];
+    result[collectionId] = previews.map((item, index) => ({
+      id: item.id,
+      sourceType: item.source_type,
+      itemId: item.item_id,
+      collectionId,
+      title: safeTitle(item.title),
+      subtitle: safeTitle(item.subtitle || undefined, COLLECTION_LABELS[collectionId]),
+      summary: item.summary || COLLECTION_LABELS[collectionId],
+      stat: item.stat || "Ready",
+      coverGlyph: titleGlyph(item.title),
+      coverImage: assetUrlResolver(item.cover_url) || undefined,
+      toneIndex: index,
+    }));
+  }
+
+  return result;
+}
+
+export function shouldShowSourceLoadingState({
+  activeSource,
+  hasFullSourceData,
+  hasSourceDataError = false,
+  isSourceDataLoading,
+  view,
+}: {
+  activeSource: SourceCard | null;
+  hasFullSourceData: boolean;
+  hasSourceDataError?: boolean;
+  isSourceDataLoading: boolean;
+  view: DashboardView;
+}): boolean {
+  return (
+    view === "source" &&
+    !activeSource &&
+    !hasSourceDataError &&
+    (isSourceDataLoading || !hasFullSourceData)
+  );
 }
 
 export function buildContinueItems({

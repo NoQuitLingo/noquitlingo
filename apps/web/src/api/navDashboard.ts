@@ -26,6 +26,10 @@ export const getPracticeToday = async () => {
   return apiGet(`/api/practice/today?${params.toString()}`);
 };
 
+export const getSourceSummary = async () => {
+  return apiGet("/api/content/source-summary");
+};
+
 export const getDiscoverSources = async () => {
   return apiGet("/api/discover/sources");
 };

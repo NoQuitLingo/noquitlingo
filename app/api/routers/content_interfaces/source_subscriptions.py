@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.source_subscription_schemas import (
+    ContentSourceSummaryResponse,
     DiscoverSourceDetailResponse,
     DiscoverSourcesResponse,
     DiscoverSourceType,
@@ -13,6 +14,7 @@ from app.models.content.source_subscription_schemas import (
     SubscriptionListItem,
     SubscriptionListResponse,
 )
+from app.services.content import source_summary_service
 from app.services.content.source_subscription_service import (
     disable_subscription,
     get_discover_source_detail,
@@ -33,6 +35,17 @@ async def discover_sources(
 ) -> DiscoverSourcesResponse:
     items = await list_discover_sources(db, user_id=user_id, q=q, limit=limit)
     return DiscoverSourcesResponse(items=items)
+
+
+@router.get("/api/content/source-summary", response_model=ContentSourceSummaryResponse)
+async def get_content_source_summary(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentSourceSummaryResponse:
+    return await source_summary_service.get_content_source_summary(
+        db,
+        user_id=user_id,
+    )
 
 
 @router.get(
