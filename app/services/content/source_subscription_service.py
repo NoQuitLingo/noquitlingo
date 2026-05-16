@@ -105,37 +105,7 @@ def _is_builtin_local_source(source: ContentSource) -> bool:
 
 async def _ensure_builtin_local_subscriptions(db: AsyncSession, user_id: str) -> None:
     for entry in _builtin_source_definitions():
-        source_id = entry["source_id"]
-        source_type: DiscoverSourceType = entry["source_type"]
-        supports = _supports_for_source_type(source_type)
-        detail_json = {
-            "provider": BUILTIN_LOCAL_PROVIDER,
-            "supports": [mode.value for mode in supports],
-            "auto_managed": True,
-            "allow_unsubscribe": False,
-        }
-
-        source_stmt = select(ContentSource).where(ContentSource.source_id == source_id)
-        source_result = await db.execute(source_stmt)
-        source = source_result.scalar_one_or_none()
-        if source is None:
-            source = ContentSource(
-                source_id=source_id,
-                source_type=source_type.value,
-                title=entry["title"],
-                cover_url=None,
-                summary=entry["summary"],
-                detail_json=detail_json,
-                status="active",
-            )
-            db.add(source)
-            await db.flush()
-        else:
-            source.source_type = source_type.value
-            source.title = entry["title"]
-            source.summary = entry["summary"]
-            source.detail_json = detail_json
-            source.status = "active"
+        source = await _ensure_builtin_local_source(db, entry)
 
         sub_stmt = select(UserSourceSubscription).where(
             UserSourceSubscription.user_id == user_id,
@@ -156,6 +126,53 @@ async def _ensure_builtin_local_subscriptions(db: AsyncSession, user_id: str) ->
             subscription.status = "active"
 
     await db.commit()
+
+
+def _builtin_source_definition_by_id(source_id: str) -> Optional[Dict[str, Any]]:
+    for entry in _builtin_source_definitions():
+        if entry["source_id"] == source_id:
+            return entry
+    return None
+
+
+async def _ensure_builtin_local_source(
+    db: AsyncSession,
+    entry: Dict[str, Any],
+) -> ContentSource:
+    source_id = entry["source_id"]
+    source_type: DiscoverSourceType = entry["source_type"]
+    supports = _supports_for_source_type(source_type)
+    detail_json = {
+        "provider": BUILTIN_LOCAL_PROVIDER,
+        "supports": [mode.value for mode in supports],
+        "auto_managed": True,
+        "allow_unsubscribe": False,
+    }
+
+    source_stmt = select(ContentSource).where(ContentSource.source_id == source_id)
+    source_result = await db.execute(source_stmt)
+    source = source_result.scalar_one_or_none()
+    if source is None:
+        source = ContentSource(
+            source_id=source_id,
+            source_type=source_type.value,
+            title=entry["title"],
+            cover_url=None,
+            summary=entry["summary"],
+            detail_json=detail_json,
+            status="active",
+        )
+        db.add(source)
+        await db.flush()
+        return source
+
+    source.source_type = source_type.value
+    source.title = entry["title"]
+    source.summary = entry["summary"]
+    source.detail_json = detail_json
+    source.status = "active"
+    await db.flush()
+    return source
 
 
 def _encode_rss_url(rss_url: str) -> str:
@@ -540,6 +557,35 @@ async def refresh_source_items_for_subscription(
         raise ValueError("Subscription not found")
 
     subscription, source = row
+    changed = await _refresh_source_items_for_source(db, source)
+    subscription.last_opened_at = utc_now()
+    await db.commit()
+    return changed
+
+
+async def refresh_builtin_local_source_items(
+    db: AsyncSession,
+    source_id: str,
+    *,
+    commit: bool = True,
+) -> int:
+    entry = _builtin_source_definition_by_id(source_id)
+    if entry is None:
+        raise ValueError("Unsupported built-in source")
+
+    source = await _ensure_builtin_local_source(db, entry)
+    changed = await _refresh_source_items_for_source(db, source)
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    return changed
+
+
+async def _refresh_source_items_for_source(
+    db: AsyncSession,
+    source: ContentSource,
+) -> int:
     item_stmt = select(SourceItem).where(SourceItem.source_db_id == source.id)
     item_result = await db.execute(item_stmt)
     existing_items = {item.item_id: item for item in item_result.scalars().all()}
@@ -573,17 +619,18 @@ async def refresh_source_items_for_subscription(
         raise ValueError("Unsupported source type in v1")
 
     stale_ids = [
-        item.id for key, item in existing_items.items() if key not in active_item_ids
+        item.id
+        for key, item in existing_items.items()
+        if key not in active_item_ids and item.status != "inactive"
     ]
     if stale_ids:
-        await db.execute(
+        result = await db.execute(
             update(SourceItem)
             .where(SourceItem.id.in_(stale_ids))
-            .values(status="inactive")
+            .values(status="inactive", updated_at=utc_now())
         )
+        changed += int(result.rowcount or 0)
 
-    subscription.last_opened_at = utc_now()
-    await db.commit()
     return changed
 
 
@@ -716,12 +763,6 @@ async def list_shelf_items(
     if sub is None:
         raise ValueError("Subscription not found")
 
-    source = await db.get(ContentSource, sub.source_db_id)
-    should_auto_refresh = source is not None and _is_builtin_local_source(source)
-
-    if should_auto_refresh:
-        await refresh_source_items_for_subscription(db, user_id, subscription_id)
-
     async def _query_items() -> List[SourceItem]:
         items_stmt = (
             select(SourceItem)
@@ -734,10 +775,6 @@ async def list_shelf_items(
         return list(items_result.scalars().all())
 
     items = await _query_items()
-    if not items and source is not None and not _is_builtin_local_source(source):
-        await refresh_source_items_for_subscription(db, user_id, subscription_id)
-        items = await _query_items()
-
     sub.last_opened_at = utc_now()
     await db.commit()
     ordered_items = _sort_shelf_source_items(items)

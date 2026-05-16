@@ -35,12 +35,16 @@ def _resolve_epub_filename(item: SourceItem) -> str | None:
     return None
 
 
-async def materialize_local_book_epub(db: AsyncSession, item: SourceItem) -> str:
+async def refresh_builtin_reading_source_items(db: AsyncSession) -> int:
     from app.services.content.source_subscription_service import (
-        materialize_local_book_epub as materialize,
+        refresh_builtin_local_source_items,
     )
 
-    return await materialize(db, item)
+    return await refresh_builtin_local_source_items(
+        db,
+        BUILTIN_READING_SOURCE_ID,
+        commit=False,
+    )
 
 
 def _fingerprint(item: SourceItem, filename: str) -> str:
@@ -104,6 +108,7 @@ async def index_reading_content(
     generation: int,
 ) -> dict[str, Any]:
     await db.flush()
+    refreshed_source_items = await refresh_builtin_reading_source_items(db)
     rows = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -120,19 +125,11 @@ async def index_reading_content(
         "indexed_units": 0,
         "skipped": 0,
         "failed": 0,
+        "refreshed_source_items": refreshed_source_items,
     }
 
     for item, source in items:
         filename = _resolve_epub_filename(item)
-        if filename is None and source.source_id == BUILTIN_READING_SOURCE_ID:
-            detail = _detail_dict(item)
-            if isinstance(detail.get("local_book_id"), str):
-                try:
-                    filename = await materialize_local_book_epub(db, item)
-                except Exception as exc:
-                    _set_index_detail(item, status="failed", error=str(exc))
-                    stats["failed"] += 1
-                    continue
         if not filename:
             status = (
                 "pending_materialization"

@@ -32,6 +32,7 @@ def enrich_local_book_metadata(
     converted_epub_dir: Path,
     converter_binary: str,
     timeout_seconds: int,
+    allow_conversion: bool = True,
     runner: Callable[[list[str], int], str] | None = None,
 ) -> LocalBookMetadataResult:
     if record.primary_format in CONVERTIBLE_FORMATS:
@@ -46,11 +47,36 @@ def enrich_local_book_metadata(
 
     cover_url = build_local_book_cover_url(record)
     if cover_url:
-        if record.primary_format in CONVERTIBLE_FORMATS and not is_ebook_converter_available(
-            converter_binary
-        ):
+        if record.primary_format in CONVERTIBLE_FORMATS:
+            if not is_ebook_converter_available(converter_binary):
+                return LocalBookMetadataResult(
+                    cover_url=cover_url,
+                    epub_filename=None,
+                    metadata_status="needs_tool",
+                    metadata_message=(
+                        "ebook-convert is required to convert MOBI/AZW/AZW3 local books "
+                        "to EPUB."
+                    ),
+                )
+            if not allow_conversion:
+                return LocalBookMetadataResult(
+                    cover_url=cover_url,
+                    epub_filename=None,
+                    metadata_status="needs_conversion",
+                    metadata_message=None,
+                )
+
+        return LocalBookMetadataResult(
+            cover_url=cover_url,
+            epub_filename=None,
+            metadata_status="ready",
+            metadata_message=None,
+        )
+
+    if record.primary_format in CONVERTIBLE_FORMATS and not allow_conversion:
+        if not is_ebook_converter_available(converter_binary):
             return LocalBookMetadataResult(
-                cover_url=cover_url,
+                cover_url=None,
                 epub_filename=None,
                 metadata_status="needs_tool",
                 metadata_message=(
@@ -59,9 +85,9 @@ def enrich_local_book_metadata(
                 ),
             )
         return LocalBookMetadataResult(
-            cover_url=cover_url,
+            cover_url=None,
             epub_filename=None,
-            metadata_status="ready",
+            metadata_status="needs_conversion",
             metadata_message=None,
         )
 

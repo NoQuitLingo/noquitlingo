@@ -254,3 +254,45 @@ async def test_list_shelf_items_omits_cover_column_for_lightweight_requests(
 
     assert items[0].cover_url is None
     assert unloaded_states == [True]
+
+
+@pytest.mark.asyncio
+async def test_list_shelf_items_does_not_refresh_empty_sources(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    subscription = UserSourceSubscription(
+        user_id="user-pure-shelf",
+        source_db_id=source.id,
+        status="active",
+        pinned=False,
+    )
+    db_session.add(subscription)
+    await db_session.commit()
+
+    async def fail_refresh(*_args, **_kwargs):
+        raise AssertionError("shelf reads must not refresh source items")
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "refresh_source_items_for_subscription",
+        fail_refresh,
+    )
+
+    items = await source_subscription_service.list_shelf_items(
+        db_session,
+        user_id="user-pure-shelf",
+        subscription_id=subscription.id,
+    )
+
+    assert items == []

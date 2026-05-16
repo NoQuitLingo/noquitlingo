@@ -21,6 +21,13 @@ async def _get_local_reading_subscription_id(client) -> int:
     return local_sub["subscription_id"]
 
 
+async def _refresh_local_reading_subscription(client) -> int:
+    subscription_id = await _get_local_reading_subscription_id(client)
+    refresh_resp = await client.post(f"/api/subscriptions/{subscription_id}/refresh")
+    assert refresh_resp.status_code == 200
+    return subscription_id
+
+
 def _write_epub_cover_fixture(path):
     write_epub_fixture(
         path,
@@ -323,7 +330,7 @@ async def test_refresh_shelf_for_builtin_reading_source(client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_shelf_auto_refreshes_remote_reading_source_when_empty(
+async def test_shelf_reads_cached_remote_items_after_explicit_refresh(
     client, monkeypatch
 ):
     source_id = "awesome-english-ebooks-02_new_yorker"
@@ -388,7 +395,14 @@ async def test_shelf_auto_refreshes_remote_reading_source_when_empty(
 
     shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
     assert shelf_resp.status_code == 200
-    items = shelf_resp.json()["items"]
+    assert shelf_resp.json()["items"] == []
+
+    refresh_resp = await client.post(f"/api/subscriptions/{subscription_id}/refresh")
+    assert refresh_resp.status_code == 200
+
+    cached_shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    assert cached_shelf_resp.status_code == 200
+    items = cached_shelf_resp.json()["items"]
     assert len(items) == 1
     assert items[0]["title"] == "The New Yorker 2025-01-06"
 
@@ -505,15 +519,10 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
 
     monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
 
-    subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
-    local_sub = next(
-        item
-        for item in subscriptions_resp.json()["items"]
-        if item["source_id"] == subscription_service.BUILTIN_READING_SOURCE_ID
-    )
+    subscription_id = await _refresh_local_reading_subscription(client)
 
     shelf_resp = await client.get(
-        f"/api/subscriptions/{local_sub['subscription_id']}/shelf?include_cover=true"
+        f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
     )
 
     assert shelf_resp.status_code == 200
@@ -526,13 +535,17 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
     assert item["cover_url"] == (
         "/api/content/asset?source_id=local-book:local-book-don-norman:0&path=cover"
     )
+    second_refresh_resp = await client.post(
+        f"/api/subscriptions/{subscription_id}/refresh"
+    )
+    assert second_refresh_resp.status_code == 200
+    assert second_refresh_resp.json()["changed"] == 0
 
 
 @pytest.mark.asyncio
-async def test_local_reading_shelf_enriches_mobi_cover_when_conversion_succeeds(
+async def test_local_reading_shelf_does_not_convert_mobi_for_cover_hydration(
     client, monkeypatch, tmp_path
 ):
-    from app.services.content import local_book_cover_service
     from app.services.content import local_book_metadata_service as metadata_ops
     from app.services.content import source_subscription_refresh as refresh_ops
     from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
@@ -566,30 +579,25 @@ async def test_local_reading_shelf_enriches_mobi_cover_when_conversion_succeeds(
 
     conversion_calls = []
 
-    def fake_ensure(record, **kwargs):
+    def fail_ensure(record, **_kwargs):
         conversion_calls.append(record.id)
-        output_path = kwargs["converted_epub_dir"] / f"{record.id}.epub"
-        _write_epub_cover_fixture(output_path)
-        return f"local-cache/{record.id}.epub"
+        raise AssertionError("shelf refresh must not convert local books")
 
     monkeypatch.setattr(refresh_ops, "content_paths", paths)
-    monkeypatch.setattr(local_book_cover_service, "content_paths", paths)
     monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
-    monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fake_ensure)
+    monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fail_ensure)
 
-    subscription_id = await _get_local_reading_subscription_id(client)
+    subscription_id = await _refresh_local_reading_subscription(client)
     shelf_resp = await client.get(
         f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
     )
 
     assert shelf_resp.status_code == 200
     [item] = shelf_resp.json()["items"]
-    assert item["cover_url"] == (
-        "/api/content/asset?source_id=local-book:local-book-converted-cover:0&path=cover"
-    )
-    assert item["mode_capabilities"]["reading"] == "native"
-    assert item["mode_capabilities"]["sentence_study"] == "native"
-    assert conversion_calls == ["local-book-converted-cover"]
+    assert item["cover_url"] is None
+    assert item["mode_capabilities"]["reading"] == "derivable"
+    assert item["mode_capabilities"]["sentence_study"] == "derivable"
+    assert conversion_calls == []
 
 
 @pytest.mark.asyncio
@@ -599,6 +607,7 @@ async def test_local_reading_shelf_reuses_cached_epub_without_reconversion(
     from app.services.content import local_book_cover_service
     from app.services.content import local_book_metadata_service as metadata_ops
     from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content.local_book_cache_names import build_local_book_cache_path
     from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
 
     paths = SimpleNamespace(
@@ -610,38 +619,39 @@ async def test_local_reading_shelf_reuses_cached_epub_without_reconversion(
     mobi.parent.mkdir(parents=True, exist_ok=True)
     mobi.write_bytes(b"mobi")
 
+    record = LocalBookRecord(
+        id="local-book-cache-reuse",
+        root=paths.local_books,
+        folder=mobi.parent,
+        title="The Design of Everyday Things",
+        author="Don Norman",
+        language="eng",
+        formats=(LocalBookFormat("mobi", mobi, mobi.stat().st_size),),
+        primary_format="mobi",
+        primary_path=mobi,
+        cover_path=None,
+        metadata_path=None,
+        status="needs_conversion",
+    )
+    _write_epub_cover_fixture(
+        build_local_book_cache_path(record, paths.converted_epub_cache)
+    )
+
     def fake_scan(_root):
-        return [
-            LocalBookRecord(
-                id="local-book-cache-reuse",
-                root=paths.local_books,
-                folder=mobi.parent,
-                title="The Design of Everyday Things",
-                author="Don Norman",
-                language="eng",
-                formats=(LocalBookFormat("mobi", mobi, mobi.stat().st_size),),
-                primary_format="mobi",
-                primary_path=mobi,
-                cover_path=None,
-                metadata_path=None,
-                status="needs_conversion",
-            )
-        ]
+        return [record]
 
     conversion_calls = []
 
-    def fake_ensure(record, **kwargs):
+    def fail_ensure(record, **_kwargs):
         conversion_calls.append(record.id)
-        output_path = kwargs["converted_epub_dir"] / f"{record.id}.epub"
-        _write_epub_cover_fixture(output_path)
-        return f"local-cache/{record.id}.epub"
+        raise AssertionError("cached EPUB should skip converter")
 
     monkeypatch.setattr(refresh_ops, "content_paths", paths)
     monkeypatch.setattr(local_book_cover_service, "content_paths", paths)
     monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
-    monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fake_ensure)
+    monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fail_ensure)
 
-    subscription_id = await _get_local_reading_subscription_id(client)
+    subscription_id = await _refresh_local_reading_subscription(client)
 
     first_resp = await client.get(
         f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
@@ -652,13 +662,19 @@ async def test_local_reading_shelf_reuses_cached_epub_without_reconversion(
 
     assert first_resp.status_code == 200
     assert second_resp.status_code == 200
-    assert conversion_calls == ["local-book-cache-reuse"]
+    [item] = first_resp.json()["items"]
+    assert item["cover_url"] == (
+        "/api/content/asset?source_id=local-book:local-book-cache-reuse:0&path=cover"
+    )
+    assert item["mode_capabilities"]["reading"] == "native"
+    assert conversion_calls == []
 
 
 @pytest.mark.asyncio
 async def test_local_reading_shelf_persists_metadata_status_when_converter_missing(
     client, db_session, monkeypatch, tmp_path
 ):
+    from app.services.content import book_conversion_service
     from app.services.content import local_book_cover_service
     from app.services.content import local_book_metadata_service as metadata_ops
     from app.services.content import source_subscription_refresh as refresh_ops
@@ -698,11 +714,13 @@ async def test_local_reading_shelf_persists_metadata_status_when_converter_missi
         )
 
     monkeypatch.setattr(refresh_ops, "content_paths", paths)
+    monkeypatch.setattr(refresh_ops.settings, "EBOOK_CONVERT_BINARY", "")
     monkeypatch.setattr(local_book_cover_service, "content_paths", paths)
+    monkeypatch.setattr(book_conversion_service.shutil, "which", lambda _name: None)
     monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
     monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fake_ensure)
 
-    subscription_id = await _get_local_reading_subscription_id(client)
+    subscription_id = await _refresh_local_reading_subscription(client)
     shelf_resp = await client.get(
         f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
     )
@@ -760,7 +778,7 @@ async def test_local_reading_shelf_refresh_preserves_content_index_status(
         ),
     )
 
-    subscription_id = await _get_local_reading_subscription_id(client)
+    subscription_id = await _refresh_local_reading_subscription(client)
     first_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
     assert first_resp.status_code == 200
 
@@ -778,8 +796,8 @@ async def test_local_reading_shelf_refresh_preserves_content_index_status(
     source_item.detail_json = detail
     await db_session.commit()
 
-    second_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
-    assert second_resp.status_code == 200
+    refresh_resp = await client.post(f"/api/subscriptions/{subscription_id}/refresh")
+    assert refresh_resp.status_code == 200
 
     result = await db_session.execute(stmt)
     refreshed_item = result.scalar_one()
@@ -848,15 +866,8 @@ async def test_open_mobi_local_book_materializes_epub_before_reading(
 
     monkeypatch.setattr(service, "materialize_local_book_epub", fake_materialize)
 
-    subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
-    local_sub = next(
-        item
-        for item in subscriptions_resp.json()["items"]
-        if item["source_id"] == service.BUILTIN_READING_SOURCE_ID
-    )
-    shelf_resp = await client.get(
-        f"/api/subscriptions/{local_sub['subscription_id']}/shelf"
-    )
+    subscription_id = await _refresh_local_reading_subscription(client)
+    shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
     item_db_id = shelf_resp.json()["items"][0]["item_db_id"]
 
     open_resp = await client.post(
@@ -983,18 +994,8 @@ async def test_open_local_epub_item_does_not_require_download(
         fake_materialize,
     )
 
-    subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
-    assert subscriptions_resp.status_code == 200
-    subscriptions = subscriptions_resp.json()["items"]
-    local_sub = next(
-        item
-        for item in subscriptions
-        if item["source_id"] == subscription_service.BUILTIN_READING_SOURCE_ID
-    )
-
-    shelf_resp = await client.get(
-        f"/api/subscriptions/{local_sub['subscription_id']}/shelf"
-    )
+    subscription_id = await _refresh_local_reading_subscription(client)
+    shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
     assert shelf_resp.status_code == 200
     item_db_id = shelf_resp.json()["items"][0]["item_db_id"]
 

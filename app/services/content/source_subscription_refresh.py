@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.content.source_subscription_schemas import (
-    DiscoverSourceType,
     LearningMode,
     ModeCapabilityState,
 )
@@ -135,6 +134,7 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
         converted_epub_dir=content_paths.converted_epub_cache,
         converter_binary=settings.EBOOK_CONVERT_BINARY,
         timeout_seconds=settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
+        allow_conversion=False,
     )
     detail: Dict[str, Any] = {
         "book_id": record.id,
@@ -219,6 +219,15 @@ def _build_podcast_item_resources(
             }
         ]
     }
+
+
+def _update_source_item_if_changed(item: SourceItem, **values: Any) -> bool:
+    changed = False
+    for attr, next_value in values.items():
+        if getattr(item, attr) != next_value:
+            setattr(item, attr, next_value)
+            changed = True
+    return changed
 
 
 def _convert_old_book_to_item(book: Dict[str, Any]) -> Dict[str, Any]:
@@ -323,16 +332,19 @@ async def refresh_podcast_source_items(
             changed += 1
             continue
 
-        existing.title = episode.title
-        existing.cover_url = episode.image_url
-        existing.summary = episode.description
-        existing.item_type = "podcast_episode"
-        existing.size_bytes = episode.file_size
-        existing.status = "active"
-        existing.capabilities_json = payload_capabilities
-        existing.detail_json = payload_detail
-        existing.resources_json = payload_resources
-        changed += 1
+        if _update_source_item_if_changed(
+            existing,
+            title=episode.title,
+            cover_url=episode.image_url,
+            summary=episode.description,
+            item_type="podcast_episode",
+            size_bytes=episode.file_size,
+            status="active",
+            capabilities_json=payload_capabilities,
+            detail_json=payload_detail,
+            resources_json=payload_resources,
+        ):
+            changed += 1
 
     return changed, active_item_ids
 
@@ -442,19 +454,22 @@ async def refresh_reading_source_items(
             changed += 1
             continue
 
-        existing.title = title
-        existing.cover_url = cover_url_value
-        existing.summary = summary_value
-        existing.item_type = item_type
-        existing.size_bytes = size_bytes
-        existing.status = "active"
-        existing.capabilities_json = capabilities
-        existing.detail_json = _preserve_content_index_detail(
-            payload_detail,
-            existing.detail_json,
-        )
-        existing.resources_json = resources
-        changed += 1
+        if _update_source_item_if_changed(
+            existing,
+            title=title,
+            cover_url=cover_url_value,
+            summary=summary_value,
+            item_type=item_type,
+            size_bytes=size_bytes,
+            status="active",
+            capabilities_json=capabilities,
+            detail_json=_preserve_content_index_detail(
+                payload_detail,
+                existing.detail_json,
+            ),
+            resources_json=resources,
+        ):
+            changed += 1
 
     return changed, active_item_ids
 
@@ -534,15 +549,18 @@ async def refresh_audiobook_source_items(
             changed += 1
             continue
 
-        existing.title = title
-        existing.cover_url = cover_image_url
-        existing.summary = description_value or "Local audiobook resource"
-        existing.item_type = "audiobook_book"
-        existing.size_bytes = None
-        existing.status = "active"
-        existing.capabilities_json = payload_capabilities
-        existing.detail_json = payload_detail
-        existing.resources_json = payload_resources
-        changed += 1
+        if _update_source_item_if_changed(
+            existing,
+            title=title,
+            cover_url=cover_image_url,
+            summary=description_value or "Local audiobook resource",
+            item_type="audiobook_book",
+            size_bytes=None,
+            status="active",
+            capabilities_json=payload_capabilities,
+            detail_json=payload_detail,
+            resources_json=payload_resources,
+        ):
+            changed += 1
 
     return changed, active_item_ids

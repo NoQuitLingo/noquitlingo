@@ -6,6 +6,18 @@ from app.services.content import reading_content_indexer
 from app.services.content.reading_content_indexer import index_reading_content
 
 
+@pytest.fixture(autouse=True)
+def _skip_builtin_reading_refresh(monkeypatch):
+    async def fake_refresh(_db):
+        return 0
+
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "refresh_builtin_reading_source_items",
+        fake_refresh,
+    )
+
+
 async def _reading_source(db_session, *, source_id="remote:reading") -> ContentSource:
     source = ContentSource(
         source_id=source_id,
@@ -119,7 +131,7 @@ async def test_index_reading_content_skips_remote_item_without_completed_downloa
 
 
 @pytest.mark.asyncio
-async def test_index_reading_content_materializes_local_book_before_indexing(
+async def test_index_reading_content_skips_unmaterialized_local_book(
     db_session, monkeypatch
 ):
     source = await _reading_source(db_session, source_id="builtin:reading:local")
@@ -128,6 +140,38 @@ async def test_index_reading_content_materializes_local_book_before_indexing(
         source,
         item_id="local-book",
         detail={"local_book_id": "local-book", "source_format": "mobi"},
+    )
+    calls = []
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {},
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
+    await db_session.refresh(item)
+    assert calls == []
+    assert count == 0
+    assert stats["skipped"] == 1
+    assert item.detail_json["index_status"] == "pending_materialization"
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_indexes_materialized_local_book(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session, source_id="builtin:reading:local")
+    item = await _book_item(
+        db_session,
+        source,
+        item_id="local-book",
+        detail={
+            "local_book_id": "local-book",
+            "source_format": "mobi",
+            "epub_filename": "local-cache/local-book.epub",
+        },
     )
     calls = []
     _patch_epub_indexing(
@@ -147,19 +191,6 @@ async def test_index_reading_content_materializes_local_book_before_indexing(
         },
     )
 
-    async def fake_materialize_local_book_epub(_db, materialized_item):
-        assert materialized_item.id == item.id
-        detail = dict(materialized_item.detail_json)
-        detail["epub_filename"] = "local-cache/local-book.epub"
-        materialized_item.detail_json = detail
-        return "local-cache/local-book.epub"
-
-    monkeypatch.setattr(
-        reading_content_indexer,
-        "materialize_local_book_epub",
-        fake_materialize_local_book_epub,
-    )
-
     stats = await index_reading_content(db_session, generation=1)
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
@@ -168,7 +199,6 @@ async def test_index_reading_content_materializes_local_book_before_indexing(
     assert count == 1
     assert stats["indexed_units"] == 1
     assert item.detail_json["index_status"] == "indexed"
-    assert item.detail_json["epub_filename"] == "local-cache/local-book.epub"
 
 
 @pytest.mark.asyncio
