@@ -20,6 +20,8 @@ interface ArticleItem {
   status?: "completed" | "in_progress" | "not_started";
   sentence_count?: number;
   word_count?: number;
+  progress_total?: number;
+  progress_unit?: string;
   content_progress?: ReadingProgress;
   study_progress?: StudyProgress;
   reading_progress?: ReadingProgress;
@@ -39,6 +41,8 @@ interface ArticleListViewProps {
   selectedBookFilename?: string;
   onBookSelect: (bookId: string) => void;
   onArticleClick: (sourceId: string) => void;
+  onArticleMarkRead?: (article: ArticleItem) => void | Promise<void>;
+  markingReadSourceIds?: Set<string>;
 }
 
 const ArticleListView = (props: ArticleListViewProps) => {
@@ -54,6 +58,8 @@ const ArticleListView = (props: ArticleListViewProps) => {
       // ReadingMode passes: articles, isLoading, books, selectedBookFilename, onBookSelect, onArticleClick
       selectedBookId={props.selectedBookFilename}
       onArticleSelect={props.onArticleClick}
+      onArticleMarkRead={props.onArticleMarkRead}
+      markingReadSourceIds={props.markingReadSourceIds}
     />
   );
 };

@@ -37,6 +37,7 @@ import {
   getEpubCatalog,
   getEpubUnitsWithStatus,
   getReadingBundle,
+  markReadingUnitCompleted,
 } from "../../api/reading";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
@@ -84,6 +85,8 @@ interface ArticleListItem {
   id?: string;
   title: string;
   sentence_count?: number;
+  progress_total?: number;
+  progress_unit?: string;
   study_progress?: {
     studied_count: number;
     total: number;
@@ -186,6 +189,9 @@ const ReadingMode = () => {
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
+  const [markingReadSourceIds, setMarkingReadSourceIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [pendingTocFragmentTarget, setPendingTocFragmentTarget] = useState<{
     sourceId: string;
     fragment: string;
@@ -486,6 +492,57 @@ const ReadingMode = () => {
     }
     setIsLoading(false);
   }, []);
+
+  const handleMarkArticleRead = useCallback(
+    async (article: ArticleListItem) => {
+      const sourceId = article.source_id;
+      if (!sourceId || article.status === "completed") return;
+
+      const total = Math.max(
+        Number(article.content_progress?.total) || 0,
+        Number(article.progress_total) || 0,
+        Number(article.sentence_count) || 0,
+      );
+      if (total <= 0) {
+        addToast("Cannot mark this chapter as read yet", "warning");
+        return;
+      }
+
+      const anchorKind = article.progress_unit === "page" ? "page" : "sentence";
+      setMarkingReadSourceIds((prev) => new Set(prev).add(sourceId));
+      try {
+        await markReadingUnitCompleted({ sourceId, anchorKind, total });
+        const updatedAt = new Date().toISOString();
+        setArticles((prev) =>
+          prev.map((item) =>
+            item.source_id === sourceId
+              ? {
+                  ...item,
+                  status: "completed",
+                  content_progress: {
+                    anchor: { kind: anchorKind, index: total - 1 },
+                    current_index: total,
+                    total,
+                    updated_at: updatedAt,
+                  },
+                }
+              : item,
+          ),
+        );
+        addToast("Chapter marked as read", "success");
+      } catch (error) {
+        console.error("Failed to mark chapter as read:", error);
+        addToast("Failed to mark chapter as read", "error");
+      } finally {
+        setMarkingReadSourceIds((prev) => {
+          const next = new Set(prev);
+          next.delete(sourceId);
+          return next;
+        });
+      }
+    },
+    [addToast],
+  );
 
   // Fetch articles when book changes
   useEffect(() => {
@@ -1381,6 +1438,8 @@ const ReadingMode = () => {
         articles={articles}
         isLoading={isLoading}
         onArticleClick={(sourceId) => loadArticle(sourceId)}
+        onArticleMarkRead={handleMarkArticleRead}
+        markingReadSourceIds={markingReadSourceIds}
         books={books}
         selectedBookFilename={selectedBookFilename}
         onBookSelect={setSelectedBookFilename}

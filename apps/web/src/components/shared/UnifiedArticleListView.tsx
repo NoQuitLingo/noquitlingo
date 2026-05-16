@@ -44,6 +44,7 @@ interface ArticleItem {
   status?: ArticleStatus;
   sentence_count?: number;
   word_count?: number;
+  progress_total?: number;
   study_progress?: StudyProgress;
   reading_progress?: ReadingProgress;
   content_progress?: ReadingProgress;
@@ -74,6 +75,8 @@ interface UnifiedArticleListViewProps {
   selectedBookId?: string;
   onBookSelect: (bookId: string) => void;
   onArticleSelect: (sourceId: string) => void;
+  onArticleMarkRead?: (article: ArticleItem) => void | Promise<void>;
+  markingReadSourceIds?: Set<string>;
   onBack?: () => void;
   isLoading?: boolean;
   title?: string;
@@ -130,6 +133,8 @@ const UnifiedArticleListView = ({
   // Actions
   onBookSelect,
   onArticleSelect,
+  onArticleMarkRead,
+  markingReadSourceIds,
   onBack, // Optional custom back handler
 
   // Status
@@ -272,6 +277,9 @@ const UnifiedArticleListView = ({
 
     // Check if this is the best match
     const isBestMatch = article.source_id === bestMatchSourceId;
+    const canShowMarkRead = Boolean(onArticleMarkRead);
+    const isCompleted = article.status === "completed";
+    const isMarkingRead = Boolean(markingReadSourceIds?.has(article.source_id));
 
     // Check if recently accessed (within 24 hours)
     const lastActivity = getUnifiedArticleActivityTimestamp(article);
@@ -279,78 +287,116 @@ const UnifiedArticleListView = ({
     const progressLabel = getUnifiedArticleProgressLabel(article);
 
     return (
-      <button
+      <div
         key={article.source_id}
-        onClick={() => onArticleSelect(article.source_id)}
-        className={`group relative flex flex-col items-start text-left p-4 md:p-8 bg-bg-surface/85 backdrop-blur-sm border ${isBestMatch ? "border-semantic-warning/50 ring-2 ring-semantic-warning/20" : statusConfig.borderClass} hover:border-accent-primary/50 transition-all duration-500 h-full hover:shadow-[0_10px_40px_-10px_rgba(var(--color-accent-primary-rgb),0.1)] hover:-translate-y-1 rounded-2xl overflow-hidden ${animateList ? "animate-in fade-in slide-in-from-bottom-2 duration-300" : ""}`}
+        className={`group relative h-full ${animateList ? "animate-in fade-in slide-in-from-bottom-2 duration-300" : ""}`}
         style={{ animationDelay: animateList ? `${idx * 30}ms` : "0ms" }}
       >
-        {/* BEST MATCH Ribbon */}
-        {isBestMatch && (
-          <div className="absolute -top-1 -left-1 z-20">
-            <div className="relative">
-              <div className="bg-gradient-to-r from-semantic-warning to-semantic-warning/70 text-text-primary text-[9px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-br-lg rounded-tl-lg shadow-lg flex items-center gap-1">
-                <Sparkles size={10} />
-                BEST MATCH
+        <button
+          onClick={() => onArticleSelect(article.source_id)}
+          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-bg-surface/85 p-4 text-left backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-accent-primary/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-accent-primary-rgb),0.1)] md:p-8 ${isBestMatch ? "border-semantic-warning/50 ring-2 ring-semantic-warning/20" : statusConfig.borderClass}`}
+        >
+          {/* BEST MATCH Ribbon */}
+          {isBestMatch && (
+            <div className="absolute -top-1 -left-1 z-20">
+              <div className="relative">
+                <div className="bg-gradient-to-r from-semantic-warning to-semantic-warning/70 text-text-primary text-[9px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-br-lg rounded-tl-lg shadow-lg flex items-center gap-1">
+                  <Sparkles size={10} />
+                  BEST MATCH
+                </div>
+                {/* Ribbon fold effect */}
+                <div className="absolute -bottom-1 left-0 w-2 h-2 bg-semantic-warning/70 clip-fold" />
               </div>
-              {/* Ribbon fold effect */}
-              <div className="absolute -bottom-1 left-0 w-2 h-2 bg-semantic-warning/70 clip-fold" />
             </div>
+          )}
+
+          {/* Background Gradient */}
+          <div className="absolute inset-0 bg-gradient-to-br from-bg-elevated/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+
+          {/* Corner Index + Status Icon */}
+          <div
+            className={`absolute right-0 p-3 md:p-4 flex items-center gap-2 ${canShowMarkRead ? "top-10" : "top-0"}`}
+          >
+            {statusConfig.Icon && (
+              <statusConfig.Icon size={14} className={statusConfig.iconClass} />
+            )}
+            <span className="opacity-30 text-[10px] font-mono text-text-muted group-hover:text-accent-primary transition-colors">
+              {String(displayIdx).padStart(2, "0")}
+            </span>
           </div>
+
+          <div className="relative z-10 flex items-center gap-2 mb-3 md:mb-6 w-full pr-20">
+            <span className="px-2 py-1 bg-bg-elevated text-accent-primary text-[10px] font-bold uppercase tracking-wider border border-border group-hover:border-accent-primary/50 rounded transition-colors">
+              Chapter {displayIdx}
+            </span>
+            {/* Status Badge */}
+            {statusConfig.badgeText && (
+              <span
+                className={`px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded ${statusConfig.badgeClass}`}
+              >
+                {statusConfig.badgeText}
+              </span>
+            )}
+            {/* Recent Badge */}
+            {isRecent && (
+              <span className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded bg-semantic-warning/10 text-semantic-warning border-semantic-warning/30 flex items-center gap-1">
+                <Zap size={8} /> RECENT
+              </span>
+            )}
+          </div>
+
+          <h3 className="relative z-10 text-lg md:text-2xl font-serif font-bold text-text-primary group-hover:text-accent-primary transition-colors mb-2 md:mb-4 line-clamp-2 md:line-clamp-3 leading-tight md:min-h-[3rem]">
+            {article.title}
+          </h3>
+
+          <p className="relative z-10 text-xs md:text-sm text-text-secondary line-clamp-2 md:line-clamp-3 leading-relaxed font-sans mb-4 md:mb-8 flex-grow">
+            {article.preview}
+          </p>
+
+          {/* Footer with progress or action hint */}
+          <div className="relative z-10 mt-auto pt-3 md:pt-4 border-t border-border/60 w-full flex justify-between items-center group-hover:border-accent-primary/20 transition-colors">
+            <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">
+              {progressLabel}
+            </span>
+            <span className="text-accent-primary text-xs font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0 flex items-center gap-1">
+              {article.status === "completed" ? "Review" : "Read Now"}{" "}
+              <ChevronLeft size={12} className="rotate-180" />
+            </span>
+          </div>
+        </button>
+
+        {onArticleMarkRead && (
+          <button
+            type="button"
+            aria-label={
+              isCompleted
+                ? `${article.title} already marked read`
+                : `Mark ${article.title} as read`
+            }
+            onClick={(event) => {
+              event.stopPropagation();
+              if (!isCompleted && !isMarkingRead) {
+                void onArticleMarkRead(article);
+              }
+            }}
+            disabled={isCompleted || isMarkingRead}
+            className={`absolute right-3 top-3 z-30 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition-all md:right-4 md:top-4 ${
+              isCompleted
+                ? "border-accent-primary/30 bg-accent-primary/10 text-accent-primary opacity-90"
+                : "border-border bg-bg-elevated/95 text-text-secondary shadow-soft hover:border-accent-primary/40 hover:text-accent-primary"
+            } disabled:cursor-default`}
+          >
+            {isMarkingRead ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : (
+              <Check size={12} />
+            )}
+            <span className="hidden sm:inline">
+              {isCompleted ? "Read" : isMarkingRead ? "Saving" : "Mark Read"}
+            </span>
+          </button>
         )}
-
-        {/* Background Gradient */}
-        <div className="absolute inset-0 bg-gradient-to-br from-bg-elevated/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-
-        {/* Corner Index + Status Icon */}
-        <div className="absolute top-0 right-0 p-3 md:p-4 flex items-center gap-2">
-          {statusConfig.Icon && (
-            <statusConfig.Icon size={14} className={statusConfig.iconClass} />
-          )}
-          <span className="opacity-30 text-[10px] font-mono text-text-muted group-hover:text-accent-primary transition-colors">
-            {String(displayIdx).padStart(2, "0")}
-          </span>
-        </div>
-
-        <div className="relative z-10 flex items-center gap-2 mb-3 md:mb-6 w-full">
-          <span className="px-2 py-1 bg-bg-elevated text-accent-primary text-[10px] font-bold uppercase tracking-wider border border-border group-hover:border-accent-primary/50 rounded transition-colors">
-            Chapter {displayIdx}
-          </span>
-          {/* Status Badge */}
-          {statusConfig.badgeText && (
-            <span
-              className={`px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded ${statusConfig.badgeClass}`}
-            >
-              {statusConfig.badgeText}
-            </span>
-          )}
-          {/* Recent Badge */}
-          {isRecent && (
-            <span className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded bg-semantic-warning/10 text-semantic-warning border-semantic-warning/30 flex items-center gap-1">
-              <Zap size={8} /> RECENT
-            </span>
-          )}
-        </div>
-
-        <h3 className="relative z-10 text-lg md:text-2xl font-serif font-bold text-text-primary group-hover:text-accent-primary transition-colors mb-2 md:mb-4 line-clamp-2 md:line-clamp-3 leading-tight md:min-h-[3rem]">
-          {article.title}
-        </h3>
-
-        <p className="relative z-10 text-xs md:text-sm text-text-secondary line-clamp-2 md:line-clamp-3 leading-relaxed font-sans mb-4 md:mb-8 flex-grow">
-          {article.preview}
-        </p>
-
-        {/* Footer with progress or action hint */}
-        <div className="relative z-10 mt-auto pt-3 md:pt-4 border-t border-border/60 w-full flex justify-between items-center group-hover:border-accent-primary/20 transition-colors">
-          <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">
-            {progressLabel}
-          </span>
-          <span className="text-accent-primary text-xs font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0 flex items-center gap-1">
-            {article.status === "completed" ? "Review" : "Read Now"}{" "}
-            <ChevronLeft size={12} className="rotate-180" />
-          </span>
-        </div>
-      </button>
+      </div>
     );
   };
 
