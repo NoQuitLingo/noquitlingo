@@ -8,6 +8,7 @@ from typing import Optional, List, Dict, Any, Tuple
 from bs4 import BeautifulSoup
 from ebooklib import epub
 import mimetypes
+from zipfile import ZipFile
 
 from app.models.content.content_schemas import (
     ContentBundle,
@@ -157,6 +158,65 @@ def _compute_book_cover_path(filepath: Path) -> Optional[str]:
 
     _book_cover_cache[cache_key] = {"mtime": mtime, "cover_path": cover_path}
     return cover_path
+
+
+class _PackageOnlyEpubItem:
+    def __init__(
+        self,
+        *,
+        item_id: str,
+        name: str,
+        media_type: Optional[str],
+        content: bytes,
+    ) -> None:
+        self.id = item_id
+        self._name = name
+        self._media_type = media_type
+        self._content = content
+
+    def get_id(self) -> str:
+        return self.id
+
+    def get_name(self) -> str:
+        return self._name
+
+    def get_content(self) -> bytes:
+        return self._content
+
+    def get_type(self) -> int:
+        media_type = (self._media_type or "").lower().split(";", 1)[0].strip()
+        if media_type in {"application/xhtml+xml", "text/html", "application/html"}:
+            return ebooklib.ITEM_DOCUMENT
+        if media_type.startswith("image/"):
+            return ebooklib.ITEM_IMAGE
+        return ebooklib.ITEM_UNKNOWN
+
+
+class _PackageOnlyEpubBook:
+    def __init__(self, items: list[_PackageOnlyEpubItem]) -> None:
+        self._items = items
+
+    def get_items(self) -> list[_PackageOnlyEpubItem]:
+        return list(self._items)
+
+
+def _build_package_only_book(package: EpubPackage) -> _PackageOnlyEpubBook:
+    items: list[_PackageOnlyEpubItem] = []
+    with ZipFile(package.epub_path) as zf:
+        for resource in package.manifest.values():
+            try:
+                content = zf.read(resource.normalized_path)
+            except KeyError:
+                continue
+            items.append(
+                _PackageOnlyEpubItem(
+                    item_id=resource.item_id,
+                    name=resource.normalized_path,
+                    media_type=resource.media_type,
+                    content=content,
+                )
+            )
+    return _PackageOnlyEpubBook(items)
 
 
 class EpubProvider(BaseContentProvider):
@@ -459,7 +519,16 @@ class EpubProvider(BaseContentProvider):
                 logger.exception("Error reading EPUB package metadata %s", filename)
                 package = None
 
-            book = epub.read_epub(str(filepath))
+            try:
+                book = epub.read_epub(str(filepath))
+            except Exception:
+                if package is None:
+                    raise
+                logger.warning(
+                    "ebooklib rejected EPUB %s; falling back to package spine parser",
+                    filename,
+                )
+                book = _build_package_only_book(package)
             self._current_book = book
             self._current_package = package
             self._current_epub_path = filepath

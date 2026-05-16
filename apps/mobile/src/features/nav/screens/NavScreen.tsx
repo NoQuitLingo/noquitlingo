@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   InteractionManager,
   ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
   useWindowDimensions,
@@ -55,6 +56,7 @@ import {
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { DiscoverRailSection } from "../components/DiscoverRailSection";
+import { NavSourceGrid } from "../components/NavSourceGrid";
 import {
   NavHomeLoadingSkeleton,
   NavSourcesLoadingSkeleton,
@@ -91,6 +93,16 @@ import {
 const COLOR_ICON_PRIMARY = "#1b1f24";
 const COLOR_ICON_MUTED = "#4b5563";
 const COLOR_ICON_SUBTLE = "#6b7280";
+
+const navScreenStyles = StyleSheet.create({
+  collectionListContent: {
+    paddingHorizontal: 20,
+    paddingTop: 28,
+  },
+  scrollContent: {
+    paddingBottom: 120,
+  },
+});
 
 const deferNavSideEffect = (callback: () => void) => {
   const run = () => setTimeout(callback, 0);
@@ -129,6 +141,7 @@ export default function NavScreen() {
   const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
     {},
   );
+  const epubDetailRequestsRef = useRef<Set<string>>(new Set());
   const [showNoHistoryDiscoverRail, setShowNoHistoryDiscoverRail] =
     useState(false);
   const [activeDiscoverCardKey, setActiveDiscoverCardKey] = useState<
@@ -269,6 +282,11 @@ export default function NavScreen() {
   });
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
+    if (epubDetails[bookId] || epubDetailRequestsRef.current.has(bookId)) {
+      return;
+    }
+
+    epubDetailRequestsRef.current.add(bookId);
     setEpubDetails((prev) => {
       if (prev[bookId]) return prev;
       return {
@@ -330,8 +348,10 @@ export default function NavScreen() {
           studiedCount: 0,
         },
       }));
+    } finally {
+      epubDetailRequestsRef.current.delete(bookId);
     }
-  }, []);
+  }, [epubDetails]);
 
   const subscriptions = sourcesQuery.data?.subscriptions ?? [];
   const downloads = sourcesQuery.data?.downloads ?? [];
@@ -680,7 +700,7 @@ export default function NavScreen() {
     });
   };
 
-  const openSource = (source: SourceCard) => {
+  const openSource = useCallback((source: SourceCard) => {
     if (source.sourceType === "podcast") {
       openPath(PODCAST_SOURCE_ENTRY_PATH, "source_card");
       return;
@@ -700,9 +720,9 @@ export default function NavScreen() {
       action: "open_source",
       source_type: source.sourceType,
       content_id: source.itemId,
-      attributes: { source_card_id: source.id },
-    });
-  };
+        attributes: { source_card_id: source.id },
+      });
+  }, [ensureEpubDetail, openPath]);
 
   const openSourceFromContinue = (item: ContinueItem) => {
     if (!item.sourceCollectionId || !item.sourceId) return;
@@ -848,6 +868,45 @@ export default function NavScreen() {
     isSourceDataLoading: collectionSourcesLoading,
     view,
   });
+  const activeCollectionSources = activeCollectionId
+    ? collectionSources[activeCollectionId]
+    : [];
+  const shouldRenderVirtualizedCollection = Boolean(
+    !loading &&
+      !error &&
+      view === "collection" &&
+      activeCollectionId &&
+      activeCollection &&
+      !collectionSourcesLoading &&
+      !collectionSourcesError &&
+      activeCollectionSources.length > 0,
+  );
+  const collectionHeader = activeCollection ? (
+    <>
+      <TouchableOpacity
+        className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-bg-surface flex-row items-center"
+        style={nativeWindFallbacks.borderDefault}
+        onPress={goBack}
+      >
+        <ArrowLeft size={14} color={COLOR_ICON_MUTED} />
+        <Text className="text-text-secondary text-xs font-bold uppercase ml-1.5">
+          Back to Collections
+        </Text>
+      </TouchableOpacity>
+
+      <View className="mb-3">
+        <Text className="text-text-primary text-[32px] font-bold tracking-tight">
+          {activeCollection.title}
+        </Text>
+        <Text className="text-text-secondary text-xs mt-1">
+          {activeCollection.subtitle}
+        </Text>
+        <Text className="text-text-muted text-xs mt-2 leading-5">
+          {activeCollection.description}
+        </Text>
+      </View>
+    </>
+  ) : null;
 
   return (
     <SafeAreaView
@@ -857,12 +916,23 @@ export default function NavScreen() {
     >
       <MobileNavBackdrop />
 
-      <ScrollView
-        className="relative flex-1 px-5 pt-7"
-        style={surfaceStyles.pageBackground}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 120 }}
-      >
+      {shouldRenderVirtualizedCollection ? (
+        <NavSourceGrid
+          sources={activeCollectionSources}
+          sourceCardWidth={sourceCardWidth}
+          resolveRenderCoverUri={resolveRenderCoverUri}
+          onOpenSource={openSource}
+          ListHeaderComponent={collectionHeader}
+          contentContainerStyle={navScreenStyles.collectionListContent}
+          style={surfaceStyles.pageBackground}
+        />
+      ) : (
+        <ScrollView
+          className="relative flex-1 px-5 pt-7"
+          style={surfaceStyles.pageBackground}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={navScreenStyles.scrollContent}
+        >
         {loading ? (
           <NavHomeLoadingSkeleton contentWidth={contentWidth} />
         ) : error ? (
@@ -1137,28 +1207,7 @@ export default function NavScreen() {
         activeCollectionId &&
         activeCollection ? (
           <>
-            <TouchableOpacity
-              className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-bg-surface flex-row items-center"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={goBack}
-            >
-              <ArrowLeft size={14} color={COLOR_ICON_MUTED} />
-              <Text className="text-text-secondary text-xs font-bold uppercase ml-1.5">
-                Back to Collections
-              </Text>
-            </TouchableOpacity>
-
-            <View className="mb-3">
-              <Text className="text-text-primary text-[32px] font-bold tracking-tight">
-                {activeCollection.title}
-              </Text>
-              <Text className="text-text-secondary text-xs mt-1">
-                {activeCollection.subtitle}
-              </Text>
-              <Text className="text-text-muted text-xs mt-2 leading-5">
-                {activeCollection.description}
-              </Text>
-            </View>
+            {collectionHeader}
 
             {collectionSourcesLoading ? (
               <NavSourcesLoadingSkeleton />
@@ -1468,7 +1517,8 @@ export default function NavScreen() {
             </View>
           </>
         ) : null}
-      </ScrollView>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }

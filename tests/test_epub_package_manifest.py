@@ -364,6 +364,47 @@ def test_package_reader_parses_epub2_ncx_toc(tmp_path):
     ]
 
 
+def test_package_reader_falls_back_to_ncx_when_epub3_nav_resource_is_missing(tmp_path):
+    epub_path = tmp_path / "missing-nav-with-ncx.epub"
+
+    with ZipFile(epub_path, "w") as zf:
+        _write_container(zf, "OEBPS/content.opf")
+        zf.writestr("OEBPS/Text/chapter.xhtml", "<html><body>One</body></html>")
+        zf.writestr(
+            "OEBPS/toc.ncx",
+            """<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <navMap>
+    <navPoint id="np1" playOrder="1">
+      <navLabel><text>Chapter</text></navLabel>
+      <content src="Text/chapter.xhtml"/>
+    </navPoint>
+  </navMap>
+</ncx>
+""",
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Missing Nav</dc:title></metadata>
+  <manifest>
+    <item id="nav" href="nav." media-type="application/xhtml+xml" properties="nav"/>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+    <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine toc="ncx"><itemref idref="chapter"/></spine>
+</package>
+""",
+        )
+
+    package = read_epub_package(epub_path)
+
+    assert [(item.id, item.title, item.href) for item in package.toc] == [
+        ("np1", "Chapter", "OEBPS/Text/chapter.xhtml")
+    ]
+
+
 def _write_container(zf: ZipFile, rootfile_path: str) -> None:
     zf.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
     zf.writestr(

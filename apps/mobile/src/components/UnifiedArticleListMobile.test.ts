@@ -415,6 +415,49 @@ describe("UnifiedArticleListMobile loading transitions", () => {
       0,
     );
   });
+
+  it("shows a helpful message when local book conversion fails", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    sentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "local-book-drm", title: "DRM Book", article_count: 0 }],
+    });
+    sentenceStudyApi.getArticles.mockRejectedValue({
+      name: "ApiError",
+      status: 422,
+      message: "Local book conversion failed",
+      details: {
+        message: "Local book conversion failed",
+        error: "ebook-convert failed: returned non-zero exit status 1",
+      },
+    });
+
+    let renderer: ReturnType<typeof create> | null = null;
+    await act(async () => {
+      renderer = create(
+        React.createElement(UnifiedArticleListMobile, {
+          title: "Reading",
+          emptyText: "No chapters",
+          metricType: "words",
+          initialBookId: "local-book-drm",
+          onArticlePress: vi.fn(),
+        }),
+      );
+      await flushPromises();
+      await flushPromises();
+    });
+
+    expect(JSON.stringify(renderer!.toJSON())).toContain(
+      "This local book can't be opened because Calibre couldn't convert it to EPUB.",
+    );
+    expect(JSON.stringify(renderer!.toJSON())).toContain(
+      "This often happens with DRM-protected AZW3/MOBI files.",
+    );
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to load articles:",
+      expect.objectContaining({ status: 422 }),
+    );
+    consoleError.mockRestore();
+  });
 });
 
 describe("UnifiedArticleListMobile focus refresh", () => {

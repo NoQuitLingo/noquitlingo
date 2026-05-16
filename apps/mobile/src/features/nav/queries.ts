@@ -110,6 +110,9 @@ export const mobileNavQueryKeys = {
 
 const PENDING_NAV_SCOPE_KEY = "pending-scope";
 
+const usesSubscriptionShelf = (sourceType: string | undefined) =>
+  sourceType === "reading" || sourceType === "audiobook";
+
 export async function fetchMobileNavContinueRecords(): Promise<
   ContinueApiItem[]
 > {
@@ -147,17 +150,19 @@ export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
   const podcastFeeds = Array.isArray(podcastFeedsResp) ? podcastFeedsResp : [];
 
   const shelfEntries = await Promise.all(
-    subscriptions.map(async (sub) => {
-      try {
-        const shelfResp = await sourcesApi.getShelf(sub.subscription_id);
-        return [
-          sub.subscription_id,
-          Array.isArray(shelfResp?.items) ? shelfResp.items : [],
-        ] as const;
-      } catch {
-        return [sub.subscription_id, []] as const;
-      }
-    }),
+    subscriptions
+      .filter((sub) => usesSubscriptionShelf(sub.source_type))
+      .map(async (sub) => {
+        try {
+          const shelfResp = await sourcesApi.getShelf(sub.subscription_id);
+          return [
+            sub.subscription_id,
+            Array.isArray(shelfResp?.items) ? shelfResp.items : [],
+          ] as const;
+        } catch {
+          return [sub.subscription_id, []] as const;
+        }
+      }),
   );
 
   const epubCoverByItemId: Record<string, string> = {};

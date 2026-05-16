@@ -55,6 +55,9 @@ class ContentIndexCoordinator:
         lock = self._lock_for(scope)
         if lock.locked():
             await self._state_repository.request_rerun(scope, reason)
+            task = self._tasks.get(scope)
+            if task is not None and task is not asyncio.current_task():
+                return await task
             return {"status": "rerun_requested"}
 
         async with lock:

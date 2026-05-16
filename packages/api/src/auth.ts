@@ -17,6 +17,38 @@ const ACCESS_TOKEN_KEY = "access_token";
 const TOKEN_EXPIRY_KEY = "token_expiry";
 const REFRESH_TOKEN_KEY = "refresh_token";
 
+const getErrorMessageFromPayload = (
+  payload: unknown,
+  fallback: string,
+): { message: string; details?: unknown } => {
+  if (!payload || typeof payload !== "object") {
+    return { message: fallback };
+  }
+
+  const errorPayload = payload as Record<string, unknown>;
+  const detail = errorPayload.detail;
+  const message = errorPayload.message;
+
+  if (typeof detail === "string" && detail.trim()) {
+    return { message: detail, details: detail };
+  }
+
+  if (detail && typeof detail === "object") {
+    const detailRecord = detail as Record<string, unknown>;
+    const detailMessage = detailRecord.message;
+    if (typeof detailMessage === "string" && detailMessage.trim()) {
+      return { message: detailMessage, details: detail };
+    }
+    return { message: fallback, details: detail };
+  }
+
+  if (typeof message === "string" && message.trim()) {
+    return { message, details: payload };
+  }
+
+  return { message: fallback, details: payload };
+};
+
 export class AuthService {
   private storage: TokenStorage;
   private baseUrl: string = "";
@@ -377,17 +409,20 @@ export class AuthService {
     if (!response.ok) {
       const contentType = response.headers.get("content-type");
       let errorMessage = `Request failed with status ${response.status}`;
+      let errorDetails: unknown;
 
       if (contentType?.includes("application/json")) {
         try {
           const error = await response.json();
-          errorMessage = error.detail || error.message || errorMessage;
+          const parsed = getErrorMessageFromPayload(error, errorMessage);
+          errorMessage = parsed.message;
+          errorDetails = parsed.details;
         } catch {
           // Failed to parse error JSON
         }
       }
 
-      throw new ApiError(response.status, errorMessage, response);
+      throw new ApiError(response.status, errorMessage, response, errorDetails);
     }
 
     const contentType = response.headers.get("content-type");
@@ -547,12 +582,19 @@ export class AuthService {
 export class ApiError extends Error {
   public readonly status: number;
   public readonly response?: Response;
+  public readonly details?: unknown;
 
-  constructor(status: number, message: string, response?: Response) {
+  constructor(
+    status: number,
+    message: string,
+    response?: Response,
+    details?: unknown,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.response = response;
+    this.details = details;
 
     // Maintains proper stack trace for where our error was thrown (only available on V8)
     if (Error.captureStackTrace) {

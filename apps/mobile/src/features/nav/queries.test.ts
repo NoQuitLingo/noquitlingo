@@ -167,4 +167,44 @@ describe("mobile nav query keys", () => {
     });
     expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/comic");
   });
+
+  it("does not request shelf data for visual-reading subscriptions", async () => {
+    apiMocks.sourcesApi.listSubscriptions.mockResolvedValue({
+      items: [
+        {
+          subscription_id: 17,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          supports: [],
+        },
+        {
+          subscription_id: 18,
+          source_id: "builtin:visual-reading:local",
+          source_type: "visual-reading",
+          title: "Local Comic Library",
+          supports: [],
+        },
+      ],
+    });
+    apiMocks.sourcesApi.listDownloads.mockResolvedValue({ items: [] });
+    apiMocks.sourcesApi.getShelf.mockResolvedValue({ items: [] });
+    apiMocks.podcastApi.getSubscriptions.mockResolvedValue([]);
+    apiMocks.apiGet.mockImplementation((path: string) => {
+      if (path === "/api/content/catalog/epub") {
+        return Promise.resolve({ items: [] });
+      }
+      if (path === "/api/content/catalog/comic") {
+        return Promise.resolve({ items: [] });
+      }
+      return Promise.reject(new Error(`Unexpected path ${path}`));
+    });
+
+    await navQueries.fetchMobileNavSourceData();
+
+    expect(apiMocks.sourcesApi.getShelf).toHaveBeenCalledWith(17);
+    expect(
+      apiMocks.sourcesApi.getShelf.mock.calls.some((call) => call[0] === 18),
+    ).toBe(false);
+  });
 });

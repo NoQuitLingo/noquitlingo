@@ -107,6 +107,37 @@ async def test_trigger_during_running_scan_coalesces_one_follow_up_run():
 
 
 @pytest.mark.asyncio
+async def test_waiting_run_waits_for_triggered_scan_and_requested_rerun():
+    repo = FakeStateRepository()
+    calls = []
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+
+    async def scanner(context: ContentIndexRunContext) -> dict:
+        calls.append(context.reason)
+        if context.reason == "startup":
+            first_started.set()
+            await release_first.wait()
+        return {"reason": context.reason}
+
+    coordinator = ContentIndexCoordinator(repo)
+    coordinator.register_scanner("reading", scanner)
+
+    await coordinator.trigger("reading", reason="startup")
+    await asyncio.wait_for(first_started.wait(), timeout=1)
+
+    waiter = asyncio.create_task(coordinator.run_now("reading", reason="units-miss"))
+    await asyncio.sleep(0)
+    assert waiter.done() is False
+
+    release_first.set()
+    result = await asyncio.wait_for(waiter, timeout=1)
+
+    assert result["status"] == "completed"
+    assert calls == ["startup", "rerun"]
+
+
+@pytest.mark.asyncio
 async def test_failed_scan_records_failure_and_does_not_finish():
     repo = FakeStateRepository()
 

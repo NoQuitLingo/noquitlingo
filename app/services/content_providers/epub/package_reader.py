@@ -127,13 +127,19 @@ def _read_package_toc(
 ) -> list[EpubTocItem]:
     nav_resource = manifest.get(epub3_nav_id or "")
     if nav_resource is not None:
-        toc = _parse_epub3_nav_toc(zf, nav_resource)
+        try:
+            toc = _parse_epub3_nav_toc(zf, nav_resource)
+        except (KeyError, ET.ParseError):
+            toc = []
         if toc:
             return toc
 
     ncx_resource = manifest.get(spine_toc_id or "") or manifest.get(ncx_resource_id or "")
     if ncx_resource is not None:
-        return _parse_ncx_toc(zf, ncx_resource)
+        try:
+            return _parse_ncx_toc(zf, ncx_resource)
+        except (KeyError, ET.ParseError):
+            return []
 
     return []
 

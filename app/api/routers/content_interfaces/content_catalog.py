@@ -111,12 +111,28 @@ async def get_content_units_with_status(
     if cached is not None:
         return cached
 
-    response = await content_index_query_service.list_indexed_units(
-        db=db,
-        user_id=user_id,
-        source_type=source_type,
-        item_id=item_id,
-    )
+    try:
+        response = await content_index_query_service.list_indexed_units(
+            db=db,
+            user_id=user_id,
+            source_type=source_type,
+            item_id=item_id,
+        )
+    except HTTPException as exc:
+        if exc.status_code != 404 or exc.detail != "Indexed content units not ready":
+            raise
+        fallback_filename = await content_index_query_service.resolve_indexed_epub_filename(
+            db=db,
+            user_id=user_id,
+            item_reference=item_id,
+        )
+        if not fallback_filename:
+            raise
+        response = await content_catalog_service.list_epub_articles_with_status(
+            filename=fallback_filename,
+            user_id=user_id,
+            db=db,
+        )
     await cache_service.set(cache_key, response, ttl_seconds=60)
     return response
 

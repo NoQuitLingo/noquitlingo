@@ -48,7 +48,7 @@ def _patch_epub_provider(monkeypatch, provider_cls):
     monkeypatch.setattr(epub_provider_module, "EpubProvider", provider_cls)
 
 
-async def _seed_indexed_epub(db_session, *, user_id="u1"):
+async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
     source = ContentSource(
         source_id="reading:indexed",
         source_type="reading",
@@ -84,23 +84,24 @@ async def _seed_indexed_epub(db_session, *, user_id="u1"):
             status="completed",
         )
     )
-    db_session.add(
-        SourceItemUnit(
-            source_item_id=item.id,
-            source_id="epub:stable-book:0",
-            source_type="epub",
-            unit_index=0,
-            title="Unit A",
-            preview="Preview",
-            progress_unit="sentence",
-            progress_total=5,
-            content_profile="prose",
-            capabilities_json={"supports_sentence_study": True},
-            detail_json={"filename": "book-1.epub", "sentence_count": 5},
-            status="active",
-            indexed_generation=1,
+    if include_unit:
+        db_session.add(
+            SourceItemUnit(
+                source_item_id=item.id,
+                source_id="epub:stable-book:0",
+                source_type="epub",
+                unit_index=0,
+                title="Unit A",
+                preview="Preview",
+                progress_unit="sentence",
+                progress_total=5,
+                content_profile="prose",
+                capabilities_json={"supports_sentence_study": True},
+                detail_json={"filename": "book-1.epub", "sentence_count": 5},
+                status="active",
+                indexed_generation=1,
+            )
         )
-    )
     await db_session.flush()
     return item
 
@@ -281,6 +282,328 @@ async def test_get_content_units_with_status_requires_access(db_session):
             "epub", "book-1", "u1", db_session
         )
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_content_units_does_not_blocking_refresh_when_units_missing(
+    db_session, monkeypatch
+):
+    await _seed_indexed_epub(
+        db_session,
+        user_id="u_no_units_refresh",
+        include_unit=False,
+    )
+
+    async def _refresh_content_index(*_args, **_kwargs):
+        raise AssertionError("unit reads must not run a blocking full index scan")
+
+    import app.services.content.content_index_service as content_index_service
+
+    monkeypatch.setattr(
+        content_index_service,
+        "refresh_content_index",
+        _refresh_content_index,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_units(
+            "epub",
+            "book-1.epub",
+            "u_no_units_refresh",
+            db_session,
+        )
+
+    assert exc.value.status_code == 404
+    assert exc.value.detail == "Indexed content units not ready"
+
+
+@pytest.mark.asyncio
+async def test_get_content_units_with_status_falls_back_to_legacy_articles_when_index_still_missing(
+    db_session, monkeypatch
+):
+    await _seed_indexed_epub(
+        db_session,
+        user_id="u_fallback",
+        include_unit=False,
+    )
+    fallback_calls = []
+
+    async def _refresh_content_index(*, scope: str, wait: bool, reason: str):
+        return {"status": "completed", "stats": {"indexed_units": 0}}
+
+    async def _legacy_articles_with_status(*, filename: str, user_id: str, db):
+        fallback_calls.append({"filename": filename, "user_id": user_id, "db": db})
+        return {
+            "filename": filename,
+            "total_articles": 1,
+            "articles": [
+                {
+                    "source_id": "epub:stable-book:0",
+                    "title": "Legacy Unit A",
+                    "index": 0,
+                    "sentence_count": 5,
+                    "status": "not_started",
+                }
+            ],
+        }
+
+    import app.services.content.content_index_service as content_index_service
+
+    monkeypatch.setattr(
+        content_index_service,
+        "refresh_content_index",
+        _refresh_content_index,
+    )
+    monkeypatch.setattr(
+        router.content_catalog_service,
+        "list_epub_articles_with_status",
+        _legacy_articles_with_status,
+    )
+
+    payload = await router.get_content_units_with_status(
+        "epub",
+        "book-1.epub",
+        "u_fallback",
+        db_session,
+    )
+
+    assert payload["articles"][0]["title"] == "Legacy Unit A"
+    assert fallback_calls == [
+        {"filename": "book-1.epub", "user_id": "u_fallback", "db": db_session}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_content_units_with_status_falls_back_without_blocking_full_index(
+    db_session, monkeypatch
+):
+    await _seed_indexed_epub(
+        db_session,
+        user_id="u_no_blocking_refresh",
+        include_unit=False,
+    )
+    fallback_calls = []
+
+    async def _refresh_content_index(*_args, **_kwargs):
+        raise AssertionError("with-status must not run a blocking full index scan")
+
+    async def _legacy_articles_with_status(*, filename: str, user_id: str, db):
+        fallback_calls.append({"filename": filename, "user_id": user_id, "db": db})
+        return {
+            "filename": filename,
+            "total_articles": 1,
+            "articles": [
+                {
+                    "source_id": "epub:stable-book:0",
+                    "title": "Legacy Unit A",
+                    "index": 0,
+                    "sentence_count": 5,
+                    "status": "not_started",
+                }
+            ],
+        }
+
+    import app.services.content.content_index_service as content_index_service
+
+    monkeypatch.setattr(
+        content_index_service,
+        "refresh_content_index",
+        _refresh_content_index,
+    )
+    monkeypatch.setattr(
+        router.content_catalog_service,
+        "list_epub_articles_with_status",
+        _legacy_articles_with_status,
+    )
+
+    payload = await router.get_content_units_with_status(
+        "epub",
+        "book-1.epub",
+        "u_no_blocking_refresh",
+        db_session,
+    )
+
+    assert payload["articles"][0]["title"] == "Legacy Unit A"
+    assert fallback_calls == [
+        {
+            "filename": "book-1.epub",
+            "user_id": "u_no_blocking_refresh",
+            "db": db_session,
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_content_units_with_status_resolves_local_book_before_legacy_fallback(
+    db_session, monkeypatch
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="u_local_fallback",
+            source_db_id=source.id,
+            status="active",
+        )
+    )
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book-7455be1153417bc4",
+        title="Dragon Ball Complete Edition",
+        item_type="book",
+        status="active",
+        detail_json={
+            "local_book_id": "local-book-7455be1153417bc4",
+            "source_path": "unused.epub",
+            "source_format": "epub",
+        },
+        capabilities_json={},
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    fallback_calls = []
+
+    async def _refresh_content_index(*, scope: str, wait: bool, reason: str):
+        return {"status": "completed", "stats": {"indexed_units": 0}}
+
+    async def _materialize_local_book_epub(db, materialized_item):
+        assert db is db_session
+        assert materialized_item.item_id == "local-book-7455be1153417bc4"
+        detail = dict(materialized_item.detail_json)
+        detail["epub_filename"] = "local-cache/dragon-ball-7455be1153417bc4.epub"
+        materialized_item.detail_json = detail
+        await db.flush()
+        return "local-cache/dragon-ball-7455be1153417bc4.epub"
+
+    async def _legacy_articles_with_status(*, filename: str, user_id: str, db):
+        fallback_calls.append({"filename": filename, "user_id": user_id, "db": db})
+        return {
+            "filename": filename,
+            "total_articles": 1,
+            "articles": [
+                {
+                    "source_id": "epub:dragon-ball:0",
+                    "title": "Legacy Unit A",
+                    "index": 0,
+                    "sentence_count": 5,
+                    "status": "not_started",
+                }
+            ],
+        }
+
+    import app.services.content.content_index_service as content_index_service
+    import app.services.content.source_subscription_service as source_subscription_service
+
+    monkeypatch.setattr(
+        content_index_service,
+        "refresh_content_index",
+        _refresh_content_index,
+    )
+    monkeypatch.setattr(
+        source_subscription_service,
+        "materialize_local_book_epub",
+        _materialize_local_book_epub,
+    )
+    monkeypatch.setattr(
+        router.content_catalog_service,
+        "list_epub_articles_with_status",
+        _legacy_articles_with_status,
+    )
+
+    payload = await router.get_content_units_with_status(
+        "epub",
+        "local-book-7455be1153417bc4",
+        "u_local_fallback",
+        db_session,
+    )
+
+    assert payload["articles"][0]["title"] == "Legacy Unit A"
+    assert fallback_calls == [
+        {
+            "filename": "local-cache/dragon-ball-7455be1153417bc4.epub",
+            "user_id": "u_local_fallback",
+            "db": db_session,
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_content_units_with_status_reports_failed_local_book_conversion(
+    db_session, monkeypatch
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="u_local_failed",
+            source_db_id=source.id,
+            status="active",
+        )
+    )
+    db_session.add(
+        SourceItem(
+            source_db_id=source.id,
+            item_id="local-book-drm",
+            title="DRM Book",
+            item_type="book",
+            status="active",
+            detail_json={
+                "local_book_id": "local-book-drm",
+                "source_path": "unused.azw3",
+                "source_format": "azw3",
+                "index_status": "failed",
+                "index_error": "ebook-convert failed: DRMError",
+            },
+            capabilities_json={},
+            resources_json={},
+        )
+    )
+    await db_session.flush()
+
+    async def _refresh_content_index(*_args, **_kwargs):
+        raise AssertionError("with-status must not run a blocking full index scan")
+
+    async def _legacy_articles_with_status(*_args, **_kwargs):
+        raise AssertionError("failed local conversion should not call EPUB parser")
+
+    import app.services.content.content_index_service as content_index_service
+
+    monkeypatch.setattr(
+        content_index_service,
+        "refresh_content_index",
+        _refresh_content_index,
+    )
+    monkeypatch.setattr(
+        router.content_catalog_service,
+        "list_epub_articles_with_status",
+        _legacy_articles_with_status,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_units_with_status(
+            "epub",
+            "local-book-drm",
+            "u_local_failed",
+            db_session,
+        )
+
+    assert exc.value.status_code == 422
+    assert "ebook-convert failed: DRMError" in str(exc.value.detail)
 
 
 def test_list_epub_books_success_and_error(monkeypatch):

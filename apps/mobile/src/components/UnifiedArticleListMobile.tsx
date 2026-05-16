@@ -153,6 +153,36 @@ const resolveArticleCountFromResponse = (data: Record<string, unknown>) => {
   return null;
 };
 
+const asRecord = (value: unknown): Record<string, unknown> | null => {
+  return value && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : null;
+};
+
+export const getMobileArticleLoadErrorMessage = (error: unknown) => {
+  const errorRecord = asRecord(error);
+  const details = asRecord(errorRecord?.details);
+  const detailMessage =
+    typeof details?.message === "string" ? details.message : undefined;
+  const detailError =
+    typeof details?.error === "string" ? details.error : undefined;
+  const message = error instanceof Error ? error.message : errorRecord?.message;
+  const status = Number(errorRecord?.status ?? NaN);
+
+  if (
+    status === 422 &&
+    (detailMessage === "Local book conversion failed" ||
+      message === "Local book conversion failed")
+  ) {
+    const drmHint = /drm/i.test(`${detailError || ""} ${String(message || "")}`)
+      ? " Calibre reported DRM protection."
+      : " This often happens with DRM-protected AZW3/MOBI files. Import a DRM-free EPUB instead.";
+    return `This local book can't be opened because Calibre couldn't convert it to EPUB.${drmHint}`;
+  }
+
+  return "Failed to load chapters. Please try again.";
+};
+
 export const mobileBookDropdownStyles = {
   trigger: {
     maxWidth: "100%" as const,
@@ -255,6 +285,7 @@ export default function UnifiedArticleListMobile({
     useState<BookArticleCountMap>({});
   const [isLoadingBooks, setIsLoadingBooks] = useState(true);
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
+  const [articleLoadError, setArticleLoadError] = useState<string | null>(null);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
   const hasFocusedOnceRef = useRef(false);
   const booksRef = useRef<BookItem[]>([]);
@@ -363,6 +394,7 @@ export default function UnifiedArticleListMobile({
       if (!selectedBookId) {
         setArticles([]);
         setLoadedArticlesBookId(null);
+        setArticleLoadError(null);
         return;
       }
 
@@ -371,6 +403,7 @@ export default function UnifiedArticleListMobile({
       if (showLoading) {
         setIsLoadingArticles(true);
       }
+      setArticleLoadError(null);
       try {
         const data = await sentenceStudyApi.getArticles(requestBookId);
         if (selectedBookIdRef.current !== requestBookId) return;
@@ -393,11 +426,13 @@ export default function UnifiedArticleListMobile({
         }
         setArticles(filterArticlesForMetric(loadedArticles, metricType));
         setLoadedArticlesBookId(requestBookId);
+        setArticleLoadError(null);
       } catch (error) {
         if (selectedBookIdRef.current !== requestBookId) return;
         console.error("Failed to load articles:", error);
         setArticles([]);
         setLoadedArticlesBookId(requestBookId);
+        setArticleLoadError(getMobileArticleLoadErrorMessage(error));
       } finally {
         if (selectedBookIdRef.current !== requestBookId) return;
         if (showLoading) {
@@ -411,6 +446,7 @@ export default function UnifiedArticleListMobile({
   useEffect(() => {
     if (!selectedBookId) {
       setArticles([]);
+      setArticleLoadError(null);
       return;
     }
 
@@ -659,7 +695,17 @@ export default function UnifiedArticleListMobile({
           )}
         </View>
 
-        {articles.length === 0 ? (
+        {articleLoadError ? (
+          <View className="items-center py-20 px-6">
+            <BookOpen size={48} color="#444444" />
+            <Text className="text-text-primary mt-4 text-center text-lg font-semibold">
+              Unable to open this book
+            </Text>
+            <Text className="text-text-muted mt-2 text-center leading-5">
+              {articleLoadError}
+            </Text>
+          </View>
+        ) : articles.length === 0 ? (
           <View className="items-center py-20">
             <BookOpen size={48} color="#444444" />
             <Text className="text-text-muted mt-4">{emptyText}</Text>

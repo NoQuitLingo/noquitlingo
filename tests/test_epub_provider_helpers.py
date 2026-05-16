@@ -540,6 +540,48 @@ def test_get_articles_skips_non_linear_spine_documents(tmp_path):
     assert [article["title"] for article in articles] == ["B", "A"]
 
 
+def test_get_articles_falls_back_to_package_spine_when_ebooklib_rejects_missing_nav(
+    tmp_path,
+):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    body = "<h1>Chapter</h1><p>" + "Fallback parser sentence. " * 8 + "</p>"
+
+    with ZipFile(tmp_path / "missing-nav.epub", "w") as zf:
+        zf.writestr("mimetype", "application/epub+zip")
+        zf.writestr(
+            "META-INF/container.xml",
+            """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+""",
+        )
+        zf.writestr("OEBPS/Text/chapter.xhtml", f"<html><body>{body}</body></html>")
+        zf.writestr(
+            "OEBPS/content.opf",
+            """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Missing Nav</dc:title></metadata>
+  <manifest>
+    <item id="nav" href="nav." media-type="application/xhtml+xml" properties="nav"/>
+    <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="chapter"/></spine>
+</package>
+""",
+        )
+
+    articles = provider.get_articles("missing-nav.epub")
+
+    assert [article["title"] for article in articles] == ["Chapter"]
+    assert articles[0]["document_path"] == "OEBPS/Text/chapter.xhtml"
+
+
 def test_get_toc_maps_nav_items_to_articles(tmp_path):
     module._epub_cache.clear()
     module._book_id_cache.clear()

@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiPost } from "../auth";
 
-export type SourceType = "reading" | "podcast" | "audiobook";
+export type SourceType = "reading" | "podcast" | "audiobook" | "visual-reading";
 export type ModeCapability = "native" | "derivable" | "unsupported";
 
 export interface SourceDiscoverItem {

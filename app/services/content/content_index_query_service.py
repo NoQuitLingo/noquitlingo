@@ -86,6 +86,57 @@ async def _indexed_epub_items(
     return items
 
 
+async def resolve_indexed_epub_filename(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+) -> str | None:
+    rows = await _indexed_epub_items(db, user_id)
+    row = next(
+        (
+            (candidate, source)
+            for candidate, source in rows
+            if _epub_item_matches(candidate, item_reference)
+        ),
+        None,
+    )
+    if row is None:
+        return None
+    item, source = row
+    if source.source_id == BUILTIN_READING_SOURCE_ID:
+        detail = _detail(item)
+        filename = detail.get("epub_filename") or detail.get("filename")
+        if isinstance(filename, str) and filename.startswith("local-cache/"):
+            return filename
+        index_error = detail.get("index_error")
+        if detail.get("index_status") == "failed" and isinstance(index_error, str):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": "Local book conversion failed",
+                    "item_id": item.item_id,
+                    "error": index_error,
+                },
+            )
+        if isinstance(detail.get("local_book_id"), str):
+            from app.services.content.source_subscription_service import (
+                materialize_local_book_epub,
+            )
+
+            try:
+                return await materialize_local_book_epub(db, item)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "message": "Local book conversion failed",
+                        "item_id": item.item_id,
+                        "error": str(exc),
+                    },
+                ) from exc
+    return _filename(item)
+
+
 def _epub_item_matches(item: SourceItem, item_reference: str) -> bool:
     detail = _detail(item)
     candidates = {
@@ -139,6 +190,16 @@ def _unit_payload(unit: SourceItemUnit) -> dict[str, Any]:
     }
 
 
+async def _active_units(db: AsyncSession, source_item_id: int) -> list[SourceItemUnit]:
+    units_result = await db.execute(
+        select(SourceItemUnit)
+        .where(SourceItemUnit.source_item_id == source_item_id)
+        .where(SourceItemUnit.status == "active")
+        .order_by(SourceItemUnit.unit_index.asc())
+    )
+    return list(units_result.scalars().all())
+
+
 async def list_indexed_units(
     db: AsyncSession,
     user_id: str,
@@ -167,13 +228,7 @@ async def list_indexed_units(
     if item is None:
         raise HTTPException(status_code=404, detail="Indexed content item not found")
 
-    units_result = await db.execute(
-        select(SourceItemUnit)
-        .where(SourceItemUnit.source_item_id == item.id)
-        .where(SourceItemUnit.status == "active")
-        .order_by(SourceItemUnit.unit_index.asc())
-    )
-    units = units_result.scalars().all()
+    units = await _active_units(db, item.id)
     if not units:
         raise HTTPException(status_code=404, detail="Indexed content units not ready")
 
