@@ -44,4 +44,22 @@ describe("CoverCard", () => {
     expect(html).toContain('loading="eager"');
     expect(html).toContain('fetchPriority="high"');
   });
+
+  it("renders a top-right failed badge for problem covers", () => {
+    const html = renderToString(
+      <CoverCard
+        item={{
+          title: "Dragon Ball Volume 1",
+          subtitle: "Local EPUB Library",
+          coverGlyph: "DB",
+          coverTone:
+            "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
+          sourceType: "epub",
+          isProblem: true,
+        }}
+      />,
+    );
+
+    expect(html).toContain("FAILED");
+  });
 });

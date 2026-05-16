@@ -71,7 +71,11 @@ async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
         item_type="book",
         status="active",
         cover_url="/cover.jpg",
-        detail_json={"filename": "book-1.epub", "indexed_epub_book_id": "stable-book"},
+        detail_json={
+            "filename": "book-1.epub",
+            "indexed_epub_book_id": "stable-book",
+            "source_format": "epub",
+        },
     )
     db_session.add(item)
     await db_session.flush()
@@ -173,6 +177,7 @@ async def test_epub_catalog_and_units_read_index_without_provider_scan(
 
     assert catalog["items"][0]["id"] == "book-1.epub"
     assert catalog["items"][0]["title"] == "Book One"
+    assert catalog["items"][0]["source_format"] == "epub"
     assert units["title"] == "Book One"
     assert units["units"][0]["source_id"] == "epub:stable-book:0"
 

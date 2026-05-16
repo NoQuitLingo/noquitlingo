@@ -34,6 +34,8 @@ interface BookItem {
   article_count?: number;
   total_articles?: number;
   total_units?: number;
+  index_status?: string | null;
+  source_format?: string | null;
 }
 
 interface ArticleItem {
@@ -83,6 +85,22 @@ const findMobileBookByIdentifier = (
   );
 };
 
+export const isMobileBookUnavailable = (book?: BookItem | null) =>
+  book?.index_status === "failed";
+
+export const getMobileUnavailableBookMessage = (book?: BookItem | null) => {
+  const sourceFormat =
+    typeof book?.source_format === "string" && book.source_format.trim()
+      ? book.source_format.trim().toUpperCase()
+      : null;
+
+  if (sourceFormat && sourceFormat !== "EPUB") {
+    return `${sourceFormat} conversion failed. Import a DRM-free EPUB instead.`;
+  }
+
+  return "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
+};
+
 export const resolveMobileSelectedBookId = (
   books: BookItem[],
   initialBookId?: string | null,
@@ -92,9 +110,12 @@ export const resolveMobileSelectedBookId = (
   if (initialMatch) return getMobileBookKey(initialMatch);
 
   const previousMatch = findMobileBookByIdentifier(books, previousBookId);
-  if (previousMatch) return getMobileBookKey(previousMatch);
+  if (previousMatch && !isMobileBookUnavailable(previousMatch)) {
+    return getMobileBookKey(previousMatch);
+  }
 
-  return books.length > 0 ? getMobileBookKey(books[0]) : null;
+  const firstAvailable = books.find((book) => !isMobileBookUnavailable(book));
+  return firstAvailable ? getMobileBookKey(firstAvailable) : null;
 };
 
 const getBookInlineArticleCount = (book: BookItem) => {
@@ -123,6 +144,8 @@ export const getMobileBookArticleCountLabel = (
   book: BookItem,
   articleCountsByBookKey: BookArticleCountMap,
 ) => {
+  if (isMobileBookUnavailable(book)) return "Conversion failed";
+
   const count = getBookArticleCount(book, articleCountsByBookKey);
   if (count === null) return "Articles loading";
   return `${count} ${count === 1 ? "article" : "articles"}`;
@@ -339,6 +362,7 @@ export default function UnifiedArticleListMobile({
     const missingBooks = books.filter(
       (book) =>
         getMobileBookKey(book) &&
+        !isMobileBookUnavailable(book) &&
         getBookArticleCount(book, articleCountsByBookKey) === null,
     );
     if (missingBooks.length === 0) return;
@@ -399,6 +423,17 @@ export default function UnifiedArticleListMobile({
       }
 
       const requestBookId = selectedBookId;
+      const selectedBook = findMobileBookByIdentifier(
+        booksRef.current,
+        requestBookId,
+      );
+
+      if (isMobileBookUnavailable(selectedBook)) {
+        setArticles([]);
+        setLoadedArticlesBookId(requestBookId);
+        setArticleLoadError(getMobileUnavailableBookMessage(selectedBook));
+        return;
+      }
 
       if (showLoading) {
         setIsLoadingArticles(true);
@@ -412,10 +447,6 @@ export default function UnifiedArticleListMobile({
           []) as ArticleItem[];
         const count = resolveArticleCountFromResponse(
           data as Record<string, unknown>,
-        );
-        const selectedBook = findMobileBookByIdentifier(
-          booksRef.current,
-          requestBookId,
         );
         if (count !== null && selectedBook) {
           setArticleCountsByBookKey((prev) => {
@@ -450,12 +481,14 @@ export default function UnifiedArticleListMobile({
       return;
     }
 
+    if (isLoadingBooks) return;
+
     void loadArticles();
-  }, [loadArticles, selectedBookId]);
+  }, [isLoadingBooks, loadArticles, selectedBookId]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!selectedBookId) {
+      if (!selectedBookId || isLoadingBooks) {
         hasFocusedOnceRef.current = false;
         return;
       }
@@ -466,7 +499,7 @@ export default function UnifiedArticleListMobile({
       }
 
       void loadArticles({ showLoading: false });
-    }, [loadArticles, selectedBookId]),
+    }, [isLoadingBooks, loadArticles, selectedBookId]),
   );
 
   const currentBook = useMemo(
@@ -776,12 +809,14 @@ export default function UnifiedArticleListMobile({
               keyExtractor={(item) => item.id || item.filename || item.title}
               renderItem={({ item }) => {
                 const key = getMobileBookKey(item);
+                const isUnavailable = isMobileBookUnavailable(item);
                 const isSelected = Boolean(
                   selectedBookId &&
                     getMobileBookAliases(item).includes(selectedBookId),
                 );
                 return (
                   <TouchableOpacity
+                    disabled={isUnavailable}
                     style={{
                       padding: 16,
                       borderRadius: 12,
@@ -792,9 +827,13 @@ export default function UnifiedArticleListMobile({
                         : "rgba(255, 255, 255, 0.08)",
                       backgroundColor: isSelected
                         ? "rgba(111, 227, 177, 0.1)"
-                        : "transparent",
+                        : isUnavailable
+                          ? "rgba(255, 255, 255, 0.03)"
+                          : "transparent",
+                      opacity: isUnavailable ? 0.65 : 1,
                     }}
                     onPress={() => {
+                      if (isUnavailable) return;
                       setSelectedBookId(key);
                       setIsBookModalVisible(false);
                     }}
@@ -804,7 +843,11 @@ export default function UnifiedArticleListMobile({
                         fontSize: 18,
                         fontFamily: "serif",
                         fontWeight: "bold",
-                        color: isSelected ? "#6fe3b1" : "#e8f5e9",
+                        color: isUnavailable
+                          ? "#77837c"
+                          : isSelected
+                            ? "#6fe3b1"
+                            : "#e8f5e9",
                       }}
                     >
                       {item.title}

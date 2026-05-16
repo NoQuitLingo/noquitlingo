@@ -24,6 +24,29 @@ from app.services.content.source_subscription_discover import invalidate_discove
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 
 
+CONTENT_INDEX_DETAIL_KEYS = {
+    "index_status",
+    "indexed_at",
+    "indexed_epub_book_id",
+    "index_fingerprint",
+    "index_error",
+}
+
+
+def _preserve_content_index_detail(
+    payload_detail: Dict[str, Any],
+    existing_detail: Any,
+) -> Dict[str, Any]:
+    if not isinstance(existing_detail, dict):
+        return payload_detail
+
+    merged = dict(payload_detail)
+    for key in CONTENT_INDEX_DETAIL_KEYS:
+        if key not in merged and key in existing_detail:
+            merged[key] = existing_detail[key]
+    return merged
+
+
 def _podcast_mode_capabilities() -> Dict[str, str]:
     return {
         LearningMode.PODCAST_NORMAL.value: ModeCapabilityState.NATIVE.value,
@@ -426,7 +449,10 @@ async def refresh_reading_source_items(
         existing.size_bytes = size_bytes
         existing.status = "active"
         existing.capabilities_json = capabilities
-        existing.detail_json = payload_detail
+        existing.detail_json = _preserve_content_index_detail(
+            payload_detail,
+            existing.detail_json,
+        )
         existing.resources_json = resources
         changed += 1
 

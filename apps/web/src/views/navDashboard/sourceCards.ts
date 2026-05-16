@@ -5,6 +5,7 @@ import type {
   ComicCatalogItem,
   DownloadItem,
   EpubCatalogItem,
+  EpubCatalogMeta,
   EpubDetail,
   PodcastFeedItem,
   SourceSummaryResponse,
@@ -39,6 +40,32 @@ export const buildEpubCoverMap = (
   return coverMap;
 };
 
+export const buildEpubCatalogMetaMap = (
+  catalogItems: EpubCatalogItem[],
+): Record<string, EpubCatalogMeta> => {
+  const metaMap: Record<string, EpubCatalogMeta> = {};
+  for (const item of catalogItems) {
+    if (!item || typeof item !== "object") continue;
+    const filename =
+      typeof item.filename === "string" && item.filename.trim()
+        ? item.filename.trim()
+        : "";
+    const id =
+      typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
+    const coverImage = resolveCoverImageUrl(item.thumbnail_url) || undefined;
+    const meta: EpubCatalogMeta = {
+      ...(coverImage ? { coverImage } : {}),
+      indexStatus:
+        typeof item.index_status === "string" ? item.index_status : null,
+      sourceFormat:
+        typeof item.source_format === "string" ? item.source_format : null,
+    };
+    if (filename) metaMap[filename] = meta;
+    if (id) metaMap[id] = meta;
+  }
+  return metaMap;
+};
+
 const canOpenReadingShelfItem = (item: ShelfItem) => {
   const capabilities = item.mode_capabilities;
   if (!capabilities || typeof capabilities !== "object") return true;
@@ -53,6 +80,7 @@ const canOpenReadingShelfItem = (item: ShelfItem) => {
 export const buildCollectionSources = ({
   comicCatalog,
   downloads,
+  epubCatalogMetaByItemId = {},
   epubCoverByItemId,
   epubDetails,
   podcastFeeds,
@@ -61,6 +89,7 @@ export const buildCollectionSources = ({
 }: {
   comicCatalog?: ComicCatalogItem[];
   downloads: DownloadItem[];
+  epubCatalogMetaByItemId?: Record<string, EpubCatalogMeta>;
   epubCoverByItemId: Record<string, string>;
   epubDetails: Record<string, EpubDetail>;
   podcastFeeds: PodcastFeedItem[];
@@ -93,6 +122,19 @@ export const buildCollectionSources = ({
       return shelf.map((item, itemIndex) => {
         const itemId = item.item_id;
         const detail = epubDetails[itemId];
+        const catalogMeta = epubCatalogMetaByItemId[itemId];
+        const failedConversion = catalogMeta?.indexStatus === "failed";
+        const sourceFormat = safeTitle(catalogMeta?.sourceFormat, "")
+          .trim()
+          .toUpperCase();
+        const failureLabel =
+          failedConversion && sourceFormat && sourceFormat !== "EPUB"
+            ? `${sourceFormat} conversion failed`
+            : "Conversion failed";
+        const failureSummary =
+          failedConversion && sourceFormat && sourceFormat !== "EPUB"
+            ? `${failureLabel}. Import a DRM-free EPUB instead.`
+            : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
         return {
           id: `epub:${sub.subscription_id}:${itemId}`,
           sourceType: "epub" as const,
@@ -100,19 +142,30 @@ export const buildCollectionSources = ({
           collectionId: "reading" as const,
           title: safeTitle(item.title),
           subtitle: safeTitle(sub.title, "EPUB source"),
-          summary:
-            item.summary ||
-            "可在书内按章节选择文章，支持 Reading 与 Sentence Study。",
-          stat: detail
-            ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
-            : "Tap to load chapter stats",
+          summary: failedConversion
+            ? failureSummary
+            : item.summary ||
+              "可在书内按章节选择文章，支持 Reading 与 Sentence Study。",
+          stat: failedConversion
+            ? "Conversion failed"
+            : detail
+              ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
+              : "Tap to load chapter stats",
           coverGlyph: titleGlyph(item.title),
           coverTone: withTone(subIndex + itemIndex),
           coverImage:
             resolveCoverImageUrl(item.cover_url) ||
+            catalogMeta?.coverImage ||
             epubCoverByItemId[itemId] ||
             undefined,
           isBuiltinLocal,
+          ...(failedConversion
+            ? {
+                isProblem: true,
+                problemLabel: "Conversion failed",
+                problemDetail: failureSummary,
+              }
+            : {}),
         };
       });
     });

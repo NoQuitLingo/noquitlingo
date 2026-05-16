@@ -120,6 +120,51 @@ describe("buildCollectionSources", () => {
       "local-book-epub",
     ]);
   });
+
+  it("marks failed local EPUB conversions as problem cards", () => {
+    const sources = buildCollectionSources({
+      downloads: [],
+      epubCoverByItemId: {},
+      epubCatalogMetaByItemId: {
+        "local-book-drm": {
+          indexStatus: "failed",
+          sourceFormat: "azw3",
+        },
+      },
+      epubDetails: {},
+      podcastFeeds: [],
+      shelfBySubscription: {
+        1: [
+          {
+            item_db_id: 101,
+            item_id: "local-book-drm",
+            title: "DRM Book",
+            mode_capabilities: {
+              reading: "derivable",
+              sentence_study: "derivable",
+            },
+          },
+        ],
+      },
+      subscriptions: [
+        {
+          subscription_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+        },
+      ],
+      comicCatalog: [],
+    });
+
+    expect(sources.reading[0]).toMatchObject({
+      itemId: "local-book-drm",
+      stat: "Conversion failed",
+      isProblem: true,
+      problemLabel: "Conversion failed",
+      problemDetail: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+    });
+  });
 });
 
 describe("buildSourceSummaryPreviewSources", () => {

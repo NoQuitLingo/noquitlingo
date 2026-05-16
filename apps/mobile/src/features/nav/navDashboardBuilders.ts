@@ -47,6 +47,14 @@ export type BuildCollectionSourcesInput = {
   podcastFeeds: PodcastFeed[];
   comicCatalogItems: ComicCatalogItem[];
   epubCoverByItemId: Record<string, string>;
+  epubCatalogMetaByItemId: Record<
+    string,
+    {
+      coverImage?: string;
+      indexStatus?: string | null;
+      sourceFormat?: string | null;
+    }
+  >;
   epubDetails: Record<string, EpubDetail>;
   assetUrlResolver: AssetUrlResolver;
 };
@@ -58,10 +66,21 @@ const COLLECTION_LABELS: Record<CollectionId, string> = {
   "visual-reading": "Visual reading",
 };
 
+function canOpenReadingShelfItem(item: SourceShelfItem) {
+  const capabilities = item.mode_capabilities || {};
+  const reading = capabilities.reading;
+  const sentenceStudy = capabilities.sentence_study;
+  if (reading === undefined && sentenceStudy === undefined) {
+    return true;
+  }
+  return reading !== "unsupported" || sentenceStudy !== "unsupported";
+}
+
 export function buildCollectionSources({
   assetUrlResolver,
   downloads,
   comicCatalogItems,
+  epubCatalogMetaByItemId,
   epubCoverByItemId,
   epubDetails,
   podcastFeeds,
@@ -85,6 +104,7 @@ export function buildCollectionSources({
       const isBuiltinLocal = isBuiltinLocalSource(sub.source_id);
       const shelf = (shelfBySubscription[sub.subscription_id] || []).filter(
         (item) => {
+          if (!canOpenReadingShelfItem(item)) return false;
           if (isBuiltinLocal) return true;
           const status = downloadStatusByItemId.get(item.item_db_id);
           return status === "completed";
@@ -92,6 +112,19 @@ export function buildCollectionSources({
       );
       return shelf.map((item, itemIndex) => {
         const detail = epubDetails[item.item_id];
+        const catalogMeta = epubCatalogMetaByItemId[item.item_id];
+        const failedConversion = catalogMeta?.indexStatus === "failed";
+        const sourceFormat = safeTitle(catalogMeta?.sourceFormat || undefined, "")
+          .trim()
+          .toUpperCase();
+        const failureLabel =
+          failedConversion && sourceFormat && sourceFormat !== "EPUB"
+            ? `${sourceFormat} conversion failed`
+            : "Conversion failed";
+        const failureSummary =
+          failedConversion && sourceFormat && sourceFormat !== "EPUB"
+            ? `${failureLabel}. Import a DRM-free EPUB instead.`
+            : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
         const shelfCover =
           typeof item.cover_url === "string"
             ? assetUrlResolver(item.cover_url)
@@ -103,16 +136,30 @@ export function buildCollectionSources({
           collectionId: "reading" as const,
           title: safeTitle(item.title),
           subtitle: safeTitle(sub.title, "EPUB source"),
-          summary:
-            item.summary ||
-            "Open chapter lists first, then choose reading or sentence study.",
-          stat: detail
-            ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
-            : "Tap to load chapter stats",
+          summary: failedConversion
+            ? failureSummary
+            : item.summary ||
+              "Open chapter lists first, then choose reading or sentence study.",
+          stat: failedConversion
+            ? "Conversion failed"
+            : detail
+              ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
+              : "Tap to load chapter stats",
           coverGlyph: titleGlyph(item.title),
-          coverImage: shelfCover || epubCoverByItemId[item.item_id] || undefined,
+          coverImage:
+            shelfCover ||
+            catalogMeta?.coverImage ||
+            epubCoverByItemId[item.item_id] ||
+            undefined,
           toneIndex: subIndex + itemIndex,
           isBuiltinLocal,
+          ...(failedConversion
+            ? {
+                isProblem: true,
+                problemTitle: "Conversion failed",
+                problemText: failureSummary,
+              }
+            : {}),
         };
       });
     });
@@ -461,6 +508,7 @@ export function buildSourceModes({
   if (!activeSource) return [];
 
   if (activeSource.sourceType === "epub") {
+    if (activeSource.isProblem) return [];
     const detail = epubDetails[activeSource.itemId];
     const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
     return [

@@ -18,6 +18,8 @@ interface CoverCardItem {
   modeBadge?: string;
   chapterBadge?: string;
   progress?: number;
+  isProblem?: boolean;
+  problemLabel?: string;
 }
 
 const colorTones = [
@@ -111,6 +113,7 @@ export const CoverCard = ({
         ? String(item.progress)
         : item.progress.toFixed(1)
       : null;
+  const problemLabel = item.isProblem ? item.problemLabel || "FAILED" : null;
 
   return (
     <div
@@ -156,8 +159,13 @@ export const CoverCard = ({
         <div className="inline-flex items-center rounded-full border border-border-default bg-bg-surface/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
           {label}
         </div>
-        {item.modeBadge || item.chapterBadge ? (
+        {problemLabel || item.modeBadge || item.chapterBadge ? (
           <div className="flex flex-wrap items-center justify-end gap-1">
+            {problemLabel ? (
+              <span className="inline-flex items-center rounded-full border border-semantic-warning/55 bg-semantic-warning px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-text-inverse shadow-sm backdrop-blur-sm">
+                FAILED
+              </span>
+            ) : null}
             {item.modeBadge ? (
               <span className="inline-flex items-center rounded-full border border-border-default/70 bg-bg-overlay/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
                 {item.modeBadge}

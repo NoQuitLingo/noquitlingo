@@ -56,7 +56,7 @@ afterAll(() => {
   consoleErrorSpy.mockRestore();
 });
 
-import { MiniCoverStack } from "./NavCards";
+import { CoverCard, MiniCoverStack } from "./NavCards";
 
 const renderTree = (element: React.ReactElement) => {
   let tree!: ReturnType<typeof create>;
@@ -88,5 +88,22 @@ describe("MiniCoverStack", () => {
 
     expect(text).toContain("AB");
     expect(text).not.toContain("AS");
+  });
+});
+
+describe("CoverCard", () => {
+  it("renders a failed badge when a problem label is provided", () => {
+    const tree = renderTree(
+      <CoverCard
+        title="Dragon Ball Volume 1"
+        subtitle="Local EPUB Library"
+        coverGlyph="DB"
+        toneIndex={0}
+        typeLabel="EPUB"
+        problemLabel="FAILED"
+      />,
+    );
+
+    expect(JSON.stringify(tree.toJSON())).toContain("FAILED");
   });
 });

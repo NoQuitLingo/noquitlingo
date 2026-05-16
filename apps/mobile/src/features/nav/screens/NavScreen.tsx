@@ -56,7 +56,10 @@ import {
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { DiscoverRailSection } from "../components/DiscoverRailSection";
-import { NavSourceGrid } from "../components/NavSourceGrid";
+import {
+  NAV_SOURCE_GRID_COLUMN_GAP,
+  NavSourceGrid,
+} from "../components/NavSourceGrid";
 import {
   NavHomeLoadingSkeleton,
   NavSourcesLoadingSkeleton,
@@ -122,7 +125,10 @@ export default function NavScreen() {
 
   const contentWidth = Math.max(280, viewportWidth - 32);
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
-  const sourceCardWidth = Math.max(120, (contentWidth - 8) / 2);
+  const sourceCardWidth = Math.max(
+    120,
+    (contentWidth - NAV_SOURCE_GRID_COLUMN_GAP) / 2,
+  );
   const discoverCardWidth = Math.min(198, Math.max(160, contentWidth * 0.54));
   const modeCardWidth =
     viewportWidth >= 420 ? Math.max(120, (contentWidth - 8) / 2) : contentWidth;
@@ -360,6 +366,8 @@ export default function NavScreen() {
   const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
   const comicCatalogItems = sourcesQuery.data?.comicCatalogItems ?? [];
   const epubCoverByItemId = sourcesQuery.data?.epubCoverByItemId ?? {};
+  const epubCatalogMetaByItemId =
+    sourcesQuery.data?.epubCatalogMetaByItemId ?? {};
   const sourceSummary = sourceSummaryQuery.data ?? null;
   const hasFullSourceData = Boolean(sourcesQuery.data);
   const hasSourceData = Boolean(sourceSummary) || hasFullSourceData;
@@ -369,6 +377,7 @@ export default function NavScreen() {
       assetUrlResolver: resolveAssetUrl,
       comicCatalogItems,
       downloads,
+      epubCatalogMetaByItemId,
       epubCoverByItemId,
       epubDetails,
       podcastFeeds,
@@ -378,6 +387,7 @@ export default function NavScreen() {
   }, [
     comicCatalogItems,
     downloads,
+    epubCatalogMetaByItemId,
     epubCoverByItemId,
     epubDetails,
     podcastFeeds,
@@ -450,7 +460,11 @@ export default function NavScreen() {
       : null;
 
   useEffect(() => {
-    if (view === "source" && activeSource?.sourceType === "epub") {
+    if (
+      view === "source" &&
+      activeSource?.sourceType === "epub" &&
+      !activeSource.isProblem
+    ) {
       void ensureEpubDetail(activeSource.itemId);
     }
   }, [activeSource, ensureEpubDetail, view]);
@@ -710,7 +724,7 @@ export default function NavScreen() {
     setActiveSourceId(source.id);
     setView("source");
 
-    if (source.sourceType === "epub") {
+    if (source.sourceType === "epub" && !source.isProblem) {
       void ensureEpubDetail(source.itemId);
     }
 
@@ -1291,6 +1305,7 @@ export default function NavScreen() {
                             ? "EPUB"
                             : source.sourceType.toUpperCase()
                         }
+                        problemLabel={source.isProblem ? "FAILED" : undefined}
                         showBorder={false}
                       />
                       <View className="mt-2 min-h-[48px]">
@@ -1409,6 +1424,7 @@ export default function NavScreen() {
                       ? "EPUB"
                       : activeSource.sourceType.toUpperCase()
                   }
+                  problemLabel={activeSource.isProblem ? "FAILED" : undefined}
                   showBorder={false}
                 />
               </View>
@@ -1452,11 +1468,16 @@ export default function NavScreen() {
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary text-sm font-bold">
-                  Unreadable archive
+                  {activeSource.problemTitle ||
+                    (activeSource.sourceType === "comic"
+                      ? "Unreadable archive"
+                      : "Source unavailable")}
                 </Text>
                 <Text className="text-text-muted mt-1 text-xs leading-5">
                   {activeSource.problemText ||
-                    "LumoraLingo found this comic, but it does not contain readable image pages."}
+                    (activeSource.sourceType === "comic"
+                      ? "LumoraLingo found this comic, but it does not contain readable image pages."
+                      : "This source cannot be opened right now.")}
                 </Text>
               </View>
             ) : null}

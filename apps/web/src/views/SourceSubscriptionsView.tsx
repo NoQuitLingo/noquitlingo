@@ -59,6 +59,7 @@ const formatSourceTypeLabel = (
 ) => {
   if (sourceType === "reading") return "Reading";
   if (sourceType === "podcast") return "Podcast";
+  if (sourceType === "visual-reading") return "Visual Reading";
   return "Audiobook";
 };
 
@@ -256,7 +257,10 @@ export default function SourceSubscriptionsView() {
 
   const discoverCountByType = useMemo(() => {
     return effectiveDiscoverItems.reduce<
-      Record<"all" | "reading" | "podcast" | "audiobook", number>
+      Record<
+        "all" | "reading" | "podcast" | "audiobook" | "visual-reading",
+        number
+      >
     >(
       (acc, item) => {
         acc.all += 1;
@@ -268,6 +272,7 @@ export default function SourceSubscriptionsView() {
         reading: 0,
         podcast: 0,
         audiobook: 0,
+        "visual-reading": 0,
       },
     );
   }, [effectiveDiscoverItems]);

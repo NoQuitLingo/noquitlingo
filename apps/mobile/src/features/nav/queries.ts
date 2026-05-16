@@ -46,6 +46,8 @@ type EpubCatalogItem = {
   id?: string;
   filename?: string;
   thumbnail_url?: string | null;
+  index_status?: string | null;
+  source_format?: string | null;
 };
 
 type EpubCatalogResponse = {
@@ -73,6 +75,14 @@ export type MobileNavDashboardData = {
   continueRecords: ContinueApiItem[];
   podcastFeeds: PodcastFeed[];
   epubCoverByItemId: Record<string, string>;
+  epubCatalogMetaByItemId: Record<
+    string,
+    {
+      coverImage?: string;
+      indexStatus?: string | null;
+      sourceFormat?: string | null;
+    }
+  >;
   comicCatalogItems: ComicCatalogItem[];
 };
 
@@ -90,6 +100,8 @@ export type MobileNavDiscoverRailData = {
 
 export type MobileNavSourceSummary = SourceSummaryResponse;
 
+const SOURCE_DATA_QUERY_VERSION = "source-data-v2";
+
 export const mobileNavQueryKeys = {
   base: (cacheScopeKey: string) => ["mobile-nav", cacheScopeKey] as const,
   continue: (cacheScopeKey: string) =>
@@ -97,7 +109,11 @@ export const mobileNavQueryKeys = {
   sourceSummary: (cacheScopeKey: string) =>
     [...mobileNavQueryKeys.base(cacheScopeKey), "source-summary"] as const,
   sources: (cacheScopeKey: string) =>
-    [...mobileNavQueryKeys.base(cacheScopeKey), "sources"] as const,
+    [
+      ...mobileNavQueryKeys.base(cacheScopeKey),
+      "sources",
+      SOURCE_DATA_QUERY_VERSION,
+    ] as const,
   dashboard: (cacheScopeKey: string) =>
     [...mobileNavQueryKeys.base(cacheScopeKey), "dashboard"] as const,
   discoverRail: (cacheScopeKey: string, enabled: boolean) =>
@@ -166,6 +182,8 @@ export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
   );
 
   const epubCoverByItemId: Record<string, string> = {};
+  const epubCatalogMetaByItemId: MobileNavSourceData["epubCatalogMetaByItemId"] =
+    {};
   for (const item of catalogItems) {
     if (!item || typeof item !== "object") continue;
     const filename =
@@ -186,6 +204,19 @@ export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
         epubCoverByItemId[id] = thumb;
       }
     }
+    const meta = {
+      ...(thumb ? { coverImage: thumb } : {}),
+      indexStatus:
+        typeof item.index_status === "string" ? item.index_status : null,
+      sourceFormat:
+        typeof item.source_format === "string" ? item.source_format : null,
+    };
+    if (filename) {
+      epubCatalogMetaByItemId[filename] = meta;
+    }
+    if (id) {
+      epubCatalogMetaByItemId[id] = meta;
+    }
   }
 
   return {
@@ -197,6 +228,7 @@ export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
     >,
     podcastFeeds,
     epubCoverByItemId,
+    epubCatalogMetaByItemId,
     comicCatalogItems,
   };
 }

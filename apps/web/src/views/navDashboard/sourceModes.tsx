@@ -21,6 +21,7 @@ export const buildSourceModes = ({
   if (!activeSource) return [];
 
   if (activeSource.sourceType === "epub") {
+    if (activeSource.isProblem) return [];
     const detail = epubDetails[activeSource.itemId];
     const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
     return [

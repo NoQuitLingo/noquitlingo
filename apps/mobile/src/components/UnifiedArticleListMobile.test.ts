@@ -46,6 +46,8 @@ import {
   getMobileArticleStatusLabel,
   getMobileBookArticleCountLabel,
   getMobileArticleMetricLabel,
+  getMobileUnavailableBookMessage,
+  isMobileBookUnavailable,
   mobileBookDropdownStyles,
   resolveMobileSelectedBookId,
 } from "./UnifiedArticleListMobile";
@@ -193,6 +195,23 @@ describe("resolveMobileSelectedBookId", () => {
       ),
     ).toBe("book-b");
   });
+
+  it("skips failed books when choosing the default source", () => {
+    expect(
+      resolveMobileSelectedBookId(
+        [
+          {
+            id: "local-book-drm",
+            title: "DRM Book",
+            index_status: "failed",
+          },
+          { id: "book-ok", title: "Readable Book" },
+        ],
+        null,
+        null,
+      ),
+    ).toBe("book-ok");
+  });
 });
 
 describe("getMobileBookArticleCountLabel", () => {
@@ -212,6 +231,38 @@ describe("getMobileBookArticleCountLabel", () => {
         {},
       ),
     ).toBe("Articles loading");
+  });
+
+  it("labels failed catalog books before requesting chapters", () => {
+    expect(
+      getMobileBookArticleCountLabel(
+        {
+          id: "local-book-drm",
+          title: "DRM Book",
+          index_status: "failed",
+        },
+        {},
+      ),
+    ).toBe("Conversion failed");
+  });
+});
+
+describe("mobile book availability", () => {
+  it("builds a local conversion message from failed catalog metadata", () => {
+    const book = {
+      id: "local-book-drm",
+      title: "DRM Book",
+      index_status: "failed",
+      source_format: "azw3",
+    };
+
+    expect(isMobileBookUnavailable(book)).toBe(true);
+    expect(getMobileUnavailableBookMessage(book)).toContain(
+      "AZW3 conversion failed",
+    );
+    expect(getMobileUnavailableBookMessage(book)).toContain(
+      "Import a DRM-free EPUB instead.",
+    );
   });
 });
 
@@ -457,6 +508,39 @@ describe("UnifiedArticleListMobile loading transitions", () => {
       expect.objectContaining({ status: 422 }),
     );
     consoleError.mockRestore();
+  });
+
+  it("does not request chapters for books already marked as failed in the catalog", async () => {
+    sentenceStudyApi.getBooks.mockResolvedValue({
+      items: [
+        {
+          id: "local-book-drm",
+          title: "DRM Book",
+          index_status: "failed",
+          source_format: "azw3",
+        },
+      ],
+    });
+
+    let renderer: ReturnType<typeof create> | null = null;
+    await act(async () => {
+      renderer = create(
+        React.createElement(UnifiedArticleListMobile, {
+          title: "Reading",
+          emptyText: "No chapters",
+          metricType: "words",
+          initialBookId: "local-book-drm",
+          onArticlePress: vi.fn(),
+        }),
+      );
+      await flushPromises();
+      await flushPromises();
+    });
+
+    expect(sentenceStudyApi.getArticles).not.toHaveBeenCalled();
+    expect(JSON.stringify(renderer!.toJSON())).toContain(
+      "AZW3 conversion failed",
+    );
   });
 });
 

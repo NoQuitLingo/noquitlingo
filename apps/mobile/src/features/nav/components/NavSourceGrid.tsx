@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo } from "react";
+import React, { memo, useCallback, useMemo, useState } from "react";
 import {
   FlatList,
   StyleSheet,
@@ -11,11 +11,13 @@ import {
 } from "react-native";
 
 import { CoverCard } from "../../../components/nav/NavCards";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import type { SourceCard } from "../navTypes";
 
 const INITIAL_RENDER_COUNT = 8;
 const MAX_RENDER_PER_BATCH = 6;
 const WINDOW_SIZE = 5;
+export const NAV_SOURCE_GRID_COLUMN_GAP = 14;
 
 type NavSourceGridProps = {
   sources: SourceCard[];
@@ -38,7 +40,12 @@ const styles = StyleSheet.create({
   cell: {
     marginBottom: 8,
   },
+  coverContainer: {
+    overflow: "visible",
+    position: "relative",
+  },
   columnWrapper: {
+    columnGap: NAV_SOURCE_GRID_COLUMN_GAP,
     justifyContent: "space-between",
   },
   content: {
@@ -47,7 +54,61 @@ const styles = StyleSheet.create({
   list: {
     flex: 1,
   },
+  coverProblemBadge: {
+    alignItems: "center",
+    backgroundColor: colorTokens.semantic.warning,
+    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.65),
+    borderRadius: 999,
+    borderWidth: 1,
+    elevation: 6,
+    flexDirection: "row",
+    position: "absolute",
+    right: 8,
+    top: 8,
+    zIndex: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    shadowColor: colorTokens.text.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+  },
+  coverProblemBadgeText: {
+    color: colorTokens.text.inverse,
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 0.7,
+  },
+  problemTooltip: {
+    backgroundColor: rgbaToken("255, 255, 255", 0.96),
+    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.35),
+    borderRadius: 12,
+    borderWidth: 1,
+    left: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    position: "absolute",
+    right: 8,
+    top: 38,
+    zIndex: 4,
+  },
+  problemTooltipTitle: {
+    color: colorTokens.semantic.warning,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  problemTooltipText: {
+    color: colorTokens.text.primary,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 3,
+  },
 });
+
+const problemBadgeTestId = (sourceId: string) =>
+  `source-problem-badge-${sourceId.replace(/[^a-zA-Z0-9]+/g, "-")}`;
 
 const SourceGridCard = memo(function SourceGridCard({
   cellStyle,
@@ -55,13 +116,18 @@ const SourceGridCard = memo(function SourceGridCard({
   resolveRenderCoverUri,
   source,
 }: SourceGridCardProps) {
+  const [showProblemReason, setShowProblemReason] = useState(false);
   const handlePress = useCallback(() => {
     onOpenSource(source);
   }, [onOpenSource, source]);
+  const toggleProblemReason = useCallback(() => {
+    setShowProblemReason((value) => !value);
+  }, []);
 
   return (
     <View className="mb-2" style={cellStyle}>
-      <TouchableOpacity onPress={handlePress}>
+      <View style={styles.coverContainer}>
+        <TouchableOpacity onPress={handlePress}>
         <CoverCard
           title={source.title}
           subtitle={source.subtitle}
@@ -73,6 +139,31 @@ const SourceGridCard = memo(function SourceGridCard({
           }
           showBorder={false}
         />
+        </TouchableOpacity>
+        {source.isProblem ? (
+          <TouchableOpacity
+            accessibilityLabel={`Show failure reason for ${source.title}`}
+            accessibilityRole="button"
+            activeOpacity={0.85}
+            onPress={toggleProblemReason}
+            style={styles.coverProblemBadge}
+            testID={problemBadgeTestId(source.id)}
+          >
+            <Text style={styles.coverProblemBadgeText}>FAILED</Text>
+          </TouchableOpacity>
+        ) : null}
+        {source.isProblem && showProblemReason ? (
+          <View style={styles.problemTooltip}>
+            <Text style={styles.problemTooltipTitle}>
+              {source.problemTitle || "Source failed"}
+            </Text>
+            <Text style={styles.problemTooltipText}>
+              {source.problemText || source.summary}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      <TouchableOpacity onPress={handlePress}>
         <View className="mt-2 min-h-[48px]">
           <Text
             className="text-text-primary text-xs font-bold"

@@ -29,12 +29,94 @@ const emptySourceInput = {
   subscriptions: [],
   shelfBySubscription: {},
   podcastFeeds: [],
+  comicCatalogItems: [],
   epubCoverByItemId: {},
+  epubCatalogMetaByItemId: {},
   epubDetails: {},
   assetUrlResolver: (value?: string | null) => value || undefined,
 };
 
 describe("mobile nav visual reading builders", () => {
+  it("marks failed local EPUB conversions in Reading Sources", () => {
+    const sources = buildCollectionSources({
+      ...emptySourceInput,
+      epubCatalogMetaByItemId: {
+        "local-book-drm": {
+          indexStatus: "failed",
+          sourceFormat: "azw3",
+        },
+      },
+      subscriptions: [
+        {
+          subscription_id: 17,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local Reading",
+          supports: [],
+        },
+      ],
+      shelfBySubscription: {
+        17: [
+          {
+            item_db_id: 91,
+            item_id: "local-book-drm",
+            title: "DRM Book",
+            item_type: "book",
+            mode_capabilities: {},
+          },
+        ],
+      },
+    });
+
+    expect(sources.reading[0]).toMatchObject({
+      id: "epub:17:local-book-drm",
+      subtitle: "Local Reading",
+      stat: "Conversion failed",
+      isProblem: true,
+      problemText: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+    });
+  });
+
+  it("omits local reading books with unsupported reading capabilities", () => {
+    const sources = buildCollectionSources({
+      ...emptySourceInput,
+      subscriptions: [
+        {
+          subscription_id: 17,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local Reading",
+          supports: [],
+        },
+      ],
+      shelfBySubscription: {
+        17: [
+          {
+            item_db_id: 91,
+            item_id: "local-book-epub",
+            title: "Ready EPUB",
+            item_type: "book",
+            mode_capabilities: { reading: "native", sentence_study: "native" },
+          },
+          {
+            item_db_id: 92,
+            item_id: "local-book-pdf",
+            title: "PDF Book",
+            item_type: "book",
+            mode_capabilities: {
+              reading: "unsupported",
+              sentence_study: "unsupported",
+            },
+          },
+        ],
+      },
+    });
+
+    expect(sources.reading.map((item) => item.itemId)).toEqual([
+      "local-book-epub",
+    ]);
+  });
+
   it("builds Visual Reading source cards from comic catalog items", () => {
     const sources = buildCollectionSources({
       ...emptySourceInput,
@@ -146,6 +228,27 @@ describe("mobile nav visual reading builders", () => {
         path: "/comic/comic-id",
       }),
     ]);
+  });
+
+  it("does not offer study modes for failed EPUB source cards", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "epub:17:local-book-drm",
+        sourceType: "epub",
+        itemId: "local-book-drm",
+        collectionId: "reading",
+        title: "DRM Book",
+        subtitle: "AZW3 conversion failed",
+        summary: "Import a DRM-free EPUB instead.",
+        stat: "Conversion failed",
+        coverGlyph: "DR",
+        toneIndex: 0,
+        isProblem: true,
+      },
+      epubDetails: {},
+    });
+
+    expect(modes).toEqual([]);
   });
 });
 

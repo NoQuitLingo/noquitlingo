@@ -52,6 +52,7 @@ describe("mobile nav query keys", () => {
       "mobile-nav",
       "account-a",
       "sources",
+      "source-data-v2",
     ]);
     expect(mobileNavQueryKeys.continue("account-a")).not.toEqual(
       mobileNavQueryKeys.sources("account-a"),
@@ -166,6 +167,47 @@ describe("mobile nav query keys", () => {
       comicCatalogItems: [{ id: "comic-id", title: "Comic", page_count: 4 }],
     });
     expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/comic");
+  });
+
+  it("keeps EPUB catalog failure metadata for Reading Sources", async () => {
+    apiMocks.sourcesApi.listSubscriptions.mockResolvedValue({ items: [] });
+    apiMocks.sourcesApi.listDownloads.mockResolvedValue({ items: [] });
+    apiMocks.sourcesApi.getShelf.mockResolvedValue({ items: [] });
+    apiMocks.podcastApi.getSubscriptions.mockResolvedValue([]);
+    apiMocks.apiGet.mockImplementation((path: string) => {
+      if (path === "/api/content/catalog/epub") {
+        return Promise.resolve({
+          items: [
+            {
+              id: "local-book-drm",
+              filename: "local-cache/local-book-drm.epub",
+              thumbnail_url: "/cover.jpg",
+              index_status: "failed",
+              source_format: "azw3",
+            },
+          ],
+        });
+      }
+      if (path === "/api/content/catalog/comic") {
+        return Promise.resolve({ items: [] });
+      }
+      return Promise.reject(new Error(`Unexpected path ${path}`));
+    });
+
+    await expect(navQueries.fetchMobileNavSourceData()).resolves.toMatchObject({
+      epubCatalogMetaByItemId: {
+        "local-book-drm": {
+          indexStatus: "failed",
+          sourceFormat: "azw3",
+          coverImage: "/cover.jpg",
+        },
+        "local-cache/local-book-drm.epub": {
+          indexStatus: "failed",
+          sourceFormat: "azw3",
+          coverImage: "/cover.jpg",
+        },
+      },
+    });
   });
 
   it("does not request shelf data for visual-reading subscriptions", async () => {

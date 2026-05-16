@@ -67,17 +67,26 @@ vi.mock("react-native", async () => {
 });
 
 vi.mock("../../../components/nav/NavCards", () => ({
-  CoverCard: ({ title }: { title: string }) =>
-    React.createElement("CoverCard", { title }),
+  CoverCard: ({ modeBadge, title }: { modeBadge?: string; title: string }) =>
+    React.createElement("CoverCard", { modeBadge, title }, modeBadge),
 }));
 
 vi.mock("../../../styles/nativeWindFallbacks", () => ({
   nativeWindFallbacks: {
     borderDefault: {},
+    warningSoft: {},
   },
 }));
 
 import { NavSourceGrid } from "./NavSourceGrid";
+
+const collectVisibleText = (node: unknown): string[] => {
+  if (typeof node === "string") return [node];
+  if (!node || typeof node !== "object") return [];
+  const children = (node as { children?: unknown[] }).children;
+  if (!Array.isArray(children)) return [];
+  return children.flatMap(collectVisibleText);
+};
 
 const makeSource = (index: number): SourceCard => ({
   id: `epub:local:book-${index}`,
@@ -109,8 +118,51 @@ describe("NavSourceGrid", () => {
 
     expect(latestFlatListProps.data).toBe(sources);
     expect(latestFlatListProps.numColumns).toBe(2);
+    expect(latestFlatListProps.columnWrapperStyle).toMatchObject({ columnGap: 14 });
     expect(latestFlatListProps.initialNumToRender).toBeLessThan(sources.length);
     expect(latestFlatListProps.maxToRenderPerBatch).toBeLessThan(sources.length);
     expect(latestFlatListProps.removeClippedSubviews).toBe(true);
+  });
+
+  it("keeps failed source details behind the cover badge tooltip", async () => {
+    const source = {
+      ...makeSource(1),
+      isProblem: true,
+      problemTitle: "Conversion failed",
+      problemText: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+    };
+
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(
+        <NavSourceGrid
+          sources={[source]}
+          sourceCardWidth={160}
+          resolveRenderCoverUri={(uri) => uri}
+          onOpenSource={vi.fn()}
+        />,
+      );
+    });
+
+    let visibleText = collectVisibleText(tree.toJSON());
+    expect(visibleText).toContain("FAILED");
+    expect(visibleText).not.toContain("Conversion failed");
+    expect(visibleText).not.toContain(
+      "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+    );
+
+    const failureBadge = tree.root.findByProps({
+      testID: "source-problem-badge-epub-local-book-1",
+    });
+    expect(failureBadge.props.style).toMatchObject({ elevation: 6 });
+    await act(async () => {
+      failureBadge.props.onPress();
+    });
+
+    visibleText = collectVisibleText(tree.toJSON());
+    expect(visibleText).toContain("Conversion failed");
+    expect(visibleText).toContain(
+      "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+    );
   });
 });

@@ -168,6 +168,7 @@ async def list_indexed_epub_catalog(
                 "size_bytes": item.size_bytes,
                 "author": detail.get("author"),
                 "lang": detail.get("lang"),
+                "source_format": detail.get("source_format"),
                 "indexed_epub_book_id": detail.get("indexed_epub_book_id"),
                 "index_status": detail.get("index_status"),
             }

@@ -21,6 +21,10 @@ const navCardStyles = StyleSheet.create({
   pillSurface: {
     backgroundColor: rgbaToken("249, 250, 251", 0.85),
   },
+  problemBadge: {
+    backgroundColor: colorTokens.semantic.warning,
+    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.65),
+  },
   progressTrack: {
     backgroundColor: rgbaToken("255, 255, 255", 0.7),
   },
@@ -64,6 +68,7 @@ export function CoverCard({
   typeLabel,
   modeBadge,
   chapterBadge,
+  problemLabel,
   progress,
   square,
   showBorder = true,
@@ -76,6 +81,7 @@ export function CoverCard({
   typeLabel: string;
   modeBadge?: string;
   chapterBadge?: string;
+  problemLabel?: string;
   progress?: number;
   square?: boolean;
   showBorder?: boolean;
@@ -142,8 +148,18 @@ export function CoverCard({
           </Text>
         </View>
 
-        {(modeBadge || chapterBadge) && (
+        {(problemLabel || modeBadge || chapterBadge) && (
           <View className="items-end">
+            {problemLabel ? (
+              <View
+                className="mb-1 rounded-full border px-2 py-1"
+                style={navCardStyles.problemBadge}
+              >
+                <Text className="text-text-inverse text-[9px] font-black uppercase">
+                  {problemLabel}
+                </Text>
+              </View>
+            ) : null}
             {modeBadge ? (
               <View
                 className={`mb-1 rounded-full px-2 py-1 ${pillBorderClass}`}

@@ -73,6 +73,7 @@ import {
 import { buildContinueItems } from "./navDashboard/continueItems";
 import {
   buildCollectionSources,
+  buildEpubCatalogMetaMap,
   buildEpubCoverMap,
   buildSourceSummaryPreviewSources,
   safeTitle,
@@ -85,6 +86,7 @@ import type {
   ContinueItem,
   DashboardView,
   DownloadItem,
+  EpubCatalogMeta,
   EpubCatalogItem,
   EpubDetail,
   LearningMode,
@@ -219,6 +221,9 @@ export default function NavDashboard() {
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
   const [epubCoverByItemId, setEpubCoverByItemId] = useState<
     Record<string, string>
+  >({});
+  const [epubCatalogMetaByItemId, setEpubCatalogMetaByItemId] = useState<
+    Record<string, EpubCatalogMeta>
   >({});
   const [comicCatalog, setComicCatalog] = useState<ComicCatalogItem[]>([]);
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
@@ -570,9 +575,13 @@ export default function NavDashboard() {
               ? (catalogResp.items as EpubCatalogItem[])
               : [];
             setEpubCoverByItemId(buildEpubCoverMap(catalogItems));
+            setEpubCatalogMetaByItemId(buildEpubCatalogMetaMap(catalogItems));
           })
           .catch(() => {
-            if (isCurrentSourceRequest()) setEpubCoverByItemId({});
+            if (isCurrentSourceRequest()) {
+              setEpubCoverByItemId({});
+              setEpubCatalogMetaByItemId({});
+            }
           });
 
         const comicCatalogPromise = getComicCatalog()
@@ -769,6 +778,7 @@ export default function NavDashboard() {
     return buildCollectionSources({
       comicCatalog,
       downloads,
+      epubCatalogMetaByItemId,
       epubCoverByItemId,
       epubDetails,
       podcastFeeds,
@@ -778,6 +788,7 @@ export default function NavDashboard() {
   }, [
     comicCatalog,
     downloads,
+    epubCatalogMetaByItemId,
     epubCoverByItemId,
     epubDetails,
     podcastFeeds,

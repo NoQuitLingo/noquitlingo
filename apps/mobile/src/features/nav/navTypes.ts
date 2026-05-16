@@ -109,6 +109,7 @@ export type SourceCard = {
   toneIndex: number;
   isProblem?: boolean;
   problemText?: string;
+  problemTitle?: string;
 };
 
 export type ContinueItem = {

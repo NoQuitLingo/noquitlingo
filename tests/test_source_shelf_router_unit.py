@@ -720,6 +720,75 @@ async def test_local_reading_shelf_persists_metadata_status_when_converter_missi
 
 
 @pytest.mark.asyncio
+async def test_local_reading_shelf_refresh_preserves_content_index_status(
+    client, db_session, monkeypatch, tmp_path
+):
+    from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+
+    azw3 = tmp_path / "library" / "books" / "Dragon Ball" / "Volume 1.azw3"
+    azw3.parent.mkdir(parents=True, exist_ok=True)
+    azw3.write_bytes(b"azw3")
+
+    def fake_scan(_root):
+        return [
+            LocalBookRecord(
+                id="local-book-dragon-ball",
+                root=tmp_path,
+                folder=azw3.parent,
+                title="Dragon Ball Volume 1",
+                author="Akira Toriyama",
+                language="zho",
+                formats=(LocalBookFormat("azw3", azw3, azw3.stat().st_size),),
+                primary_format="azw3",
+                primary_path=azw3,
+                cover_path=None,
+                metadata_path=None,
+                status="needs_conversion",
+            )
+        ]
+
+    monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
+    monkeypatch.setattr(
+        refresh_ops,
+        "enrich_local_book_metadata",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            cover_url=None,
+            epub_filename=None,
+            metadata_status="ready",
+            metadata_message=None,
+        ),
+    )
+
+    subscription_id = await _get_local_reading_subscription_id(client)
+    first_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    assert first_resp.status_code == 200
+
+    stmt = select(SourceItem).where(SourceItem.item_id == "local-book-dragon-ball")
+    result = await db_session.execute(stmt)
+    source_item = result.scalar_one()
+    detail = dict(source_item.detail_json)
+    detail.update(
+        {
+            "index_status": "failed",
+            "index_error": "ebook-convert failed: DRMError",
+            "indexed_at": "2026-05-16T00:00:00+00:00",
+        }
+    )
+    source_item.detail_json = detail
+    await db_session.commit()
+
+    second_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    assert second_resp.status_code == 200
+
+    result = await db_session.execute(stmt)
+    refreshed_item = result.scalar_one()
+    assert refreshed_item.detail_json["index_status"] == "failed"
+    assert refreshed_item.detail_json["index_error"] == "ebook-convert failed: DRMError"
+    assert refreshed_item.detail_json["indexed_at"] == "2026-05-16T00:00:00+00:00"
+
+
+@pytest.mark.asyncio
 async def test_open_mobi_local_book_materializes_epub_before_reading(
     client, monkeypatch, tmp_path
 ):
