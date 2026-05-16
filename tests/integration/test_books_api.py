@@ -2,6 +2,8 @@ import pytest
 from app.models.orm import WordBook, WordBookEntry, WordProficiency
 from sqlalchemy import delete
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(scope="function")
 async def setup_book_data(db_session):

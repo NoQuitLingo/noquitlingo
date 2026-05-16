@@ -6,7 +6,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "=== Running Backend Unit Tests ==="
-uv run pytest tests --ignore=tests/e2e
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Backend Tests Failed!"
     exit 1
