@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from app.models.orm import WordProficiency
+
 pytestmark = pytest.mark.integration
 
 
@@ -37,3 +39,78 @@ async def test_create_complete_and_undo_review_flow(client):
     undo_response = await client.post("/api/review/undo")
     assert undo_response.status_code == 200
     assert undo_response.json()["id"] == item_id
+
+
+@pytest.mark.asyncio
+async def test_duplicate_review_create_merges_highlights(client):
+    first_response = await client.post(
+        "/api/review/create",
+        json={
+            "source_id": "manual:integration-review-merge",
+            "sentence_index": 7,
+            "sentence_text": "Review creation should merge duplicate sentence items.",
+            "highlighted_items": ["Protect", " protect "],
+            "difficulty_type": "vocabulary",
+        },
+    )
+    assert first_response.status_code == 200
+    item_id = first_response.json()["id"]
+
+    duplicate_response = await client.post(
+        "/api/review/create",
+        json={
+            "source_id": "manual:integration-review-merge",
+            "sentence_index": 7,
+            "sentence_text": "Review creation should merge duplicate sentence items.",
+            "highlighted_items": ["behavior", "protect"],
+            "difficulty_type": "vocabulary",
+        },
+    )
+    assert duplicate_response.status_code == 200
+    assert duplicate_response.json()["id"] == item_id
+
+    random_response = await client.get("/api/review/random?limit=20")
+    assert random_response.status_code == 200
+    merged_item = next(
+        item for item in random_response.json()["items"] if item["id"] == item_id
+    )
+    assert set(merged_item["highlighted_items"]) == {"protect", "behavior"}
+
+
+@pytest.mark.asyncio
+async def test_create_review_filters_mastered_highlights(client, db_session):
+    db_session.add(
+        WordProficiency(user_id="default_user", word="known", status="mastered")
+    )
+    await db_session.flush()
+
+    create_response = await client.post(
+        "/api/review/create",
+        json={
+            "source_id": "manual:integration-review-mastered",
+            "sentence_index": 3,
+            "sentence_text": "Known words should not be reintroduced into review.",
+            "highlighted_items": ["known", "fresh"],
+            "difficulty_type": "vocabulary",
+        },
+    )
+    assert create_response.status_code == 200
+    item_id = create_response.json()["id"]
+
+    random_response = await client.get("/api/review/random?limit=20")
+    assert random_response.status_code == 200
+    created_item = next(
+        item for item in random_response.json()["items"] if item["id"] == item_id
+    )
+    assert created_item["highlighted_items"] == ["fresh"]
+
+
+@pytest.mark.asyncio
+async def test_complete_review_rejects_invalid_quality(client):
+    response = await client.post(
+        "/api/review/complete",
+        json={"item_id": 999999, "quality": 4, "duration_ms": 0},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Quality must be 1, 2, 3, or 5"
