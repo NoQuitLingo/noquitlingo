@@ -9,8 +9,6 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
 import {
-  hasSentenceStudyCapableUnits,
-  selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
@@ -26,21 +24,13 @@ import {
 
 import {
   getContinueItems,
-  getComicCatalog,
   getDiscoverSources,
-  getDownloads,
-  getEpubCatalog,
-  getEpubUnitsWithStatus,
-  getPodcastFeeds,
   getPracticeToday,
   getSourceSummary,
-  getSubscriptionShelf,
-  getSubscriptions,
 } from "../api/navDashboard";
 import * as podcastApi from "../api/podcast";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
-import { getUnifiedArticleActivityTimestamp } from "../components/shared/articleMetricLabel";
 import MarqueeDiscoverRail, {
   type MarqueePodcastItem,
   type MarqueeSubscribePayload,
@@ -56,15 +46,15 @@ import {
 import {
   loadDashboardHomeBootstrap,
 } from "./navDashboard/loadDashboardBootstrap";
-import { getNavShelfCoverHydrationTargets } from "./navDashboard/shelfCoverHydration";
 import { preloadPodcastRoute } from "./navDashboard/podcastRoutePreload";
-import { reserveEpubDetailRequest } from "./navDashboard/epubDetailRequests";
+import { AudiobookCollectionPanel } from "./navDashboard/AudiobookCollectionPanel";
+import { PodcastCollectionPanel } from "./navDashboard/PodcastCollectionPanel";
+import { ReadingCollectionPanel } from "./navDashboard/ReadingCollectionPanel";
+import { VisualReadingCollectionPanel } from "./navDashboard/VisualReadingCollectionPanel";
 import {
-  backButtonClass,
   CoverCard,
   CoverArtwork,
   elevatedCardClass,
-  withTone,
 } from "./navDashboard/coverCard";
 import {
   NavDashboardLoadingSkeleton,
@@ -72,44 +62,21 @@ import {
 } from "./navDashboard/NavDashboardSkeleton";
 import { buildContinueItems } from "./navDashboard/continueItems";
 import {
-  buildCollectionSources,
-  buildEpubCatalogMetaMap,
-  buildEpubCoverMap,
   buildSourceSummaryPreviewSources,
   safeTitle,
 } from "./navDashboard/sourceCards";
-import { buildSourceModes } from "./navDashboard/sourceModes";
 import type {
   CollectionId,
-  ComicCatalogItem,
   ContinueApiItem,
   ContinueItem,
   DashboardView,
-  DownloadItem,
-  EpubCatalogMeta,
-  EpubCatalogItem,
-  EpubDetail,
-  LearningMode,
-  PodcastFeedItem,
   PodcastTrendingRaw,
-  ShelfItem,
   SourceCard,
   SourceSummaryResponse,
-  SubscriptionItem,
-  UnitItem,
 } from "./navDashboard/types";
 import type { PracticeTodayResponse } from "./practice/types";
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
-const SHELF_CACHE_TTL_MS = 5 * 60 * 1000;
-
-const usesSubscriptionShelf = (sourceType: string) =>
-  sourceType === "reading" || sourceType === "audiobook";
-
-let navShelfCache: {
-  expiresAt: number;
-  shelfBySubscription: Record<number, ShelfItem[]>;
-} | null = null;
 
 const COLLECTION_META: Record<
   CollectionId,
@@ -146,50 +113,6 @@ const COLLECTION_META: Record<
   },
 };
 
-const mergeShelfItemsWithCoverPayload = (
-  currentItems: ShelfItem[],
-  coveredItems: ShelfItem[],
-): ShelfItem[] => {
-  if (currentItems.length === 0 || coveredItems.length === 0) {
-    return currentItems;
-  }
-
-  const coverByItemId = new Map<string, string>();
-  for (const item of coveredItems) {
-    const cover =
-      typeof item.cover_url === "string" ? item.cover_url.trim() : "";
-    if (!cover) {
-      continue;
-    }
-    if (!item.item_id) {
-      continue;
-    }
-    coverByItemId.set(item.item_id, cover);
-  }
-
-  if (coverByItemId.size === 0) {
-    return currentItems;
-  }
-
-  let changed = false;
-  const merged = currentItems.map((item) => {
-    if (typeof item.cover_url === "string" && item.cover_url.trim()) {
-      return item;
-    }
-    const nextCover = coverByItemId.get(item.item_id);
-    if (!nextCover) {
-      return item;
-    }
-    changed = true;
-    return {
-      ...item,
-      cover_url: nextCover,
-    };
-  });
-
-  return changed ? merged : currentItems;
-};
-
 export default function NavDashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -205,27 +128,11 @@ export default function NavDashboard() {
   const [loading, setLoading] = useState(true);
   const [sourceSummaryLoading, setSourceSummaryLoading] = useState(true);
   const [sourceSummaryLoaded, setSourceSummaryLoaded] = useState(false);
-  const [sourcesLoading, setSourcesLoading] = useState(false);
-  const [sourcesLoaded, setSourcesLoaded] = useState(false);
-  const [shelfLoading, setShelfLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
 
   const [sourceSummary, setSourceSummary] =
     useState<SourceSummaryResponse | null>(null);
-  const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
-  const [podcastFeeds, setPodcastFeeds] = useState<PodcastFeedItem[]>([]);
-  const [shelfBySubscription, setShelfBySubscription] = useState<
-    Record<number, ShelfItem[]>
-  >({});
-  const [downloads, setDownloads] = useState<DownloadItem[]>([]);
-  const [epubCoverByItemId, setEpubCoverByItemId] = useState<
-    Record<string, string>
-  >({});
-  const [epubCatalogMetaByItemId, setEpubCatalogMetaByItemId] = useState<
-    Record<string, EpubCatalogMeta>
-  >({});
-  const [comicCatalog, setComicCatalog] = useState<ComicCatalogItem[]>([]);
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
   const [practiceToday, setPracticeToday] =
     useState<PracticeTodayResponse | null>(null);
@@ -244,174 +151,10 @@ export default function NavDashboard() {
   const emptyRailHostRef = useRef<HTMLElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const dashboardRequestVersionRef = useRef(0);
-  const sourceRequestVersionRef = useRef(0);
-  const shelfRequestVersionRef = useRef(0);
-
-  const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
-    {},
-  );
-  const epubDetailsRef = useRef<Record<string, EpubDetail>>({});
-  const reservedEpubDetailRequestsRef = useRef<Set<string>>(new Set());
 
   const refreshSourcePreviews = useCallback(() => {
     setSourcePreviewRefreshKey((value) => value + 1);
   }, []);
-
-  const loadShelfForSubscriptions = useCallback(
-    async (
-      subItems: SubscriptionItem[],
-      options?: { skipNetworkWhenFresh?: boolean },
-    ) => {
-      const shelfSubItems = subItems.filter((sub) =>
-        usesSubscriptionShelf(sub.source_type),
-      );
-
-      if (shelfSubItems.length === 0) {
-        setShelfBySubscription({});
-        setShelfLoading(false);
-        navShelfCache = {
-          expiresAt: Date.now() + SHELF_CACHE_TTL_MS,
-          shelfBySubscription: {},
-        };
-        return;
-      }
-
-      const now = Date.now();
-      const cacheStillFresh =
-        navShelfCache !== null && navShelfCache.expiresAt > now;
-      const cacheCoversSubscriptions =
-        cacheStillFresh &&
-        shelfSubItems.every((sub) =>
-          Object.prototype.hasOwnProperty.call(
-            navShelfCache?.shelfBySubscription,
-            sub.subscription_id,
-          ),
-        );
-      const shouldSkipNetwork =
-        cacheCoversSubscriptions && options?.skipNetworkWhenFresh === true;
-
-      if (cacheStillFresh) {
-        const cached: Record<number, ShelfItem[]> = {};
-        for (const sub of shelfSubItems) {
-          cached[sub.subscription_id] =
-            navShelfCache?.shelfBySubscription[sub.subscription_id] || [];
-        }
-        setShelfBySubscription(cached);
-      }
-
-      if (shouldSkipNetwork) {
-        setShelfLoading(false);
-        return;
-      }
-
-      const requestVersion = ++shelfRequestVersionRef.current;
-      setShelfLoading(true);
-      try {
-        const shelfEntries = await Promise.all(
-          shelfSubItems.map(async (sub) => {
-            try {
-              const shelfResp = (await getSubscriptionShelf(
-                sub.subscription_id,
-                {
-                  includeCover: false,
-                },
-              )) as {
-                items?: ShelfItem[];
-              };
-              return [
-                sub.subscription_id,
-                Array.isArray(shelfResp?.items) ? shelfResp.items : [],
-              ] as const;
-            } catch {
-              return [sub.subscription_id, []] as const;
-            }
-          }),
-        );
-
-        if (requestVersion !== shelfRequestVersionRef.current) {
-          return;
-        }
-
-        const shelfMap = Object.fromEntries(shelfEntries) as Record<
-          number,
-          ShelfItem[]
-        >;
-        setShelfBySubscription(shelfMap);
-        navShelfCache = {
-          expiresAt: Date.now() + SHELF_CACHE_TTL_MS,
-          shelfBySubscription: shelfMap,
-        };
-
-        const readingRemoteSubs = getNavShelfCoverHydrationTargets(shelfSubItems);
-        if (readingRemoteSubs.length > 0) {
-          void (async () => {
-            if (requestVersion !== shelfRequestVersionRef.current) {
-              return;
-            }
-
-            const coverEntries = await Promise.all(
-              readingRemoteSubs.map(async (sub) => {
-                try {
-                  const shelfResp = (await getSubscriptionShelf(
-                    sub.subscription_id,
-                    {
-                      includeCover: true,
-                    },
-                  )) as {
-                    items?: ShelfItem[];
-                  };
-                  return [
-                    sub.subscription_id,
-                    Array.isArray(shelfResp?.items)
-                      ? shelfResp.items
-                      : ([] as ShelfItem[]),
-                  ] as const;
-                } catch {
-                  return [sub.subscription_id, [] as ShelfItem[]] as const;
-                }
-              }),
-            );
-
-            if (requestVersion !== shelfRequestVersionRef.current) {
-              return;
-            }
-
-            setShelfBySubscription((prev) => {
-              let changed = false;
-              const next: Record<number, ShelfItem[]> = { ...prev };
-
-              for (const [subscriptionId, coveredItems] of coverEntries) {
-                const currentItems = prev[subscriptionId] || [];
-                const mergedItems = mergeShelfItemsWithCoverPayload(
-                  currentItems,
-                  coveredItems,
-                );
-                if (mergedItems !== currentItems) {
-                  changed = true;
-                  next[subscriptionId] = mergedItems;
-                }
-              }
-
-              if (!changed) {
-                return prev;
-              }
-
-              navShelfCache = {
-                expiresAt: Date.now() + SHELF_CACHE_TTL_MS,
-                shelfBySubscription: next,
-              };
-              return next;
-            });
-          })();
-        }
-      } finally {
-        if (requestVersion === shelfRequestVersionRef.current) {
-          setShelfLoading(false);
-        }
-      }
-    },
-    [],
-  );
 
   const loadDashboard = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -528,111 +271,6 @@ export default function NavDashboard() {
     [],
   );
 
-  const loadSourceData = useCallback(
-    async (options?: { force?: boolean; forceShelf?: boolean }) => {
-      const force = options?.force === true;
-      const forceShelf = options?.forceShelf === true;
-      if (sourcesLoaded && !force && !forceShelf) {
-        return;
-      }
-
-      setSourcesLoading(true);
-      setSourcesError(null);
-      const requestVersion = ++sourceRequestVersionRef.current;
-
-      const isCurrentSourceRequest = () =>
-        requestVersion === sourceRequestVersionRef.current;
-
-      try {
-        const [subscriptionResp, downloadResp] = await Promise.all([
-          getSubscriptions(),
-          getDownloads(),
-        ]);
-
-        if (!isCurrentSourceRequest()) return;
-
-        const subItems = Array.isArray(subscriptionResp?.items)
-          ? (subscriptionResp.items as SubscriptionItem[])
-          : [];
-        const downloadItems = Array.isArray(downloadResp?.items)
-          ? (downloadResp.items as DownloadItem[])
-          : [];
-
-        setSubscriptions(subItems);
-        setDownloads(downloadItems);
-        setSourcesError(null);
-
-        void preloadPodcastRoute().catch(() => undefined);
-
-        const shelfPromise = loadShelfForSubscriptions(subItems, {
-          skipNetworkWhenFresh: !forceShelf,
-        });
-
-        const epubCatalogPromise = getEpubCatalog()
-          .then((catalogResp) => {
-            if (!isCurrentSourceRequest()) return;
-            const catalogItems = Array.isArray(catalogResp?.items)
-              ? (catalogResp.items as EpubCatalogItem[])
-              : [];
-            setEpubCoverByItemId(buildEpubCoverMap(catalogItems));
-            setEpubCatalogMetaByItemId(buildEpubCatalogMetaMap(catalogItems));
-          })
-          .catch(() => {
-            if (isCurrentSourceRequest()) {
-              setEpubCoverByItemId({});
-              setEpubCatalogMetaByItemId({});
-            }
-          });
-
-        const comicCatalogPromise = getComicCatalog()
-          .then((catalogResp) => {
-            if (!isCurrentSourceRequest()) return;
-            setComicCatalog(
-              Array.isArray(catalogResp?.items)
-                ? (catalogResp.items as ComicCatalogItem[])
-                : [],
-            );
-          })
-          .catch(() => {
-            if (isCurrentSourceRequest()) setComicCatalog([]);
-          });
-
-        const podcastFeedsPromise = getPodcastFeeds()
-          .then((value) => {
-            if (!isCurrentSourceRequest()) return;
-            setPodcastFeeds(
-              Array.isArray(value)
-                ? (value as PodcastFeedItem[])
-                : Array.isArray(value?.items)
-                  ? (value.items as PodcastFeedItem[])
-                  : [],
-            );
-          })
-          .catch(() => {
-            if (isCurrentSourceRequest()) setPodcastFeeds([]);
-          });
-
-        await Promise.all([
-          shelfPromise,
-          epubCatalogPromise,
-          comicCatalogPromise,
-          podcastFeedsPromise,
-        ]);
-
-        if (!isCurrentSourceRequest()) return;
-        setSourcesLoaded(true);
-      } catch (e: unknown) {
-        if (!isCurrentSourceRequest()) return;
-        setSourcesError(e instanceof Error ? e.message : "Failed to load sources");
-      } finally {
-        if (isCurrentSourceRequest()) {
-          setSourcesLoading(false);
-        }
-      }
-    },
-    [loadShelfForSubscriptions, sourcesLoaded],
-  );
-
   const warmPodcastRoute = useCallback(() => {
     void preloadPodcastRoute().catch(() => undefined);
   }, []);
@@ -648,18 +286,8 @@ export default function NavDashboard() {
   }, [warmPodcastRoute]);
 
   useEffect(() => {
-    epubDetailsRef.current = epubDetails;
-  }, [epubDetails]);
-
-  useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
-
-  useEffect(() => {
-    if (view === "collection" || view === "source") {
-      void loadSourceData();
-    }
-  }, [loadSourceData, view]);
 
   useEffect(() => {
     return subscribeContentProgressChanged((event) => {
@@ -694,108 +322,6 @@ export default function NavDashboard() {
     }
   }, [refreshSourcePreviews, searchParams]);
 
-  useEffect(() => {
-    if (
-      (view === "collection" || view === "source") &&
-      activeCollectionId === "podcast"
-    ) {
-      navigate(PODCAST_SOURCE_ENTRY_PATH);
-    }
-  }, [activeCollectionId, navigate, view]);
-
-  const ensureEpubDetail = useCallback(async (bookId: string) => {
-    if (
-      !reserveEpubDetailRequest(
-        bookId,
-        epubDetailsRef.current,
-        reservedEpubDetailRequestsRef.current,
-      )
-    ) {
-      return;
-    }
-
-    setEpubDetails((prev) => {
-      if (prev[bookId]) return prev;
-      return {
-        ...prev,
-        [bookId]: {
-          loading: true,
-          resumeSourceId: null,
-          resumeStudySourceId: null,
-          hasSentenceStudyUnits: false,
-          chapterCount: 0,
-          studiedCount: 0,
-        },
-      };
-    });
-
-    try {
-      const data = (await getEpubUnitsWithStatus(bookId)) as {
-        units?: UnitItem[];
-      };
-
-      const units = Array.isArray(data.units) ? data.units : [];
-      const withActivity = [...units].sort((a, b) => {
-        const aTs = getUnifiedArticleActivityTimestamp(a);
-        const bTs = getUnifiedArticleActivityTimestamp(b);
-        return bTs - aTs;
-      });
-
-      const resumeSourceId = withActivity[0]?.source_id || null;
-      const resumeStudySourceId = selectSentenceStudyResumeSourceId(withActivity);
-      const hasSentenceStudyUnits = hasSentenceStudyCapableUnits(units);
-      const studiedCount = units.filter(
-        (unit) => unit.status === "in_progress" || unit.status === "completed",
-      ).length;
-
-      setEpubDetails((prev) => ({
-        ...prev,
-        [bookId]: {
-          loading: false,
-          resumeSourceId,
-          resumeStudySourceId,
-          hasSentenceStudyUnits,
-          chapterCount: units.length,
-          studiedCount,
-        },
-      }));
-    } catch {
-      setEpubDetails((prev) => ({
-        ...prev,
-        [bookId]: {
-          loading: false,
-          resumeSourceId: null,
-          resumeStudySourceId: null,
-          hasSentenceStudyUnits: false,
-          chapterCount: 0,
-          studiedCount: 0,
-        },
-      }));
-    }
-  }, []);
-
-  const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    return buildCollectionSources({
-      comicCatalog,
-      downloads,
-      epubCatalogMetaByItemId,
-      epubCoverByItemId,
-      epubDetails,
-      podcastFeeds,
-      shelfBySubscription,
-      subscriptions,
-    });
-  }, [
-    comicCatalog,
-    downloads,
-    epubCatalogMetaByItemId,
-    epubCoverByItemId,
-    epubDetails,
-    podcastFeeds,
-    shelfBySubscription,
-    subscriptions,
-  ]);
-
   const sourceSummaryPreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
     () => buildSourceSummaryPreviewSources(sourceSummary),
     [sourceSummary],
@@ -804,24 +330,27 @@ export default function NavDashboard() {
   const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
     const counts = {} as Record<CollectionId, number>;
     for (const id of Object.keys(COLLECTION_META) as CollectionId[]) {
-      counts[id] = sourcesLoaded
-        ? collectionSources[id]?.length || 0
-        : sourceSummary?.collections?.[id]?.count || 0;
+      counts[id] = sourceSummary?.collections?.[id]?.count || 0;
     }
     return counts;
-  }, [collectionSources, sourceSummary, sourcesLoaded]);
+  }, [sourceSummary]);
 
   const subscribedDiscoverSourceIds = useMemo(
     () =>
       new Set(
-        subscriptions
+        discoverSources
+          .filter(
+            (item) =>
+              (item as SourceDiscoverItem & { is_subscribed?: boolean })
+                .is_subscribed === true,
+          )
           .map((item) => item.source_id)
           .filter(
             (id): id is string =>
               typeof id === "string" && id.trim().length > 0,
           ),
       ),
-    [subscriptions],
+    [discoverSources],
   );
 
   const collections = useMemo(
@@ -836,9 +365,8 @@ export default function NavDashboard() {
 
   const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
     () => {
-      const previewSources = sourcesLoaded
-        ? collectionSources
-        : sourceSummaryPreviewSources;
+      void sourcePreviewRefreshKey;
+      const previewSources = sourceSummaryPreviewSources;
       return {
         reading: pickRandomPreviewSources(previewSources.reading, 3),
         podcast: pickRandomPreviewSources(previewSources.podcast, 3),
@@ -849,12 +377,7 @@ export default function NavDashboard() {
         ),
       };
     },
-    [
-      collectionSources,
-      sourcePreviewRefreshKey,
-      sourceSummaryPreviewSources,
-      sourcesLoaded,
-    ],
+    [sourcePreviewRefreshKey, sourceSummaryPreviewSources],
   );
 
   const activeCollection =
@@ -903,68 +426,17 @@ export default function NavDashboard() {
     </div>
   );
 
-  const activeSource =
-    activeCollectionId && activeSourceId
-      ? (() => {
-          const sourceList = collectionSources[activeCollectionId];
-          const exact = sourceList.find((source) => source.id === activeSourceId);
-          if (exact) return exact;
-
-          const sourceIdParts = activeSourceId.split(":");
-          const rawSourceType = sourceIdParts[0];
-          const itemIdParts = sourceIdParts.slice(2);
-          const fallbackItemId =
-            rawSourceType === "comic"
-              ? activeSourceId.slice("comic:".length)
-              : itemIdParts.join(":");
-          if (!fallbackItemId) return null;
-
-          return (
-            sourceList.find(
-              (source) =>
-                source.sourceType === rawSourceType &&
-                source.itemId === fallbackItemId,
-            ) || null
-          );
-        })()
-      : null;
-  const activeEpubSourceItemId =
-    view === "source" && activeSource?.sourceType === "epub"
-      ? activeSource.itemId
-      : null;
-
-  useEffect(() => {
-    if (activeEpubSourceItemId) {
-      void ensureEpubDetail(activeEpubSourceItemId);
-    }
-  }, [activeEpubSourceItemId, ensureEpubDetail]);
-
   const continueItems = useMemo<ContinueItem[]>(() => {
     return buildContinueItems(continueRecords);
   }, [continueRecords]);
-  const activeCollectionSources = activeCollectionId
-    ? collectionSources[activeCollectionId]
-    : [];
   const priorityContinueCoverIndex = continueItems.findIndex((item) =>
     Boolean(item.coverImage),
   );
-  const priorityCollectionCoverIndex = activeCollectionSources.findIndex(
-    (source) => Boolean(source.coverImage),
-  );
 
-  const hasSourceData = sourceSummaryLoaded || Boolean(sourceSummary) || sourcesLoaded;
+  const hasSourceData = sourceSummaryLoaded || Boolean(sourceSummary);
   const homeSourcesInitialLoading = sourceSummaryLoading && !hasSourceData;
-  const collectionSourcesInitialLoading =
-    (sourcesLoading || shelfLoading) && !sourcesLoaded;
-  const sourceViewLoading =
-    view === "source" &&
-    Boolean(activeSourceId) &&
-    !activeSource &&
-    !sourcesError &&
-    (sourcesLoading || shelfLoading || !sourcesLoaded);
   const isHomeFullyEmpty =
     hasSourceData &&
-    !shelfLoading &&
     isNavFullyEmpty({
       continueItemsCount: continueItems.length,
       collectionCounts,
@@ -1099,7 +571,6 @@ export default function NavDashboard() {
       openPodcastHub();
       return;
     }
-    void loadSourceData();
     setSearchParams({ collection: collectionId });
     scrollToTop();
   };
@@ -1138,9 +609,6 @@ export default function NavDashboard() {
       return;
     }
     setSearchParams({ collection: source.collectionId, source: source.id });
-    if (source.sourceType === "epub") {
-      void ensureEpubDetail(source.itemId);
-    }
     scrollToTop();
   };
 
@@ -1185,12 +653,43 @@ export default function NavDashboard() {
     [],
   );
 
-  const sourceModes = useMemo<LearningMode[]>(() => {
-    return buildSourceModes({ activeSource, epubDetails });
-  }, [activeSource, epubDetails]);
+  const activeCollectionPanel =
+    activeCollectionId &&
+    activeCollection &&
+    (view === "collection" || view === "source")
+      ? (() => {
+          const panelSourceId = view === "source" ? activeSourceId : null;
+          const commonProps = {
+            collectionDescription: activeCollection.description,
+            collectionTitle: activeCollection.title,
+            onBack: goBack,
+            onNavigateMode: (path: string) => navigate(path),
+            onOpenSource: openSource,
+            sourceId: panelSourceId,
+          };
 
-  const isPodcastCollectionView =
-    view === "collection" && activeCollectionId === "podcast";
+          switch (activeCollectionId) {
+            case "reading":
+              return <ReadingCollectionPanel {...commonProps} />;
+            case "audiobook":
+              return <AudiobookCollectionPanel {...commonProps} />;
+            case "visual-reading":
+              return <VisualReadingCollectionPanel {...commonProps} />;
+            case "podcast":
+              return (
+                <PodcastCollectionPanel
+                  collectionDescription={activeCollection.description}
+                  collectionTitle={activeCollection.title}
+                  onBack={goBack}
+                  onOpenPodcastHub={openPodcastHub}
+                  onOpenSource={openSource}
+                />
+              );
+            default:
+              return null;
+          }
+        })()
+      : null;
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
@@ -1354,63 +853,17 @@ export default function NavDashboard() {
                                 onClick={() => {
                                   const sourceCardId = item.sourceId;
                                   if (!sourceCardId) return;
-                                  const sourceList =
-                                    collectionSources[
-                                      item.sourceCollectionId || "reading"
-                                    ];
-                                  let source = sourceList.find(
-                                    (candidate) =>
-                                      candidate.id === sourceCardId,
-                                  );
-                                  if (
-                                    !source &&
-                                    sourceCardId.startsWith("epub:")
-                                  ) {
-                                    const legacyItemId = sourceCardId.slice(
-                                      "epub:".length,
-                                    );
-                                    source = sourceList.find(
-                                      (candidate) =>
-                                        candidate.sourceType === "epub" &&
-                                        candidate.itemId === legacyItemId,
-                                    );
-                                  }
-                                  if (
-                                    !source &&
-                                    sourceCardId.startsWith("audiobook:")
-                                  ) {
-                                    const legacyItemId = sourceCardId.slice(
-                                      "audiobook:".length,
-                                    );
-                                    source = sourceList.find(
-                                      (candidate) =>
-                                        candidate.sourceType === "audiobook" &&
-                                        candidate.itemId === legacyItemId,
-                                    );
-                                  }
-                                  if (
-                                    !source &&
-                                    sourceCardId.startsWith("comic:")
-                                  ) {
-                                    const legacyItemId = sourceCardId.slice(
-                                      "comic:".length,
-                                    );
-                                    source = sourceList.find(
-                                      (candidate) =>
-                                        candidate.sourceType === "comic" &&
-                                        candidate.itemId === legacyItemId,
-                                    );
-                                  }
-                                  if (source) {
-                                    openSource(source);
+                                  const targetCollection =
+                                    item.sourceCollectionId || "reading";
+                                  if (targetCollection === "podcast") {
+                                    openPodcastHub();
                                     return;
                                   }
-                                  void loadSourceData();
                                   setSearchParams({
-                                    collection:
-                                      item.sourceCollectionId || "reading",
+                                    collection: targetCollection,
                                     source: sourceCardId,
                                   });
+                                  scrollToTop();
                                 }}
                                 className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2 py-0.5 text-[10px] font-semibold text-text-secondary sm:px-2.5 sm:py-1 sm:text-[11px]"
                               >
@@ -1567,276 +1020,7 @@ export default function NavDashboard() {
           </main>
         )}
 
-        {!loading &&
-          !error &&
-          view === "collection" &&
-          activeCollectionId &&
-          activeCollection && (
-            <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
-              <button
-                type="button"
-                onClick={goBack}
-                className={`${backButtonClass} mb-6`}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                <span>Back to Collections</span>
-              </button>
-
-              <div className="mb-8">
-                <h1 className="mb-2 text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
-                  {activeCollection.title}
-                </h1>
-                <p className="max-w-2xl text-text-muted">
-                  {activeCollection.description}
-                </p>
-              </div>
-
-              {isPodcastCollectionView ? (
-                <div className="grid grid-cols-1 gap-4 sm:max-w-sm">
-                  <button
-                    type="button"
-                    onClick={openPodcastHub}
-                    onFocus={warmPodcastRoute}
-                    onPointerEnter={warmPodcastRoute}
-                    onTouchStart={warmPodcastRoute}
-                    className="group text-left"
-                  >
-                    <CoverCard
-                      item={{
-                        id: "podcast:hub",
-                        sourceType: "podcast",
-                        itemId: "hub",
-                        collectionId: "podcast",
-                        title: "Podcast Hub",
-                        subtitle: "Library / Discover / Downloads",
-                        summary:
-                          "Enter the full podcast workspace with all features.",
-                        stat: `${collectionSources.podcast.length} subscribed channels`,
-                        coverGlyph: "PH",
-                        coverTone: withTone(0),
-                      }}
-                      forceAspectClass="aspect-square"
-                    />
-                    <div className="mt-3 min-h-[44px]">
-                      <p className="truncate text-sm font-bold text-text-primary">
-                        Podcast Hub
-                      </p>
-                      <p className="truncate text-xs text-text-muted">
-                        Open all podcast features
-                      </p>
-                    </div>
-                  </button>
-                </div>
-              ) : collectionSourcesInitialLoading ? (
-                <NavSourcesLoadingSkeleton />
-              ) : sourcesError && !sourcesLoaded ? (
-                <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
-                  <p className="text-sm font-semibold text-text-primary">
-                    Sources unavailable
-                  </p>
-                  <p className="mt-1 text-sm text-text-muted">{sourcesError}</p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void loadSourceData({ force: true, forceShelf: true })
-                    }
-                    className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-text-inverse"
-                  >
-                    Retry Sources
-                  </button>
-                </div>
-              ) : activeCollectionId === "visual-reading" &&
-                collectionSources["visual-reading"].length === 0 ? (
-                <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
-                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
-                    <Images className="h-6 w-6" />
-                  </div>
-                  <p className="text-base font-bold text-text-primary">
-                    Add local ZIP or CBZ comics to start visual reading.
-                  </p>
-                  <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                    LumoraLingo currently supports local ZIP/CBZ comic archives and will save your page progress across sessions.
-                  </p>
-                  <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                    Supported formats: .cbz, .zip
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                  {activeCollectionSources.map((source, index) => {
-                    const cardBody = (
-                      <>
-                        <CoverCard
-                          item={source}
-                          imagePriority={
-                            index === priorityCollectionCoverIndex
-                              ? "high"
-                              : undefined
-                          }
-                        />
-                        <div className="mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
-                          <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm sm:line-clamp-1">
-                            {source.title}
-                          </p>
-                          <p className="line-clamp-1 text-[11px] text-text-muted [@media(max-width:360px)]:hidden sm:text-xs">
-                            {source.subtitle}
-                          </p>
-                          {source.isProblem ? (
-                            <p className="mt-1 line-clamp-2 text-[11px] text-semantic-warning">
-                              {source.problemDetail ||
-                                "LumoraLingo found this archive but cannot read it."}
-                            </p>
-                          ) : null}
-                        </div>
-                      </>
-                    );
-
-                    return source.isProblem ? (
-                      <div key={source.id} className="group text-left opacity-90">
-                        {cardBody}
-                      </div>
-                    ) : (
-                      <button
-                        key={source.id}
-                        type="button"
-                        onClick={() => openSource(source)}
-                        className="group text-left"
-                      >
-                        {cardBody}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </main>
-          )}
-
-        {!loading &&
-          !error &&
-          view === "source" &&
-          !activeSource &&
-          activeCollectionId && (
-            <main className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
-              <button
-                type="button"
-                onClick={goBack}
-                className={`${backButtonClass} mb-6`}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                <span>Back to Sources</span>
-              </button>
-
-              {sourceViewLoading ? (
-                <NavSourcesLoadingSkeleton />
-              ) : sourcesError && !sourcesLoaded ? (
-                <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
-                  <p className="text-sm font-semibold text-text-primary">
-                    Sources unavailable
-                  </p>
-                  <p className="mt-1 text-sm text-text-muted">{sourcesError}</p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void loadSourceData({ force: true, forceShelf: true })
-                    }
-                    className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-text-inverse"
-                  >
-                    Retry Sources
-                  </button>
-                </div>
-              ) : (
-                <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
-                  <p className="text-base font-bold text-text-primary">
-                    Source not found
-                  </p>
-                  <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                    This source may have been removed or is not available in the current collection.
-                  </p>
-                </div>
-              )}
-            </main>
-          )}
-
-        {!loading &&
-          !error &&
-          view === "source" &&
-          activeSource &&
-          activeCollectionId && (
-            <main className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
-              <button
-                type="button"
-                onClick={goBack}
-                className={`${backButtonClass} mb-6`}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                <span>Back to Sources</span>
-              </button>
-
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
-                <div className="mx-auto w-full max-w-[128px] lg:mx-0 lg:max-w-none">
-                  <CoverCard
-                    item={activeSource}
-                    imagePriority={activeSource.coverImage ? "high" : undefined}
-                  />
-                </div>
-                <div>
-                  <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-base px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                    {COLLECTION_META[activeCollectionId].title}
-                  </p>
-                  <h1 className="mb-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-5xl">
-                    {activeSource.title}
-                  </h1>
-                  <p className="mb-4 text-sm text-text-muted sm:mb-5 sm:text-lg">
-                    {activeSource.subtitle}
-                  </p>
-                  <p className="mb-6 max-w-2xl text-sm leading-relaxed text-text-secondary line-clamp-2 sm:mb-8 sm:text-base sm:line-clamp-none">
-                    {activeSource.summary}
-                  </p>
-
-                  <div className="mb-3 flex items-center justify-between sm:mb-4">
-                    <h2 className="text-lg font-bold text-text-primary">
-                      Study Modes
-                    </h2>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                      Select to start
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {sourceModes.map((mode) => {
-                      const ModeIcon = mode.icon;
-                      return (
-                        <button
-                          key={mode.id}
-                          type="button"
-                          onClick={() => navigate(mode.path)}
-                          className="group rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
-                        >
-                          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-bg-base text-text-primary transition group-hover:bg-accent-primary group-hover:text-text-inverse">
-                            <ModeIcon className="h-5 w-5" />
-                          </div>
-                          <p className="mb-1 font-bold text-text-primary">
-                            {mode.title}
-                          </p>
-                          <p className="text-sm text-text-muted">
-                            {mode.description}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {activeSource.sourceType === "epub" &&
-                  epubDetails[activeSource.itemId]?.loading ? (
-                    <div className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-text-muted">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Loading chapter status...
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            </main>
-          )}
+        {!loading && !error && activeCollectionPanel}
       </div>
     </div>
   );

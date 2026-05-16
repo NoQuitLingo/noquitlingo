@@ -5,7 +5,7 @@ vi.mock("./auth", () => ({
 }));
 
 import { apiGet } from "./auth";
-import { getSubscriptionShelf } from "./navDashboard";
+import { getSourceSummary, getSubscriptionShelf } from "./navDashboard";
 
 const mockedApiGet = vi.mocked(apiGet);
 
@@ -33,6 +33,14 @@ describe("getSubscriptionShelf", () => {
 
     expect(mockedApiGet).toHaveBeenCalledWith(
       "/api/subscriptions/6/shelf?include_cover=false",
+    );
+  });
+
+  it("requests collection-scoped source summaries", async () => {
+    await getSourceSummary({ collection: "reading", previewLimit: 5000 });
+
+    expect(mockedApiGet).toHaveBeenCalledWith(
+      "/api/content/source-summary?collection=reading&preview_limit=5000",
     );
   });
 });

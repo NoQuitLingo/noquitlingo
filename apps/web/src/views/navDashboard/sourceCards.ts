@@ -77,25 +77,21 @@ const canOpenReadingShelfItem = (item: ShelfItem) => {
   );
 };
 
-export const buildCollectionSources = ({
-  comicCatalog,
+export const buildReadingSourceCards = ({
   downloads,
   epubCatalogMetaByItemId = {},
   epubCoverByItemId,
   epubDetails,
-  podcastFeeds,
   shelfBySubscription,
   subscriptions,
 }: {
-  comicCatalog?: ComicCatalogItem[];
   downloads: DownloadItem[];
   epubCatalogMetaByItemId?: Record<string, EpubCatalogMeta>;
   epubCoverByItemId: Record<string, string>;
   epubDetails: Record<string, EpubDetail>;
-  podcastFeeds: PodcastFeedItem[];
   shelfBySubscription: Record<number, ShelfItem[]>;
   subscriptions: SubscriptionItem[];
-}): Record<CollectionId, SourceCard[]> => {
+}): SourceCard[] => {
   const downloadStatusByItemId = new Map<number, string>();
   for (const item of downloads) {
     if (
@@ -193,7 +189,13 @@ export const buildCollectionSources = ({
     ({ isBuiltinLocal: _isBuiltinLocal, ...source }) => source,
   );
 
-  const podcastSources = podcastFeeds.map((feed, index) => ({
+  return readingSources;
+};
+
+export const buildPodcastSourceCards = (
+  podcastFeeds: PodcastFeedItem[],
+): SourceCard[] =>
+  podcastFeeds.map((feed, index) => ({
     id: `podcast:feed:${feed.id}`,
     sourceType: "podcast" as const,
     itemId: String(feed.id),
@@ -210,7 +212,14 @@ export const buildCollectionSources = ({
     coverImage: resolveCoverImageUrl(feed.image_url),
   }));
 
-  const audiobookSources = subscriptions
+export const buildAudiobookSourceCards = ({
+  shelfBySubscription,
+  subscriptions,
+}: {
+  shelfBySubscription: Record<number, ShelfItem[]>;
+  subscriptions: SubscriptionItem[];
+}): SourceCard[] =>
+  subscriptions
     .filter((sub) => sub.source_type === "audiobook")
     .flatMap((sub, subIndex) => {
       const shelf = shelfBySubscription[sub.subscription_id] || [];
@@ -229,7 +238,10 @@ export const buildCollectionSources = ({
       }));
     });
 
-  const comicSources = (comicCatalog || []).map((item, index) => {
+export const buildComicSourceCards = (
+  comicCatalog: ComicCatalogItem[] = [],
+): SourceCard[] =>
+  comicCatalog.map((item, index) => {
     const itemId = safeTitle(item.id || item.filename, `comic-${index}`);
     const format = safeTitle(item.format, "comic").toUpperCase();
     const pageCount = Number.isFinite(item.page_count) ? item.page_count || 0 : 0;
@@ -258,6 +270,40 @@ export const buildCollectionSources = ({
       problemDetail: error || undefined,
     };
   });
+
+export const buildCollectionSources = ({
+  comicCatalog,
+  downloads,
+  epubCatalogMetaByItemId = {},
+  epubCoverByItemId,
+  epubDetails,
+  podcastFeeds,
+  shelfBySubscription,
+  subscriptions,
+}: {
+  comicCatalog?: ComicCatalogItem[];
+  downloads: DownloadItem[];
+  epubCatalogMetaByItemId?: Record<string, EpubCatalogMeta>;
+  epubCoverByItemId: Record<string, string>;
+  epubDetails: Record<string, EpubDetail>;
+  podcastFeeds: PodcastFeedItem[];
+  shelfBySubscription: Record<number, ShelfItem[]>;
+  subscriptions: SubscriptionItem[];
+}): Record<CollectionId, SourceCard[]> => {
+  const readingSources = buildReadingSourceCards({
+    downloads,
+    epubCatalogMetaByItemId,
+    epubCoverByItemId,
+    epubDetails,
+    shelfBySubscription,
+    subscriptions,
+  });
+  const podcastSources = buildPodcastSourceCards(podcastFeeds);
+  const audiobookSources = buildAudiobookSourceCards({
+    shelfBySubscription,
+    subscriptions,
+  });
+  const comicSources = buildComicSourceCards(comicCatalog || []);
 
   return {
     reading: readingSources,

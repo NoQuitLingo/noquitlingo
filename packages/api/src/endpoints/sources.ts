@@ -135,8 +135,17 @@ export const sourcesApi = {
     }>;
   },
 
-  async getSourceSummary() {
-    return apiGet("/api/content/source-summary") as Promise<SourceSummaryResponse>;
+  async getSourceSummary(options?: {
+    collection?: SourceSummaryCollectionId;
+    previewLimit?: number;
+  }) {
+    const params = new URLSearchParams();
+    if (options?.collection) params.set("collection", options.collection);
+    if (typeof options?.previewLimit === "number") {
+      params.set("preview_limit", String(options.previewLimit));
+    }
+    const suffix = params.toString() ? `?${params.toString()}` : "";
+    return apiGet(`/api/content/source-summary${suffix}`) as Promise<SourceSummaryResponse>;
   },
 
   async deleteSubscription(subscriptionId: number) {

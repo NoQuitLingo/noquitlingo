@@ -42,4 +42,14 @@ describe("sourcesApi", () => {
       "/api/subscriptions/6/shelf?include_cover=false",
     );
   });
+
+  it("requests collection-scoped source summaries", async () => {
+    apiGetMock.mockResolvedValue({ collections: {} });
+
+    await sourcesApi.getSourceSummary({ collection: "reading", previewLimit: 5000 });
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/source-summary?collection=reading&preview_limit=5000",
+    );
+  });
 });

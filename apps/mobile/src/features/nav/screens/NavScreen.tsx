@@ -33,9 +33,9 @@ import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { mobileRoutes } from "../../../navigation/routes";
 import {
   useMobileNavContinueQuery,
+  useMobileNavCollectionSourcesQuery,
   useMobileNavDiscoverRailQuery,
   useMobileNavSourceSummaryQuery,
-  useMobileNavSourcesQuery,
 } from "../queries";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 import { useNavBackHandler } from "../useNavBackHandler";
@@ -116,6 +116,30 @@ const deferNavSideEffect = (callback: () => void) => {
   run();
 };
 
+const findSourceCardById = (
+  sources: SourceCard[],
+  sourceId: string | null,
+): SourceCard | null => {
+  if (!sourceId) return null;
+  const exact = sources.find((item) => item.id === sourceId);
+  if (exact) return exact;
+
+  const sourceIdParts = sourceId.split(":");
+  const rawSourceType = sourceIdParts[0];
+  const fallbackItemId =
+    rawSourceType === "comic"
+      ? sourceId.slice("comic:".length)
+      : sourceIdParts.slice(2).join(":");
+
+  if (!fallbackItemId) return null;
+  return (
+    sources.find(
+      (item) =>
+        item.sourceType === rawSourceType && item.itemId === fallbackItemId,
+    ) || null
+  );
+};
+
 export default function NavScreen() {
   const router = useRouter();
   const segments = useSegments();
@@ -164,7 +188,6 @@ export default function NavScreen() {
   const [accountCacheScopeKey, setAccountCacheScopeKey] = useState<
     string | null
   >(null);
-  const [shouldLoadSources, setShouldLoadSources] = useState(false);
   const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
   const [protectedCoverUriMap, setProtectedCoverUriMap] = useState<
     Record<string, string>
@@ -210,7 +233,6 @@ export default function NavScreen() {
     setSubscribePending({});
     setSubscribedNow({});
     setSubscribeError(null);
-    setShouldLoadSources(false);
     setProtectedCoverUriMap({});
     failedProtectedCoverUrlsRef.current.clear();
     protectedCoverQueuedRef.current.clear();
@@ -249,20 +271,28 @@ export default function NavScreen() {
 
   const continueQuery = useMobileNavContinueQuery(accountCacheScopeKey);
   const sourceSummaryQuery = useMobileNavSourceSummaryQuery(accountCacheScopeKey);
-  const sourcesQuery = useMobileNavSourcesQuery(
+  const activeCollectionQueryId =
+    view === "collection" || view === "source" ? activeCollectionId : null;
+  const sourcesQuery = useMobileNavCollectionSourcesQuery(
     accountCacheScopeKey,
-    shouldLoadSources,
+    activeCollectionQueryId,
+    Boolean(activeCollectionQueryId),
   );
   const { refetch: refetchContinue } = continueQuery;
   const { refetch: refetchSourceSummary } = sourceSummaryQuery;
-  const { refetch: refetchSources } = sourcesQuery;
+  const { refetch: refetchCollectionSources } = sourcesQuery;
   const refetchDashboardData = useCallback(() => {
     void refetchContinue();
     void refetchSourceSummary();
-    if (shouldLoadSources) {
-      void refetchSources();
+    if (activeCollectionQueryId) {
+      void refetchCollectionSources();
     }
-  }, [refetchContinue, refetchSourceSummary, refetchSources, shouldLoadSources]);
+  }, [
+    activeCollectionQueryId,
+    refetchCollectionSources,
+    refetchContinue,
+    refetchSourceSummary,
+  ]);
 
   useFocusEffect(
     useCallback(() => {
@@ -368,12 +398,13 @@ export default function NavScreen() {
   const epubCoverByItemId = sourcesQuery.data?.epubCoverByItemId ?? {};
   const epubCatalogMetaByItemId =
     sourcesQuery.data?.epubCatalogMetaByItemId ?? {};
+  const collectionDetailSummary = sourcesQuery.data?.sourceSummary ?? null;
   const sourceSummary = sourceSummaryQuery.data ?? null;
   const hasFullSourceData = Boolean(sourcesQuery.data);
   const hasSourceData = Boolean(sourceSummary) || hasFullSourceData;
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    return buildCollectionSources({
+    const detailedSources = buildCollectionSources({
       assetUrlResolver: resolveAssetUrl,
       comicCatalogItems,
       downloads,
@@ -384,8 +415,24 @@ export default function NavScreen() {
       shelfBySubscription,
       subscriptions,
     });
+
+    if (!activeCollectionQueryId || !collectionDetailSummary) {
+      return detailedSources;
+    }
+
+    const summarySources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: resolveAssetUrl,
+      summary: collectionDetailSummary,
+    });
+
+    return {
+      ...detailedSources,
+      [activeCollectionQueryId]: summarySources[activeCollectionQueryId],
+    };
   }, [
+    activeCollectionQueryId,
     comicCatalogItems,
+    collectionDetailSummary,
     downloads,
     epubCatalogMetaByItemId,
     epubCoverByItemId,
@@ -407,12 +454,10 @@ export default function NavScreen() {
   const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
     const counts = {} as Record<CollectionId, number>;
     for (const id of Object.keys(COLLECTION_META) as CollectionId[]) {
-      counts[id] = hasFullSourceData
-        ? collectionSources[id].length
-        : sourceSummary?.collections?.[id]?.count || 0;
+      counts[id] = sourceSummary?.collections?.[id]?.count || 0;
     }
     return counts;
-  }, [collectionSources, hasFullSourceData, sourceSummary]);
+  }, [sourceSummary]);
 
   const collections = useMemo(
     () =>
@@ -426,9 +471,8 @@ export default function NavScreen() {
 
   const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
     () => {
-      const previewSources = hasFullSourceData
-        ? collectionSources
-        : sourceSummaryPreviewSources;
+      void sourcePreviewRefreshKey;
+      const previewSources = sourceSummaryPreviewSources;
       return {
         reading: pickRandomPreviewSources(previewSources.reading, 3),
         podcast: pickRandomPreviewSources(previewSources.podcast, 3),
@@ -439,12 +483,7 @@ export default function NavScreen() {
         ),
       };
     },
-    [
-      collectionSources,
-      hasFullSourceData,
-      sourcePreviewRefreshKey,
-      sourceSummaryPreviewSources,
-    ],
+    [sourcePreviewRefreshKey, sourceSummaryPreviewSources],
   );
 
   const activeCollection =
@@ -454,9 +493,7 @@ export default function NavScreen() {
 
   const activeSource =
     activeCollectionId && activeSourceId
-      ? collectionSources[activeCollectionId].find(
-          (item) => item.id === activeSourceId,
-        ) || null
+      ? findSourceCardById(collectionSources[activeCollectionId], activeSourceId)
       : null;
 
   useEffect(() => {
@@ -495,12 +532,6 @@ export default function NavScreen() {
       setShowNoHistoryDiscoverRail(false);
     }
   }, [isNoHistoryHomeState]);
-
-  useEffect(() => {
-    if (view === "collection" || view === "source") {
-      setShouldLoadSources(true);
-    }
-  }, [view]);
 
   useEffect(() => {
     if (!shouldShowDiscoverRail) {
@@ -701,7 +732,6 @@ export default function NavScreen() {
       return;
     }
 
-    setShouldLoadSources(true);
     setActiveCollectionId(collectionId);
     setActiveSourceId(null);
     setView("collection");
@@ -740,41 +770,19 @@ export default function NavScreen() {
 
   const openSourceFromContinue = (item: ContinueItem) => {
     if (!item.sourceCollectionId || !item.sourceId) return;
+    if (item.sourceCollectionId === "podcast") {
+      openPath(PODCAST_SOURCE_ENTRY_PATH, "continue_source");
+      return;
+    }
+
     const sourceList = collectionSources[item.sourceCollectionId];
-
-    let source = sourceList.find((candidate) => candidate.id === item.sourceId);
-
-    if (!source && item.sourceId.startsWith("epub:")) {
-      const legacyItemId = item.sourceId.slice("epub:".length);
-      source = sourceList.find(
-        (candidate) =>
-          candidate.sourceType === "epub" && candidate.itemId === legacyItemId,
-      );
-    }
-
-    if (!source && item.sourceId.startsWith("audiobook:")) {
-      const legacyItemId = item.sourceId.slice("audiobook:".length);
-      source = sourceList.find(
-        (candidate) =>
-          candidate.sourceType === "audiobook" &&
-          candidate.itemId === legacyItemId,
-      );
-    }
-
-    if (!source && item.sourceId.startsWith("comic:")) {
-      const legacyItemId = item.sourceId.slice("comic:".length);
-      source = sourceList.find(
-        (candidate) =>
-          candidate.sourceType === "comic" && candidate.itemId === legacyItemId,
-      );
-    }
+    const source = findSourceCardById(sourceList, item.sourceId);
 
     if (source) {
       openSource(source);
       return;
     }
 
-    setShouldLoadSources(true);
     setActiveCollectionId(item.sourceCollectionId);
     setActiveSourceId(item.sourceId);
     setView("source");
@@ -821,7 +829,7 @@ export default function NavScreen() {
       await sourcesApi.createSubscription(item.source_id);
       setSubscribedNow((prev) => ({ ...prev, [key]: true }));
       await sourceSummaryQuery.refetch();
-      if (shouldLoadSources) {
+      if (activeCollectionQueryId) {
         await sourcesQuery.refetch();
       }
       await discoverQuery.refetch();
@@ -847,7 +855,7 @@ export default function NavScreen() {
       await podcastApi.subscribe(rss);
       setSubscribedNow((prev) => ({ ...prev, [key]: true }));
       await sourceSummaryQuery.refetch();
-      if (shouldLoadSources) {
+      if (activeCollectionQueryId) {
         await sourcesQuery.refetch();
       }
       await discoverQuery.refetch();
@@ -1242,7 +1250,6 @@ export default function NavScreen() {
                   className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() => {
-                    setShouldLoadSources(true);
                     void sourcesQuery.refetch();
                   }}
                 >
@@ -1366,7 +1373,6 @@ export default function NavScreen() {
                   className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() => {
-                    setShouldLoadSources(true);
                     void sourcesQuery.refetch();
                   }}
                 >

@@ -26,8 +26,17 @@ export const getPracticeToday = async () => {
   return apiGet(`/api/practice/today?${params.toString()}`);
 };
 
-export const getSourceSummary = async () => {
-  return apiGet("/api/content/source-summary");
+export const getSourceSummary = async (options?: {
+  collection?: string;
+  previewLimit?: number;
+}) => {
+  const params = new URLSearchParams();
+  if (options?.collection) params.set("collection", options.collection);
+  if (typeof options?.previewLimit === "number") {
+    params.set("preview_limit", String(options.previewLimit));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : "";
+  return apiGet(`/api/content/source-summary${suffix}`);
 };
 
 export const getDiscoverSources = async () => {

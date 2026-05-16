@@ -31,31 +31,28 @@ describe("mobile nav query keys", () => {
     vi.clearAllMocks();
   });
 
-  it("separates dashboard data by account scope", () => {
-    expect(mobileNavQueryKeys.dashboard("account-a")).toEqual([
-      "mobile-nav",
-      "account-a",
-      "dashboard",
-    ]);
-    expect(mobileNavQueryKeys.dashboard("account-a")).not.toEqual(
-      mobileNavQueryKeys.dashboard("account-b"),
-    );
-  });
-
-  it("uses separate cache keys for fast continue state and slower source cards", () => {
+  it("uses separate cache keys for fast continue state and collection source cards", () => {
     expect(mobileNavQueryKeys.continue("account-a")).toEqual([
       "mobile-nav",
       "account-a",
       "continue",
     ]);
-    expect(mobileNavQueryKeys.sources("account-a")).toEqual([
+    expect(mobileNavQueryKeys.sourceSummary("account-a")).toEqual([
       "mobile-nav",
       "account-a",
-      "sources",
+      "source-summary",
+    ]);
+    expect(
+      mobileNavQueryKeys.collectionSources("account-a", "reading"),
+    ).toEqual([
+      "mobile-nav",
+      "account-a",
+      "collection-sources",
       "source-data-v2",
+      "reading",
     ]);
     expect(mobileNavQueryKeys.continue("account-a")).not.toEqual(
-      mobileNavQueryKeys.sources("account-a"),
+      mobileNavQueryKeys.collectionSources("account-a", "reading"),
     );
   });
 
@@ -145,35 +142,15 @@ describe("mobile nav query keys", () => {
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
-  it("fetches comic catalog with source data for Visual Reading", async () => {
-    apiMocks.sourcesApi.listSubscriptions.mockResolvedValue({ items: [] });
-    apiMocks.sourcesApi.listDownloads.mockResolvedValue({ items: [] });
-    apiMocks.sourcesApi.getShelf.mockResolvedValue({ items: [] });
-    apiMocks.podcastApi.getSubscriptions.mockResolvedValue([]);
-    apiMocks.apiGet.mockImplementation((path: string) => {
-      if (path === "/api/content/catalog/epub") {
-        return Promise.resolve({ items: [] });
-      }
-      if (path === "/api/content/catalog/comic") {
-        return Promise.resolve({
-          source_type: "comic",
-          items: [{ id: "comic-id", title: "Comic", page_count: 4 }],
-        });
-      }
-      return Promise.reject(new Error(`Unexpected path ${path}`));
-    });
-
-    await expect(navQueries.fetchMobileNavSourceData()).resolves.toMatchObject({
-      comicCatalogItems: [{ id: "comic-id", title: "Comic", page_count: 4 }],
-    });
-    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/comic");
-  });
-
   it("keeps EPUB catalog failure metadata for Reading Sources", async () => {
-    apiMocks.sourcesApi.listSubscriptions.mockResolvedValue({ items: [] });
-    apiMocks.sourcesApi.listDownloads.mockResolvedValue({ items: [] });
-    apiMocks.sourcesApi.getShelf.mockResolvedValue({ items: [] });
-    apiMocks.podcastApi.getSubscriptions.mockResolvedValue([]);
+    apiMocks.sourcesApi.getSourceSummary.mockResolvedValue({
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
     apiMocks.apiGet.mockImplementation((path: string) => {
       if (path === "/api/content/catalog/epub") {
         return Promise.resolve({
@@ -188,13 +165,12 @@ describe("mobile nav query keys", () => {
           ],
         });
       }
-      if (path === "/api/content/catalog/comic") {
-        return Promise.resolve({ items: [] });
-      }
       return Promise.reject(new Error(`Unexpected path ${path}`));
     });
 
-    await expect(navQueries.fetchMobileNavSourceData()).resolves.toMatchObject({
+    await expect(
+      navQueries.fetchMobileNavCollectionSourceData("reading"),
+    ).resolves.toMatchObject({
       epubCatalogMetaByItemId: {
         "local-book-drm": {
           indexStatus: "failed",
@@ -208,45 +184,73 @@ describe("mobile nav query keys", () => {
         },
       },
     });
+    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
+    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
+    expect(apiMocks.sourcesApi.getShelf).not.toHaveBeenCalled();
+    expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
+      "/api/content/catalog/comic",
+    );
   });
 
-  it("does not request shelf data for visual-reading subscriptions", async () => {
-    apiMocks.sourcesApi.listSubscriptions.mockResolvedValue({
-      items: [
-        {
-          subscription_id: 17,
-          source_id: "builtin:reading:local",
-          source_type: "reading",
-          title: "Local EPUB Library",
-          supports: [],
+  it("fetches Reading collection details without per-subscription shelf fan-out", async () => {
+    apiMocks.sourcesApi.getSourceSummary.mockResolvedValue({
+      collections: {
+        reading: {
+          count: 1,
+          previews: [
+            {
+              id: "epub:21:local-book",
+              source_type: "epub",
+              item_id: "local-book",
+              title: "Local Book",
+              subtitle: "Local EPUB Library",
+            },
+          ],
         },
-        {
-          subscription_id: 18,
-          source_id: "builtin:visual-reading:local",
-          source_type: "visual-reading",
-          title: "Local Comic Library",
-          supports: [],
-        },
-      ],
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
     });
-    apiMocks.sourcesApi.listDownloads.mockResolvedValue({ items: [] });
-    apiMocks.sourcesApi.getShelf.mockResolvedValue({ items: [] });
-    apiMocks.podcastApi.getSubscriptions.mockResolvedValue([]);
     apiMocks.apiGet.mockImplementation((path: string) => {
       if (path === "/api/content/catalog/epub") {
-        return Promise.resolve({ items: [] });
-      }
-      if (path === "/api/content/catalog/comic") {
         return Promise.resolve({ items: [] });
       }
       return Promise.reject(new Error(`Unexpected path ${path}`));
     });
 
-    await navQueries.fetchMobileNavSourceData();
+    await navQueries.fetchMobileNavCollectionSourceData("reading");
 
-    expect(apiMocks.sourcesApi.getShelf).toHaveBeenCalledWith(17);
-    expect(
-      apiMocks.sourcesApi.getShelf.mock.calls.some((call) => call[0] === 18),
-    ).toBe(false);
+    expect(apiMocks.sourcesApi.getSourceSummary).toHaveBeenCalledWith({
+      collection: "reading",
+      previewLimit: 5000,
+    });
+    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
+    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
+    expect(apiMocks.sourcesApi.getShelf).not.toHaveBeenCalled();
+    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/epub");
+    expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
+      "/api/content/catalog/comic",
+    );
+    expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
+  });
+
+  it("fetches only comic catalog for Visual Reading collection data", async () => {
+    apiMocks.apiGet.mockImplementation((path: string) => {
+      if (path === "/api/content/catalog/comic") {
+        return Promise.resolve({ items: [{ id: "comic-id" }] });
+      }
+      return Promise.reject(new Error(`Unexpected path ${path}`));
+    });
+
+    await expect(
+      navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
+    ).resolves.toMatchObject({ comicCatalogItems: [{ id: "comic-id" }] });
+
+    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
+    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
+    expect(apiMocks.sourcesApi.getShelf).not.toHaveBeenCalled();
+    expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
+    expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,0 +1,127 @@
+import type { ReactNode } from "react";
+import { ChevronLeft } from "lucide-react";
+
+import {
+  backButtonClass,
+  CoverCard,
+  elevatedCardClass,
+} from "./coverCard";
+import { NavSourcesLoadingSkeleton } from "./NavDashboardSkeleton";
+import type { SourceCard } from "./types";
+
+export function CollectionSourceGrid({
+  collectionDescription,
+  collectionTitle,
+  emptyContent,
+  error,
+  loading,
+  onBack,
+  onOpenSource,
+  onRetry,
+  sources,
+  sourcesLoaded,
+}: {
+  collectionDescription: string;
+  collectionTitle: string;
+  emptyContent?: ReactNode;
+  error: string | null;
+  loading: boolean;
+  onBack: () => void;
+  onOpenSource: (source: SourceCard) => void;
+  onRetry: () => void;
+  sources: SourceCard[];
+  sourcesLoaded: boolean;
+}) {
+  const priorityCoverIndex = sources.findIndex((source) =>
+    Boolean(source.coverImage),
+  );
+
+  return (
+    <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
+      <button type="button" onClick={onBack} className={`${backButtonClass} mb-6`}>
+        <ChevronLeft className="h-4 w-4" />
+        <span>Back to Collections</span>
+      </button>
+
+      <div className="mb-8">
+        <h1 className="mb-2 text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
+          {collectionTitle}
+        </h1>
+        <p className="max-w-2xl text-text-muted">{collectionDescription}</p>
+      </div>
+
+      {loading && !sourcesLoaded ? (
+        <NavSourcesLoadingSkeleton />
+      ) : error && !sourcesLoaded ? (
+        <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
+          <p className="text-sm font-semibold text-text-primary">
+            Sources unavailable
+          </p>
+          <p className="mt-1 text-sm text-text-muted">{error}</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-text-inverse"
+          >
+            Retry Sources
+          </button>
+        </div>
+      ) : sources.length === 0 && emptyContent ? (
+        emptyContent
+      ) : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {sources.map((source, index) => {
+            const cardBody = (
+              <>
+                <CoverCard
+                  item={source}
+                  imagePriority={index === priorityCoverIndex ? "high" : undefined}
+                />
+                <div className="mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
+                  <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm sm:line-clamp-1">
+                    {source.title}
+                  </p>
+                  <p className="line-clamp-1 text-[11px] text-text-muted [@media(max-width:360px)]:hidden sm:text-xs">
+                    {source.subtitle}
+                  </p>
+                  {source.isProblem ? (
+                    <p className="mt-1 line-clamp-2 text-[11px] text-semantic-warning">
+                      {source.problemDetail ||
+                        "LumoraLingo found this archive but cannot read it."}
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            );
+
+            return source.isProblem ? (
+              <div key={source.id} className="group text-left opacity-90">
+                {cardBody}
+              </div>
+            ) : (
+              <button
+                key={source.id}
+                type="button"
+                onClick={() => onOpenSource(source)}
+                className="group text-left"
+              >
+                {cardBody}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {!loading && sourcesLoaded && sources.length === 0 && !emptyContent ? (
+        <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
+          <p className="text-base font-bold text-text-primary">
+            No sources found
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-text-muted">
+            Add or subscribe to a source to start learning from this collection.
+          </p>
+        </div>
+      ) : null}
+    </main>
+  );
+}

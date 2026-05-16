@@ -78,7 +78,11 @@ async def get_content_source_summary(
     *,
     user_id: str,
     preview_limit: int = 3,
+    collection: str | None = None,
 ) -> ContentSourceSummaryResponse:
+    if collection is not None and collection not in COLLECTION_IDS:
+        raise ValueError(f"Unsupported collection: {collection}")
+
     content_ver = await cache_service.get_version("content", user_id)
     cache_key = cache_service.namespaced(
         "content",
@@ -89,6 +93,8 @@ async def get_content_source_summary(
         str(content_ver),
         "preview",
         str(preview_limit),
+        "collection",
+        collection or "all",
     )
     cached, state = await swr_cache.get(cache_key)
     if state == "fresh":
@@ -101,6 +107,7 @@ async def get_content_source_summary(
             lambda: _build_content_source_summary_in_new_session(
                 user_id=user_id,
                 preview_limit=preview_limit,
+                collection=collection,
             ),
             fresh_seconds=SOURCE_SUMMARY_CACHE_FRESH_SECONDS,
             stale_seconds=SOURCE_SUMMARY_CACHE_STALE_SECONDS,
@@ -113,6 +120,7 @@ async def get_content_source_summary(
         db,
         user_id=user_id,
         preview_limit=preview_limit,
+        collection=collection,
     )
     await swr_cache.set(
         cache_key,
@@ -127,12 +135,14 @@ async def _build_content_source_summary_in_new_session(
     *,
     user_id: str,
     preview_limit: int,
+    collection: str | None = None,
 ) -> ContentSourceSummaryResponse:
     async with AsyncSessionLocal() as db:
         return await _build_content_source_summary(
             db,
             user_id=user_id,
             preview_limit=preview_limit,
+            collection=collection,
         )
 
 
@@ -141,20 +151,32 @@ async def _build_content_source_summary(
     *,
     user_id: str,
     preview_limit: int = 3,
+    collection: str | None = None,
 ) -> ContentSourceSummaryResponse:
+    if collection is not None and collection not in COLLECTION_IDS:
+        raise ValueError(f"Unsupported collection: {collection}")
+
+    target_collections = {collection} if collection else set(COLLECTION_IDS)
     collections = _empty_collections()
     subscription_rows = await source_subscription_service.list_user_subscriptions(
         db, user_id=user_id
     )
+    subscription_rows = [
+        (subscription, source)
+        for subscription, source in subscription_rows
+        if source.source_type in target_collections
+    ]
     source_db_ids = [source.id for _, source in subscription_rows]
     item_groups = await _source_items_by_source_db_id(db, source_db_ids)
 
-    downloads = await source_subscription_service.list_download_records(
-        db, user_id=user_id
-    )
-    completed_download_item_ids = {
-        item.item_db_id for item in downloads if item.status == "completed"
-    }
+    completed_download_item_ids: set[int] = set()
+    if "reading" in target_collections:
+        downloads = await source_subscription_service.list_download_records(
+            db, user_id=user_id
+        )
+        completed_download_item_ids = {
+            item.item_db_id for item in downloads if item.status == "completed"
+        }
 
     seen_reading_item_ids: set[str] = set()
 
@@ -231,25 +253,26 @@ async def _build_content_source_summary(
                         )
                     )
 
-    feeds = await podcast_service.get_subscriptions(db, user_id)
-    collections["podcast"].count = len(feeds)
-    for feed in feeds[: max(preview_limit, 0)]:
-        feed_id = feed.get("id")
-        collections["podcast"].previews.append(
-            SourceCollectionPreviewItem(
-                id=f"podcast:feed:{feed_id}",
-                source_type="podcast",
-                item_id=str(feed_id),
-                title=_safe_title(feed.get("title"), "Podcast"),
-                subtitle="Podcast channel",
-                cover_url=feed.get("image_url"),
-                summary=feed.get("description"),
-                stat=(
-                    f"{feed.get('episode_count')} episodes"
-                    if isinstance(feed.get("episode_count"), int)
-                    else "Subscribed"
-                ),
+    if "podcast" in target_collections:
+        feeds = await podcast_service.get_subscriptions(db, user_id)
+        collections["podcast"].count = len(feeds)
+        for feed in feeds[: max(preview_limit, 0)]:
+            feed_id = feed.get("id")
+            collections["podcast"].previews.append(
+                SourceCollectionPreviewItem(
+                    id=f"podcast:feed:{feed_id}",
+                    source_type="podcast",
+                    item_id=str(feed_id),
+                    title=_safe_title(feed.get("title"), "Podcast"),
+                    subtitle="Podcast channel",
+                    cover_url=feed.get("image_url"),
+                    summary=feed.get("description"),
+                    stat=(
+                        f"{feed.get('episode_count')} episodes"
+                        if isinstance(feed.get("episode_count"), int)
+                        else "Subscribed"
+                    ),
+                )
             )
-        )
 
     return ContentSourceSummaryResponse(collections=collections)

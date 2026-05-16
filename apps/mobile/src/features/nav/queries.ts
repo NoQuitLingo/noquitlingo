@@ -12,6 +12,7 @@ import {
   type SourceSubscriptionItem,
 } from "@lumoralingo/api";
 import { resolveAssetUrl, safeTitle } from "../../utils/navHelpers";
+import type { CollectionId } from "./navTypes";
 
 type ContinueApiItem = {
   id: string;
@@ -68,11 +69,10 @@ type ComicCatalogResponse = {
   items?: ComicCatalogItem[];
 };
 
-export type MobileNavDashboardData = {
+export type MobileNavSourceData = {
   subscriptions: SourceSubscriptionItem[];
   downloads: SourceDownloadItem[];
   shelfBySubscription: Record<number, SourceShelfItem[]>;
-  continueRecords: ContinueApiItem[];
   podcastFeeds: PodcastFeed[];
   epubCoverByItemId: Record<string, string>;
   epubCatalogMetaByItemId: Record<
@@ -84,12 +84,8 @@ export type MobileNavDashboardData = {
     }
   >;
   comicCatalogItems: ComicCatalogItem[];
+  sourceSummary: SourceSummaryResponse | null;
 };
-
-export type MobileNavSourceData = Omit<
-  MobileNavDashboardData,
-  "continueRecords"
->;
 
 export type MobileNavDiscoverRailData = {
   readingSources: SourceDiscoverItem[];
@@ -100,7 +96,7 @@ export type MobileNavDiscoverRailData = {
 
 export type MobileNavSourceSummary = SourceSummaryResponse;
 
-const SOURCE_DATA_QUERY_VERSION = "source-data-v2";
+const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
 
 export const mobileNavQueryKeys = {
   base: (cacheScopeKey: string) => ["mobile-nav", cacheScopeKey] as const,
@@ -108,14 +104,13 @@ export const mobileNavQueryKeys = {
     [...mobileNavQueryKeys.base(cacheScopeKey), "continue"] as const,
   sourceSummary: (cacheScopeKey: string) =>
     [...mobileNavQueryKeys.base(cacheScopeKey), "source-summary"] as const,
-  sources: (cacheScopeKey: string) =>
+  collectionSources: (cacheScopeKey: string, collectionId: CollectionId | null) =>
     [
       ...mobileNavQueryKeys.base(cacheScopeKey),
-      "sources",
-      SOURCE_DATA_QUERY_VERSION,
+      "collection-sources",
+      "source-data-v2",
+      collectionId ?? "none",
     ] as const,
-  dashboard: (cacheScopeKey: string) =>
-    [...mobileNavQueryKeys.base(cacheScopeKey), "dashboard"] as const,
   discoverRail: (cacheScopeKey: string, enabled: boolean) =>
     [
       ...mobileNavQueryKeys.base(cacheScopeKey),
@@ -126,64 +121,22 @@ export const mobileNavQueryKeys = {
 
 const PENDING_NAV_SCOPE_KEY = "pending-scope";
 
-const usesSubscriptionShelf = (sourceType: string | undefined) =>
-  sourceType === "reading" || sourceType === "audiobook";
+const emptyMobileNavSourceData = (): MobileNavSourceData => ({
+  subscriptions: [],
+  downloads: [],
+  shelfBySubscription: {},
+  podcastFeeds: [],
+  epubCoverByItemId: {},
+  epubCatalogMetaByItemId: {},
+  comicCatalogItems: [],
+  sourceSummary: null,
+});
 
-export async function fetchMobileNavContinueRecords(): Promise<
-  ContinueApiItem[]
-> {
-  const continueResp = (await apiGet(
-    "/api/content/continue",
-  )) as ContinueResponse;
-
-  return Array.isArray(continueResp?.items) ? continueResp.items : [];
-}
-
-export async function fetchMobileNavSourceSummary(): Promise<MobileNavSourceSummary> {
-  return sourcesApi.getSourceSummary();
-}
-
-export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
-  const [subscriptionsResp, downloadsResp, catalogResp, comicCatalogResp, podcastFeedsResp] =
-    await Promise.all([
-      sourcesApi.listSubscriptions(),
-      sourcesApi.listDownloads(),
-      apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
-      apiGet("/api/content/catalog/comic") as Promise<ComicCatalogResponse>,
-      podcastApi.getSubscriptions().catch(() => [] as PodcastFeed[]),
-    ]);
-
-  const subscriptions = Array.isArray(subscriptionsResp?.items)
-    ? subscriptionsResp.items
-    : [];
-  const downloads = Array.isArray(downloadsResp?.items)
-    ? downloadsResp.items
-    : [];
-  const catalogItems = Array.isArray(catalogResp?.items) ? catalogResp.items : [];
-  const comicCatalogItems = Array.isArray(comicCatalogResp?.items)
-    ? comicCatalogResp.items
-    : [];
-  const podcastFeeds = Array.isArray(podcastFeedsResp) ? podcastFeedsResp : [];
-
-  const shelfEntries = await Promise.all(
-    subscriptions
-      .filter((sub) => usesSubscriptionShelf(sub.source_type))
-      .map(async (sub) => {
-        try {
-          const shelfResp = await sourcesApi.getShelf(sub.subscription_id);
-          return [
-            sub.subscription_id,
-            Array.isArray(shelfResp?.items) ? shelfResp.items : [],
-          ] as const;
-        } catch {
-          return [sub.subscription_id, []] as const;
-        }
-      }),
-  );
-
+const buildEpubCatalogMaps = (catalogItems: EpubCatalogItem[]) => {
   const epubCoverByItemId: Record<string, string> = {};
   const epubCatalogMetaByItemId: MobileNavSourceData["epubCatalogMetaByItemId"] =
     {};
+
   for (const item of catalogItems) {
     if (!item || typeof item !== "object") continue;
     const filename =
@@ -219,31 +172,74 @@ export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
     }
   }
 
-  return {
-    subscriptions,
-    downloads,
-    shelfBySubscription: Object.fromEntries(shelfEntries) as Record<
-      number,
-      SourceShelfItem[]
-    >,
-    podcastFeeds,
-    epubCoverByItemId,
-    epubCatalogMetaByItemId,
-    comicCatalogItems,
-  };
+  return { epubCoverByItemId, epubCatalogMetaByItemId };
+};
+
+export async function fetchMobileNavContinueRecords(): Promise<
+  ContinueApiItem[]
+> {
+  const continueResp = (await apiGet(
+    "/api/content/continue",
+  )) as ContinueResponse;
+
+  return Array.isArray(continueResp?.items) ? continueResp.items : [];
 }
 
-export async function fetchMobileNavDashboardData(): Promise<
-  MobileNavDashboardData
-> {
-  const [sourceData, continueRecords] = await Promise.all([
-    fetchMobileNavSourceData(),
-    fetchMobileNavContinueRecords(),
+export async function fetchMobileNavSourceSummary(): Promise<MobileNavSourceSummary> {
+  return sourcesApi.getSourceSummary();
+}
+
+export async function fetchMobileNavCollectionSourceData(
+  collectionId: CollectionId,
+): Promise<MobileNavSourceData> {
+  if (collectionId === "visual-reading") {
+    const comicCatalogResp = (await apiGet(
+      "/api/content/catalog/comic",
+    )) as ComicCatalogResponse;
+    return {
+      ...emptyMobileNavSourceData(),
+      comicCatalogItems: Array.isArray(comicCatalogResp?.items)
+        ? comicCatalogResp.items
+        : [],
+    };
+  }
+
+  if (collectionId === "podcast") {
+    const podcastFeedsResp = await podcastApi
+      .getSubscriptions()
+      .catch(() => [] as PodcastFeed[]);
+    return {
+      ...emptyMobileNavSourceData(),
+      podcastFeeds: Array.isArray(podcastFeedsResp) ? podcastFeedsResp : [],
+    };
+  }
+
+  const summaryPromise = sourcesApi.getSourceSummary({
+    collection: collectionId,
+    previewLimit: COLLECTION_DETAIL_PREVIEW_LIMIT,
+  });
+
+  if (collectionId === "audiobook") {
+    const sourceSummary = await summaryPromise;
+    return {
+      ...emptyMobileNavSourceData(),
+      sourceSummary,
+    };
+  }
+
+  const [sourceSummary, catalogResp] = await Promise.all([
+    summaryPromise,
+    apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
   ]);
+  const catalogItems = Array.isArray(catalogResp?.items) ? catalogResp.items : [];
+  const { epubCoverByItemId, epubCatalogMetaByItemId } =
+    buildEpubCatalogMaps(catalogItems);
 
   return {
-    ...sourceData,
-    continueRecords,
+    ...emptyMobileNavSourceData(),
+    sourceSummary,
+    epubCoverByItemId,
+    epubCatalogMetaByItemId,
   };
 }
 
@@ -269,28 +265,21 @@ export function useMobileNavSourceSummaryQuery(cacheScopeKey: string | null) {
   });
 }
 
-export function useMobileNavSourcesQuery(
+export function useMobileNavCollectionSourcesQuery(
   cacheScopeKey: string | null,
+  collectionId: CollectionId | null,
   enabled = true,
 ) {
   const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
 
   return useQuery({
-    queryKey: mobileNavQueryKeys.sources(effectiveScopeKey),
-    enabled: Boolean(cacheScopeKey) && enabled,
-    queryFn: fetchMobileNavSourceData,
+    queryKey: mobileNavQueryKeys.collectionSources(
+      effectiveScopeKey,
+      collectionId,
+    ),
+    enabled: Boolean(cacheScopeKey && collectionId && enabled),
+    queryFn: () => fetchMobileNavCollectionSourceData(collectionId as CollectionId),
     staleTime: 60_000,
-  });
-}
-
-export function useMobileNavDashboardQuery(cacheScopeKey: string | null) {
-  const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
-
-  return useQuery({
-    queryKey: mobileNavQueryKeys.dashboard(effectiveScopeKey),
-    enabled: Boolean(cacheScopeKey),
-    queryFn: fetchMobileNavDashboardData,
-    staleTime: 30_000,
   });
 }
 

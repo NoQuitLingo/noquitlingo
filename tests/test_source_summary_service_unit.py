@@ -70,8 +70,8 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
         def namespaced(self, *parts):
             return ":".join(parts)
 
-    async def fake_build(db, *, user_id, preview_limit=3):
-        build_calls.append((db, user_id, preview_limit))
+    async def fake_build(db, *, user_id, preview_limit=3, collection=None):
+        build_calls.append((db, user_id, preview_limit, collection))
         return ContentSourceSummaryResponse(
             collections={"reading": SourceCollectionSummary(count=1)}
         )
@@ -94,11 +94,14 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
         "request-db",
         user_id="u1",
         preview_limit=2,
+        collection="reading",
     )
 
     assert response.collections["reading"].count == 99
-    assert build_calls == [("refresh-db", "u1", 2)]
-    assert swr.refresh_calls == [("content:source-summary:u:u1:ver:11:preview:2", 30, 900)]
+    assert build_calls == [("refresh-db", "u1", 2, "reading")]
+    assert swr.refresh_calls == [
+        ("content:source-summary:u:u1:ver:11:preview:2:collection:reading", 30, 900)
+    ]
 
 
 @pytest.mark.asyncio
@@ -115,8 +118,8 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     fake_cache = FakeCacheService()
     swr = _CachingSwrCache()
 
-    async def fake_build(db, *, user_id, preview_limit=3):
-        build_calls.append((db, user_id, preview_limit))
+    async def fake_build(db, *, user_id, preview_limit=3, collection=None):
+        build_calls.append((db, user_id, preview_limit, collection))
         return ContentSourceSummaryResponse(
             collections={
                 "reading": SourceCollectionSummary(count=len(build_calls)),
@@ -139,12 +142,14 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
 
     assert first.collections["reading"].count == 1
     assert second.collections["reading"].count == 1
-    assert build_calls == [(request_db, "u1", 3)]
+    assert build_calls == [(request_db, "u1", 3, None)]
     assert swr.get_calls == [
-        "content:source-summary:u:u1:ver:7:preview:3",
-        "content:source-summary:u:u1:ver:7:preview:3",
+        "content:source-summary:u:u1:ver:7:preview:3:collection:all",
+        "content:source-summary:u:u1:ver:7:preview:3:collection:all",
     ]
-    assert swr.set_calls == [("content:source-summary:u:u1:ver:7:preview:3", 30, 900)]
+    assert swr.set_calls == [
+        ("content:source-summary:u:u1:ver:7:preview:3:collection:all", 30, 900)
+    ]
 
 
 def _boom(*_args, **_kwargs):
@@ -242,3 +247,74 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     assert response.collections["visual-reading"].count == 1
     assert response.collections["visual-reading"].previews[0].title == "Summary Comic"
     assert response.collections["visual-reading"].previews[0].stat == "9 pages"
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_can_build_one_collection_only(db_session, monkeypatch):
+    reading_source = ContentSource(
+        source_id="reading:one-collection",
+        source_type="reading",
+        title="Reading Source",
+        status="active",
+    )
+    audiobook_source = ContentSource(
+        source_id="builtin:audiobook:local",
+        source_type="audiobook",
+        title="Local Audiobook Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    db_session.add_all([reading_source, audiobook_source])
+    await db_session.flush()
+    db_session.add_all(
+        [
+            UserSourceSubscription(
+                user_id="u1",
+                source_db_id=reading_source.id,
+                status="active",
+            ),
+            UserSourceSubscription(
+                user_id="u1",
+                source_db_id=audiobook_source.id,
+                status="active",
+            ),
+        ]
+    )
+    reading_item = SourceItem(
+        source_db_id=reading_source.id,
+        item_id="summary-reading.epub",
+        title="Summary Reading",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+    )
+    audio_item = SourceItem(
+        source_db_id=audiobook_source.id,
+        item_id="audio-ignored",
+        title="Audio Ignored",
+        item_type="audiobook_book",
+        status="active",
+    )
+    db_session.add_all([reading_item, audio_item])
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=reading_source.id,
+            item_db_id=reading_item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="reading",
+    )
+
+    assert response.collections["reading"].count == 1
+    assert response.collections["reading"].previews[0].title == "Summary Reading"
+    assert response.collections["audiobook"].count == 0

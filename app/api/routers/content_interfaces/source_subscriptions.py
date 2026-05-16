@@ -39,13 +39,20 @@ async def discover_sources(
 
 @router.get("/api/content/source-summary", response_model=ContentSourceSummaryResponse)
 async def get_content_source_summary(
+    collection: str | None = Query(default=None),
+    preview_limit: int = Query(default=3, ge=0, le=5000),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ContentSourceSummaryResponse:
-    return await source_summary_service.get_content_source_summary(
-        db,
-        user_id=user_id,
-    )
+    try:
+        return await source_summary_service.get_content_source_summary(
+            db,
+            user_id=user_id,
+            preview_limit=preview_limit,
+            collection=collection,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get(
