@@ -428,10 +428,13 @@ const ReadingMode = () => {
 
   // Fetch available books
   const fetchBooks = useCallback(async (preferredBookId?: string) => {
+    setIsLoading(true);
     try {
       const data = await getEpubCatalog();
       const items = (data.items || []) as BookItem[];
       setBooks(items);
+
+      let nextBookId: string | undefined;
       if (items.length > 0) {
         if (preferredBookId) {
           const matched = items.find(
@@ -439,21 +442,27 @@ const ReadingMode = () => {
               item.id === preferredBookId || item.filename === preferredBookId,
           );
           if (matched) {
-            setSelectedBookFilename(matched.id || matched.filename);
-            return;
+            nextBookId = matched.id || matched.filename;
+          } else {
+            // Allow opening a directly provided book_id even if not in catalog yet
+            nextBookId = preferredBookId;
           }
-          // Allow opening a directly provided book_id even if not in catalog yet
-          setSelectedBookFilename(preferredBookId);
-          return;
+        } else {
+          nextBookId = items[0].id || items[0].filename;
         }
-        setSelectedBookFilename(items[0].id || items[0].filename);
       } else if (preferredBookId) {
         // Catalog may be empty for source-subscription books; still try direct open.
-        setSelectedBookFilename(preferredBookId);
+        nextBookId = preferredBookId;
+      }
+
+      if (nextBookId) {
+        setSelectedBookFilename(nextBookId);
+        return;
       }
     } catch (e) {
       console.error("Failed to fetch books:", e);
     }
+    setIsLoading(false);
   }, []);
 
   // --- Actions ---

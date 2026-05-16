@@ -534,8 +534,15 @@ const UnifiedArticleListView = ({
         className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-6 md:px-12 md:py-12 ${currentEpisode ? "pb-32" : ""}`}
       >
         {isLoading && articles.length === 0 ? (
-          <div className="flex justify-center py-20">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-col items-center justify-center gap-3 py-20 text-text-secondary"
+          >
             <Loader2 className="animate-spin text-text-secondary" />
+            <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
+              Loading Library...
+            </span>
           </div>
         ) : (
           <>
