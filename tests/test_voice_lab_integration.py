@@ -15,6 +15,8 @@ from tests.verification.utils import (
     LogCapture,
 )
 
+pytestmark = pytest.mark.external
+
 # --- Fixtures ---
 
 

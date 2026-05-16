@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.config import settings
 
+pytestmark = pytest.mark.external
+
 
 @pytest.fixture
 def has_elevenlabs_key():

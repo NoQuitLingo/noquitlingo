@@ -21,6 +21,8 @@ from tests.verification.utils import (
     contains_any_keyword,
 )
 
+pytestmark = pytest.mark.external
+
 
 # --- Fixtures ---
 

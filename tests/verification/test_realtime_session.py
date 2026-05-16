@@ -6,6 +6,8 @@ from app.main import app
 from app.services.core.auth import create_access_token
 from tests.verification.utils import get_or_create_reference_audio
 
+pytestmark = [pytest.mark.manual, pytest.mark.external]
+
 
 @pytest.mark.asyncio
 async def test_realtime_session_flow():
