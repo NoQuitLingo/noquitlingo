@@ -9,6 +9,21 @@ from app.api.routers.core import auth as auth_router
 pytestmark = pytest.mark.integration
 
 
+async def _register_and_login(db_only_client, email: str, password: str, username: str):
+    register_response = await db_only_client.post(
+        "/api/auth/register",
+        json={"email": email, "password": password, "username": username},
+    )
+    assert register_response.status_code == 201
+
+    login_response = await db_only_client.post(
+        "/api/auth/login",
+        json={"email": email, "password": password},
+    )
+    assert login_response.status_code == 200
+    return login_response.json()
+
+
 @pytest.mark.asyncio
 async def test_register_login_and_me_flow(db_only_client, monkeypatch):
     monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
@@ -88,3 +103,70 @@ async def test_duplicate_registration_and_bad_login_fail(db_only_client, monkeyp
     unauthenticated_me_response = await db_only_client.get("/api/auth/me")
     assert unauthenticated_me_response.status_code == 401
     assert unauthenticated_me_response.json()["detail"] == "Not authenticated"
+
+
+@pytest.mark.asyncio
+async def test_refresh_and_logout_flow(db_only_client, monkeypatch):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
+    email = f"integration-{uuid.uuid4().hex}@example.com"
+    token_payload = await _register_and_login(
+        db_only_client, email, "abc12345", "refresh_user"
+    )
+
+    refresh_response = await db_only_client.post(
+        "/api/auth/refresh",
+        json={"refresh_token": token_payload["refresh_token"]},
+    )
+    assert refresh_response.status_code == 200
+    assert refresh_response.json()["access_token"]
+    assert refresh_response.json()["refresh_token"]
+
+    logout_response = await db_only_client.post("/api/auth/logout")
+    assert logout_response.status_code == 200
+    assert logout_response.json()["message"] == "Logged out successfully"
+    assert "refresh_token" in logout_response.headers["set-cookie"]
+
+
+@pytest.mark.asyncio
+async def test_update_profile_and_change_password_flow(db_only_client, monkeypatch):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
+    email = f"integration-{uuid.uuid4().hex}@example.com"
+    old_password = "abc12345"
+    new_password = "newpass123"
+    token_payload = await _register_and_login(
+        db_only_client, email, old_password, "profile_user"
+    )
+    headers = {"Authorization": f"Bearer {token_payload['access_token']}"}
+
+    profile_response = await db_only_client.patch(
+        "/api/auth/me", json={"username": "updated_user"}, headers=headers
+    )
+    assert profile_response.status_code == 200
+    assert profile_response.json()["username"] == "updated_user"
+
+    bad_change_response = await db_only_client.post(
+        "/api/auth/change-password",
+        json={"current_password": "wrong12345", "new_password": new_password},
+        headers=headers,
+    )
+    assert bad_change_response.status_code == 400
+    assert bad_change_response.json()["detail"] == "Current password is incorrect"
+
+    change_response = await db_only_client.post(
+        "/api/auth/change-password",
+        json={"current_password": old_password, "new_password": new_password},
+        headers=headers,
+    )
+    assert change_response.status_code == 200
+    assert change_response.json()["message"] == "Password changed successfully"
+
+    old_login_response = await db_only_client.post(
+        "/api/auth/login", json={"email": email, "password": old_password}
+    )
+    assert old_login_response.status_code == 401
+
+    new_login_response = await db_only_client.post(
+        "/api/auth/login", json={"email": email, "password": new_password}
+    )
+    assert new_login_response.status_code == 200
+    assert new_login_response.json()["access_token"]
