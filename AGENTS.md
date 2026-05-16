@@ -177,9 +177,13 @@ Use `scripts/user_admin.py` for user management (create, migrate, reset password
 ## Testing
 
 - Frontend/mobile testing architecture detailed guide: [Frontend And Mobile Testing Playbook](docs/playbooks/frontend-mobile-testing.md)
+- Backend testing architecture detailed guide: [Backend Testing Playbook](docs/playbooks/backend-testing.md)
 - Memory contract (keep in mind):
   - Root frontend/mobile fast gate is `pnpm test:ci`; it intentionally uses explicit package filters for Web/Mobile tests, behavior tests, typechecks, and lints instead of broad `turbo test/typecheck/lint`.
-  - `scripts/test.ps1` runs `pnpm test:ci` first, then backend unit tests with `uv run pytest tests --ignore=tests/e2e`; environment-dependent Python e2e checks stay separate unless intentionally reintroduced.
+  - `scripts/test.ps1` runs `pnpm test:ci` first, then backend fast pytest gate with `uv run pytest tests --ignore=tests/e2e -m "not external and not manual"`; environment-dependent Python e2e, external provider, and manual checks stay opt-in.
+  - Backend fast integration tests live under `tests/integration/` and use the `integration` marker; provider/credential checks use `external`, and live/manual probes use `manual`.
+  - Backend default pytest setup currently forces SQLite in `tests/conftest.py` before app import; do not treat the default gate as PostgreSQL-specific integration coverage.
+  - Services that open independent `AsyncSessionLocal()` sessions can bypass request-scoped test transactions; avoid those flows in fast integration tests unless a fixture seam explicitly handles isolation.
   - Web UI behavior tests should use Testing Library in `apps/web/src/**/*.behavior.test.{ts,tsx}` and run with `pnpm --filter @lumoralingo/web test:ui`; keep plain Vitest for logic/contract/guard tests.
   - Mobile UI behavior tests should use React Native Testing Library through the shared `apps/mobile/src/test/` helpers; import RNTL from `@testing-library/react-native/pure`, use `renderWithProviders` when shared providers are needed, and avoid adding new behavior tests with direct `react-test-renderer` tree assertions.
   - Mobile RNTL tests rely on `apps/mobile/src/test/setupRntl.ts` because RNTL internals use CommonJS `require("react-native")`; Vite aliases alone do not intercept that path, so do not remove the CJS loader patch unless the full mobile suite proves it unnecessary.
@@ -189,20 +193,23 @@ Use `scripts/user_admin.py` for user management (create, migrate, reset password
   - Do not skip or quarantine red frontend/mobile tests silently; record owner, reason, exact failing command, removal criteria, and target removal date.
 
 ```bash
-# Run JS/Web/Mobile fast gate + backend unit tests
+# Run JS/Web/Mobile fast gate + backend fast pytest gate
 ./scripts/test.ps1
 
 # Run frontend/mobile fast CI gate only
 pnpm test:ci
 
-# Run all backend pytest tests directly, including environment-dependent tests when configured
-uv run pytest tests -v
+# Run backend fast pytest gate only
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
 
-# Run Voice Lab Integration Tests (Backend)
-uv run pytest tests/test_voice_lab_integration.py -v
+# Run backend fast integration layer only
+uv run pytest tests/integration -m integration -v
 
-# Run Deepgram WebSocket Tests
-uv run pytest tests/test_deepgram_websocket.py -v
+# Run Voice Lab Integration Tests (Backend, external provider opt-in)
+uv run pytest tests/test_voice_lab_integration.py -m external -v
+
+# Run Deepgram WebSocket Tests (external provider opt-in)
+uv run pytest tests/test_deepgram_websocket.py -m external -v
 
 # Run Manual Verification Config (requires running server)
 # 1. Start Dev Server: ./scripts/dev.ps1
@@ -581,6 +588,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Log Bridge                     | [docs/playbooks/log-bridge.md](docs/playbooks/log-bridge.md)                                           | **统一日志** - 前后端日志桥接、分类与 `unified.log` 调试入口                                                                                                                   |
 | Mobile Voice Debugging         | [docs/playbooks/mobile-voice-debugging.md](docs/playbooks/mobile-voice-debugging.md)                   | **移动端调试** - HTTPS 证书与远程调试                                                                                                                                          |
 | Frontend And Mobile Testing    | [docs/playbooks/frontend-mobile-testing.md](docs/playbooks/frontend-mobile-testing.md)                 | **前端/移动端测试** - Vitest、Testing Library、RNTL、Playwright、Maestro 分层与 CI 门禁                                                                                          |
+| Backend Testing                | [docs/playbooks/backend-testing.md](docs/playbooks/backend-testing.md)                                 | **后端测试** - pytest 分层、fast integration、markers、默认 gate 与 SQLite/Postgres 边界                                                                                       |
 | Post-Change Verification       | [docs/playbooks/post-change-verification.md](docs/playbooks/post-change-verification.md)               | **代码变更后、通知用户前** - 自动验证变更是否有问题                                                                                                                            |
 | Desktop Runtime & Release      | [docs/playbooks/desktop-runtime-release.md](docs/playbooks/desktop-runtime-release.md)                 | **桌面端开发/发布** - Electron 运行时、IPC、打包签名、诊断与校验                                                                                                               |
 | Deployment Script Operations   | [docs/playbooks/deployment-script-operations.md](docs/playbooks/deployment-script-operations.md)       | **部署运维** - deploy/backup/rollback/health-check 脚本约束                                                                                                                    |
