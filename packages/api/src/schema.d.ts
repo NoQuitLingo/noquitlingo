@@ -5243,6 +5243,8 @@ export interface components {
              * @default 0
              */
             position_seconds: number;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
             /**
              * Playback Rate
              * @default 1

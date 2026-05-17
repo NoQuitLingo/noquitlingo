@@ -87,7 +87,7 @@ async def test_progress_preserves_finished_after_later_replay_position(db_sessio
 
 
 @pytest.mark.asyncio
-async def test_progress_marks_effective_completion_with_three_second_threshold(
+async def test_progress_requires_explicit_finished_flag_near_end(
     db_session,
 ):
     episode = await _create_episode(db_session, guid="threshold-episode", duration=1000)
@@ -106,7 +106,7 @@ async def test_progress_marks_effective_completion_with_three_second_threshold(
     assert almost_finished.progress_percent == pytest.approx(99.6)
     assert almost_finished.is_finished is False
 
-    finished = await podcast_progress_service.upsert_progress(
+    near_end = await podcast_progress_service.upsert_progress(
         db_session,
         user_id="u1",
         episode_id=episode.id,
@@ -116,8 +116,20 @@ async def test_progress_marks_effective_completion_with_three_second_threshold(
         last_mode="podcast_normal",
     )
 
-    assert finished.position_seconds == pytest.approx(997)
-    assert finished.progress_percent == pytest.approx(99.7)
+    assert near_end.position_seconds == pytest.approx(997)
+    assert near_end.progress_percent == pytest.approx(99.7)
+    assert near_end.is_finished is False
+
+    finished = await podcast_progress_service.upsert_progress(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        position_seconds=997,
+        duration_seconds=1000,
+        is_finished=True,
+        last_mode="podcast_normal",
+    )
+
     assert finished.is_finished is True
 
 

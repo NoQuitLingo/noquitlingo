@@ -363,6 +363,41 @@ async def test_v2_ingest_lower_position_updates_single_current_position(db_sessi
 
 
 @pytest.mark.asyncio
+async def test_v2_ingest_uses_client_duration_without_near_end_completion(db_session):
+    episode = await _create_episode(db_session, "client-duration")
+    episode.duration_seconds = 5213
+    await db_session.commit()
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="normal",
+    )
+
+    await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=5234,
+        duration_seconds=5650,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        is_finished=False,
+        user_id="u1",
+    )
+
+    progress = await podcast_service.get_episode_state(db_session, "u1", episode.id)
+    assert progress is not None
+    assert progress.position_seconds == pytest.approx(5234.0)
+    assert progress.duration_seconds == pytest.approx(5650.0)
+    assert progress.progress_percent == pytest.approx(92.6)
+    assert progress.is_finished is False
+
+
+@pytest.mark.asyncio
 async def test_v2_ingest_recovers_long_background_gap_from_position_delta(
     db_session, monkeypatch
 ):

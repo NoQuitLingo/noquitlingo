@@ -38,6 +38,8 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Authoritative podcast progress lives in `podcast_episode_progress` (`PodcastEpisodeProgress`), keyed by `(user_id, episode_id)`.
 - `position_seconds` is the only saved playback position. It controls resume and visible progress bars and may move backward when the learner rewinds, restarts, or replays a completed episode.
 - `is_finished` is independent and sticky after completion; a completed episode can later show a low `position_seconds` replay progress bar while still displaying completed status.
+- Completion must be explicit from native playback completion or an active-playing near-end fallback; ordinary pause/error position sync must not infer `is_finished` solely from being within the end epsilon.
+- Mobile v2 session snapshots should include native `duration_seconds` when known; backend progress duration may increase from client-observed duration so stale RSS/enclosure durations do not make progress look complete too early.
 - Continue/recently-played surfaces should include completed episodes replayed to a mid-track position and exclude only rows with no useful resume point (`position_seconds <= 1` or `position_seconds >= duration_seconds - 3`).
 - Podcast read paths should derive resume, finished state, and completion UI from `PodcastEpisodeProgress`; do not restore podcast progress authority through `content_progress_cursors`, `user_episode_states`, or high-water/furthest progress fields.
 - `content_progress_cursors` remains the shared cursor for EPUB/audiobook only; `user_episode_states` is no longer a podcast runtime table.

@@ -71,6 +71,7 @@ class PodcastSessionService:
         is_interacting: bool = False,
         reason: str,
         is_finished: bool = False,
+        duration_seconds: Optional[float] = None,
         user_id: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         if seq <= 0:
@@ -170,6 +171,7 @@ class PodcastSessionService:
             session.user_id,
             session.episode_id,
             position=max(0.0, float(position_seconds or 0.0)),
+            duration=duration_seconds,
             is_finished=is_finished,
             timestamp=now_utc,
             playback_rate=float(playback_rate or 1.0),
@@ -215,6 +217,7 @@ class PodcastSessionService:
         is_interacting: bool = False,
         reason: str,
         is_finished: bool = False,
+        duration_seconds: Optional[float] = None,
         user_id: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         return await self.ingest_listening_snapshot_v2(
@@ -224,6 +227,7 @@ class PodcastSessionService:
             seq=seq,
             client_ts_ms=client_ts_ms,
             position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
             playback_rate=playback_rate,
             is_playing=is_playing,
             is_interacting=is_interacting,

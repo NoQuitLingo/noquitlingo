@@ -1022,6 +1022,7 @@ describe("AudioService playback state", () => {
           session_token: "token-123",
           seq: 2,
           position_seconds: 6.2,
+          duration_seconds: 60,
           is_playing: true,
           reason: "heartbeat",
         }),
@@ -1111,6 +1112,76 @@ describe("AudioService playback state", () => {
       status: "finished",
       origin: "mobile",
     });
+  });
+
+  it("treats native playback unload errors as a paused network interruption", async () => {
+    vi.useFakeTimers();
+    try {
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Interrupted stream episode",
+        audio_url: "https://example.com/interrupted.mp3",
+        duration_seconds: 600,
+      } as any);
+      usePodcastStore.getState().setProgress(123000, 600000);
+      usePodcastStore.getState().setIsPlaying(true);
+      usePodcastStore.getState().setBuffering(false);
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+
+      await (audioService as any).onPlaybackStatusUpdate({
+        isLoaded: false,
+        error: "Network connection lost",
+      });
+
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(usePodcastStore.getState().isBuffering).toBe(false);
+      expect(usePodcastStore.getState().currentEpisode?.is_finished).not.toBe(true);
+      expect(notifyContentProgressChanged).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session_id: 123,
+          session_token: "token-123",
+          position_seconds: 123,
+          duration_seconds: 600,
+          is_playing: false,
+          reason: "pause",
+          is_finished: false,
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not finish a paused stream near the end without native completion", async () => {
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Near-end network pause episode",
+      audio_url: "https://example.com/near-end.mp3",
+      duration_seconds: 100,
+      position_seconds: 0,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 98,
+      didJustFinish: false,
+      duration: 100,
+      isLoaded: true,
+      isBuffering: false,
+      playing: false,
+    });
+
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+    expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(false);
+    expect((podcastApi.session as any).endV2).not.toHaveBeenCalled();
+    expect(notifyContentProgressChanged).not.toHaveBeenCalled();
   });
 
   it("does not mark downloaded episodes finished from near-end logic before duration is known", async () => {

@@ -93,15 +93,7 @@ class PodcastProgressService:
             if effective_duration > 0:
                 progress.duration_seconds = effective_duration
 
-        percent = calculate_progress_percent(position, effective_duration)
-        effectively_complete = (
-            effective_duration > 0
-            and position > 0
-            and position >= max(0.0, effective_duration - PODCAST_END_EPSILON_SECONDS)
-        )
-        progress.is_finished = bool(
-            progress.is_finished or is_finished or effectively_complete
-        )
+        progress.is_finished = bool(progress.is_finished or is_finished)
 
         if commit:
             await db.commit()

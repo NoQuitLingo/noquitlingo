@@ -32,7 +32,7 @@ class PodcastPlaybackStateService:
         episode_id: int,
         position: float,
         is_finished: bool = False,
-        duration: Optional[int] = None,
+        duration: Optional[float] = None,
         device_id: Optional[str] = None,
         device_type: Optional[str] = None,
         timestamp: Optional[datetime] = None,
@@ -59,11 +59,16 @@ class PodcastPlaybackStateService:
                 if current_last_synced_at and timestamp < current_last_synced_at:
                     return None
 
-        if duration:
+        safe_duration = max(0.0, float(duration or 0.0)) if duration else 0.0
+        if safe_duration > 0:
             ep_update_stmt = (
                 update(PodcastEpisode)
-                .where(PodcastEpisode.id == episode_id)
-                .values(duration_seconds=duration)
+                .where(
+                    PodcastEpisode.id == episode_id,
+                    (PodcastEpisode.duration_seconds.is_(None))
+                    | (PodcastEpisode.duration_seconds < int(round(safe_duration))),
+                )
+                .values(duration_seconds=int(round(safe_duration)))
             )
             await db.execute(ep_update_stmt)
 
@@ -72,7 +77,7 @@ class PodcastPlaybackStateService:
             user_id=user_id,
             episode_id=episode_id,
             position_seconds=float(max(position or 0.0, 0.0)),
-            duration_seconds=float(duration) if duration else None,
+            duration_seconds=safe_duration if safe_duration > 0 else None,
             is_finished=is_finished,
             last_mode=last_mode,
             device_id=device_id,

@@ -5545,6 +5545,8 @@ export interface components {
              * @default 0
              */
             position_seconds: number;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
             /**
              * Playback Rate
              * @default 1
@@ -9648,7 +9650,10 @@ export interface operations {
     };
     get_content_source_summary_api_content_source_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                collection?: string | null;
+                preview_limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -9662,6 +9667,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentSourceSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

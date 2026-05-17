@@ -650,6 +650,7 @@ class PodcastService:
         is_interacting: bool = False,
         reason: str,
         is_finished: bool = False,
+        duration_seconds: Optional[float] = None,
         user_id: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         return await self.sessions.ingest_listening_snapshot_v2(
@@ -659,6 +660,7 @@ class PodcastService:
             seq=seq,
             client_ts_ms=client_ts_ms,
             position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
             playback_rate=playback_rate,
             is_playing=is_playing,
             is_interacting=is_interacting,
@@ -681,6 +683,7 @@ class PodcastService:
         is_interacting: bool = False,
         reason: str,
         is_finished: bool = False,
+        duration_seconds: Optional[float] = None,
         user_id: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         return await self.sessions.end_listening_session_v2(
@@ -690,6 +693,7 @@ class PodcastService:
             seq=seq,
             client_ts_ms=client_ts_ms,
             position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
             playback_rate=playback_rate,
             is_playing=is_playing,
             is_interacting=is_interacting,

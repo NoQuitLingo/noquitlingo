@@ -343,6 +343,8 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
 - Memory contract (keep in mind):
   - Favorites remain server-backed (`podcast_favorite_episodes` + `/api/podcast/favorites*`).
   - Podcast progress authority is `podcast_episode_progress`: `position_seconds` is the only saved playback position; `is_finished` is independent and sticky. Do not reintroduce progress authority through `content_progress_cursors` or `user_episode_states`.
+  - Podcast completion must be explicit from native playback completion or active-playing near-end fallback; paused/error position sync must not infer `is_finished` solely from near-end position.
+  - Mobile v2 session snapshots should include native `duration_seconds` when known; backend progress duration may increase from client-observed duration to avoid stale RSS/enclosure durations making progress look complete too early.
   - Session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
   - Performance aggregation is version-aware: v2 from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, v1 from `podcast_listening_sessions.total_active_seconds` fallback (no double count).
   - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics).

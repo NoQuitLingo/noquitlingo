@@ -127,6 +127,7 @@ class ListeningSnapshotIngestV2Request(BaseModel):
     seq: int = Field(ge=1)
     client_ts_ms: int
     position_seconds: float = 0.0
+    duration_seconds: Optional[float] = None
     playback_rate: float = 1.0
     is_playing: bool
     is_interacting: bool = False

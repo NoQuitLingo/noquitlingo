@@ -131,6 +131,7 @@ export interface ListeningSnapshotIngestV2Request {
   seq: number;
   client_ts_ms: number;
   position_seconds: number;
+  duration_seconds?: number;
   playback_rate: number;
   is_playing: boolean;
   is_interacting?: boolean;

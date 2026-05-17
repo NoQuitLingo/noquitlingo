@@ -1012,6 +1012,22 @@ class AudioService {
 
     const store = usePodcastStore.getState();
 
+    if (!status.isLoaded) {
+      const wasPlaying = store.isPlaying;
+      const positionSeconds = getStoredPositionSeconds(store.position);
+      this.pendingInitialPlayback = false;
+      this.playbackIntent = null;
+      this.isLoaded = false;
+      this.clearResumeConfirmationTimer();
+      store.setIsPlaying(false);
+      store.setBuffering(false);
+      if (wasPlaying) {
+        this.saveLocalPodcastPosition(store.currentEpisode, positionSeconds);
+        this.scheduleSessionSync(positionSeconds, "pause", false);
+      }
+      return;
+    }
+
     if (status.isLoaded) {
       const wasPlaying = store.isPlaying;
       const reportedPositionMillis = status.currentTime * 1000;
@@ -1079,9 +1095,12 @@ class AudioService {
       const positionSec = status.currentTime;
       const durationSec = knownDurationMillis > 0 ? knownDurationMillis / 1000 : 0;
       const isNearEnd = durationSec > 0 && positionSec >= durationSec - 3;
+      const shouldFinishFromNearEnd = Boolean(
+        isNearEnd && effectiveIsPlaying && status.playing && !status.isBuffering,
+      );
       const finishedPositionSec = durationSec || positionSec;
 
-      if (status.didJustFinish || isNearEnd) {
+      if (status.didJustFinish || shouldFinishFromNearEnd) {
         store.setIsPlaying(false);
         this.clearResumeConfirmationTimer();
         this.clearLockScreenControls();
@@ -1166,7 +1185,10 @@ class AudioService {
     }
 
     const isNearEnd = durationSeconds > 0 && positionSeconds >= durationSeconds - 3;
-    if (status.didJustFinish || isNearEnd) {
+    const shouldFinishFromNearEnd = Boolean(
+      isNearEnd && effectiveIsPlaying && status.playing && !status.isBuffering,
+    );
+    if (status.didJustFinish || shouldFinishFromNearEnd) {
       store.setIsPlaying(false);
       this.clearResumeConfirmationTimer();
       this.markCurrentEpisodeFinished(durationSeconds || positionSeconds);
@@ -1497,15 +1519,18 @@ class AudioService {
   ) {
     if (!this.sessionId || !this.sessionToken) return;
     this.sessionSeq += 1;
+    const store = usePodcastStore.getState();
+    const durationSeconds = store.duration > 1 ? store.duration / 1000 : undefined;
     const payload = {
       session_id: this.sessionId,
       session_token: this.sessionToken,
       seq: this.sessionSeq,
       client_ts_ms: Date.now(),
       position_seconds: Math.max(0, position),
-      playback_rate: normalizePlaybackRate(
-        usePodcastStore.getState().playbackRate,
-      ),
+      ...(durationSeconds !== undefined && Number.isFinite(durationSeconds)
+        ? { duration_seconds: durationSeconds }
+        : {}),
+      playback_rate: normalizePlaybackRate(store.playbackRate),
       is_playing: isPlaying,
       is_interacting: false,
       reason,
