@@ -65,6 +65,22 @@ async function mockAuthenticatedNavApis(page: Page) {
       case "/api/content/catalog/comic":
         await fulfillJson(route, { items: [] });
         return;
+      case "/api/content/source-summary":
+        await fulfillJson(route, {
+          collections: {
+            reading: { count: 0, previews: [] },
+            podcast: { count: 0, previews: [] },
+            audiobook: { count: 0, previews: [] },
+            "visual-reading": { count: 0, previews: [] },
+          },
+        });
+        return;
+      case "/api/practice/today":
+        await fulfillJson(route, {
+          day: { session_count: 0 },
+          active_session: null,
+        });
+        return;
       case "/api/podcast/feeds":
         await fulfillJson(route, []);
         return;
