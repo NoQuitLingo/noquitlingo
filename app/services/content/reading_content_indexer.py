@@ -13,6 +13,7 @@ from app.services.content.content_index_repository import (
     upsert_source_item_unit,
 )
 from app.services.content.epub_index_builder import build_epub_unit_index_entries
+from app.services.content.local_book_library import CONVERTIBLE_FORMATS
 from app.services.content.source_subscription_service import materialize_local_book_epub
 from app.services.content_providers.epub_provider import EpubProvider
 
@@ -38,9 +39,10 @@ def _resolve_epub_filename(item: SourceItem) -> str | None:
 
 def _should_materialize_local_epub(item: SourceItem) -> bool:
     detail = _detail_dict(item)
+    source_format = str(detail.get("source_format") or "").lower()
     return (
         isinstance(detail.get("local_book_id"), str)
-        and str(detail.get("source_format") or "").lower() == "epub"
+        and source_format in {"epub", *CONVERTIBLE_FORMATS}
     )
 
 
@@ -151,6 +153,7 @@ async def index_reading_content(
             not filename
             and source.source_id == BUILTIN_READING_SOURCE_ID
             and _should_materialize_local_epub(item)
+            and not _has_failed_local_materialization(item)
         ):
             try:
                 filename = await materialize_local_book_epub(
