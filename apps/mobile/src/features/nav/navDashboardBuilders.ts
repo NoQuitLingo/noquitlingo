@@ -296,19 +296,32 @@ export function buildSourceSummaryPreviewSources({
 
   for (const collectionId of Object.keys(result) as CollectionId[]) {
     const previews = summary.collections[collectionId]?.previews || [];
-    result[collectionId] = previews.map((item, index) => ({
-      id: item.id,
-      sourceType: item.source_type,
-      itemId: item.item_id,
-      collectionId,
-      title: safeTitle(item.title),
-      subtitle: safeTitle(item.subtitle || undefined, COLLECTION_LABELS[collectionId]),
-      summary: item.summary || COLLECTION_LABELS[collectionId],
-      stat: item.stat || "Ready",
-      coverGlyph: titleGlyph(item.title),
-      coverImage: assetUrlResolver(item.cover_url) || undefined,
-      toneIndex: index,
-    }));
+    result[collectionId] = previews.map((item, index) => {
+      const isProblem = Boolean(item.is_problem);
+      return {
+        id: item.id,
+        sourceType: item.source_type,
+        itemId: item.item_id,
+        collectionId,
+        title: safeTitle(item.title),
+        subtitle: safeTitle(
+          item.subtitle || undefined,
+          COLLECTION_LABELS[collectionId],
+        ),
+        summary: item.summary || COLLECTION_LABELS[collectionId],
+        stat: item.stat || "Ready",
+        coverGlyph: titleGlyph(item.title),
+        coverImage: assetUrlResolver(item.cover_url) || undefined,
+        toneIndex: index,
+        ...(isProblem
+          ? {
+              isProblem: true,
+              problemTitle: item.problem_label || undefined,
+              problemText: item.problem_detail || item.summary || undefined,
+            }
+          : {}),
+      };
+    });
   }
 
   return result;

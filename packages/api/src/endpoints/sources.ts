@@ -85,6 +85,9 @@ export interface SourceSummaryPreviewItem {
   cover_url?: string | null;
   summary?: string | null;
   stat?: string | null;
+  is_problem?: boolean;
+  problem_label?: string | null;
+  problem_detail?: string | null;
 }
 
 export interface SourceSummaryCollection {
