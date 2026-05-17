@@ -159,6 +159,61 @@ async def test_index_reading_content_skips_unmaterialized_local_book(
 
 
 @pytest.mark.asyncio
+async def test_index_reading_content_materializes_local_epub_before_indexing(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session, source_id="builtin:reading:local")
+    item = await _book_item(
+        db_session,
+        source,
+        item_id="local-book",
+        detail={"local_book_id": "local-book", "source_format": "epub"},
+    )
+    calls = []
+    materialized = []
+
+    async def fake_materialize(*, db, item, commit=True):
+        assert db is db_session
+        assert commit is False
+        materialized.append(item.item_id)
+        return "local-cache/local-book.epub"
+
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "materialize_local_book_epub",
+        fake_materialize,
+        raising=False,
+    )
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "local-cache/local-book.epub": [
+                {
+                    "source_id": "epub:stable-local-book:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                }
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
+    await db_session.refresh(item)
+    assert materialized == ["local-book"]
+    assert calls == ["local-cache/local-book.epub"]
+    assert count == 1
+    assert stats["indexed_units"] == 1
+    assert item.detail_json["epub_filename"] == "local-cache/local-book.epub"
+    assert item.detail_json["index_status"] == "indexed"
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_indexes_materialized_local_book(
     db_session, monkeypatch
 ):

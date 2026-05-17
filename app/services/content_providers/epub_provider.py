@@ -1078,6 +1078,18 @@ class EpubProvider(BaseContentProvider):
             current = getattr(current, "parent", None)
         return pending_fragment
 
+    def _is_text_block_element(self, element: Any) -> bool:
+        name = getattr(element, "name", None)
+        if name == "p":
+            return True
+        if name != "div":
+            return False
+        nested_blocks = element.find_all(
+            ["h1", "h2", "h3", "h4", "p", "div", "img", "image", "figure"],
+            recursive=False,
+        )
+        return not nested_blocks
+
     def _extract_structured_blocks(
         self, soup: BeautifulSoup, document_base_path: str = ""
     ) -> List[ContentBlock]:
@@ -1095,6 +1107,7 @@ class EpubProvider(BaseContentProvider):
             "h3",
             "h4",
             "p",
+            "div",
             "img",
             "image",
             "figure",
@@ -1125,7 +1138,7 @@ class EpubProvider(BaseContentProvider):
                     )
                     if source_fragment == pending_fragment:
                         pending_fragment = None
-            elif element.name == "p":
+            elif self._is_text_block_element(element):
                 # Use separator to preserve whitespace between spans
                 text = " ".join(element.get_text(separator=" ").split())
                 if text and len(text) >= 10 and text not in seen_texts:

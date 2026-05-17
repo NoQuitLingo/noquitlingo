@@ -13,6 +13,7 @@ from app.services.content.content_index_repository import (
     upsert_source_item_unit,
 )
 from app.services.content.epub_index_builder import build_epub_unit_index_entries
+from app.services.content.source_subscription_service import materialize_local_book_epub
 from app.services.content_providers.epub_provider import EpubProvider
 
 
@@ -33,6 +34,14 @@ def _resolve_epub_filename(item: SourceItem) -> str | None:
     if item_id.endswith(".epub") or item_id.startswith("local-cache/"):
         return item_id
     return None
+
+
+def _should_materialize_local_epub(item: SourceItem) -> bool:
+    detail = _detail_dict(item)
+    return (
+        isinstance(detail.get("local_book_id"), str)
+        and str(detail.get("source_format") or "").lower() == "epub"
+    )
 
 
 async def refresh_builtin_reading_source_items(db: AsyncSession) -> int:
@@ -130,6 +139,22 @@ async def index_reading_content(
 
     for item, source in items:
         filename = _resolve_epub_filename(item)
+        if (
+            not filename
+            and source.source_id == BUILTIN_READING_SOURCE_ID
+            and _should_materialize_local_epub(item)
+        ):
+            try:
+                filename = await materialize_local_book_epub(
+                    db=db,
+                    item=item,
+                    commit=False,
+                )
+            except ValueError as exc:
+                _set_index_detail(item, status="failed", error=str(exc))
+                stats["failed"] += 1
+                continue
+
         if not filename:
             status = (
                 "pending_materialization"

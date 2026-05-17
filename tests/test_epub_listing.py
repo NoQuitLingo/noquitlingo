@@ -119,3 +119,35 @@ def test_epub_provider_lists_image_heavy_unit_with_profile(tmp_path):
     assert image_page["block_sentence_count"] == 0
     assert image_page["content_profile"] == "image_pages"
     assert image_page["progress_unit"] == "page"
+
+
+def test_epub_provider_treats_calibre_div_text_as_prose(tmp_path):
+    epub_provider_module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    write_epub_fixture(
+        tmp_path / "calibre-div-prose.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "chapter",
+                    "Text/chapter.xhtml",
+                    "Chapter One",
+                    "<h1>Chapter One</h1>"
+                    '<div class="tx1">First sentence has enough prose. '
+                    "Second sentence follows clearly. Third sentence closes.</div>"
+                    '<div class="tx">Another paragraph should become a prose block.</div>',
+                ),
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    [article] = provider.get_articles("calibre-div-prose.epub")
+
+    assert article["content_profile"] == "prose"
+    assert article["progress_unit"] == "sentence"
+    assert article["block_sentence_count"] >= 3

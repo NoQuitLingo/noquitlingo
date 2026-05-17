@@ -1055,7 +1055,12 @@ def _local_book_record_from_source_item(item: SourceItem) -> LocalBookRecord:
     )
 
 
-async def materialize_local_book_epub(db: AsyncSession, item: SourceItem) -> str:
+async def materialize_local_book_epub(
+    db: AsyncSession,
+    item: SourceItem,
+    *,
+    commit: bool = True,
+) -> str:
     detail = dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
     existing_filename = detail.get("epub_filename")
     if isinstance(existing_filename, str) and existing_filename.strip():
@@ -1082,7 +1087,10 @@ async def materialize_local_book_epub(db: AsyncSession, item: SourceItem) -> str
     capabilities[LearningMode.READING.value] = ModeCapabilityState.NATIVE.value
     capabilities[LearningMode.SENTENCE_STUDY.value] = ModeCapabilityState.NATIVE.value
     item.capabilities_json = capabilities
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
     return filename
 
 
