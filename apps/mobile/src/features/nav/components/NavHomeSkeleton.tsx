@@ -153,7 +153,7 @@ function ContinueCardSkeleton({
   );
 }
 
-function SourceCardSkeleton({
+function HomeCollectionCardSkeleton({
   pulse,
   shimmer,
 }: {
@@ -161,7 +161,11 @@ function SourceCardSkeleton({
   shimmer: Animated.Value;
 }) {
   return (
-    <View className="rounded-2xl border px-4 py-4" style={styles.sourceCard}>
+    <View
+      testID="nav-home-collection-skeleton-card"
+      className="rounded-2xl border px-4 py-4"
+      style={styles.sourceCard}
+    >
       <View className="flex-row items-center justify-between">
         <View className="flex-1 pr-3">
           <SkeletonBlock pulse={pulse} height={16} width="56%" />
@@ -201,6 +205,47 @@ function SourceCardSkeleton({
         </View>
       </View>
       <SkeletonShimmer shimmer={shimmer} travelDistance={420} />
+    </View>
+  );
+}
+
+function SourceGridCardSkeleton({
+  pulse,
+  shimmer,
+}: {
+  pulse: Animated.Value;
+  shimmer: Animated.Value;
+}) {
+  return (
+    <View testID="nav-source-grid-skeleton-card" style={styles.sourceGridCard}>
+      <View
+        className="overflow-hidden rounded-xl border"
+        style={styles.sourceGridCover}
+      >
+        <SkeletonBlock
+          pulse={pulse}
+          height={18}
+          width={52}
+          style={styles.coverTypePill}
+        />
+        <SkeletonBlock
+          pulse={pulse}
+          height={34}
+          width={42}
+          radius={14}
+          style={styles.coverGlyph}
+        />
+        <SkeletonShimmer shimmer={shimmer} travelDistance={260} />
+      </View>
+      <View className="mt-2">
+        <SkeletonBlock pulse={pulse} height={13} width="86%" />
+        <SkeletonBlock
+          pulse={pulse}
+          height={11}
+          width="62%"
+          style={styles.tightLineSpacing}
+        />
+      </View>
     </View>
   );
 }
@@ -265,14 +310,18 @@ export function NavHomeLoadingSkeleton({
 
       <View className="gap-2.5">
         {[0, 1, 2].map((item) => (
-          <SourceCardSkeleton key={item} pulse={pulse} shimmer={shimmer} />
+          <HomeCollectionCardSkeleton
+            key={item}
+            pulse={pulse}
+            shimmer={shimmer}
+          />
         ))}
       </View>
     </View>
   );
 }
 
-function SourceCardsLoadingSkeleton({ label }: { label: string }) {
+function HomeCollectionCardsLoadingSkeleton({ label }: { label: string }) {
   const { pulse, shimmer } = useSkeletonMotion();
 
   return (
@@ -283,7 +332,29 @@ function SourceCardsLoadingSkeleton({ label }: { label: string }) {
     >
       <View className="gap-2.5">
         {[0, 1, 2].map((item) => (
-          <SourceCardSkeleton key={item} pulse={pulse} shimmer={shimmer} />
+          <HomeCollectionCardSkeleton
+            key={item}
+            pulse={pulse}
+            shimmer={shimmer}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function SourceGridLoadingSkeleton({ label }: { label: string }) {
+  const { pulse, shimmer } = useSkeletonMotion();
+
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: true }}
+    >
+      <View className="mt-1 flex-row flex-wrap justify-between">
+        {[0, 1, 2, 3].map((item) => (
+          <SourceGridCardSkeleton key={item} pulse={pulse} shimmer={shimmer} />
         ))}
       </View>
     </View>
@@ -291,19 +362,21 @@ function SourceCardsLoadingSkeleton({ label }: { label: string }) {
 }
 
 export function NavHomeCollectionLoadingSkeleton() {
-  return <SourceCardsLoadingSkeleton label="Loading source collections" />;
+  return (
+    <HomeCollectionCardsLoadingSkeleton label="Loading source collections" />
+  );
 }
 
 export function ReadingSourcesLoadingSkeleton() {
-  return <SourceCardsLoadingSkeleton label="Loading reading sources" />;
+  return <SourceGridLoadingSkeleton label="Loading reading sources" />;
 }
 
 export function AudiobookSourcesLoadingSkeleton() {
-  return <SourceCardsLoadingSkeleton label="Loading audiobook sources" />;
+  return <SourceGridLoadingSkeleton label="Loading audiobook sources" />;
 }
 
 export function VisualReadingSourcesLoadingSkeleton() {
-  return <SourceCardsLoadingSkeleton label="Loading visual reading sources" />;
+  return <SourceGridLoadingSkeleton label="Loading visual reading sources" />;
 }
 
 const styles = StyleSheet.create({
@@ -353,6 +426,17 @@ const styles = StyleSheet.create({
     position: "relative",
     overflow: "hidden",
     backgroundColor: rgbaToken("249, 250, 251", 0.94),
+    borderColor: colorTokens.border.subtle,
+  },
+  sourceGridCard: {
+    width: "48%",
+    marginBottom: 14,
+  },
+  sourceGridCover: {
+    position: "relative",
+    overflow: "hidden",
+    aspectRatio: 2 / 3,
+    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08),
     borderColor: colorTokens.border.subtle,
   },
   miniCover: {

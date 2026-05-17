@@ -191,6 +191,10 @@ describe("mobile nav collection renderers", () => {
 
     expect(screen.getByLabelText(loadingLabel)).toBeTruthy();
     expect(screen.queryByLabelText("Loading source collections")).toBeNull();
+    expect(
+      screen.getAllByTestId("nav-source-grid-skeleton-card").length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByTestId("nav-home-collection-skeleton-card")).toBeNull();
   });
 
   it("routes Podcast Sources to the podcast hub without source skeletons", async () => {

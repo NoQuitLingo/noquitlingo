@@ -145,8 +145,33 @@ describe("NavHomeSkeleton", () => {
       expect(text).toContain(label);
       expect(text).not.toContain("Loading source collections");
       expect(copy).not.toContain(label);
+      expect(
+        tree.root.findAll(
+          (node) => node.props.testID === "nav-source-grid-skeleton-card",
+        ),
+      ).not.toHaveLength(0);
+      expect(
+        tree.root.findAll(
+          (node) => node.props.testID === "nav-home-collection-skeleton-card",
+        ),
+      ).toHaveLength(0);
     },
   );
+
+  it("keeps home collection placeholders visually separate from source grid placeholders", () => {
+    const tree = renderTree(<NavHomeCollectionLoadingSkeleton />);
+
+    expect(
+      tree.root.findAll(
+        (node) => node.props.testID === "nav-home-collection-skeleton-card",
+      ),
+    ).not.toHaveLength(0);
+    expect(
+      tree.root.findAll(
+        (node) => node.props.testID === "nav-source-grid-skeleton-card",
+      ),
+    ).toHaveLength(0);
+  });
 
   it("renders animated shimmer overlays on source placeholders", () => {
     const tree = renderTree(<ReadingSourcesLoadingSkeleton />);
