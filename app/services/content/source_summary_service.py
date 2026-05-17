@@ -73,6 +73,25 @@ def _safe_title(value: Any, fallback: str) -> str:
     return fallback
 
 
+def _failed_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | None:
+    if detail.get("index_status") != "failed":
+        return None
+
+    source_format = _safe_title(detail.get("source_format"), "").upper()
+    problem_detail = (
+        f"{source_format} conversion failed. Import a DRM-free EPUB instead."
+        if source_format and source_format != "EPUB"
+        else "This local book couldn't be indexed. Import a valid DRM-free EPUB instead."
+    )
+    return {
+        "summary": problem_detail,
+        "stat": "Conversion failed",
+        "is_problem": True,
+        "problem_label": "Conversion failed",
+        "problem_detail": problem_detail,
+    }
+
+
 async def get_content_source_summary(
     db: AsyncSession,
     *,
@@ -196,6 +215,8 @@ async def _build_content_source_summary(
                 if not is_builtin_local and item.id not in completed_download_item_ids:
                     continue
 
+                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                problem = _failed_reading_item_problem(detail) or {}
                 seen_reading_item_ids.add(item.item_id)
                 collections["reading"].count += 1
                 if _preview_limit(collections["reading"].previews, preview_limit):
@@ -207,8 +228,11 @@ async def _build_content_source_summary(
                             title=_safe_title(item.title, "Untitled"),
                             subtitle=_safe_title(source.title, "EPUB source"),
                             cover_url=item.cover_url,
-                            summary=item.summary,
-                            stat="Ready",
+                            summary=problem.get("summary") or item.summary,
+                            stat=problem.get("stat") or "Ready",
+                            is_problem=bool(problem.get("is_problem")),
+                            problem_label=problem.get("problem_label"),
+                            problem_detail=problem.get("problem_detail"),
                         )
                     )
 

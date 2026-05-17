@@ -149,6 +149,7 @@ async def open_item(
                         await source_subscription_service.materialize_local_book_epub(
                             db=db,
                             item=item,
+                            user_id=user_id,
                         )
                     )
                     updated_detail = (

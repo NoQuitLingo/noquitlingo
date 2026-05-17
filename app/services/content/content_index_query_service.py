@@ -125,7 +125,7 @@ async def resolve_indexed_epub_filename(
             )
 
             try:
-                return await materialize_local_book_epub(db, item)
+                return await materialize_local_book_epub(db, item, user_id=user_id)
             except ValueError as exc:
                 raise HTTPException(
                     status_code=422,

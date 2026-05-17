@@ -159,6 +159,36 @@ async def test_index_reading_content_skips_unmaterialized_local_book(
 
 
 @pytest.mark.asyncio
+async def test_index_reading_content_preserves_failed_local_conversion_status(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session, source_id="builtin:reading:local")
+    item = await _book_item(
+        db_session,
+        source,
+        item_id="local-book-drm",
+        detail={
+            "local_book_id": "local-book-drm",
+            "source_format": "azw3",
+            "index_status": "failed",
+            "index_error": "ebook-convert failed: DRMError",
+        },
+    )
+    calls = []
+    _patch_epub_indexing(monkeypatch, calls, {})
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
+    await db_session.refresh(item)
+    assert calls == []
+    assert count == 0
+    assert stats["skipped"] == 1
+    assert item.detail_json["index_status"] == "failed"
+    assert item.detail_json["index_error"] == "ebook-convert failed: DRMError"
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_materializes_local_epub_before_indexing(
     db_session, monkeypatch
 ):

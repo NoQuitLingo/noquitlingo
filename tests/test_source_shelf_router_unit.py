@@ -859,7 +859,7 @@ async def test_open_mobi_local_book_materializes_epub_before_reading(
 
     monkeypatch.setattr(metadata_ops, "ensure_local_book_epub", fake_refresh_materialize)
 
-    async def fake_materialize(*, db, item):
+    async def fake_materialize(*, db, item, **_kwargs):
         _ = db
         assert item.item_id == "local-book-don-norman"
         return "local-cache/local-book-don-norman.epub"
@@ -879,6 +879,77 @@ async def test_open_mobi_local_book_materializes_epub_before_reading(
     assert (
         open_resp.json()["query"]["book_id"]
         == "local-cache/local-book-don-norman.epub"
+    )
+
+
+@pytest.mark.asyncio
+async def test_open_local_book_conversion_failure_persists_index_problem(
+    client, db_session, monkeypatch, tmp_path
+):
+    from app.services.content import source_subscription_refresh as refresh_ops
+    from app.services.content import source_subscription_service as service
+    from app.services.content.book_conversion_service import BookConversionError
+    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+
+    monkeypatch.setattr(refresh_ops.settings, "EBOOK_CONVERT_BINARY", "ebook-convert")
+
+    fake_paths = SimpleNamespace(
+        local_books=tmp_path / "library" / "books",
+        downloaded_reading=tmp_path / "downloads" / "reading",
+        converted_epub_cache=tmp_path / "cache" / "converted-epub",
+    )
+    monkeypatch.setattr(refresh_ops, "content_paths", fake_paths)
+    monkeypatch.setattr(service, "content_paths", fake_paths)
+
+    azw3 = fake_paths.local_books / "DRM" / "Book.azw3"
+    azw3.parent.mkdir(parents=True, exist_ok=True)
+    azw3.write_bytes(b"azw3")
+
+    monkeypatch.setattr(
+        refresh_ops,
+        "scan_local_book_library",
+        lambda _root: [
+            LocalBookRecord(
+                id="local-book-drm",
+                root=fake_paths.local_books,
+                folder=azw3.parent,
+                title="DRM Book",
+                author=None,
+                language="eng",
+                formats=(LocalBookFormat("azw3", azw3, azw3.stat().st_size),),
+                primary_format="azw3",
+                primary_path=azw3,
+                cover_path=None,
+                metadata_path=None,
+                status="needs_conversion",
+            )
+        ],
+    )
+
+    def fail_conversion(_record, **_kwargs):
+        raise BookConversionError("ebook-convert failed: DRMError")
+
+    monkeypatch.setattr(service, "ensure_local_book_epub", fail_conversion)
+
+    subscription_id = await _refresh_local_reading_subscription(client)
+    shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    item_db_id = shelf_resp.json()["items"][0]["item_db_id"]
+
+    open_resp = await client.post(
+        f"/api/shelf/items/{item_db_id}/open",
+        json={"mode": "reading"},
+    )
+
+    assert open_resp.status_code == 400
+    result = await db_session.execute(
+        select(SourceItem).where(SourceItem.item_id == "local-book-drm")
+    )
+    source_item = result.scalar_one()
+    assert source_item.detail_json["index_status"] == "failed"
+    assert source_item.detail_json["index_error"] == "ebook-convert failed: DRMError"
+    assert source_item.detail_json["metadata_status"] == "failed"
+    assert source_item.detail_json["metadata_message"] == (
+        "ebook-convert failed: DRMError"
     )
 
 
@@ -983,7 +1054,7 @@ async def test_open_local_epub_item_does_not_require_download(
 
     monkeypatch.setattr(refresh_ops, "scan_local_book_library", fake_scan)
 
-    async def fake_materialize(*, db, item):
+    async def fake_materialize(*, db, item, **_kwargs):
         _ = db
         assert item.item_id == "local-book-test"
         return "local-cache/local-book-test.epub"

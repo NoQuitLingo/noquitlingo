@@ -207,4 +207,40 @@ describe("buildSourceSummaryPreviewSources", () => {
     ]);
     expect(sources.podcast).toEqual([]);
   });
+
+  it("preserves failed conversion problem state from summary previews", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      collections: {
+        reading: {
+          count: 1,
+          previews: [
+            {
+              id: "epub:1:local-book-drm",
+              source_type: "epub",
+              item_id: "local-book-drm",
+              title: "DRM Book",
+              subtitle: "Local EPUB Library",
+              summary: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+              stat: "Conversion failed",
+              is_problem: true,
+              problem_label: "Conversion failed",
+              problem_detail:
+                "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+            },
+          ],
+        },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+
+    expect(sources.reading[0]).toMatchObject({
+      itemId: "local-book-drm",
+      stat: "Conversion failed",
+      isProblem: true,
+      problemLabel: "Conversion failed",
+      problemDetail: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+    });
+  });
 });

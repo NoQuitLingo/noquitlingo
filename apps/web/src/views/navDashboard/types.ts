@@ -98,6 +98,9 @@ export interface SourceSummaryPreviewItem {
   cover_url?: string | null;
   summary?: string | null;
   stat?: string | null;
+  is_problem?: boolean | null;
+  problem_label?: string | null;
+  problem_detail?: string | null;
 }
 
 export interface SourceSummaryCollection {
@@ -185,4 +188,5 @@ export interface EpubDetail {
   hasSentenceStudyUnits: boolean;
   chapterCount: number;
   studiedCount: number;
+  error?: string | null;
 }

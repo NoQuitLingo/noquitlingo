@@ -51,6 +51,7 @@ from app.services.content.source_subscription_discover import (
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content import source_subscription_downloads as download_ops
 from app.services.content import source_subscription_refresh as refresh_ops
+from app.services.core.cache_service import cache_service
 
 
 DISCOVER_SCHEMA_VERSION = "1.0"
@@ -964,7 +965,7 @@ async def _resolve_user_accessible_local_book_epub_filename(
         return None
 
     try:
-        return await materialize_local_book_epub(db, item)
+        return await materialize_local_book_epub(db, item, user_id=user_id)
     except ValueError:
         return None
 
@@ -1060,6 +1061,7 @@ async def materialize_local_book_epub(
     item: SourceItem,
     *,
     commit: bool = True,
+    user_id: str | None = None,
 ) -> str:
     detail = dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
     existing_filename = detail.get("epub_filename")
@@ -1077,6 +1079,21 @@ async def materialize_local_book_epub(
             timeout_seconds=settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
         )
     except BookConversionError as exc:
+        message = str(exc)
+        now = utc_now()
+        detail["index_status"] = "failed"
+        detail["index_error"] = message
+        detail["metadata_status"] = "failed"
+        detail["metadata_message"] = message
+        detail["indexed_at"] = now.isoformat()
+        item.detail_json = detail
+        item.updated_at = now
+        if commit:
+            await db.commit()
+            if user_id:
+                await cache_service.bump_version("content", user_id)
+        else:
+            await db.flush()
         raise ValueError(str(exc)) from exc
 
     detail["epub_filename"] = filename
@@ -1089,6 +1106,8 @@ async def materialize_local_book_epub(
     item.capabilities_json = capabilities
     if commit:
         await db.commit()
+        if user_id:
+            await cache_service.bump_version("content", user_id)
     else:
         await db.flush()
     return filename

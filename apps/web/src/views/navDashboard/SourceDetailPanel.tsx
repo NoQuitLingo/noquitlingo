@@ -75,6 +75,10 @@ export function SourceDetailPanel({
     );
   }
 
+  const sourceProblemDetail = activeSource.isProblem
+    ? activeSource.problemDetail || activeSource.summary
+    : null;
+
   return (
     <main className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
       <button type="button" onClick={onBack} className={`${backButtonClass} mb-6`}>
@@ -103,34 +107,47 @@ export function SourceDetailPanel({
             {activeSource.summary}
           </p>
 
-          <div className="mb-3 flex items-center justify-between sm:mb-4">
-            <h2 className="text-lg font-bold text-text-primary">Study Modes</h2>
-            <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-              Select to start
-            </span>
-          </div>
+          {sourceProblemDetail ? (
+            <div className="rounded-2xl border border-semantic-warning/40 bg-semantic-warning/10 p-4 shadow-lg backdrop-blur-xl">
+              <p className="text-sm font-bold text-text-primary">
+                Source unavailable
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-text-secondary">
+                {sourceProblemDetail}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="mb-3 flex items-center justify-between sm:mb-4">
+                <h2 className="text-lg font-bold text-text-primary">Study Modes</h2>
+                <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                  Select to start
+                </span>
+              </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {sourceModes.map((mode) => {
-              const ModeIcon = mode.icon;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => onNavigateMode(mode.path)}
-                  className="group rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
-                >
-                  <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-bg-base text-text-primary transition group-hover:bg-accent-primary group-hover:text-text-inverse">
-                    <ModeIcon className="h-5 w-5" />
-                  </div>
-                  <p className="mb-1 font-bold text-text-primary">{mode.title}</p>
-                  <p className="text-sm text-text-muted">{mode.description}</p>
-                </button>
-              );
-            })}
-          </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {sourceModes.map((mode) => {
+                  const ModeIcon = mode.icon;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => onNavigateMode(mode.path)}
+                      className="group rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
+                    >
+                      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-bg-base text-text-primary transition group-hover:bg-accent-primary group-hover:text-text-inverse">
+                        <ModeIcon className="h-5 w-5" />
+                      </div>
+                      <p className="mb-1 font-bold text-text-primary">{mode.title}</p>
+                      <p className="text-sm text-text-muted">{mode.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
-          {activeSource.sourceType === "epub" && epubDetailLoading ? (
+          {activeSource.sourceType === "epub" && epubDetailLoading && !sourceProblemDetail ? (
             <div className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-text-muted">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Loading chapter status...

@@ -318,3 +318,56 @@ async def test_content_source_summary_can_build_one_collection_only(db_session, 
     assert response.collections["reading"].count == 1
     assert response.collections["reading"].previews[0].title == "Summary Reading"
     assert response.collections["audiobook"].count == 0
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_marks_failed_local_conversion_preview(db_session):
+    reading_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="u1",
+            source_db_id=reading_source.id,
+            status="active",
+        )
+    )
+    db_session.add(
+        SourceItem(
+            source_db_id=reading_source.id,
+            item_id="local-book-drm",
+            title="DRM Book",
+            item_type="book",
+            status="active",
+            summary="Local AZW3 resource. Conversion to EPUB is required before reading.",
+            detail_json={
+                "local_book_id": "local-book-drm",
+                "source_format": "azw3",
+                "index_status": "failed",
+                "index_error": "ebook-convert failed: DRMError",
+            },
+            capabilities_json={"reading": "derivable", "sentence_study": "derivable"},
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="reading",
+    )
+
+    preview = response.collections["reading"].previews[0]
+    assert preview.stat == "Conversion failed"
+    assert preview.is_problem is True
+    assert preview.problem_label == "Conversion failed"
+    assert preview.problem_detail == (
+        "AZW3 conversion failed. Import a DRM-free EPUB instead."
+    )

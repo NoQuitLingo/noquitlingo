@@ -683,6 +683,99 @@ describe("NavDashboard behavior", () => {
     expect(await screen.findByText("Study Modes")).toBeVisible();
   });
 
+  it("shows a source problem instead of study modes when EPUB detail loading fails", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockImplementation(
+      async (options?: { collection?: string; previewLimit?: number }) => ({
+        schema_version: "1.0",
+        collections: {
+          reading:
+            options?.collection === "reading"
+              ? {
+                  count: 1,
+                  previews: [
+                    {
+                      id: "epub:902:local-book-drm",
+                      source_type: "epub",
+                      item_id: "local-book-drm",
+                      title: "DRM Book",
+                      subtitle: "Local EPUB Library",
+                    },
+                  ],
+                }
+              : { count: 0, previews: [] },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      }),
+    );
+    navMocks.getEpubUnitsWithStatus.mockRejectedValue(
+      new Error("Local book conversion failed"),
+    );
+
+    render(
+      <MemoryRouter
+        initialEntries={["/nav?collection=reading&source=epub:902:local-book-drm"]}
+      >
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Source unavailable")).toBeVisible();
+    expect(screen.getAllByText("Local book conversion failed").length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText("Immersive Reading")).not.toBeInTheDocument();
+  });
+
+  it("does not request EPUB unit status for a known problem source", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockImplementation(
+      async (options?: { collection?: string; previewLimit?: number }) => ({
+        schema_version: "1.0",
+        collections: {
+          reading:
+            options?.collection === "reading"
+              ? {
+                  count: 1,
+                  previews: [
+                    {
+                      id: "epub:902:local-book-drm",
+                      source_type: "epub",
+                      item_id: "local-book-drm",
+                      title: "DRM Book",
+                      subtitle: "Local EPUB Library",
+                      summary:
+                        "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+                      stat: "Conversion failed",
+                      is_problem: true,
+                      problem_label: "Conversion failed",
+                      problem_detail:
+                        "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+                    },
+                  ],
+                }
+              : { count: 0, previews: [] },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      }),
+    );
+
+    render(
+      <MemoryRouter
+        initialEntries={["/nav?collection=reading&source=epub:902:local-book-drm"]}
+      >
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Source unavailable")).toBeVisible();
+    expect(navMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
+  });
+
   it("prioritizes the active source cover on direct source load", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     navMocks.getSourceSummary.mockImplementation(

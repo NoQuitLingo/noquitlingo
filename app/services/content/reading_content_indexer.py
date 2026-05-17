@@ -44,6 +44,14 @@ def _should_materialize_local_epub(item: SourceItem) -> bool:
     )
 
 
+def _has_failed_local_materialization(item: SourceItem) -> bool:
+    detail = _detail_dict(item)
+    return (
+        isinstance(detail.get("local_book_id"), str)
+        and detail.get("index_status") == "failed"
+    )
+
+
 async def refresh_builtin_reading_source_items(db: AsyncSession) -> int:
     from app.services.content.source_subscription_service import (
         refresh_builtin_local_source_items,
@@ -156,6 +164,12 @@ async def index_reading_content(
                 continue
 
         if not filename:
+            if (
+                source.source_id == BUILTIN_READING_SOURCE_ID
+                and _has_failed_local_materialization(item)
+            ):
+                stats["skipped"] += 1
+                continue
             status = (
                 "pending_materialization"
                 if source.source_id == BUILTIN_READING_SOURCE_ID

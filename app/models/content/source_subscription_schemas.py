@@ -185,6 +185,9 @@ class SourceCollectionPreviewItem(BaseModel):
     cover_url: Optional[str] = None
     summary: Optional[str] = None
     stat: Optional[str] = None
+    is_problem: bool = False
+    problem_label: Optional[str] = None
+    problem_detail: Optional[str] = None
 
 
 class SourceCollectionSummary(BaseModel):

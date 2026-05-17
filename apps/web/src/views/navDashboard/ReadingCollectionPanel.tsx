@@ -9,6 +9,7 @@ import {
   getEpubUnitsWithStatus,
   getSourceSummary,
 } from "../../api/navDashboard";
+import { ApiError } from "../../api/auth";
 import { getUnifiedArticleActivityTimestamp } from "../../components/shared/articleMetricLabel";
 import { readingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
@@ -32,6 +33,26 @@ import type {
 } from "./types";
 
 const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
+
+const getEpubDetailErrorMessage = (error: unknown) => {
+  if (error instanceof ApiError) {
+    const details = error.details;
+    if (details && typeof details === "object") {
+      const detailRecord = details as Record<string, unknown>;
+      if (typeof detailRecord.message === "string" && detailRecord.message.trim()) {
+        return detailRecord.message.trim();
+      }
+      if (typeof detailRecord.error === "string" && detailRecord.error.trim()) {
+        return detailRecord.error.trim();
+      }
+    }
+    return error.message;
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  return "This source couldn't be opened.";
+};
 
 export function ReadingCollectionPanel({
   collectionDescription,
@@ -135,6 +156,7 @@ export function ReadingCollectionPanel({
           hasSentenceStudyUnits: false,
           chapterCount: 0,
           studiedCount: 0,
+          error: null,
         },
       };
     });
@@ -166,9 +188,11 @@ export function ReadingCollectionPanel({
           hasSentenceStudyUnits,
           chapterCount: units.length,
           studiedCount,
+          error: null,
         },
       }));
-    } catch {
+    } catch (detailError) {
+      const errorMessage = getEpubDetailErrorMessage(detailError);
       setEpubDetails((prev) => ({
         ...prev,
         [bookId]: {
@@ -178,6 +202,7 @@ export function ReadingCollectionPanel({
           hasSentenceStudyUnits: false,
           chapterCount: 0,
           studiedCount: 0,
+          error: errorMessage,
         },
       }));
     }
@@ -190,6 +215,11 @@ export function ReadingCollectionPanel({
         const detail = epubDetails[source.itemId];
         const catalogMeta = epubCatalogMetaByItemId[source.itemId];
         const failedConversion = catalogMeta?.indexStatus === "failed";
+        const detailError =
+          typeof detail?.error === "string" && detail.error.trim()
+            ? detail.error.trim()
+            : "";
+        const hasProblem = source.isProblem || failedConversion || Boolean(detailError);
         const sourceFormat = safeTitle(catalogMeta?.sourceFormat, "")
           .trim()
           .toUpperCase();
@@ -201,6 +231,9 @@ export function ReadingCollectionPanel({
           failedConversion && sourceFormat && sourceFormat !== "EPUB"
             ? `${failureLabel}. Import a DRM-free EPUB instead.`
             : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
+        const problemDetail = failedConversion
+          ? failureSummary
+          : detailError || source.problemDetail;
 
         return {
           ...source,
@@ -209,17 +242,23 @@ export function ReadingCollectionPanel({
             catalogMeta?.coverImage ||
             epubCoverByItemId[source.itemId] ||
             undefined,
-          stat: failedConversion
-            ? "Conversion failed"
+          stat: hasProblem
+            ? failedConversion
+              ? "Conversion failed"
+              : detailError
+                ? "Unavailable"
+                : source.stat
             : detail
               ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
               : source.stat,
-          ...(failedConversion
+          ...(hasProblem
             ? {
-                summary: failureSummary,
+                summary: problemDetail || source.summary,
                 isProblem: true,
-                problemLabel: "Conversion failed",
-                problemDetail: failureSummary,
+                problemLabel: failedConversion
+                  ? "Conversion failed"
+                  : source.problemLabel || "Unavailable",
+                problemDetail,
               }
             : {}),
         };
@@ -242,7 +281,7 @@ export function ReadingCollectionPanel({
   );
 
   useEffect(() => {
-    if (activeSource?.sourceType === "epub") {
+    if (activeSource?.sourceType === "epub" && !activeSource.isProblem) {
       void ensureEpubDetail(activeSource.itemId);
     }
   }, [activeSource, ensureEpubDetail]);

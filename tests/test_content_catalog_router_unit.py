@@ -523,7 +523,7 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
     async def _refresh_content_index(*, scope: str, wait: bool, reason: str):
         return {"status": "completed", "stats": {"indexed_units": 0}}
 
-    async def _materialize_local_book_epub(db, materialized_item):
+    async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
         assert db is db_session
         assert materialized_item.item_id == "local-book-7455be1153417bc4"
         detail = dict(materialized_item.detail_json)
