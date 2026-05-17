@@ -117,6 +117,7 @@ async def get_content_units_with_status(
             user_id=user_id,
             source_type=source_type,
             item_id=item_id,
+            include_status=True,
         )
     except HTTPException as exc:
         if exc.status_code != 404 or exc.detail != "Indexed content units not ready":

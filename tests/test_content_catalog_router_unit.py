@@ -183,6 +183,50 @@ async def test_epub_catalog_and_units_read_index_without_provider_scan(
 
 
 @pytest.mark.asyncio
+async def test_indexed_epub_units_with_status_includes_saved_reading_progress(
+    db_session, monkeypatch
+):
+    await _seed_indexed_epub(db_session, user_id="u_indexed_status")
+    db_session.add(
+        ContentProgress(
+            user_id="u_indexed_status",
+            source_type="epub",
+            source_id="epub:stable-book:0",
+            anchor_kind="sentence",
+            anchor_index=4,
+            updated_at=datetime(2026, 1, 5, 9, 0, 0),
+        )
+    )
+    await db_session.flush()
+
+    class _ProviderBoom:
+        def __init__(self):
+            pass
+
+        list_books = _boom
+        get_articles = _boom
+        resolve_filename = _boom
+
+    _patch_epub_provider(monkeypatch, _ProviderBoom)
+
+    payload = await router.get_content_units_with_status(
+        "epub",
+        "book-1.epub",
+        "u_indexed_status",
+        db_session,
+    )
+
+    unit = payload["units"][0]
+    assert unit["status"] == "completed"
+    assert unit["content_progress"] == {
+        "anchor": {"kind": "sentence", "index": 4},
+        "current_index": 5,
+        "total": 5,
+        "updated_at": "2026-01-05T09:00:00",
+    }
+
+
+@pytest.mark.asyncio
 async def test_comic_catalog_and_units_read_index_without_provider_scan(
     db_session, monkeypatch
 ):

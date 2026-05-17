@@ -12,6 +12,7 @@ from app.models.orm import (
     SourceItemUnit,
     UserSourceSubscription,
 )
+from app.services.content.content_catalog_service import build_content_progress_payload
 from app.services.content.visual_reading_library_service import (
     _derive_card_state,
     _problem_label,
@@ -191,6 +192,50 @@ def _unit_payload(unit: SourceItemUnit) -> dict[str, Any]:
     }
 
 
+async def _epub_progress_by_source_id(
+    db: AsyncSession,
+    user_id: str,
+    source_ids: list[str],
+) -> dict[str, ContentProgress]:
+    if not source_ids:
+        return {}
+    result = await db.execute(
+        select(ContentProgress).where(
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == "epub",
+            ContentProgress.source_id.in_(source_ids),
+        )
+    )
+    return {str(row.source_id): row for row in result.scalars().all()}
+
+
+async def _attach_epub_unit_statuses(
+    db: AsyncSession,
+    user_id: str,
+    units: list[dict[str, Any]],
+) -> None:
+    progress_by_source_id = await _epub_progress_by_source_id(
+        db,
+        user_id,
+        [str(unit.get("source_id") or "") for unit in units if unit.get("source_id")],
+    )
+    for unit in units:
+        progress_total = max(int(unit.get("progress_total") or 0), 0)
+        content_progress = build_content_progress_payload(
+            progress_by_source_id.get(str(unit.get("source_id") or "")),
+            progress_total,
+        )
+        progress_current = int(content_progress["current_index"])
+        if progress_total > 0 and progress_current >= progress_total:
+            status = "completed"
+        elif progress_current > 0:
+            status = "in_progress"
+        else:
+            status = "not_started"
+        unit["content_progress"] = content_progress
+        unit["status"] = status
+
+
 async def _active_units(db: AsyncSession, source_item_id: int) -> list[SourceItemUnit]:
     units_result = await db.execute(
         select(SourceItemUnit)
@@ -206,6 +251,7 @@ async def list_indexed_units(
     user_id: str,
     source_type: str,
     item_id: str,
+    include_status: bool = False,
 ) -> dict[str, Any]:
     if source_type == "epub":
         rows = await _indexed_epub_items(db, user_id)
@@ -232,6 +278,9 @@ async def list_indexed_units(
     units = await _active_units(db, item.id)
     if not units:
         raise HTTPException(status_code=404, detail="Indexed content units not ready")
+    unit_payloads = [_unit_payload(unit) for unit in units]
+    if include_status and source_type == "epub":
+        await _attach_epub_unit_statuses(db, user_id, unit_payloads)
 
     return {
         "source_type": source_type,
@@ -239,7 +288,7 @@ async def list_indexed_units(
         "title": item.title,
         "total_units": len(units),
         "toc": _detail(item).get("toc") or [],
-        "units": [_unit_payload(unit) for unit in units],
+        "units": unit_payloads,
     }
 
 
