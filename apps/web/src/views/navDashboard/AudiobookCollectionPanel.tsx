@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getSourceSummary } from "../../api/navDashboard";
+import { audiobookCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
 import { buildSourceSummaryPreviewSources } from "./sourceCards";
 import { findSourceCardById } from "./sourceLookup";
@@ -87,6 +88,7 @@ export function AudiobookCollectionPanel({
         activeSource={activeSource}
         collectionTitle={collectionTitle}
         error={error}
+        LoadingSkeleton={audiobookCollectionRenderer.LoadingSkeleton}
         loading={loading}
         onBack={onBack}
         onNavigateMode={onNavigateMode}
@@ -106,6 +108,7 @@ export function AudiobookCollectionPanel({
       onBack={onBack}
       onOpenSource={onOpenSource}
       onRetry={() => void loadData({ force: true })}
+      renderer={audiobookCollectionRenderer}
       sources={sources}
       sourcesLoaded={loaded}
     />

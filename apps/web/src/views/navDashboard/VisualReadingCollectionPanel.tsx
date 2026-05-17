@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Images } from "lucide-react";
 
 import { getComicCatalog } from "../../api/navDashboard";
+import { visualReadingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
 import { elevatedCardClass } from "./coverCard";
 import { buildComicSourceCards } from "./sourceCards";
@@ -82,6 +83,7 @@ export function VisualReadingCollectionPanel({
         activeSource={activeSource}
         collectionTitle={collectionTitle}
         error={error}
+        LoadingSkeleton={visualReadingCollectionRenderer.LoadingSkeleton}
         loading={loading}
         onBack={onBack}
         onNavigateMode={onNavigateMode}
@@ -117,6 +119,7 @@ export function VisualReadingCollectionPanel({
       onBack={onBack}
       onOpenSource={onOpenSource}
       onRetry={() => void loadData({ force: true })}
+      renderer={visualReadingCollectionRenderer}
       sources={sources}
       sourcesLoaded={loaded}
     />

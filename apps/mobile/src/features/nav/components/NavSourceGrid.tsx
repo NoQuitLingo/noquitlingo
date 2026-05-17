@@ -12,6 +12,7 @@ import {
 
 import { CoverCard } from "../../../components/nav/NavCards";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import type { MobileSourceCardRenderer } from "../collectionRenderers";
 import type { SourceCard } from "../navTypes";
 
 const INITIAL_RENDER_COUNT = 8;
@@ -24,6 +25,7 @@ type NavSourceGridProps = {
   sourceCardWidth: number;
   resolveRenderCoverUri: (uri?: string) => string | undefined;
   onOpenSource: (source: SourceCard) => void;
+  renderSourceCard?: MobileSourceCardRenderer;
   ListHeaderComponent?: React.ReactElement | null;
   contentContainerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
@@ -34,6 +36,8 @@ type SourceGridCardProps = {
   cellStyle: StyleProp<ViewStyle>;
   resolveRenderCoverUri: (uri?: string) => string | undefined;
   onOpenSource: (source: SourceCard) => void;
+  renderSourceCard?: MobileSourceCardRenderer;
+  sourceCardWidth: number;
 };
 
 const styles = StyleSheet.create({
@@ -113,8 +117,10 @@ const problemBadgeTestId = (sourceId: string) =>
 const SourceGridCard = memo(function SourceGridCard({
   cellStyle,
   onOpenSource,
+  renderSourceCard,
   resolveRenderCoverUri,
   source,
+  sourceCardWidth,
 }: SourceGridCardProps) {
   const [showProblemReason, setShowProblemReason] = useState(false);
   const handlePress = useCallback(() => {
@@ -123,6 +129,19 @@ const SourceGridCard = memo(function SourceGridCard({
   const toggleProblemReason = useCallback(() => {
     setShowProblemReason((value) => !value);
   }, []);
+
+  if (renderSourceCard) {
+    return (
+      <View className="mb-2" style={cellStyle}>
+        {renderSourceCard({
+          source,
+          sourceCardWidth,
+          resolveRenderCoverUri,
+          onOpenSource,
+        })}
+      </View>
+    );
+  }
 
   return (
     <View className="mb-2" style={cellStyle}>
@@ -187,6 +206,7 @@ export function NavSourceGrid({
   contentContainerStyle,
   ListHeaderComponent,
   onOpenSource,
+  renderSourceCard,
   resolveRenderCoverUri,
   sourceCardWidth,
   sources,
@@ -202,11 +222,13 @@ export function NavSourceGrid({
       <SourceGridCard
         cellStyle={cellStyle}
         source={item}
+        sourceCardWidth={sourceCardWidth}
         resolveRenderCoverUri={resolveRenderCoverUri}
         onOpenSource={onOpenSource}
+        renderSourceCard={renderSourceCard}
       />
     ),
-    [cellStyle, onOpenSource, resolveRenderCoverUri],
+    [cellStyle, onOpenSource, renderSourceCard, resolveRenderCoverUri, sourceCardWidth],
   );
 
   const keyExtractor = useCallback((item: SourceCard) => item.id, []);

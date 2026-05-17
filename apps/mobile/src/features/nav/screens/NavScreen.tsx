@@ -55,14 +55,15 @@ import {
   SectionHeader,
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
+import { mobileCollectionRenderers } from "../collectionRenderers";
 import { DiscoverRailSection } from "../components/DiscoverRailSection";
 import {
   NAV_SOURCE_GRID_COLUMN_GAP,
   NavSourceGrid,
 } from "../components/NavSourceGrid";
 import {
+  NavHomeCollectionLoadingSkeleton,
   NavHomeLoadingSkeleton,
-  NavSourcesLoadingSkeleton,
 } from "../components/NavHomeSkeleton";
 import { NavHomeEntrance } from "../components/NavHomeEntrance";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
@@ -495,6 +496,9 @@ export default function NavScreen() {
     activeCollectionId && activeSourceId
       ? findSourceCardById(collectionSources[activeCollectionId], activeSourceId)
       : null;
+  const activeCollectionRenderer = activeCollectionId
+    ? mobileCollectionRenderers[activeCollectionId]
+    : null;
 
   useEffect(() => {
     if (
@@ -944,6 +948,7 @@ export default function NavScreen() {
           sourceCardWidth={sourceCardWidth}
           resolveRenderCoverUri={resolveRenderCoverUri}
           onOpenSource={openSource}
+          renderSourceCard={activeCollectionRenderer?.renderSourceCard}
           ListHeaderComponent={collectionHeader}
           contentContainerStyle={navScreenStyles.collectionListContent}
           style={surfaceStyles.pageBackground}
@@ -1138,7 +1143,7 @@ export default function NavScreen() {
                   />
 
                   {homeSourcesLoading ? (
-                    <NavSourcesLoadingSkeleton />
+                    <NavHomeCollectionLoadingSkeleton />
                   ) : homeSourcesError ? (
                     <View
                       className="bg-bg-surface border border-border-default rounded-2xl p-4"
@@ -1232,7 +1237,9 @@ export default function NavScreen() {
             {collectionHeader}
 
             {collectionSourcesLoading ? (
-              <NavSourcesLoadingSkeleton />
+              activeCollectionRenderer ? (
+                <activeCollectionRenderer.LoadingSkeleton />
+              ) : null
             ) : collectionSourcesError ? (
               <View
                 className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
@@ -1300,36 +1307,45 @@ export default function NavScreen() {
                     className="mb-2"
                     style={{ width: sourceCardWidth }}
                   >
-                    <TouchableOpacity onPress={() => openSource(source)}>
-                      <CoverCard
-                        title={source.title}
-                        subtitle={source.subtitle}
-                        coverGlyph={source.coverGlyph}
-                        coverImage={resolveRenderCoverUri(source.coverImage)}
-                        toneIndex={source.toneIndex}
-                        typeLabel={
-                          source.sourceType === "epub"
-                            ? "EPUB"
-                            : source.sourceType.toUpperCase()
-                        }
-                        problemLabel={source.isProblem ? "FAILED" : undefined}
-                        showBorder={false}
-                      />
-                      <View className="mt-2 min-h-[48px]">
-                        <Text
-                          className="text-text-primary text-xs font-bold"
-                          numberOfLines={2}
-                        >
-                          {source.title}
-                        </Text>
-                        <Text
-                          className="text-text-muted text-[11px] mt-0.5"
-                          numberOfLines={1}
-                        >
-                          {source.subtitle}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
+                    {activeCollectionRenderer?.renderSourceCard ? (
+                      activeCollectionRenderer.renderSourceCard({
+                        source,
+                        sourceCardWidth,
+                        resolveRenderCoverUri,
+                        onOpenSource: openSource,
+                      })
+                    ) : (
+                      <TouchableOpacity onPress={() => openSource(source)}>
+                        <CoverCard
+                          title={source.title}
+                          subtitle={source.subtitle}
+                          coverGlyph={source.coverGlyph}
+                          coverImage={resolveRenderCoverUri(source.coverImage)}
+                          toneIndex={source.toneIndex}
+                          typeLabel={
+                            source.sourceType === "epub"
+                              ? "EPUB"
+                              : source.sourceType.toUpperCase()
+                          }
+                          problemLabel={source.isProblem ? "FAILED" : undefined}
+                          showBorder={false}
+                        />
+                        <View className="mt-2 min-h-[48px]">
+                          <Text
+                            className="text-text-primary text-xs font-bold"
+                            numberOfLines={2}
+                          >
+                            {source.title}
+                          </Text>
+                          <Text
+                            className="text-text-muted text-[11px] mt-0.5"
+                            numberOfLines={1}
+                          >
+                            {source.subtitle}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 ))}
               </View>
@@ -1355,7 +1371,9 @@ export default function NavScreen() {
             </TouchableOpacity>
 
             {sourceViewLoading ? (
-              <NavSourcesLoadingSkeleton />
+              activeCollectionRenderer ? (
+                <activeCollectionRenderer.LoadingSkeleton />
+              ) : null
             ) : collectionSourcesError ? (
               <View
                 className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"

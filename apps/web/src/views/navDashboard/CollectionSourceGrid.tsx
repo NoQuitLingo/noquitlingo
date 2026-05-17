@@ -6,7 +6,7 @@ import {
   CoverCard,
   elevatedCardClass,
 } from "./coverCard";
-import { NavSourcesLoadingSkeleton } from "./NavDashboardSkeleton";
+import type { CollectionRenderer } from "./collectionRenderers";
 import type { SourceCard } from "./types";
 
 export function CollectionSourceGrid({
@@ -18,6 +18,7 @@ export function CollectionSourceGrid({
   onBack,
   onOpenSource,
   onRetry,
+  renderer,
   sources,
   sourcesLoaded,
 }: {
@@ -29,6 +30,7 @@ export function CollectionSourceGrid({
   onBack: () => void;
   onOpenSource: (source: SourceCard) => void;
   onRetry: () => void;
+  renderer: CollectionRenderer;
   sources: SourceCard[];
   sourcesLoaded: boolean;
 }) {
@@ -51,7 +53,7 @@ export function CollectionSourceGrid({
       </div>
 
       {loading && !sourcesLoaded ? (
-        <NavSourcesLoadingSkeleton />
+        <renderer.LoadingSkeleton />
       ) : error && !sourcesLoaded ? (
         <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
           <p className="text-sm font-semibold text-text-primary">
@@ -73,10 +75,20 @@ export function CollectionSourceGrid({
           {sources.map((source, index) => {
             const cardBody = (
               <>
-                <CoverCard
-                  item={source}
-                  imagePriority={index === priorityCoverIndex ? "high" : undefined}
-                />
+                {renderer.renderSourceCard ? (
+                  renderer.renderSourceCard({
+                    source,
+                    imagePriority:
+                      index === priorityCoverIndex ? "high" : undefined,
+                  })
+                ) : (
+                  <CoverCard
+                    item={source}
+                    imagePriority={
+                      index === priorityCoverIndex ? "high" : undefined
+                    }
+                  />
+                )}
                 <div className="mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
                   <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm sm:line-clamp-1">
                     {source.title}

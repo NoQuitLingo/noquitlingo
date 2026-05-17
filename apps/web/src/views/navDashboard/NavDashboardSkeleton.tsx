@@ -95,6 +95,32 @@ function CollectionCardSkeleton({ index }: { index: number }) {
   );
 }
 
+function SourceCardSkeleton({ index }: { index: number }) {
+  const toneClass = coverToneClasses[index % coverToneClasses.length];
+
+  return (
+    <div className="text-left">
+      <div
+        className={`relative aspect-[2/3] overflow-hidden rounded-2xl border border-border bg-gradient-to-br ${toneClass} shadow-xl shadow-text-primary/5 backdrop-blur-xl sm:rounded-[1.7rem]`}
+      >
+        <SkeletonSheen />
+        <div className="absolute inset-x-[12%] top-[12%] space-y-2 rounded-xl bg-bg-elevated/45 p-3 ring-1 ring-border-subtle/45">
+          <SkeletonBlock className="h-3 w-4/5" />
+          <SkeletonBlock className="h-2.5 w-3/5" />
+        </div>
+        <div className="absolute bottom-4 left-3 right-3 space-y-2">
+          <SkeletonBlock className="h-3.5 w-3/4" />
+          <SkeletonBlock className="h-3 w-1/2" />
+        </div>
+      </div>
+      <div className="mt-3 min-h-[60px] space-y-2 [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
+        <SkeletonBlock className="h-3.5 w-5/6" />
+        <SkeletonBlock className="h-3 w-2/3" />
+      </div>
+    </div>
+  );
+}
+
 export function NavDashboardLoadingSkeleton() {
   return (
     <main
@@ -126,13 +152,13 @@ export function NavDashboardLoadingSkeleton() {
           </div>
           <SkeletonBlock className="h-7 w-28" />
         </div>
-        <NavSourcesLoadingSkeleton />
+        <NavCollectionsLoadingSkeleton />
       </section>
     </main>
   );
 }
 
-export function NavSourcesLoadingSkeleton() {
+export function NavCollectionsLoadingSkeleton() {
   return (
     <div
       role="status"
@@ -143,6 +169,26 @@ export function NavSourcesLoadingSkeleton() {
       <span className="sr-only">Loading source collections</span>
       {[0, 1, 2].map((item) => (
         <CollectionCardSkeleton key={item} index={item} />
+      ))}
+    </div>
+  );
+}
+
+export function NavSourceCardsLoadingSkeleton({
+  label = "Loading sources",
+}: {
+  label?: string;
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={label}
+      className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
+    >
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2, 3, 4].map((item) => (
+        <SourceCardSkeleton key={item} index={item} />
       ))}
     </div>
   );

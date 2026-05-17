@@ -124,6 +124,28 @@ describe("NavSourceGrid", () => {
     expect(latestFlatListProps.removeClippedSubviews).toBe(true);
   });
 
+  it("uses a custom source card renderer without disabling FlatList virtualization", async () => {
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(
+        <NavSourceGrid
+          sources={[makeSource(1)]}
+          sourceCardWidth={160}
+          resolveRenderCoverUri={(uri) => uri}
+          onOpenSource={vi.fn()}
+          renderSourceCard={({ source }) =>
+            React.createElement("Text", null, `custom:${source.title}`)
+          }
+        />,
+      );
+    });
+
+    expect(latestFlatListProps.numColumns).toBe(2);
+    expect(latestFlatListProps.initialNumToRender).toBeLessThan(80);
+    expect(latestFlatListProps.maxToRenderPerBatch).toBeLessThan(80);
+    expect(collectVisibleText(tree.toJSON())).toContain("custom:Book 1");
+  });
+
   it("keeps failed source details behind the cover badge tooltip", async () => {
     const source = {
       ...makeSource(1),

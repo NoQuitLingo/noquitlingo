@@ -13,6 +13,16 @@ function createDeferred<T>() {
   return { promise, resolve };
 }
 
+const emptySourceSummary = () => ({
+  schema_version: "1.0",
+  collections: {
+    reading: { count: 0, previews: [] },
+    podcast: { count: 0, previews: [] },
+    audiobook: { count: 0, previews: [] },
+    "visual-reading": { count: 0, previews: [] },
+  },
+});
+
 const navMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   createSubscription: vi.fn(),
@@ -404,7 +414,7 @@ describe("NavDashboard behavior", () => {
       });
     });
     expect(
-      screen.getByRole("status", { name: /loading source collections/i }),
+      screen.getByRole("status", { name: /loading reading sources/i }),
     ).toBeVisible();
 
     detailSummary.resolve({
@@ -429,6 +439,183 @@ describe("NavDashboard behavior", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Atlantic March 2026").length).toBeGreaterThan(0);
     });
+  });
+
+  it("shows collection loading instead of the home skeleton when Reading Sources opens before home critical data finishes", async () => {
+    const critical = createDeferred<{ items: unknown[] }>();
+    navMocks.getContinueItems.mockReturnValue(critical.promise);
+    const detailSummary = createDeferred<{
+      schema_version: string;
+      collections: Record<string, { count: number; previews: unknown[] }>;
+    }>();
+    navMocks.getSourceSummary.mockImplementation(
+      async (options?: { collection?: string; previewLimit?: number }) => {
+        if (options?.collection === "reading") {
+          return detailSummary.promise;
+        }
+        return {
+          schema_version: "1.0",
+          collections: {
+            reading: { count: 0, previews: [] },
+            podcast: { count: 0, previews: [] },
+            audiobook: { count: 0, previews: [] },
+            "visual-reading": { count: 0, previews: [] },
+          },
+        };
+      },
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Reading Sources")).toBeVisible();
+    expect(
+      screen.getByRole("status", { name: /loading reading sources/i }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("status", { name: /loading home dashboard/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: /loading source collections/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      route: "/nav?collection=reading",
+      title: "Reading Sources",
+      label: /loading reading sources/i,
+      setup: () => {
+        const detailSummary = createDeferred<ReturnType<typeof emptySourceSummary>>();
+        navMocks.getSourceSummary.mockImplementation(
+          async (options?: { collection?: string; previewLimit?: number }) => {
+            if (options?.collection === "reading") {
+              return detailSummary.promise;
+            }
+            return emptySourceSummary();
+          },
+        );
+      },
+    },
+    {
+      route: "/nav?collection=audiobook",
+      title: "Audiobook Sources",
+      label: /loading audiobook sources/i,
+      setup: () => {
+        const detailSummary = createDeferred<ReturnType<typeof emptySourceSummary>>();
+        navMocks.getSourceSummary.mockImplementation(
+          async (options?: { collection?: string; previewLimit?: number }) => {
+            if (options?.collection === "audiobook") {
+              return detailSummary.promise;
+            }
+            return emptySourceSummary();
+          },
+        );
+      },
+    },
+    {
+      route: "/nav?collection=visual-reading",
+      title: "Visual Reading",
+      label: /loading visual reading sources/i,
+      setup: () => {
+        const comicCatalog = createDeferred<{ items: unknown[] }>();
+        navMocks.getComicCatalog.mockReturnValue(comicCatalog.promise);
+      },
+    },
+  ])(
+    "shows collection-specific loading for $title direct loads",
+    async ({ route, title, label, setup }) => {
+      navMocks.getContinueItems.mockResolvedValue({ items: [] });
+      setup();
+
+      render(
+        <MemoryRouter initialEntries={[route]}>
+          <NavDashboard />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText(title)).toBeVisible();
+      expect(screen.getByRole("status", { name: label })).toBeVisible();
+      expect(
+        screen.queryByRole("status", { name: /loading source collections/i }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("uses podcast hub opening instead of book-source skeletons for Podcast Sources", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+
+    render(
+      <MemoryRouter initialEntries={["/nav?collection=podcast"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Opening Podcast Sources")).toBeVisible();
+    expect(
+      screen.queryByRole("status", { name: /loading reading sources/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: /loading audiobook sources/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: /loading visual reading sources/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: /loading sources/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("switches from the home Reading Sources card to source-card loading", async () => {
+    const user = userEvent.setup();
+    const windowScrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    const detailSummary = createDeferred<{
+      schema_version: string;
+      collections: Record<string, { count: number; previews: unknown[] }>;
+    }>();
+    navMocks.getSourceSummary.mockImplementation(
+      async (options?: { collection?: string; previewLimit?: number }) => {
+        if (options?.collection === "reading") {
+          return detailSummary.promise;
+        }
+        return {
+          schema_version: "1.0",
+          collections: {
+            reading: { count: 1, previews: [] },
+            podcast: { count: 0, previews: [] },
+            audiobook: { count: 0, previews: [] },
+            "visual-reading": { count: 0, previews: [] },
+          },
+        };
+      },
+    );
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /Reading Sources/i }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("status", { name: /loading reading sources/i }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("status", { name: /loading source collections/i }),
+    ).not.toBeInTheDocument();
+    windowScrollTo.mockRestore();
   });
 
   it("shows source loading state for direct source links until collection details are available", async () => {
@@ -471,7 +658,7 @@ describe("NavDashboard behavior", () => {
       });
     });
     expect(
-      screen.getByRole("status", { name: /loading source collections/i }),
+      screen.getByRole("status", { name: /loading reading sources/i }),
     ).toBeVisible();
 
     detailSummary.resolve({

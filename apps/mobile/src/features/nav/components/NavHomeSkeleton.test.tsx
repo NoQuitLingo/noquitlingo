@@ -55,8 +55,11 @@ afterAll(() => {
 });
 
 import {
+  AudiobookSourcesLoadingSkeleton,
   NavHomeLoadingSkeleton,
-  NavSourcesLoadingSkeleton,
+  NavHomeCollectionLoadingSkeleton,
+  ReadingSourcesLoadingSkeleton,
+  VisualReadingSourcesLoadingSkeleton,
 } from "./NavHomeSkeleton";
 
 const renderTree = (element: React.ReactElement) => {
@@ -113,8 +116,8 @@ describe("NavHomeSkeleton", () => {
     expect(JSON.stringify(motionStyle.transform)).not.toContain("rotateZ");
   });
 
-  it("renders source placeholders without visible loading copy or ActivityIndicator", () => {
-    const tree = renderTree(<NavSourcesLoadingSkeleton />);
+  it("renders home collection placeholders without visible loading copy or ActivityIndicator", () => {
+    const tree = renderTree(<NavHomeCollectionLoadingSkeleton />);
     const copy = visibleText(tree);
 
     expect(tree.root.findAllByType("ActivityIndicator")).toHaveLength(0);
@@ -124,8 +127,29 @@ describe("NavHomeSkeleton", () => {
     expect(copy).not.toContain("Loading source collections");
   });
 
+  it.each([
+    ["reading", ReadingSourcesLoadingSkeleton, "Loading reading sources"],
+    ["audiobook", AudiobookSourcesLoadingSkeleton, "Loading audiobook sources"],
+    [
+      "visual reading",
+      VisualReadingSourcesLoadingSkeleton,
+      "Loading visual reading sources",
+    ],
+  ])(
+    "renders %s placeholders with a collection-specific accessible label",
+    (_name, SkeletonComponent, label) => {
+      const tree = renderTree(<SkeletonComponent />);
+      const text = JSON.stringify(tree.toJSON());
+      const copy = visibleText(tree);
+
+      expect(text).toContain(label);
+      expect(text).not.toContain("Loading source collections");
+      expect(copy).not.toContain(label);
+    },
+  );
+
   it("renders animated shimmer overlays on source placeholders", () => {
-    const tree = renderTree(<NavSourcesLoadingSkeleton />);
+    const tree = renderTree(<ReadingSourcesLoadingSkeleton />);
     const shimmerNodes = tree.root.findAll(
       (node) => node.props.testID === "nav-home-skeleton-shimmer",
     );

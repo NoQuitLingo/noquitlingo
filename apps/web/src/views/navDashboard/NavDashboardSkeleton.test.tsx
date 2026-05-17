@@ -2,8 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  NavCollectionsLoadingSkeleton,
   NavDashboardLoadingSkeleton,
-  NavSourcesLoadingSkeleton,
+  NavSourceCardsLoadingSkeleton,
 } from "./NavDashboardSkeleton";
 
 describe("NavDashboardSkeleton", () => {
@@ -20,10 +21,19 @@ describe("NavDashboardSkeleton", () => {
     expect(html).not.toContain("Loading your recent progress");
   });
 
-  it("renders source placeholders without falling back to a spinner", () => {
-    const html = renderToStaticMarkup(<NavSourcesLoadingSkeleton />);
+  it("renders home collection placeholders without falling back to a spinner", () => {
+    const html = renderToStaticMarkup(<NavCollectionsLoadingSkeleton />);
 
     expect(html).toContain("Loading source collections");
+    expect(html).not.toContain("animate-spin");
+  });
+
+  it("renders source-card placeholders separately from home collection placeholders", () => {
+    const html = renderToStaticMarkup(<NavSourceCardsLoadingSkeleton />);
+
+    expect(html).toContain("Loading sources");
+    expect(html).toContain("grid-cols-2");
+    expect(html).not.toContain("Loading source collections");
     expect(html).not.toContain("animate-spin");
   });
 });

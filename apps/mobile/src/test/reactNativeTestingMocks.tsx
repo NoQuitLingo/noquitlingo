@@ -38,6 +38,10 @@ export function createReactNativeMock(ReactModule: ReactModule) {
     setValue(value: number) {
       this.value = value;
     }
+
+    interpolate(config: unknown) {
+      return { type: "interpolation", config };
+    }
   }
 
   return {
@@ -45,6 +49,10 @@ export function createReactNativeMock(ReactModule: ReactModule) {
     Animated: {
       View: createHostComponent(ReactModule, "Animated.View"),
       Value: AnimatedValue,
+      parallel: () => ({
+        start: (callback?: () => void) => callback?.(),
+        stop: () => undefined,
+      }),
       spring: () => ({ start: (callback?: () => void) => callback?.() }),
       timing: () => ({ start: (callback?: () => void) => callback?.() }),
     },
@@ -52,6 +60,10 @@ export function createReactNativeMock(ReactModule: ReactModule) {
       get: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
     },
     KeyboardAvoidingView: createHostComponent(ReactModule, "KeyboardAvoidingView"),
+    Easing: {
+      cubic: (value: number) => value,
+      out: (easing: unknown) => easing,
+    },
     Modal: createHostComponent(ReactModule, "Modal"),
     PanResponder: {
       create: () => ({ panHandlers: {} }),

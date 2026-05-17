@@ -272,13 +272,13 @@ export function NavHomeLoadingSkeleton({
   );
 }
 
-export function NavSourcesLoadingSkeleton() {
+function SourceCardsLoadingSkeleton({ label }: { label: string }) {
   const { pulse, shimmer } = useSkeletonMotion();
 
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityLabel="Loading source collections"
+      accessibilityLabel={label}
       accessibilityState={{ busy: true }}
     >
       <View className="gap-2.5">
@@ -288,6 +288,22 @@ export function NavSourcesLoadingSkeleton() {
       </View>
     </View>
   );
+}
+
+export function NavHomeCollectionLoadingSkeleton() {
+  return <SourceCardsLoadingSkeleton label="Loading source collections" />;
+}
+
+export function ReadingSourcesLoadingSkeleton() {
+  return <SourceCardsLoadingSkeleton label="Loading reading sources" />;
+}
+
+export function AudiobookSourcesLoadingSkeleton() {
+  return <SourceCardsLoadingSkeleton label="Loading audiobook sources" />;
+}
+
+export function VisualReadingSourcesLoadingSkeleton() {
+  return <SourceCardsLoadingSkeleton label="Loading visual reading sources" />;
 }
 
 const styles = StyleSheet.create({

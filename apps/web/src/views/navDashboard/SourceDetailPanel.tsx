@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { ChevronLeft, Loader2 } from "lucide-react";
 
 import {
@@ -5,7 +6,6 @@ import {
   CoverCard,
   elevatedCardClass,
 } from "./coverCard";
-import { NavSourcesLoadingSkeleton } from "./NavDashboardSkeleton";
 import type { LearningMode, SourceCard } from "./types";
 
 export function SourceDetailPanel({
@@ -13,6 +13,7 @@ export function SourceDetailPanel({
   collectionTitle,
   epubDetailLoading = false,
   error,
+  LoadingSkeleton,
   loading,
   onBack,
   onNavigateMode,
@@ -24,6 +25,7 @@ export function SourceDetailPanel({
   collectionTitle: string;
   epubDetailLoading?: boolean;
   error: string | null;
+  LoadingSkeleton: ComponentType;
   loading: boolean;
   onBack: () => void;
   onNavigateMode: (path: string) => void;
@@ -44,7 +46,7 @@ export function SourceDetailPanel({
         </button>
 
         {loading && !sourcesLoaded ? (
-          <NavSourcesLoadingSkeleton />
+          <LoadingSkeleton />
         ) : error && !sourcesLoaded ? (
           <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
             <p className="text-sm font-semibold text-text-primary">

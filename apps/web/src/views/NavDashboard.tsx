@@ -57,8 +57,8 @@ import {
   elevatedCardClass,
 } from "./navDashboard/coverCard";
 import {
+  NavCollectionsLoadingSkeleton,
   NavDashboardLoadingSkeleton,
-  NavSourcesLoadingSkeleton,
 } from "./navDashboard/NavDashboardSkeleton";
 import { buildContinueItems } from "./navDashboard/continueItems";
 import {
@@ -69,7 +69,6 @@ import type {
   CollectionId,
   ContinueApiItem,
   ContinueItem,
-  DashboardView,
   PodcastTrendingRaw,
   SourceCard,
   SourceSummaryResponse,
@@ -113,16 +112,23 @@ const COLLECTION_META: Record<
   },
 };
 
+const getValidCollectionId = (value: string | null): CollectionId | null =>
+  (Object.keys(COLLECTION_META) as CollectionId[]).find((id) => id === value) ||
+  null;
+
 export default function NavDashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const activeCollectionId = getValidCollectionId(searchParams.get("collection"));
+  const activeSourceId = activeCollectionId ? searchParams.get("source") : null;
+  const view = activeCollectionId
+    ? activeSourceId
+      ? "source"
+      : "collection"
+    : "home";
 
   const [activeTab, setActiveTab] =
     useState<(typeof APP_TOP_NAV_TABS)[number]["id"]>("home");
-  const [view, setView] = useState<DashboardView>("home");
-  const [activeCollectionId, setActiveCollectionId] =
-    useState<CollectionId | null>(null);
-  const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
   const [podcastRouteOpening, setPodcastRouteOpening] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -297,30 +303,11 @@ export default function NavDashboard() {
   }, [loadDashboard]);
 
   useEffect(() => {
-    const collectionParam = searchParams.get("collection");
-    const sourceParam = searchParams.get("source");
-    const validCollection = (
-      Object.keys(COLLECTION_META) as CollectionId[]
-    ).find((id) => id === collectionParam);
-
-    if (!validCollection) {
-      setView("home");
-      setActiveCollectionId(null);
-      setActiveSourceId(null);
+    if (view === "home") {
       setActiveTab("home");
       refreshSourcePreviews();
-      return;
     }
-
-    setActiveCollectionId(validCollection);
-    if (sourceParam) {
-      setView("source");
-      setActiveSourceId(sourceParam);
-    } else {
-      setView("collection");
-      setActiveSourceId(null);
-    }
-  }, [refreshSourcePreviews, searchParams]);
+  }, [refreshSourcePreviews, view]);
 
   const sourceSummaryPreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
     () => buildSourceSummaryPreviewSources(sourceSummary),
@@ -562,7 +549,10 @@ export default function NavDashboard() {
   );
 
   const scrollToTop = useCallback(() => {
-    contentScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+    const scrollContainer = contentScrollRef.current;
+    if (typeof scrollContainer?.scrollTo === "function") {
+      scrollContainer.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+    }
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   }, []);
 
@@ -690,6 +680,8 @@ export default function NavDashboard() {
           }
         })()
       : null;
+  const showHomeLoadingSkeleton = loading && view === "home";
+  const showHomeError = Boolean(error) && view === "home";
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
@@ -743,9 +735,9 @@ export default function NavDashboard() {
           }}
         />
 
-        {loading ? (
+        {showHomeLoadingSkeleton ? (
           <NavDashboardLoadingSkeleton />
-        ) : error ? (
+        ) : showHomeError ? (
           <main className="relative z-10 mx-auto w-full max-w-6xl px-5 py-12 lg:px-10">
             <div
               className={`${elevatedCardClass} rounded-[2rem] p-6 text-center`}
@@ -948,7 +940,7 @@ export default function NavDashboard() {
                   </div>
 
                   {homeSourcesInitialLoading ? (
-                    <NavSourcesLoadingSkeleton />
+                    <NavCollectionsLoadingSkeleton />
                   ) : sourcesError && !hasSourceData ? (
                     <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl">
                       <p className="text-sm font-semibold text-text-primary">
@@ -1020,7 +1012,7 @@ export default function NavDashboard() {
           </main>
         )}
 
-        {!loading && !error && activeCollectionPanel}
+        {view !== "home" && activeCollectionPanel}
       </div>
     </div>
   );

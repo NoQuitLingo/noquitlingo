@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 
+import { podcastCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
 import { withTone } from "./coverCard";
 import type { SourceCard } from "./types";
@@ -48,6 +49,7 @@ export function PodcastCollectionPanel({
       onBack={onBack}
       onOpenSource={onOpenSource}
       onRetry={onOpenPodcastHub}
+      renderer={podcastCollectionRenderer}
       sources={sources}
       sourcesLoaded={true}
     />

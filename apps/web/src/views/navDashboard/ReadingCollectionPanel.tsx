@@ -10,6 +10,7 @@ import {
   getSourceSummary,
 } from "../../api/navDashboard";
 import { getUnifiedArticleActivityTimestamp } from "../../components/shared/articleMetricLabel";
+import { readingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
 import { reserveEpubDetailRequest } from "./epubDetailRequests";
 import {
@@ -256,6 +257,7 @@ export function ReadingCollectionPanel({
           Boolean(epubDetails[activeSource.itemId]?.loading)
         }
         error={error}
+        LoadingSkeleton={readingCollectionRenderer.LoadingSkeleton}
         loading={loading}
         onBack={onBack}
         onNavigateMode={onNavigateMode}
@@ -275,6 +277,7 @@ export function ReadingCollectionPanel({
       onBack={onBack}
       onOpenSource={onOpenSource}
       onRetry={() => void loadData({ force: true })}
+      renderer={readingCollectionRenderer}
       sources={sources}
       sourcesLoaded={loaded}
     />
