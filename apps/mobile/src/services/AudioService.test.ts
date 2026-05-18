@@ -487,6 +487,39 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("keeps initial playback loading through a transient unloaded native status", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Loading stream episode",
+        audio_url: "https://example.com/loading.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 0,
+        didJustFinish: false,
+        duration: 0,
+        isBuffering: true,
+        isLoaded: false,
+        playing: false,
+      });
+
+      expect(usePodcastStore.getState().isBuffering).toBe(true);
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect((audioService as any).pendingInitialPlayback).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps initial playback loading when native status is still buffering", async () => {
     vi.useFakeTimers();
     try {

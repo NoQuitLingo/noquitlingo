@@ -1014,6 +1014,12 @@ class AudioService {
 
     if (!status.isLoaded) {
       const wasPlaying = store.isPlaying;
+      const hasPlaybackError = Boolean((status as { error?: unknown }).error);
+      if (this.pendingInitialPlayback && !hasPlaybackError && !wasPlaying) {
+        store.setIsPlaying(false);
+        store.setBuffering(true);
+        return;
+      }
       const positionSeconds = getStoredPositionSeconds(store.position);
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
