@@ -167,4 +167,56 @@ describe("getNativeSentenceTokenStyle", () => {
       }),
     );
   });
+
+  it("does not commit the follow-up token press after drag cancellation", () => {
+    const onWordPress = vi.fn();
+    const onBenchmarkEvent = vi.fn();
+    const tree = renderTree(
+      <NativeSentence
+        text="Focus on clarity."
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+        onBenchmarkEvent={onBenchmarkEvent}
+        getScrollTouchState={() => ({
+          isScrollActive: true,
+          isDragging: true,
+          isMomentum: false,
+          sinceScrollEndMs: null,
+          sinceMomentumEndMs: null,
+          sinceLastScrollEventMs: 40,
+        })}
+      />,
+    );
+
+    const token = tree.root.find(
+      (instance) => instance.props?.testID === "token-0-focus",
+    );
+
+    act(() => {
+      token.props.onPressIn({
+        nativeEvent: { pageX: 10, pageY: 20 },
+        stopPropagation: vi.fn(),
+      });
+      token.props.onPressOut({
+        nativeEvent: { pageX: 11, pageY: 20 },
+        stopPropagation: vi.fn(),
+      });
+      token.props.onPress({
+        nativeEvent: { pageX: 11, pageY: 20 },
+        stopPropagation: vi.fn(),
+      });
+    });
+
+    expect(onWordPress).not.toHaveBeenCalled();
+    expect(onBenchmarkEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "tap",
+        phase: "press-out-cancel",
+        cancelReason: "dragging",
+      }),
+    );
+    expect(onBenchmarkEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "tap", phase: "commit" }),
+    );
+  });
 });

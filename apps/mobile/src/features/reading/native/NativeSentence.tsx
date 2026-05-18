@@ -102,6 +102,7 @@ const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
 const TOKEN_FALLBACK_MAX_MOVE_PX = 14;
 const TOKEN_DUPLICATE_COMMIT_WINDOW_MS = 250;
+const TOKEN_CANCELED_PRESS_SUPPRESSION_MS = 250;
 const TOKEN_STALE_DRAG_SCROLL_GAP_MS = 160;
 
 const getNow = () =>
@@ -125,6 +126,11 @@ type PendingTokenPress = {
   startedAt: number;
   pageX: number | null;
   pageY: number | null;
+};
+
+type CanceledTokenPress = {
+  spanKey: string;
+  canceledAt: number;
 };
 
 const getDragState = (
@@ -313,6 +319,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     Set<string>
   >(() => new Set());
   const pendingTokenPressRef = React.useRef<PendingTokenPress | null>(null);
+  const canceledTokenPressRef = React.useRef<CanceledTokenPress | null>(null);
   const lastTokenCommitRef = React.useRef<{
     spanKey: string;
     committedAt: number;
@@ -510,6 +517,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         spanKey: span.key,
         committedAt: now,
       };
+      canceledTokenPressRef.current = null;
       pendingTokenPressRef.current = null;
       emitTapBenchmarkEvent("commit", span);
       handleLookupPress(span);
@@ -517,10 +525,28 @@ export const NativeSentence = React.memo(function NativeSentence({
     [emitTapBenchmarkEvent, handleLookupPress],
   );
 
+  const shouldSuppressCanceledTokenPress = React.useCallback(
+    (span: NativeSentenceTokenSpan) => {
+      const canceled = canceledTokenPressRef.current;
+      if (!canceled || canceled.spanKey !== span.key) {
+        return false;
+      }
+
+      if (getNow() - canceled.canceledAt <= TOKEN_CANCELED_PRESS_SUPPRESSION_MS) {
+        return true;
+      }
+
+      canceledTokenPressRef.current = null;
+      return false;
+    },
+    [],
+  );
+
   const handleTokenPressIn = React.useCallback(
     (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
       event.stopPropagation?.();
       onLookupTouchStart?.();
+      canceledTokenPressRef.current = null;
       pendingTokenPressRef.current = {
         spanKey: span.key,
         lookupText: span.lookupText || "",
@@ -553,6 +579,11 @@ export const NativeSentence = React.memo(function NativeSentence({
       const pending = pendingTokenPressRef.current;
       if (!pending || pending.spanKey !== span.key) {
         if (pending) {
+          canceledTokenPressRef.current = {
+            spanKey: span.key,
+            canceledAt: getNow(),
+          };
+          pendingTokenPressRef.current = null;
           emitTapBenchmarkEvent("press-out-cancel", span, {
             cancelReason: "different-token",
           });
@@ -604,6 +635,10 @@ export const NativeSentence = React.memo(function NativeSentence({
       if (shouldCommitFallback) {
         commitLookupOnce(span);
       } else {
+        canceledTokenPressRef.current = {
+          spanKey: span.key,
+          canceledAt: now,
+        };
         pendingTokenPressRef.current = null;
       }
     },
@@ -661,6 +696,9 @@ export const NativeSentence = React.memo(function NativeSentence({
               canPress
                 ? (event?: GestureResponderEvent) => {
                     event?.stopPropagation?.();
+                    if (shouldSuppressCanceledTokenPress(span)) {
+                      return;
+                    }
                     commitLookupOnce(span);
                   }
                 : undefined
