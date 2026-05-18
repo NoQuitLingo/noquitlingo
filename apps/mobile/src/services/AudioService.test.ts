@@ -107,6 +107,23 @@ function createMockPlayer(overrides: Record<string, any> = {}) {
   return player;
 }
 
+function createMedia3Status(overrides: Record<string, any> = {}) {
+  return {
+    currentTime: 0,
+    didJustFinish: false,
+    duration: 60,
+    durationMillis: 60_000,
+    isBuffering: false,
+    isLoaded: true,
+    playbackState: 3,
+    playing: true,
+    positionMillis: 0,
+    reason: "test",
+    sourceGeneration: 1,
+    ...overrides,
+  };
+}
+
 describe("AudioService playback state", () => {
   let player: Record<string, any>;
 
@@ -502,6 +519,7 @@ describe("AudioService playback state", () => {
 
       await vi.runOnlyPendingTimersAsync();
       await playPromise;
+      vi.mocked((podcastApi.session as any).ingestV2).mockClear();
 
       await (audioService as any).onPlaybackStatusUpdate({
         currentTime: 0,
@@ -515,6 +533,41 @@ describe("AudioService playback state", () => {
       expect(usePodcastStore.getState().isBuffering).toBe(true);
       expect(usePodcastStore.getState().isPlaying).toBe(false);
       expect((audioService as any).pendingInitialPlayback).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((podcastApi.session as any).ingestV2).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears initial playback loading when startup native status reports an error", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Failed startup episode",
+        audio_url: "https://example.com/startup-fail.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+      vi.mocked((podcastApi.session as any).ingestV2).mockClear();
+
+      await (audioService as any).onPlaybackStatusUpdate({
+        isLoaded: false,
+        error: "Could not load stream",
+      });
+
+      expect(usePodcastStore.getState().isBuffering).toBe(false);
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect((audioService as any).pendingInitialPlayback).toBe(false);
+      expect((audioService as any).isLoaded).toBe(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((podcastApi.session as any).ingestV2).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -615,6 +668,36 @@ describe("AudioService playback state", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("ignores stale unloaded native status from a previous playback generation", async () => {
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Current episode",
+      audio_url: "https://example.com/current.mp3",
+      duration_seconds: 60,
+    } as any);
+    usePodcastStore.getState().setProgress(12_000, 60_000);
+    usePodcastStore.getState().setIsPlaying(true);
+    usePodcastStore.getState().setBuffering(false);
+    (audioService as any).playerGeneration = 2;
+    (audioService as any).pendingInitialPlayback = false;
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    await (audioService as any).onPlaybackStatusUpdate(
+      {
+        isLoaded: false,
+        error: "Old player failed",
+      },
+      player,
+      1,
+    );
+
+    expect(usePodcastStore.getState().isPlaying).toBe(true);
+    expect(usePodcastStore.getState().isBuffering).toBe(false);
+    expect((audioService as any).pendingInitialPlayback).toBe(false);
+    expect((podcastApi.session as any).ingestV2).not.toHaveBeenCalled();
   });
 
   it("keeps accepting active player status after manual pause increments command id", async () => {
@@ -883,25 +966,95 @@ describe("AudioService playback state", () => {
     (audioService as any).media3PlaybackGeneration = 1;
 
     await (audioService as any).onMedia3PlaybackStatusUpdate(
-      {
+      createMedia3Status({
         currentTime: 147.408,
-        didJustFinish: false,
         duration: 0,
         durationMillis: 0,
         isBuffering: true,
-        isLoaded: true,
         playbackState: 2,
         playing: false,
         positionMillis: 147_408,
         reason: "started",
-        sourceGeneration: 1,
-      },
+      }),
       1,
     );
 
     expect(usePodcastStore.getState().position).toBe(0);
     expect(usePodcastStore.getState().duration).toBe(1);
     expect((audioService as any).media3PlaybackPositionSeconds).toBe(147.408);
+  });
+
+  it("keeps Media3 initial playback loading until native playback is confirmed", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).pendingInitialPlayback = true;
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Media3 startup episode",
+      audio_url: "https://example.com/media3-startup.mp3",
+      duration_seconds: 60,
+    } as any);
+    usePodcastStore.getState().setProgress(0, 60_000);
+    usePodcastStore.getState().setBuffering(true);
+    usePodcastStore.getState().setIsPlaying(false);
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 0,
+        isBuffering: true,
+        playing: true,
+        reason: "buffering",
+      }),
+      1,
+    );
+
+    expect(usePodcastStore.getState().isBuffering).toBe(true);
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+    expect((audioService as any).pendingInitialPlayback).toBe(true);
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 0.25,
+        isBuffering: false,
+        playing: true,
+        positionMillis: 250,
+        reason: "ready",
+      }),
+      1,
+    );
+
+    expect(usePodcastStore.getState().isBuffering).toBe(false);
+    expect(usePodcastStore.getState().isPlaying).toBe(true);
+    expect((audioService as any).pendingInitialPlayback).toBe(false);
+  });
+
+  it("ignores stale Media3 status from a previous playback generation", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 2;
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Current Media3 episode",
+      audio_url: "https://example.com/current-media3.mp3",
+      duration_seconds: 60,
+    } as any);
+    usePodcastStore.getState().setProgress(12_000, 60_000);
+    usePodcastStore.getState().setIsPlaying(true);
+    usePodcastStore.getState().setBuffering(false);
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 0,
+        isBuffering: true,
+        playing: false,
+        positionMillis: 0,
+        reason: "stale",
+      }),
+      1,
+    );
+
+    expect(usePodcastStore.getState().position).toBe(12_000);
+    expect(usePodcastStore.getState().isPlaying).toBe(true);
+    expect(usePodcastStore.getState().isBuffering).toBe(false);
   });
 
   it("resumes a podcast from its saved position_seconds when no explicit start position is provided", async () => {
@@ -1189,6 +1342,46 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("treats unloaded native status after confirmed playback as a pause even without an error", async () => {
+    vi.useFakeTimers();
+    try {
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Silent interruption episode",
+        audio_url: "https://example.com/silent-interruption.mp3",
+        duration_seconds: 600,
+      } as any);
+      usePodcastStore.getState().setProgress(456_000, 600_000);
+      usePodcastStore.getState().setIsPlaying(true);
+      usePodcastStore.getState().setBuffering(false);
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+
+      await (audioService as any).onPlaybackStatusUpdate({
+        isLoaded: false,
+      });
+
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(usePodcastStore.getState().isBuffering).toBe(false);
+      expect(usePodcastStore.getState().currentEpisode?.is_finished).not.toBe(true);
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session_id: 123,
+          session_token: "token-123",
+          position_seconds: 456,
+          duration_seconds: 600,
+          is_playing: false,
+          reason: "pause",
+          is_finished: false,
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not finish a paused stream near the end without native completion", async () => {
     usePodcastStore.getState().setEpisode({
       id: 42,
@@ -1215,6 +1408,179 @@ describe("AudioService playback state", () => {
     expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(false);
     expect((podcastApi.session as any).endV2).not.toHaveBeenCalled();
     expect(notifyContentProgressChanged).not.toHaveBeenCalled();
+  });
+
+  it("finishes a near-end stream only while native playback is active", async () => {
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Near-end active episode",
+      audio_url: "https://example.com/near-end-active.mp3",
+      duration_seconds: 100,
+      position_seconds: 0,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 98,
+      didJustFinish: false,
+      duration: 100,
+      isLoaded: true,
+      isBuffering: false,
+      playing: true,
+    });
+
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+    expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        position_seconds: 100,
+        is_finished: true,
+        reason: "end",
+      }),
+    );
+    expect(notifyContentProgressChanged).toHaveBeenCalledWith({
+      sourceType: "podcast",
+      contentId: "42",
+      status: "finished",
+      origin: "mobile",
+    });
+  });
+
+  it("does not finish Media3 paused near the end without native completion", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+      (audioService as any).media3PlaybackGeneration = 1;
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Media3 near-end pause episode",
+        audio_url: "https://example.com/media3-near-end.mp3",
+        duration_seconds: 100,
+        position_seconds: 0,
+        is_finished: false,
+      } as any);
+      usePodcastStore.getState().setIsPlaying(true);
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+
+      await (audioService as any).onMedia3PlaybackStatusUpdate(
+        createMedia3Status({
+          currentTime: 98,
+          duration: 100,
+          durationMillis: 100_000,
+          isBuffering: false,
+          playing: false,
+          positionMillis: 98_000,
+        }),
+        1,
+      );
+
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(false);
+      expect((podcastApi.session as any).endV2).not.toHaveBeenCalled();
+      expect(notifyContentProgressChanged).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session_id: 123,
+          session_token: "token-123",
+          position_seconds: 98,
+          duration_seconds: 100,
+          is_playing: false,
+          reason: "pause",
+          is_finished: false,
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("finishes a Media3 near-end stream only while native playback is active", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Media3 near-end active episode",
+      audio_url: "https://example.com/media3-near-end-active.mp3",
+      duration_seconds: 100,
+      position_seconds: 0,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 98,
+        duration: 100,
+        durationMillis: 100_000,
+        isBuffering: false,
+        playing: true,
+        positionMillis: 98_000,
+      }),
+      1,
+    );
+
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+    expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        position_seconds: 100,
+        is_finished: true,
+        reason: "end",
+      }),
+    );
+    expect(notifyContentProgressChanged).toHaveBeenCalledWith({
+      sourceType: "podcast",
+      contentId: "42",
+      status: "finished",
+      origin: "mobile",
+    });
+  });
+
+  it("finishes Media3 playback on explicit native completion even when playing is false", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Media3 explicit finish episode",
+      audio_url: "https://example.com/media3-finished.mp3",
+      duration_seconds: 100,
+      position_seconds: 0,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 100,
+        didJustFinish: true,
+        duration: 100,
+        durationMillis: 100_000,
+        isBuffering: false,
+        playing: false,
+        positionMillis: 100_000,
+      }),
+      1,
+    );
+
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+    expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        position_seconds: 100,
+        is_finished: true,
+        reason: "end",
+      }),
+    );
   });
 
   it("does not mark downloaded episodes finished from near-end logic before duration is known", async () => {
