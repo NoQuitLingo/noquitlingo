@@ -116,6 +116,8 @@ class Settings(BaseSettings):
     # Voice Lab Settings
     ELEVENLABS_API_KEY: str = ""
     DEEPGRAM_API_KEY: str = ""
+    # TTS provider for the general /api/tts endpoint: auto, edge, or deepgram.
+    DEFAULT_TTS_PROVIDER: str = "auto"
     DASHSCOPE_API_KEY: str = ""
     ZHIPU_API_KEY: str = ""
     ENABLE_IMAGE_GENERATION: bool = (

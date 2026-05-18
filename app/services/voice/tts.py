@@ -22,17 +22,79 @@ class TTSService:
         """
         Generate MP3 audio from text.
 
-        Uses Deepgram by default. Falls back to Edge TTS if Deepgram fails.
+        Uses the configured provider. Auto mode keeps the historical behavior:
+        Deepgram first when configured, then Edge TTS fallback.
         """
-        # Try Deepgram first
+        provider = self._normalize_provider(settings.DEFAULT_TTS_PROVIDER)
+
+        if provider == "edge":
+            return await self._generate_edge(text, voice)
+
+        if provider == "deepgram":
+            if not settings.DEEPGRAM_API_KEY:
+                raise RuntimeError(
+                    "Deepgram TTS provider selected but DEEPGRAM_API_KEY is not configured"
+                )
+            try:
+                return await self._generate_deepgram(text, voice)
+            except Exception as e:
+                self._log_deepgram_failure(
+                    e,
+                    provider=provider,
+                    voice=voice,
+                    text_length=len(text),
+                    fallback=False,
+                )
+                raise
+
+        # Auto mode: try Deepgram first when available, then fall back to Edge TTS.
         if settings.DEEPGRAM_API_KEY:
             try:
                 return await self._generate_deepgram(text, voice)
             except Exception as e:
-                logger.warning(f"Deepgram TTS failed, falling back to Edge TTS: {e}")
+                self._log_deepgram_failure(
+                    e,
+                    provider=provider,
+                    voice=voice,
+                    text_length=len(text),
+                    fallback=True,
+                )
 
         # Fallback to Edge TTS
         return await self._generate_edge(text, voice)
+
+    def _normalize_provider(self, provider: str) -> str:
+        normalized = (provider or "auto").strip().lower()
+        if normalized == "edge_tts":
+            normalized = "edge"
+        if normalized not in {"auto", "edge", "deepgram"}:
+            raise ValueError(
+                f"Unsupported DEFAULT_TTS_PROVIDER={provider!r}; expected auto, edge, or deepgram"
+            )
+        return normalized
+
+    def _log_deepgram_failure(
+        self,
+        error: Exception,
+        *,
+        provider: str,
+        voice: str | None,
+        text_length: int,
+        fallback: bool,
+    ) -> None:
+        action = "falling back to Edge TTS" if fallback else "not falling back"
+        error_message = str(error) or "<empty>"
+        logger.warning(
+            "Deepgram TTS failed, %s provider=%s voice=%s text_length=%s "
+            "error_type=%s error=%s",
+            action,
+            provider,
+            voice or self.default_deepgram_voice,
+            text_length,
+            type(error).__name__,
+            error_message,
+            exc_info=True,
+        )
 
     async def _generate_deepgram(self, text: str, voice: str = None) -> bytes:
         """Generate audio using Deepgram TTS API."""
@@ -49,8 +111,9 @@ class TTSService:
             response = await client.post(url, headers=headers, json=payload)
 
             if response.status_code != 200:
-                raise Exception(
-                    f"Deepgram TTS Failed ({response.status_code}): {response.text}"
+                body = response.text.strip() or "<empty>"
+                raise RuntimeError(
+                    f"Deepgram TTS failed status={response.status_code} body={body}"
                 )
 
             return response.content
