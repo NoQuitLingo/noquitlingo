@@ -2,13 +2,18 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sentenceStudyApi, focusEffects } = vi.hoisted(() => ({
-  sentenceStudyApi: {
-    getBooks: vi.fn(),
-    getArticles: vi.fn(),
-  },
-  focusEffects: [] as Array<() => void>,
-}));
+const { sentenceStudyApi, contentProgressApi, focusEffects } = vi.hoisted(
+  () => ({
+    sentenceStudyApi: {
+      getBooks: vi.fn(),
+      getArticles: vi.fn(),
+    },
+    contentProgressApi: {
+      putProgress: vi.fn(),
+    },
+    focusEffects: [] as Array<() => void>,
+  }),
+);
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -33,7 +38,7 @@ vi.mock("lucide-react-native", () => ({
   X: "X",
 }));
 
-vi.mock("@lumoralingo/api", () => ({ sentenceStudyApi }));
+vi.mock("@lumoralingo/api", () => ({ sentenceStudyApi, contentProgressApi }));
 
 vi.mock("expo-router", () => ({
   useFocusEffect: (callback: () => void) => {
@@ -84,6 +89,7 @@ beforeEach(() => {
   focusEffects.length = 0;
   sentenceStudyApi.getBooks.mockReset();
   sentenceStudyApi.getArticles.mockReset();
+  contentProgressApi.putProgress.mockReset();
 });
 
 describe("filterArticlesForMetric", () => {
@@ -316,6 +322,80 @@ describe("UnifiedArticleListMobile header navigation", () => {
 
     expect(backLabel).toBeTruthy();
     expect(backButton).toBeTruthy();
+  });
+});
+
+describe("UnifiedArticleListMobile mark read action", () => {
+  it("marks a chapter as read from the row action without opening it", async () => {
+    const onArticlePress = vi.fn();
+    sentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+    });
+    sentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 12,
+          progress_total: 12,
+          progress_unit: "sentence",
+          status: "not_started",
+        },
+      ],
+    });
+    contentProgressApi.putProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book-a:0",
+      anchor: { kind: "sentence", index: 11 },
+      updated_at: "2026-05-18T00:00:00.000Z",
+    });
+
+    let renderer: ReturnType<typeof create> | null = null;
+    await act(async () => {
+      renderer = create(
+        React.createElement(UnifiedArticleListMobile, {
+          title: "Reading",
+          emptyText: "No chapters",
+          metricType: "words",
+          showMarkRead: true,
+          initialBookId: "book-a",
+          onArticlePress,
+        }),
+      );
+      await flushPromises();
+    });
+
+    const flatList = findMainArticleFlatList(renderer!)!;
+    const articleRow = flatList.props.data.find(
+      (row: { kind?: string; sourceId?: string }) =>
+        row.kind === "article" && row.sourceId === "epub:book-a:0",
+    );
+    let renderedRow: ReturnType<typeof create> | null = null;
+    await act(async () => {
+      renderedRow = create(flatList.props.renderItem({ item: articleRow }));
+    });
+
+    await act(async () => {
+      renderedRow!.root
+        .findByProps({ testID: "article-mark-read-epub:book-a:0" })
+        .props.onPress();
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book-a:0",
+      anchor: { kind: "sentence", index: 11 },
+    });
+    expect(onArticlePress).not.toHaveBeenCalled();
+
+    const updatedFlatList = findMainArticleFlatList(renderer!)!;
+    const updatedArticleRow = updatedFlatList.props.data.find(
+      (row: { kind?: string; sourceId?: string }) =>
+        row.kind === "article" && row.sourceId === "epub:book-a:0",
+    );
+    expect(updatedArticleRow.item.status).toBe("completed");
   });
 });
 

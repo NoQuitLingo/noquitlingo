@@ -15,6 +15,7 @@ export default function ReadingIndexRoute() {
       title="Reading"
       emptyText="No reading chapters available"
       metricType="words"
+      showMarkRead
       initialBookId={normalizeInitialReadingBookId(book_id)}
       onBackPress={() => {
         if (router.canGoBack()) {

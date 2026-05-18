@@ -17,7 +17,7 @@ import {
   Settings,
   X,
 } from "lucide-react-native";
-import { sentenceStudyApi } from "@lumoralingo/api";
+import { contentProgressApi, sentenceStudyApi } from "@lumoralingo/api";
 import {
   getEpubUnitMetricLabel,
   isSentenceStudyCapableArticle,
@@ -45,8 +45,15 @@ interface ArticleItem {
   index?: number | string;
   word_count?: number;
   sentence_count?: number;
+  progress_total?: number;
   content_profile?: string;
   progress_unit?: string;
+  content_progress?: {
+    anchor?: { kind: "sentence" | "page"; index: number } | null;
+    current_index?: number;
+    total?: number;
+    updated_at?: string | null;
+  } | null;
   capabilities?: { supports_sentence_study?: boolean };
   status?: ArticleStatus;
   difficulty?: number;
@@ -253,6 +260,15 @@ export const getMobileArticleMetricLabel = (
   return `${sentenceCount} sentences · ${resolvedWordCount} words`;
 };
 
+const getMobileArticleProgressTotal = (item: ArticleItem) => {
+  const total = Math.max(
+    Number(item.content_progress?.total) || 0,
+    Number(item.progress_total) || 0,
+    Number(item.sentence_count) || 0,
+  );
+  return Number.isFinite(total) ? Math.floor(total) : 0;
+};
+
 export const getMobileArticleStatusLabel = (status?: string | null) => {
   if (status === "completed") return "COMPLETED";
   if (status === "in_progress") return "IN PROGRESS";
@@ -263,6 +279,7 @@ interface UnifiedArticleListMobileProps {
   title: string;
   emptyText: string;
   showSettings?: boolean;
+  showMarkRead?: boolean;
   metricType: MetricType;
   initialBookId?: string | null;
   onBackPress?: () => void;
@@ -290,6 +307,7 @@ export default function UnifiedArticleListMobile({
   title,
   emptyText,
   showSettings = false,
+  showMarkRead = false,
   metricType,
   initialBookId,
   onBackPress,
@@ -310,6 +328,9 @@ export default function UnifiedArticleListMobile({
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [articleLoadError, setArticleLoadError] = useState<string | null>(null);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
+  const [markingReadSourceIds, setMarkingReadSourceIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const hasFocusedOnceRef = useRef(false);
   const booksRef = useRef<BookItem[]>([]);
   const selectedBookIdRef = useRef(selectedBookId);
@@ -540,6 +561,57 @@ export default function UnifiedArticleListMobile({
     [selectedBookId],
   );
 
+  const handleMarkArticleRead = useCallback(
+    async (item: ArticleItem, sourceId: string) => {
+      if (item.status === "completed") return;
+
+      const total = getMobileArticleProgressTotal(item);
+      if (total <= 0) return;
+
+      const anchorKind = item.progress_unit === "page" ? "page" : "sentence";
+      setMarkingReadSourceIds((prev) => {
+        if (prev.has(sourceId)) return prev;
+        const next = new Set(prev);
+        next.add(sourceId);
+        return next;
+      });
+
+      try {
+        await contentProgressApi.putProgress({
+          source_type: "epub",
+          source_id: sourceId,
+          anchor: { kind: anchorKind, index: Math.max(0, total - 1) },
+        });
+        const updatedAt = new Date().toISOString();
+        setArticles((prev) =>
+          prev.map((article) => {
+            const articleSourceId = resolveSourceId(article);
+            if (articleSourceId !== sourceId) return article;
+            return {
+              ...article,
+              status: "completed",
+              content_progress: {
+                anchor: { kind: anchorKind, index: Math.max(0, total - 1) },
+                current_index: total,
+                total,
+                updated_at: updatedAt,
+              },
+            };
+          }),
+        );
+      } catch (error) {
+        console.error("Failed to mark chapter as read:", error);
+      } finally {
+        setMarkingReadSourceIds((prev) => {
+          const next = new Set(prev);
+          next.delete(sourceId);
+          return next;
+        });
+      }
+    },
+    [resolveSourceId],
+  );
+
   const articleListRows = useMemo<ArticleListRow[]>(() => {
     const rows: ArticleListRow[] = [];
     const pushSection = (sectionTitle: string, data: ArticleItem[]) => {
@@ -599,6 +671,9 @@ export default function UnifiedArticleListMobile({
 
       const { item, sourceId } = row;
       const statusLabel = getMobileArticleStatusLabel(item.status);
+      const isCompleted = item.status === "completed";
+      const isMarkingRead = markingReadSourceIds.has(sourceId);
+      const canMarkRead = getMobileArticleProgressTotal(item) > 0;
 
       return (
         <TouchableOpacity
@@ -643,6 +718,38 @@ export default function UnifiedArticleListMobile({
                     </Text>
                   </View>
                 )}
+                {showMarkRead && (
+                  <TouchableOpacity
+                    testID={`article-mark-read-${sourceId}`}
+                    accessibilityLabel={
+                      isCompleted
+                        ? `${item.title} already marked read`
+                        : `Mark ${item.title} as read`
+                    }
+                    className="flex-row items-center rounded-full border border-border bg-bg-base px-2 py-1"
+                    style={[
+                      nativeWindFallbacks.borderDefault,
+                      { opacity: isCompleted || !canMarkRead ? 0.6 : 1 },
+                    ]}
+                    disabled={isCompleted || isMarkingRead || !canMarkRead}
+                    onPress={() => {
+                      void handleMarkArticleRead(item, sourceId);
+                    }}
+                  >
+                    {isMarkingRead ? (
+                      <ActivityIndicator color="#1b1f24" size="small" />
+                    ) : (
+                      <CheckCircle size={12} color="#1b1f24" />
+                    )}
+                    <Text className="ml-1 text-[10px] font-mono uppercase text-text-secondary">
+                      {isCompleted
+                        ? "Read"
+                        : isMarkingRead
+                          ? "Saving"
+                          : "Mark Read"}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
             <View
@@ -659,7 +766,13 @@ export default function UnifiedArticleListMobile({
         </TouchableOpacity>
       );
     },
-    [metricType, onArticlePress],
+    [
+      handleMarkArticleRead,
+      markingReadSourceIds,
+      metricType,
+      onArticlePress,
+      showMarkRead,
+    ],
   );
 
   const isAwaitingSelectedBookArticles = Boolean(
