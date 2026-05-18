@@ -105,9 +105,9 @@ class DownloadService {
   }
 
   async downloadEpisode(episode: PodcastEpisode) {
-    const store = useDownloadStore.getState();
     const scope = await this.getDownloadScope();
     const scopeId = scope.scopeId;
+    const store = useDownloadStore.getState();
 
     if (
       getScopedPodcastDownload(store.downloads, episode.id, scopeId) ||
@@ -116,11 +116,9 @@ class DownloadService {
       return;
     }
 
-    const podcastDir = await this.ensurePodcastDirectory(scopeId);
-    const localPath = podcastDir + `${episode.id}.mp3`;
     const downloadKey = buildDownloadKey(scopeId, episode.id);
 
-    // Initialize active download with episode data for display
+    // Mark active before native filesystem preflight so the tapped row reacts immediately.
     store.updateActiveDownload(
       episode.id,
       {
@@ -132,26 +130,38 @@ class DownloadService {
       scopeId,
     );
 
-    const callback = (downloadProgress: DownloadProgressData) => {
-      const expected = downloadProgress.totalBytesExpectedToWrite;
-      if (!expected || expected <= 0) {
+    try {
+      const podcastDir = await this.ensurePodcastDirectory(scopeId);
+      if (
+        !getScopedPodcastActiveDownload(
+          useDownloadStore.getState().activeDownloads,
+          episode.id,
+          scopeId,
+        )
+      ) {
         return;
       }
 
-      const progress = downloadProgress.totalBytesWritten / expected;
-      store.updateActiveDownload(episode.id, { progress, scopeId }, scopeId);
-    };
+      const localPath = podcastDir + `${episode.id}.mp3`;
+      const callback = (downloadProgress: DownloadProgressData) => {
+        const expected = downloadProgress.totalBytesExpectedToWrite;
+        if (!expected || expected <= 0) {
+          return;
+        }
 
-    const downloadResumable = createDownloadResumable(
-      episode.audio_url,
-      localPath,
-      {},
-      callback,
-    );
+        const progress = downloadProgress.totalBytesWritten / expected;
+        store.updateActiveDownload(episode.id, { progress, scopeId }, scopeId);
+      };
 
-    this.downloadResumables[downloadKey] = downloadResumable;
+      const downloadResumable = createDownloadResumable(
+        episode.audio_url,
+        localPath,
+        {},
+        callback,
+      );
 
-    try {
+      this.downloadResumables[downloadKey] = downloadResumable;
+
       const result = await downloadResumable.downloadAsync();
       if (result) {
         // Complete - get actual file size from filesystem
@@ -170,19 +180,27 @@ class DownloadService {
 
         store.addDownload(episode, result.uri, size, scopeId);
         store.removeActiveDownload(episode.id, scopeId);
-        delete this.downloadResumables[downloadKey];
       }
     } catch (e) {
       console.error("Download failed", e);
-      store.updateActiveDownload(
-        episode.id,
-        {
-          status: "error",
-          error: "Download failed",
+      if (
+        getScopedPodcastActiveDownload(
+          useDownloadStore.getState().activeDownloads,
+          episode.id,
           scopeId,
-        },
-        scopeId,
-      );
+        )
+      ) {
+        store.updateActiveDownload(
+          episode.id,
+          {
+            status: "error",
+            error: "Download failed",
+            scopeId,
+          },
+          scopeId,
+        );
+      }
+    } finally {
       delete this.downloadResumables[downloadKey];
     }
   }
