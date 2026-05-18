@@ -10,6 +10,7 @@ import {
 
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
+import { ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
 import type { ContentBlock, ContentBundle } from "../../components/content/types";
 import { getAutoplaySignalKey } from "./podcastReviewAutoplay";
@@ -266,6 +267,7 @@ export default function PodcastEpisodeReviewView({
     Boolean(previewItem && previewSignals),
   );
   const [submitting, setSubmitting] = useState(false);
+  const [isAbandonConfirmOpen, setIsAbandonConfirmOpen] = useState(false);
   const [sessionFailCounts, setSessionFailCounts] = useState<Record<string, number>>({});
   const [revealedKeys, setRevealedKeys] = useState<Set<string>>(new Set());
   const [contextVisibleKeys, setContextVisibleKeys] = useState<Set<string>>(new Set());
@@ -705,10 +707,6 @@ export default function PodcastEpisodeReviewView({
       return;
     }
 
-    if (!window.confirm("Abandon this podcast review and reset it to stage 0?")) {
-      return;
-    }
-
     setSubmitting(true);
     try {
       await apiPost(`/api/content-review/items/${itemId}/abandon`, {
@@ -870,7 +868,7 @@ export default function PodcastEpisodeReviewView({
               </div>
               <button
                 type="button"
-                onClick={() => void handleAbandonReview()}
+                onClick={() => setIsAbandonConfirmOpen(true)}
                 disabled={submitting || previewItem !== undefined || sessionId == null}
                 className="inline-flex items-center gap-2 rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -975,6 +973,20 @@ export default function PodcastEpisodeReviewView({
           </section>
         )}
       </main>
+
+      <ConfirmDialog
+        isOpen={isAbandonConfirmOpen}
+        onClose={() => setIsAbandonConfirmOpen(false)}
+        title="Abandon podcast review?"
+        message="This resets the podcast review to stage 0 so it can be restarted later."
+        confirmText="Abandon"
+        confirmVariant="danger"
+        confirmDisabled={submitting || previewItem !== undefined || sessionId == null}
+        onConfirm={() => {
+          setIsAbandonConfirmOpen(false);
+          void handleAbandonReview();
+        }}
+      />
     </div>
   );
 }

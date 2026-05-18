@@ -319,8 +319,19 @@ const SpotlightCard = ({ children, color = "purple", className = "" }) => {
 export default function App() {
     const [activeTab, setActiveTab] = useState('forms');
     const [modalOpen, setModalOpen] = useState(false);
+    const [downloadMessage, setDownloadMessage] = useState('');
     const [demoSwitch, setDemoSwitch] = useState(true);
     const [demoCheck, setDemoCheck] = useState(false);
+
+    const openDownloadModal = () => {
+        setDownloadMessage('');
+        setModalOpen(true);
+    };
+
+    const confirmDownload = () => {
+        setDownloadMessage('Downloaded!');
+        window.setTimeout(() => setModalOpen(false), 500);
+    };
 
     // Mock Data
     const tableData = [
@@ -345,7 +356,7 @@ export default function App() {
 
                 <div className="flex gap-4">
                     <SketchButton text="GitHub" variant="secondary" />
-                    <SketchButton text="Download" onClick={() => setModalOpen(true)} icon={ArrowRight} />
+                    <SketchButton text="Download" onClick={openDownloadModal} icon={ArrowRight} />
                 </div>
             </div>
 
@@ -440,7 +451,7 @@ export default function App() {
                                 <p className="font-cyber text-gray-400 text-sm max-w-xs">
                                     Click the button below to trigger the holographic modal experience.
                                 </p>
-                                <SketchButton text="Open Modal" variant="primary" onClick={() => setModalOpen(true)} />
+                                <SketchButton text="Open Modal" variant="primary" onClick={openDownloadModal} />
                             </div>
                         </SpotlightCard>
                     </div>
@@ -461,8 +472,11 @@ export default function App() {
                     </p>
                     <div className="flex gap-4 justify-center pt-2">
                         <SketchButton text="Cancel" variant="danger" onClick={() => setModalOpen(false)} />
-                        <SketchButton text="Confirm" variant="secondary" onClick={() => { alert("Downloaded!"); setModalOpen(false); }} />
+                        <SketchButton text="Confirm" variant="secondary" onClick={confirmDownload} />
                     </div>
+                    {downloadMessage && (
+                        <p className="font-sketch text-2xl text-cyan-300">{downloadMessage}</p>
+                    )}
                 </div>
             </HoloModal>
 

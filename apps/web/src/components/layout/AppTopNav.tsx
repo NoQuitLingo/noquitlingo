@@ -24,6 +24,7 @@ import {
   type AccountProfile,
 } from "../../auth/accountProfiles";
 import { buildAddAccountLoginPath } from "../../views/auth/loginRouteMode";
+import { ConfirmDialog } from "../ui";
 
 interface AppTopNavProps {
   activeTab: TopNavTabId;
@@ -47,6 +48,8 @@ export default function AppTopNav({
   const [removingAccountId, setRemovingAccountId] = useState<string | null>(
     null,
   );
+  const [accountPendingRemoval, setAccountPendingRemoval] =
+    useState<AccountProfile | null>(null);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [isDesktopUserMenuOpen, setIsDesktopUserMenuOpen] = useState(false);
@@ -157,13 +160,6 @@ export default function AppTopNav({
       return;
     }
 
-    const confirmed = window.confirm(
-      `Delete account ${account.email}? This removes its saved session on this device.`,
-    );
-    if (!confirmed) {
-      return;
-    }
-
     const deletingActive = account.id === activeAccountId;
     setRemovingAccountId(account.id);
 
@@ -252,7 +248,7 @@ export default function AppTopNav({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    void handleRemoveAccount(activeAccount);
+                    setAccountPendingRemoval(activeAccount);
                   }}
                   disabled={Boolean(removingAccountId)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-surface hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-50"
@@ -312,7 +308,7 @@ export default function AppTopNav({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    void handleRemoveAccount(account);
+                    setAccountPendingRemoval(account);
                   }}
                   disabled={Boolean(removingAccountId)}
                   className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-surface hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-50"
@@ -598,6 +594,33 @@ export default function AppTopNav({
           })}
         </div>
       </nav>
+
+      <ConfirmDialog
+        isOpen={accountPendingRemoval !== null}
+        onClose={() => setAccountPendingRemoval(null)}
+        title="Delete saved account?"
+        message={
+          <p>
+            Delete account{" "}
+            <span className="font-semibold text-text-primary">
+              {accountPendingRemoval?.email}
+            </span>
+            ? This removes its saved session on this device.
+          </p>
+        }
+        confirmText="Delete"
+        confirmVariant="danger"
+        confirmDisabled={Boolean(removingAccountId)}
+        onConfirm={() => {
+          if (!accountPendingRemoval) {
+            return;
+          }
+
+          const account = accountPendingRemoval;
+          setAccountPendingRemoval(null);
+          void handleRemoveAccount(account);
+        }}
+      />
     </>
   );
 }

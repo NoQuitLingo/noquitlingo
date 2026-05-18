@@ -9,7 +9,7 @@ import type {
 } from "react";
 import { Loader2 } from "lucide-react";
 export { ToastProvider, useToast } from "./Toast";
-export { Dialog, DialogButton } from "./Dialog";
+export { ConfirmDialog, Dialog, DialogButton } from "./Dialog";
 
 type ButtonVariant =
   | "primary"

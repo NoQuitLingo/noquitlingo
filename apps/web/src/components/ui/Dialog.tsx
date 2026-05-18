@@ -22,6 +22,18 @@ interface DialogButtonProps {
   disabled?: boolean;
 }
 
+interface ConfirmDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onConfirm: () => void | Promise<void>;
+  title: ReactNode;
+  message: ReactNode;
+  confirmText?: ReactNode;
+  cancelText?: ReactNode;
+  confirmVariant?: "primary" | "danger";
+  confirmDisabled?: boolean;
+}
+
 const FOCUSABLE_SELECTOR =
   'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -188,3 +200,39 @@ export const DialogButton = ({
     </button>
   );
 };
+
+export const ConfirmDialog = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  title,
+  message,
+  confirmText = "Confirm",
+  cancelText = "Cancel",
+  confirmVariant = "primary",
+  confirmDisabled = false,
+}: ConfirmDialogProps) => (
+  <Dialog
+    isOpen={isOpen}
+    onClose={onClose}
+    title={title}
+    footer={
+      <>
+        <DialogButton variant="ghost" onClick={onClose}>
+          {cancelText}
+        </DialogButton>
+        <DialogButton
+          variant={confirmVariant}
+          disabled={confirmDisabled}
+          onClick={() => {
+            void onConfirm();
+          }}
+        >
+          {confirmText}
+        </DialogButton>
+      </>
+    }
+  >
+    {typeof message === "string" ? <p>{message}</p> : message}
+  </Dialog>
+);
