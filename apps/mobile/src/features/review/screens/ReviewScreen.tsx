@@ -44,6 +44,12 @@ const styles = StyleSheet.create({
   reviewCardFill: {
     flexGrow: 1,
   },
+  targetSentenceFrame: {
+    flexGrow: 1,
+    justifyContent: "center",
+    minHeight: 260,
+    paddingVertical: 32,
+  },
   helpMarkdownText: {
     color: "#4b5563",
     fontSize: 14,
@@ -432,7 +438,7 @@ export default function ReviewScreen() {
           )}
 
           {/* Target Sentence */}
-          <View className="flex-1 justify-center py-8 min-h-[260px]">
+          <View style={styles.targetSentenceFrame}>
             {currentItem.highlighted_items.length > 0 && (
               <View className="items-center mb-5">
                 <View

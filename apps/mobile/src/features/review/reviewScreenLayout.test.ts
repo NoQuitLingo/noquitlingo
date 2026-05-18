@@ -15,4 +15,13 @@ describe("ReviewScreen card layout", () => {
     expect(source).not.toContain('justifyContent: "flex-end"');
     expect(source).toContain("reviewCardFill");
   });
+
+  it("lets long sentence content expand the card when assistance is visible", () => {
+    const source = readReviewScreen();
+
+    expect(source).toContain("targetSentenceFrame");
+    expect(source).toContain("flexGrow: 1");
+    expect(source).not.toContain('className="flex-1 justify-center py-8 min-h-[260px]"');
+    expect(source).not.toMatch(/targetSentenceFrame:\s*{[\s\S]*?flex:\s*1/);
+  });
 });
