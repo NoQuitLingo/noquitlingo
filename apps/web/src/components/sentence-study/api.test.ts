@@ -55,4 +55,16 @@ describe("sentenceStudyApi content progress", () => {
       active_seconds_delta: 30,
     });
   });
+
+  it("requests article units through a query item id", async () => {
+    apiGetMock.mockResolvedValue({ units: [] });
+
+    await sentenceStudyApi.getArticles(
+      "01_economist/te_2026.02.28/TheEconomist.2026.02.28.epub",
+    );
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/units/epub?item_id=01_economist%2Fte_2026.02.28%2FTheEconomist.2026.02.28.epub&include_status=true",
+    );
+  });
 });

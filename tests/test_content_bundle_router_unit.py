@@ -246,7 +246,9 @@ async def test_get_content_bundle_supports_comic(monkeypatch):
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
 
-    result = await router.get_content_bundle("comic:comic-id:0", user_id="u1", db=object())
+    result = await router.get_content_bundle(
+        "comic:comic-id:0", user_id="u1", db=object()
+    )
 
     assert result["id"] == "comic:comic-id:0"
     assert result["source_type"] == "comic"
@@ -269,7 +271,9 @@ async def test_get_content_asset_supports_comic(monkeypatch):
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
 
-    response = await router.get_content_asset("comic:comic-id:0", "pages/0", user_id="u1", db=object())
+    response = await router.get_content_asset(
+        "comic:comic-id:0", "pages/0", user_id="u1", db=object()
+    )
 
     assert response.body == b"page"
     assert response.media_type == "image/jpeg"
@@ -476,6 +480,79 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_get_article_content_core_cache_key_preserves_v2_source_id(monkeypatch):
+    bundle = ContentBundle(
+        id="epub:stable-book@u2:2",
+        source_type="epub",
+        title="Logical Chapter",
+        full_text="alpha beta gamma",
+        metadata={"unit_model_version": 2},
+        blocks=[ContentBlock(type="paragraph", text="P1", sentences=["S1"])],
+    )
+
+    async def _fake_get_content(_source_type, filename, chapter_index):
+        assert filename == "resolved.epub"
+        assert chapter_index == 2
+        return bundle
+
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        assert item_reference == "stable-book"
+        return "resolved.epub"
+
+    cache_get_keys = []
+
+    class _Cache:
+        def namespaced(self, *parts):
+            return "|".join(str(part) for part in parts)
+
+        async def get(self, key):
+            cache_get_keys.append(key)
+            return None
+
+        async def set(self, *_args, **_kwargs):
+            return None
+
+        async def get_version(self, *_args, **_kwargs):
+            return 0
+
+    async def _build_study_overlay(**_kwargs):
+        return {"study_highlights": [], "unclear_sentences": []}
+
+    async def _fetch_resume_overlay(**_kwargs):
+        return {}
+
+    monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(router, "cache_service", _Cache())
+    monkeypatch.setattr(
+        router.content_bundle_overlay_service,
+        "build_study_overlay_for_source",
+        _build_study_overlay,
+    )
+    monkeypatch.setattr(
+        router.content_bundle_overlay_service,
+        "fetch_resume_overlay_metadata",
+        _fetch_resume_overlay,
+    )
+
+    out = await router.get_article_content(
+        source_id="epub:stable-book@u2:2",
+        include_sentences=True,
+        user_id="u1",
+        db=_FakeDB([]),
+    )
+
+    assert out["id"] == "epub:stable-book@u2:2"
+    core_keys = [key for key in cache_get_keys if "bundle_core" in key]
+    assert any("epub:stable-book@u2:2" in key for key in core_keys)
+    assert not any("epub:resolved.epub:2" in key for key in core_keys)
+
+
+@pytest.mark.asyncio
 async def test_get_article_content_preserves_anchor_fields_in_flattened_sentences(
     monkeypatch, tmp_path
 ):
@@ -528,19 +605,17 @@ async def test_resume_overlay_returns_anchor_progress_metadata():
     db = cast(
         Any,
         _FakeDB(
-            [
-                _ExecResult(
-                    [SimpleNamespace(anchor_kind="sentence", anchor_index=41)]
-                )
-            ]
+            [_ExecResult([SimpleNamespace(anchor_kind="sentence", anchor_index=41)])]
         ),
     )
 
-    metadata = await router.content_bundle_overlay_service.fetch_resume_overlay_metadata(
-        db=db,
-        user_id="u1",
-        source_id="epub:book:0",
-        progress_total=100,
+    metadata = (
+        await router.content_bundle_overlay_service.fetch_resume_overlay_metadata(
+            db=db,
+            user_id="u1",
+            source_id="epub:book:0",
+            progress_total=100,
+        )
     )
 
     assert metadata == {

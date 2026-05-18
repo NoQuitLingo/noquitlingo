@@ -29,7 +29,9 @@ describe("AuthService API errors", () => {
       ),
     );
 
-    await expect(service.get("/api/content/units/epub/book/with-status"))
+    await expect(
+      service.get("/api/content/units/epub?item_id=book&include_status=true"),
+    )
       .rejects.toMatchObject({
         name: "ApiError",
         status: 422,

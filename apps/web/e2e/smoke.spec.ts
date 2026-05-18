@@ -134,7 +134,12 @@ async function mockAuthenticatedReadingApis(page: Page) {
           ],
         });
         return;
-      case "/api/content/units/epub/time-machine/with-status":
+      case "/api/content/units/epub":
+        if (url.searchParams.get("item_id") !== "time-machine") {
+          throw new Error(
+            `Unhandled reading units item_id: ${url.searchParams.get("item_id")}`,
+          );
+        }
         await fulfillJson(route, {
           units: [
             {

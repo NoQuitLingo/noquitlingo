@@ -17,6 +17,8 @@ def parse_source_id(source_id: str) -> Optional[ParsedSourceId]:
     source_type, item_id, unit_index_raw = parts[0], parts[1], parts[2]
     if not source_type or not item_id:
         return None
+    if source_type == "epub" and item_id.endswith("@u2"):
+        item_id = item_id[: -len("@u2")]
 
     try:
         return ParsedSourceId(
@@ -44,4 +46,7 @@ def parse_epub_source_id(source_id: str) -> Optional[tuple[str, int]]:
     parsed = parse_source_id(source_id)
     if not parsed or parsed.source_type != "epub":
         return None
-    return parsed.item_id, parsed.unit_index
+    item_id = parsed.item_id
+    if item_id.endswith("@u2"):
+        item_id = item_id[: -len("@u2")]
+    return item_id, parsed.unit_index

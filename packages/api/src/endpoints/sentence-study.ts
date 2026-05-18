@@ -9,9 +9,11 @@ export const sentenceStudyApi = {
   // Get articles for a book (with status)
   async getArticles(itemId?: string) {
     const targetId = itemId || "";
-    return apiGet(
-      `/api/content/units/epub/${encodeURIComponent(targetId)}/with-status`,
-    );
+    const params = new URLSearchParams({
+      item_id: targetId,
+      include_status: "true",
+    });
+    return apiGet(`/api/content/units/epub?${params.toString()}`);
   },
 
   // Get study progress

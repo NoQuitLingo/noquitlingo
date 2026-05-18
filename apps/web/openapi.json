@@ -571,6 +571,68 @@
         }
       }
     },
+    "/api/content/units/{source_type}": {
+      "get": {
+        "summary": "Get Content Units Query",
+        "description": "Return units for arbitrary item ids through query parameters.",
+        "operationId": "get_content_units_query_api_content_units__source_type__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Type"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "include_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/units/{source_type}/{item_id}": {
       "get": {
         "summary": "Get Content Units",
@@ -16577,6 +16639,33 @@
               }
             ],
             "title": "Stat"
+          },
+          "is_problem": {
+            "type": "boolean",
+            "title": "Is Problem",
+            "default": false
+          },
+          "problem_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem Label"
+          },
+          "problem_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem Detail"
           }
         },
         "type": "object",

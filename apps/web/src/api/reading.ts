@@ -9,9 +9,8 @@ export const getCalibrationLevel = async () => {
 };
 
 export const getEpubUnitsWithStatus = async (itemId: string) => {
-  return apiGet(
-    `/api/content/units/epub/${encodeURIComponent(itemId)}/with-status`,
-  );
+  const params = new URLSearchParams({ item_id: itemId, include_status: "true" });
+  return apiGet(`/api/content/units/epub?${params.toString()}`);
 };
 
 export const getReadingBundle = async (sourceId: string, query: string) => {

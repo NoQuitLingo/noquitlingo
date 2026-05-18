@@ -3,7 +3,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from httpx import ASGITransport, AsyncClient
 
 from app.api.routers.content_interfaces import content_catalog as router
 from app.models.orm import (
@@ -108,6 +109,91 @@ async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
         )
     await db_session.flush()
     return item
+
+
+async def _seed_indexed_epub_with_item_id(
+    db_session,
+    *,
+    item_id: str,
+    stable_book_id: str,
+    user_id: str = "u1",
+):
+    source = ContentSource(
+        source_id="reading:indexed",
+        source_type="reading",
+        title="Indexed Reading",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id=user_id,
+            source_db_id=source.id,
+            status="active",
+        )
+    )
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=item_id,
+        title="Slash Book",
+        item_type="book",
+        status="active",
+        detail_json={
+            "filename": item_id,
+            "indexed_epub_book_id": stable_book_id,
+            "source_format": "epub",
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id=user_id,
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=f"epub:{stable_book_id}:0",
+            source_type="epub",
+            unit_index=0,
+            title="Slash Unit",
+            preview="Preview",
+            progress_unit="sentence",
+            progress_total=5,
+            content_profile="prose",
+            capabilities_json={"supports_sentence_study": True},
+            detail_json={"filename": item_id, "sentence_count": 5},
+            status="active",
+            indexed_generation=1,
+        )
+    )
+    await db_session.flush()
+    return item
+
+
+async def _request_catalog_router(db_session, *, user_id: str, path: str, params=None):
+    app = FastAPI()
+    app.include_router(router.router)
+
+    async def override_get_db():
+        yield db_session
+
+    async def override_get_current_user_id():
+        return user_id
+
+    app.dependency_overrides[router.get_db] = override_get_db
+    app.dependency_overrides[router.get_current_user_id] = override_get_current_user_id
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        return await client.get(path, params=params)
 
 
 async def _seed_indexed_comic(db_session):
@@ -227,6 +313,44 @@ async def test_indexed_epub_units_with_status_includes_saved_reading_progress(
 
 
 @pytest.mark.asyncio
+async def test_units_query_endpoint_supports_slash_item_ids_with_status(db_session):
+    user_id = "u_slash_query"
+    item_id = "01_economist/te_2026.02.28/TheEconomist.2026.02.28.epub"
+    await _seed_indexed_epub_with_item_id(
+        db_session,
+        item_id=item_id,
+        stable_book_id="stable-slash-book",
+        user_id=user_id,
+    )
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="epub",
+            source_id="epub:stable-slash-book:0",
+            anchor_kind="sentence",
+            anchor_index=1,
+            updated_at=datetime(2026, 2, 28, 9, 0, 0),
+        )
+    )
+    await db_session.flush()
+
+    response = await _request_catalog_router(
+        db_session,
+        user_id=user_id,
+        path="/api/content/units/epub",
+        params={"item_id": item_id, "include_status": "true"},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["title"] == "Slash Book"
+    unit = payload["units"][0]
+    assert unit["source_id"] == "epub:stable-slash-book:0"
+    assert unit["status"] == "in_progress"
+    assert unit["content_progress"]["current_index"] == 2
+
+
+@pytest.mark.asyncio
 async def test_comic_catalog_and_units_read_index_without_provider_scan(
     db_session, monkeypatch
 ):
@@ -258,6 +382,55 @@ async def test_get_content_catalog_and_units_endpoints(db_session):
     assert units["title"] == "Book One"
     assert units["units"][0]["source_id"] == "epub:stable-book:0"
     assert units["toc"] == []
+
+
+@pytest.mark.asyncio
+async def test_indexed_epub_unit_payload_exposes_logical_unit_metadata(db_session):
+    item = await _seed_indexed_epub(db_session, user_id="u_unit_metadata")
+    unit_result = await db_session.execute(
+        SourceItemUnit.__table__.select().where(
+            SourceItemUnit.source_item_id == item.id
+        )
+    )
+    unit_id = unit_result.first().id
+    unit = await db_session.get(SourceItemUnit, unit_id)
+    unit.detail_json = {
+        "filename": "book-1.epub",
+        "article_index": 0,
+        "sentence_count": 5,
+        "unit_model_version": 2,
+        "href": "index_split_000.html#filepos100",
+        "document_path": "index_split_000.html",
+        "spine_index": 1,
+        "physical_article_index": 1,
+        "toc_href": "index_split_000.html#filepos100",
+        "start_fragment": "filepos100",
+        "end_fragment": "filepos200",
+        "split_strategy": "toc_fragment",
+        "physical_sentence_start": 0,
+        "physical_sentence_end": 5,
+        "physical_sentence_count": 12,
+        "logical_sentence_start": 0,
+        "logical_sentence_end": 5,
+    }
+    await db_session.flush()
+
+    units = await router.get_content_units(
+        "epub", "book-1.epub", "u_unit_metadata", db_session
+    )
+
+    payload = units["units"][0]
+    assert payload["unit_model_version"] == 2
+    assert payload["href"] == "index_split_000.html#filepos100"
+    assert payload["document_path"] == "index_split_000.html"
+    assert payload["spine_index"] == 1
+    assert payload["physical_article_index"] == 1
+    assert payload["toc_href"] == "index_split_000.html#filepos100"
+    assert payload["start_fragment"] == "filepos100"
+    assert payload["end_fragment"] == "filepos200"
+    assert payload["split_strategy"] == "toc_fragment"
+    assert payload["physical_sentence_start"] == 0
+    assert payload["physical_sentence_end"] == 5
 
     with pytest.raises(HTTPException) as exc:
         await router.get_content_catalog("podcast", "u1", db_session)
@@ -327,9 +500,7 @@ async def test_get_content_units_requires_access(db_session):
 @pytest.mark.asyncio
 async def test_get_content_units_with_status_requires_access(db_session):
     with pytest.raises(HTTPException) as exc:
-        await router.get_content_units_with_status(
-            "epub", "book-1", "u1", db_session
-        )
+        await router.get_content_units_with_status("epub", "book-1", "u1", db_session)
     assert exc.value.status_code == 404
 
 

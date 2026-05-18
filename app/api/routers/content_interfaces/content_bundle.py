@@ -142,7 +142,9 @@ async def get_content_bundle(
         provider = ComicProvider()
         resolved = provider.resolve_item_reference(parsed.item_id)
         if not resolved:
-            raise HTTPException(status_code=404, detail="Comic not found or not accessible")
+            raise HTTPException(
+                status_code=404, detail="Comic not found or not accessible"
+            )
         bundle = await content_service.get_content(
             SourceType.COMIC,
             filename=resolved,
@@ -183,7 +185,9 @@ async def get_content_asset(
         provider = ComicProvider()
         resolved = provider.resolve_item_reference(parsed.item_id)
         if not resolved:
-            raise HTTPException(status_code=404, detail="Comic not found or not accessible")
+            raise HTTPException(
+                status_code=404, detail="Comic not found or not accessible"
+            )
         try:
             image_data, content_type = provider.get_image(resolved, path)
         except ComicArchiveError as exc:
@@ -259,13 +263,12 @@ async def get_article_content(
                 status_code=404, detail="EPUB not found or not accessible"
             )
 
-        canonical_source_id = f"epub:{resolved}:{chapter_index}"
         can_use_cache = hasattr(db, "execute")
         core_cache_key = cache_service.namespaced(
             "content",
             "bundle_core",
             "sid",
-            canonical_source_id,
+            source_id,
             "inc",
             "1" if include_sentences else "0",
         )

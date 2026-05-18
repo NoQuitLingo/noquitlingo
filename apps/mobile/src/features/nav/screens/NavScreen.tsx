@@ -12,9 +12,9 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter, useSegments } from "expo-router";
 import {
-  apiGet,
   authService,
   podcastApi,
+  readingApi,
   sourcesApi,
   type ItunesSearchResult,
   type SourceDiscoverItem,
@@ -340,8 +340,8 @@ export default function NavScreen() {
     });
 
     try {
-      const data = (await apiGet(
-        `/api/content/units/epub/${encodeURIComponent(bookId)}/with-status`,
+      const data = (await readingApi.getArticlesWithStatus(
+        bookId,
       )) as EpubUnitsWithStatusResponse;
 
       const units = Array.isArray(data.units) ? data.units : [];

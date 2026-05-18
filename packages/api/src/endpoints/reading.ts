@@ -16,9 +16,8 @@ export const readingApi = {
    */
   async getArticlesWithStatus(filename?: string) {
     const itemId = filename || "";
-    return apiGet(
-      `/api/content/units/epub/${encodeURIComponent(itemId)}/with-status`,
-    );
+    const params = new URLSearchParams({ item_id: itemId, include_status: "true" });
+    return apiGet(`/api/content/units/epub?${params.toString()}`);
   },
 
   /**

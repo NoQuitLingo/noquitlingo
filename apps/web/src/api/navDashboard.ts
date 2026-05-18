@@ -61,7 +61,6 @@ export const getSubscriptionShelf = async (
 };
 
 export const getEpubUnitsWithStatus = async (bookId: string) => {
-  return apiGet(
-    `/api/content/units/epub/${encodeURIComponent(bookId)}/with-status`,
-  );
+  const params = new URLSearchParams({ item_id: bookId, include_status: "true" });
+  return apiGet(`/api/content/units/epub?${params.toString()}`);
 };

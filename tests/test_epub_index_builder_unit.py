@@ -14,7 +14,9 @@ class FakeEpubProvider:
             {
                 "title": "Prose Chapter",
                 "full_text": "One. Two. Three.",
-                "blocks": [{"type": "paragraph", "sentences": ["One.", "Two.", "Three."]}],
+                "blocks": [
+                    {"type": "paragraph", "sentences": ["One.", "Two.", "Three."]}
+                ],
             },
             {
                 "title": "Image Chapter",
@@ -79,3 +81,103 @@ def test_build_epub_unit_index_entries_sets_progress_units_and_capabilities():
     assert fixed["progress_total"] == 1
     assert fixed["content_profile"] == "fixed_layout"
     assert fixed["detail_json"]["filename"] == "book.epub"
+
+
+class FakeV2EpubProvider:
+    def get_book_id(self, filename):
+        assert filename == "book.epub"
+        return "stable-book"
+
+    def get_articles(self, filename):
+        assert filename == "book.epub"
+        return [
+            {
+                "title": "Logical Chapter",
+                "full_text": "One. Two. Three. Four.",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "sentences": ["One.", "Two.", "Three.", "Four."],
+                    }
+                ],
+                "unit_model_version": 2,
+                "href": "index_split_000.html#filepos100",
+                "document_path": "index_split_000.html",
+                "spine_index": 1,
+                "physical_article_index": 1,
+                "toc_href": "index_split_000.html#filepos100",
+                "start_fragment": "filepos100",
+                "end_fragment": "filepos200",
+                "split_strategy": "toc_fragment",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 4,
+                "physical_sentence_count": 9,
+                "logical_sentence_start": 0,
+                "logical_sentence_end": 4,
+            }
+        ]
+
+    def get_block_sentence_count(self, article):
+        return 4
+
+    def split_sentences(self, full_text):
+        return [part.strip() + "." for part in full_text.split(".") if part.strip()]
+
+
+def test_build_epub_unit_index_entries_persists_logical_unit_metadata_and_v2_source_id():
+    entries = build_epub_unit_index_entries(FakeV2EpubProvider(), "book.epub")
+
+    entry = entries[0]
+    assert entry["source_id"] == "epub:stable-book@u2:0"
+    assert entry["unit_index"] == 0
+    assert entry["detail_json"] == {
+        "filename": "book.epub",
+        "article_index": 0,
+        "sentence_count": 4,
+        "unit_model_version": 2,
+        "href": "index_split_000.html#filepos100",
+        "document_path": "index_split_000.html",
+        "spine_index": 1,
+        "physical_article_index": 1,
+        "toc_href": "index_split_000.html#filepos100",
+        "start_fragment": "filepos100",
+        "end_fragment": "filepos200",
+        "split_strategy": "toc_fragment",
+        "physical_sentence_start": 0,
+        "physical_sentence_end": 4,
+        "physical_sentence_count": 9,
+        "logical_sentence_start": 0,
+        "logical_sentence_end": 4,
+    }
+
+
+class FakeParseReportEpubProvider(FakeV2EpubProvider):
+    parse_report = {
+        "quality_status": "ready_with_warnings",
+        "strategy": "heading_fallback",
+        "warnings": ["heading_fallback_used"],
+        "metrics": {"unit_count": 1, "max_sentence_count": 4},
+        "sample_titles": {"first": ["Logical Chapter"], "last": []},
+    }
+
+    def get_articles(self, filename):
+        articles = super().get_articles(filename)
+        articles[0]["parse_quality_status"] = "ready_with_warnings"
+        articles[0]["parse_report"] = self.parse_report
+        articles[0]["fallback_strategy"] = "heading_fallback"
+        articles[0]["source_file_title"] = "text/part0000.html"
+        return articles
+
+    def get_parse_report(self, filename):
+        assert filename == "book.epub"
+        return self.parse_report
+
+
+def test_build_epub_unit_index_entries_persists_parse_report_metadata():
+    entries = build_epub_unit_index_entries(FakeParseReportEpubProvider(), "book.epub")
+
+    detail = entries[0]["detail_json"]
+    assert detail["epub_parse_quality_status"] == "ready_with_warnings"
+    assert detail["epub_parse_report"] == FakeParseReportEpubProvider.parse_report
+    assert detail["fallback_strategy"] == "heading_fallback"
+    assert detail["source_file_title"] == "text/part0000.html"

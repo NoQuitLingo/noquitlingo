@@ -31,7 +31,9 @@ async def _reading_source(db_session, *, source_id="remote:reading") -> ContentS
     return source
 
 
-async def _book_item(db_session, source: ContentSource, *, item_id="book.epub", detail=None):
+async def _book_item(
+    db_session, source: ContentSource, *, item_id="book.epub", detail=None
+):
     item = SourceItem(
         source_db_id=source.id,
         item_id=item_id,
@@ -109,6 +111,78 @@ async def test_index_reading_content_creates_units_for_completed_remote_download
     assert unit.source_id == "epub:stable-book:0"
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-remote-book.epub"
+    assert item.detail_json["epub_unit_model_version"] == 2
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_persists_epub_parse_report_on_source_item(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    parse_report = {
+        "quality_status": "degraded",
+        "strategy": "spine_fallback",
+        "warnings": ["collapsed_units"],
+        "metrics": {"unit_count": 1},
+    }
+    calls = []
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": "epub:stable-book@u2:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                    "content_profile": "mixed",
+                    "capabilities_json": {"supports_sentence_study": False},
+                    "detail_json": {
+                        "filename": "remote-book.epub",
+                        "epub_parse_quality_status": "degraded",
+                        "epub_parse_report": parse_report,
+                    },
+                }
+            ]
+        },
+    )
+
+    await index_reading_content(db_session, generation=1)
+
+    await db_session.refresh(item)
+    assert item.detail_json["epub_parse_quality_status"] == "degraded"
+    assert item.detail_json["epub_parse_report"] == parse_report
+
+
+def test_reading_index_fingerprint_includes_epub_unit_model_version(monkeypatch):
+    item = SourceItem(
+        item_id="book.epub",
+        title="Book",
+        item_type="book",
+        status="active",
+        checksum="checksum",
+        size_bytes=123,
+        detail_json={"source_format": "epub"},
+    )
+
+    first = reading_content_indexer._fingerprint(item, "book.epub")
+    monkeypatch.setattr(reading_content_indexer, "EPUB_UNIT_MODEL_VERSION", 3)
+    second = reading_content_indexer._fingerprint(item, "book.epub")
+
+    assert first != second
 
 
 @pytest.mark.asyncio

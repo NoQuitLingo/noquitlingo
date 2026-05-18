@@ -1,7 +1,7 @@
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -15,43 +15,13 @@ from app.services.content_providers.comic.provider import ComicProvider
 router = APIRouter()
 
 
-@router.get("/api/content/catalog/{source_type}")
-async def get_content_catalog(
-    source_type: str,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    """Return provider catalog for a source type."""
-    if source_type == SourceType.COMIC.value:
-        items = await content_index_query_service.list_indexed_comic_catalog(
-            db=db,
-            user_id=user_id,
-        )
-        return {"source_type": source_type, "items": items}
-
-    if source_type != SourceType.EPUB.value:
-        raise HTTPException(
-            status_code=400, detail=f"Unsupported source_type: {source_type}"
-        )
-
-    response = {
-        "source_type": source_type,
-        "items": await content_index_query_service.list_indexed_epub_catalog(
-            db=db,
-            user_id=user_id,
-        ),
-    }
-    return response
-
-
-@router.get("/api/content/units/{source_type}/{item_id}")
-async def get_content_units(
+async def _list_content_units_response(
+    *,
     source_type: str,
     item_id: str,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
+    user_id: str,
+    db: AsyncSession,
 ):
-    """Return units (chapters/articles/tracks) for a catalog item."""
     if source_type == SourceType.COMIC.value:
         return await content_index_query_service.list_indexed_units(
             db=db,
@@ -73,14 +43,13 @@ async def get_content_units(
     )
 
 
-@router.get("/api/content/units/{source_type}/{item_id}/with-status")
-async def get_content_units_with_status(
+async def _list_content_units_with_status_response(
+    *,
     source_type: str,
     item_id: str,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
+    user_id: str,
+    db: AsyncSession,
 ):
-    """Return units plus reading/study status for a catalog item."""
     if source_type == SourceType.COMIC.value:
         return await content_index_query_service.list_indexed_units(
             db=db,
@@ -122,10 +91,12 @@ async def get_content_units_with_status(
     except HTTPException as exc:
         if exc.status_code != 404 or exc.detail != "Indexed content units not ready":
             raise
-        fallback_filename = await content_index_query_service.resolve_indexed_epub_filename(
-            db=db,
-            user_id=user_id,
-            item_reference=item_id,
+        fallback_filename = (
+            await content_index_query_service.resolve_indexed_epub_filename(
+                db=db,
+                user_id=user_id,
+                item_reference=item_id,
+            )
         )
         if not fallback_filename:
             raise
@@ -136,6 +107,91 @@ async def get_content_units_with_status(
         )
     await cache_service.set(cache_key, response, ttl_seconds=60)
     return response
+
+
+@router.get("/api/content/catalog/{source_type}")
+async def get_content_catalog(
+    source_type: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return provider catalog for a source type."""
+    if source_type == SourceType.COMIC.value:
+        items = await content_index_query_service.list_indexed_comic_catalog(
+            db=db,
+            user_id=user_id,
+        )
+        return {"source_type": source_type, "items": items}
+
+    if source_type != SourceType.EPUB.value:
+        raise HTTPException(
+            status_code=400, detail=f"Unsupported source_type: {source_type}"
+        )
+
+    response = {
+        "source_type": source_type,
+        "items": await content_index_query_service.list_indexed_epub_catalog(
+            db=db,
+            user_id=user_id,
+        ),
+    }
+    return response
+
+
+@router.get("/api/content/units/{source_type}")
+async def get_content_units_query(
+    source_type: str,
+    item_id: str = Query(...),
+    include_status: bool = Query(False),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return units for arbitrary item ids through query parameters."""
+    if include_status:
+        return await _list_content_units_with_status_response(
+            source_type=source_type,
+            item_id=item_id,
+            user_id=user_id,
+            db=db,
+        )
+    return await _list_content_units_response(
+        source_type=source_type,
+        item_id=item_id,
+        user_id=user_id,
+        db=db,
+    )
+
+
+@router.get("/api/content/units/{source_type}/{item_id}")
+async def get_content_units(
+    source_type: str,
+    item_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return units (chapters/articles/tracks) for a catalog item."""
+    return await _list_content_units_response(
+        source_type=source_type,
+        item_id=item_id,
+        user_id=user_id,
+        db=db,
+    )
+
+
+@router.get("/api/content/units/{source_type}/{item_id}/with-status")
+async def get_content_units_with_status(
+    source_type: str,
+    item_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return units plus reading/study status for a catalog item."""
+    return await _list_content_units_with_status_response(
+        source_type=source_type,
+        item_id=item_id,
+        user_id=user_id,
+        db=db,
+    )
 
 
 def list_epub_books(allowed_filenames: Optional[set[str]] = None):
@@ -182,7 +238,12 @@ def list_epub_articles(filename: Optional[str] = None):
             if books:
                 filename = books[0].get("id") or books[0]["filename"]
             else:
-                return {"filename": None, "total_articles": 0, "articles": [], "toc": []}
+                return {
+                    "filename": None,
+                    "total_articles": 0,
+                    "articles": [],
+                    "toc": [],
+                }
         assert filename is not None
 
         articles_payload = provider.get_articles(filename)

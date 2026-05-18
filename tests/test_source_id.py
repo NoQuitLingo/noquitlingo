@@ -23,6 +23,15 @@ def test_parse_source_id_ignores_extra_parts_after_index():
     assert parsed.unit_index == 3
 
 
+def test_parse_source_id_normalizes_epub_v2_item_marker():
+    parsed = parse_source_id("epub:stable-book@u2:4")
+
+    assert parsed is not None
+    assert parsed.source_type == "epub"
+    assert parsed.item_id == "stable-book"
+    assert parsed.unit_index == 4
+
+
 def test_parse_source_id_invalid_cases_return_none():
     invalid_values = [
         "",
@@ -40,6 +49,10 @@ def test_parse_epub_source_id_only_accepts_epub_and_valid_shape():
     assert parse_epub_source_id("epub:book.epub:10") == ("book.epub", 10)
     assert parse_epub_source_id("podcast:feed-1:2") is None
     assert parse_epub_source_id("epub:book.epub") is None
+
+
+def test_parse_epub_source_id_accepts_v2_logical_unit_item_ids():
+    assert parse_epub_source_id("epub:stable-book@u2:4") == ("stable-book", 4)
 
 
 def test_get_source_type_extracts_prefixed_source_type():

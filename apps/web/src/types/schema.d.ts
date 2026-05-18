@@ -262,6 +262,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/units/{source_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Content Units Query
+         * @description Return units for arbitrary item ids through query parameters.
+         */
+        get: operations["get_content_units_query_api_content_units__source_type__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/units/{source_type}/{item_id}": {
         parameters: {
             query?: never;
@@ -6546,6 +6566,15 @@ export interface components {
             summary?: string | null;
             /** Stat */
             stat?: string | null;
+            /**
+             * Is Problem
+             * @default false
+             */
+            is_problem: boolean;
+            /** Problem Label */
+            problem_label?: string | null;
+            /** Problem Detail */
+            problem_detail?: string | null;
         };
         /** SourceCollectionSummary */
         SourceCollectionSummary: {
@@ -7748,6 +7777,40 @@ export interface operations {
     get_content_catalog_api_content_catalog__source_type__get: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                source_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_units_query_api_content_units__source_type__get: {
+        parameters: {
+            query: {
+                item_id: string;
+                include_status?: boolean;
+            };
             header?: never;
             path: {
                 source_type: string;

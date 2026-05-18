@@ -19,6 +19,7 @@ from app.services.content_providers.epub_provider import EpubProvider
 
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
+EPUB_UNIT_MODEL_VERSION = 2
 
 
 def _detail_dict(item: SourceItem) -> dict[str, Any]:
@@ -40,10 +41,10 @@ def _resolve_epub_filename(item: SourceItem) -> str | None:
 def _should_materialize_local_epub(item: SourceItem) -> bool:
     detail = _detail_dict(item)
     source_format = str(detail.get("source_format") or "").lower()
-    return (
-        isinstance(detail.get("local_book_id"), str)
-        and source_format in {"epub", *CONVERTIBLE_FORMATS}
-    )
+    return isinstance(detail.get("local_book_id"), str) and source_format in {
+        "epub",
+        *CONVERTIBLE_FORMATS,
+    }
 
 
 def _has_failed_local_materialization(item: SourceItem) -> bool:
@@ -73,6 +74,7 @@ def _fingerprint(item: SourceItem, filename: str) -> str:
         "filename": filename,
         "size_bytes": item.size_bytes,
         "source_format": detail.get("source_format"),
+        "epub_unit_model_version": EPUB_UNIT_MODEL_VERSION,
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -95,6 +97,25 @@ def _build_entries_for_filename(filename: str) -> tuple[str, list[dict[str, Any]
     return book_id, build_epub_unit_index_entries(provider, filename)
 
 
+def _extract_epub_parse_detail(
+    entries: list[dict[str, Any]],
+) -> tuple[str | None, dict[str, Any] | None]:
+    for entry in entries:
+        detail = entry.get("detail_json")
+        if not isinstance(detail, dict):
+            continue
+        status = detail.get("epub_parse_quality_status")
+        report = detail.get("epub_parse_report")
+        if isinstance(report, dict) and report:
+            quality_status = (
+                status if isinstance(status, str) else report.get("quality_status")
+            )
+            return (quality_status if isinstance(quality_status, str) else None), report
+        if isinstance(status, str):
+            return status, None
+    return None, None
+
+
 def _set_index_detail(
     item: SourceItem,
     *,
@@ -103,6 +124,8 @@ def _set_index_detail(
     book_id: str | None = None,
     fingerprint: str | None = None,
     error: str | None = None,
+    epub_parse_quality_status: str | None = None,
+    epub_parse_report: dict[str, Any] | None = None,
 ) -> None:
     detail = _detail_dict(item)
     detail["index_status"] = status
@@ -111,8 +134,17 @@ def _set_index_detail(
         detail["epub_filename"] = filename
     if book_id:
         detail["indexed_epub_book_id"] = book_id
+    detail["epub_unit_model_version"] = EPUB_UNIT_MODEL_VERSION
     if fingerprint:
         detail["index_fingerprint"] = fingerprint
+    if epub_parse_quality_status:
+        detail["epub_parse_quality_status"] = epub_parse_quality_status
+    else:
+        detail.pop("epub_parse_quality_status", None)
+    if epub_parse_report:
+        detail["epub_parse_report"] = epub_parse_report
+    else:
+        detail.pop("epub_parse_report", None)
     if error:
         detail["index_error"] = error
     else:
@@ -189,13 +221,16 @@ async def index_reading_content(
                 continue
 
         try:
-            book_id, entries = await run_in_threadpool(_build_entries_for_filename, filename)
+            book_id, entries = await run_in_threadpool(
+                _build_entries_for_filename, filename
+            )
         except Exception as exc:
             _set_index_detail(item, status="failed", filename=filename, error=str(exc))
             stats["failed"] += 1
             continue
 
         current_fingerprint = _fingerprint(item, filename)
+        parse_quality_status, parse_report = _extract_epub_parse_detail(entries)
         for entry in entries:
             await upsert_source_item_unit(
                 db,
@@ -211,6 +246,8 @@ async def index_reading_content(
             filename=filename,
             book_id=book_id,
             fingerprint=current_fingerprint,
+            epub_parse_quality_status=parse_quality_status,
+            epub_parse_report=parse_report,
         )
         stats["indexed_items"] += 1
 

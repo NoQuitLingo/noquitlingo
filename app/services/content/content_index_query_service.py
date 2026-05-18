@@ -12,7 +12,10 @@ from app.models.orm import (
     SourceItemUnit,
     UserSourceSubscription,
 )
-from app.services.content.content_catalog_service import build_content_progress_payload
+from app.services.content.content_catalog_service import (
+    EPUB_UNIT_METADATA_FIELDS,
+    build_content_progress_payload,
+)
 from app.services.content.visual_reading_library_service import (
     _derive_card_state,
     _problem_label,
@@ -172,6 +175,8 @@ async def list_indexed_epub_catalog(
                 "source_format": detail.get("source_format"),
                 "indexed_epub_book_id": detail.get("indexed_epub_book_id"),
                 "index_status": detail.get("index_status"),
+                "epub_parse_quality_status": detail.get("epub_parse_quality_status"),
+                "epub_parse_report": detail.get("epub_parse_report"),
             }
         )
     return items
@@ -179,7 +184,7 @@ async def list_indexed_epub_catalog(
 
 def _unit_payload(unit: SourceItemUnit) -> dict[str, Any]:
     detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
-    return {
+    payload = {
         "index": unit.unit_index,
         "title": unit.title,
         "preview": unit.preview,
@@ -190,6 +195,10 @@ def _unit_payload(unit: SourceItemUnit) -> dict[str, Any]:
         "progress_unit": unit.progress_unit,
         "capabilities": dict(unit.capabilities_json or {}),
     }
+    for field in EPUB_UNIT_METADATA_FIELDS:
+        if field in detail:
+            payload[field] = detail.get(field)
+    return payload
 
 
 async def _epub_progress_by_source_id(
@@ -256,7 +265,11 @@ async def list_indexed_units(
     if source_type == "epub":
         rows = await _indexed_epub_items(db, user_id)
         item = next(
-            (candidate for candidate, _source in rows if _epub_item_matches(candidate, item_id)),
+            (
+                candidate
+                for candidate, _source in rows
+                if _epub_item_matches(candidate, item_id)
+            ),
             None,
         )
     elif source_type == "comic":
@@ -270,7 +283,9 @@ async def list_indexed_units(
         )
         item = result.scalar_one_or_none()
     else:
-        raise HTTPException(status_code=400, detail=f"Unsupported source_type: {source_type}")
+        raise HTTPException(
+            status_code=400, detail=f"Unsupported source_type: {source_type}"
+        )
 
     if item is None:
         raise HTTPException(status_code=404, detail="Indexed content item not found")
@@ -321,12 +336,18 @@ async def list_indexed_comic_catalog(
     seen_source_ids: set[str] = set()
     for item in result.scalars().all():
         detail = _detail(item)
-        metadata = detail.get("metadata") if isinstance(detail.get("metadata"), dict) else {}
+        metadata = (
+            detail.get("metadata") if isinstance(detail.get("metadata"), dict) else {}
+        )
         metadata = dict(metadata)
         page_count = int(detail.get("page_count") or 0)
         problem_reason = detail.get("problem_reason")
         if not isinstance(problem_reason, str):
-            error = metadata.get("error") if isinstance(metadata.get("error"), str) else None
+            error = (
+                metadata.get("error")
+                if isinstance(metadata.get("error"), str)
+                else None
+            )
             problem_reason = normalize_comic_problem_reason(
                 page_count=page_count,
                 error=error,
@@ -393,7 +414,9 @@ async def list_indexed_comic_catalog(
                 },
                 "progress": _progress_payload(progress),
                 "card_state": "unreadable",
-                "last_read_at": progress.updated_at.isoformat() if progress.updated_at else None,
+                "last_read_at": progress.updated_at.isoformat()
+                if progress.updated_at
+                else None,
                 "is_completed": bool(getattr(progress, "is_completed", False)),
                 "completed_at": getattr(progress, "completed_at", None).isoformat()
                 if getattr(progress, "completed_at", None)

@@ -13,6 +13,28 @@ from app.models.orm import (
 )
 
 
+EPUB_UNIT_METADATA_FIELDS = (
+    "unit_model_version",
+    "href",
+    "document_path",
+    "spine_index",
+    "physical_article_index",
+    "toc_href",
+    "start_fragment",
+    "end_fragment",
+    "split_strategy",
+    "physical_sentence_start",
+    "physical_sentence_end",
+    "physical_sentence_count",
+    "logical_sentence_start",
+    "logical_sentence_end",
+    "fallback_strategy",
+    "source_file_title",
+    "epub_parse_quality_status",
+    "epub_parse_report",
+)
+
+
 def get_article_content_profile(article: dict, sentence_count: int) -> str:
     profile = article.get("content_profile")
     if profile in {"prose", "image_pages", "fixed_layout", "mixed"}:
@@ -115,6 +137,12 @@ def build_article_preview(provider, article: dict, full_text: str) -> str:
     return preview_sentences[0] if preview_sentences else full_text[:200] + "..."
 
 
+def build_epub_source_id(source_item_id: str, article_index: int, article: dict) -> str:
+    if int(article.get("unit_model_version") or 1) >= 2:
+        return f"epub:{source_item_id}@u2:{article_index}"
+    return f"epub:{source_item_id}:{article_index}"
+
+
 def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
     articles_payload = provider.get_articles(filename)
     source_item_id = provider.get_book_id(filename) or filename
@@ -137,19 +165,27 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
         full_text = article.get("full_text", "")
         preview = build_article_preview(provider, article, full_text)
 
-        valid_articles.append(
-            {
-                "index": idx,
-                "title": article.get("title", f"Chapter {idx + 1}"),
-                "preview": preview,
-                "source_id": f"epub:{source_item_id}:{idx}",
-                "sentence_count": sentence_count,
-                "progress_total": progress_total,
-                "content_profile": content_profile,
-                "progress_unit": progress_unit,
-                "capabilities": build_article_capabilities(content_profile),
-            }
-        )
+        payload = {
+            "index": idx,
+            "title": article.get("title", f"Chapter {idx + 1}"),
+            "preview": preview,
+            "source_id": build_epub_source_id(source_item_id, idx, article),
+            "sentence_count": sentence_count,
+            "progress_total": progress_total,
+            "content_profile": content_profile,
+            "progress_unit": progress_unit,
+            "capabilities": build_article_capabilities(content_profile),
+        }
+        parse_report = article.get("parse_report")
+        parse_quality_status = article.get("parse_quality_status")
+        if parse_quality_status:
+            payload["epub_parse_quality_status"] = parse_quality_status
+        if isinstance(parse_report, dict) and parse_report:
+            payload["epub_parse_report"] = parse_report
+        for field in EPUB_UNIT_METADATA_FIELDS:
+            if field in article:
+                payload[field] = article.get(field)
+        valid_articles.append(payload)
     return valid_articles
 
 
@@ -169,13 +205,23 @@ async def list_epub_articles_with_status(
             if books:
                 filename = books[0].get("id") or books[0]["filename"]
             else:
-                return {"filename": None, "total_articles": 0, "articles": [], "toc": []}
+                return {
+                    "filename": None,
+                    "total_articles": 0,
+                    "articles": [],
+                    "toc": [],
+                }
         assert filename is not None
 
         valid_articles = _build_valid_epub_articles(provider, filename)
         toc = provider.get_toc(filename)
         if not valid_articles:
-            return {"filename": filename, "total_articles": 0, "articles": [], "toc": toc}
+            return {
+                "filename": filename,
+                "total_articles": 0,
+                "articles": [],
+                "toc": toc,
+            }
 
         source_ids = [article["source_id"] for article in valid_articles]
 

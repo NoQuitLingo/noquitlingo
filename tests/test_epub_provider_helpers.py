@@ -1,10 +1,12 @@
 import os
+from html import escape
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
 from bs4 import BeautifulSoup
 
+from app.services.content.epub_index_builder import build_epub_unit_index_entries
 from app.services.content_providers import epub_provider as module
 from app.services.content_providers.epub_provider import (
     EpubProvider,
@@ -19,6 +21,202 @@ from tests.helpers.epub_fixtures import (
     EpubResource,
     write_epub_fixture,
 )
+
+
+def _write_calibre_fragment_epub(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    main_body = """
+    <a id="filepos100"></a>
+    <h1>1. Concepts We Live By</h1>
+    <p>Concepts shape ordinary language every day. People use them to reason about time and action. These examples make the pattern visible for readers.</p>
+    <a id="filepos200"></a>
+    <h1>2. Metaphor Systematicity</h1>
+    <p>Metaphors organize related expressions across a conversation. They connect examples that otherwise seem separate. The chapter explains why the pattern is systematic.</p>
+    <a id="filepos300"></a>
+    <h1>3. Metaphorical Entailments</h1>
+    <p>Entailments extend a metaphor into new conclusions. Learners can trace those conclusions through repeated phrases. The final section keeps the same document but starts a new chapter.</p>
+    """
+    outline_links = "".join(
+        f'<p><a href="index_split_000.html#filepos{pos}">{title} link with extra navigation text for a generated document outline page.</a></p>'
+        for pos, title in [
+            (100, "1. Concepts We Live By"),
+            (200, "2. Metaphor Systematicity"),
+            (300, "3. Metaphorical Entailments"),
+        ]
+    )
+    contents_links = "".join(
+        f'<p><a href="index_split_000.html#filepos{pos}">{title} table of contents entry with enough repeated label text.</a></p>'
+        for pos, title in [
+            (100, "1. Concepts We Live By"),
+            (200, "2. Metaphor Systematicity"),
+            (300, "3. Metaphorical Entailments"),
+        ]
+    )
+
+    with ZipFile(path, "w") as zf:
+        zf.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
+        zf.writestr(
+            "META-INF/container.xml",
+            """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+        for href, title, body in [
+            ("titlepage.xhtml", "Title Page", "<h1>Title Page</h1>"),
+            ("index_split_000.html", "Main", main_body),
+            (
+                "index_split_001.html",
+                "Document Outline",
+                f"<h1>Document Outline</h1>{outline_links}",
+            ),
+            (
+                "index_split_002.html",
+                "Contents",
+                f"<h1>Contents</h1>{contents_links}",
+            ),
+        ]:
+            zf.writestr(
+                f"OEBPS/{href}",
+                f"""<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head><title>{title}</title></head>
+  <body>{body}</body>
+</html>
+""",
+                compress_type=ZIP_DEFLATED,
+            )
+        zf.writestr(
+            "OEBPS/toc.ncx",
+            """<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head><meta name="dtb:uid" content="fixture"/></head>
+  <docTitle><text>Calibre Fragment Fixture</text></docTitle>
+  <navMap>
+    <navPoint id="chapter-1" playOrder="1">
+      <navLabel><text>1. Concepts We Live By</text></navLabel>
+      <content src="index_split_000.html#filepos100"/>
+    </navPoint>
+    <navPoint id="chapter-2" playOrder="2">
+      <navLabel><text>2. Metaphor Systematicity</text></navLabel>
+      <content src="index_split_000.html#filepos200"/>
+    </navPoint>
+    <navPoint id="chapter-3" playOrder="3">
+      <navLabel><text>3. Metaphorical Entailments</text></navLabel>
+      <content src="index_split_000.html#filepos300"/>
+    </navPoint>
+  </navMap>
+</ncx>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="bookid">calibre-fragment-fixture</dc:identifier>
+    <dc:title>Calibre Fragment Fixture</dc:title>
+  </metadata>
+  <manifest>
+    <item id="title" href="titlepage.xhtml" media-type="application/xhtml+xml"/>
+    <item id="main" href="index_split_000.html" media-type="application/xhtml+xml"/>
+    <item id="outline" href="index_split_001.html" media-type="application/xhtml+xml"/>
+    <item id="contents" href="index_split_002.html" media-type="application/xhtml+xml"/>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+  </manifest>
+  <spine toc="ncx">
+    <itemref idref="title"/>
+    <itemref idref="main"/>
+    <itemref idref="outline"/>
+    <itemref idref="contents"/>
+  </spine>
+</package>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+    return path
+
+
+def _write_epub_with_ncx(
+    path: Path,
+    *,
+    title: str,
+    documents: list[tuple[str, str, str, str]],
+    spine_ids: list[str],
+    toc_entries: list[tuple[str, str, str]],
+) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(path, "w") as zf:
+        zf.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
+        zf.writestr(
+            "META-INF/container.xml",
+            """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+        for _item_id, href, doc_title, body in documents:
+            zf.writestr(
+                f"OEBPS/{href}",
+                f"""<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head><title>{escape(doc_title)}</title></head>
+  <body>{body}</body>
+</html>
+""",
+                compress_type=ZIP_DEFLATED,
+            )
+        nav_points = "".join(
+            f"""
+    <navPoint id="{escape(item_id)}" playOrder="{index}">
+      <navLabel><text>{escape(label)}</text></navLabel>
+      <content src="{escape(href)}"/>
+    </navPoint>"""
+            for index, (item_id, label, href) in enumerate(toc_entries, start=1)
+        )
+        zf.writestr(
+            "OEBPS/toc.ncx",
+            f"""<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head><meta name="dtb:uid" content="fixture"/></head>
+  <docTitle><text>{escape(title)}</text></docTitle>
+  <navMap>{nav_points}
+  </navMap>
+</ncx>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+        manifest_items = "".join(
+            f'<item id="{escape(item_id)}" href="{escape(href)}" media-type="application/xhtml+xml"/>'
+            for item_id, href, _doc_title, _body in documents
+        )
+        spine_items = "".join(
+            f'<itemref idref="{escape(item_id)}"/>' for item_id in spine_ids
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            f"""<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="bookid">{escape(title)}</dc:identifier>
+    <dc:title>{escape(title)}</dc:title>
+  </metadata>
+  <manifest>{manifest_items}<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest>
+  <spine toc="ncx">{spine_items}</spine>
+</package>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+    return path
 
 
 def test_module_cache_set_get_and_invalidate_by_mtime(tmp_path):
@@ -114,6 +312,514 @@ def test_epub_provider_lists_local_cache_books(monkeypatch, tmp_path):
     books = provider.list_books()
 
     assert any(book["filename"] == "local-cache/local-book-abc.epub" for book in books)
+
+
+def test_epub_provider_splits_calibre_ncx_fragments_and_skips_generated_toc_pages(
+    tmp_path,
+):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    _write_calibre_fragment_epub(tmp_path / "calibre-fragments.epub")
+
+    articles = provider.get_articles("calibre-fragments.epub")
+
+    assert [article["title"] for article in articles] == [
+        "1. Concepts We Live By",
+        "2. Metaphor Systematicity",
+        "3. Metaphorical Entailments",
+    ]
+    assert [article.get("start_fragment") for article in articles] == [
+        "filepos100",
+        "filepos200",
+        "filepos300",
+    ]
+    assert [article.get("end_fragment") for article in articles] == [
+        "filepos200",
+        "filepos300",
+        None,
+    ]
+    assert all(article.get("split_strategy") == "toc_fragment" for article in articles)
+    assert all(
+        str(article.get("document_path") or "").endswith("index_split_000.html")
+        for article in articles
+    )
+    assert [article.get("physical_sentence_start") for article in articles] == [0, 3, 6]
+    assert [article.get("physical_sentence_end") for article in articles] == [3, 6, 9]
+
+    toc_by_title = {
+        item["title"]: item for item in provider.get_toc("calibre-fragments.epub")
+    }
+    assert toc_by_title["1. Concepts We Live By"]["chapter_index"] == 0
+    assert toc_by_title["2. Metaphor Systematicity"]["chapter_index"] == 1
+    assert toc_by_title["3. Metaphorical Entailments"]["chapter_index"] == 2
+    stable_id = provider.get_book_id("calibre-fragments.epub")
+    assert (
+        toc_by_title["1. Concepts We Live By"]["source_id"] == f"epub:{stable_id}@u2:0"
+    )
+    assert (
+        toc_by_title["2. Metaphor Systematicity"]["source_id"]
+        == f"epub:{stable_id}@u2:1"
+    )
+    assert (
+        toc_by_title["3. Metaphorical Entailments"]["source_id"]
+        == f"epub:{stable_id}@u2:2"
+    )
+
+
+def test_fragment_on_skipped_short_element_maps_to_next_readable_block(tmp_path):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = """
+    <p id="filepos100">1.</p>
+    <p>Concepts shape ordinary language every day. People use them to reason about time and action. These examples make the pattern visible for readers.</p>
+    <p id="filepos200">2.</p>
+    <p>Metaphors organize related expressions across a conversation. They connect examples that otherwise seem separate. The chapter explains why the pattern is systematic.</p>
+    <p id="filepos300">3.</p>
+    <p>Entailments extend a metaphor into new conclusions. Learners can trace those conclusions through repeated phrases. The final section keeps the same document but starts a new chapter.</p>
+    """
+    _write_epub_with_ncx(
+        tmp_path / "short-fragment-carried.epub",
+        title="Short Fragment Fixture",
+        documents=[("main", "index_split_000.html", "Main", body)],
+        spine_ids=["main"],
+        toc_entries=[
+            ("chapter-1", "1. Concepts We Live By", "index_split_000.html#filepos100"),
+            (
+                "chapter-2",
+                "2. Metaphor Systematicity",
+                "index_split_000.html#filepos200",
+            ),
+            (
+                "chapter-3",
+                "3. Metaphorical Entailments",
+                "index_split_000.html#filepos300",
+            ),
+        ],
+    )
+
+    articles = provider.get_articles("short-fragment-carried.epub")
+
+    assert [article["title"] for article in articles] == [
+        "1. Concepts We Live By",
+        "2. Metaphor Systematicity",
+        "3. Metaphorical Entailments",
+    ]
+    assert [article.get("start_fragment") for article in articles] == [
+        "filepos100",
+        "filepos200",
+        "filepos300",
+    ]
+    assert all(article.get("split_strategy") == "toc_fragment" for article in articles)
+
+
+def test_weak_toc_uses_heading_fallback_instead_of_filename_titles(tmp_path):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = """
+    <h1>开始</h1>
+    <p>Chapter 1</p>
+    <p>Holden starts the story with a direct voice. The opening gives readers a clear scene. The chapter has enough prose to stand alone.</p>
+    <p>Chapter 2</p>
+    <p>The second chapter shifts into another conversation. It keeps the same narrator but changes the focus. The prose should form a separate unit.</p>
+    <p>Chapter 3</p>
+    <p>The third chapter continues the book with a new episode. Readers can follow it as a separate section. The heading is plain text rather than an h tag.</p>
+    """
+    _write_epub_with_ncx(
+        tmp_path / "weak-toc-headings.epub",
+        title="Weak TOC Fixture",
+        documents=[("main", "text/part0000.html", "text/part0000.html", body)],
+        spine_ids=["main"],
+        toc_entries=[("start", "开始", "text/part0000.html")],
+    )
+
+    articles = provider.get_articles("weak-toc-headings.epub")
+
+    assert [article["title"] for article in articles] == [
+        "Chapter 1",
+        "Chapter 2",
+        "Chapter 3",
+    ]
+    assert all(
+        article.get("split_strategy") == "heading_fallback" for article in articles
+    )
+    assert all(".html" not in article["title"] for article in articles)
+
+
+def test_generated_front_matter_units_are_filtered_from_visible_units(tmp_path):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    real_one = (
+        "<h1>Chapter One</h1>"
+        "<p>Real prose begins here with enough body text for extraction. It has enough sentences for reading and review. It should remain visible as a proper chapter.</p>"
+    )
+    real_two = (
+        "<h1>Chapter Two</h1>"
+        "<p>Second chapter prose continues here. It has separate content for learners. It should also remain visible.</p>"
+    )
+    ad = (
+        "<h1>优质App推荐</h1>"
+        "<p>Download the companion app today. This promotional page is inserted by the source. It is not part of the book.</p>"
+    )
+    signup = (
+        "<h1>SS_US_adult_signup_front.xhtml</h1>"
+        "<p>Sign up for more offers today. This page is source injected front matter. It should not become a reading chapter.</p>"
+    )
+    chinese_cover = (
+        "<h1>封面</h1>"
+        "<p>这是电子书封面元数据和出版说明文字，并不是正文阅读章节。它包含足够长的文字，避免只因为长度过短而被跳过。这里继续补充出版来源、封面说明、发行信息和导航提示，确保它会进入解析候选但仍应被前置页规则过滤。</p>"
+    )
+    write_epub_fixture(
+        tmp_path / "front-matter.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "cover",
+                    "cover.xhtml",
+                    "Cover",
+                    '<img src="cover.jpg" alt="Cover"/>',
+                ),
+                EpubDocument("cover_cn", "cover-cn.xhtml", "封面", chinese_cover),
+                EpubDocument("ad", "ad.xhtml", "优质App推荐", ad),
+                EpubDocument(
+                    "signup",
+                    "SS_US_adult_signup_front.xhtml",
+                    "SS_US_adult_signup_front.xhtml",
+                    signup,
+                ),
+                EpubDocument("ch1", "ch1.xhtml", "Chapter One", real_one),
+                EpubDocument("ch2", "ch2.xhtml", "Chapter Two", real_two),
+            ],
+            resources=[EpubResource("cover_img", "cover.jpg", b"jpg", "image/jpeg")],
+            spine_ids=["cover", "cover_cn", "ad", "signup", "ch1", "ch2"],
+        ),
+    )
+
+    articles = provider.get_articles("front-matter.epub")
+
+    assert [article["title"] for article in articles] == ["Chapter One", "Chapter Two"]
+    assert all(not article.get("is_front_matter") for article in articles)
+
+
+def test_source_stem_front_matter_title_is_filtered_from_visible_units(tmp_path):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    issue_page = (
+        "<h1>TheEconomist.2026.02.28</h1>"
+        "<p>Issue cover metadata for the magazine. It contains publication date and subscription labels. Published this week with navigation text. It is not a real article.</p>"
+    )
+    article = (
+        "<h1>Leaders</h1>"
+        "<p>The lead article has enough real prose for parsing. It should be retained as a visible unit. It is not front matter.</p>"
+    )
+    write_epub_fixture(
+        tmp_path / "issue-stem.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "issue",
+                    "book_toc.xhtml",
+                    "TheEconomist.2026.02.28",
+                    issue_page,
+                ),
+                EpubDocument("leaders", "leaders.xhtml", "Leaders", article),
+            ],
+            spine_ids=["issue", "leaders"],
+        ),
+    )
+
+    articles = provider.get_articles("issue-stem.epub")
+
+    assert [article["title"] for article in articles] == ["Leaders"]
+
+
+def test_candidate_scoring_prefers_spine_over_low_fragment_match_toc():
+    provider = EpubProvider()
+    toc_candidate = {
+        "strategy": "toc_fragment",
+        "metrics": {
+            "unit_count": 44,
+            "useful_unit_count": 44,
+            "max_sentence_count": 80,
+            "filename_title_count": 0,
+            "generated_unit_count": 0,
+            "duplicate_title_ratio": 0,
+            "fragment_match_rate": 0.25,
+        },
+        "warnings": ["low_fragment_match_rate"],
+    }
+    spine_candidate = {
+        "strategy": "spine_fallback",
+        "metrics": {
+            "unit_count": 38,
+            "useful_unit_count": 38,
+            "max_sentence_count": 149,
+            "filename_title_count": 0,
+            "generated_unit_count": 1,
+            "duplicate_title_ratio": 0,
+        },
+        "warnings": ["generated_units"],
+    }
+
+    assert provider._score_toc_candidate(
+        spine_candidate
+    ) > provider._score_toc_candidate(toc_candidate)
+
+
+def test_candidate_scoring_does_not_over_penalize_filtered_front_matter():
+    provider = EpubProvider()
+    heading_candidate = {
+        "strategy": "heading_fallback",
+        "metrics": {
+            "unit_count": 2,
+            "useful_unit_count": 2,
+            "max_sentence_count": 542,
+            "filename_title_count": 0,
+            "generated_unit_count": 0,
+            "visible_generated_title_count": 0,
+            "duplicate_title_ratio": 0,
+        },
+        "warnings": ["heading_fallback_used"],
+    }
+    spine_candidate = {
+        "strategy": "spine_fallback",
+        "metrics": {
+            "unit_count": 22,
+            "useful_unit_count": 22,
+            "max_sentence_count": 1080,
+            "filename_title_count": 0,
+            "generated_unit_count": 4,
+            "visible_generated_title_count": 0,
+            "duplicate_title_ratio": 0,
+        },
+        "warnings": ["generated_units"],
+    }
+
+    assert provider._score_toc_candidate(
+        spine_candidate
+    ) > provider._score_toc_candidate(heading_candidate)
+
+
+def test_parse_quality_degrades_tiny_heading_fallback_candidate():
+    provider = EpubProvider()
+    report = {
+        "strategy": "heading_fallback",
+        "warnings": ["heading_fallback_used"],
+        "metrics": {
+            "unit_count": 2,
+            "useful_unit_count": 2,
+            "max_sentence_count": 7,
+        },
+    }
+
+    assert provider._classify_parse_quality(report) == "degraded"
+
+
+def test_parse_quality_degrades_numeric_sequence_anomalies():
+    provider = EpubProvider()
+    metrics = {
+        "unit_count": 22,
+        "useful_unit_count": 22,
+        "max_sentence_count": 251,
+        "filename_title_count": 0,
+        "generated_unit_count": 0,
+        "numeric_sequence_anomaly_count": 2,
+    }
+
+    warnings = provider._candidate_warnings("spine_fallback", metrics, None)
+
+    assert "numeric_sequence_anomaly" in warnings
+    assert (
+        provider._classify_parse_quality({"warnings": warnings, "metrics": metrics})
+        == "degraded"
+    )
+
+
+def test_parse_quality_degrades_single_empty_weak_toc_unit():
+    provider = EpubProvider()
+    report = {
+        "strategy": "spine_fallback",
+        "warnings": ["weak_toc"],
+        "metrics": {
+            "unit_count": 1,
+            "useful_unit_count": 1,
+            "max_sentence_count": 0,
+            "empty_unit_count": 1,
+        },
+    }
+
+    assert provider._classify_parse_quality(report) == "degraded"
+
+
+def test_candidate_metrics_use_visible_titles_for_numeric_anomalies():
+    provider = EpubProvider()
+    labels = ["1", "2", "3", "4", "5", "5", "7"]
+    units = [
+        {
+            "title": f"index_split_{index:03d}.html",
+            "raw_html": f"""
+            <html><body>
+              <p>{label}</p>
+              <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
+            </body></html>
+            """,
+            "block_sentence_count": 3,
+            "content_profile": "prose",
+        }
+        for index, label in enumerate(labels)
+    ]
+
+    candidate = provider._make_candidate("spine_fallback", units, None)
+
+    assert candidate["metrics"]["numeric_sequence_anomaly_count"] == 2
+    assert candidate["metrics"]["sample_titles"]["last"] == ["3", "4", "5", "5", "7"]
+    assert "numeric_sequence_anomaly" in candidate["warnings"]
+
+
+def test_degraded_numeric_sequence_keeps_prose_content_profile():
+    provider = EpubProvider()
+    labels = ["1", "2", "3", "4", "5", "5", "7"]
+    articles = [
+        {
+            "title": f"index_split_{index:03d}.html",
+            "raw_html": f"""
+            <html><body>
+              <p>{label}</p>
+              <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
+            </body></html>
+            """,
+            "block_sentence_count": 3,
+            "content_profile": "prose",
+        }
+        for index, label in enumerate(labels)
+    ]
+
+    logical_articles = provider._build_logical_articles(articles, None)
+
+    assert logical_articles[0]["parse_quality_status"] == "degraded"
+    assert {article["content_profile"] for article in logical_articles} == {"prose"}
+
+
+def test_candidate_metrics_count_filename_titles_once():
+    provider = EpubProvider()
+    candidate = provider._make_candidate(
+        "spine_fallback",
+        [
+            {
+                "title": "index_split_000.html",
+                "raw_html": "<html><body><p>Chapter 1</p><p>This chapter has enough prose. It has another sentence. It has a final sentence.</p></body></html>",
+                "block_sentence_count": 3,
+                "content_profile": "prose",
+            }
+        ],
+        None,
+    )
+
+    assert candidate["metrics"]["filename_title_count"] == 1
+
+
+def test_unreliable_spine_fallback_marks_parse_quality_degraded(tmp_path):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = (
+        "<p>"
+        + "This collapsed chapter has prose but no reliable headings. " * 80
+        + "</p>"
+    )
+    write_epub_fixture(
+        tmp_path / "collapsed-spine.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument("main", "text/part0000.html", "text/part0000.html", body)
+            ],
+            spine_ids=["main"],
+        ),
+    )
+
+    articles = provider.get_articles("collapsed-spine.epub")
+
+    assert len(articles) == 1
+    assert articles[0]["title"] == "Chapter 1"
+    assert articles[0]["parse_quality_status"] == "degraded"
+    assert "filename_titles" in articles[0]["parse_report"]["warnings"]
+    assert "collapsed_units" in articles[0]["parse_report"]["warnings"]
+
+
+@pytest.mark.asyncio
+async def test_epub_provider_fetch_uses_v2_source_ids_for_split_units(tmp_path):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    _write_calibre_fragment_epub(tmp_path / "calibre-fragments.epub")
+
+    bundle = await provider.fetch("calibre-fragments.epub", chapter_index=1)
+    stable_id = provider.get_book_id("calibre-fragments.epub")
+
+    assert bundle.id == f"epub:{stable_id}@u2:1"
+    assert bundle.metadata["unit_model_version"] == 2
+    assert bundle.metadata["document_path"].endswith("index_split_000.html")
+    assert bundle.metadata["start_fragment"] == "filepos200"
+    assert bundle.metadata["end_fragment"] == "filepos300"
+    assert bundle.metadata["physical_sentence_start"] == 3
+    assert bundle.metadata["physical_sentence_end"] == 6
+
+
+def test_non_split_epub_with_generated_toc_pages_uses_v2_source_ids(tmp_path):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    chapter_one = (
+        "<h1>Chapter One</h1>"
+        "<p>First chapter has enough prose for indexing. It keeps a stable paragraph. "
+        "Readers can study these sentences.</p>"
+    )
+    contents = (
+        "<h1>Contents</h1>"
+        '<p><a href="ch1.xhtml">Chapter One table of contents entry with repeated navigation text.</a></p>'
+        '<p><a href="ch2.xhtml">Chapter Two table of contents entry with repeated navigation text.</a></p>'
+    )
+    chapter_two = (
+        "<h1>Chapter Two</h1>"
+        "<p>Second chapter also has enough prose for indexing. It appears after a "
+        "generated contents page. Existing v1 indexes must not be reused.</p>"
+    )
+    write_epub_fixture(
+        tmp_path / "generated-toc-between-chapters.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument("ch1", "ch1.xhtml", "Chapter One", chapter_one),
+                EpubDocument("toc", "contents.xhtml", "Contents", contents),
+                EpubDocument("ch2", "ch2.xhtml", "Chapter Two", chapter_two),
+            ],
+            spine_ids=["ch1", "toc", "ch2"],
+        ),
+    )
+
+    articles = provider.get_articles("generated-toc-between-chapters.epub")
+    entries = build_epub_unit_index_entries(
+        provider, "generated-toc-between-chapters.epub"
+    )
+    stable_id = provider.get_book_id("generated-toc-between-chapters.epub")
+
+    assert [article["title"] for article in articles] == ["Chapter One", "Chapter Two"]
+    assert [article.get("unit_model_version") for article in articles] == [2, 2]
+    assert [entry["source_id"] for entry in entries] == [
+        f"epub:{stable_id}@u2:0",
+        f"epub:{stable_id}@u2:1",
+    ]
 
 
 def test_epub_provider_does_not_list_user_library_books(tmp_path):
@@ -630,26 +1336,26 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
         "chapter_index": 0,
         "fragment": "start",
         "children": [
-                {
-                    "id": "toc-a-section",
-                    "title": "Section",
-                    "href": "OEBPS/Text/a.xhtml#section",
-                    "source_id": f"epub:{book_id}:0",
+            {
+                "id": "toc-a-section",
+                "title": "Section",
+                "href": "OEBPS/Text/a.xhtml#section",
+                "source_id": f"epub:{book_id}:0",
                 "chapter_index": 0,
-                    "fragment": "section",
-                    "children": [],
-                },
-                {
-                    "id": "toc-a-inherited",
-                    "title": "Inherited Section",
-                    "href": "OEBPS/Text/nav.xhtml#inherited",
-                    "source_id": f"epub:{book_id}:0",
-                    "chapter_index": 0,
-                    "fragment": "inherited",
-                    "children": [],
-                }
-            ],
-        }
+                "fragment": "section",
+                "children": [],
+            },
+            {
+                "id": "toc-a-inherited",
+                "title": "Inherited Section",
+                "href": "OEBPS/Text/nav.xhtml#inherited",
+                "source_id": f"epub:{book_id}:0",
+                "chapter_index": 0,
+                "fragment": "inherited",
+                "children": [],
+            },
+        ],
+    }
     assert toc[1]["source_id"] == f"epub:{book_id}:1"
     assert "source_id" not in toc[2]
     assert toc[2]["children"] == []
@@ -706,9 +1412,7 @@ def test_get_articles_resolves_image_paths_against_document_path(tmp_path):
 
     body = (
         '<h1>Chapter</h1><img src="../Images/panel.jpg" alt="Panel"/>'
-        "<p>"
-        + "Alpha chapter sentence with enough prose for extraction. " * 4
-        + "</p>"
+        "<p>" + "Alpha chapter sentence with enough prose for extraction. " * 4 + "</p>"
     )
     write_epub_fixture(
         tmp_path / "relative-image.epub",

@@ -51,7 +51,7 @@ export function useArticleList(options: UseArticleListOptions = {}) {
         }));
       }
 
-      // Endpoint /units/epub/{item_id}/with-status is already scoped by item_id.
+      // Endpoint /units/epub?item_id=... is already scoped by item_id.
       // Avoid over-filtering here because backend may return filename as book_id
       // while caller passes stable item id.
 

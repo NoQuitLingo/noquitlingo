@@ -72,9 +72,11 @@ export const sentenceStudyApi = {
 
   async getArticles(itemId?: string) {
     const targetId = itemId || "";
-    return apiGet(
-      `${BASE_URL}/api/content/units/epub/${encodeURIComponent(targetId)}/with-status`,
-    );
+    const params = new URLSearchParams({
+      item_id: targetId,
+      include_status: "true",
+    });
+    return apiGet(`${BASE_URL}/api/content/units/epub?${params.toString()}`);
   },
 
   async getArticle(sourceId: string) {
