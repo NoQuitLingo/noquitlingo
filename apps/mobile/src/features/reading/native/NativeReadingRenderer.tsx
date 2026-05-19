@@ -254,6 +254,22 @@ export const NativeReadingRenderer = forwardRef<
   const registryRef = useRef<SentenceAnchorRegistry>(
     createSentenceAnchorRegistry(),
   );
+  // Mirror frequently-rotating decoration props into refs so that new mounts
+  // read the latest values while already-mounted rows are not invalidated when
+  // the parent recomputes Set references (e.g., a lookup tap appending one
+  // entry). In-session updates for mounted rows still happen through the
+  // markerHighlightListeners broadcast in NativeSentence, so visual parity is
+  // preserved without forcing FlatList-wide re-renders.
+  const studyWordSetRef = useRef<Set<string> | undefined>(studyWordSet);
+  const studyPhraseSetRef = useRef<Set<string> | undefined>(studyPhraseSet);
+  const highlightSetRef = useRef<Set<string> | undefined>(highlightSet);
+  const unclearSentenceMapRef = useRef<Record<number, unknown> | undefined>(
+    unclearSentenceMap,
+  );
+  studyWordSetRef.current = studyWordSet;
+  studyPhraseSetRef.current = studyPhraseSet;
+  highlightSetRef.current = highlightSet;
+  unclearSentenceMapRef.current = unclearSentenceMap;
   const itemLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
   const pendingJumpRef = useRef<PendingJump | null>(null);
   const scrollOffsetRef = useRef(0);
@@ -625,27 +641,19 @@ export const NativeReadingRenderer = forwardRef<
       restoreLayoutLockRange,
       legacyCollocationVersion,
       legacyGetCollocations,
-      highlightSet,
       knownWords,
       scrollRenderEpoch,
       showHighlights,
-      studyPhraseSet,
-      studyWordSet,
-      unclearSentenceMap,
     }),
     [
       collocationStore,
       criticalSentenceRange,
-      highlightSet,
       knownWords,
       legacyCollocationVersion,
       legacyGetCollocations,
       scrollRenderEpoch,
       showHighlights,
       restoreLayoutLockRange,
-      studyPhraseSet,
-      studyWordSet,
-      unclearSentenceMap,
     ],
   );
   const estimatedItemOffsets = useMemo(() => {
@@ -1487,11 +1495,11 @@ export const NativeReadingRenderer = forwardRef<
               lightweight={lightweight}
               decorationsFrozen={decorationsFrozen}
               isScrolling={isScrollActiveRef.current}
-              highlightSet={highlightSet}
-              studyWordSet={studyWordSet}
-              studyPhraseSet={studyPhraseSet}
+              highlightSet={highlightSetRef.current}
+              studyWordSet={studyWordSetRef.current}
+              studyPhraseSet={studyPhraseSetRef.current}
               knownWords={knownWords}
-              unclearSentenceMap={unclearSentenceMap}
+              unclearSentenceMap={unclearSentenceMapRef.current}
               collocationStore={collocationStore}
               subscribeCollocationUpdates={subscribeCollocationUpdates}
               getCollocations={legacyGetCollocations}
@@ -1551,13 +1559,11 @@ export const NativeReadingRenderer = forwardRef<
       collocationStore,
       criticalSentenceRange,
       handleSentenceLayout,
-      highlightSet,
       intersectsSentenceRange,
       beginLookupPriorityWindow,
       getScrollTouchState,
       legacyGetCollocations,
       knownWords,
-      unclearSentenceMap,
       onImagePress,
       onSentencePress,
       onWordPress,
@@ -1566,8 +1572,6 @@ export const NativeReadingRenderer = forwardRef<
       sourceId,
       restoreLayoutLockRange,
       subscribeCollocationUpdates,
-      studyPhraseSet,
-      studyWordSet,
     ],
   );
 

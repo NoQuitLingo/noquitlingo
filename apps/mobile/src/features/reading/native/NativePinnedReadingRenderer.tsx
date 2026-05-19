@@ -306,6 +306,14 @@ export const NativePinnedReadingRenderer = forwardRef<
   const sentenceLocalLayoutsRef = useRef<Map<number, SentenceLocalLayout>>(
     new Map(),
   );
+  // Reverse index: itemIndex -> set of sentenceIndices belonging to that item.
+  // Lets `recordItemLayout` update only the sentences inside the changed item
+  // instead of iterating every measured sentence, which was O(total_sentences)
+  // per item layout and the dominant cost for resume-from-home on long
+  // articles (collectively O(N²) across initial chunk mounts).
+  const itemIndexToSentenceIndicesRef = useRef<Map<number, Set<number>>>(
+    new Map(),
+  );
   const scrollOffsetRef = useRef(0);
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
@@ -882,6 +890,7 @@ export const NativePinnedReadingRenderer = forwardRef<
     itemLocalLayoutsRef.current.clear();
     sentenceLayoutsRef.current.clear();
     sentenceLocalLayoutsRef.current.clear();
+    itemIndexToSentenceIndicesRef.current.clear();
     pendingPrependCompensationRef.current = null;
     mountedChunkRangeRef.current = initialChunkRange;
     setMountedChunkRange(initialChunkRange);
@@ -923,8 +932,11 @@ export const NativePinnedReadingRenderer = forwardRef<
     (node: NativeReadingNode, itemIndex: number, layout: ItemLayout) => {
       const previous = itemLayoutsRef.current.get(itemIndex) ?? null;
       itemLayoutsRef.current.set(itemIndex, layout);
-      sentenceLocalLayoutsRef.current.forEach((sentenceLayout, sentenceIndex) => {
-        if (sentenceLayout.itemIndex !== itemIndex) {
+      const ownedSentenceIndices =
+        itemIndexToSentenceIndicesRef.current.get(itemIndex);
+      ownedSentenceIndices?.forEach((sentenceIndex) => {
+        const sentenceLayout = sentenceLocalLayoutsRef.current.get(sentenceIndex);
+        if (!sentenceLayout) {
           return;
         }
         sentenceLayoutsRef.current.set(sentenceIndex, {
@@ -1010,6 +1022,16 @@ export const NativePinnedReadingRenderer = forwardRef<
     (sentenceIndex: number, localY: number, height = 0) => {
       const itemIndex = sentenceToNodeIndex[sentenceIndex];
       if (typeof itemIndex === "number") {
+        let ownedSentenceIndices =
+          itemIndexToSentenceIndicesRef.current.get(itemIndex);
+        if (!ownedSentenceIndices) {
+          ownedSentenceIndices = new Set();
+          itemIndexToSentenceIndicesRef.current.set(
+            itemIndex,
+            ownedSentenceIndices,
+          );
+        }
+        ownedSentenceIndices.add(sentenceIndex);
         sentenceLocalLayoutsRef.current.set(sentenceIndex, {
           itemIndex,
           localY,
