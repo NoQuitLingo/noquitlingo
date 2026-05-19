@@ -1593,6 +1593,7 @@ export const NativeReadingRenderer = forwardRef<
       scrollEventThrottle={16}
       updateCellsBatchingPeriod={100}
       windowSize={5}
+      maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
       keyboardShouldPersistTaps="always"
       directionalLockEnabled={Platform.OS === "ios"}
       decelerationRate="fast"
