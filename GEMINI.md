@@ -164,7 +164,7 @@ test environment account:
   - `deploy.sh` defaults to preloaded-image deployment (`--no-build`); use `--build` only when server-side build is intentionally required.
   - `deploy/.env.build` is the deploy-only config source (`DEPLOY_BUILD_ON_SERVER`, `DEPLOY_APP_IMAGE`, `DEPLOY_APP_TAG`), while runtime app settings stay in `deploy/.env`.
   - `prod-rollback.sh` always takes a `pre_rollback` snapshot and prioritizes app-internal health verification.
-  - Deploy persistence depends on `/var/lib/lumoralingo` (`app-data` volume + default `USER_HOME`/`CONTENT_DOWNLOAD_DIR`).
+  - Deploy persistence depends on `/var/lib/lumoralingo` (`app-data` volume + default `USER_HOME`/`CONTENT_ROOT`).
   - `restore.sh` / `health-check.sh` read DB identity from `deploy/.env`; `backup.sh` enforces env checks and strict shell mode.
   - CORS/WS allowlist envs (`CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS`) are list fields and should use JSON array strings in `deploy/.env`; because deploy scripts use `source .env`, wrap those JSON values with outer single quotes (for example `'["http://127.0.0.1:5173"]'`) so shell parsing does not strip inner JSON quotes and trigger startup `SettingsError`.
 
@@ -177,9 +177,13 @@ Use `scripts/user_admin.py` for user management (create, migrate, reset password
 ## Testing
 
 - Frontend/mobile testing architecture detailed guide: [Frontend And Mobile Testing Playbook](docs/playbooks/frontend-mobile-testing.md)
+- Backend testing architecture detailed guide: [Backend Testing Playbook](docs/playbooks/backend-testing.md)
 - Memory contract (keep in mind):
   - Root frontend/mobile fast gate is `pnpm test:ci`; it intentionally uses explicit package filters for Web/Mobile tests, behavior tests, typechecks, and lints instead of broad `turbo test/typecheck/lint`.
-  - `scripts/test.ps1` runs `pnpm test:ci` first, then backend unit tests with `uv run pytest tests --ignore=tests/e2e`; environment-dependent Python e2e checks stay separate unless intentionally reintroduced.
+  - `scripts/test.ps1` runs `pnpm test:ci` first, then backend fast pytest gate with `uv run pytest tests --ignore=tests/e2e -m "not external and not manual"`; environment-dependent Python e2e, external provider, and manual checks stay opt-in.
+  - Backend fast integration tests live under `tests/integration/` and use the `integration` marker; provider/credential checks use `external`, and live/manual probes use `manual`.
+  - Backend default pytest setup currently forces SQLite in `tests/conftest.py` before app import; do not treat the default gate as PostgreSQL-specific integration coverage.
+  - Services that open independent `AsyncSessionLocal()` sessions can bypass request-scoped test transactions; avoid those flows in fast integration tests unless a fixture seam explicitly handles isolation.
   - Web UI behavior tests should use Testing Library in `apps/web/src/**/*.behavior.test.{ts,tsx}` and run with `pnpm --filter @lumoralingo/web test:ui`; keep plain Vitest for logic/contract/guard tests.
   - Mobile UI behavior tests should use React Native Testing Library through the shared `apps/mobile/src/test/` helpers; import RNTL from `@testing-library/react-native/pure`, use `renderWithProviders` when shared providers are needed, and avoid adding new behavior tests with direct `react-test-renderer` tree assertions.
   - Mobile RNTL tests rely on `apps/mobile/src/test/setupRntl.ts` because RNTL internals use CommonJS `require("react-native")`; Vite aliases alone do not intercept that path, so do not remove the CJS loader patch unless the full mobile suite proves it unnecessary.
@@ -189,20 +193,23 @@ Use `scripts/user_admin.py` for user management (create, migrate, reset password
   - Do not skip or quarantine red frontend/mobile tests silently; record owner, reason, exact failing command, removal criteria, and target removal date.
 
 ```bash
-# Run JS/Web/Mobile fast gate + backend unit tests
+# Run JS/Web/Mobile fast gate + backend fast pytest gate
 ./scripts/test.ps1
 
 # Run frontend/mobile fast CI gate only
 pnpm test:ci
 
-# Run all backend pytest tests directly, including environment-dependent tests when configured
-uv run pytest tests -v
+# Run backend fast pytest gate only
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
 
-# Run Voice Lab Integration Tests (Backend)
-uv run pytest tests/test_voice_lab_integration.py -v
+# Run backend fast integration layer only
+uv run pytest tests/integration -m integration -v
 
-# Run Deepgram WebSocket Tests
-uv run pytest tests/test_deepgram_websocket.py -v
+# Run Voice Lab Integration Tests (Backend, external provider opt-in)
+uv run pytest tests/test_voice_lab_integration.py -m external -v
+
+# Run Deepgram WebSocket Tests (external provider opt-in)
+uv run pytest tests/test_deepgram_websocket.py -m external -v
 
 # Run Manual Verification Config (requires running server)
 # 1. Start Dev Server: ./scripts/dev.ps1
@@ -336,6 +343,8 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
 - Memory contract (keep in mind):
   - Favorites remain server-backed (`podcast_favorite_episodes` + `/api/podcast/favorites*`).
   - Podcast progress authority is `podcast_episode_progress`: `position_seconds` is the only saved playback position; `is_finished` is independent and sticky. Do not reintroduce progress authority through `content_progress_cursors` or `user_episode_states`.
+  - Podcast completion must be explicit from native playback completion or active-playing near-end fallback; paused/error position sync must not infer `is_finished` solely from near-end position.
+  - Mobile v2 session snapshots should include native `duration_seconds` when known; backend progress duration may increase from client-observed duration to avoid stale RSS/enclosure durations making progress look complete too early.
   - Session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
   - Performance aggregation is version-aware: v2 from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, v1 from `podcast_listening_sessions.total_active_seconds` fallback (no double count).
   - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics).
@@ -398,9 +407,11 @@ Detailed contract moved to `docs/playbooks/content-protocol-epub.md`.
 - Memory contract (keep in mind):
   - Discover/subscription/shelf/download APIs are stable under `source_subscriptions.py` + `SourceSubscriptionsView` (`/sources`) orchestration.
   - `download_records` is the status source of truth; native downloads use shared artifact rows, while user rows still track personal status/history.
-  - Reading native downloads persist under `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}` and per-user EPUB access checks must remain enforced on catalog/units/bundle/asset endpoints.
-  - Desktop web settings now use one unified download base directory (`desktopContentDownloadDir`); podcast offline audio is stored under `<desktopContentDownloadDir>/podcasts`.
+  - Reading native downloads persist under `CONTENT_ROOT/downloads/reading/{item_id}` and per-user EPUB access checks must remain enforced on catalog/units/bundle/asset endpoints.
+  - Desktop web settings now use one unified content root (`desktopContentDownloadDir`) injected as backend `CONTENT_ROOT`; podcast offline audio is stored under `CONTENT_ROOT/downloads/podcasts`.
   - Built-in local subscriptions (`builtin:reading:local`, `builtin:audiobook:local`) are always active and non-unsubscribable; local-library directories stay isolated from remote download storage.
+  - Built-in local Reading scans `CONTENT_ROOT/library/books` for Calibre-style book folders; EPUB/MOBI/AZW/AZW3 materialize to the managed `CONTENT_ROOT/cache/converted-epub` cache through Calibre `ebook-convert`, and PDF remains catalog-visible but unsupported.
+  - Persistent content index ownership: `source_items` stores item-level metadata, `source_item_units` stores chapter/page/track metadata, and nav-facing continue/source-summary/catalog/units/progress metadata paths should read the index instead of provider filesystem scans. Manual rebuild: `uv run python scripts/rebuild_content_index.py --scope all`.
   - Podcast-in-library view must reuse channel discovery UI (`PodcastChannelDiscovery`) and keep `/podcast/search` behavior aligned.
   - Discover fetch remains GitHub-token-aware with TTL cache + stale-while-refresh single-flight behavior, and discover tab avoids duplicate bootstrap fetches.
 
@@ -579,6 +590,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Log Bridge                     | [docs/playbooks/log-bridge.md](docs/playbooks/log-bridge.md)                                                         | **统一日志** - 前后端日志桥接、分类与 `unified.log` 调试入口                                                                                                                   |
 | Mobile Voice Debugging         | [docs/playbooks/mobile-voice-debugging.md](docs/playbooks/mobile-voice-debugging.md)                                 | **移动端调试** - HTTPS 证书与远程调试                                                                                                                                          |
 | Frontend And Mobile Testing    | [docs/playbooks/frontend-mobile-testing.md](docs/playbooks/frontend-mobile-testing.md)                               | **前端/移动端测试** - Vitest、Testing Library、RNTL、Playwright、Maestro 分层与 CI 门禁                                                                                        |
+| Backend Testing                | [docs/playbooks/backend-testing.md](docs/playbooks/backend-testing.md)                                               | **后端测试** - pytest 分层、fast integration、markers、默认 gate 与 SQLite/Postgres 边界                                                                                       |
 | Post-Change Verification       | [docs/playbooks/post-change-verification.md](docs/playbooks/post-change-verification.md)                             | **代码变更后、通知用户前** - 自动验证变更是否有问题                                                                                                                            |
 | Desktop Runtime & Release      | [docs/playbooks/desktop-runtime-release.md](docs/playbooks/desktop-runtime-release.md)                               | **桌面端开发/发布** - Electron 运行时、IPC、打包签名、诊断与校验                                                                                                               |
 | Deployment Script Operations   | [docs/playbooks/deployment-script-operations.md](docs/playbooks/deployment-script-operations.md)                     | **部署运维** - deploy/backup/rollback/health-check 脚本约束                                                                                                                    |
@@ -588,6 +600,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Content Source Subscription v1 | [docs/playbooks/content-source-subscriptions-v1.md](docs/playbooks/content-source-subscriptions-v1.md)               | 订阅源发现/订阅/书架/下载编排与访问控制契约                                                                                                                                    |
 | Audiobook System               | [docs/playbooks/audiobook-system.md](docs/playbooks/audiobook-system.md)                                             | **有声书系统** - Provider、路由、进度、字幕与 Web/Mobile 播放契约                                                                                                              |
 | Content Protocol EPUB          | [docs/playbooks/content-protocol-epub.md](docs/playbooks/content-protocol-epub.md)                                   | **内容协议** - EPUB provider 边界、统一 content API、source id 与 progress locator 契约                                                                                        |
+| EPUB Parse Quality             | [docs/playbooks/epub-parse-quality.md](docs/playbooks/epub-parse-quality.md)                                         | **EPUB 解析质量** - 新增 Reading EPUB 后检查章节、标题、generated pages 与 parse quality 状态                                                                                  |
 | Comic Content Protocol         | [docs/playbooks/comic-content-protocol.md](docs/playbooks/comic-content-protocol.md)                                 | **漫画内容** - ZIP/CBZ catalog、units、bundle、asset、progress 协议契约                                                                                                        |
 | Analytics Tracking             | [docs/playbooks/analytics-tracking.md](docs/playbooks/analytics-tracking.md)                                         | **行为追踪** - 用户行为事件入库、查询 API、Web tracker 与 agent 时间线事实数据                                                                                                 |
 | Local Deployment               | [docs/playbooks/local-deployment.md](docs/playbooks/local-deployment.md)                                             | Docker 本地/内网部署                                                                                                                                                           |
