@@ -11,6 +11,7 @@ const NAV_COVER_CACHE_DIR = cacheDirectory
   : null;
 
 const coverDownloadInflight = new Map<string, Promise<string | null>>();
+const DEFAULT_PROTECTED_COVER_PREFETCH_CONCURRENCY = 4;
 
 const hashCoverUrl = (value: string) => {
   let hash = 0;
@@ -78,4 +79,70 @@ export const cacheProtectedCover = async (
 
   coverDownloadInflight.set(scopedCacheKey, task);
   return task;
+};
+
+type CacheProtectedCoverOne = typeof cacheProtectedCover;
+
+type CacheProtectedCoversOptions = {
+  urls: string[];
+  token: string;
+  cacheScopeKey: string;
+  concurrency?: number;
+  isCancelled?: () => boolean;
+  cacheOne?: CacheProtectedCoverOne;
+  onCompleted?: (url: string, localUri: string) => void;
+  onFailed?: (url: string) => void;
+};
+
+export const cacheProtectedCovers = async ({
+  urls,
+  token,
+  cacheScopeKey,
+  concurrency = DEFAULT_PROTECTED_COVER_PREFETCH_CONCURRENCY,
+  isCancelled = () => false,
+  cacheOne = cacheProtectedCover,
+  onCompleted,
+  onFailed,
+}: CacheProtectedCoversOptions) => {
+  const localUris: Record<string, string> = {};
+  const completed = new Set<string>();
+  const failed = new Set<string>();
+  const normalizedConcurrency = Number.isFinite(concurrency)
+    ? Math.max(1, Math.floor(concurrency))
+    : DEFAULT_PROTECTED_COVER_PREFETCH_CONCURRENCY;
+  const workerCount = Math.min(urls.length, normalizedConcurrency);
+  let nextIndex = 0;
+
+  const runWorker = async () => {
+    while (!isCancelled()) {
+      const index = nextIndex;
+      nextIndex += 1;
+      if (index >= urls.length) {
+        return;
+      }
+
+      const url = urls[index];
+      if (!url) {
+        continue;
+      }
+
+      const localUri = await cacheOne(url, token, cacheScopeKey);
+      if (isCancelled()) {
+        return;
+      }
+      if (!localUri) {
+        failed.add(url);
+        onFailed?.(url);
+        continue;
+      }
+
+      completed.add(url);
+      localUris[url] = localUri;
+      onCompleted?.(url, localUri);
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, runWorker));
+
+  return { localUris, completed, failed };
 };

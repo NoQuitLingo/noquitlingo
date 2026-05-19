@@ -68,7 +68,7 @@ import {
 import { NavHomeEntrance } from "../components/NavHomeEntrance";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
-import { cacheProtectedCover } from "../navCoverCache";
+import { cacheProtectedCovers } from "../navCoverCache";
 import {
   COLLECTION_META,
   type CollectionId,
@@ -646,28 +646,25 @@ export default function NavScreen() {
     // Defer downloads until after any ongoing navigation/animation finishes
     const interactionHandle = InteractionManager.runAfterInteractions(() => {
       void (async () => {
-        const batch: Record<string, string> = {};
-        for (const url of pending) {
-          if (cancelled) break;
-          const localUri = await cacheProtectedCover(
-            url,
-            imageAuthToken,
-            accountCacheScopeKey,
-          );
-          if (!localUri) {
+        const { localUris } = await cacheProtectedCovers({
+          urls: pending,
+          token: imageAuthToken,
+          cacheScopeKey: accountCacheScopeKey,
+          isCancelled: () => cancelled,
+          onCompleted: (url) => {
+            completed.add(url);
+          },
+          onFailed: (url) => {
             failedProtectedCoverUrlsRef.current.add(url);
-            continue;
-          }
-          completed.add(url);
-          batch[url] = localUri;
-        }
-        if (cancelled || Object.keys(batch).length === 0) return;
+          },
+        });
+        if (cancelled || Object.keys(localUris).length === 0) return;
         // Single batched state update instead of N individual updates
         setProtectedCoverUriMap((prev) => {
-          const next = { ...prev, ...batch };
+          const next = { ...prev, ...localUris };
           // Skip update if nothing actually changed
           if (Object.keys(next).length === Object.keys(prev).length) {
-            const allSame = Object.entries(batch).every(
+            const allSame = Object.entries(localUris).every(
               ([k, v]) => prev[k] === v,
             );
             if (allSame) return prev;
