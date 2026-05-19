@@ -759,15 +759,17 @@ export const NativeReadingRenderer = forwardRef<
     const contentHeight = contentHeightRef.current;
     const scrollRemaining =
       contentHeight - scrollOffsetRef.current - viewportHeight;
+    const isScrollable = contentHeight > viewportHeight + 1;
     const isScrolledToBottom =
-      viewportHeight > 0 &&
-      contentHeight > viewportHeight + 1 &&
-      scrollRemaining <= 2;
-    const viewportAnchorOffset = isScrolledToBottom
-      ? viewportHeight
-      : viewportHeight > 0
-        ? viewportHeight / 2
-        : 0;
+      viewportHeight > 0 && isScrollable && scrollRemaining <= 2;
+    const isCompleteNoScroll =
+      viewportHeight > 0 && contentHeight > 0 && !isScrollable;
+    const viewportAnchorOffset =
+      isScrolledToBottom || isCompleteNoScroll
+        ? viewportHeight
+        : viewportHeight > 0
+          ? viewportHeight / 2
+          : 0;
     const activeSentenceIndex = getActiveSentenceIndex(
       registryRef.current,
       getCurrentItemOffsets(),

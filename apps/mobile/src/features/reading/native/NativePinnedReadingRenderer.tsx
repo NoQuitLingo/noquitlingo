@@ -31,6 +31,7 @@ import {
   selectInitialPinnedChunks,
   type PinnedReadingChunk,
 } from "./pinnedReadingChunks";
+import { resolvePinnedCurrentSentenceAnchor } from "./pinnedAnchorSelection";
 
 interface NativePinnedReadingRendererProps {
   nodes: NativeReadingNode[];
@@ -676,20 +677,42 @@ export const NativePinnedReadingRenderer = forwardRef<
       direction: scrollDirectionRef.current,
     });
 
+    const totalChunks = plan.chunks.length;
+    const isFinalChunkMounted =
+      totalChunks === 0 ||
+      mountedChunkRangeRef.current.end >= totalChunks - 1;
+    const resolved = resolvePinnedCurrentSentenceAnchor({
+      range: {
+        sentenceStartIndex: range.sentenceStartIndex,
+        sentenceEndIndex: range.sentenceEndIndex,
+      },
+      offsetY: scrollOffsetRef.current,
+      viewportHeight: viewportHeightRef.current,
+      contentHeight: contentHeightRef.current,
+      isFinalChunkMounted,
+    });
+
+    if (resolved.shouldAppendMore) {
+      appendNextChunks(appendBufferChunkCount, "pinned-anchor-fill");
+    }
+
     if (range.sentenceStartIndex !== null) {
-      if (lastVisibleSentenceRef.current !== range.sentenceStartIndex) {
-        lastVisibleSentenceRef.current = range.sentenceStartIndex;
-        onVisibleSentenceChangeRef.current?.(range.sentenceStartIndex);
-        onViewableSentenceAnchorChangeRef.current?.(range.sentenceStartIndex);
+      onViewableSentenceAnchorChangeRef.current?.(range.sentenceStartIndex);
+    }
+
+    if (resolved.anchor !== null) {
+      if (lastVisibleSentenceRef.current !== resolved.anchor) {
+        lastVisibleSentenceRef.current = resolved.anchor;
+        onVisibleSentenceChangeRef.current?.(resolved.anchor);
       }
       emitBenchmarkEvent({
         type: "active-sentence",
-        sentenceIndex: range.sentenceStartIndex,
+        sentenceIndex: resolved.anchor,
         source: "measured",
         offsetY: scrollOffsetRef.current,
       });
     }
-  }, [emitBenchmarkEvent, nodes]);
+  }, [appendNextChunks, emitBenchmarkEvent, nodes, plan.chunks.length]);
 
   const compensatePendingPrepend = useCallback(() => {
     const pending = pendingPrependCompensationRef.current;
@@ -1097,6 +1120,7 @@ export const NativePinnedReadingRenderer = forwardRef<
       onContentSizeChange={(_width, height) => {
         contentHeightRef.current = height;
         tryPendingJump();
+        reportVisibleRange();
       }}
       onLayout={(event) => {
         viewportHeightRef.current = event.nativeEvent.layout.height;

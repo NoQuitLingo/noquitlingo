@@ -530,4 +530,94 @@ describe("NativePageReadingRenderer", () => {
 
     expect(onVisiblePageChange).toHaveBeenLastCalledWith(1, "epub:book:0");
   });
+
+  it("reports the only page when a chapter contains exactly one image", () => {
+    const onVisiblePageChange = vi.fn();
+    const singlePageNodes: NativeReadingNode[] = [
+      {
+        kind: "article-header",
+        nodeId: "article-header",
+        blockIndex: -1,
+        title: "Single image chapter",
+        metaLine: "demo.epub",
+      },
+      {
+        kind: "image",
+        nodeId: "image:only",
+        blockIndex: 0,
+        pageIndex: 0,
+        imagePath: "images/only.png",
+      },
+    ];
+
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={singlePageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 1, item: singlePageNodes[1] }],
+      });
+    });
+
+    expect(onVisiblePageChange).toHaveBeenCalledWith(0, "epub:book:0");
+  });
+
+  it("reports the final page section-local index when the viewport reaches the true bottom of a section", () => {
+    const onVisiblePageChange = vi.fn();
+    const sectionNodes: NativeReadingNode[] = [
+      {
+        kind: "article-header",
+        nodeId: "article-header",
+        blockIndex: -1,
+        title: "Multi-image chapter",
+      },
+      {
+        kind: "image",
+        nodeId: "image:0",
+        blockIndex: 0,
+        pageIndex: 0,
+        imagePath: "images/p1.png",
+      },
+      {
+        kind: "image",
+        nodeId: "image:1",
+        blockIndex: 1,
+        pageIndex: 1,
+        imagePath: "images/p2.png",
+      },
+      {
+        kind: "image",
+        nodeId: "image:2",
+        blockIndex: 2,
+        pageIndex: 2,
+        imagePath: "images/p3.png",
+      },
+    ];
+
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={sectionNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onScroll?.({
+        nativeEvent: { contentOffset: { y: 720 } },
+      });
+      latestLegendListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 3, item: sectionNodes[3] }],
+      });
+    });
+
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith(2, "epub:book:0");
+  });
 });

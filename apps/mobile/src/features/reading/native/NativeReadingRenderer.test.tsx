@@ -988,6 +988,90 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
   });
 
+  it("reports the final sentence when an entire chapter fits one viewport with no scrolling", () => {
+    const noScrollNodes: NativeReadingNode[] = [
+      nodes[0],
+      {
+        kind: "paragraph",
+        nodeId: "paragraph:short",
+        blockIndex: 1,
+        sentenceStartIndex: 0,
+        sentenceEndIndex: 2,
+        sentences: ["First.", "Middle.", "Final."],
+      },
+    ];
+    const onVisibleSentenceChange = vi.fn();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={noScrollNodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1, 2: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onLayout?.({
+        nativeEvent: { layout: { height: 600 } },
+      });
+      latestLegendListProps.onContentSizeChange?.(0, 200);
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0, height: 40 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 50, height: 40 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-2")
+        .props.onLayout({ nativeEvent: { layout: { y: 100, height: 40 } } });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
+  });
+
+  it("does not regress the bottom case after the no-scroll fix", () => {
+    const onVisibleSentenceChange = vi.fn();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={[
+          nodes[0],
+          {
+            kind: "paragraph",
+            nodeId: "paragraph:bottom",
+            blockIndex: 1,
+            sentenceStartIndex: 0,
+            sentenceEndIndex: 2,
+            sentences: ["First.", "Middle.", "Final."],
+          },
+        ]}
+        sentenceToNodeIndex={{ 0: 1, 1: 1, 2: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-2")
+        .props.onLayout({ nativeEvent: { layout: { y: 176 } } });
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 250 },
+          contentSize: { height: 550 },
+          layoutMeasurement: { height: 300 },
+        },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
+  });
+
   it("does not report the same viewable paragraph twice", () => {
     const onVisibleSentenceChange = vi.fn();
     renderTree(
