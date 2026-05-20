@@ -59,7 +59,8 @@ vi.mock("../../lib/platform-init", () => ({
   getApiBaseUrl: () => "http://127.0.0.1:8000",
   initializeAuthRuntimeFromStorage: loginMocks.initializeAuthRuntimeFromStorage,
   readMobileAccountRegistry: loginMocks.readMobileAccountRegistry,
-  rollbackMobileLoginAccountAttempt: loginMocks.rollbackMobileLoginAccountAttempt,
+  rollbackMobileLoginAccountAttempt:
+    loginMocks.rollbackMobileLoginAccountAttempt,
 }));
 
 vi.mock("../../navigation/authGuard", () => ({
@@ -77,6 +78,30 @@ function deferred<T>() {
     resolve = res;
   });
   return { promise, resolve };
+}
+
+function collectTextContent(node: unknown, output: string[] = []): string[] {
+  if (!node || typeof node !== "object") {
+    return output;
+  }
+
+  const treeNode = node as { type?: string; children?: unknown[] };
+  if (treeNode.type === "Text") {
+    const flatten = (value: unknown): string => {
+      if (typeof value === "string" || typeof value === "number") {
+        return String(value);
+      }
+      if (!value || typeof value !== "object") {
+        return "";
+      }
+      const childNode = value as { children?: unknown[] };
+      return childNode.children?.map(flatten).join("") ?? "";
+    };
+    output.push(treeNode.children?.map(flatten).join("") ?? "");
+  }
+
+  treeNode.children?.forEach((child) => collectTextContent(child, output));
+  return output;
 }
 
 describe("LoginScreen behavior", () => {
@@ -112,11 +137,27 @@ describe("LoginScreen behavior", () => {
     });
   });
 
+  it("renders the web-aligned login shell and copy", () => {
+    renderWithProviders(<LoginScreen />);
+
+    expect(screen.getByText("LumoraLingo")).toBeTruthy();
+    expect(screen.getByText("Welcome Back")).toBeTruthy();
+    expect(
+      screen.getByText("Sign in to continue your linguistic journey."),
+    ).toBeTruthy();
+    expect(screen.getByText("Email Address")).toBeTruthy();
+    expect(screen.getByPlaceholderText("your@email.com")).toBeTruthy();
+    expect(screen.getByText("Connection Settings")).toBeTruthy();
+    expect(screen.getByText("Default backend")).toBeTruthy();
+    expect(screen.getByText("LumoraLingo English Platform")).toBeTruthy();
+    expect(screen.getByText(/v2\.0\.0.*SYSTEM_READY/)).toBeTruthy();
+  });
+
   it("submits visible credentials and follows the success redirect", async () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("user@example.com"),
+      screen.getByPlaceholderText("your@email.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByPlaceholderText("••••••••"), "pw123456");
@@ -137,7 +178,7 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("user@example.com"),
+      screen.getByPlaceholderText("your@email.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByPlaceholderText("••••••••"), "wrongpass");
@@ -161,7 +202,7 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("user@example.com"),
+      screen.getByPlaceholderText("your@email.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByPlaceholderText("••••••••"), "pw123456");
@@ -207,11 +248,20 @@ describe("LoginScreen behavior", () => {
       },
     });
 
-    renderWithProviders(<LoginScreen />);
+    const rendered = renderWithProviders(<LoginScreen />);
 
     expect(await screen.findByText("Signed in on this device")).toBeTruthy();
     expect(screen.queryByText("active@test.com")).toBeNull();
     expect(screen.queryByText("reader@test.com")).toBeNull();
+
+    const textOrder = collectTextContent(rendered.toJSON());
+    const connectionIndex = textOrder.indexOf("Connection Settings");
+    const savedAccountsIndex = textOrder.indexOf("Signed in on this device");
+    const registerIndex = textOrder.findIndex((text) =>
+      text.includes("Don't have an account?"),
+    );
+    expect(connectionIndex).toBeLessThan(savedAccountsIndex);
+    expect(savedAccountsIndex).toBeLessThan(registerIndex);
 
     fireEvent.press(screen.getByLabelText("Show signed in accounts"));
 
