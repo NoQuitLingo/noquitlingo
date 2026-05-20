@@ -1,4 +1,5 @@
 import React from "react";
+import { act } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -9,6 +10,12 @@ import {
 const mockApiGet = vi.hoisted(() => vi.fn(() => new Promise(() => {})));
 const mockUsePerformanceStats = vi.hoisted(() => vi.fn());
 const mockRefetch = vi.hoisted(() => vi.fn());
+const mockAlert = vi.hoisted(() => vi.fn());
+const mockWriteAsStringAsync = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const mockSharingIsAvailableAsync = vi.hoisted(() =>
+  vi.fn(() => Promise.resolve(true)),
+);
+const mockShareAsync = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -22,6 +29,7 @@ vi.mock("react-native", async () => {
   };
 
   return {
+    Alert: { alert: mockAlert },
     ActivityIndicator: createHostComponent("ActivityIndicator"),
     Dimensions: {
       get: () => ({ width: 390, height: 844 }),
@@ -69,6 +77,7 @@ vi.mock("lucide-react-native", async () => {
     BookOpen: Icon,
     Brain: Icon,
     Clock: Icon,
+    Download: Icon,
     FileText: Icon,
     Lightbulb: Icon,
     Radio: Icon,
@@ -83,6 +92,17 @@ vi.mock("expo-router", () => ({
 
 vi.mock("@lumoralingo/api", () => ({
   apiGet: mockApiGet,
+}));
+
+vi.mock("expo-file-system/legacy", () => ({
+  cacheDirectory: "file:///cache/",
+  EncodingType: { UTF8: "utf8" },
+  writeAsStringAsync: mockWriteAsStringAsync,
+}));
+
+vi.mock("expo-sharing", () => ({
+  isAvailableAsync: mockSharingIsAvailableAsync,
+  shareAsync: mockShareAsync,
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
@@ -123,7 +143,11 @@ afterAll(() => {
 
 beforeEach(() => {
   mockApiGet.mockClear();
+  mockAlert.mockClear();
   mockRefetch.mockClear();
+  mockWriteAsStringAsync.mockClear();
+  mockSharingIsAvailableAsync.mockClear();
+  mockShareAsync.mockClear();
   mockUsePerformanceStats.mockReturnValue({
     stats: undefined,
     profile: null,
@@ -240,6 +264,79 @@ describe("StatsScreen", () => {
     cards.forEach((card) => {
       expect(card.props.className).toContain("flex-1");
       expect(card.props.className).not.toContain("w-[48%]");
+    });
+  });
+
+  it("exports Learning Trends data as a Web-compatible CSV", async () => {
+    mockApiGet
+      .mockResolvedValueOnce({
+        daily: [
+          {
+            date: "2026-05-20",
+            label: "Today",
+            total: 720,
+            reading: 300,
+            visual_reading: 120,
+            sentence_study: 180,
+            voice: 60,
+            review: 60,
+            podcast: 0,
+          },
+        ],
+        podcast_channels: [],
+      })
+      .mockResolvedValueOnce({ daily: [], podcast_channels: [] });
+    mockUsePerformanceStats.mockReturnValue({
+      stats: {
+        study_time: { total_minutes: 42 },
+        reading_stats: { total_words: 1200, articles_count: 3 },
+        memory_curve: { actual: [], ebbinghaus: [], total_words_analyzed: 0 },
+      },
+      profile: {
+        clear_rate: 0.8,
+        unclear_count: 0,
+        vocab_gap_count: 0,
+        grammar_gap_count: 0,
+        meaning_gap_count: 0,
+        collocation_gap_count: 0,
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+
+    const { default: StatsScreen } = await import("../../../app/(tabs)/stats");
+    const tree = renderWithAct(<StatsScreen />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const exportButton = tree.root.find(
+      (node) =>
+        node.type === "TouchableOpacity" &&
+        node.props.testID === "stats-learning-trends-export",
+    );
+
+    await act(async () => {
+      await exportButton.props.onPress();
+    });
+
+    expect(mockWriteAsStringAsync).toHaveBeenCalledTimes(1);
+    const [fileUri, csv, options] = mockWriteAsStringAsync.mock
+      .calls[0] as unknown as [string, string, { encoding: string }];
+    expect(fileUri).toMatch(
+      /^file:\/\/\/cache\/learning-trends-day-\d{4}-\d{2}-\d{2}\.csv$/,
+    );
+    expect(csv).toBe(
+      [
+        "Period,Total (min),Reading (min),Visual Reading (min),Sentence (min),Voice (min),Review (min),Podcast (min)",
+        "Today,12,5,2,3,1,1,0",
+      ].join("\n"),
+    );
+    expect(options).toEqual({ encoding: "utf8" });
+    expect(mockShareAsync).toHaveBeenCalledWith(fileUri, {
+      mimeType: "text/csv",
+      dialogTitle: "Export Learning Trends",
     });
   });
 });

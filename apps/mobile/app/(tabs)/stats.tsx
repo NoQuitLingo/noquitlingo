@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   Image,
   ScrollView,
@@ -25,6 +26,7 @@ import {
   BookOpen,
   Brain,
   Clock,
+  Download,
   FileText,
   Lightbulb,
   Radio,
@@ -34,6 +36,12 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import { Circle, Path, Svg } from "react-native-svg";
+import {
+  cacheDirectory,
+  EncodingType,
+  writeAsStringAsync,
+} from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
@@ -181,13 +189,40 @@ const getContributionLevel = (totalSeconds: number): 0 | 1 | 2 | 3 | 4 => {
   return 4;
 };
 
+const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
+  const headers = [
+    "Period",
+    "Total (min)",
+    "Reading (min)",
+    "Visual Reading (min)",
+    "Sentence (min)",
+    "Voice (min)",
+    "Review (min)",
+    "Podcast (min)",
+  ];
+  const rows = dailyData.map((d) => [
+    d.label || d.date,
+    Math.round(d.total / 60),
+    Math.round(d.reading / 60),
+    Math.round((d.visual_reading || 0) / 60),
+    Math.round(d.sentence_study / 60),
+    Math.round(d.voice / 60),
+    Math.round((d.review || 0) / 60),
+    Math.round((d.podcast || 0) / 60),
+  ]);
+
+  return [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+};
+
 const SectionCard = ({
   title,
   icon,
+  action,
   children,
 }: {
   title: string;
   icon: any;
+  action?: any;
   children: any;
 }) => (
   <View
@@ -196,11 +231,17 @@ const SectionCard = ({
   >
     <View style={styles.sectionTopGlow} />
     <View className="p-4">
-      <View className="flex-row items-center gap-3 mb-4">
-        <View style={styles.sectionIconChip}>{icon}</View>
-        <Text className="text-text-primary text-lg font-serif font-bold tracking-tight">
-          {title}
-        </Text>
+      <View className="flex-row items-center justify-between gap-3 mb-4">
+        <View className="flex-row items-center flex-1 min-w-0 gap-3">
+          <View style={styles.sectionIconChip}>{icon}</View>
+          <Text
+            numberOfLines={1}
+            className="text-text-primary text-lg font-serif font-bold tracking-tight"
+          >
+            {title}
+          </Text>
+        </View>
+        {action ? <View>{action}</View> : null}
       </View>
       {children}
     </View>
@@ -992,6 +1033,7 @@ export default function StatsScreen() {
     useState<StudyTimeDetailData | null>(null);
   const [yearlyStudyDetail, setYearlyStudyDetail] =
     useState<StudyTimeDetailData | null>(null);
+  const [exportingTrends, setExportingTrends] = useState(false);
 
   const userTimezone = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1067,6 +1109,30 @@ export default function StatsScreen() {
   const dayData = studyTimeDetail?.daily || [];
   const yearlyDayData = yearlyStudyDetail?.daily || [];
   const podcastChannels = studyTimeDetail?.podcast_channels || [];
+
+  const handleExportLearningTrends = async () => {
+    setExportingTrends(true);
+    try {
+      const csv = buildLearningTrendsCsv(dayData);
+      const today = new Date().toISOString().split("T")[0];
+      const fileUri = `${cacheDirectory || ""}learning-trends-${granularity}-${today}.csv`;
+
+      await writeAsStringAsync(fileUri, csv, { encoding: EncodingType.UTF8 });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(fileUri, {
+          mimeType: "text/csv",
+          dialogTitle: "Export Learning Trends",
+        });
+      } else {
+        Alert.alert("Exported", `CSV saved to ${fileUri}`);
+      }
+    } catch (error: any) {
+      Alert.alert("Export failed", error?.message || "Unknown error");
+    } finally {
+      setExportingTrends(false);
+    }
+  };
 
   return (
     <SafeAreaView
@@ -1251,6 +1317,21 @@ export default function StatsScreen() {
         <SectionCard
           title="Learning Trends"
           icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+          action={
+            <TouchableOpacity
+              testID="stats-learning-trends-export"
+              onPress={handleExportLearningTrends}
+              disabled={exportingTrends}
+              className="flex-row items-center gap-1.5 rounded-lg border border-border-default bg-bg-elevated px-3 py-1.5"
+              style={nativeWindFallbacks.borderDefault}
+              accessibilityLabel="Export Learning Trends"
+            >
+              <Download size={14} color="#6b7280" />
+              <Text className="text-xs font-mono text-text-muted">
+                {exportingTrends ? "Exporting" : "Export"}
+              </Text>
+            </TouchableOpacity>
+          }
         >
           <DailyTrendChart dailyData={dayData} />
         </SectionCard>
