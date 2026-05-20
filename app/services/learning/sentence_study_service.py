@@ -39,6 +39,10 @@ from app.services.learning import sentence_study_diagnosis as diagnosis_ops
 logger = logging.getLogger(__name__)
 
 WORD_TOKEN_REGEX = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*", flags=re.UNICODE)
+LATIN_LETTER_REGEX = re.compile(r"[A-Za-z]")
+CJK_TOKEN_REGEX = re.compile(
+    r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\U00020000-\U0002CEAF]"
+)
 
 
 # =============================================================================
@@ -115,6 +119,22 @@ class SentenceStudyService:
         if not sentence:
             return []
         return WORD_TOKEN_REGEX.findall(sentence)
+
+    def _contains_cjk_token(self, text: str) -> bool:
+        return bool(CJK_TOKEN_REGEX.search(str(text or "")))
+
+    def _is_english_candidate_word(self, token: str) -> bool:
+        text = str(token or "")
+        return bool(LATIN_LETTER_REGEX.search(text)) and not self._contains_cjk_token(
+            text
+        )
+
+    def _get_english_word_entries(self, words: List[str]) -> List[tuple[int, str]]:
+        return [
+            (idx, word)
+            for idx, word in enumerate(words)
+            if self._is_english_candidate_word(word)
+        ]
 
     def _find_phrase_span(
         self,
@@ -330,6 +350,8 @@ class SentenceStudyService:
         text = str(item.get("text") or "").strip()
         if not text:
             return None
+        if self._contains_cjk_token(text):
+            return None
 
         start_raw = item.get("start_word_idx")
         end_raw = item.get("end_word_idx")
@@ -370,6 +392,12 @@ class SentenceStudyService:
         if start_idx < 0 or end_idx < start_idx or end_idx >= len(words):
             return None
 
+        span_words = words[start_idx : end_idx + 1]
+        if not span_words or any(
+            not self._is_english_candidate_word(word) for word in span_words
+        ):
+            return None
+
         reasoning = " ".join(str(item.get("reasoning") or "").strip().split())
         if not reasoning:
             reasoning = (
@@ -381,6 +409,8 @@ class SentenceStudyService:
 
         raw_key_word = item.get("key_word")
         key_word = str(raw_key_word).strip() if raw_key_word is not None else ""
+        if key_word and not self._is_english_candidate_word(key_word):
+            key_word = ""
         if not key_word:
             phrase_words = [
                 w.strip(".,!?;:\"'()[]{}").lower()
@@ -1246,11 +1276,33 @@ class SentenceStudyService:
 
             return normalized
 
-        # 3. Generate
-        word_list_str = "\n".join([f"{i}: {w}" for i, w in enumerate(words)])
-        prompt = COLLOCATION_PROMPT.format(sentence=sentence, word_list=word_list_str)
+        # 3. Generate from English candidate tokens only, while preserving original
+        # word indices so existing renderers can keep using start/end spans.
+        english_word_entries = self._get_english_word_entries(words)
+        if not english_word_entries:
+            _collocation_cache[cache_key] = []
+            try:
+                db.add(
+                    SentenceCollocationCache(
+                        sentence_hash=cache_key,
+                        sentence_preview=sentence[:100],
+                        collocations=[],
+                    )
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+            return []
+
+        word_list_str = "\n".join(
+            [f"{idx}: {word}" for idx, word in english_word_entries]
+        )
+        english_sentence = " ".join([word for _, word in english_word_entries])
+        prompt = COLLOCATION_PROMPT.format(
+            sentence=english_sentence, word_list=word_list_str
+        )
         retry_prompt = COLLOCATION_RETRY_PROMPT.format(
-            sentence=sentence, word_list=word_list_str
+            sentence=english_sentence, word_list=word_list_str
         )
 
         try:

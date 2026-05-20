@@ -162,6 +162,10 @@ Sentence: "{sentence}"
 Word list with indices:
 {word_list}
 
+The word list contains only English candidate tokens from the original sentence.
+Indices preserve original sentence positions. Missing indices are non-English or
+skipped tokens; do not include or bridge across missing indices.
+
 Internal taxonomy for analysis (do not add extra output fields):
 - collocation: common lexical combination (e.g., make a decision)
 - phrasal_verb: verb + particle/preposition unit (e.g., carry out)
@@ -198,6 +202,8 @@ Selection constraints:
 - Include fixed expressions when they are reusable discourse/grammar chunks.
 - Skip low-value fragments (e.g., "in the", "of the", "at the", "there is", "it is").
 - Skip named entities, pure numbers, and punctuation-led spans.
+- Skip non-English/CJK tokens and any span that crosses missing word indices.
+- Only use indices present in the provided word list.
 - Prefer 2-4 items per sentence; if sentence has few useful units, return fewer.
 - Ensure start/end indices exactly match the phrase tokens in the provided word list.
 - key_word should be a useful dictionary headword from the phrase, not an article/preposition.
@@ -224,8 +230,12 @@ Sentence: "{sentence}"
 Word list:
 {word_list}
 
+Only use English candidate tokens listed above. Missing indices are non-English
+or skipped tokens; do not include or bridge across them.
+
 Rules:
 - include useful collocations, phrasal verbs, fixed expressions, and idioms
+- exclude non-English/CJK tokens and spans crossing missing indices
 - exclude trivial fragments ("in the", "of the", "at the", etc.)
 - key_word must not be an article or preposition unless unavoidable
 - max 4 collocations

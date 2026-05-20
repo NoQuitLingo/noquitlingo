@@ -374,6 +374,61 @@ async def test_collocation_detection_memory_db_and_generate(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_collocation_detection_uses_only_english_candidates_for_mixed_text():
+    service = ss_mod.SentenceStudyService()
+    sentence = "我喜欢 take notes，也会 make a decision。"
+    captured_prompts = []
+
+    async def _json_completion(**kwargs):
+        captured_prompts.append(kwargs["messages"][0]["content"])
+        return json.dumps(
+            {
+                "collocations": [
+                    {
+                        "text": "我喜欢",
+                        "start_word_idx": 0,
+                        "end_word_idx": 0,
+                        "difficulty": 2,
+                    },
+                    {
+                        "text": "take notes",
+                        "start_word_idx": 1,
+                        "end_word_idx": 2,
+                        "difficulty": 1,
+                    },
+                    {
+                        "text": "make a decision",
+                        "start_word_idx": 4,
+                        "end_word_idx": 6,
+                        "difficulty": 2,
+                    },
+                ]
+            }
+        )
+
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_json_completion=AsyncMock(side_effect=_json_completion),
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+
+    generated = await service.get_or_detect_collocations(db, sentence)
+
+    assert captured_prompts
+    prompt = captured_prompts[0]
+    assert "我喜欢" not in prompt
+    assert "也会" not in prompt
+    assert "1: take" in prompt
+    assert "4: make" in prompt
+    assert [item["text"] for item in generated] == [
+        "take notes",
+        "make a decision",
+    ]
+    assert generated[0]["start_word_idx"] == 1
+    assert generated[1]["start_word_idx"] == 4
+
+
+@pytest.mark.asyncio
 async def test_analyze_history_diagnosis_profile_and_intervals(monkeypatch):
     service = ss_mod.SentenceStudyService()
 
