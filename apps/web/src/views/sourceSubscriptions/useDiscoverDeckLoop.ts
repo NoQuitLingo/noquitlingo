@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type SetStateAction,
+} from "react";
 import type { MouseEvent as ReactMouseEvent, UIEvent, WheelEvent } from "react";
 
 interface UseDiscoverDeckLoopParams {
@@ -16,8 +22,9 @@ export function useDiscoverDeckLoop({
   isMobileDiscoverLayout,
   isInteractiveDragTarget,
 }: UseDiscoverDeckLoopParams) {
-  const [isMobileDiscoverSearchCollapsed, setIsMobileDiscoverSearchCollapsed] =
+  const [isMobileDiscoverSearchCollapsed, setMobileDiscoverSearchCollapsed] =
     useState(false);
+  const isMobileDiscoverSearchCollapsedRef = useRef(false);
 
   const discoverDeckRef = useRef<HTMLDivElement | null>(null);
   const discoverDeckItemExtentRef = useRef(0);
@@ -27,6 +34,25 @@ export function useDiscoverDeckLoop({
     active: false,
     lastX: 0,
   });
+
+  const setIsMobileDiscoverSearchCollapsed = useCallback(
+    (next: SetStateAction<boolean>) => {
+      const nextValue =
+        typeof next === "function"
+          ? (next as (current: boolean) => boolean)(
+              isMobileDiscoverSearchCollapsedRef.current,
+            )
+          : next;
+      isMobileDiscoverSearchCollapsedRef.current = nextValue;
+      if (!nextValue) {
+        discoverDeckTouchIntentRef.current = false;
+        discoverDeckLastScrollTopRef.current =
+          discoverDeckRef.current?.scrollTop ?? 0;
+      }
+      setMobileDiscoverSearchCollapsed(nextValue);
+    },
+    [],
+  );
 
   const measureDiscoverDeckItemExtent = useCallback(() => {
     const container = discoverDeckRef.current;
@@ -137,7 +163,12 @@ export function useDiscoverDeckLoop({
 
       setIsMobileDiscoverSearchCollapsed(true);
     },
-    [handleDiscoverDeckLoop, isDiscoverMode, isMobileDiscoverLayout],
+    [
+      handleDiscoverDeckLoop,
+      isDiscoverMode,
+      isMobileDiscoverLayout,
+      setIsMobileDiscoverSearchCollapsed,
+    ],
   );
 
   const handleDiscoverDeckWheel = useCallback(
@@ -368,9 +399,15 @@ export function useDiscoverDeckLoop({
 
     const container = discoverDeckRef.current;
     discoverDeckLastScrollTopRef.current = container?.scrollTop ?? 0;
-  }, [isDiscoverMode, isMobileDiscoverLayout]);
+  }, [
+    isDiscoverMode,
+    isMobileDiscoverLayout,
+    setIsMobileDiscoverSearchCollapsed,
+  ]);
 
   const handleDiscoverDeckTouchStart = useCallback(() => {
+    discoverDeckLastScrollTopRef.current =
+      discoverDeckRef.current?.scrollTop ?? 0;
     discoverDeckTouchIntentRef.current = true;
   }, []);
 
