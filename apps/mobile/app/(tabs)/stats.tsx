@@ -1067,8 +1067,6 @@ export default function StatsScreen() {
   const dayData = studyTimeDetail?.daily || [];
   const yearlyDayData = yearlyStudyDetail?.daily || [];
   const podcastChannels = studyTimeDetail?.podcast_channels || [];
-  const visualReadingPages = reading_stats?.breakdown?.visual_reading_pages || 0;
-  const visualReadingSeconds = reading_stats?.breakdown?.visual_reading_seconds || 0;
 
   return (
     <SafeAreaView
@@ -1149,20 +1147,28 @@ export default function StatsScreen() {
           </View>
         </View>
 
-        <View className="flex-row flex-wrap justify-between gap-y-4 mb-6">
+        <View testID="stats-kpi-strip" className="flex-row gap-2 mb-6">
           <View
-            className="w-[48%] rounded-2xl p-4"
+            testID="stats-kpi-card"
+            className="flex-1 min-w-0 rounded-xl p-3"
             style={[styles.surfaceStrong, styles.cardShadow]}
           >
-            <Clock size={20} color="#1b1f24" className="mb-2 opacity-70" />
-            <Text className="text-2xl font-mono font-bold text-text-primary">
+            <Clock size={16} color="#1b1f24" className="mb-1.5 opacity-70" />
+            <Text
+              numberOfLines={1}
+              className="text-sm font-mono font-bold leading-tight text-text-primary"
+            >
               {formatDuration(study_time?.total_minutes || 0)}
             </Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">
+            <Text
+              numberOfLines={1}
+              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+            >
               Total Time
             </Text>
             <Text
-              className="text-[10px] uppercase tracking-wider mt-1"
+              numberOfLines={1}
+              className="text-[8px] uppercase tracking-wide mt-1"
               style={{ color: "rgba(0, 114, 178, 0.8)" }}
             >
               Last {windowLabel}
@@ -1170,75 +1176,73 @@ export default function StatsScreen() {
           </View>
 
           <View
-            className="w-[48%] rounded-2xl p-4"
+            testID="stats-kpi-card"
+            className="flex-1 min-w-0 rounded-xl p-3"
             style={[styles.surfaceStrong, styles.cardShadow]}
           >
             <BookOpen
-              size={20}
+              size={16}
               color={CHART_COLORS.podcast}
-              className="mb-2 opacity-80"
+              className="mb-1.5 opacity-80"
             />
-            <Text className="text-2xl font-mono font-bold text-text-primary">
+            <Text
+              numberOfLines={1}
+              className="text-sm font-mono font-bold leading-tight text-text-primary"
+            >
               {formatWordCount(reading_stats?.total_words || 0)}
             </Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">
+            <Text
+              numberOfLines={1}
+              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+            >
               Words Read
             </Text>
           </View>
 
           <View
-            className="w-[48%] rounded-2xl p-4"
+            testID="stats-kpi-card"
+            className="flex-1 min-w-0 rounded-xl p-3"
             style={[styles.surfaceStrong, styles.cardShadow]}
           >
             <FileText
-              size={20}
+              size={16}
               color={CHART_COLORS.sentence}
-              className="mb-2 opacity-80"
+              className="mb-1.5 opacity-80"
             />
-            <Text className="text-2xl font-mono font-bold text-text-primary">
+            <Text
+              numberOfLines={1}
+              className="text-sm font-mono font-bold leading-tight text-text-primary"
+            >
               {reading_stats?.articles_count || 0}
             </Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">
+            <Text
+              numberOfLines={1}
+              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+            >
               Articles
             </Text>
           </View>
 
           <View
-            className="w-[48%] rounded-2xl p-4"
-            style={[styles.surfaceStrong, styles.cardShadow]}
-          >
-            <BookOpen
-              size={20}
-              color={CHART_COLORS.visual}
-              className="mb-2 opacity-80"
-            />
-            <Text className="text-2xl font-mono font-bold text-text-primary">
-              {visualReadingPages}
-            </Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">
-              Visual Pages
-            </Text>
-            <Text
-              className="text-[10px] uppercase tracking-wider mt-1"
-              style={{ color: CHART_COLORS.visual }}
-            >
-              {formatSeconds(visualReadingSeconds)}
-            </Text>
-          </View>
-
-          <View
-            className="w-[48%] rounded-2xl p-4"
+            testID="stats-kpi-card"
+            className="flex-1 min-w-0 rounded-xl p-3"
             style={[styles.surfaceStrong, styles.cardShadow]}
           >
             <Target
-              size={20}
+              size={16}
               color={CHART_COLORS.review}
-              className="mb-2 opacity-80"
+              className="mb-1.5 opacity-80"
             />
-            <Text className="text-2xl font-mono font-bold text-text-primary">
+            <Text
+              numberOfLines={1}
+              className="text-sm font-mono font-bold leading-tight text-text-primary"
+            >
               {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
             </Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">
+            <Text
+              numberOfLines={1}
+              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+            >
               Clear Rate
             </Text>
           </View>

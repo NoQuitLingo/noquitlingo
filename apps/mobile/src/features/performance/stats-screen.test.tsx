@@ -193,4 +193,53 @@ describe("StatsScreen", () => {
     expect(text).not.toContain("30D");
     expect(text).not.toContain("90D");
   });
+
+  it("matches the web KPI strip with four compact cards in one row", async () => {
+    mockUsePerformanceStats.mockReturnValue({
+      stats: {
+        study_time: { total_minutes: 42 },
+        reading_stats: {
+          total_words: 1200,
+          articles_count: 3,
+          breakdown: { visual_reading_pages: 9, visual_reading_seconds: 360 },
+        },
+        memory_curve: { actual: [], ebbinghaus: [], total_words_analyzed: 0 },
+      },
+      profile: {
+        clear_rate: 0.8,
+        unclear_count: 0,
+        vocab_gap_count: 0,
+        grammar_gap_count: 0,
+        meaning_gap_count: 0,
+        collocation_gap_count: 0,
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+
+    const { default: StatsScreen } = await import("../../../app/(tabs)/stats");
+    const tree = renderWithAct(<StatsScreen />);
+    const text = tree.root.findAllByType("Text").map(readText);
+
+    expect(text).toContain("Total Time");
+    expect(text).toContain("Words Read");
+    expect(text).toContain("Articles");
+    expect(text).toContain("Clear Rate");
+    expect(text).not.toContain("Visual Pages");
+
+    const strip = tree.root.find(
+      (node) => node.type === "View" && node.props.testID === "stats-kpi-strip",
+    );
+    expect(strip.props.className).toContain("flex-row");
+    expect(strip.props.className).not.toContain("flex-wrap");
+
+    const cards = tree.root.findAll(
+      (node) => node.type === "View" && node.props.testID === "stats-kpi-card",
+    );
+    expect(cards).toHaveLength(4);
+    cards.forEach((card) => {
+      expect(card.props.className).toContain("flex-1");
+      expect(card.props.className).not.toContain("w-[48%]");
+    });
+  });
 });
