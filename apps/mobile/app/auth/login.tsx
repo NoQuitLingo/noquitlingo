@@ -10,18 +10,21 @@ import {
   ScrollView,
   StyleSheet,
 } from "react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   type LoginAccountAttempt,
+  type AccountRegistry,
   normalizeBackendOrigin,
 } from "@lumoralingo/shared";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  activateMobileAccountById,
   beginMobileLoginAccountAttempt,
   getApiBaseUrl,
   initializeAuthRuntimeFromStorage,
+  readMobileAccountRegistry,
   rollbackMobileLoginAccountAttempt,
 } from "../../src/lib/platform-init";
 import { getMobileLoginSuccessRedirect } from "../../src/navigation/authGuard";
@@ -43,12 +46,19 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [savedAccountRegistry, setSavedAccountRegistry] =
+    useState<AccountRegistry | null>(null);
+  const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
+    null,
+  );
+  const [savedAccountsOpen, setSavedAccountsOpen] = useState(false);
 
   const params = useLocalSearchParams<{ mode?: string }>();
   const routeMode = forcedMode ?? params.mode;
   const isAddAccountMode = routeMode === "add-account";
 
   const login = useAuthStore((state) => state.login);
+  const refreshUser = useAuthStore((state) => state.refreshUser);
   const backendOverrideEnabled = useSettingsStore(
     (state) => state.backendOverrideEnabled,
   );
@@ -60,6 +70,32 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     (state) => state.setBackendBaseUrl,
   );
   const router = useRouter();
+
+  const refreshSavedAccounts = async () => {
+    const registry = await readMobileAccountRegistry();
+    setSavedAccountRegistry(registry);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const registry = await readMobileAccountRegistry();
+        if (!cancelled) {
+          setSavedAccountRegistry(registry);
+        }
+      } catch {
+        if (!cancelled) {
+          setSavedAccountRegistry(null);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const resolveTargetBackendOrigin = async () => {
     if (backendOverrideEnabled) {
@@ -133,6 +169,34 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       setLoading(false);
     }
   };
+
+  const handleUseSavedAccount = async (accountId: string) => {
+    if (loading || switchingAccountId) {
+      return;
+    }
+
+    setError(null);
+    setConnectionError(null);
+    setSwitchingAccountId(accountId);
+    try {
+      await activateMobileAccountById(accountId);
+      await refreshUser();
+      router.replace(mobileRoutes.tabHome() as never);
+    } catch (err: any) {
+      await refreshSavedAccounts();
+      setError(err?.message || "Failed to use saved account");
+    } finally {
+      setSwitchingAccountId(null);
+    }
+  };
+
+  const savedAccounts =
+    savedAccountRegistry?.accounts.filter((account) =>
+      Boolean(savedAccountRegistry.tokensByAccountId[account.id]?.accessToken),
+    ) ?? [];
+  const activeSavedAccount = savedAccounts.find(
+    (account) => account.id === savedAccountRegistry?.activeAccountId,
+  );
 
   return (
     <SafeAreaView
@@ -293,6 +357,105 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
                 </Text>
               </TouchableOpacity>
             ) : null}
+
+            {savedAccounts.length > 0 ? (
+              <View
+                className="mt-4 rounded-xl border border-border-default bg-bg-surface p-4"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <TouchableOpacity
+                  accessibilityLabel={
+                    savedAccountsOpen
+                      ? "Hide signed in accounts"
+                      : "Show signed in accounts"
+                  }
+                  accessibilityRole="button"
+                  onPress={() => setSavedAccountsOpen((open) => !open)}
+                  className="flex-row items-center justify-between"
+                >
+                  <View className="flex-1 pr-4">
+                    <Text className="text-text-primary font-medium">
+                      Signed in on this device
+                    </Text>
+                    <Text className="text-text-secondary text-xs mt-1 leading-5">
+                      {activeSavedAccount
+                        ? `Active: ${activeSavedAccount.email}`
+                        : "Switch between saved sessions on this device."}
+                    </Text>
+                  </View>
+                  <Text className="text-text-muted text-xs uppercase tracking-wider">
+                    {savedAccounts.length} {savedAccountsOpen ? "^" : "v"}
+                  </Text>
+                </TouchableOpacity>
+                {savedAccountsOpen ? (
+                  <View
+                    className="mt-4 rounded-lg border border-border-default bg-bg-base"
+                    style={[
+                      nativeWindFallbacks.borderDefault,
+                      loginStyles.savedAccountList,
+                    ]}
+                  >
+                    {savedAccounts.map((account, index) => {
+                      const isActive =
+                        account.id === savedAccountRegistry?.activeAccountId;
+                      const isSwitching = switchingAccountId === account.id;
+                      const isLast = index === savedAccounts.length - 1;
+                      return (
+                        <View
+                          key={account.id}
+                          className="flex-row items-center justify-between py-3"
+                          style={[
+                            loginStyles.savedAccountRow,
+                            isLast ? loginStyles.savedAccountLastRow : null,
+                          ]}
+                        >
+                          <View className="flex-1 pr-3">
+                            <Text className="text-text-primary font-medium">
+                              {account.email}
+                            </Text>
+                            <Text className="text-text-muted text-xs mt-1">
+                              {account.backendBaseUrl}
+                            </Text>
+                          </View>
+                          <View className="flex-row items-center gap-2">
+                            {isActive ? (
+                              <View
+                                className="rounded-full px-2.5 py-1"
+                                style={nativeWindFallbacks.primarySoft}
+                              >
+                                <Text className="text-accent-primary text-[10px] font-bold uppercase">
+                                  Active
+                                </Text>
+                              </View>
+                            ) : null}
+                            <TouchableOpacity
+                              accessibilityLabel={`${isActive ? "Continue" : "Use"} ${account.email}`}
+                              onPress={() => {
+                                void handleUseSavedAccount(account.id);
+                              }}
+                              disabled={Boolean(switchingAccountId) || loading}
+                              className="flex-row items-center rounded-lg px-3 py-1.5"
+                              style={loginStyles.savedAccountButton}
+                            >
+                              <Text style={loginStyles.savedAccountButtonText}>
+                                {isSwitching
+                                  ? "Checking"
+                                  : isActive
+                                    ? "Continue"
+                                    : "Use"}
+                              </Text>
+                              <Text style={loginStyles.savedAccountButtonArrow}>
+                                {">"}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -312,6 +475,34 @@ const loginStyles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
     paddingVertical: 32,
+  },
+  savedAccountButton: {
+    backgroundColor: "#1b1f24",
+  },
+  savedAccountButtonArrow: {
+    color: "rgba(249, 250, 251, 0.72)",
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 12,
+  },
+  savedAccountButtonText: {
+    color: "#ffffff",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+    marginRight: 4,
+    textTransform: "uppercase",
+  },
+  savedAccountList: {
+    overflow: "hidden",
+    paddingHorizontal: 12,
+  },
+  savedAccountRow: {
+    borderColor: "#eef1f5",
+    borderBottomWidth: 1,
+  },
+  savedAccountLastRow: {
+    borderBottomWidth: 0,
   },
 });
 

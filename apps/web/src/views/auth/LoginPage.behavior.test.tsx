@@ -15,6 +15,8 @@ const authMocks = vi.hoisted(() => ({
   checkRegistrationStatus: vi.fn(),
   initializeAuthBaseUrlFromSettings: vi.fn(),
   initializeAuthBaseUrlFromStorage: vi.fn(),
+  getCurrentUser: vi.fn(),
+  readAccountRegistry: vi.fn(),
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -42,8 +44,13 @@ vi.mock("../../context/GlobalContext", () => ({
 vi.mock("../../api/auth", () => ({
   activateAccountById: authMocks.activateAccountById,
   checkRegistrationStatus: authMocks.checkRegistrationStatus,
+  getCurrentUser: authMocks.getCurrentUser,
   initializeAuthBaseUrlFromSettings: authMocks.initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage: authMocks.initializeAuthBaseUrlFromStorage,
+}));
+
+vi.mock("../../auth/accountProfiles", () => ({
+  readAccountRegistry: authMocks.readAccountRegistry,
 }));
 
 vi.mock("../../utils/runtimeOrigin", () => ({
@@ -75,11 +82,24 @@ describe("LoginPage behavior", () => {
     authMocks.checkRegistrationStatus.mockReset();
     authMocks.initializeAuthBaseUrlFromSettings.mockReset();
     authMocks.initializeAuthBaseUrlFromStorage.mockReset();
+    authMocks.getCurrentUser.mockReset();
+    authMocks.readAccountRegistry.mockReset();
 
     authMocks.login.mockResolvedValue(undefined);
     authMocks.beginLoginAccountAttempt.mockReturnValue({ accountId: "account-1" });
     authMocks.checkRegistrationStatus.mockResolvedValue({
       registration_allowed: true,
+    });
+    authMocks.getCurrentUser.mockResolvedValue({
+      email: "reader@test.com",
+      username: "Reader",
+    });
+    authMocks.readAccountRegistry.mockReturnValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
     });
   });
 
@@ -154,5 +174,78 @@ describe("LoginPage behavior", () => {
     await waitFor(() => {
       expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
     });
+  });
+
+  it("shows saved accounts on the login page and switches to one", async () => {
+    const user = userEvent.setup();
+    authMocks.readAccountRegistry.mockReturnValue({
+      version: 1,
+      activeAccountId: "acct-a",
+      migratedLegacy: true,
+      accounts: [
+        {
+          id: "acct-a",
+          email: "active@test.com",
+          backendBaseUrl: "https://active.example.com",
+          status: "active",
+          createdAt: "2026-04-08T00:00:00.000Z",
+          lastUsedAt: "2026-04-08T00:00:00.000Z",
+        },
+        {
+          id: "acct-b",
+          email: "reader@test.com",
+          backendBaseUrl: "https://reader.example.com",
+          status: "active",
+          createdAt: "2026-04-08T00:00:00.000Z",
+          lastUsedAt: "2026-04-08T00:00:00.000Z",
+        },
+      ],
+      tokensByAccountId: {
+        "acct-a": { accessToken: "token-a", tokenExpiry: 100 },
+        "acct-b": { accessToken: "token-b", tokenExpiry: 100 },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    const signInButton = screen.getByRole("button", { name: /^sign in$/i });
+    const savedAccountsHeading = screen.getByRole("button", {
+      name: /signed in on this device/i,
+    });
+    expect(
+      signInButton.compareDocumentPosition(savedAccountsHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText("active@test.com")).not.toBeInTheDocument();
+    expect(screen.queryByText("reader@test.com")).not.toBeInTheDocument();
+
+    await user.click(savedAccountsHeading);
+
+    expect(screen.getByText("active@test.com")).toBeInTheDocument();
+    expect(screen.getByText("reader@test.com")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /use reader@test.com/i }),
+    );
+
+    expect(authMocks.activateAccountById).toHaveBeenCalledWith("acct-b");
+    expect(authMocks.getCurrentUser).toHaveBeenCalled();
+    expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+  });
+
+  it("shows an explicit return action in add-account mode", () => {
+    render(
+      <MemoryRouter initialEntries={["/login?mode=add-account"]}>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("link", { name: /back to account manager/i }),
+    ).toHaveAttribute("href", "/nav");
   });
 });

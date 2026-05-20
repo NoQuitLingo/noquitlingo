@@ -12,8 +12,11 @@ const loginMocks = vi.hoisted(() => ({
   replace: vi.fn(),
   setBackendBaseUrl: vi.fn(),
   setBackendOverrideEnabled: vi.fn(),
+  refreshUser: vi.fn(),
+  activateMobileAccountById: vi.fn(),
   beginMobileLoginAccountAttempt: vi.fn(),
   initializeAuthRuntimeFromStorage: vi.fn(),
+  readMobileAccountRegistry: vi.fn(),
   rollbackMobileLoginAccountAttempt: vi.fn(),
 }));
 
@@ -33,6 +36,7 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("@lumoralingo/store", () => {
   const authState = {
     login: loginMocks.login,
+    refreshUser: loginMocks.refreshUser,
   };
   const settingsState = {
     backendBaseUrl: "",
@@ -50,9 +54,11 @@ vi.mock("@lumoralingo/store", () => {
 });
 
 vi.mock("../../lib/platform-init", () => ({
+  activateMobileAccountById: loginMocks.activateMobileAccountById,
   beginMobileLoginAccountAttempt: loginMocks.beginMobileLoginAccountAttempt,
   getApiBaseUrl: () => "http://127.0.0.1:8000",
   initializeAuthRuntimeFromStorage: loginMocks.initializeAuthRuntimeFromStorage,
+  readMobileAccountRegistry: loginMocks.readMobileAccountRegistry,
   rollbackMobileLoginAccountAttempt: loginMocks.rollbackMobileLoginAccountAttempt,
 }));
 
@@ -80,11 +86,25 @@ describe("LoginScreen behavior", () => {
     loginMocks.replace.mockReset();
     loginMocks.setBackendBaseUrl.mockReset();
     loginMocks.setBackendOverrideEnabled.mockReset();
+    loginMocks.refreshUser.mockReset();
+    loginMocks.activateMobileAccountById.mockReset();
     loginMocks.beginMobileLoginAccountAttempt.mockReset();
     loginMocks.initializeAuthRuntimeFromStorage.mockReset();
+    loginMocks.readMobileAccountRegistry.mockReset();
     loginMocks.rollbackMobileLoginAccountAttempt.mockReset();
 
     loginMocks.login.mockResolvedValue(undefined);
+    loginMocks.refreshUser.mockResolvedValue(undefined);
+    loginMocks.activateMobileAccountById.mockResolvedValue({
+      activeAccountId: "acct-b",
+    });
+    loginMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
     loginMocks.beginMobileLoginAccountAttempt.mockResolvedValue({
       accountId: "account-1",
       email: "reader@test.com",
@@ -156,5 +176,56 @@ describe("LoginScreen behavior", () => {
     await waitFor(() => {
       expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
     });
+  });
+
+  it("shows saved accounts on the login screen and switches to one", async () => {
+    loginMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: "acct-a",
+      migratedLegacy: true,
+      accounts: [
+        {
+          id: "acct-a",
+          email: "active@test.com",
+          backendBaseUrl: "https://active.example.com",
+          status: "active",
+          createdAt: "2026-04-08T00:00:00.000Z",
+          lastUsedAt: "2026-04-08T00:00:00.000Z",
+        },
+        {
+          id: "acct-b",
+          email: "reader@test.com",
+          backendBaseUrl: "https://reader.example.com",
+          status: "active",
+          createdAt: "2026-04-08T00:00:00.000Z",
+          lastUsedAt: "2026-04-08T00:00:00.000Z",
+        },
+      ],
+      tokensByAccountId: {
+        "acct-a": { accessToken: "token-a", tokenExpiry: 100 },
+        "acct-b": { accessToken: "token-b", tokenExpiry: 100 },
+      },
+    });
+
+    renderWithProviders(<LoginScreen />);
+
+    expect(await screen.findByText("Signed in on this device")).toBeTruthy();
+    expect(screen.queryByText("active@test.com")).toBeNull();
+    expect(screen.queryByText("reader@test.com")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Show signed in accounts"));
+
+    expect(await screen.findByText("active@test.com")).toBeTruthy();
+    expect(screen.getByText("reader@test.com")).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText("Use reader@test.com"));
+
+    await waitFor(() => {
+      expect(loginMocks.activateMobileAccountById).toHaveBeenCalledWith(
+        "acct-b",
+      );
+    });
+    expect(loginMocks.refreshUser).toHaveBeenCalled();
+    expect(loginMocks.replace).toHaveBeenCalledWith("/(tabs)/nav");
   });
 });

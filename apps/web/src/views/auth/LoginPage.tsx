@@ -2,8 +2,8 @@
  * Login Page - Modern glassmorphism design
  */
 import { useState, useEffect, type FormEvent } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { Mail, Lock, ChevronDown, Server } from "lucide-react";
+import { useNavigate, Link, useLocation } from "react-router-dom";
+import { Mail, Lock, ChevronDown, Server, ArrowRight, Users } from "lucide-react";
 import { normalizeBackendOrigin } from "@lumoralingo/shared";
 import { Input, Button } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
@@ -11,15 +11,18 @@ import { useGlobalState } from "../../context/GlobalContext";
 import {
   activateAccountById,
   checkRegistrationStatus,
+  getCurrentUser,
   initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage,
 } from "../../api/auth";
+import { readAccountRegistry } from "../../auth/accountProfiles";
 import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 import {
   beginLoginAccountAttempt,
   rollbackLoginAccountAttempt,
   type LoginAccountAttempt,
 } from "./loginAccountPersistence";
+import { isAddAccountLoginMode } from "./loginRouteMode";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 
@@ -69,14 +72,20 @@ function persistBackendSettings(
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
+  setUser?: (nextUser: unknown | null) => void;
 }
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { login } = useAuth() as AuthContextValue;
+  const location = useLocation();
+  const { login, setUser } = useAuth() as AuthContextValue;
+  const isAddAccountMode = isAddAccountLoginMode(location.search);
   const {
     actions: { updateSetting },
   } = useGlobalState();
+  const [savedAccountRegistry, setSavedAccountRegistry] = useState(() =>
+    readAccountRegistry(),
+  );
   const [appliedConnectionSettings, setAppliedConnectionSettings] = useState(
     () => readStoredBackendSettings(),
   );
@@ -94,9 +103,14 @@ export default function LoginPage() {
   );
   const [connectionMessage, setConnectionMessage] = useState("");
   const [connectionError, setConnectionError] = useState("");
+  const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
+    null,
+  );
+  const [savedAccountsOpen, setSavedAccountsOpen] = useState(false);
 
   useEffect(() => {
     initializeAuthBaseUrlFromStorage();
+    setSavedAccountRegistry(readAccountRegistry());
   }, []);
 
   useEffect(() => {
@@ -186,6 +200,39 @@ export default function LoginPage() {
     commitCustomBackendSettings("Using custom backend routing.");
   };
 
+  const handleUseSavedAccount = async (accountId: string) => {
+    if (loading || switchingAccountId) {
+      return;
+    }
+
+    setError("");
+    setConnectionError("");
+    setSwitchingAccountId(accountId);
+    try {
+      activateAccountById(accountId);
+      const nextUser = await getCurrentUser();
+      if (!nextUser) {
+        initializeAuthBaseUrlFromStorage();
+        setSavedAccountRegistry(readAccountRegistry());
+        setError("Saved session expired. Sign in again to continue.");
+        return;
+      }
+
+      setUser?.(nextUser);
+      navigate("/nav");
+    } catch (err: unknown) {
+      initializeAuthBaseUrlFromStorage();
+      setSavedAccountRegistry(readAccountRegistry());
+      setError(
+        err instanceof Error
+          ? err.message || "Failed to use saved account"
+          : "Failed to use saved account",
+      );
+    } finally {
+      setSwitchingAccountId(null);
+    }
+  };
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
@@ -228,6 +275,13 @@ export default function LoginPage() {
     }
   };
 
+  const savedAccounts = savedAccountRegistry.accounts.filter((account) =>
+    Boolean(savedAccountRegistry.tokensByAccountId[account.id]?.accessToken),
+  );
+  const activeSavedAccount = savedAccounts.find(
+    (account) => account.id === savedAccountRegistry.activeAccountId,
+  );
+
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg-base p-4 font-sans">
       {/* Animated background elements */}
@@ -252,11 +306,21 @@ export default function LoginPage() {
                 </span>
               </div>
               <h1 className="text-3xl font-serif font-bold text-text-primary mb-3 tracking-tight">
-                Welcome Back
+                {isAddAccountMode ? "Add Account" : "Welcome Back"}
               </h1>
               <p className="text-text-muted text-sm font-light">
-                Sign in to continue your linguistic journey.
+                {isAddAccountMode
+                  ? "Bind another account or return to an existing one."
+                  : "Sign in to continue your linguistic journey."}
               </p>
+              {isAddAccountMode ? (
+                <Link
+                  to="/nav"
+                  className="mt-4 inline-flex text-[10px] font-mono uppercase tracking-wider text-accent-primary transition-colors hover:text-text-primary"
+                >
+                  Back to account manager
+                </Link>
+              ) : null}
             </div>
 
             {/* Error Message */}
@@ -443,6 +507,86 @@ export default function LoginPage() {
                 </div>
               ) : null}
             </div>
+
+            {savedAccounts.length > 0 ? (
+              <div className="mt-6 rounded-2xl border border-border bg-bg-elevated/50 shadow-[inset_0_1px_0_rgb(var(--color-text-inverse-rgb)/0.04)]">
+                <button
+                  type="button"
+                  aria-expanded={savedAccountsOpen}
+                  onClick={() => setSavedAccountsOpen((open) => !open)}
+                  className="w-full px-4 py-3 text-left transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <Users className="h-4 w-4 text-text-muted" />
+                        <span className="text-xs font-mono uppercase tracking-wider text-text-primary">
+                          Signed in on this device
+                        </span>
+                        <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-text-muted">
+                          {savedAccounts.length} {savedAccounts.length === 1 ? "Account" : "Accounts"}
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
+                        {activeSavedAccount
+                          ? `Active: ${activeSavedAccount.email}`
+                          : "Switch without entering credentials"}
+                      </p>
+                    </div>
+                    <ChevronDown
+                      className={`h-4 w-4 text-text-muted transition-transform duration-200 ${
+                        savedAccountsOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </div>
+                </button>
+                {savedAccountsOpen ? (
+                  <div className="border-t border-border px-4 pb-4 pt-3">
+                    <div className="max-h-44 overflow-y-auto rounded-xl border border-border bg-bg-base divide-y divide-border/50">
+                      {savedAccounts.map((account) => {
+                        const isActive =
+                          account.id === savedAccountRegistry.activeAccountId;
+                        const isSwitching = switchingAccountId === account.id;
+                        return (
+                          <div
+                            key={account.id}
+                            className="flex items-center justify-between gap-3 px-3 py-2.5"
+                          >
+                            <div className="min-w-0 flex-1 text-left">
+                              <p className="truncate text-sm font-medium text-text-primary">
+                                {account.email}
+                              </p>
+                              <p className="mt-0.5 truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
+                                {account.backendBaseUrl}
+                              </p>
+                            </div>
+                            {isActive ? (
+                              <span className="rounded-full bg-accent-primary/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-accent-primary">
+                                Active
+                              </span>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handleUseSavedAccount(account.id);
+                              }}
+                              disabled={Boolean(switchingAccountId) || loading}
+                              aria-label={`${isActive ? "Continue" : "Use"} ${account.email}`}
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-text-primary px-3 py-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-text-inverse transition-colors hover:bg-text-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              <span>
+                                {isSwitching ? "Checking" : isActive ? "Continue" : "Use"}
+                              </span>
+                              <ArrowRight className="h-3 w-3 text-text-inverse/70" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* Register Link - Only show if registration is allowed */}
             {registrationAllowed && (
