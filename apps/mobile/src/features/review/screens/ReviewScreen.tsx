@@ -1,9 +1,8 @@
-import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, Modal, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useWordExplainer } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useRouter } from "expo-router";
-import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, X, Brain, Sparkles, Loader2, SkipForward, ArrowLeft } from "lucide-react-native";
+import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, Brain, Sparkles, Loader2, SkipForward, ArrowLeft } from "lucide-react-native";
 import { useRef, useEffect, useCallback } from "react";
 import type { AudioPlayer } from "expo-audio";
 import {
@@ -13,7 +12,9 @@ import {
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
+import { DictionaryModal } from "../../../components/DictionaryModal";
 import { SimpleMarkdown } from "../../../components/SimpleMarkdown";
+import { useWordExplainer } from "../../../hooks/useWordExplainer";
 import { useMobileReviewQueue } from "../hooks/useMobileReviewQueue";
 
 const styles = StyleSheet.create({
@@ -99,75 +100,6 @@ const NativeHighlightedSentence = ({
   );
 };
 
-// Simplified Word Inspector Modal
-const InspectorModal = ({ 
-  visible, 
-  onClose, 
-  data, 
-  word,
-  onPlayAudio 
-}: { 
-  visible: boolean, 
-  onClose: () => void, 
-  data: any, 
-  word: string | null,
-  onPlayAudio: (text: string) => void
-}) => {
-  if (!visible || !data) return null;
-
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View className="flex-1 justify-end bg-black/50">
-        <View className="bg-bg-elevated rounded-t-3xl h-[80%] p-6 w-full">
-           {/* Header */}
-           <View className="flex-row justify-between items-center mb-6">
-             <View className="flex-row items-baseline space-x-2">
-               <Text className="text-3xl font-serif font-bold text-accent-primary">{data.headword || word}</Text>
-               <TouchableOpacity onPress={() => onPlayAudio(data.headword || word)}>
-                 <Volume2 size={20} color="#1b1f24" />
-               </TouchableOpacity>
-             </View>
-             <TouchableOpacity onPress={onClose} className="p-2 bg-bg-surface rounded-full">
-               <X size={24} color="#6b7280" />
-             </TouchableOpacity>
-           </View>
-
-           <ScrollView showsVerticalScrollIndicator={false}>
-             {/* Definitions */}
-             {data.senses?.map((sense: any, idx: number) => (
-                <View
-                  key={idx}
-                  className="mb-6 bg-bg-surface p-4 rounded-2xl"
-                  style={[styles.surfaceStrong, styles.cardShadow]}
-                >
-                 {sense.grammar && (
-                   <Text className="text-accent-info text-xs font-mono mb-1 bg-accent-info/10 self-start px-2 py-0.5 rounded">
-                     {sense.grammar}
-                   </Text>
-                 )}
-                 <Text className="text-text-primary text-base font-medium mb-2">{sense.definition}</Text>
-                 {sense.chinese_definition && (
-                   <Text className="text-text-secondary text-sm mb-3">{sense.chinese_definition}</Text>
-                 )}
-                 {/* Examples */}
-                 {sense.examples?.slice(0, 2).map((ex: any, exIdx: number) => (
-                   <View
-                     key={exIdx}
-                     className="pl-3 border-l-2 border-border-subtle mt-2"
-                     style={nativeWindFallbacks.borderLeftSubtle}
-                   >
-                     <Text className="text-text-muted text-sm italic">{ex.text || ex}</Text>
-                   </View>
-                 ))}
-               </View>
-             ))}
-           </ScrollView>
-        </View>
-      </View>
-    </Modal>
-  );
-};
-
 export default function ReviewScreen() {
   const router = useRouter();
   const { 
@@ -183,8 +115,18 @@ export default function ReviewScreen() {
     selectedWord,
     inspectorData,
     isInspecting,
+    isExplaining,
+    contextExplanation,
+    currentSentenceContext,
+    isPhrase,
+    explainStyle,
+    generatedImage,
+    isGeneratingImage,
+    imagePrompt,
     handleWordClick,
-    closeInspector
+    closeInspector,
+    changeExplainStyle,
+    generateImage,
   } = useWordExplainer();
 
   // Settings
@@ -211,6 +153,9 @@ export default function ReviewScreen() {
       console.error("Failed to play audio", e);
     }
   }, []);
+
+  const handleDictionaryMarkAsKnown = useCallback((_word: string) => {}, []);
+  const handleDictionaryAddToReview = useCallback((_word: string) => {}, []);
 
   // Auto-pronounce on card change
   useEffect(() => {
@@ -555,13 +500,25 @@ export default function ReviewScreen() {
          )}
       </View>
 
-      {/* Word Inspector Modal */}
-      <InspectorModal 
-         visible={isInspecting} 
-         onClose={closeInspector} 
-         data={inspectorData}
-         word={selectedWord}
-         onPlayAudio={playAudio}
+      <DictionaryModal
+        visible={!!selectedWord}
+        onClose={closeInspector}
+        inspectorData={inspectorData}
+        contextExplanation={contextExplanation}
+        isInspecting={isInspecting}
+        isExplaining={isExplaining}
+        selectedWord={selectedWord}
+        isPhrase={isPhrase}
+        explainStyle={explainStyle}
+        generatedImage={generatedImage}
+        isGeneratingImage={isGeneratingImage}
+        imagePrompt={imagePrompt}
+        onExplainStyle={changeExplainStyle}
+        onGenerateImage={generateImage}
+        onMarkAsKnown={handleDictionaryMarkAsKnown}
+        onAddToReview={handleDictionaryAddToReview}
+        onPlayAudio={playAudio}
+        currentSentenceContext={currentSentenceContext}
       />
 
     </SafeAreaView>
