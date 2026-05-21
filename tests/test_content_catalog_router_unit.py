@@ -336,6 +336,32 @@ async def test_epub_catalog_thumbnail_url_is_null_without_thumbnail_metadata(
 
 
 @pytest.mark.asyncio
+async def test_epub_catalog_omits_inline_cover_url_without_thumbnail_metadata(
+    db_session, monkeypatch
+):
+    item = await _seed_indexed_epub(db_session, user_id="u_inline_cover")
+    item.cover_url = "data:image/jpeg;base64,abc"
+    item.detail_json = {**item.detail_json}
+    await db_session.flush()
+
+    class _ProviderBoom:
+        def __init__(self):
+            pass
+
+        list_books = _boom
+        get_articles = _boom
+        resolve_filename = _boom
+
+    _patch_epub_provider(monkeypatch, _ProviderBoom)
+
+    catalog = await router.get_content_catalog("epub", "u_inline_cover", db_session)
+
+    item_payload = catalog["items"][0]
+    assert item_payload["cover_url"] is None
+    assert item_payload["thumbnail_url"] is None
+
+
+@pytest.mark.asyncio
 async def test_indexed_epub_units_with_status_includes_saved_reading_progress(
     db_session, monkeypatch
 ):

@@ -73,6 +73,18 @@ describe("resolveListCoverImageUrl", () => {
     ).toBeUndefined();
   });
 
+  it("does not resolve inline data image candidates for list covers", () => {
+    vi.mocked(resolveCoverImageUrl).mockClear();
+
+    expect(
+      resolveListCoverImageUrl({
+        cover_url: "data:image/jpeg;base64,abc",
+      }),
+    ).toBeUndefined();
+
+    expect(resolveCoverImageUrl).not.toHaveBeenCalled();
+  });
+
   it("delegates the selected candidate to resolveCoverImageUrl", () => {
     vi.mocked(resolveCoverImageUrl).mockClear();
 

@@ -427,3 +427,58 @@ async def test_content_source_summary_exposes_local_book_thumbnail_url(db_sessio
         "/api/content/asset?source_id=local-book:local-book-thumb:0"
         "&path=cover-thumb&v=v1"
     )
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_metadata(
+    db_session,
+):
+    reading_source = ContentSource(
+        source_id="remote-reading-inline-cover",
+        source_type="reading",
+        title="Remote Reading",
+        detail_json={"provider": "builtin"},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="u_inline",
+            source_db_id=reading_source.id,
+            status="active",
+        )
+    )
+    item = SourceItem(
+        source_db_id=reading_source.id,
+        item_id="remote-inline.epub",
+        title="Remote Inline Cover",
+        item_type="book",
+        status="active",
+        cover_url="data:image/jpeg;base64,abc",
+        detail_json={},
+        capabilities_json={"reading": "native"},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="u_inline",
+            source_db_id=reading_source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u_inline",
+        preview_limit=10,
+        collection="reading",
+    )
+
+    preview = response.collections["reading"].previews[0]
+    assert preview.cover_url is None
+    assert preview.thumbnail_url is None

@@ -24,6 +24,9 @@ const cleanOptionalString = (value: unknown): string | undefined => {
   return trimmed || undefined;
 };
 
+const isInlineImageCandidate = (value: string): boolean =>
+  /^data:image\//i.test(value) || /^image\/[\w.+-]+;base64,/i.test(value);
+
 export const resolveListCoverImageUrl = (
   item: CoverLike | null | undefined,
 ): string | undefined => {
@@ -31,14 +34,15 @@ export const resolveListCoverImageUrl = (
     return undefined;
   }
 
-  const candidate =
-    cleanOptionalString(item.artwork?.thumbnail_url) ||
-    cleanOptionalString(item.cover?.thumbnail_url) ||
-    cleanOptionalString(item.thumbnail_url) ||
-    cleanOptionalString(item.artwork?.image_url) ||
-    cleanOptionalString(item.image_url) ||
-    cleanOptionalString(item.artwork_url) ||
-    cleanOptionalString(item.cover_url);
+  const candidate = [
+    cleanOptionalString(item.artwork?.thumbnail_url),
+    cleanOptionalString(item.cover?.thumbnail_url),
+    cleanOptionalString(item.thumbnail_url),
+    cleanOptionalString(item.artwork?.image_url),
+    cleanOptionalString(item.image_url),
+    cleanOptionalString(item.artwork_url),
+    cleanOptionalString(item.cover_url),
+  ].find((value) => value && !isInlineImageCandidate(value));
 
   return candidate ? resolveCoverImageUrl(candidate) : undefined;
 };

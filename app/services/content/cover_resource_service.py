@@ -5,6 +5,7 @@ from typing import Any
 from app.models.content.source_subscription_schemas import CoverResource
 from app.services.content.remote_reading_cover_cache_service import (
     build_remote_reading_cover_asset_url,
+    is_remote_reading_data_image_uri,
     is_remote_reading_cover_metadata,
 )
 
@@ -49,7 +50,14 @@ def build_list_cover_url(item: Any) -> str | None:
     cover = build_shelf_cover_resource(item, include_cover=True)
     if cover and _clean_optional_string(cover.thumbnail_url):
         return cover.thumbnail_url
-    return _clean_optional_string(getattr(item, "cover_url", None))
+    return build_payload_cover_url(item)
+
+
+def build_payload_cover_url(item: Any) -> str | None:
+    cover_url = _clean_optional_string(getattr(item, "cover_url", None))
+    if cover_url and is_remote_reading_data_image_uri(cover_url):
+        return None
+    return cover_url
 
 
 def build_shelf_cover_url(item: Any, *, include_cover: bool = True) -> str | None:

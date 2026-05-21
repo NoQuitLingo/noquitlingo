@@ -10,7 +10,10 @@ from app.models.content.source_subscription_schemas import (
     SourceCollectionSummary,
 )
 from app.models.orm import SourceItem
-from app.services.content.cover_resource_service import build_shelf_cover_resource
+from app.services.content.cover_resource_service import (
+    build_payload_cover_url,
+    build_shelf_cover_resource,
+)
 from app.services.content import source_subscription_service
 from app.services.content.podcast_service import podcast_service
 from app.services.core.cache_service import cache_service
@@ -229,7 +232,7 @@ async def _build_content_source_summary(
                             item_id=item.item_id,
                             title=_safe_title(item.title, "Untitled"),
                             subtitle=_safe_title(source.title, "EPUB source"),
-                            cover_url=item.cover_url,
+                            cover_url=build_payload_cover_url(item),
                             thumbnail_url=cover.thumbnail_url if cover else None,
                             summary=problem.get("summary") or item.summary,
                             stat=problem.get("stat") or "Ready",
