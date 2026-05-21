@@ -105,7 +105,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
 }: ShelfItemsGridProps) {
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-      {shelfItems.map((item) => {
+      {shelfItems.map((item, index) => {
         const entries = Object.entries(item.mode_capabilities ?? {});
         const sortedEntries = [...entries].sort((a, b) => {
           const rankDiff =
@@ -145,7 +145,10 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
           download?.status !== "completed";
         const CoverFallbackIcon =
           activeSourceType === "audiobook" ? Headphones : BookOpen;
-        const coverImageUrl = resolveCoverImageUrl(item.cover_url);
+        const coverImageUrl = resolveCoverImageUrl(
+          item.cover?.thumbnail_url ?? item.cover_url,
+        );
+        const isPriorityCover = index === 0;
         const progressPercent =
           isDownloading && download?.total_bytes && download.total_bytes > 0
             ? Math.min(
@@ -174,6 +177,9 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                   <img
                     src={coverImageUrl}
                     alt={item.title}
+                    loading={isPriorityCover ? "eager" : "lazy"}
+                    decoding="async"
+                    fetchPriority={isPriorityCover ? "high" : "auto"}
                     className="h-full w-full object-cover"
                   />
                 ) : (

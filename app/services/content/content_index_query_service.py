@@ -12,6 +12,7 @@ from app.models.orm import (
     SourceItemUnit,
     UserSourceSubscription,
 )
+from app.services.content.cover_resource_service import build_shelf_cover_resource
 from app.services.content.content_catalog_service import (
     EPUB_UNIT_METADATA_FIELDS,
     build_content_progress_payload,
@@ -161,13 +162,14 @@ async def list_indexed_epub_catalog(
     for item, _source in rows:
         detail = _detail(item)
         filename = _filename(item)
+        cover = build_shelf_cover_resource(item, include_cover=True)
         items.append(
             {
                 "id": item.item_id,
                 "filename": filename,
                 "title": item.title,
                 "cover_url": item.cover_url,
-                "thumbnail_url": item.cover_url,
+                "thumbnail_url": cover.thumbnail_url if cover else item.cover_url,
                 "summary": item.summary,
                 "size_bytes": item.size_bytes,
                 "author": detail.get("author"),

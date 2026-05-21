@@ -16,7 +16,7 @@ vi.mock("../../utils/navHelpers", () => ({
   },
 }));
 
-import { resolveSourceCoverUrl } from "./sourceCoverUrl";
+import { resolveSourceCoverUrl, resolveSourceShelfCoverUrl } from "./sourceCoverUrl";
 
 describe("resolveSourceCoverUrl", () => {
   it("returns undefined for blank values", () => {
@@ -45,5 +45,17 @@ describe("resolveSourceCoverUrl", () => {
     expect(resolveSourceCoverUrl("covers/demo.jpg")).toBe(
       "http://127.0.0.1:8000/covers/demo.jpg",
     );
+  });
+
+  it("prefers structured shelf thumbnails over legacy cover urls", () => {
+    expect(
+      resolveSourceShelfCoverUrl({
+        cover_url: "/api/content/asset?path=cover",
+        cover: {
+          thumbnail_url: "/api/content/asset?path=cover-thumb",
+          image_url: "/api/content/asset?path=cover",
+        },
+      }),
+    ).toBe("http://127.0.0.1:8000/api/content/asset?path=cover-thumb");
   });
 });

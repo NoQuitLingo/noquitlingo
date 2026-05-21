@@ -17,6 +17,7 @@ from app.services.content.local_book_library import (
     scan_local_book_library,
 )
 from app.services.content.local_book_metadata_service import enrich_local_book_metadata
+from app.services.content.local_book_cover_service import generate_local_book_cover_metadata
 from app.services.content.podcast_service import podcast_service
 from app.services.content.resource_paths import content_paths
 from app.services.content.source_subscription_discover import invalidate_discover_json
@@ -152,6 +153,11 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
     }
     if metadata.epub_filename:
         detail["epub_filename"] = metadata.epub_filename
+    cover_metadata = (
+        generate_local_book_cover_metadata(record) if metadata.cover_url else None
+    )
+    if cover_metadata:
+        detail["cover"] = cover_metadata
     return {
         "item_id": record.id,
         "item_type": "book",

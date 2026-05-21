@@ -371,3 +371,59 @@ async def test_content_source_summary_marks_failed_local_conversion_preview(db_s
     assert preview.problem_detail == (
         "AZW3 conversion failed. Import a DRM-free EPUB instead."
     )
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_exposes_local_book_thumbnail_url(db_session):
+    reading_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="u1",
+            source_db_id=reading_source.id,
+            status="active",
+        )
+    )
+    db_session.add(
+        SourceItem(
+            source_db_id=reading_source.id,
+            item_id="local-book-thumb",
+            title="Thumbnail Book",
+            item_type="book",
+            status="active",
+            cover_url=(
+                "/api/content/asset?source_id=local-book:local-book-thumb:0"
+                "&path=cover"
+            ),
+            detail_json={
+                "local_book_id": "local-book-thumb",
+                "cover": {
+                    "thumbnail_asset_key": "local-book/local-book-thumb/v1-thumb.webp",
+                    "version": "v1",
+                },
+            },
+            capabilities_json={"reading": "native"},
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="reading",
+    )
+
+    preview = response.collections["reading"].previews[0]
+    assert preview.cover_url.endswith("&path=cover")
+    assert preview.thumbnail_url == (
+        "/api/content/asset?source_id=local-book:local-book-thumb:0"
+        "&path=cover-thumb&v=v1"
+    )

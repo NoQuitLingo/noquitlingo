@@ -35,6 +35,10 @@ import ShelfItemsGrid from "./sourceSubscriptions/ShelfItemsGrid";
 import { useDiscoverDeckLoop } from "./sourceSubscriptions/useDiscoverDeckLoop";
 import DiscoverDeck from "./sourceSubscriptions/DiscoverDeck";
 import { useDiscoverSourceMetrics } from "./sourceSubscriptions/useDiscoverSourceMetrics";
+import {
+  hasStructuredShelfThumbnail,
+  needsShelfCoverHydration,
+} from "./sourceSubscriptions/shelfCoverHydration";
 
 const DISCOVER_FILTER_OPTIONS = [
   ["all", "All"],
@@ -61,6 +65,11 @@ const formatSourceTypeLabel = (
   if (sourceType === "podcast") return "Podcast";
   if (sourceType === "visual-reading") return "Visual Reading";
   return "Audiobook";
+};
+
+type ShelfCoverCacheEntry = {
+  cover_url?: string | null;
+  cover?: SourceShelfItem["cover"] | null;
 };
 
 export default function SourceSubscriptionsView() {
@@ -128,7 +137,7 @@ export default function SourceSubscriptionsView() {
     {},
   );
   const shelfCoverBySubscriptionRef = useRef<
-    Record<number, Record<number, string>>
+    Record<number, Record<number, ShelfCoverCacheEntry>>
   >({});
   const previousCacheScopeRef = useRef<string | null>(null);
 
@@ -403,10 +412,19 @@ export default function SourceSubscriptionsView() {
       if (Object.keys(coverMap).length === 0) {
         return items;
       }
-      return items.map((item) => ({
-        ...item,
-        cover_url: coverMap[item.item_db_id] ?? item.cover_url ?? null,
-      }));
+      return items.map((item) => {
+        const cached = coverMap[item.item_db_id];
+        if (!cached) {
+          return item;
+        }
+        return {
+          ...item,
+          cover_url: item.cover_url ?? cached.cover_url ?? null,
+          cover: hasStructuredShelfThumbnail(item)
+            ? item.cover
+            : (cached.cover ?? item.cover ?? null),
+        };
+      });
     },
     [],
   );
@@ -418,12 +436,15 @@ export default function SourceSubscriptionsView() {
       const items = Array.isArray(data.items) ? data.items : [];
 
       if (includeCover) {
-        const coverMap: Record<number, string> = {};
+        const coverMap: Record<number, ShelfCoverCacheEntry> = {};
         for (const item of items) {
           const cover =
             typeof item.cover_url === "string" ? item.cover_url.trim() : "";
-          if (!cover) continue;
-          coverMap[item.item_db_id] = cover;
+          if (!cover && !hasStructuredShelfThumbnail(item)) continue;
+          coverMap[item.item_db_id] = {
+            cover_url: cover || null,
+            cover: item.cover ?? null,
+          };
         }
         shelfCoverBySubscriptionRef.current = {
           ...shelfCoverBySubscriptionRef.current,
@@ -626,11 +647,7 @@ export default function SourceSubscriptionsView() {
         setShelfItems(nextItems);
         setShelfLoading(false);
 
-        const hasInlineCover = nextItems.some((item) => {
-          if (typeof item.cover_url !== "string") return false;
-          return item.cover_url.trim().length > 0;
-        });
-        if (!hasInlineCover) {
+        if (needsShelfCoverHydration(nextItems)) {
           void hydrateShelfCovers(requestSubscriptionId);
         }
       } catch (error) {

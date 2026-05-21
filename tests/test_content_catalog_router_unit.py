@@ -269,6 +269,42 @@ async def test_epub_catalog_and_units_read_index_without_provider_scan(
 
 
 @pytest.mark.asyncio
+async def test_epub_catalog_prefers_local_book_thumbnail_url(db_session, monkeypatch):
+    item = await _seed_indexed_epub(db_session, user_id="u_thumb")
+    item.cover_url = (
+        "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover"
+    )
+    item.detail_json = {
+        **item.detail_json,
+        "local_book_id": "local-book-thumb",
+        "cover": {
+            "thumbnail_asset_key": "local-book/local-book-thumb/v1-thumb.webp",
+            "version": "v1",
+        },
+    }
+    await db_session.flush()
+
+    class _ProviderBoom:
+        def __init__(self):
+            pass
+
+        list_books = _boom
+        get_articles = _boom
+        resolve_filename = _boom
+
+    _patch_epub_provider(monkeypatch, _ProviderBoom)
+
+    catalog = await router.get_content_catalog("epub", "u_thumb", db_session)
+
+    item_payload = catalog["items"][0]
+    assert item_payload["cover_url"].endswith("&path=cover")
+    assert item_payload["thumbnail_url"] == (
+        "/api/content/asset?source_id=local-book:local-book-thumb:0"
+        "&path=cover-thumb&v=v1"
+    )
+
+
+@pytest.mark.asyncio
 async def test_indexed_epub_units_with_status_includes_saved_reading_progress(
     db_session, monkeypatch
 ):

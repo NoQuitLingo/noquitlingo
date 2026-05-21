@@ -194,9 +194,10 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  libraryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  libraryListContent: {
+    paddingBottom: 140,
+  },
+  libraryGridRow: {
     justifyContent: "space-between",
   },
   libraryGridCell: {

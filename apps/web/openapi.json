@@ -12141,6 +12141,45 @@
         "title": "ContextType",
         "description": "\u8bed\u5883\u8d44\u6e90\u7c7b\u578b"
       },
+      "CoverResource": {
+        "properties": {
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "title": "CoverResource"
+      },
       "CreateReviewRequest": {
         "properties": {
           "source_id": {
@@ -16385,6 +16424,16 @@
             ],
             "title": "Cover Url"
           },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "summary": {
             "anyOf": [
               {
@@ -16617,6 +16666,17 @@
               }
             ],
             "title": "Cover Url"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
           },
           "summary": {
             "anyOf": [

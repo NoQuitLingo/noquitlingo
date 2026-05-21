@@ -30,6 +30,20 @@ from app.services.core.source_id import parse_epub_source_id, parse_source_id
 router = APIRouter()
 
 
+def _local_book_cover_cache_control(
+    asset_path: str,
+    cover_metadata: dict | None,
+) -> str:
+    if (
+        asset_path == "cover-thumb"
+        and isinstance(cover_metadata, dict)
+        and isinstance(cover_metadata.get("version"), str)
+        and cover_metadata["version"].strip()
+    ):
+        return "private, max-age=31536000, immutable"
+    return "private, max-age=86400"
+
+
 def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
     payload = {
         "id": bundle.id,
@@ -199,14 +213,34 @@ async def get_content_asset(
         )
 
     if parsed.source_type == LOCAL_BOOK_SOURCE_TYPE:
-        result = get_local_book_cover_asset(parsed.item_id, path)
+        item = await source_subscription_service.get_accessible_local_book_source_item(
+            db,
+            user_id=user_id,
+            local_book_id=parsed.item_id,
+        )
+        if item is None:
+            raise HTTPException(status_code=404, detail="Local book cover not found")
+        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+        cover_metadata = (
+            detail.get("cover") if isinstance(detail.get("cover"), dict) else None
+        )
+        result = get_local_book_cover_asset(
+            parsed.item_id,
+            path,
+            cover_metadata=cover_metadata,
+        )
         if result is None:
             raise HTTPException(status_code=404, detail="Local book cover not found")
         image_data, content_type = result
         return Response(
             content=image_data,
             media_type=content_type,
-            headers={"Cache-Control": "public, max-age=86400"},
+            headers={
+                "Cache-Control": _local_book_cover_cache_control(
+                    path,
+                    cover_metadata,
+                )
+            },
         )
 
     if parsed.source_type != SourceType.EPUB.value:

@@ -111,6 +111,11 @@ type LoadDiscoverSourceMetricsResult = {
   discoverPreviewCoversBySourceId: Record<string, string[]>;
 };
 
+const resolveShelfPreviewCover = (entry: {
+  cover?: { thumbnail_url?: string | null } | null;
+  cover_url?: string | null;
+}) => resolveAssetUrl(entry.cover?.thumbnail_url) || resolveAssetUrl(entry.cover_url);
+
 export async function loadDiscoverSourceMetrics({
   effectiveDiscoverItems,
   subscriptionBySourceId,
@@ -133,7 +138,7 @@ export async function loadDiscoverSourceMetrics({
           if (Array.isArray(shelf.items)) {
             count = shelf.items.length;
             previewCovers = shelf.items
-              .map((entry) => resolveAssetUrl(entry?.cover_url))
+              .map((entry) => resolveShelfPreviewCover(entry))
               .filter((cover): cover is string => Boolean(cover));
           }
         } catch {

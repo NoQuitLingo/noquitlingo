@@ -117,6 +117,41 @@ describe("mobile nav visual reading builders", () => {
     ]);
   });
 
+  it("prefers structured shelf thumbnails for reading source cards", () => {
+    const sources = buildCollectionSources({
+      ...emptySourceInput,
+      subscriptions: [
+        {
+          subscription_id: 17,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local Reading",
+          supports: [],
+        },
+      ],
+      shelfBySubscription: {
+        17: [
+          {
+            item_db_id: 91,
+            item_id: "local-book-thumb",
+            title: "Ready EPUB",
+            item_type: "book",
+            cover_url:
+              "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover",
+            cover: {
+              thumbnail_url:
+                "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover-thumb&v=v1",
+            },
+            mode_capabilities: { reading: "native", sentence_study: "native" },
+          },
+        ],
+      },
+    });
+
+    expect(sources.reading[0].coverImage).toContain("path=cover-thumb");
+    expect(sources.reading[0].coverImage).toContain("v=v1");
+  });
+
   it("builds Visual Reading source cards from comic catalog items", () => {
     const sources = buildCollectionSources({
       ...emptySourceInput,
@@ -202,6 +237,38 @@ describe("mobile nav visual reading builders", () => {
       sourceCollectionId: "visual-reading",
       sourceId: "comic:comic-id",
     });
+  });
+
+  it("prefers summary thumbnail URLs for source preview cards", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      summary: {
+        schema_version: "1.0",
+        collections: {
+          reading: {
+            count: 1,
+            previews: [
+              {
+                id: "epub:17:local-book-thumb",
+                source_type: "epub",
+                item_id: "local-book-thumb",
+                title: "Ready EPUB",
+                cover_url:
+                  "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover",
+                thumbnail_url:
+                  "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover-thumb&v=v1",
+              },
+            ],
+          },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      },
+    });
+
+    expect(sources.reading[0].coverImage).toContain("path=cover-thumb");
+    expect(sources.reading[0].coverImage).toContain("v=v1");
   });
 
   it("opens readable comics through the native visual reader mode", () => {

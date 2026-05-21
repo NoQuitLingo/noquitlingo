@@ -107,6 +107,38 @@ describe("loadDiscoverSourceMetrics", () => {
     expect(getShelf).toHaveBeenCalledWith(9, { includeCover: true });
   });
 
+  it("prefers subscribed shelf thumbnail covers over original covers", async () => {
+    getShelf.mockResolvedValue({
+      items: [
+        {
+          cover_url:
+            "/api/content/asset?source_id=local-book:book-one:0&path=cover",
+          cover: {
+            thumbnail_url:
+              "/api/content/asset?source_id=local-book:book-one:0&path=cover-thumb&v=v1",
+          },
+        },
+      ],
+    });
+
+    const result = await loadDiscoverSourceMetrics({
+      effectiveDiscoverItems: [discoverItem({ source_id: "reading:subscribed" })],
+      subscriptionBySourceId: new Map([
+        [
+          "reading:subscribed",
+          subscription({ source_id: "reading:subscribed", subscription_id: 9 }),
+        ],
+      ]),
+    });
+
+    expect(result.discoverPreviewCoversBySourceId["reading:subscribed"][0]).toContain(
+      "path=cover-thumb",
+    );
+    expect(result.discoverPreviewCoversBySourceId["reading:subscribed"][0]).toContain(
+      "v=v1",
+    );
+  });
+
   it("preserves subscribed shelf counts when hydrated shelf has no covers", async () => {
     getShelf.mockResolvedValue({
       items: [{ cover_url: null }, { cover_url: null }],

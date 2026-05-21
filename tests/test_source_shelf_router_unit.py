@@ -70,6 +70,43 @@ def test_build_shelf_item_can_skip_cover_payload():
     assert lightweight_item.cover_url is None
 
 
+def test_build_shelf_item_includes_structured_cover_resource():
+    item = cast(
+        SourceItem,
+        SimpleNamespace(
+            id=1,
+            item_id="local-book-1",
+            title="Local Book",
+            cover_url="/api/content/asset?source_id=local-book:local-book-1:0&path=cover",
+            summary="summary",
+            item_type="book",
+            detail_json={
+                "local_book_id": "local-book-1",
+                "cover": {
+                    "thumbnail_asset_key": "local-book/local-book-1/v1-thumb.webp",
+                    "version": "v1",
+                },
+            },
+            resources_json={},
+            updated_at=None,
+            capabilities_json={},
+        ),
+    )
+
+    full_item = subscription_service.build_shelf_item(item)
+    lightweight_item = subscription_service.build_shelf_item(item, include_cover=False)
+
+    assert full_item.cover is not None
+    assert full_item.cover.thumbnail_url == (
+        "/api/content/asset?source_id=local-book:local-book-1:0&path=cover-thumb&v=v1"
+    )
+    assert full_item.cover.image_url == (
+        "/api/content/asset?source_id=local-book:local-book-1:0&path=cover"
+    )
+    assert full_item.cover.version == "v1"
+    assert lightweight_item.cover is None
+
+
 @pytest.mark.asyncio
 async def test_subscription_shelf_defaults_to_lightweight_cover_payload(
     client, db_session

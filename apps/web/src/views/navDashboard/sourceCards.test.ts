@@ -208,6 +208,34 @@ describe("buildSourceSummaryPreviewSources", () => {
     expect(sources.podcast).toEqual([]);
   });
 
+  it("prefers summary thumbnail URLs over original cover URLs", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      collections: {
+        reading: {
+          count: 1,
+          previews: [
+            {
+              id: "epub:1:book-a",
+              source_type: "epub",
+              item_id: "book-a",
+              title: "Book A",
+              subtitle: "Local Library",
+              cover_url: "/api/content/asset?source_id=local-book:book-a:0&path=cover",
+              thumbnail_url:
+                "/api/content/asset?source_id=local-book:book-a:0&path=cover-thumb&v=v1",
+            },
+          ],
+        },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+
+    expect(sources.reading[0].coverImage).toContain("path=cover-thumb");
+    expect(sources.reading[0].coverImage).toContain("v=v1");
+  });
+
   it("preserves failed conversion problem state from summary previews", () => {
     const sources = buildSourceSummaryPreviewSources({
       collections: {

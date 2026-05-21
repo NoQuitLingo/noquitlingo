@@ -45,6 +45,7 @@ from app.services.content.book_conversion_service import (
     ensure_local_book_epub,
 )
 from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+from app.services.content.cover_resource_service import build_shelf_cover_resource
 from app.services.content.source_subscription_discover import (
     fetch_discover_json,
 )
@@ -738,6 +739,7 @@ def build_shelf_item(item: SourceItem, *, include_cover: bool = True) -> ShelfIt
         item_id=item.item_id,
         title=item.title,
         cover_url=item.cover_url if include_cover else None,
+        cover=build_shelf_cover_resource(item, include_cover=include_cover),
         summary=item.summary,
         item_type=item.item_type,
         published_at=published_at,
@@ -811,6 +813,31 @@ async def get_source_item_for_user_or_raise(
     if item is None:
         raise ValueError("Shelf item not found")
     return item
+
+
+async def get_accessible_local_book_source_item(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    local_book_id: str,
+) -> SourceItem | None:
+    stmt = (
+        select(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .join(
+            UserSourceSubscription,
+            UserSourceSubscription.source_db_id == ContentSource.id,
+        )
+        .where(SourceItem.item_id == local_book_id)
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(UserSourceSubscription.user_id == user_id)
+        .where(UserSourceSubscription.status == "active")
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
 
 
 async def list_accessible_epub_filenames(

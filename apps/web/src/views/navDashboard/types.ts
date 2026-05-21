@@ -24,6 +24,11 @@ export interface ShelfItem {
   item_id: string;
   title: string;
   cover_url?: string | null;
+  cover?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   summary?: string | null;
   mode_capabilities?: Record<string, string>;
 }
@@ -96,6 +101,7 @@ export interface SourceSummaryPreviewItem {
   title: string;
   subtitle?: string | null;
   cover_url?: string | null;
+  thumbnail_url?: string | null;
   summary?: string | null;
   stat?: string | null;
   is_problem?: boolean | null;

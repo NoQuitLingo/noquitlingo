@@ -789,7 +789,19 @@ async def test_get_content_asset_serves_local_book_cover(monkeypatch):
     monkeypatch.setattr(
         router,
         "get_local_book_cover_asset",
-        lambda item_id, asset_path: (b"cover-bytes", "image/jpeg"),
+        lambda item_id, asset_path, *, cover_metadata=None: (b"cover-bytes", "image/jpeg"),
+        raising=False,
+    )
+
+    async def _accessible_item(_db, *, user_id, local_book_id):
+        assert user_id == "u1"
+        assert local_book_id == "local-book-1"
+        return SimpleNamespace(detail_json={"cover": {}})
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "get_accessible_local_book_source_item",
+        _accessible_item,
         raising=False,
     )
 
@@ -800,6 +812,92 @@ async def test_get_content_asset_serves_local_book_cover(monkeypatch):
     assert response.status_code == 200
     assert response.media_type == "image/jpeg"
     assert response.body == b"cover-bytes"
+    assert response.headers["cache-control"] == "private, max-age=86400"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_sets_immutable_cache_for_local_book_thumbnail(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        router,
+        "parse_source_id",
+        lambda _sid: SimpleNamespace(
+            source_type="local-book", item_id="local-book-1", unit_index=0
+        ),
+    )
+    monkeypatch.setattr(
+        router,
+        "get_local_book_cover_asset",
+        lambda item_id, asset_path, *, cover_metadata=None: (b"thumb", "image/webp"),
+        raising=False,
+    )
+
+    async def _accessible_item(_db, *, user_id, local_book_id):
+        _ = (user_id, local_book_id)
+        return SimpleNamespace(
+            detail_json={
+                "cover": {
+                    "thumbnail_asset_key": "local-book/local-book-1/v1-thumb.webp",
+                    "thumbnail_mime": "image/webp",
+                    "version": "v1",
+                }
+            }
+        )
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "get_accessible_local_book_source_item",
+        _accessible_item,
+        raising=False,
+    )
+
+    response = await router.get_content_asset(
+        "local-book:local-book-1:0", "cover-thumb", user_id="u1", db=object()
+    )
+
+    assert response.status_code == 200
+    assert response.media_type == "image/webp"
+    assert response.headers["cache-control"] == (
+        "private, max-age=31536000, immutable"
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_denies_inaccessible_local_book_cover(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "parse_source_id",
+        lambda _sid: SimpleNamespace(
+            source_type="local-book", item_id="local-book-1", unit_index=0
+        ),
+    )
+
+    async def _deny(_db, *, user_id, local_book_id):
+        _ = (user_id, local_book_id)
+        return None
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "get_accessible_local_book_source_item",
+        _deny,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router,
+        "get_local_book_cover_asset",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("asset bytes must not be read before access is verified")
+        ),
+        raising=False,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "local-book:local-book-1:0", "cover", user_id="u2", db=object()
+        )
+
+    assert exc.value.status_code == 404
 
 
 def test_get_epub_image_success_not_found_and_error(monkeypatch):

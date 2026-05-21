@@ -76,6 +76,17 @@ function canOpenReadingShelfItem(item: SourceShelfItem) {
   return reading !== "unsupported" || sentenceStudy !== "unsupported";
 }
 
+function resolveShelfCoverImage(
+  item: SourceShelfItem,
+  assetUrlResolver: AssetUrlResolver,
+) {
+  return (
+    assetUrlResolver(item.cover?.thumbnail_url) ||
+    assetUrlResolver(item.cover_url) ||
+    undefined
+  );
+}
+
 export function buildCollectionSources({
   assetUrlResolver,
   downloads,
@@ -125,10 +136,7 @@ export function buildCollectionSources({
           failedConversion && sourceFormat && sourceFormat !== "EPUB"
             ? `${failureLabel}. Import a DRM-free EPUB instead.`
             : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
-        const shelfCover =
-          typeof item.cover_url === "string"
-            ? assetUrlResolver(item.cover_url)
-            : undefined;
+        const shelfCover = resolveShelfCoverImage(item, assetUrlResolver);
         return {
           id: `epub:${sub.subscription_id}:${item.item_id}`,
           sourceType: "epub" as const,
@@ -214,10 +222,7 @@ export function buildCollectionSources({
     .flatMap((sub, subIndex) => {
       const shelf = shelfBySubscription[sub.subscription_id] || [];
       return shelf.map((item, itemIndex) => {
-        const shelfCover =
-          typeof item.cover_url === "string"
-            ? assetUrlResolver(item.cover_url)
-            : undefined;
+        const shelfCover = resolveShelfCoverImage(item, assetUrlResolver);
         return {
           id: `audiobook:${sub.subscription_id}:${item.item_id}`,
           sourceType: "audiobook" as const,
@@ -311,7 +316,10 @@ export function buildSourceSummaryPreviewSources({
         summary: item.summary || COLLECTION_LABELS[collectionId],
         stat: item.stat || "Ready",
         coverGlyph: titleGlyph(item.title),
-        coverImage: assetUrlResolver(item.cover_url) || undefined,
+        coverImage:
+          assetUrlResolver(item.thumbnail_url) ||
+          assetUrlResolver(item.cover_url) ||
+          undefined,
         toneIndex: index,
         ...(isProblem
           ? {

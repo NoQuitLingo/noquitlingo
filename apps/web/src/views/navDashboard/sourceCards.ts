@@ -150,9 +150,10 @@ export const buildReadingSourceCards = ({
           coverGlyph: titleGlyph(item.title),
           coverTone: withTone(subIndex + itemIndex),
           coverImage:
-            resolveCoverImageUrl(item.cover_url) ||
+            resolveCoverImageUrl(item.cover?.thumbnail_url) ||
             catalogMeta?.coverImage ||
             epubCoverByItemId[itemId] ||
+            resolveCoverImageUrl(item.cover_url) ||
             undefined,
           isBuiltinLocal,
           ...(failedConversion
@@ -340,7 +341,9 @@ export const buildSourceSummaryPreviewSources = (
         stat: item.stat || "Ready",
         coverGlyph: titleGlyph(item.title),
         coverTone: withTone(index),
-        coverImage: resolveCoverImageUrl(item.cover_url),
+        coverImage:
+          resolveCoverImageUrl(item.thumbnail_url) ||
+          resolveCoverImageUrl(item.cover_url),
         ...(isProblem
           ? {
               isProblem: true,

@@ -91,11 +91,18 @@ class ShelfResourceItem(BaseModel):
     download_url: Optional[str] = None
 
 
+class CoverResource(BaseModel):
+    thumbnail_url: Optional[str] = None
+    image_url: Optional[str] = None
+    version: Optional[str] = None
+
+
 class ShelfItem(BaseModel):
     item_db_id: int
     item_id: str
     title: str
     cover_url: Optional[str] = None
+    cover: Optional[CoverResource] = None
     summary: Optional[str] = None
     item_type: str
     published_at: Optional[str] = None
@@ -183,6 +190,7 @@ class SourceCollectionPreviewItem(BaseModel):
     title: str
     subtitle: Optional[str] = None
     cover_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
     summary: Optional[str] = None
     stat: Optional[str] = None
     is_problem: bool = False

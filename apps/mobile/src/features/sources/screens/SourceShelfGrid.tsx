@@ -1,11 +1,15 @@
 import {
   ActivityIndicator,
-  Image,
+  FlatList,
   StyleSheet,
+  type StyleProp,
   Text,
   TouchableOpacity,
   View,
+  type ViewStyle,
 } from "react-native";
+import { memo, type ReactNode, useCallback } from "react";
+import { Image } from "expo-image";
 import {
   type SourceDownloadItem,
   type SourceShelfItem,
@@ -21,7 +25,7 @@ import {
   Trash2,
 } from "lucide-react-native";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
-import { resolveSourceCoverUrl } from "../sourceCoverUrl";
+import { resolveSourceShelfCoverUrl } from "../sourceCoverUrl";
 import {
   formatModeLabel,
   formatShelfItemTime,
@@ -35,10 +39,12 @@ import { styles } from "./SourcesScreen.styles";
 
 type SourceShelfGridProps = {
   activeSourceType?: SourceType;
+  contentContainerStyle?: StyleProp<ViewStyle>;
   downloadByItemId: Map<number, SourceDownloadItem>;
   imageAuthToken: string | null;
   isLoading: boolean;
   items: SourceShelfItem[];
+  ListHeaderComponent?: ReactNode;
   openDownloadMenuItemId: number | null;
   startingDownloadItemIds: Set<number>;
   onDeleteDownload: (downloadId: number) => void;
@@ -50,10 +56,12 @@ type SourceShelfGridProps = {
 
 export function SourceShelfGrid({
   activeSourceType,
+  contentContainerStyle,
   downloadByItemId,
   imageAuthToken,
   isLoading,
   items,
+  ListHeaderComponent,
   openDownloadMenuItemId,
   startingDownloadItemIds,
   onDeleteDownload,
@@ -62,57 +70,89 @@ export function SourceShelfGrid({
   onToggleDownloadMenu,
   onVerifyDownload,
 }: SourceShelfGridProps) {
-  if (isLoading && items.length === 0) {
-    return (
-      <View style={styles.glassCard} className="items-center px-4 py-6">
-        <ActivityIndicator size="small" color="#1b1f24" />
-        <Text className="mt-3 text-sm text-text-muted">
-          Loading shelf items...
-        </Text>
-      </View>
-    );
-  }
+  const renderItem = useCallback(
+    ({ item }: { item: SourceShelfItem }) => (
+      <SourceShelfItemCard
+        activeSourceType={activeSourceType}
+        download={downloadByItemId.get(item.item_db_id) ?? null}
+        imageAuthToken={imageAuthToken}
+        isDownloadMenuOpen={openDownloadMenuItemId === item.item_db_id}
+        isStarting={startingDownloadItemIds.has(item.item_db_id)}
+        item={item}
+        onDeleteDownload={onDeleteDownload}
+        onOpenItem={onOpenItem}
+        onStartDownload={onStartDownload}
+        onToggleDownloadMenu={onToggleDownloadMenu}
+        onVerifyDownload={onVerifyDownload}
+      />
+    ),
+    [
+      activeSourceType,
+      downloadByItemId,
+      imageAuthToken,
+      onDeleteDownload,
+      onOpenItem,
+      onStartDownload,
+      onToggleDownloadMenu,
+      onVerifyDownload,
+      openDownloadMenuItemId,
+      startingDownloadItemIds,
+    ],
+  );
 
-  if (items.length === 0) {
-    return (
-      <View style={styles.emptyCard} className="px-4 py-5">
-        <Text className="text-sm text-text-muted">
-          No items in this source shelf yet.
-        </Text>
-      </View>
-    );
-  }
-
-  return (
-    <View>
-      {isLoading ? (
-        <View style={styles.libraryBackgroundBadge} className="mb-3">
-          <ActivityIndicator size="small" color="#6b7280" />
-          <Text className="ml-2 text-xs font-medium text-text-muted">
-            Updating shelf in background...
+  const renderEmpty = useCallback(
+    () =>
+      isLoading ? (
+        <View style={styles.glassCard} className="items-center px-4 py-6">
+          <ActivityIndicator size="small" color="#1b1f24" />
+          <Text className="mt-3 text-sm text-text-muted">
+            Loading shelf items...
           </Text>
         </View>
-      ) : null}
+      ) : (
+        <View style={styles.emptyCard} className="px-4 py-5">
+          <Text className="text-sm text-text-muted">
+            No items in this source shelf yet.
+          </Text>
+        </View>
+      ),
+    [isLoading],
+  );
 
-      <View style={styles.libraryGrid}>
-        {items.map((item) => (
-          <SourceShelfItemCard
-            key={item.item_db_id}
-            activeSourceType={activeSourceType}
-            download={downloadByItemId.get(item.item_db_id) ?? null}
-            imageAuthToken={imageAuthToken}
-            isDownloadMenuOpen={openDownloadMenuItemId === item.item_db_id}
-            isStarting={startingDownloadItemIds.has(item.item_db_id)}
-            item={item}
-            onDeleteDownload={onDeleteDownload}
-            onOpenItem={onOpenItem}
-            onStartDownload={onStartDownload}
-            onToggleDownloadMenu={onToggleDownloadMenu}
-            onVerifyDownload={onVerifyDownload}
-          />
-        ))}
-      </View>
-    </View>
+  const renderHeader = useCallback(
+    () => (
+      <>
+        {ListHeaderComponent}
+        {isLoading && items.length > 0 ? (
+          <View style={styles.libraryBackgroundBadge} className="mb-3">
+            <ActivityIndicator size="small" color="#6b7280" />
+            <Text className="ml-2 text-xs font-medium text-text-muted">
+              Updating shelf in background...
+            </Text>
+          </View>
+        ) : null}
+      </>
+    ),
+    [ListHeaderComponent, isLoading, items.length],
+  );
+
+  return (
+    <FlatList
+      data={items}
+      keyExtractor={(item) => String(item.item_db_id)}
+      renderItem={renderItem}
+      ListEmptyComponent={renderEmpty}
+      ListHeaderComponent={renderHeader}
+      numColumns={2}
+      columnWrapperStyle={styles.libraryGridRow}
+      contentContainerStyle={[styles.libraryListContent, contentContainerStyle]}
+      keyboardShouldPersistTaps="handled"
+      removeClippedSubviews={false}
+      initialNumToRender={8}
+      maxToRenderPerBatch={6}
+      updateCellsBatchingPeriod={50}
+      windowSize={7}
+    />
   );
 }
 
@@ -130,7 +170,7 @@ type SourceShelfItemCardProps = {
   onVerifyDownload: (downloadId: number) => void;
 };
 
-function SourceShelfItemCard({
+const SourceShelfItemCard = memo(function SourceShelfItemCard({
   activeSourceType,
   download,
   imageAuthToken,
@@ -178,7 +218,7 @@ function SourceShelfItemCard({
   const canTriggerDownload = Boolean(downloadMode) && hasDownloadableNative;
   const canDownloadNow =
     canTriggerDownload && !isDownloading && download?.status !== "completed";
-  const coverImageUrl = resolveSourceCoverUrl(item.cover_url);
+  const coverImageUrl = resolveSourceShelfCoverUrl(item);
   const CoverFallbackIcon =
     activeSourceType === "audiobook" ? Headphones : BookOpen;
   const progressPercent =
@@ -209,7 +249,8 @@ function SourceShelfItemCard({
                   imageAuthToken,
                 )}
                 style={styles.coverMediaFill}
-                resizeMode="cover"
+                contentFit="cover"
+                cachePolicy="memory-disk"
               />
             ) : (
               <>
@@ -427,4 +468,4 @@ function SourceShelfItemCard({
       </View>
     </View>
   );
-}
+});

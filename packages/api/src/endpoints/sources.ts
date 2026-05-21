@@ -26,11 +26,18 @@ export interface SourceSubscriptionItem {
   supports: string[];
 }
 
+export interface CoverResource {
+  thumbnail_url?: string | null;
+  image_url?: string | null;
+  version?: string | null;
+}
+
 export interface SourceShelfItem {
   item_db_id: number;
   item_id: string;
   title: string;
   cover_url?: string | null;
+  cover?: CoverResource | null;
   summary?: string | null;
   item_type: string;
   published_at?: string | null;
@@ -83,6 +90,7 @@ export interface SourceSummaryPreviewItem {
   title: string;
   subtitle?: string | null;
   cover_url?: string | null;
+  thumbnail_url?: string | null;
   summary?: string | null;
   stat?: string | null;
   is_problem?: boolean;

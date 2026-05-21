@@ -628,6 +628,45 @@ export function SourcesScreen({
       ? formatSourceTypeLabel(activeSub.source_type)
       : undefined) ||
     "No source selected";
+  const pageContentContainerStyle = {
+    paddingHorizontal: 16,
+    paddingTop: embeddedInTabs ? 16 : 12,
+    paddingBottom: 140,
+  };
+  const renderPageHeader = () => (
+    <>
+      {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
+
+      <SourcesPageTitle title={headerTitle} description={headerDescription} />
+
+      {forcedTab ? null : (
+        <SourcesTabRail activeTab={activeTab} onChange={setActiveTab} />
+      )}
+
+      <SourcesMessageBanner message={message ?? queryErrorMessage} />
+    </>
+  );
+  const renderSourceSelector = () => (
+    <SourceSelectorCard
+      activeSub={activeSub}
+      activeSubId={activeSubId}
+      activeSourceSummary={activeSourceSummary}
+      isMenuOpen={isSourceMenuOpen}
+      isPodcastSourceActive={isPodcastSourceActive}
+      isRefreshPending={refreshShelfMutation.isPending}
+      subscriptions={effectiveSubscriptions}
+      onRefresh={(subscriptionId) => refreshShelfMutation.mutate(subscriptionId)}
+      onSelectSubscription={(subscriptionId) => {
+        setActiveSubId(subscriptionId);
+        setIsSourceMenuOpen(false);
+      }}
+      onToggleMenu={() => setIsSourceMenuOpen((prev) => !prev)}
+    />
+  );
+  const isVirtualizedShelfActive =
+    activeTab === "library" &&
+    effectiveSubscriptions.length > 0 &&
+    !isPodcastSourceActive;
 
   return (
     <SafeAreaView
@@ -641,31 +680,48 @@ export function SourcesScreen({
 
         {loading ? (
           <LoadingSourcesCard />
+        ) : isVirtualizedShelfActive ? (
+          <View style={styles.foregroundLayer}>
+            <SourceShelfGrid
+              activeSourceType={activeSub?.source_type}
+              contentContainerStyle={pageContentContainerStyle}
+              downloadByItemId={downloadByItemId}
+              imageAuthToken={imageAuthToken}
+              isLoading={shelfLoading}
+              items={displayShelfItems}
+              ListHeaderComponent={
+                <>
+                  {renderPageHeader()}
+                  {renderSourceSelector()}
+                </>
+              }
+              openDownloadMenuItemId={openDownloadMenuItemId}
+              startingDownloadItemIds={startingDownloadItemIds}
+              onDeleteDownload={(downloadId) =>
+                deleteDownloadMutation.mutate(downloadId)
+              }
+              onOpenItem={(itemDbId, mode) => void openItem(itemDbId, mode)}
+              onStartDownload={(itemDbId, mode) =>
+                void startDownload(itemDbId, mode)
+              }
+              onToggleDownloadMenu={(itemDbId) => {
+                setOpenDownloadMenuItemId((prev) =>
+                  prev === itemDbId ? null : itemDbId,
+                );
+              }}
+              onVerifyDownload={(downloadId) =>
+                verifyDownloadMutation.mutate(downloadId)
+              }
+            />
+          </View>
         ) : (
           <View style={styles.foregroundLayer}>
             <ScrollView
               className="flex-1"
-              contentContainerStyle={{
-                paddingHorizontal: 16,
-                paddingTop: embeddedInTabs ? 16 : 12,
-                paddingBottom: 140,
-              }}
+              contentContainerStyle={pageContentContainerStyle}
               keyboardShouldPersistTaps="handled"
             >
-              {hideBack ? null : (
-                <SourcesBackButton onPress={() => router.back()} />
-              )}
-
-              <SourcesPageTitle
-                title={headerTitle}
-                description={headerDescription}
-              />
-
-              {forcedTab ? null : (
-                <SourcesTabRail activeTab={activeTab} onChange={setActiveTab} />
-              )}
-
-              <SourcesMessageBanner message={message ?? queryErrorMessage} />
+              {renderPageHeader()}
 
               {activeTab === "discover" ? (
                 <>
@@ -726,23 +782,7 @@ export function SourcesScreen({
                 </>
               ) : effectiveSubscriptions.length > 0 ? (
                 <>
-                  <SourceSelectorCard
-                    activeSub={activeSub}
-                    activeSubId={activeSubId}
-                    activeSourceSummary={activeSourceSummary}
-                    isMenuOpen={isSourceMenuOpen}
-                    isPodcastSourceActive={isPodcastSourceActive}
-                    isRefreshPending={refreshShelfMutation.isPending}
-                    subscriptions={effectiveSubscriptions}
-                    onRefresh={(subscriptionId) =>
-                      refreshShelfMutation.mutate(subscriptionId)
-                    }
-                    onSelectSubscription={(subscriptionId) => {
-                      setActiveSubId(subscriptionId);
-                      setIsSourceMenuOpen(false);
-                    }}
-                    onToggleMenu={() => setIsSourceMenuOpen((prev) => !prev)}
-                  />
+                  {renderSourceSelector()}
 
                   {isPodcastSourceActive ? (
                     <PodcastSourceLibraryPanel

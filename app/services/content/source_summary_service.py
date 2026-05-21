@@ -10,6 +10,7 @@ from app.models.content.source_subscription_schemas import (
     SourceCollectionSummary,
 )
 from app.models.orm import SourceItem
+from app.services.content.cover_resource_service import build_shelf_cover_resource
 from app.services.content import source_subscription_service
 from app.services.content.podcast_service import podcast_service
 from app.services.core.cache_service import cache_service
@@ -220,6 +221,7 @@ async def _build_content_source_summary(
                 seen_reading_item_ids.add(item.item_id)
                 collections["reading"].count += 1
                 if _preview_limit(collections["reading"].previews, preview_limit):
+                    cover = build_shelf_cover_resource(item, include_cover=True)
                     collections["reading"].previews.append(
                         SourceCollectionPreviewItem(
                             id=f"epub:{subscription.id}:{item.item_id}",
@@ -228,6 +230,7 @@ async def _build_content_source_summary(
                             title=_safe_title(item.title, "Untitled"),
                             subtitle=_safe_title(source.title, "EPUB source"),
                             cover_url=item.cover_url,
+                            thumbnail_url=cover.thumbnail_url if cover else None,
                             summary=problem.get("summary") or item.summary,
                             stat=problem.get("stat") or "Ready",
                             is_problem=bool(problem.get("is_problem")),

@@ -4616,6 +4616,15 @@ export interface components {
          * @enum {string}
          */
         ContextType: "dictionary_example" | "story" | "audio_clip" | "video_clip" | "custom";
+        /** CoverResource */
+        CoverResource: {
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Version */
+            version?: string | null;
+        };
         /** CreateReviewRequest */
         CreateReviewRequest: {
             /** Source Id */
@@ -6490,6 +6499,7 @@ export interface components {
             title: string;
             /** Cover Url */
             cover_url?: string | null;
+            cover?: components["schemas"]["CoverResource"] | null;
             /** Summary */
             summary?: string | null;
             /** Item Type */
@@ -6562,6 +6572,8 @@ export interface components {
             subtitle?: string | null;
             /** Cover Url */
             cover_url?: string | null;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
             /** Summary */
             summary?: string | null;
             /** Stat */

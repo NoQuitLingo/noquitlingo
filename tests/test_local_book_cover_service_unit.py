@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+from PIL import Image
+
 from app.services.content import local_book_cover_service as service
 from app.services.content.local_book_cache_names import build_local_book_cache_path
 from app.services.content.local_book_library import scan_local_book_library
@@ -68,4 +70,60 @@ def test_convertible_local_book_cover_uses_readable_cache_filename(monkeypatch, 
     assert service.get_local_book_cover_asset(record.id, "cover") == (
         b"cached-cover",
         "image/png",
+    )
+
+
+def test_local_book_cover_metadata_generates_cached_thumbnail(monkeypatch, tmp_path):
+    library_root = tmp_path / "library" / "books"
+    book_dir = library_root / "Book"
+    book_dir.mkdir(parents=True, exist_ok=True)
+    (book_dir / "Book.epub").write_bytes(b"epub-placeholder")
+    cover_path = book_dir / "cover.jpg"
+    Image.new("RGB", (800, 1200), "red").save(cover_path)
+    [record] = scan_local_book_library(library_root)
+    cover_cache = tmp_path / "cache" / "covers"
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(
+            local_books=library_root,
+            converted_epub_cache=tmp_path / "cache" / "converted-epub",
+            cover_cache=cover_cache,
+        ),
+    )
+
+    metadata = service.generate_local_book_cover_metadata(record)
+
+    assert metadata is not None
+    assert metadata["thumbnail_mime"] == "image/webp"
+    assert metadata["version"]
+    assert metadata["width"] <= 320
+    assert metadata["height"] <= 480
+    thumbnail_path = cover_cache / metadata["thumbnail_asset_key"]
+    assert thumbnail_path.is_file()
+    assert service.get_local_book_cover_asset(
+        record.id,
+        "cover-thumb",
+        cover_metadata=metadata,
+    ) == (thumbnail_path.read_bytes(), "image/webp")
+
+
+def test_local_book_cover_thumb_rejects_unsafe_cache_asset_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(
+            local_books=tmp_path / "library" / "books",
+            converted_epub_cache=tmp_path / "cache" / "converted-epub",
+            cover_cache=tmp_path / "cache" / "covers",
+        ),
+    )
+
+    assert (
+        service.get_local_book_cover_asset(
+            "book-1",
+            "cover-thumb",
+            cover_metadata={"thumbnail_asset_key": "../evil.webp"},
+        )
+        is None
     )
