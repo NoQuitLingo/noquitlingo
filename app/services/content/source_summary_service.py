@@ -12,7 +12,7 @@ from app.models.content.source_subscription_schemas import (
 from app.models.orm import SourceItem
 from app.services.content.cover_resource_service import (
     build_payload_cover_url,
-    build_shelf_cover_resource,
+    ensure_shelf_cover_resource,
 )
 from app.services.content import source_subscription_service
 from app.services.content.podcast_service import podcast_service
@@ -202,6 +202,7 @@ async def _build_content_source_summary(
         }
 
     seen_reading_item_ids: set[str] = set()
+    cover_repaired = False
 
     for subscription, source in subscription_rows:
         source_type = source.source_type
@@ -224,7 +225,8 @@ async def _build_content_source_summary(
                 seen_reading_item_ids.add(item.item_id)
                 collections["reading"].count += 1
                 if _preview_limit(collections["reading"].previews, preview_limit):
-                    cover = build_shelf_cover_resource(item, include_cover=True)
+                    cover, repaired = await ensure_shelf_cover_resource(item)
+                    cover_repaired = cover_repaired or repaired
                     collections["reading"].previews.append(
                         SourceCollectionPreviewItem(
                             id=f"epub:{subscription.id}:{item.item_id}",
@@ -307,5 +309,8 @@ async def _build_content_source_summary(
                     ),
                 )
             )
+
+    if cover_repaired:
+        await db.commit()
 
     return ContentSourceSummaryResponse(collections=collections)

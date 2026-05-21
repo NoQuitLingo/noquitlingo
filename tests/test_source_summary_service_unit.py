@@ -1,12 +1,24 @@
+import base64
+from io import BytesIO
+from types import SimpleNamespace
+
 import pytest
+from PIL import Image
 
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
     SourceCollectionSummary,
 )
 from app.models.orm import ContentSource, DownloadRecord, SourceItem, UserSourceSubscription
+from app.services.content import remote_reading_cover_cache_service
 from app.services.content import source_summary_service
 from app.services.content import visual_reading_library_service
+
+
+def _data_image_uri(color: str = "blue") -> str:
+    output = BytesIO()
+    Image.new("RGB", (800, 1200), color).save(output, format="JPEG")
+    return f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
 
 
 class _FakeSessionContext:
@@ -482,3 +494,66 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
     preview = response.collections["reading"].previews[0]
     assert preview.cover_url is None
     assert preview.thumbnail_url is None
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_backfills_inline_cover_thumbnail_metadata(
+    db_session, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        remote_reading_cover_cache_service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+    reading_source = ContentSource(
+        source_id="remote-reading-inline-cover-backfill",
+        source_type="reading",
+        title="Remote Reading",
+        detail_json={"provider": "builtin"},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="u_inline_backfill",
+            source_db_id=reading_source.id,
+            status="active",
+        )
+    )
+    item = SourceItem(
+        source_db_id=reading_source.id,
+        item_id="remote-inline-backfill.epub",
+        title="Remote Inline Cover Backfill",
+        item_type="book",
+        status="active",
+        cover_url=_data_image_uri(),
+        detail_json={},
+        capabilities_json={"reading": "native"},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="u_inline_backfill",
+            source_db_id=reading_source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u_inline_backfill",
+        preview_limit=10,
+        collection="reading",
+    )
+
+    preview = response.collections["reading"].previews[0]
+    assert preview.cover_url is None
+    assert preview.thumbnail_url.startswith("/api/content/cover-asset?")
+    assert "data:image" not in response.model_dump_json()
+    assert item.cover_url is None
+    assert item.detail_json["cover"]["thumbnail_mime"] == "image/webp"

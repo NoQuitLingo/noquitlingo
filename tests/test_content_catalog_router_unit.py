@@ -1,10 +1,13 @@
+import base64
 from datetime import datetime
+from io import BytesIO
 from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
+from PIL import Image
 
 from app.api.routers.content_interfaces import content_catalog as router
 from app.models.orm import (
@@ -15,6 +18,13 @@ from app.models.orm import (
     SourceItemUnit,
     UserSourceSubscription,
 )
+from app.services.content import remote_reading_cover_cache_service
+
+
+def _data_image_uri(color: str = "blue") -> str:
+    output = BytesIO()
+    Image.new("RGB", (800, 1200), color).save(output, format="JPEG")
+    return f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
 
 
 class _ExecResult:
@@ -359,6 +369,42 @@ async def test_epub_catalog_omits_inline_cover_url_without_thumbnail_metadata(
     item_payload = catalog["items"][0]
     assert item_payload["cover_url"] is None
     assert item_payload["thumbnail_url"] is None
+
+
+@pytest.mark.asyncio
+async def test_epub_catalog_backfills_inline_cover_thumbnail_metadata(
+    db_session, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        remote_reading_cover_cache_service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+    item = await _seed_indexed_epub(db_session, user_id="u_inline_cover_backfill")
+    item.cover_url = _data_image_uri()
+    item.detail_json = {**item.detail_json}
+    await db_session.flush()
+
+    class _ProviderBoom:
+        def __init__(self):
+            pass
+
+        list_books = _boom
+        get_articles = _boom
+        resolve_filename = _boom
+
+    _patch_epub_provider(monkeypatch, _ProviderBoom)
+
+    catalog = await router.get_content_catalog(
+        "epub", "u_inline_cover_backfill", db_session
+    )
+
+    item_payload = catalog["items"][0]
+    assert item_payload["cover_url"] is None
+    assert item_payload["thumbnail_url"].startswith("/api/content/cover-asset?")
+    assert "data:image" not in str(catalog)
+    assert item.cover_url is None
+    assert item.detail_json["cover"]["thumbnail_mime"] == "image/webp"
 
 
 @pytest.mark.asyncio
