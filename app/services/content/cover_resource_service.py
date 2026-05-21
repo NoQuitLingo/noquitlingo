@@ -34,6 +34,13 @@ def build_shelf_cover_resource(item: Any, *, include_cover: bool) -> CoverResour
     )
 
 
+def build_list_cover_url(item: Any) -> str | None:
+    cover = build_shelf_cover_resource(item, include_cover=True)
+    if cover and _clean_optional_string(cover.thumbnail_url):
+        return cover.thumbnail_url
+    return _clean_optional_string(getattr(item, "cover_url", None))
+
+
 def _build_local_book_thumbnail_url(
     *,
     item_id: Any,

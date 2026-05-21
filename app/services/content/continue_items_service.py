@@ -13,6 +13,7 @@ from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
 )
 from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
+from app.services.content.cover_resource_service import build_list_cover_url
 from app.services.content.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
     calculate_progress_percent,
@@ -148,7 +149,7 @@ async def _build_epub_continue_items(
                 "title": source_item.title or f"EPUB {parsed.item_id}",
                 "subtitle": f"Continue in Reading - {unit_label}",
                 "chapter_title": chapter_title,
-                "cover_image_url": source_item.cover_url,
+                "cover_image_url": build_list_cover_url(source_item),
                 "progress_percent": progress_percent,
                 "updated_at": _iso(cursor.updated_at),
                 "path": f"/reading?source_id={quote(source_id, safe='')}",
@@ -222,7 +223,7 @@ async def _build_epub_continue_items(
                     "title": source_item.title or f"EPUB {parsed.item_id}",
                     "subtitle": subtitle,
                     "chapter_title": chapter_title,
-                    "cover_image_url": source_item.cover_url,
+                    "cover_image_url": build_list_cover_url(source_item),
                     "progress_percent": progress_percent,
                     "updated_at": _iso(progress.updated_at),
                     "path": (

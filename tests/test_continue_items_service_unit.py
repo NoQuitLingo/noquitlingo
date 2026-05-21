@@ -115,6 +115,129 @@ async def test_epub_continue_reads_unit_index_without_provider_scan(db_session, 
 
 
 @pytest.mark.asyncio
+async def test_epub_cursor_continue_prefers_local_book_thumbnail_cover(
+    db_session, monkeypatch
+):
+    user_id = "epub_cursor_thumb_continue"
+    source_id = "epub:thumb-book:0"
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="thumb-book.epub",
+        title="Thumb Book",
+        unit_source_id=source_id,
+        cover_url="/api/content/asset?source_id=local-book:thumb-book:0&path=cover",
+        detail_json={
+            "local_book_id": "thumb-book",
+            "cover": {
+                "thumbnail_asset_key": "local-book/thumb-book/v1-thumb.webp",
+                "version": "v1",
+            },
+        },
+    )
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="epub",
+            content_id=source_id,
+            position_seconds=5,
+            duration_seconds=20,
+            is_finished=False,
+            last_mode="reading",
+        )
+    )
+    await db_session.commit()
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert len(items) == 1
+    assert items[0]["cover_image_url"] == (
+        "/api/content/asset?source_id=local-book:thumb-book:0"
+        "&path=cover-thumb&v=v1"
+    )
+
+
+@pytest.mark.asyncio
+async def test_epub_progress_continue_prefers_local_book_thumbnail_cover(
+    db_session, monkeypatch
+):
+    user_id = "epub_progress_thumb_continue"
+    source_id = "epub:progress-thumb-book:0"
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="progress-thumb-book.epub",
+        title="Progress Thumb Book",
+        unit_source_id=source_id,
+        progress_total=4,
+        cover_url=(
+            "/api/content/asset?source_id=local-book:progress-thumb-book:0&path=cover"
+        ),
+        detail_json={
+            "local_book_id": "progress-thumb-book",
+            "cover": {
+                "thumbnail_asset_key": "local-book/progress-thumb-book/v2-thumb.webp",
+                "version": "v2",
+            },
+        },
+    )
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="epub",
+            source_id=source_id,
+            anchor_kind="sentence",
+            anchor_index=0,
+        )
+    )
+    await db_session.commit()
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert len(items) == 1
+    assert items[0]["cover_image_url"] == (
+        "/api/content/asset?source_id=local-book:progress-thumb-book:0"
+        "&path=cover-thumb&v=v2"
+    )
+
+
+@pytest.mark.asyncio
+async def test_epub_continue_falls_back_to_original_cover_without_thumbnail(
+    db_session, monkeypatch
+):
+    user_id = "epub_original_cover_continue"
+    source_id = "epub:original-cover-book:0"
+    original_cover_url = (
+        "/api/content/asset?source_id=local-book:original-cover-book:0&path=cover"
+    )
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="original-cover-book.epub",
+        title="Original Cover Book",
+        unit_source_id=source_id,
+        progress_total=4,
+        cover_url=original_cover_url,
+        detail_json={"local_book_id": "original-cover-book"},
+    )
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="epub",
+            source_id=source_id,
+            anchor_kind="sentence",
+            anchor_index=0,
+        )
+    )
+    await db_session.commit()
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert len(items) == 1
+    assert items[0]["cover_image_url"] == original_cover_url
+
+
+@pytest.mark.asyncio
 async def test_comic_continue_reads_unit_index_without_provider_scan(db_session, monkeypatch):
     user_id = "comic_index_continue"
     source_id = "comic:indexed-comic:0"

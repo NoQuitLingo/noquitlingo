@@ -169,7 +169,7 @@ async def list_indexed_epub_catalog(
                 "filename": filename,
                 "title": item.title,
                 "cover_url": item.cover_url,
-                "thumbnail_url": cover.thumbnail_url if cover else item.cover_url,
+                "thumbnail_url": cover.thumbnail_url if cover else None,
                 "summary": item.summary,
                 "size_bytes": item.size_bytes,
                 "author": detail.get("author"),
