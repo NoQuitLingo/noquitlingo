@@ -38,6 +38,7 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
 import { mobileRoutes } from "../../../navigation/routes";
+import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import {
   getScopedPodcastDownload,
@@ -122,6 +123,12 @@ const styles = StyleSheet.create({
   baseBorder: {
     backgroundColor: colorTokens.bg.base,
     borderColor: colorTokens.border.default,
+  },
+  libraryColumnWrapper: {
+    justifyContent: "space-between",
+  },
+  libraryListContent: {
+    paddingBottom: 24,
   },
   bottomBorderDefault: {
     borderBottomColor: colorTokens.border.default,
@@ -354,7 +361,10 @@ export function PodcastHomeScreen() {
 
     try {
       const items = await podcastApi.getEpisodesBatch(episodeIds);
-      const hydratedCoverImages = buildDownloadCoverImageMap(items);
+      const hydratedCoverImages = buildDownloadCoverImageMap(
+        items,
+        resolveAssetUrl,
+      );
       if (
         latestDownloadScopeKeyRef.current === downloadScopeKey &&
         Object.keys(hydratedCoverImages).length > 0
@@ -385,7 +395,10 @@ export function PodcastHomeScreen() {
           item.episode.id,
           downloadScopeKey,
         );
-        const nextMetadata = normalizeDownloadEpisodeMetadata(item);
+        const nextMetadata = normalizeDownloadEpisodeMetadata(
+          item,
+          resolveAssetUrl,
+        );
         const currentImageUrl = current?.episode.image_url?.trim() || undefined;
         if (
           !current ||
@@ -426,7 +439,9 @@ export function PodcastHomeScreen() {
       setRecentlyPlayedLoading(true);
       const payload = (await podcastApi.getRecentlyPlayed()) as unknown;
       setRecentlyPlayed(
-        filterRecentlyPlayedItems(normalizeRecentlyPlayedItems(payload)),
+        filterRecentlyPlayedItems(
+          normalizeRecentlyPlayedItems(payload, resolveAssetUrl),
+        ),
       );
     } catch {
       setRecentlyPlayed([]);
@@ -702,140 +717,154 @@ export function PodcastHomeScreen() {
       </View>
 
       {activeTab === "library" ? (
-        <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 24 }}>
-          <View className="mb-3 flex-row items-center justify-between">
-            <Text className="text-text-muted text-xs">{subscriptions.length} subscriptions</Text>
-            <View className="flex-row items-center">
-              <IconButton
-                onPress={() => refetch()}
-                className="mr-2 h-8 w-8 rounded-full"
-                icon={<RefreshCw size={14} color={colorTokens.text.muted} />}
-              />
-              <IconButton
-                onPress={handleImportOpml}
-                className="mr-2 h-8 w-8 rounded-full"
-                icon={<Upload size={14} color={colorTokens.text.muted} />}
-              />
-              <IconButton
-                onPress={handleExportOpml}
-                className="h-8 w-8 rounded-full"
-                icon={
-                  exporting ? (
-                    <ActivityIndicator size="small" color={colorTokens.text.muted} />
-                  ) : (
-                    <Download size={14} color={colorTokens.text.muted} />
-                  )
-                }
-              />
-            </View>
-          </View>
-
-          {!subsLoading && recentlyPlayedLoading ? (
-            <View className="mb-4 items-center py-2">
-              <ActivityIndicator size="small" color={colorTokens.text.primary} />
-            </View>
-          ) : recentlyPlayed.length > 0 ? (
-            <View className="mb-5">
-              <View className="mb-2 flex-row items-center">
-                <Clock size={13} color={colorTokens.text.primary} />
-                <Text className="ml-2 text-text-muted text-xs font-bold uppercase">Continue Listening</Text>
-              </View>
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 4 }}>
-                {recentlyPlayed.map((item) => {
-                  const position = item.episode.position_seconds || 0;
-                  const duration = item.episode.duration_seconds || 0;
-                  const progress = getRecentlyPlayedProgressPercent(item.episode);
-                  const remaining = Math.max(0, duration - position);
-
-                  return (
-                    <TouchableOpacity
-                      key={`${item.feed.id}-${item.episode.id}`}
-                      onPress={() => handlePlay(item.episode.id)}
-                      className="mr-3 w-36 overflow-hidden rounded-xl border bg-bg-surface"
-                      style={surfaceStyles.card}
-                    >
-                      <View className="relative" style={{ aspectRatio: 1 }}>
-                        <Image
-                          source={{
-                            uri:
-                              resolvePodcastArtworkImageUrl(item.episode) ||
-                              resolvePodcastArtworkImageUrl(item.feed) ||
-                              CARD_IMAGE_PLACEHOLDER,
-                          }}
-                          className="h-full w-full"
-                          resizeMode="cover"
-                        />
-                        <View
-                          className="absolute inset-0"
-                          style={{ backgroundColor: "rgba(28, 28, 30, 0.16)" }}
-                        />
-                        <View
-                          className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"
-                          style={{ backgroundColor: "rgba(244, 245, 247, 0.82)" }}
-                        >
-                          <View
-                            className="h-full bg-accent-primary"
-                            style={{ width: `${Math.max(3, progress)}%` }}
-                          />
-                        </View>
-                      </View>
-
-                      <View className="p-2.5">
-                        <Text className="text-text-primary text-xs font-semibold" numberOfLines={2}>
-                          {item.episode.title}
-                        </Text>
-                        <Text className="mt-0.5 text-text-muted text-[10px]" numberOfLines={1}>
-                          {item.feed.title}
-                        </Text>
-                        <Text className="mt-1 text-accent-primary text-[10px] font-mono uppercase">
-                          {remaining > 0 ? `${formatClockTime(remaining)} left` : "Completed"}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {subsLoading ? (
-            <View className="items-center py-10">
-              <ActivityIndicator color={colorTokens.text.primary} />
-            </View>
-          ) : sortedSubscriptions.length === 0 ? (
-            <SurfaceCard className="items-center px-5 py-10">
-              <View className="rounded-2xl p-4" style={{ backgroundColor: "rgba(28, 28, 30, 0.10)" }}>
-                <Rss size={34} color={colorTokens.text.primary} />
-              </View>
-              <Text className="mt-4 text-text-primary text-xl font-bold">No podcasts yet</Text>
-              <Text className="mt-2 text-center text-text-secondary text-sm">
-                Search for your favorite podcasts or import existing subscriptions.
-              </Text>
-              <TouchableOpacity
-                className="mt-5 rounded-xl bg-accent-primary px-4 py-2.5"
-                onPress={() => switchTab("search")}
-              >
-                <View className="flex-row items-center">
-                  <Search size={14} color={colorTokens.text.inverse} />
-                  <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">Find Podcasts</Text>
+        <View className="flex-1 px-4 pt-4">
+          <FlatList
+            data={sortedSubscriptions}
+            numColumns={2}
+            keyExtractor={(item) => item.id.toString()}
+            columnWrapperStyle={styles.libraryColumnWrapper}
+            contentContainerStyle={styles.libraryListContent}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              <>
+                <View className="mb-3 flex-row items-center justify-between">
+                  <Text className="text-text-muted text-xs">{subscriptions.length} subscriptions</Text>
+                  <View className="flex-row items-center">
+                    <IconButton
+                      onPress={() => refetch()}
+                      className="mr-2 h-8 w-8 rounded-full"
+                      icon={<RefreshCw size={14} color={colorTokens.text.muted} />}
+                    />
+                    <IconButton
+                      onPress={handleImportOpml}
+                      className="mr-2 h-8 w-8 rounded-full"
+                      icon={<Upload size={14} color={colorTokens.text.muted} />}
+                    />
+                    <IconButton
+                      onPress={handleExportOpml}
+                      className="h-8 w-8 rounded-full"
+                      icon={
+                        exporting ? (
+                          <ActivityIndicator size="small" color={colorTokens.text.muted} />
+                        ) : (
+                          <Download size={14} color={colorTokens.text.muted} />
+                        )
+                      }
+                    />
+                  </View>
                 </View>
-              </TouchableOpacity>
-            </SurfaceCard>
-          ) : (
-            <View className="flex-row flex-wrap justify-between">
-              {sortedSubscriptions.map((feed) => (
-                <View key={feed.id}>
-                  <LibraryFeedCard
-                    item={feed}
-                    onPress={() => openFeed(feed)}
-                    width={cardWidth}
-                  />
+
+                {!subsLoading && recentlyPlayedLoading ? (
+                  <View className="mb-4 items-center py-2">
+                    <ActivityIndicator size="small" color={colorTokens.text.primary} />
+                  </View>
+                ) : recentlyPlayed.length > 0 ? (
+                  <View className="mb-5">
+                    <View className="mb-2 flex-row items-center">
+                      <Clock size={13} color={colorTokens.text.primary} />
+                      <Text className="ml-2 text-text-muted text-xs font-bold uppercase">Continue Listening</Text>
+                    </View>
+
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 4 }}>
+                      {recentlyPlayed.map((item) => {
+                        const position = item.episode.position_seconds || 0;
+                        const duration = item.episode.duration_seconds || 0;
+                        const progress = getRecentlyPlayedProgressPercent(item.episode);
+                        const remaining = Math.max(0, duration - position);
+
+                        return (
+                          <TouchableOpacity
+                            key={`${item.feed.id}-${item.episode.id}`}
+                            onPress={() => handlePlay(item.episode.id)}
+                            className="mr-3 w-36 overflow-hidden rounded-xl border bg-bg-surface"
+                            style={surfaceStyles.card}
+                          >
+                            <View className="relative" style={{ aspectRatio: 1 }}>
+                              <Image
+                                source={{
+                                  uri:
+                                    resolvePodcastArtworkImageUrl(
+                                      item.episode,
+                                      resolveAssetUrl,
+                                    ) ||
+                                    resolvePodcastArtworkImageUrl(
+                                      item.feed,
+                                      resolveAssetUrl,
+                                    ) ||
+                                    CARD_IMAGE_PLACEHOLDER,
+                                }}
+                                className="h-full w-full"
+                                resizeMode="cover"
+                              />
+                              <View
+                                className="absolute inset-0"
+                                style={{ backgroundColor: "rgba(28, 28, 30, 0.16)" }}
+                              />
+                              <View
+                                className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"
+                                style={{ backgroundColor: "rgba(244, 245, 247, 0.82)" }}
+                              >
+                                <View
+                                  className="h-full bg-accent-primary"
+                                  style={{ width: `${Math.max(3, progress)}%` }}
+                                />
+                              </View>
+                            </View>
+
+                            <View className="p-2.5">
+                              <Text className="text-text-primary text-xs font-semibold" numberOfLines={2}>
+                                {item.episode.title}
+                              </Text>
+                              <Text className="mt-0.5 text-text-muted text-[10px]" numberOfLines={1}>
+                                {item.feed.title}
+                              </Text>
+                              <Text className="mt-1 text-accent-primary text-[10px] font-mono uppercase">
+                                {remaining > 0 ? `${formatClockTime(remaining)} left` : "Completed"}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                ) : null}
+              </>
+            }
+            ListEmptyComponent={
+              subsLoading ? (
+                <View className="items-center py-10">
+                  <ActivityIndicator color={colorTokens.text.primary} />
                 </View>
-              ))}
-            </View>
-          )}
-        </ScrollView>
+              ) : (
+                <SurfaceCard className="items-center px-5 py-10">
+                  <View className="rounded-2xl p-4" style={{ backgroundColor: "rgba(28, 28, 30, 0.10)" }}>
+                    <Rss size={34} color={colorTokens.text.primary} />
+                  </View>
+                  <Text className="mt-4 text-text-primary text-xl font-bold">No podcasts yet</Text>
+                  <Text className="mt-2 text-center text-text-secondary text-sm">
+                    Search for your favorite podcasts or import existing subscriptions.
+                  </Text>
+                  <TouchableOpacity
+                    className="mt-5 rounded-xl bg-accent-primary px-4 py-2.5"
+                    onPress={() => switchTab("search")}
+                  >
+                    <View className="flex-row items-center">
+                      <Search size={14} color={colorTokens.text.inverse} />
+                      <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">Find Podcasts</Text>
+                    </View>
+                  </TouchableOpacity>
+                </SurfaceCard>
+              )
+            }
+            renderItem={({ item }) => (
+              <LibraryFeedCard
+                item={item}
+                onPress={() => openFeed(item)}
+                width={cardWidth}
+              />
+            )}
+          />
+        </View>
       ) : activeTab === "search" ? (
         <View className="flex-1 px-4 pt-4">
           <View className="mb-4 flex-row items-center">
@@ -1005,6 +1034,7 @@ export function PodcastHomeScreen() {
                 item.episode.image_url,
                 downloadCoverImageByEpisodeId[item.episode.id],
                 CARD_IMAGE_PLACEHOLDER,
+                resolveAssetUrl,
               );
 
               return (
@@ -1157,8 +1187,14 @@ export function PodcastHomeScreen() {
                       <Image
                         source={{
                           uri:
-                            resolvePodcastArtworkImageUrl(item.episode) ||
-                            resolvePodcastArtworkImageUrl(item.feed) ||
+                            resolvePodcastArtworkImageUrl(
+                              item.episode,
+                              resolveAssetUrl,
+                            ) ||
+                            resolvePodcastArtworkImageUrl(
+                              item.feed,
+                              resolveAssetUrl,
+                            ) ||
                             CARD_IMAGE_PLACEHOLDER,
                         }}
                         className="h-full w-full"
@@ -1206,7 +1242,10 @@ export function PodcastHomeScreen() {
                           handleOpenIntensive(
                             withFeedImageFallback(
                               item.episode,
-                              resolvePodcastArtworkImageUrl(item.feed),
+                              resolvePodcastArtworkImageUrl(
+                                item.feed,
+                                resolveAssetUrl,
+                              ),
                             ),
                           )
                         }
@@ -1221,7 +1260,10 @@ export function PodcastHomeScreen() {
                             void downloadService.downloadEpisode(
                               withFeedImageFallback(
                                 item.episode,
-                                resolvePodcastArtworkImageUrl(item.feed),
+                                resolvePodcastArtworkImageUrl(
+                                  item.feed,
+                                  resolveAssetUrl,
+                                ),
                               ),
                             );
                           }
@@ -1267,8 +1309,14 @@ export function PodcastHomeScreen() {
                     <Image
                       source={{
                         uri:
-                          resolvePodcastArtworkImageUrl(item.episode) ||
-                          resolvePodcastArtworkImageUrl(item.feed) ||
+                          resolvePodcastArtworkImageUrl(
+                            item.episode,
+                            resolveAssetUrl,
+                          ) ||
+                          resolvePodcastArtworkImageUrl(
+                            item.feed,
+                            resolveAssetUrl,
+                          ) ||
                           CARD_IMAGE_PLACEHOLDER,
                       }}
                       className="h-full w-full"
@@ -1313,7 +1361,10 @@ export function PodcastHomeScreen() {
                         handleOpenIntensive(
                           withFeedImageFallback(
                             item.episode,
-                            resolvePodcastArtworkImageUrl(item.feed),
+                            resolvePodcastArtworkImageUrl(
+                              item.feed,
+                              resolveAssetUrl,
+                            ),
                           ),
                         )
                       }
@@ -1329,7 +1380,10 @@ export function PodcastHomeScreen() {
                           void downloadService.downloadEpisode(
                             withFeedImageFallback(
                               item.episode,
-                              resolvePodcastArtworkImageUrl(item.feed),
+                              resolvePodcastArtworkImageUrl(
+                                item.feed,
+                                resolveAssetUrl,
+                              ),
                             ),
                           );
                         }

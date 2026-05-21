@@ -182,6 +182,40 @@ describe("podcastHomeHelpers", () => {
     ).toBe("https://itunes.example.com/direct.jpg");
   });
 
+  it("resolves relative podcast artwork urls through the supplied asset resolver", () => {
+    const resolver = (value?: string | null) =>
+      value?.startsWith("/") ? `https://api.test${value}` : value?.trim();
+
+    expect(
+      resolvePodcastArtworkImageUrl(
+        {
+          artwork: {
+            thumbnail_url: " /api/podcast/feed/7/artwork?variant=thumb ",
+          },
+        },
+        resolver,
+      ),
+    ).toBe("https://api.test/api/podcast/feed/7/artwork?variant=thumb");
+
+    expect(
+      buildDownloadCoverImageMap(
+        [
+          {
+            episode: { id: 42, image_url: " " },
+            feed: {
+              artwork: {
+                thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+              },
+            } as any,
+          },
+        ],
+        resolver,
+      ),
+    ).toEqual({
+      42: "https://api.test/api/podcast/feed/7/artwork?variant=thumb",
+    });
+  });
+
   it("resolves downloaded covers from hydrated feed artwork before falling back to placeholder", () => {
     const coverMap = buildDownloadCoverImageMap([
       {

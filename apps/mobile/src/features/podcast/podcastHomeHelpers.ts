@@ -37,6 +37,10 @@ type PodcastArtworkResource = {
   version?: string | null;
 };
 
+export type PodcastArtworkUrlResolver = (
+  value?: string | null,
+) => string | undefined;
+
 export type PodcastArtworkCandidate = {
   artwork_url?: string | null;
   image_url?: string | null;
@@ -62,15 +66,26 @@ const cleanUrl = (value?: string | null) => {
   return trimmed || undefined;
 };
 
+const identityUrlResolver: PodcastArtworkUrlResolver = (value) => cleanUrl(value);
+
+const resolveCandidateUrl = (
+  value: string | null | undefined,
+  resolver: PodcastArtworkUrlResolver,
+) => {
+  const cleaned = cleanUrl(value);
+  return cleaned ? resolver(cleaned) || cleaned : undefined;
+};
+
 export const resolvePodcastArtworkImageUrl = (
   item?: PodcastArtworkCandidate | null,
+  resolver: PodcastArtworkUrlResolver = identityUrlResolver,
 ) =>
-  cleanUrl(item?.artwork_url) ||
-  cleanUrl(item?.artwork?.thumbnail_url) ||
-  cleanUrl(item?.cover?.thumbnail_url) ||
-  cleanUrl(item?.image_url) ||
-  cleanUrl(item?.artwork?.image_url) ||
-  cleanUrl(item?.cover?.image_url);
+  resolveCandidateUrl(item?.artwork_url, resolver) ||
+  resolveCandidateUrl(item?.artwork?.thumbnail_url, resolver) ||
+  resolveCandidateUrl(item?.cover?.thumbnail_url, resolver) ||
+  resolveCandidateUrl(item?.image_url, resolver) ||
+  resolveCandidateUrl(item?.artwork?.image_url, resolver) ||
+  resolveCandidateUrl(item?.cover?.image_url, resolver);
 
 export const readStringParam = (value: string | string[] | undefined) => {
   if (Array.isArray(value)) {
@@ -93,10 +108,11 @@ export const normalizeTopTab = (value: string): PodcastTopTab => {
 
 export const normalizeDownloadEpisodeMetadata = (
   item: DownloadEpisodeMetadataItem,
+  resolver: PodcastArtworkUrlResolver = identityUrlResolver,
 ) => {
   const imageUrl =
-    resolvePodcastArtworkImageUrl(item.episode) ||
-    resolvePodcastArtworkImageUrl(item.feed);
+    resolvePodcastArtworkImageUrl(item.episode, resolver) ||
+    resolvePodcastArtworkImageUrl(item.feed, resolver);
   return {
     ...item.episode,
     image_url: imageUrl,
@@ -105,12 +121,13 @@ export const normalizeDownloadEpisodeMetadata = (
 
 export const buildDownloadCoverImageMap = (
   items: readonly DownloadEpisodeMetadataItem[],
+  resolver: PodcastArtworkUrlResolver = identityUrlResolver,
 ) => {
   const coverByEpisodeId: Record<number, string> = {};
   for (const item of items) {
     const imageUrl =
-      resolvePodcastArtworkImageUrl(item.episode) ||
-      resolvePodcastArtworkImageUrl(item.feed);
+      resolvePodcastArtworkImageUrl(item.episode, resolver) ||
+      resolvePodcastArtworkImageUrl(item.feed, resolver);
     if (imageUrl) {
       coverByEpisodeId[item.episode.id] = imageUrl;
     }
@@ -122,8 +139,11 @@ export const resolveDownloadedEpisodeCoverImageUrl = (
   episodeImageUrl: string | null | undefined,
   hydratedImageUrl: string | null | undefined,
   placeholderImageUrl: string,
+  resolver: PodcastArtworkUrlResolver = identityUrlResolver,
 ) =>
-  cleanUrl(episodeImageUrl) || cleanUrl(hydratedImageUrl) || placeholderImageUrl;
+  resolveCandidateUrl(episodeImageUrl, resolver) ||
+  resolveCandidateUrl(hydratedImageUrl, resolver) ||
+  placeholderImageUrl;
 
 export const formatDownloadSize = (bytes: number) =>
   `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -152,7 +172,10 @@ export const getRecentlyPlayedProgressPercent = (
   );
 };
 
-export const normalizeRecentlyPlayedItems = (payload: unknown) => {
+export const normalizeRecentlyPlayedItems = (
+  payload: unknown,
+  resolver: PodcastArtworkUrlResolver = identityUrlResolver,
+) => {
   const list = Array.isArray(payload) ? payload : [];
   return list
     .map((item) => {
@@ -166,7 +189,7 @@ export const normalizeRecentlyPlayedItems = (payload: unknown) => {
           title: candidate.episode.title || `Episode ${candidate.episode.id}`,
           duration_seconds: candidate.episode.duration_seconds,
           image_url:
-            resolvePodcastArtworkImageUrl(candidate.episode) ??
+            resolvePodcastArtworkImageUrl(candidate.episode, resolver) ??
             candidate.episode.image_url,
           position_seconds: candidate.episode.position_seconds || 0,
           progress_percent: candidate.episode.progress_percent,
@@ -176,7 +199,8 @@ export const normalizeRecentlyPlayedItems = (payload: unknown) => {
           id: candidate.feed.id,
           title: candidate.feed.title || "Unknown Feed",
           image_url:
-            resolvePodcastArtworkImageUrl(candidate.feed) ?? candidate.feed.image_url,
+            resolvePodcastArtworkImageUrl(candidate.feed, resolver) ??
+            candidate.feed.image_url,
         },
         last_played_at: candidate.last_played_at,
       } satisfies RecentlyPlayedItem;
