@@ -80,6 +80,11 @@ export interface PodcastFeedItem {
   id: number;
   title?: string;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   description?: string | null;
   episode_count?: number;
 }

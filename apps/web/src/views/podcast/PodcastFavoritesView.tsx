@@ -48,6 +48,7 @@ import {
 } from "./transcriptActionBehavior";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { getErrorMessage } from "./podcastFeedFormat";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 interface FavoriteItem {
   episode: {
@@ -55,6 +56,11 @@ interface FavoriteItem {
     title: string;
     audio_url: string;
     image_url?: string | null;
+    artwork?: {
+      thumbnail_url?: string | null;
+      image_url?: string | null;
+      version?: string | null;
+    } | null;
     published_at?: string | null;
     duration_seconds?: number;
     position_seconds?: number;
@@ -67,6 +73,11 @@ interface FavoriteItem {
     id: number;
     title: string;
     image_url?: string | null;
+    artwork?: {
+      thumbnail_url?: string | null;
+      image_url?: string | null;
+      version?: string | null;
+    } | null;
   };
   favorited_at?: string;
 }
@@ -657,6 +668,8 @@ export default function PodcastFavoritesView() {
     const episode = item.episode;
     const isCurrent = currentEpisode?.id === episode.id;
     const isCurrentAndPlaying = isCurrent && isPlaying;
+    const coverImageUrl =
+      resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(item.feed);
 
     const { position, progressPercent, isFinished } =
       resolveEpisodeProgressSnapshot({
@@ -779,7 +792,7 @@ export default function PodcastFavoritesView() {
       >
         <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 p-3 sm:p-4">
           <PodcastCoverPlayButton
-            imageUrl={episode.image_url || item.feed.image_url}
+            imageUrl={coverImageUrl}
             isCurrent={isCurrent}
             isPlaying={isCurrentAndPlaying}
             isFinished={isFinished}

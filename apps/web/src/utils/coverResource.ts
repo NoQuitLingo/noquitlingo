@@ -1,10 +1,18 @@
 import { resolveCoverImageUrl } from "./mediaUrl";
 
 export type CoverLike = {
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   cover?: {
     thumbnail_url?: string | null;
+    image_url?: string | null;
   } | null;
   thumbnail_url?: string | null;
+  image_url?: string | null;
+  artwork_url?: string | null;
   cover_url?: string | null;
 };
 
@@ -24,8 +32,12 @@ export const resolveListCoverImageUrl = (
   }
 
   const candidate =
+    cleanOptionalString(item.artwork?.thumbnail_url) ||
     cleanOptionalString(item.cover?.thumbnail_url) ||
     cleanOptionalString(item.thumbnail_url) ||
+    cleanOptionalString(item.artwork?.image_url) ||
+    cleanOptionalString(item.image_url) ||
+    cleanOptionalString(item.artwork_url) ||
     cleanOptionalString(item.cover_url);
 
   return candidate ? resolveCoverImageUrl(candidate) : undefined;

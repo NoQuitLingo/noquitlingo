@@ -55,12 +55,18 @@ import {
 } from "./podcast/realtimeCaptionState";
 import { applyTemporaryPageIcons } from "../utils/pageIcon";
 import { useAuth } from "./AuthContext";
+import { resolveListCoverImageUrl } from "../utils/coverResource";
 
 interface PodcastEpisode {
   id: number;
   title: string;
   audio_url: string;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   file_size?: number;
   position_seconds?: number;
   duration_seconds?: number;
@@ -71,6 +77,11 @@ interface PodcastFeed {
   id: number;
   title: string;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
 }
 
 interface PlaybackQueueItem {
@@ -575,14 +586,18 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const artworkUrl =
+      resolveListCoverImageUrl(currentEpisode) ||
+      resolveListCoverImageUrl(currentFeed);
+
     mediaSession.metadata = new MediaMetadata({
       title: currentEpisode.title,
       artist: currentFeed?.title || "Podcast",
       album: currentFeed?.title || "LumoraLingo Podcast",
-      artwork: currentEpisode.image_url
+      artwork: artworkUrl
         ? [
             {
-              src: currentEpisode.image_url,
+              src: artworkUrl,
               sizes: "512x512",
               type: "image/png",
             },
@@ -637,19 +652,23 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     };
   }, [
     currentEpisode,
+    currentFeed,
     currentFeed?.title,
     isPlaying,
+    currentFeed?.image_url,
+    currentFeed?.artwork,
     currentEpisode?.image_url,
+    currentEpisode?.artwork,
     currentEpisode?.title,
   ]);
 
   useEffect(() => {
-    const imageUrl = currentEpisode?.image_url?.trim();
+    const imageUrl = resolveListCoverImageUrl(currentEpisode);
     if (!isPlaying || !imageUrl) {
       return;
     }
     return applyTemporaryPageIcons(imageUrl);
-  }, [isPlaying, currentEpisode?.id, currentEpisode?.image_url]);
+  }, [isPlaying, currentEpisode]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) {

@@ -100,7 +100,10 @@ const shouldAppendAssetToken = (
   if (mode === "always") {
     return true;
   }
-  return pathName.endsWith("/api/content/asset");
+  return (
+    pathName.endsWith("/api/content/asset") ||
+    pathName.endsWith("/api/content/cover-asset")
+  );
 };
 
 const appendAccessTokenIfNeeded = (

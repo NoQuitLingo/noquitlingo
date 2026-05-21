@@ -16,11 +16,17 @@ import type {
   TranscriptIconKind,
 } from "../../components/podcast/transcriptStatus";
 import { formatDate, formatDuration, formatFileSize } from "./podcastFeedFormat";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 export interface PodcastEpisodeListItemEpisode {
   id: number;
   title: string;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   published_at?: string | null;
   duration_seconds?: number;
   file_size?: number;
@@ -84,6 +90,10 @@ export default function PodcastEpisodeListItem({
   intensiveListeningButton,
   downloadButton,
 }: PodcastEpisodeListItemProps) {
+  const imageUrl =
+    resolveListCoverImageUrl(episode) ||
+    resolveListCoverImageUrl({ image_url: feedImageUrl });
+
   return (
     <div ref={itemRef}>
       <EpisodeSwipeCard
@@ -103,7 +113,7 @@ export default function PodcastEpisodeListItem({
       >
         <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4">
           <PodcastCoverPlayButton
-            imageUrl={episode.image_url || feedImageUrl}
+            imageUrl={imageUrl}
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisode && isPlaying}
             isLoading={isCurrentEpisode && isLoading}

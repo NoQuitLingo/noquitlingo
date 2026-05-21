@@ -78,6 +78,17 @@ describe("resolveBackendResourceUrl", () => {
     );
   });
 
+  it("appends token fallback to content cover asset URLs", () => {
+    localStorage.setItem("access_token", "demo-token");
+    const url = resolveBackendResourceUrl(
+      "/api/content/cover-asset?cover_id=reading-cover&variant=thumb&v=7",
+    );
+
+    expect(url).toBe(
+      "https://api.example.com/api/content/cover-asset?cover_id=reading-cover&variant=thumb&v=7&token=demo-token",
+    );
+  });
+
   it("preserves existing asset token query parameters", () => {
     localStorage.setItem("access_token", "new-token");
 

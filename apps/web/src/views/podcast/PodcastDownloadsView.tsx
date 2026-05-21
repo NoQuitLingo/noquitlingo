@@ -63,11 +63,17 @@ import {
 import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 interface PodcastFeed {
   id: number;
   title: string;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
 }
 
 interface PodcastEpisode {
@@ -75,6 +81,11 @@ interface PodcastEpisode {
   title: string;
   audio_url: string;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   duration_seconds?: number;
   position_seconds?: number;
   progress_percent?: number | null;
@@ -1046,6 +1057,8 @@ export default function PodcastDownloadsView() {
                   finishedEpisodes,
                 });
               const isCurrentAndPlaying = isCurrentEpisode && isPlaying;
+              const coverImageUrl =
+                resolveListCoverImageUrl(ep) || resolveListCoverImageUrl(item.feed);
 
               const mobileActions: SwipeAction[] = [
                 {
@@ -1132,7 +1145,7 @@ export default function PodcastDownloadsView() {
                 >
                   <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 p-3 sm:p-4">
                     <PodcastCoverPlayButton
-                      imageUrl={ep.image_url || item.feed.image_url}
+                      imageUrl={coverImageUrl}
                       isCurrent={isCurrentEpisode}
                       isPlaying={isCurrentAndPlaying}
                       isFinished={isFinished}

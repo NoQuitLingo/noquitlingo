@@ -22,6 +22,7 @@ import {
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
 import { getErrorMessage } from "./podcastFeedFormat";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 interface EpisodeBatchItem {
   episode: {
@@ -29,6 +30,11 @@ interface EpisodeBatchItem {
     title: string;
     audio_url: string;
     image_url?: string | null;
+    artwork?: {
+      thumbnail_url?: string | null;
+      image_url?: string | null;
+      version?: string | null;
+    } | null;
     published_at?: string | null;
     position_seconds?: number;
   };
@@ -36,6 +42,11 @@ interface EpisodeBatchItem {
     id: number;
     title: string;
     image_url?: string | null;
+    artwork?: {
+      thumbnail_url?: string | null;
+      image_url?: string | null;
+      version?: string | null;
+    } | null;
   };
 }
 
@@ -194,6 +205,9 @@ export default function PodcastPlaylistDetailView() {
           {items.map((item, index) => {
             const isCurrent = currentEpisode?.id === item.episode.id;
             const isCurrentAndPlaying = isCurrent && isPlaying;
+            const coverImageUrl =
+              resolveListCoverImageUrl(item.episode) ||
+              resolveListCoverImageUrl(item.feed);
 
             return (
               <div
@@ -204,7 +218,7 @@ export default function PodcastPlaylistDetailView() {
                   {index + 1}
                 </span>
                 <PodcastCoverPlayButton
-                  imageUrl={item.episode.image_url || item.feed.image_url}
+                  imageUrl={coverImageUrl}
                   isCurrent={isCurrent}
                   isPlaying={isCurrentAndPlaying}
                   onClick={() =>

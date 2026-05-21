@@ -5,7 +5,9 @@ import { resolveCoverImageUrl } from "./mediaUrl";
 
 vi.mock("./mediaUrl", () => ({
   resolveCoverImageUrl: vi.fn((value: unknown) =>
-    typeof value === "string" && value.trim() ? `resolved:${value.trim()}` : undefined,
+    typeof value === "string" && value.trim()
+      ? `resolved:${value.trim()}`
+      : undefined,
   ),
 }));
 
@@ -34,6 +36,31 @@ describe("resolveListCoverImageUrl", () => {
         cover_url: " /original.jpg ",
       }),
     ).toBe("resolved:/original.jpg");
+  });
+
+  it("prefers podcast artwork thumbnails before legacy feed images", () => {
+    expect(
+      resolveListCoverImageUrl({
+        artwork: {
+          thumbnail_url: "/api/podcast/feed/1/artwork?variant=thumb",
+          image_url: "/api/podcast/feed/1/artwork",
+        },
+        cover: { thumbnail_url: "/legacy-cover-thumb.jpg" },
+        image_url: "https://cdn.example.com/original.jpg",
+      }),
+    ).toBe("resolved:/api/podcast/feed/1/artwork?variant=thumb");
+  });
+
+  it("falls back to structured artwork images before direct artwork URLs", () => {
+    expect(
+      resolveListCoverImageUrl({
+        artwork: {
+          thumbnail_url: " ",
+          image_url: "/api/podcast/episode/2/artwork",
+        },
+        artwork_url: "https://cdn.example.com/search-artwork.jpg",
+      }),
+    ).toBe("resolved:/api/podcast/episode/2/artwork");
   });
 
   it("returns undefined when every candidate is empty or missing", () => {

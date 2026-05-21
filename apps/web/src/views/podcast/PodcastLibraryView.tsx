@@ -28,12 +28,18 @@ import {
   showDesktopNotification,
 } from "../../utils/desktopBridge";
 import { getErrorMessage } from "./podcastFeedFormat";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 interface PodcastFeed {
   id: number;
   title: string;
   author?: string | null;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   episode_count?: number;
 }
 
@@ -452,16 +458,18 @@ export default function PodcastLibraryView() {
           {/* Grid of podcasts */}
           {feeds.length > 0 && (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 sm:gap-6">
-              {feeds.map((feed) => (
-                <Link
-                  key={feed.id}
-                  to={`/podcast/feed/${feed.id}`}
-                  className="group block bg-bg-surface/95 backdrop-blur-md border border-border hover:border-accent-primary/50 transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.15)] hover:-translate-y-1"
-                >
+              {feeds.map((feed) => {
+                const coverImageUrl = resolveListCoverImageUrl(feed);
+                return (
+                  <Link
+                    key={feed.id}
+                    to={`/podcast/feed/${feed.id}`}
+                    className="group block bg-bg-surface/95 backdrop-blur-md border border-border hover:border-accent-primary/50 transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.15)] hover:-translate-y-1"
+                  >
                   <div className="aspect-square relative overflow-hidden">
-                    {feed.image_url ? (
+                    {coverImageUrl ? (
                       <img
-                        src={feed.image_url}
+                        src={coverImageUrl}
                         alt={feed.title}
                         referrerPolicy="no-referrer"
                         loading="lazy"
@@ -502,8 +510,9 @@ export default function PodcastLibraryView() {
                       </span>
                     </div>
                   </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </div>

@@ -19,6 +19,7 @@ import {
 import { useEffect, useState } from "react";
 import type { MouseEvent } from "react";
 import { isAuthRoutePath, shouldRenderPlayerBar } from "./playerBarVisibility";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds)) return "0:00";
@@ -120,7 +121,8 @@ export default function PlayerBar() {
 
   const [isHoveringProgress, setIsHoveringProgress] = useState(false);
   const episode = currentEpisode;
-  const coverImage = episode?.image_url ?? currentFeed?.image_url ?? undefined;
+  const coverImage =
+    resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(currentFeed);
   const hasEpisode = Boolean(episode);
   const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");

@@ -7,6 +7,7 @@ import { Play, Clock, Loader2 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
 import type { PodcastEpisode, PodcastFeed } from "../../context/PodcastContext";
 import { usePodcast } from "../../context/PodcastContext";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 interface RecentlyPlayedItem {
   episode: PodcastEpisode & {
@@ -69,11 +70,13 @@ export default function RecentlyPlayed() {
       title: item.episode.title,
       audio_url: item.episode.audio_url,
       image_url: item.episode.image_url,
+      artwork: item.episode.artwork,
     };
     const feed: PodcastFeed = {
       id: item.feed.id,
       title: item.feed.title,
       image_url: item.feed.image_url,
+      artwork: item.feed.artwork,
     };
     void playEpisode(episode, feed, item.episode.position_seconds ?? 0);
   }
@@ -103,7 +106,8 @@ export default function RecentlyPlayed() {
         {items.map((item) => {
           const isCurrentEp = currentEpisode?.id === item.episode.id;
           const coverImage =
-            item.episode.image_url ?? item.feed.image_url ?? undefined;
+            resolveListCoverImageUrl(item.episode) ||
+            resolveListCoverImageUrl(item.feed);
 
           const position = isCurrentEp
             ? currentTime

@@ -217,7 +217,7 @@ export const buildPodcastSourceCards = (
         : "Subscribed",
     coverGlyph: titleGlyph(feed.title),
     coverTone: withTone(index + 1),
-    coverImage: resolveCoverImageUrl(feed.image_url),
+    coverImage: resolveListCoverImageUrl(feed),
   }));
 
 export const buildAudiobookSourceCards = ({

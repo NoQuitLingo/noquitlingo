@@ -65,12 +65,18 @@ import {
 import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import PodcastEpisodeListItem from "./PodcastEpisodeListItem";
 import { getEmptyEpisodeMessage, getErrorMessage } from "./podcastFeedFormat";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 interface PodcastFeed {
   id: number;
   title: string;
   rss_url: string;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   author?: string | null;
   website_url?: string | null;
   description?: string | null;
@@ -81,6 +87,11 @@ interface PodcastEpisode {
   title: string;
   audio_url: string;
   image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
   published_at?: string | null;
   duration_seconds?: number;
   file_size?: number;
@@ -194,6 +205,7 @@ export default function PodcastFeedDetailView() {
   const [localProgress, setLocalProgress] = useState<
     Record<number, { current_position: number; is_finished: boolean }>
   >({});
+  const feedArtworkUrl = feed ? resolveListCoverImageUrl(feed) : undefined;
 
   // Refs to capture latest values for effect cleanup
   const lastTimeRef = useRef(0);
@@ -1206,11 +1218,11 @@ export default function PodcastFeedDetailView() {
         <div className="flex flex-col sm:flex-row gap-8 p-8 bg-bg-surface/95 backdrop-blur-md border border-border rounded-3xl relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-r from-accent-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
 
-          {feed.image_url ? (
+          {feedArtworkUrl ? (
             <div className="relative group/image flex-shrink-0 mx-auto sm:mx-0">
               <div className="absolute inset-0 bg-accent-primary/20 blur-xl opacity-0 group-hover/image:opacity-50 transition-opacity duration-500 rounded-full" />
               <img
-                src={feed.image_url}
+                src={feedArtworkUrl}
                 alt={feed.title}
                 referrerPolicy="no-referrer"
                 className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl object-cover border border-border shadow-2xl relative z-10"
@@ -1505,7 +1517,7 @@ export default function PodcastFeedDetailView() {
                 <PodcastEpisodeListItem
                   key={episode.id}
                   episode={episode}
-                  feedImageUrl={feed.image_url}
+                  feedImageUrl={feedArtworkUrl}
                   itemRef={(node) => {
                     if (node) {
                       episodeCardRefs.current.set(episode.id, node);
