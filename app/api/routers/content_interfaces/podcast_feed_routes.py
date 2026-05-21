@@ -24,6 +24,7 @@ from app.models.content.podcast_schemas import (
 from app.services.content.podcast_service import podcast_service
 from app.services.content.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
+    PODCAST_ARTWORK_FAILURE_CACHE_CONTROL,
     get_podcast_artwork_asset,
 )
 
@@ -36,6 +37,21 @@ from .podcast_common import (
 )
 
 router = APIRouter()
+
+PODCAST_ARTWORK_PLACEHOLDER_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+  <rect width="320" height="320" rx="32" fill="#111827"/>
+  <circle cx="160" cy="128" r="56" fill="#374151"/>
+  <path d="M104 220c12-34 100-34 112 0" fill="none" stroke="#9CA3AF" stroke-width="18" stroke-linecap="round"/>
+  <text x="160" y="282" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#D1D5DB">Podcast</text>
+</svg>"""
+
+
+def _podcast_artwork_placeholder_response() -> Response:
+    return Response(
+        content=PODCAST_ARTWORK_PLACEHOLDER_SVG,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": PODCAST_ARTWORK_FAILURE_CACHE_CONTROL},
+    )
 
 
 @router.get("/proxy/image")
@@ -75,7 +91,7 @@ async def get_feed_artwork(
         variant=variant,
     )
     if result is None:
-        raise HTTPException(status_code=404, detail="Feed artwork not found")
+        return _podcast_artwork_placeholder_response()
     image_data, content_type = result
     return Response(
         content=image_data,
@@ -97,7 +113,7 @@ async def get_episode_artwork(
         variant=variant,
     )
     if result is None:
-        raise HTTPException(status_code=404, detail="Episode artwork not found")
+        return _podcast_artwork_placeholder_response()
     image_data, content_type = result
     return Response(
         content=image_data,

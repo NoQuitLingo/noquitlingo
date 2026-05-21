@@ -4,6 +4,7 @@ import hashlib
 import ipaddress
 import logging
 import socket
+import time
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
@@ -24,7 +25,10 @@ logger = logging.getLogger(__name__)
 PODCAST_ARTWORK_THUMB_MAX_SIZE = (320, 320)
 PODCAST_ARTWORK_MAX_BYTES = 5 * 1024 * 1024
 PODCAST_ARTWORK_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=86400"
+PODCAST_ARTWORK_FAILURE_CACHE_CONTROL = "public, max-age=900"
+PODCAST_ARTWORK_FAILURE_TTL_SECONDS = 15 * 60
 _ALLOWED_OUTPUT_MIME = "image/webp"
+_PROXY_FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
 
 
 async def get_podcast_artwork_asset(
@@ -50,15 +54,24 @@ async def get_or_create_podcast_artwork_thumbnail(
     asset_path = _podcast_artwork_cache_path(source_url)
     if asset_path.is_file():
         return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
+    failure_path = _podcast_artwork_failure_path(asset_path)
+    if _has_recent_generation_failure(failure_path):
+        return None
     try:
         image_data, _mime = await download_artwork_bytes(source_url)
         thumbnail_data = _build_thumbnail_bytes(image_data)
     except Exception as exc:
-        logger.warning("Podcast artwork thumbnail generation failed for %s: %s", source_url, exc)
+        logger.warning(
+            "Podcast artwork thumbnail generation failed for %s: %r",
+            source_url,
+            exc,
+        )
+        _record_generation_failure(failure_path)
         return None
     asset_path.parent.mkdir(parents=True, exist_ok=True)
     if not asset_path.is_file():
         asset_path.write_bytes(thumbnail_data)
+    _clear_generation_failure(failure_path)
     return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
 
 
@@ -117,6 +130,29 @@ def _podcast_artwork_cache_path(source_url: str) -> Path:
     return content_paths.cover_cache / "podcast" / url_hash[:2] / f"{url_hash}-thumb.webp"
 
 
+def _podcast_artwork_failure_path(asset_path: Path) -> Path:
+    return asset_path.with_suffix(".failed")
+
+
+def _has_recent_generation_failure(failure_path: Path) -> bool:
+    if not failure_path.is_file():
+        return False
+    age_seconds = time.time() - failure_path.stat().st_mtime
+    if age_seconds <= PODCAST_ARTWORK_FAILURE_TTL_SECONDS:
+        return True
+    failure_path.unlink(missing_ok=True)
+    return False
+
+
+def _record_generation_failure(failure_path: Path) -> None:
+    failure_path.parent.mkdir(parents=True, exist_ok=True)
+    failure_path.write_text(str(int(time.time())), encoding="utf-8")
+
+
+def _clear_generation_failure(failure_path: Path) -> None:
+    failure_path.unlink(missing_ok=True)
+
+
 def _build_thumbnail_bytes(image_data: bytes) -> bytes:
     if len(image_data) > PODCAST_ARTWORK_MAX_BYTES:
         raise ValueError("Artwork image is too large")
@@ -144,17 +180,31 @@ def _is_allowed_artwork_url(source_url: str) -> bool:
 
 def _is_private_host(host: str) -> bool:
     try:
-        return _is_private_ip(ipaddress.ip_address(host))
+        return _is_private_ip(ipaddress.ip_address(host), allow_proxy_fake_ip=False)
     except ValueError:
         pass
     try:
         infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
     except OSError:
         return False
-    return any(_is_private_ip(ipaddress.ip_address(info[4][0])) for info in infos)
+    return any(
+        _is_private_ip(
+            ipaddress.ip_address(info[4][0]),
+            allow_proxy_fake_ip=True,
+        )
+        for info in infos
+    )
 
 
-def _is_private_ip(address: ipaddress._BaseAddress) -> bool:
+def _is_private_ip(
+    address: ipaddress._BaseAddress,
+    *,
+    allow_proxy_fake_ip: bool,
+) -> bool:
+    # Some local proxies resolve public domains into 198.18/15 fake IPs.
+    # Keep literal 198.18.x.x URLs blocked, but allow domain resolutions.
+    if allow_proxy_fake_ip and address in _PROXY_FAKE_IP_NETWORK:
+        return False
     return any(
         [
             address.is_private,

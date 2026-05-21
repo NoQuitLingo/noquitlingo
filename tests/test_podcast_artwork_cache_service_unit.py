@@ -58,3 +58,62 @@ async def test_podcast_artwork_rejects_private_host_without_download(monkeypatch
     monkeypatch.setattr(service, "download_artwork_bytes", fail_download)
 
     assert await service.get_or_create_podcast_artwork_thumbnail("http://127.0.0.1/a.jpg") is None
+
+
+@pytest.mark.asyncio
+async def test_podcast_artwork_caches_generation_failures(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+
+    calls = 0
+
+    async def fail_download(_url: str) -> tuple[bytes, str]:
+        nonlocal calls
+        calls += 1
+        raise ValueError("remote image unavailable")
+
+    monkeypatch.setattr(service, "download_artwork_bytes", fail_download)
+
+    url = "https://8.8.8.8/missing.jpg"
+
+    assert await service.get_or_create_podcast_artwork_thumbnail(url) is None
+    assert await service.get_or_create_podcast_artwork_thumbnail(url) is None
+    assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_podcast_artwork_allows_proxy_fake_ip_domain_resolution(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+
+    def fake_getaddrinfo(host, *args, **kwargs):
+        assert host == "image.simplecastcdn.com"
+        return [(None, None, None, "", ("198.18.1.130", 443))]
+
+    calls = 0
+
+    async def fake_download(url: str) -> tuple[bytes, str]:
+        nonlocal calls
+        calls += 1
+        assert url == "https://image.simplecastcdn.com/art.jpg"
+        return _jpeg_bytes(), "image/jpeg"
+
+    monkeypatch.setattr(service.socket, "getaddrinfo", fake_getaddrinfo)
+    monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
+
+    result = await service.get_or_create_podcast_artwork_thumbnail(
+        "https://image.simplecastcdn.com/art.jpg"
+    )
+
+    assert calls == 1
+    assert result is not None
+    assert result[1] == "image/webp"
+    assert service._is_allowed_artwork_url("https://198.18.1.130/art.jpg") is False

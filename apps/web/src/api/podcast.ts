@@ -6,6 +6,7 @@ import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
 const searchCache = new Map<string, { timestamp: number; data: unknown }>();
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
 const CACHE_TTL = 5 * 60 * 1000;
 
 interface SearchPodcastsOptions {
@@ -82,6 +83,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null;
 };
 
+function dedupeInFlightGet<T>(key: string, loader: () => Promise<T>): Promise<T> {
+  const existing = inFlightGetRequests.get(key);
+  if (existing) return existing as Promise<T>;
+
+  const promise = loader().finally(() => {
+    inFlightGetRequests.delete(key);
+  });
+  inFlightGetRequests.set(key, promise);
+  return promise;
+}
+
 export async function searchPodcasts(
   query: string,
   { limit = 20, country = "US", category = null }: SearchPodcastsOptions = {},
@@ -144,7 +156,8 @@ export async function unsubscribeFromPodcast(feedId: number) {
 }
 
 export async function getSubscriptions() {
-  return apiGet(`${BASE_URL}/feeds`);
+  const url = `${BASE_URL}/feeds`;
+  return dedupeInFlightGet(url, () => apiGet(url));
 }
 
 export async function getFeedDetail(
@@ -315,7 +328,12 @@ export async function saveTranscriptionResult(payload: {
 }
 
 export async function getRecentlyPlayed(limit = 10) {
-  return apiGet(`${BASE_URL}/recently-played?limit=${limit}`);
+  const url = `${BASE_URL}/recently-played?limit=${limit}`;
+  return dedupeInFlightGet(url, () => apiGet(url));
+}
+
+export function resetPodcastApiRequestCacheForTest() {
+  inFlightGetRequests.clear();
 }
 
 export async function getFavoriteEpisodeIds() {
