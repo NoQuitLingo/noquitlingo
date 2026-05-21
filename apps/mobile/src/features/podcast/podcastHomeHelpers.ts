@@ -77,17 +77,28 @@ const resolveCandidateUrl = (
   return cleaned ? resolver(cleaned) || cleaned : undefined;
 };
 
+export const resolvePodcastArtworkImageUrls = (
+  item?: PodcastArtworkCandidate | null,
+  resolver: PodcastArtworkUrlResolver = identityUrlResolver,
+) => {
+  const urls = [
+    resolveCandidateUrl(item?.artwork?.thumbnail_url, resolver),
+    resolveCandidateUrl(item?.cover?.thumbnail_url, resolver),
+    resolveCandidateUrl(item?.thumbnail_url, resolver),
+    resolveCandidateUrl(item?.artwork?.image_url, resolver),
+    resolveCandidateUrl(item?.image_url, resolver),
+    resolveCandidateUrl(item?.artwork_url, resolver),
+    resolveCandidateUrl(item?.cover?.image_url, resolver),
+  ];
+  return urls.filter(
+    (url, index): url is string => Boolean(url) && urls.indexOf(url) === index,
+  );
+};
+
 export const resolvePodcastArtworkImageUrl = (
   item?: PodcastArtworkCandidate | null,
   resolver: PodcastArtworkUrlResolver = identityUrlResolver,
-) =>
-  resolveCandidateUrl(item?.artwork?.thumbnail_url, resolver) ||
-  resolveCandidateUrl(item?.cover?.thumbnail_url, resolver) ||
-  resolveCandidateUrl(item?.thumbnail_url, resolver) ||
-  resolveCandidateUrl(item?.artwork?.image_url, resolver) ||
-  resolveCandidateUrl(item?.image_url, resolver) ||
-  resolveCandidateUrl(item?.artwork_url, resolver) ||
-  resolveCandidateUrl(item?.cover?.image_url, resolver);
+) => resolvePodcastArtworkImageUrls(item, resolver)[0];
 
 export const readStringParam = (value: string | string[] | undefined) => {
   if (Array.isArray(value)) {

@@ -10,6 +10,7 @@ import {
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
   resolvePodcastArtworkImageUrl,
+  resolvePodcastArtworkImageUrls,
   resolveDownloadedEpisodeCoverImageUrl,
   normalizeTopTab,
   readStringParam,
@@ -180,6 +181,29 @@ describe("podcastHomeHelpers", () => {
         },
       }),
     ).toBe("/api/podcast/feed/7/artwork?variant=thumb");
+  });
+
+  it("builds an ordered unique artwork fallback chain from thumbnail to originals", () => {
+    const resolver = (value?: string | null) =>
+      value?.startsWith("/") ? `https://api.test${value}` : value?.trim();
+
+    expect(
+      resolvePodcastArtworkImageUrls(
+        {
+          artwork_url: "https://cdn.example.com/feed-original.jpg",
+          image_url: "https://cdn.example.com/feed-original.jpg",
+          artwork: {
+            thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+            image_url: "https://cdn.example.com/artwork-original.jpg",
+          },
+        },
+        resolver,
+      ),
+    ).toEqual([
+      "https://api.test/api/podcast/feed/7/artwork?variant=thumb",
+      "https://cdn.example.com/artwork-original.jpg",
+      "https://cdn.example.com/feed-original.jpg",
+    ]);
   });
 
   it("resolves relative podcast artwork urls through the supplied asset resolver", () => {

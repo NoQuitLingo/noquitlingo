@@ -61,7 +61,7 @@ describe("PodcastDiscoveryCard artwork", () => {
     expect(screen.queryByTestId("podcast-artwork-image")).toBeNull();
   });
 
-  it("switches to local fallback UI when artwork image loading fails", () => {
+  it("tries the original artwork url before local fallback when thumbnail loading fails", () => {
     render(
       <PodcastDiscoveryCard
         item={{
@@ -69,6 +69,7 @@ describe("PodcastDiscoveryCard artwork", () => {
           author: "Example",
           artwork: {
             thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+            image_url: "https://cdn.example.com/feed-original.jpg",
           },
         } as any}
         onPress={vi.fn()}
@@ -82,6 +83,13 @@ describe("PodcastDiscoveryCard artwork", () => {
     });
 
     fireEvent(image, "error");
+
+    const fallbackImage = screen.getByTestId("podcast-artwork-image");
+    expect(fallbackImage.props.source).toEqual({
+      uri: "https://cdn.example.com/feed-original.jpg",
+    });
+
+    fireEvent(fallbackImage, "error");
 
     expect(screen.getByTestId("podcast-artwork-fallback")).toBeTruthy();
     expect(screen.queryByTestId("podcast-artwork-image")).toBeNull();

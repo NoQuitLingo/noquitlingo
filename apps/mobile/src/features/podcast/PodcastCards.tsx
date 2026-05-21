@@ -7,7 +7,7 @@ import { surfaceStyles } from "../../styles/surfaces";
 import { statusToViewStyle } from "../../styles/status";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
-import { resolvePodcastArtworkImageUrl } from "./podcastHomeHelpers";
+import { resolvePodcastArtworkImageUrls } from "./podcastHomeHelpers";
 
 export type PodcastCardItem = PodcastFeed | ItunesSearchResult;
 
@@ -27,9 +27,8 @@ const styles = StyleSheet.create({
   },
 });
 
-const getItemImageUrl = (item: PodcastCardItem) => {
-  return resolvePodcastArtworkImageUrl(item, resolveAssetUrl) || CARD_IMAGE_PLACEHOLDER;
-};
+const getItemImageUrls = (item: PodcastCardItem) =>
+  resolvePodcastArtworkImageUrls(item, resolveAssetUrl);
 
 const getEpisodeLabel = (item: PodcastCardItem) => {
   const count = item.episode_count;
@@ -46,7 +45,7 @@ export function PodcastDiscoveryCard({
   onPress: () => void;
   width: number;
 }) {
-  const imageUrl = getItemImageUrl(item);
+  const imageUrls = getItemImageUrls(item);
   const isSubscribed =
     "is_subscribed" in item && typeof item.is_subscribed === "boolean"
       ? item.is_subscribed
@@ -66,7 +65,7 @@ export function PodcastDiscoveryCard({
     >
       <View className="items-center">
         <PodcastArtworkImage
-          uri={imageUrl}
+          uris={imageUrls}
           className="h-20 w-20 rounded-md border border-border-default bg-bg-elevated"
           style={styles.elevatedBorder}
         />
@@ -115,7 +114,7 @@ export function LibraryFeedCard({
   onPress: () => void;
   width: number;
 }) {
-  const imageUrl = getItemImageUrl(item);
+  const imageUrls = getItemImageUrls(item);
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -124,7 +123,7 @@ export function LibraryFeedCard({
     >
       <View className="relative" style={{ aspectRatio: 1 }}>
         <PodcastArtworkImage
-          uri={imageUrl}
+          uris={imageUrls}
           className="h-full w-full"
         />
       </View>

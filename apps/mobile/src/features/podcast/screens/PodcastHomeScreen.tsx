@@ -93,6 +93,7 @@ import {
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
   resolvePodcastArtworkImageUrl,
+  resolvePodcastArtworkImageUrls,
   resolveDownloadedEpisodeCoverImageUrl,
   normalizeTopTab,
   readStringParam,
@@ -103,6 +104,18 @@ import {
 import { colorTokens } from "../../../styles/tokens";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { statusToViewStyle } from "../../../styles/status";
+
+const mergeArtworkImageUrls = (...urlGroups: readonly string[][]) => {
+  const urls: string[] = [];
+  for (const group of urlGroups) {
+    for (const url of group) {
+      if (url && !urls.includes(url)) {
+        urls.push(url);
+      }
+    }
+  }
+  return urls;
+};
 
 const styles = StyleSheet.create({
   shadowSoft: {
@@ -781,17 +794,16 @@ export function PodcastHomeScreen() {
                           >
                             <View className="relative" style={{ aspectRatio: 1 }}>
                               <PodcastArtworkImage
-                                uri={
-                                  resolvePodcastArtworkImageUrl(
+                                uris={mergeArtworkImageUrls(
+                                  resolvePodcastArtworkImageUrls(
                                     item.episode,
                                     resolveAssetUrl,
-                                  ) ||
-                                  resolvePodcastArtworkImageUrl(
+                                  ),
+                                  resolvePodcastArtworkImageUrls(
                                     item.feed,
                                     resolveAssetUrl,
-                                  ) ||
-                                  CARD_IMAGE_PLACEHOLDER
-                                }
+                                  ),
+                                )}
                                 className="h-full w-full"
                               />
                               <View
@@ -1183,17 +1195,16 @@ export function PodcastHomeScreen() {
                       className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
                     >
                       <PodcastArtworkImage
-                        uri={
-                          resolvePodcastArtworkImageUrl(
+                        uris={mergeArtworkImageUrls(
+                          resolvePodcastArtworkImageUrls(
                             item.episode,
                             resolveAssetUrl,
-                          ) ||
-                          resolvePodcastArtworkImageUrl(
+                          ),
+                          resolvePodcastArtworkImageUrls(
                             item.feed,
                             resolveAssetUrl,
-                          ) ||
-                          CARD_IMAGE_PLACEHOLDER
-                        }
+                          ),
+                        )}
                         className="h-full w-full"
                       />
                       <View
@@ -1304,17 +1315,16 @@ export function PodcastHomeScreen() {
                     className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
                   >
                     <PodcastArtworkImage
-                      uri={
-                        resolvePodcastArtworkImageUrl(
+                      uris={mergeArtworkImageUrls(
+                        resolvePodcastArtworkImageUrls(
                           item.episode,
                           resolveAssetUrl,
-                        ) ||
-                        resolvePodcastArtworkImageUrl(
+                        ),
+                        resolvePodcastArtworkImageUrls(
                           item.feed,
                           resolveAssetUrl,
-                        ) ||
-                        CARD_IMAGE_PLACEHOLDER
-                      }
+                        ),
+                      )}
                       className="h-full w-full"
                     />
                     <View
