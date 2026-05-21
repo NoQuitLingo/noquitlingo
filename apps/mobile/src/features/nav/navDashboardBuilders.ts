@@ -37,6 +37,7 @@ import {
   type LearningMode,
   type SourceCard,
 } from "./navTypes";
+import { resolveSourceListCoverUrl } from "../sources/sourceCoverUrl";
 
 export type AssetUrlResolver = (value?: string | null) => string | undefined;
 
@@ -80,11 +81,7 @@ function resolveShelfCoverImage(
   item: SourceShelfItem,
   assetUrlResolver: AssetUrlResolver,
 ) {
-  return (
-    assetUrlResolver(item.cover?.thumbnail_url) ||
-    assetUrlResolver(item.cover_url) ||
-    undefined
-  );
+  return resolveSourceListCoverUrl(item, assetUrlResolver);
 }
 
 export function buildCollectionSources({
@@ -317,9 +314,9 @@ export function buildSourceSummaryPreviewSources({
         stat: item.stat || "Ready",
         coverGlyph: titleGlyph(item.title),
         coverImage:
-          assetUrlResolver(item.thumbnail_url) ||
-          assetUrlResolver(item.cover_url) ||
-          undefined,
+          collectionId === "podcast"
+            ? assetUrlResolver(item.cover_url) || undefined
+            : resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
         toneIndex: index,
         ...(isProblem
           ? {
@@ -454,7 +451,7 @@ export function buildDiscoverMarqueeItems({
       subtitle: "Reading source",
       summary:
         item.summary || "Pick a source and start immersive reading sessions.",
-      coverImage: assetUrlResolver(item.cover_url) || undefined,
+      coverImage: resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
       meta: item.supports?.slice(0, 2).join(" · ") || "Reading",
       supports: item.supports,
       isSubscribed:
@@ -477,7 +474,7 @@ export function buildDiscoverMarqueeItems({
       subtitle: "Audiobook source",
       summary:
         item.summary || "Narrated books with timeline subtitle study when available.",
-      coverImage: assetUrlResolver(item.cover_url) || undefined,
+      coverImage: resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
       meta: item.supports?.slice(0, 2).join(" · ") || "Audiobook",
       supports: item.supports,
       isSubscribed:

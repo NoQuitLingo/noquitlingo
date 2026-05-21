@@ -245,6 +245,50 @@ describe("loadDiscoverSourceMetrics", () => {
     );
   });
 
+  it("prefers remote structured thumbnails over flat thumbnails and original covers", async () => {
+    getDiscoverSourceDetail.mockResolvedValue({
+      source: {
+        detail_json: {
+          items_url: "https://example.com/items.json",
+        },
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              cover_url: "/covers/original.jpg",
+              thumbnail_url: "/covers/flat-thumb.jpg",
+              cover: {
+                thumbnail_url: "/covers/structured-thumb.jpg",
+              },
+            },
+            {
+              cover_url: "/covers/original-two.jpg",
+              thumbnail_url: "/covers/flat-thumb-two.jpg",
+              cover: {
+                thumbnail_url: "   ",
+              },
+            },
+          ],
+        }),
+      }),
+    );
+
+    const result = await loadDiscoverSourceMetrics({
+      effectiveDiscoverItems: [discoverItem({ source_id: "reading:remote" })],
+      subscriptionBySourceId: new Map(),
+    });
+
+    expect(result.discoverPreviewCoversBySourceId["reading:remote"]).toEqual([
+      "http://127.0.0.1:8000/covers/structured-thumb.jpg",
+      "http://127.0.0.1:8000/covers/flat-thumb-two.jpg",
+    ]);
+  });
+
   it("keeps discover detail counts when preview cover fetch fails", async () => {
     getDiscoverSourceDetail.mockResolvedValue({
       source: {

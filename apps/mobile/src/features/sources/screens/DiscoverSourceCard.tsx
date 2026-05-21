@@ -5,7 +5,7 @@ import {
 } from "@lumoralingo/api";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
-import { resolveSourceCoverUrl } from "../sourceCoverUrl";
+import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import {
   formatModeLabel,
   formatSourceTypeLabel,
@@ -82,7 +82,7 @@ export function DiscoverSourceCard({
   const coverImages = (
     previewCoverUrls?.length
       ? previewCoverUrls
-      : [resolveSourceCoverUrl(item.cover_url)].filter(Boolean)
+      : [resolveSourceListCoverUrl(item)].filter(Boolean)
   ) as string[];
   const stackedCoverImages =
     coverImages.length >= 3

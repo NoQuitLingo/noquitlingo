@@ -16,7 +16,11 @@ vi.mock("../../utils/navHelpers", () => ({
   },
 }));
 
-import { resolveSourceCoverUrl, resolveSourceShelfCoverUrl } from "./sourceCoverUrl";
+import {
+  resolveSourceCoverUrl,
+  resolveSourceListCoverUrl,
+  resolveSourceShelfCoverUrl,
+} from "./sourceCoverUrl";
 
 describe("resolveSourceCoverUrl", () => {
   it("returns undefined for blank values", () => {
@@ -47,15 +51,47 @@ describe("resolveSourceCoverUrl", () => {
     );
   });
 
-  it("prefers structured shelf thumbnails over legacy cover urls", () => {
+  it("prefers structured list thumbnails over flat thumbnails and legacy cover urls", () => {
     expect(
-      resolveSourceShelfCoverUrl({
+      resolveSourceListCoverUrl({
         cover_url: "/api/content/asset?path=cover",
+        thumbnail_url: "/api/content/asset?path=flat-thumb",
         cover: {
           thumbnail_url: "/api/content/asset?path=cover-thumb",
           image_url: "/api/content/asset?path=cover",
         },
       }),
     ).toBe("http://127.0.0.1:8000/api/content/asset?path=cover-thumb");
+  });
+
+  it("falls back to flat list thumbnails when structured thumbnails are blank", () => {
+    expect(
+      resolveSourceListCoverUrl({
+        cover_url: "/api/content/asset?path=cover",
+        thumbnail_url: "/api/content/asset?path=flat-thumb",
+        cover: {
+          thumbnail_url: "   ",
+          image_url: "/api/content/asset?path=cover",
+        },
+      }),
+    ).toBe("http://127.0.0.1:8000/api/content/asset?path=flat-thumb");
+  });
+
+  it("falls back to cover urls when thumbnail fields are missing", () => {
+    expect(
+      resolveSourceListCoverUrl({
+        cover_url: "/api/content/asset?path=cover",
+        cover: null,
+      }),
+    ).toBe("http://127.0.0.1:8000/api/content/asset?path=cover");
+  });
+
+  it("keeps shelf resolver as the list resolver wrapper", () => {
+    expect(
+      resolveSourceShelfCoverUrl({
+        cover_url: "/api/content/asset?path=cover",
+        thumbnail_url: "/api/content/asset?path=flat-thumb",
+      }),
+    ).toBe("http://127.0.0.1:8000/api/content/asset?path=flat-thumb");
   });
 });

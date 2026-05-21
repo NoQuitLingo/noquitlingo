@@ -97,10 +97,8 @@ vi.mock("../sourceCoverImage", () => ({
   buildSourceCoverImageSource: (uri?: string) => (uri ? { uri } : undefined),
 }));
 
-vi.mock("../sourceCoverUrl", () => ({
-  resolveSourceCoverUrl: (value?: string | null) => value?.trim() || undefined,
-  resolveSourceShelfCoverUrl: (item: { cover_url?: string | null }) =>
-    item.cover_url?.trim() || undefined,
+vi.mock("../../../utils/navHelpers", () => ({
+  resolveAssetUrl: (value?: string | null) => value?.trim() || undefined,
 }));
 
 import { SourceShelfGrid } from "./SourceShelfGrid";
@@ -167,5 +165,37 @@ describe("SourceShelfGrid", () => {
     );
 
     expect(screen.getByTestId("source-cover-image")).toBeTruthy();
+  });
+
+  it("renders shelf cover thumbnails before original cover images", () => {
+    const item = {
+      ...makeItem(1),
+      cover_url: "https://example.com/original.jpg",
+      thumbnail_url: "https://example.com/flat-thumb.jpg",
+      cover: {
+        thumbnail_url: "https://example.com/structured-thumb.jpg",
+      },
+    } as SourceShelfItem;
+
+    render(
+      <SourceShelfGrid
+        activeSourceType="reading"
+        downloadByItemId={new Map()}
+        imageAuthToken={null}
+        isLoading={false}
+        items={[item]}
+        openDownloadMenuItemId={null}
+        startingDownloadItemIds={new Set()}
+        onDeleteDownload={vi.fn()}
+        onOpenItem={vi.fn()}
+        onStartDownload={vi.fn()}
+        onToggleDownloadMenu={vi.fn()}
+        onVerifyDownload={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("source-cover-image").props.source).toEqual({
+      uri: "https://example.com/structured-thumb.jpg",
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { SourceDiscoverItem } from "@lumoralingo/api";
 
 vi.mock("lucide-react-native", () => ({
   BookOpen: () => null,
@@ -19,6 +20,7 @@ vi.mock("../../utils/navHelpers", () => ({
 import {
   buildCollectionSources,
   buildContinueItems,
+  buildDiscoverMarqueeItems,
   buildSourceSummaryPreviewSources,
   buildSourceModes,
   shouldShowSourceLoadingState,
@@ -269,6 +271,33 @@ describe("mobile nav visual reading builders", () => {
 
     expect(sources.reading[0].coverImage).toContain("path=cover-thumb");
     expect(sources.reading[0].coverImage).toContain("v=v1");
+  });
+
+  it("prefers discover marquee thumbnails over original cover urls", () => {
+    const items = buildDiscoverMarqueeItems({
+      assetUrlResolver: (value?: string | null) =>
+        value ? `resolved:${value}` : undefined,
+      discoverRail: {
+        readingSources: [
+          {
+            source_id: "reading:remote",
+            source_type: "reading",
+            title: "Remote Reading",
+            summary: "Remote source",
+            cover_url: "/covers/original.jpg",
+            thumbnail_url: "/covers/thumb.jpg",
+            supports: ["reading"],
+          } as SourceDiscoverItem & { thumbnail_url: string },
+        ],
+        audiobookSources: [],
+        podcastSources: [],
+        errorMessage: null,
+      },
+      subscribedDiscoverSourceIds: new Set(),
+      subscribedNow: {},
+    });
+
+    expect(items[0].coverImage).toBe("resolved:/covers/thumb.jpg");
   });
 
   it("opens readable comics through the native visual reader mode", () => {

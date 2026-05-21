@@ -5,7 +5,7 @@ import {
   sourcesApi,
 } from "@lumoralingo/api";
 
-import { resolveAssetUrl } from "../../utils/navHelpers";
+import { resolveSourceListCoverUrl } from "./sourceCoverUrl";
 
 const DISCOVER_PREVIEW_FETCH_TIMEOUT_MS = 4_000;
 
@@ -26,13 +26,19 @@ const parseDiscoverSourceCoverCandidates = (payload: unknown): string[] => {
     if (!entry || typeof entry !== "object") {
       continue;
     }
-    const cover = (entry as Record<string, unknown>).cover_url;
-    if (typeof cover === "string" && cover.trim()) {
-      covers.push(cover.trim());
+    const cover = resolveSourceListCoverUrl(entry as SourceListCoverJson);
+    if (cover) {
+      covers.push(cover);
     }
   }
 
   return covers;
+};
+
+type SourceListCoverJson = {
+  cover?: { thumbnail_url?: string | null } | null;
+  thumbnail_url?: string | null;
+  cover_url?: string | null;
 };
 
 const parseDiscoverSourceItemCount = (payload: unknown): number | null => {
@@ -111,10 +117,8 @@ type LoadDiscoverSourceMetricsResult = {
   discoverPreviewCoversBySourceId: Record<string, string[]>;
 };
 
-const resolveShelfPreviewCover = (entry: {
-  cover?: { thumbnail_url?: string | null } | null;
-  cover_url?: string | null;
-}) => resolveAssetUrl(entry.cover?.thumbnail_url) || resolveAssetUrl(entry.cover_url);
+const resolveShelfPreviewCover = (entry: SourceListCoverJson) =>
+  resolveSourceListCoverUrl(entry);
 
 export async function loadDiscoverSourceMetrics({
   effectiveDiscoverItems,
@@ -180,9 +184,7 @@ export async function loadDiscoverSourceMetrics({
               }
               const resolvedPayloadCovers = parseDiscoverSourceCoverCandidates(
                 payload,
-              )
-                .map((cover) => resolveAssetUrl(cover))
-                .filter((cover): cover is string => Boolean(cover));
+              );
               if (resolvedPayloadCovers.length > 0) {
                 previewCovers = [...previewCovers, ...resolvedPayloadCovers];
               }

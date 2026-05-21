@@ -1,6 +1,7 @@
 import { resolveAssetUrl } from "../../utils/navHelpers";
 
 type SourceShelfCoverCandidate = {
+  thumbnail_url?: string | null;
   cover_url?: string | null;
   cover?: {
     thumbnail_url?: string | null;
@@ -17,5 +18,14 @@ export const resolveSourceCoverUrl = (value?: string | null) => {
   return resolveAssetUrl(trimmed);
 };
 
+export const resolveSourceListCoverUrl = (
+  item: SourceShelfCoverCandidate,
+  resolver: (value?: string | null) => string | undefined = resolveSourceCoverUrl,
+) =>
+  resolver(item.cover?.thumbnail_url) ||
+  resolver(item.thumbnail_url) ||
+  resolver(item.cover_url) ||
+  undefined;
+
 export const resolveSourceShelfCoverUrl = (item: SourceShelfCoverCandidate) =>
-  resolveSourceCoverUrl(item.cover?.thumbnail_url ?? item.cover_url);
+  resolveSourceListCoverUrl(item);
