@@ -165,6 +165,53 @@ describe("buildCollectionSources", () => {
       problemDetail: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
     });
   });
+
+  it("uses item cover_url before older catalog cover fallbacks when thumbnails are missing", () => {
+    const sources = buildCollectionSources({
+      downloads: [],
+      epubCoverByItemId: {
+        "local-book": "/api/content/asset?source_id=local-book:local-book:0&path=old-cache",
+      },
+      epubCatalogMetaByItemId: {
+        "local-book": {
+          coverImage:
+            "/api/content/asset?source_id=local-book:local-book:0&path=catalog-cache",
+        },
+      },
+      epubDetails: {},
+      podcastFeeds: [],
+      shelfBySubscription: {
+        1: [
+          {
+            item_db_id: 101,
+            item_id: "local-book",
+            title: "Local Book",
+            cover_url:
+              "/api/content/asset?source_id=local-book:local-book:0&path=cover",
+            cover: { thumbnail_url: "   " },
+            thumbnail_url: "",
+            mode_capabilities: {
+              reading: "native",
+              sentence_study: "derivable",
+            },
+          },
+        ],
+      },
+      subscriptions: [
+        {
+          subscription_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+        },
+      ],
+      comicCatalog: [],
+    });
+
+    expect(sources.reading[0].coverImage).toContain("path=cover");
+    expect(sources.reading[0].coverImage).not.toContain("catalog-cache");
+    expect(sources.reading[0].coverImage).not.toContain("old-cache");
+  });
 });
 
 describe("buildSourceSummaryPreviewSources", () => {
@@ -234,6 +281,32 @@ describe("buildSourceSummaryPreviewSources", () => {
 
     expect(sources.reading[0].coverImage).toContain("path=cover-thumb");
     expect(sources.reading[0].coverImage).toContain("v=v1");
+  });
+
+  it("falls back from blank summary thumbnails to original cover URLs", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      collections: {
+        reading: {
+          count: 1,
+          previews: [
+            {
+              id: "epub:1:book-a",
+              source_type: "epub",
+              item_id: "book-a",
+              title: "Book A",
+              subtitle: "Local Library",
+              cover_url: "/api/content/asset?source_id=local-book:book-a:0&path=cover",
+              thumbnail_url: "   ",
+            },
+          ],
+        },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+
+    expect(sources.reading[0].coverImage).toContain("path=cover");
   });
 
   it("preserves failed conversion problem state from summary previews", () => {

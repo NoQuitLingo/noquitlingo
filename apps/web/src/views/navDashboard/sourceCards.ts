@@ -1,4 +1,8 @@
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
+import {
+  resolveListCoverImageUrl,
+  type CoverLike,
+} from "../../utils/coverResource";
 import { titleGlyph, withTone } from "./coverCard";
 import type {
   CollectionId,
@@ -150,10 +154,13 @@ export const buildReadingSourceCards = ({
           coverGlyph: titleGlyph(item.title),
           coverTone: withTone(subIndex + itemIndex),
           coverImage:
-            resolveCoverImageUrl(item.cover?.thumbnail_url) ||
+            resolveListCoverImageUrl({
+              cover: item.cover,
+              thumbnail_url: (item as CoverLike).thumbnail_url,
+              cover_url: item.cover_url,
+            }) ||
             catalogMeta?.coverImage ||
             epubCoverByItemId[itemId] ||
-            resolveCoverImageUrl(item.cover_url) ||
             undefined,
           isBuiltinLocal,
           ...(failedConversion
@@ -235,7 +242,7 @@ export const buildAudiobookSourceCards = ({
         stat: "Ready",
         coverGlyph: titleGlyph(item.title),
         coverTone: withTone(subIndex + itemIndex + 2),
-        coverImage: resolveCoverImageUrl(item.cover_url),
+        coverImage: resolveListCoverImageUrl(item),
       }));
     });
 
@@ -341,9 +348,7 @@ export const buildSourceSummaryPreviewSources = (
         stat: item.stat || "Ready",
         coverGlyph: titleGlyph(item.title),
         coverTone: withTone(index),
-        coverImage:
-          resolveCoverImageUrl(item.thumbnail_url) ||
-          resolveCoverImageUrl(item.cover_url),
+        coverImage: resolveListCoverImageUrl(item),
         ...(isProblem
           ? {
               isProblem: true,

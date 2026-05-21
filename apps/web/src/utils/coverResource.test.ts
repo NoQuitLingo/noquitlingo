@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { resolveListCoverImageUrl } from "./coverResource";
+import { resolveCoverImageUrl } from "./mediaUrl";
+
+vi.mock("./mediaUrl", () => ({
+  resolveCoverImageUrl: vi.fn((value: unknown) =>
+    typeof value === "string" && value.trim() ? `resolved:${value.trim()}` : undefined,
+  ),
+}));
+
+describe("resolveListCoverImageUrl", () => {
+  it("prefers structured thumbnails, then flat thumbnails, then legacy covers", () => {
+    expect(
+      resolveListCoverImageUrl({
+        cover: { thumbnail_url: " /structured.webp " },
+        thumbnail_url: "/flat.webp",
+        cover_url: "/original.jpg",
+      }),
+    ).toBe("resolved:/structured.webp");
+
+    expect(
+      resolveListCoverImageUrl({
+        cover: { thumbnail_url: " " },
+        thumbnail_url: " /flat.webp ",
+        cover_url: "/original.jpg",
+      }),
+    ).toBe("resolved:/flat.webp");
+
+    expect(
+      resolveListCoverImageUrl({
+        cover: { thumbnail_url: "" },
+        thumbnail_url: "\t",
+        cover_url: " /original.jpg ",
+      }),
+    ).toBe("resolved:/original.jpg");
+  });
+
+  it("returns undefined when every candidate is empty or missing", () => {
+    expect(
+      resolveListCoverImageUrl({
+        cover: { thumbnail_url: " " },
+        thumbnail_url: "",
+        cover_url: null,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("delegates the selected candidate to resolveCoverImageUrl", () => {
+    vi.mocked(resolveCoverImageUrl).mockClear();
+
+    resolveListCoverImageUrl({ thumbnail_url: "/thumb.webp" });
+
+    expect(resolveCoverImageUrl).toHaveBeenCalledWith("/thumb.webp");
+  });
+});

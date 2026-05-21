@@ -24,6 +24,7 @@ export interface ShelfItem {
   item_id: string;
   title: string;
   cover_url?: string | null;
+  thumbnail_url?: string | null;
   cover?: {
     thumbnail_url?: string | null;
     image_url?: string | null;

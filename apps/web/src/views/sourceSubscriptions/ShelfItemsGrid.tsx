@@ -13,7 +13,7 @@ import type {
   SourceShelfItem,
   SourceSubscriptionItem,
 } from "@lumoralingo/api";
-import { resolveCoverImageUrl } from "../../utils/mediaUrl";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 const getShelfBookAccent = (seed: string) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
@@ -145,9 +145,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
           download?.status !== "completed";
         const CoverFallbackIcon =
           activeSourceType === "audiobook" ? Headphones : BookOpen;
-        const coverImageUrl = resolveCoverImageUrl(
-          item.cover?.thumbnail_url ?? item.cover_url,
-        );
+        const coverImageUrl = resolveListCoverImageUrl(item);
         const isPriorityCover = index === 0;
         const progressPercent =
           isDownloading && download?.total_bytes && download.total_bytes > 0

@@ -68,4 +68,43 @@ describe("ShelfItemsGrid", () => {
     expect(html).toContain('src="https://example.com/thumb.webp"');
     expect(html).not.toContain('src="https://example.com/original.jpg"');
   });
+
+  it("uses flat thumbnail covers before legacy cover urls", () => {
+    const html = renderGrid([
+      {
+        ...makeShelfItem(1, "Flat Thumb"),
+        cover_url: "https://example.com/original.jpg",
+        thumbnail_url: "https://example.com/flat-thumb.webp",
+      } as unknown as SourceShelfItem,
+    ]);
+
+    expect(html).toContain('src="https://example.com/flat-thumb.webp"');
+    expect(html).not.toContain('src="https://example.com/original.jpg"');
+  });
+
+  it("falls back to legacy cover urls when structured thumbnail is empty", () => {
+    const html = renderGrid([
+      {
+        ...makeShelfItem(1, "Empty Structured Thumb"),
+        cover_url: "https://example.com/original.jpg",
+        cover: { thumbnail_url: "   " },
+      } as unknown as SourceShelfItem,
+    ]);
+
+    expect(html).toContain('src="https://example.com/original.jpg"');
+  });
+
+  it("renders fallback artwork instead of a broken image when cover candidates are blank", () => {
+    const html = renderGrid([
+      {
+        ...makeShelfItem(1, "Blank Cover"),
+        cover_url: "  ",
+        thumbnail_url: "\t",
+        cover: { thumbnail_url: "" },
+      } as unknown as SourceShelfItem,
+    ]);
+
+    expect(html).not.toContain("<img");
+    expect(html).toContain("Blank Cover");
+  });
 });

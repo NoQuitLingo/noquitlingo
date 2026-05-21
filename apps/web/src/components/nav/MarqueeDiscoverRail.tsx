@@ -11,6 +11,7 @@ import {
 import { BookOpenText, Check, Headphones, Plus, Radio } from "lucide-react";
 import type { SourceDiscoverItem } from "@lumoralingo/api";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 export type MarqueePodcastItem = {
   itunes_id: number;
@@ -300,7 +301,7 @@ export default function MarqueeDiscoverRail({
       subtitle: "Reading source",
       summary:
         item.summary || "Pick a source and start immersive reading sessions.",
-      coverImage: resolveCoverImageUrl(item.cover_url),
+      coverImage: resolveListCoverImageUrl(item),
       meta: item.supports?.slice(0, 2).join(" · ") || "Reading",
       supports: item.supports,
       payload: {
@@ -320,7 +321,7 @@ export default function MarqueeDiscoverRail({
       summary:
         item.summary ||
         "Narrated books with timeline subtitle study when available.",
-      coverImage: resolveCoverImageUrl(item.cover_url),
+      coverImage: resolveListCoverImageUrl(item),
       meta: item.supports?.slice(0, 2).join(" · ") || "Audiobook",
       supports: item.supports,
       payload: {

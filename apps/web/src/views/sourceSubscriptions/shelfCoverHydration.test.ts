@@ -15,9 +15,18 @@ describe("needsShelfCoverHydration", () => {
   it("skips hydration only when every shelf item has a list cover", () => {
     expect(
       needsShelfCoverHydration([
-        { item_db_id: 1, cover_url: "/legacy-cover.jpg" },
+        { item_db_id: 1, cover: { thumbnail_url: "/legacy-thumb.webp" } },
         { item_db_id: 2, cover: { thumbnail_url: "/thumb.webp" } },
       ]),
     ).toBe(false);
+  });
+
+  it("hydrates when only legacy cover urls are present without usable thumbnails", () => {
+    expect(
+      needsShelfCoverHydration([
+        { item_db_id: 1, cover_url: "/legacy-cover.jpg" },
+        { item_db_id: 2, cover_url: " /legacy-cover-2.jpg " },
+      ]),
+    ).toBe(true);
   });
 });

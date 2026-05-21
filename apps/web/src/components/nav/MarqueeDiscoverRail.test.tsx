@@ -98,4 +98,27 @@ describe("MarqueeDiscoverRail", () => {
 
     expect(html).toContain("no-scrollbar overflow-x-auto select-none");
   });
+
+  it("prefers discover source thumbnails over original cover urls", () => {
+    const html = renderToString(
+      <MarqueeDiscoverRail
+        readingSources={[
+          {
+            source_id: "reading:en",
+            source_type: "reading",
+            title: "English Reader",
+            supports: ["reading"],
+            cover_url: "https://example.com/original.jpg",
+            thumbnail_url: "https://example.com/thumb.webp",
+          } as any,
+        ]}
+        audiobookSources={[]}
+        podcastSources={[]}
+        onSubscribe={async () => undefined}
+      />,
+    );
+
+    expect(html).toContain('src="https://example.com/thumb.webp"');
+    expect(html).not.toContain('src="https://example.com/original.jpg"');
+  });
 });

@@ -4,9 +4,11 @@ import {
   type SourceSubscriptionItem,
   sourcesApi,
 } from "@lumoralingo/api";
-import { resolveCoverImageUrl } from "../../utils/mediaUrl";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
-const parseDiscoverSourceCoverCandidates = (payload: unknown): string[] => {
+export const parseDiscoverSourceCoverCandidates = (
+  payload: unknown,
+): string[] => {
   if (!payload || typeof payload !== "object") {
     return [];
   }
@@ -22,9 +24,11 @@ const parseDiscoverSourceCoverCandidates = (payload: unknown): string[] => {
     if (!entry || typeof entry !== "object") {
       continue;
     }
-    const cover = (entry as Record<string, unknown>).cover_url;
-    if (typeof cover === "string" && cover.trim()) {
-      covers.push(cover.trim());
+    const cover = resolveListCoverImageUrl(
+      entry as Parameters<typeof resolveListCoverImageUrl>[0],
+    );
+    if (cover) {
+      covers.push(cover);
     }
   }
   return covers;
@@ -165,7 +169,7 @@ export function useDiscoverSourceMetrics({
               if (Array.isArray(shelf.items)) {
                 count = shelf.items.length;
                 previewCovers = shelf.items
-                  .map((entry) => resolveCoverImageUrl(entry?.cover_url))
+                  .map((entry) => resolveListCoverImageUrl(entry))
                   .filter(
                     (cover): cover is string =>
                       typeof cover === "string" && cover.length > 0,
@@ -203,12 +207,7 @@ export function useDiscoverSourceMetrics({
                   const payload = (await response.json()) as unknown;
                   count = parseDiscoverSourceItemCount(payload);
                   const resolvedPayloadCovers =
-                    parseDiscoverSourceCoverCandidates(payload)
-                      .map((cover) => resolveCoverImageUrl(cover))
-                      .filter(
-                        (cover): cover is string =>
-                          typeof cover === "string" && cover.length > 0,
-                      );
+                    parseDiscoverSourceCoverCandidates(payload);
                   if (resolvedPayloadCovers.length > 0) {
                     previewCovers = Array.from(
                       new Set([...previewCovers, ...resolvedPayloadCovers]),

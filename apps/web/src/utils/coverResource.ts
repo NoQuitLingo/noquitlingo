@@ -1,0 +1,32 @@
+import { resolveCoverImageUrl } from "./mediaUrl";
+
+export type CoverLike = {
+  cover?: {
+    thumbnail_url?: string | null;
+  } | null;
+  thumbnail_url?: string | null;
+  cover_url?: string | null;
+};
+
+const cleanOptionalString = (value: unknown): string | undefined => {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed || undefined;
+};
+
+export const resolveListCoverImageUrl = (
+  item: CoverLike | null | undefined,
+): string | undefined => {
+  if (!item) {
+    return undefined;
+  }
+
+  const candidate =
+    cleanOptionalString(item.cover?.thumbnail_url) ||
+    cleanOptionalString(item.thumbnail_url) ||
+    cleanOptionalString(item.cover_url);
+
+  return candidate ? resolveCoverImageUrl(candidate) : undefined;
+};

@@ -10,7 +10,7 @@ import {
   type SourceDiscoverItem,
   type SourceSubscriptionItem,
 } from "@lumoralingo/api";
-import { resolveCoverImageUrl } from "../../utils/mediaUrl";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 const getBookAccent = (seed: string) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
@@ -156,7 +156,7 @@ export default function DiscoverDeck({
           ] as const;
           const previewCovers =
             discoverPreviewCoversBySourceId[item.source_id] ?? [];
-          const primaryCover = resolveCoverImageUrl(item.cover_url);
+          const primaryCover = resolveListCoverImageUrl(item);
           const coverImages =
             previewCovers.length > 0
               ? previewCovers.slice(0, 3)
