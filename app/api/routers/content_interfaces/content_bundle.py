@@ -2,6 +2,7 @@ from typing import Optional
 import copy
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -16,7 +17,9 @@ from app.services.content.local_book_cover_service import (
     get_local_book_cover_asset,
 )
 from app.services.content.remote_reading_cover_cache_service import (
+    generate_remote_reading_cover_metadata,
     get_remote_reading_cover_asset,
+    is_remote_reading_data_image_uri,
 )
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
@@ -305,6 +308,21 @@ async def get_content_cover_asset(
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     cover_metadata = detail.get("cover") if isinstance(detail.get("cover"), dict) else None
     result = get_remote_reading_cover_asset(cover_metadata)
+    if result is None:
+        original_cover_url = detail.get("original_cover_url")
+        if is_remote_reading_data_image_uri(original_cover_url):
+            repaired_metadata = await run_in_threadpool(
+                generate_remote_reading_cover_metadata,
+                item_db_id=item.id,
+                cover_url=original_cover_url,
+                existing_metadata=cover_metadata,
+            )
+            if repaired_metadata:
+                next_detail = dict(detail)
+                next_detail["cover"] = repaired_metadata
+                item.detail_json = next_detail
+                await db.commit()
+                result = get_remote_reading_cover_asset(repaired_metadata)
     if result is None:
         raise HTTPException(status_code=404, detail="Cover asset not found")
     image_data, content_type = result

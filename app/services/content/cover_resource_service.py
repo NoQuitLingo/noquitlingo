@@ -100,7 +100,7 @@ def build_shelf_cover_url(item: Any, *, include_cover: bool = True) -> str | Non
         cover = build_shelf_cover_resource(item, include_cover=True)
         if cover and _clean_optional_string(cover.thumbnail_url):
             return None
-    return _clean_optional_string(getattr(item, "cover_url", None))
+    return build_payload_cover_url(item)
 
 
 def _build_remote_reading_thumbnail_url(

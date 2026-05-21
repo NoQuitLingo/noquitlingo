@@ -1,5 +1,6 @@
 import type { PodcastEpisode } from "@lumoralingo/api";
 
+import { resolveAssetUrl } from "../../utils/navHelpers";
 import { resolvePodcastArtworkImageUrl } from "./podcastHomeHelpers";
 
 type ResolvePodcastPlayerDisplayEpisodeArgs = {
@@ -21,9 +22,9 @@ export const resolvePodcastPlayerDisplayEpisode = ({
 }: ResolvePodcastPlayerDisplayEpisodeArgs): PodcastEpisode | undefined => {
   if (currentEpisode?.id === episodeId) {
     const imageUrl =
-      resolvePodcastArtworkImageUrl(episode) ||
-      resolvePodcastArtworkImageUrl(downloadedEpisode) ||
-      resolvePodcastArtworkImageUrl(currentEpisode);
+      resolvePodcastArtworkImageUrl(episode, resolveAssetUrl) ||
+      resolvePodcastArtworkImageUrl(downloadedEpisode, resolveAssetUrl) ||
+      resolvePodcastArtworkImageUrl(currentEpisode, resolveAssetUrl);
     return imageUrl === currentEpisode.image_url
       ? currentEpisode
       : { ...currentEpisode, image_url: imageUrl };
@@ -38,8 +39,8 @@ export const resolvePodcastPlayerDisplayEpisode = ({
 
   if (episode) {
     const imageUrl =
-      resolvePodcastArtworkImageUrl(episode) ||
-      resolvePodcastArtworkImageUrl(downloadedEpisode);
+      resolvePodcastArtworkImageUrl(episode, resolveAssetUrl) ||
+      resolvePodcastArtworkImageUrl(downloadedEpisode, resolveAssetUrl);
     return {
       ...(downloadedEpisode ?? {}),
       ...episode,

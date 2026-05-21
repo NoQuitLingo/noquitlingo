@@ -1,4 +1,3 @@
-import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import {
   resolveListCoverImageUrl,
   type CoverLike,
@@ -36,7 +35,7 @@ export const buildEpubCoverMap = (
         : typeof item.id === "string" && item.id.trim()
           ? item.id.trim()
           : "";
-    const thumb = resolveCoverImageUrl(item.thumbnail_url) || "";
+    const thumb = resolveListCoverImageUrl({ thumbnail_url: item.thumbnail_url }) || "";
     if (key && thumb) {
       coverMap[key] = thumb;
     }
@@ -56,7 +55,8 @@ export const buildEpubCatalogMetaMap = (
         : "";
     const id =
       typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
-    const coverImage = resolveCoverImageUrl(item.thumbnail_url) || undefined;
+    const coverImage =
+      resolveListCoverImageUrl({ thumbnail_url: item.thumbnail_url }) || undefined;
     const meta: EpubCatalogMeta = {
       ...(coverImage ? { coverImage } : {}),
       indexStatus:
@@ -272,7 +272,7 @@ export const buildComicSourceCards = (
         : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`,
       coverGlyph: titleGlyph(item.title || item.filename),
       coverTone: withTone(index + 3),
-      coverImage: resolveCoverImageUrl(item.thumbnail_url),
+      coverImage: resolveListCoverImageUrl(item),
       isProblem,
       problemLabel: isProblem ? "Unreadable archive" : undefined,
       problemDetail: error || undefined,

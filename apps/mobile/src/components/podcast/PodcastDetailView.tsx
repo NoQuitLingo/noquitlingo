@@ -48,6 +48,7 @@ import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
 import { resolvePodcastArtworkImageUrl } from "../../features/podcast/podcastHomeHelpers";
 import * as Linking from "expo-linking";
 import { resolveTranscriptStatus } from "./transcriptStatus";
+import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
   ACCENT_PRIMARY_HEX,
   ACCENT_PRIMARY_RGB,
@@ -428,7 +429,9 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       <View className={cardPresentation.className} style={cardPresentation.style}>
         <View className="flex-row items-center gap-3">
           <EpisodeCoverPlayButton
-            imageUrl={resolvePodcastArtworkImageUrl(item) || feedImageUrl}
+            imageUrl={
+              resolvePodcastArtworkImageUrl(item, resolveAssetUrl) || feedImageUrl
+            }
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisodePlaying}
             isBuffering={isCurrentEpisodeBuffering}
@@ -590,7 +593,7 @@ export const PodcastDetailView = ({
   currentDurationSeconds,
 }: Props) => {
   const { feed, episodes, is_subscribed } = data;
-  const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed);
+  const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed, resolveAssetUrl);
   const [localSearchInput, setLocalSearchInput] = useState("");
   const offlineDownloads = useDownloadStore((s) => s.downloads);
   const activeDownloads = useDownloadStore((s) => s.activeDownloads);

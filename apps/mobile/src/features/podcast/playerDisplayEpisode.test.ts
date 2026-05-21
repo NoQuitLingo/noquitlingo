@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PodcastEpisode } from "@lumoralingo/api";
+
+vi.mock("../../utils/navHelpers", () => ({
+  resolveAssetUrl: (value?: string | null) => {
+    const trimmed = value?.trim();
+    if (!trimmed) return undefined;
+    return trimmed.startsWith("/") ? `http://127.0.0.1:8000${trimmed}` : trimmed;
+  },
+}));
 
 import { resolvePodcastPlayerDisplayEpisode } from "./playerDisplayEpisode";
 
@@ -86,5 +94,22 @@ describe("resolvePodcastPlayerDisplayEpisode", () => {
     });
 
     expect(displayEpisode).toBeUndefined();
+  });
+
+  it("resolves relative artwork urls for native image rendering", () => {
+    const displayEpisode = resolvePodcastPlayerDisplayEpisode({
+      currentEpisode: null,
+      episode: episode({
+        artwork: {
+          thumbnail_url: "/api/podcast/episode/42/artwork?variant=thumb",
+        },
+      } as any),
+      downloadedEpisode: undefined,
+      episodeId: 42,
+    });
+
+    expect(displayEpisode?.image_url).toMatch(
+      /^https?:\/\/.*\/api\/podcast\/episode\/42\/artwork\?variant=thumb/,
+    );
   });
 });

@@ -418,6 +418,38 @@ describe("mobile source summary preview builders", () => {
     expect(sources.reading).toEqual([]);
   });
 
+  it("prefers podcast summary thumbnails over original cover urls", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: (value?: string | null) =>
+        value ? `resolved:${value}` : undefined,
+      summary: {
+        schema_version: "v1",
+        collections: {
+          reading: { count: 0, previews: [] },
+          podcast: {
+            count: 1,
+            previews: [
+              {
+                id: "podcast:feed:42",
+                source_type: "podcast",
+                item_id: "42",
+                title: "Daily English",
+                cover_url: "https://example.com/original.jpg",
+                thumbnail_url: "/api/podcast/feed/42/artwork?variant=thumb",
+              },
+            ],
+          },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      },
+    });
+
+    expect(sources.podcast[0].coverImage).toBe(
+      "resolved:/api/podcast/feed/42/artwork?variant=thumb",
+    );
+  });
+
   it("preserves failed conversion state from summary previews", () => {
     const sources = buildSourceSummaryPreviewSources({
       assetUrlResolver: (value?: string | null) => value || undefined,

@@ -171,7 +171,7 @@ describe("podcastHomeHelpers", () => {
     });
   });
 
-  it("keeps search/trending direct artwork urls ahead of structured fields", () => {
+  it("prefers structured thumbnails before direct artwork urls", () => {
     expect(
       resolvePodcastArtworkImageUrl({
         artwork_url: "https://itunes.example.com/direct.jpg",
@@ -179,7 +179,7 @@ describe("podcastHomeHelpers", () => {
           thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
         },
       }),
-    ).toBe("https://itunes.example.com/direct.jpg");
+    ).toBe("/api/podcast/feed/7/artwork?variant=thumb");
   });
 
   it("resolves relative podcast artwork urls through the supplied asset resolver", () => {

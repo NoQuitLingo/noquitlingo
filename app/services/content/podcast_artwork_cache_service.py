@@ -90,6 +90,9 @@ async def download_artwork_bytes(source_url: str) -> tuple[bytes, str]:
     ) as client:
         response = await client.get(source_url)
         response.raise_for_status()
+        final_url = str(response.url)
+        if final_url != source_url and not _is_allowed_artwork_url(final_url):
+            raise ValueError("Artwork redirect target is not allowed")
         content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
         if content_type and not content_type.startswith("image/"):
             raise ValueError("Artwork response is not an image")

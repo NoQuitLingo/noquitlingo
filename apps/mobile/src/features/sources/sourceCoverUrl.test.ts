@@ -34,9 +34,9 @@ describe("resolveSourceCoverUrl", () => {
     );
   });
 
-  it("preserves data urls", () => {
+  it("rejects data urls for list covers", () => {
     const dataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD";
-    expect(resolveSourceCoverUrl(dataUrl)).toBe(dataUrl);
+    expect(resolveSourceCoverUrl(dataUrl)).toBeUndefined();
   });
 
   it("resolves root-relative backend assets", () => {

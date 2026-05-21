@@ -303,6 +303,7 @@ Detailed runtime/architecture guide moved to `docs/playbooks/dictionary-runtime.
   - Theme contracts remain token-driven (`bg`/`semantic`/`chart` split), and performance heatmap keeps dedicated 365-day data contract.
   - Study-time timezone contract: timestamps use UTC semantics (`TIMESTAMPTZ`); `/api/performance/study-time` uses IANA timezone (`tz` query) with invalid fallback to `UTC`; daily output prunes future local-day buckets.
   - Web media/resource URL resolution must be centralized in `apps/web/src/utils/mediaUrl.ts`; use `resolveBackendResourceUrl` / `buildContentAssetUrl` / `resolveCoverImageUrl`, avoid ad-hoc `/api/...` strings. Content asset URLs use `accessTokenFallback: auto` for cross-origin desktop; guardrail: `pnpm --filter @lumoralingo/web run lint:asset-url`.
+  - List/card cover contract: clients should prefer structured thumbnails (`artwork.thumbnail_url`, `cover.thumbnail_url`, flat `thumbnail_url`) and avoid rendering inline `data:image` payloads in lists. Backend list payloads should not send inline base64 covers; old remote Reading base64 covers are repaired into cached `/api/content/cover-asset` thumbnails on read/asset access.
 
 ### Vocabulary Context History
 

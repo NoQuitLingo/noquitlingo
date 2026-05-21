@@ -14,6 +14,9 @@ export const resolveSourceCoverUrl = (value?: string | null) => {
   if (!trimmed) {
     return undefined;
   }
+  if (/^data:image\//i.test(trimmed) || /^image\/[\w.+-]+;base64,/i.test(trimmed)) {
+    return undefined;
+  }
 
   return resolveAssetUrl(trimmed);
 };

@@ -117,3 +117,33 @@ async def test_podcast_artwork_allows_proxy_fake_ip_domain_resolution(
     assert result is not None
     assert result[1] == "image/webp"
     assert service._is_allowed_artwork_url("https://198.18.1.130/art.jpg") is False
+
+
+@pytest.mark.asyncio
+async def test_podcast_artwork_rejects_private_redirect(monkeypatch):
+    class FakeResponse:
+        url = "http://127.0.0.1/private.jpg"
+        headers = {"content-type": "image/jpeg"}
+        content = _jpeg_bytes()
+
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url: str):
+            assert url == "https://example.com/art.jpg"
+            return FakeResponse()
+
+    monkeypatch.setattr(service.httpx, "AsyncClient", FakeClient)
+
+    with pytest.raises(ValueError, match="redirect target"):
+        await service.download_artwork_bytes("https://example.com/art.jpg")

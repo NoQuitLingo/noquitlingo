@@ -312,9 +312,7 @@ export function buildSourceSummaryPreviewSources({
         stat: item.stat || "Ready",
         coverGlyph: titleGlyph(item.title),
         coverImage:
-          collectionId === "podcast"
-            ? assetUrlResolver(item.cover_url) || undefined
-            : resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
+          resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
         toneIndex: index,
         ...(isProblem
           ? {

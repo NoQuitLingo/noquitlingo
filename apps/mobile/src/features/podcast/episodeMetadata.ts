@@ -1,12 +1,13 @@
 import type { PodcastEpisode } from "@lumoralingo/api";
 
+import { resolveAssetUrl } from "../../utils/navHelpers";
 import { resolvePodcastArtworkImageUrl } from "./podcastHomeHelpers";
 
 export function withFeedImageFallback(
   episode: PodcastEpisode,
   feedImageUrl?: string,
 ): PodcastEpisode {
-  const episodeImage = resolvePodcastArtworkImageUrl(episode);
+  const episodeImage = resolvePodcastArtworkImageUrl(episode, resolveAssetUrl);
   const fallback = feedImageUrl?.trim();
   if (episodeImage) {
     return episodeImage === episode.image_url

@@ -44,6 +44,7 @@ export type PodcastArtworkUrlResolver = (
 export type PodcastArtworkCandidate = {
   artwork_url?: string | null;
   image_url?: string | null;
+  thumbnail_url?: string | null;
   artwork?: PodcastArtworkResource | null;
   cover?: PodcastArtworkResource | null;
 };
@@ -80,11 +81,12 @@ export const resolvePodcastArtworkImageUrl = (
   item?: PodcastArtworkCandidate | null,
   resolver: PodcastArtworkUrlResolver = identityUrlResolver,
 ) =>
-  resolveCandidateUrl(item?.artwork_url, resolver) ||
   resolveCandidateUrl(item?.artwork?.thumbnail_url, resolver) ||
   resolveCandidateUrl(item?.cover?.thumbnail_url, resolver) ||
-  resolveCandidateUrl(item?.image_url, resolver) ||
+  resolveCandidateUrl(item?.thumbnail_url, resolver) ||
   resolveCandidateUrl(item?.artwork?.image_url, resolver) ||
+  resolveCandidateUrl(item?.image_url, resolver) ||
+  resolveCandidateUrl(item?.artwork_url, resolver) ||
   resolveCandidateUrl(item?.cover?.image_url, resolver);
 
 export const readStringParam = (value: string | string[] | undefined) => {

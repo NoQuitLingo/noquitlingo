@@ -78,7 +78,7 @@ def test_build_shelf_item_can_skip_cover_payload():
     full_item = subscription_service.build_shelf_item(item)
     lightweight_item = subscription_service.build_shelf_item(item, include_cover=False)
 
-    assert full_item.cover_url == "data:image/jpeg;base64,abc"
+    assert full_item.cover_url is None
     assert lightweight_item.cover_url is None
 
 

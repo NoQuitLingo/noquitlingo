@@ -2,8 +2,24 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCollectionSources,
+  buildEpubCoverMap,
   buildSourceSummaryPreviewSources,
 } from "./sourceCards";
+
+describe("buildEpubCoverMap", () => {
+  it("does not keep inline data images as catalog cover fallbacks", () => {
+    expect(
+      buildEpubCoverMap([
+        {
+          id: "book-a",
+          filename: "book-a.epub",
+          title: "Book A",
+          thumbnail_url: "data:image/jpeg;base64,abc",
+        },
+      ] as any),
+    ).toEqual({});
+  });
+});
 
 describe("buildCollectionSources", () => {
   it("adds readable comics to the Visual Reading collection", () => {
