@@ -40,6 +40,7 @@ dependencies = [
     "numpy>=2.0",
     "antlr4-python3-runtime==4.9.3",
     "python-socks[asyncio]>=2.7.2",
+    "Pillow>=11.0.0",
 ]
 
 # PyTorch with CUDA support - installed separately via:
@@ -74,7 +75,6 @@ dev = [
     "pytest-env>=1.2.0",
     "pytest-playwright>=0.7.2",
     "ruff>=0.14.11",
-    "Pillow>=11.0.0",
 ]
 
 [tool.uv.sources]
