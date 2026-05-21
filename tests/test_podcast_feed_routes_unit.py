@@ -57,11 +57,11 @@ async def test_proxy_and_image_endpoints(monkeypatch):
 
     missing_feed_artwork = await router.get_feed_artwork(0, db=object())
     assert missing_feed_artwork.status_code == 200
-    assert missing_feed_artwork.media_type == "image/svg+xml"
+    assert missing_feed_artwork.media_type == "image/png"
     assert missing_feed_artwork.headers["cache-control"] == (
         router.PODCAST_ARTWORK_FAILURE_CACHE_CONTROL
     )
-    assert b"Podcast" in missing_feed_artwork.body
+    assert missing_feed_artwork.body.startswith(b"\x89PNG\r\n\x1a\n")
 
     with pytest.raises(HTTPException):
         await router.get_feed_image(0, db=object())

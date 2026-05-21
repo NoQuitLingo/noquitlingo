@@ -1,4 +1,4 @@
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { type ItunesSearchResult, type PodcastFeed } from "@lumoralingo/api";
 
 import { Chip } from "../../components/ui";
@@ -6,11 +6,12 @@ import { colorTokens } from "../../styles/tokens";
 import { surfaceStyles } from "../../styles/surfaces";
 import { statusToViewStyle } from "../../styles/status";
 import { resolveAssetUrl } from "../../utils/navHelpers";
+import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { resolvePodcastArtworkImageUrl } from "./podcastHomeHelpers";
 
 export type PodcastCardItem = PodcastFeed | ItunesSearchResult;
 
-export const CARD_IMAGE_PLACEHOLDER = "https://via.placeholder.com/300";
+export const CARD_IMAGE_PLACEHOLDER = "";
 
 const styles = StyleSheet.create({
   shadowSoft: {
@@ -27,9 +28,7 @@ const styles = StyleSheet.create({
 });
 
 const getItemImageUrl = (item: PodcastCardItem) => {
-  return (
-    resolvePodcastArtworkImageUrl(item, resolveAssetUrl) || CARD_IMAGE_PLACEHOLDER
-  );
+  return resolvePodcastArtworkImageUrl(item, resolveAssetUrl) || CARD_IMAGE_PLACEHOLDER;
 };
 
 const getEpisodeLabel = (item: PodcastCardItem) => {
@@ -66,11 +65,10 @@ export function PodcastDiscoveryCard({
       style={[surfaceStyles.card, { width }]}
     >
       <View className="items-center">
-        <Image
-          source={{ uri: imageUrl || CARD_IMAGE_PLACEHOLDER }}
+        <PodcastArtworkImage
+          uri={imageUrl}
           className="h-20 w-20 rounded-md border border-border-default bg-bg-elevated"
           style={styles.elevatedBorder}
-          resizeMode="cover"
         />
       </View>
       <View className="mt-2.5 min-h-[58px]">
@@ -125,9 +123,8 @@ export function LibraryFeedCard({
       style={[{ width }, styles.shadowSoft]}
     >
       <View className="relative" style={{ aspectRatio: 1 }}>
-        <Image
-          source={{ uri: imageUrl }}
-          resizeMode="cover"
+        <PodcastArtworkImage
+          uri={imageUrl}
           className="h-full w-full"
         />
       </View>

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Image,
   Modal,
   SectionList,
   ScrollView,
@@ -48,6 +47,7 @@ import {
 import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
 import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../downloadsCoverOverlay";
 import { withFeedImageFallback } from "../episodeMetadata";
+import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
   ChevronLeft,
@@ -780,21 +780,19 @@ export function PodcastHomeScreen() {
                             style={surfaceStyles.card}
                           >
                             <View className="relative" style={{ aspectRatio: 1 }}>
-                              <Image
-                                source={{
-                                  uri:
-                                    resolvePodcastArtworkImageUrl(
-                                      item.episode,
-                                      resolveAssetUrl,
-                                    ) ||
-                                    resolvePodcastArtworkImageUrl(
-                                      item.feed,
-                                      resolveAssetUrl,
-                                    ) ||
-                                    CARD_IMAGE_PLACEHOLDER,
-                                }}
+                              <PodcastArtworkImage
+                                uri={
+                                  resolvePodcastArtworkImageUrl(
+                                    item.episode,
+                                    resolveAssetUrl,
+                                  ) ||
+                                  resolvePodcastArtworkImageUrl(
+                                    item.feed,
+                                    resolveAssetUrl,
+                                  ) ||
+                                  CARD_IMAGE_PLACEHOLDER
+                                }
                                 className="h-full w-full"
-                                resizeMode="cover"
                               />
                               <View
                                 className="absolute inset-0"
@@ -1048,8 +1046,8 @@ export function PodcastHomeScreen() {
                     onPress={() => handlePlay(item.episode.id)}
                     className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
                   >
-                    <Image
-                      source={{ uri: coverImageUrl }}
+                    <PodcastArtworkImage
+                      uri={coverImageUrl}
                       className="h-full w-full"
                     />
                     <View
@@ -1184,19 +1182,18 @@ export function PodcastHomeScreen() {
                       onPress={() => handlePlay(item.episode.id)}
                       className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
                     >
-                      <Image
-                        source={{
-                          uri:
-                            resolvePodcastArtworkImageUrl(
-                              item.episode,
-                              resolveAssetUrl,
-                            ) ||
-                            resolvePodcastArtworkImageUrl(
-                              item.feed,
-                              resolveAssetUrl,
-                            ) ||
-                            CARD_IMAGE_PLACEHOLDER,
-                        }}
+                      <PodcastArtworkImage
+                        uri={
+                          resolvePodcastArtworkImageUrl(
+                            item.episode,
+                            resolveAssetUrl,
+                          ) ||
+                          resolvePodcastArtworkImageUrl(
+                            item.feed,
+                            resolveAssetUrl,
+                          ) ||
+                          CARD_IMAGE_PLACEHOLDER
+                        }
                         className="h-full w-full"
                       />
                       <View
@@ -1306,19 +1303,18 @@ export function PodcastHomeScreen() {
                     onPress={() => handlePlay(item.episode.id)}
                     className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
                   >
-                    <Image
-                      source={{
-                        uri:
-                          resolvePodcastArtworkImageUrl(
-                            item.episode,
-                            resolveAssetUrl,
-                          ) ||
-                          resolvePodcastArtworkImageUrl(
-                            item.feed,
-                            resolveAssetUrl,
-                          ) ||
-                          CARD_IMAGE_PLACEHOLDER,
-                      }}
+                    <PodcastArtworkImage
+                      uri={
+                        resolvePodcastArtworkImageUrl(
+                          item.episode,
+                          resolveAssetUrl,
+                        ) ||
+                        resolvePodcastArtworkImageUrl(
+                          item.feed,
+                          resolveAssetUrl,
+                        ) ||
+                        CARD_IMAGE_PLACEHOLDER
+                      }
                       className="h-full w-full"
                     />
                     <View

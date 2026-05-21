@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -11,7 +10,9 @@ import {
 import { useRouter } from "expo-router";
 import { apiGet, podcastApi, type ItunesSearchResult } from "@lumoralingo/api";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, Headphones, Loader2, Plus, Search } from "lucide-react-native";
+import { Check, Loader2, Plus, Search } from "lucide-react-native";
+
+import { PodcastArtworkImage } from "../podcast/PodcastArtworkImage";
 
 type PodcastCategory = {
   id: string;
@@ -90,16 +91,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: "#dde1e7",
-  },
-  fallbackImage: {
-    width: 84,
-    height: 84,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#dde1e7",
-    backgroundColor: "rgba(245, 247, 250, 0.96)",
-    alignItems: "center",
-    justifyContent: "center",
   },
   emptyCard: {
     borderRadius: 24,
@@ -378,17 +369,10 @@ export default function PodcastSourceLibraryPanel({
                   }}
                 >
                   <View className="items-center">
-                    {podcast.artwork_url ? (
-                      <Image
-                        source={{ uri: podcast.artwork_url }}
-                        style={styles.resultImage}
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <View style={styles.fallbackImage}>
-                        <Headphones size={24} color="#6b7280" />
-                      </View>
-                    )}
+                    <PodcastArtworkImage
+                      uri={podcast.artwork_url}
+                      style={styles.resultImage}
+                    />
                   </View>
                   <View className="mt-3 flex-1">
                     <Text

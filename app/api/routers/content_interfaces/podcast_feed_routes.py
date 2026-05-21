@@ -1,8 +1,11 @@
 import json
+from functools import lru_cache
+from io import BytesIO
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
+from PIL import Image, ImageDraw
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -38,18 +41,21 @@ from .podcast_common import (
 
 router = APIRouter()
 
-PODCAST_ARTWORK_PLACEHOLDER_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
-  <rect width="320" height="320" rx="32" fill="#111827"/>
-  <circle cx="160" cy="128" r="56" fill="#374151"/>
-  <path d="M104 220c12-34 100-34 112 0" fill="none" stroke="#9CA3AF" stroke-width="18" stroke-linecap="round"/>
-  <text x="160" y="282" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#D1D5DB">Podcast</text>
-</svg>"""
+@lru_cache(maxsize=1)
+def _podcast_artwork_placeholder_png() -> bytes:
+    image = Image.new("RGB", (320, 320), "#111827")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((104, 72, 216, 184), fill="#374151")
+    draw.arc((88, 148, 232, 292), start=205, end=335, fill="#9CA3AF", width=18)
+    output = BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()
 
 
 def _podcast_artwork_placeholder_response() -> Response:
     return Response(
-        content=PODCAST_ARTWORK_PLACEHOLDER_SVG,
-        media_type="image/svg+xml",
+        content=_podcast_artwork_placeholder_png(),
+        media_type="image/png",
         headers={"Cache-Control": PODCAST_ARTWORK_FAILURE_CACHE_CONTROL},
     )
 
