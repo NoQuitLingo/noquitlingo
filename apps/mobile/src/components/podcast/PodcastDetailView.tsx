@@ -45,6 +45,7 @@ import {
   selectScopedPodcastDownloads,
 } from "../../features/podcast/downloadScope";
 import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
+import { resolvePodcastArtworkImageUrl } from "../../features/podcast/podcastHomeHelpers";
 import * as Linking from "expo-linking";
 import { resolveTranscriptStatus } from "./transcriptStatus";
 import {
@@ -427,7 +428,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       <View className={cardPresentation.className} style={cardPresentation.style}>
         <View className="flex-row items-center gap-3">
           <EpisodeCoverPlayButton
-            imageUrl={item.image_url || feedImageUrl}
+            imageUrl={resolvePodcastArtworkImageUrl(item) || feedImageUrl}
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisodePlaying}
             isBuffering={isCurrentEpisodeBuffering}
@@ -589,6 +590,7 @@ export const PodcastDetailView = ({
   currentDurationSeconds,
 }: Props) => {
   const { feed, episodes, is_subscribed } = data;
+  const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed);
   const [localSearchInput, setLocalSearchInput] = useState("");
   const offlineDownloads = useDownloadStore((s) => s.downloads);
   const activeDownloads = useDownloadStore((s) => s.activeDownloads);
@@ -635,7 +637,7 @@ export const PodcastDetailView = ({
         <View className="mb-4 flex-row">
           <Image
             source={{
-              uri: feed.image_url || "https://via.placeholder.com/150",
+              uri: feedArtworkUrl || "https://via.placeholder.com/150",
             }}
             className="h-28 w-28 rounded-2xl bg-bg-surface"
           />
@@ -842,7 +844,7 @@ export const PodcastDetailView = ({
       return (
         <PodcastEpisodeRow
           item={item}
-          feedImageUrl={feed.image_url || undefined}
+          feedImageUrl={feedArtworkUrl}
           transcriptStatus={transcriptStatus?.[item.id]}
           isCurrentEpisode={isCurrentEpisode}
           isCurrentEpisodePlaying={
@@ -876,7 +878,7 @@ export const PodcastDetailView = ({
       downloadScopeKey,
       favoriteEpisodeIds,
       favoriteLoading,
-      feed.image_url,
+      feedArtworkUrl,
       isCurrentEpisodePlaying,
       offlineEpisodeIds,
       onAddToPlaylist,

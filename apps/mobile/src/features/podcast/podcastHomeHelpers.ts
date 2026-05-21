@@ -15,6 +15,8 @@ export interface RecentlyPlayedItem {
     title: string;
     duration_seconds?: number;
     image_url?: string | null;
+    artwork?: PodcastArtworkResource | null;
+    cover?: PodcastArtworkResource | null;
     position_seconds?: number;
     progress_percent?: number | null;
     is_finished?: boolean;
@@ -23,9 +25,24 @@ export interface RecentlyPlayedItem {
     id: number;
     title: string;
     image_url?: string | null;
+    artwork?: PodcastArtworkResource | null;
+    cover?: PodcastArtworkResource | null;
   };
   last_played_at?: string | null;
 }
+
+type PodcastArtworkResource = {
+  thumbnail_url?: string | null;
+  image_url?: string | null;
+  version?: string | null;
+};
+
+export type PodcastArtworkCandidate = {
+  artwork_url?: string | null;
+  image_url?: string | null;
+  artwork?: PodcastArtworkResource | null;
+  cover?: PodcastArtworkResource | null;
+};
 
 type FavoritePodcastItem = {
   favorited_at?: PodcastFavoriteItem["favorited_at"] | null;
@@ -44,6 +61,16 @@ const cleanUrl = (value?: string | null) => {
   const trimmed = value?.trim();
   return trimmed || undefined;
 };
+
+export const resolvePodcastArtworkImageUrl = (
+  item?: PodcastArtworkCandidate | null,
+) =>
+  cleanUrl(item?.artwork_url) ||
+  cleanUrl(item?.artwork?.thumbnail_url) ||
+  cleanUrl(item?.cover?.thumbnail_url) ||
+  cleanUrl(item?.image_url) ||
+  cleanUrl(item?.artwork?.image_url) ||
+  cleanUrl(item?.cover?.image_url);
 
 export const readStringParam = (value: string | string[] | undefined) => {
   if (Array.isArray(value)) {
@@ -68,7 +95,8 @@ export const normalizeDownloadEpisodeMetadata = (
   item: DownloadEpisodeMetadataItem,
 ) => {
   const imageUrl =
-    cleanUrl(item.episode.image_url) || cleanUrl(item.feed?.image_url);
+    resolvePodcastArtworkImageUrl(item.episode) ||
+    resolvePodcastArtworkImageUrl(item.feed);
   return {
     ...item.episode,
     image_url: imageUrl,
@@ -81,7 +109,8 @@ export const buildDownloadCoverImageMap = (
   const coverByEpisodeId: Record<number, string> = {};
   for (const item of items) {
     const imageUrl =
-      cleanUrl(item.episode.image_url) || cleanUrl(item.feed?.image_url);
+      resolvePodcastArtworkImageUrl(item.episode) ||
+      resolvePodcastArtworkImageUrl(item.feed);
     if (imageUrl) {
       coverByEpisodeId[item.episode.id] = imageUrl;
     }
@@ -136,7 +165,9 @@ export const normalizeRecentlyPlayedItems = (payload: unknown) => {
           id: candidate.episode.id,
           title: candidate.episode.title || `Episode ${candidate.episode.id}`,
           duration_seconds: candidate.episode.duration_seconds,
-          image_url: candidate.episode.image_url,
+          image_url:
+            resolvePodcastArtworkImageUrl(candidate.episode) ??
+            candidate.episode.image_url,
           position_seconds: candidate.episode.position_seconds || 0,
           progress_percent: candidate.episode.progress_percent,
           is_finished: candidate.episode.is_finished,
@@ -144,7 +175,8 @@ export const normalizeRecentlyPlayedItems = (payload: unknown) => {
         feed: {
           id: candidate.feed.id,
           title: candidate.feed.title || "Unknown Feed",
-          image_url: candidate.feed.image_url,
+          image_url:
+            resolvePodcastArtworkImageUrl(candidate.feed) ?? candidate.feed.image_url,
         },
         last_played_at: candidate.last_played_at,
       } satisfies RecentlyPlayedItem;

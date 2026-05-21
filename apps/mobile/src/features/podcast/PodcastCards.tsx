@@ -5,6 +5,7 @@ import { Chip } from "../../components/ui";
 import { colorTokens } from "../../styles/tokens";
 import { surfaceStyles } from "../../styles/surfaces";
 import { statusToViewStyle } from "../../styles/status";
+import { resolvePodcastArtworkImageUrl } from "./podcastHomeHelpers";
 
 export type PodcastCardItem = PodcastFeed | ItunesSearchResult;
 
@@ -25,13 +26,7 @@ const styles = StyleSheet.create({
 });
 
 const getItemImageUrl = (item: PodcastCardItem) => {
-  if ("image_url" in item && item.image_url) {
-    return item.image_url;
-  }
-  if ("artwork_url" in item && item.artwork_url) {
-    return item.artwork_url;
-  }
-  return CARD_IMAGE_PLACEHOLDER;
+  return resolvePodcastArtworkImageUrl(item) || CARD_IMAGE_PLACEHOLDER;
 };
 
 const getEpisodeLabel = (item: PodcastCardItem) => {

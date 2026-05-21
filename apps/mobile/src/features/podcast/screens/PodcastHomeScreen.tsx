@@ -91,6 +91,7 @@ import {
   groupFavoritesByFeed,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
+  resolvePodcastArtworkImageUrl,
   resolveDownloadedEpisodeCoverImageUrl,
   normalizeTopTab,
   readStringParam,
@@ -758,8 +759,8 @@ export function PodcastHomeScreen() {
                         <Image
                           source={{
                             uri:
-                              item.episode.image_url ||
-                              item.feed.image_url ||
+                              resolvePodcastArtworkImageUrl(item.episode) ||
+                              resolvePodcastArtworkImageUrl(item.feed) ||
                               CARD_IMAGE_PLACEHOLDER,
                           }}
                           className="h-full w-full"
@@ -1156,8 +1157,8 @@ export function PodcastHomeScreen() {
                       <Image
                         source={{
                           uri:
-                            item.episode.image_url ||
-                            item.feed.image_url ||
+                            resolvePodcastArtworkImageUrl(item.episode) ||
+                            resolvePodcastArtworkImageUrl(item.feed) ||
                             CARD_IMAGE_PLACEHOLDER,
                         }}
                         className="h-full w-full"
@@ -1205,7 +1206,7 @@ export function PodcastHomeScreen() {
                           handleOpenIntensive(
                             withFeedImageFallback(
                               item.episode,
-                              item.feed.image_url || undefined,
+                              resolvePodcastArtworkImageUrl(item.feed),
                             ),
                           )
                         }
@@ -1220,7 +1221,7 @@ export function PodcastHomeScreen() {
                             void downloadService.downloadEpisode(
                               withFeedImageFallback(
                                 item.episode,
-                                item.feed.image_url || undefined,
+                                resolvePodcastArtworkImageUrl(item.feed),
                               ),
                             );
                           }
@@ -1266,8 +1267,8 @@ export function PodcastHomeScreen() {
                     <Image
                       source={{
                         uri:
-                          item.episode.image_url ||
-                          item.feed.image_url ||
+                          resolvePodcastArtworkImageUrl(item.episode) ||
+                          resolvePodcastArtworkImageUrl(item.feed) ||
                           CARD_IMAGE_PLACEHOLDER,
                       }}
                       className="h-full w-full"
@@ -1312,7 +1313,7 @@ export function PodcastHomeScreen() {
                         handleOpenIntensive(
                           withFeedImageFallback(
                             item.episode,
-                            item.feed.image_url || undefined,
+                            resolvePodcastArtworkImageUrl(item.feed),
                           ),
                         )
                       }
@@ -1328,7 +1329,7 @@ export function PodcastHomeScreen() {
                           void downloadService.downloadEpisode(
                             withFeedImageFallback(
                               item.episode,
-                              item.feed.image_url || undefined,
+                              resolvePodcastArtworkImageUrl(item.feed),
                             ),
                           );
                         }

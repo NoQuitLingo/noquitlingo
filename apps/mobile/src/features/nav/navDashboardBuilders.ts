@@ -38,6 +38,7 @@ import {
   type SourceCard,
 } from "./navTypes";
 import { resolveSourceListCoverUrl } from "../sources/sourceCoverUrl";
+import { resolvePodcastArtworkImageUrl } from "../podcast/podcastHomeHelpers";
 
 export type AssetUrlResolver = (value?: string | null) => string | undefined;
 
@@ -207,10 +208,7 @@ export function buildCollectionSources({
         ? `${feed.episode_count} episodes`
         : "Subscribed",
     coverGlyph: titleGlyph(feed.title),
-    coverImage:
-      typeof feed.image_url === "string" && feed.image_url.trim()
-        ? assetUrlResolver(feed.image_url)
-        : undefined,
+    coverImage: assetUrlResolver(resolvePodcastArtworkImageUrl(feed)) || undefined,
     toneIndex: index + 1,
   }));
 

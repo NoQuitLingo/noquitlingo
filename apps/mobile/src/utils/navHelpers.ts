@@ -40,7 +40,10 @@ export const resolveAssetUrl = (value?: string | null) => {
 
 export const isProtectedAssetUrl = (value?: string) => {
   if (!value) return false;
-  return value.includes("/api/content/asset");
+  return (
+    value.includes("/api/content/asset") ||
+    value.includes("/api/content/cover-asset")
+  );
 };
 
 export const withAuthNonce = (uri: string) =>

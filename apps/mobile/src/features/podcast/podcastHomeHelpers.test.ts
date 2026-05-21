@@ -9,6 +9,7 @@ import {
   groupFavoritesByFeed,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
+  resolvePodcastArtworkImageUrl,
   resolveDownloadedEpisodeCoverImageUrl,
   normalizeTopTab,
   readStringParam,
@@ -125,6 +126,60 @@ describe("podcastHomeHelpers", () => {
       title: "Downloaded episode",
       image_url: "https://example.com/feed.jpg",
     });
+  });
+
+  it("prefers structured episode thumbnail artwork for downloaded episode metadata", () => {
+    const metadata = normalizeDownloadEpisodeMetadata({
+      episode: {
+        id: 42,
+        title: "Downloaded episode",
+        image_url: "https://example.com/episode-large.jpg",
+        artwork: {
+          thumbnail_url: "  /api/podcast/episode/42/artwork?variant=thumb  ",
+          image_url: "https://example.com/episode-artwork.jpg",
+          version: "v2",
+        },
+      } as any,
+      feed: {
+        image_url: "https://example.com/feed.jpg",
+      },
+    });
+
+    expect(metadata.image_url).toBe("/api/podcast/episode/42/artwork?variant=thumb");
+  });
+
+  it("prefers structured feed thumbnail artwork for download cover maps", () => {
+    const coverMap = buildDownloadCoverImageMap([
+      {
+        episode: {
+          id: 42,
+          image_url: "   ",
+        },
+        feed: {
+          image_url: "https://example.com/feed-large.jpg",
+          artwork: {
+            thumbnail_url: "  /api/podcast/feed/7/artwork?variant=thumb  ",
+            image_url: "https://example.com/feed-artwork.jpg",
+            version: "v2",
+          },
+        } as any,
+      },
+    ]);
+
+    expect(coverMap).toEqual({
+      42: "/api/podcast/feed/7/artwork?variant=thumb",
+    });
+  });
+
+  it("keeps search/trending direct artwork urls ahead of structured fields", () => {
+    expect(
+      resolvePodcastArtworkImageUrl({
+        artwork_url: "https://itunes.example.com/direct.jpg",
+        artwork: {
+          thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+        },
+      }),
+    ).toBe("https://itunes.example.com/direct.jpg");
   });
 
   it("resolves downloaded covers from hydrated feed artwork before falling back to placeholder", () => {

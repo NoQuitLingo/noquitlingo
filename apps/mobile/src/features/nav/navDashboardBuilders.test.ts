@@ -154,6 +154,29 @@ describe("mobile nav visual reading builders", () => {
     expect(sources.reading[0].coverImage).toContain("v=v1");
   });
 
+  it("prefers structured podcast thumbnail artwork for library source cards", () => {
+    const sources = buildCollectionSources({
+      ...emptySourceInput,
+      podcastFeeds: [
+        {
+          id: 7,
+          title: "Cached Artwork Feed",
+          rss_url: "https://example.com/rss.xml",
+          image_url: "https://example.com/feed-large.jpg",
+          artwork: {
+            thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+            image_url: "https://example.com/feed-artwork.jpg",
+            version: "v2",
+          },
+        } as any,
+      ],
+    });
+
+    expect(sources.podcast[0].coverImage).toBe(
+      "/api/podcast/feed/7/artwork?variant=thumb",
+    );
+  });
+
   it("builds Visual Reading source cards from comic catalog items", () => {
     const sources = buildCollectionSources({
       ...emptySourceInput,
