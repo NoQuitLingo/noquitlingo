@@ -2,9 +2,9 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Remove accidental original local-book cover usage from list/card surfaces so Web and Mobile consistently request backend-emitted thumbnails.
+**Goal:** Remove accidental original local-book cover usage from list/card surfaces by making backend payload semantics and Web/Mobile cover selection centralized, explicit, and guardrailed.
 
-**Architecture:** Keep `cover_url` and `path=cover` as compatibility/original-image fields, but make list/card consumers use one thumbnail-first resolver. Backend response builders should emit true thumbnails in thumbnail fields and should not label original `path=cover` URLs as thumbnails. Continue cards should use the same local-book thumbnail helper as shelf, catalog, and source summary.
+**Architecture:** Preserve `cover_url` and `path=cover` as original/compatibility fields. All list/card surfaces must select images through one thumbnail-first contract: structured `cover.thumbnail_url`, then flat `thumbnail_url`, then legacy `cover_url`. Backend builders own API field semantics; Web and Mobile each own one resolver that cleans inputs, respects the same priority, delegates to existing auth/media URL helpers, and never guesses `cover-thumb` URLs.
 
 **Tech Stack:** FastAPI, Pydantic, SQLAlchemy async ORM, React/Vite, Expo React Native, Vitest, pytest, OpenAPI generation.
 
@@ -14,33 +14,72 @@
 
 ## Context
 
-The first cover optimization fixed `/sources?tab=library` by adding `ShelfItem.cover.thumbnail_url`, local-book `cover-thumb` WebP generation, and Web/Mobile shelf consumers that prefer thumbnails.
+The first cover optimization fixed `/sources?tab=library` by adding `ShelfItem.cover.thumbnail_url`, local-book `cover-thumb` WebP generation, and initial Web/Mobile shelf consumers that prefer thumbnails.
 
-Later HARs showed two separate remaining paths:
+Later HARs showed additional paths:
 
 - Web `/nav?collection=reading` used `source-summary` and `catalog/epub`, not the shelf response. This was fixed by adding `thumbnail_url` to those backend payloads and preferring it in Web nav.
-- Mobile `D:\Downloads\network-log.har` still showed original JPEG usage after the backend was already emitting `cover-thumb` fields. The HAR had 89 `local-book` asset requests, all `path=cover`, with `image/jpeg` or `image/png`; it had zero `path=cover-thumb` image requests. Mobile nav/discover builders were still consuming legacy `cover_url` in several places.
+- Mobile `D:\Downloads\network-log.har` still showed original JPEG usage after the backend was already emitting `cover-thumb` fields. The HAR had 89 `local-book` asset requests, all `path=cover`, with `image/jpeg` or `image/png`; it had zero `path=cover-thumb` image requests. Mobile builders were still consuming legacy `cover_url` in several places.
 
-This cleanup plan addresses the remaining code paths that can regress into original-cover usage.
+SubAgent review found that the remaining risk is broader than one component. The codebase needs a durable cover-selection architecture, not another one-off replacement.
 
 ## Definitions
 
 - `path=cover-thumb`: derived thumbnail asset for list/grid/card surfaces. For local books this should be versioned (`v=...`) and usually served as WebP.
 - `path=cover`: original/best available cover. This remains legal for detail/full-size/fallback contexts.
 - `cover.thumbnail_url`: structured thumbnail field on shelf-style items.
-- `thumbnail_url`: flat thumbnail field on summary/catalog/discover-style items.
-- `cover_url`: legacy original/fallback field. It must not be the first choice in list/card surfaces.
-- `cover_image_url`: Continue API field currently consumed by card surfaces; for local books it should be populated with the thumbnail URL when available.
+- `cover.image_url`: structured original/full image field. Do not use this for list/card thumbnails unless a caller explicitly requests detail/full-size behavior.
+- `thumbnail_url`: flat thumbnail field on summary/catalog/discover-style items. It must represent a real thumbnail, not a fallback original.
+- `cover_url`: legacy original/fallback field. It must not be first choice in list/card surfaces.
+- `cover_image_url`: Continue API field currently consumed by card surfaces. For local books it should be populated with the thumbnail URL when available, while the field name remains stable.
+
+## Architectural Contract
+
+### Backend Data Flow
+
+- `app/services/content/local_book_metadata_service.py` owns the original local-book cover URL through `build_local_book_cover_url(record)`. This intentionally returns `/api/content/asset?source_id=local-book:...&path=cover`.
+- `app/services/content/source_subscription_refresh.py` stores that original URL on `SourceItem.cover_url` in `_local_book_entry(record)`.
+- Generated thumbnail metadata belongs in `SourceItem.detail_json["cover"]`, including `thumbnail_asset_key`, `version`, MIME info, dimensions, and fingerprint.
+- `cover_url` should not be rewritten into a thumbnail. It is the original/compatibility field.
+- Backend response builders that expose thumbnail fields should use `app/services/content/cover_resource_service.py` so thumbnail semantics stay centralized.
+- Backend fields named `thumbnail_url` must be `null`/missing when no true thumbnail exists. They must not silently fallback to `cover_url`.
+- Backend card fields that only have one image URL today, such as Continue `cover_image_url`, may use a list/card helper that returns thumbnail first and `cover_url` fallback second.
+
+### Client Data Flow
+
+- Web list/card image selection goes through one resolver, for example `apps/web/src/utils/coverResource.ts` `resolveListCoverImageUrl(item)`.
+- Mobile list/card image selection goes through one resolver, for example `apps/mobile/src/features/sources/sourceCoverUrl.ts` `resolveSourceListCoverUrl(item)`.
+- Resolver priority must be identical on both clients:
+
+```text
+cover.thumbnail_url -> thumbnail_url -> cover_url
+```
+
+- Empty strings and whitespace-only strings count as missing. Do not use raw `??` priority where `""` blocks fallback.
+- Resolvers must delegate to existing URL/auth helpers (`resolveCoverImageUrl` on Web, existing `resolveSourceCoverUrl` / `resolveAssetUrl` behavior on Mobile). Do not synthesize `/api/content/asset?...path=cover-thumb` on the client.
+- Prefetch/render layers are not selectors. They should receive already-selected image URLs from builders/resolvers.
+
+### Hydration Rule
+
+- Shelf hydration should answer: "Does this list/card item have a usable thumbnail candidate?"
+- It should not answer only: "Does this item have any `cover_url`?"
+- A compact shelf response with legacy `cover_url` but no structured/flat thumbnail still needs `include_cover=true` hydration if the UI can show local-book cards.
+
+### Source-Level Discover Boundary
+
+- Current first-party source-level types such as `SourceDiscoverItem`, `SourceSummary`, and `SubscriptionListItem` mostly expose `cover_url` only.
+- Source-level artwork may be remote/logo-like and is not the same as local-book item covers.
+- Client runtime parsers may accept optional `thumbnail_url` / `cover.thumbnail_url` from remote JSON payloads, but shared API types should only grow those fields when backend responses actually emit them.
 
 ## Success Criteria
 
-- Local-book list/card surfaces prefer `cover-thumb` over `cover` on Web and Mobile.
-- `thumbnail_url` fields do not fall back to original `path=cover`; missing thumbnail is represented as `null`/missing and clients explicitly fall back if needed.
-- Continue Learning cards use local-book thumbnails where available.
-- Existing original cover access remains available through `path=cover` and `cover_url` for compatibility/fallback.
+- Local-book list/card surfaces prefer `cover-thumb` over `cover` on Web and Mobile when thumbnail metadata exists.
+- `thumbnail_url` fields do not fallback to original `path=cover`; missing thumbnail is represented as `null`/missing and clients explicitly fallback if needed.
+- Continue Learning cards use local-book thumbnails where available in both EPUB continue branches.
+- Existing original cover access remains available through `path=cover` and `cover_url` for compatibility/fallback/detail contexts.
 - Tests fail before implementation and pass after implementation for each changed path.
-- A lightweight guardrail catches new high-risk direct `cover_url` consumption in list/card code.
-- Fresh HAR recapture should show local-book list/card image requests as `path=cover-thumb&v=...`, with original `path=cover` only in legitimate full-size/fallback paths.
+- Lightweight guardrails catch new high-risk direct `cover_url` consumption in list/card code.
+- Fresh HAR recapture shows local-book list/card image requests as `path=cover-thumb&v=...` when API payloads include thumbnails. Original `path=cover` is allowed only for legitimate fallback/full-size contexts.
 
 ## What JPEG Usage Is Still Legitimate
 
@@ -57,39 +96,47 @@ The bug class is narrower: local-book list/card surfaces requesting `source_id=l
 
 ### Backend
 
-- `app/services/content/continue_items_service.py` emits local-book reading continue card images from `source_item.cover_url`, so Continue Learning can still load original `path=cover`.
-- `app/services/content/content_index_query_service.py` currently falls back `thumbnail_url` to `item.cover_url` when no generated thumbnail exists. This makes `thumbnail_url` ambiguous.
+- `app/services/content/local_book_metadata_service.py` and `app/services/content/source_subscription_refresh.py` are the true origin of original local-book `cover_url`. Preserve this behavior and document it in tests/comments where helpful.
+- `app/services/content/continue_items_service.py` emits local-book reading continue card images from `source_item.cover_url`. Both EPUB continue branches must use the backend list/card helper instead.
+- `app/services/content/content_index_query_service.py` has a fallback expression that can imply `thumbnail_url` may equal `cover_url`. Current code may make this branch mostly unreachable, but it should be cleaned for semantic clarity.
 - `app/services/content/source_subscription_service.py` and `cover_resource_service.py` correctly keep `cover_url`/`cover.image_url` as original and `cover.thumbnail_url` as thumbnail. Preserve this split.
 
 ### Web
 
-- `apps/web/src/views/navDashboard/sourceCards.ts` reading summary/source cards were fixed, but audiobook shelf cards still read `item.cover_url` directly.
-- `apps/web/src/views/sourceSubscriptions/useDiscoverSourceMetrics.ts` subscribed shelf previews read `entry.cover_url` directly and do not request/consume structured shelf cover data consistently.
-- `apps/web/src/views/sourceSubscriptions/useDiscoverSourceMetrics.ts` external discover payload parsing reads only `cover_url`, ignoring `thumbnail_url` or structured `cover.thumbnail_url` if provided.
-- `apps/web/src/views/sourceSubscriptions/DiscoverDeck.tsx` and `apps/web/src/components/nav/MarqueeDiscoverRail.tsx` use source-level `cover_url`. These are less likely to be local-book item covers, but should still go through a shared resolver so future thumbnail fields are honored.
-- `apps/web/src/views/navDashboard/continueItems.ts` consumes `cover_image_url`; the backend should normalize this for local books.
+- `apps/web/src/views/sourceSubscriptions/ShelfItemsGrid.tsx` still uses `item.cover?.thumbnail_url ?? item.cover_url`. It ignores flat `thumbnail_url` and treats empty string as a valid candidate.
+- `apps/web/src/views/sourceSubscriptions/shelfCoverHydration.ts` currently treats `cover_url` as sufficient. It should hydrate when no usable thumbnail candidate exists.
+- `apps/web/src/views/sourceSubscriptions/useDiscoverSourceMetrics.ts` subscribed shelf previews and remote payload parsing still need the unified resolver/priority.
+- `apps/web/src/views/sourceSubscriptions/DiscoverDeck.tsx` and `apps/web/src/components/nav/MarqueeDiscoverRail.tsx` use source-level `cover_url`. These are less likely to be local-book item covers, but should still go through the shared resolver so future thumbnail fields are honored.
+- `apps/web/src/views/navDashboard/sourceCards.ts` active `/nav` uses `buildSourceSummaryPreviewSources`. Legacy/test-only builders such as `buildAudiobookSourceCards` should be migrated or removed from the risk surface, but do not treat them as the current `/nav` HAR root cause.
+- `apps/web/src/views/navDashboard/continueItems.ts` consumes `cover_image_url`; backend should normalize this for local books.
 
 ### Mobile
 
-- Mobile reading nav and source summary builders were fixed to prefer thumbnails.
-- Remaining risk: `apps/mobile/src/features/nav/navDashboardBuilders.ts` discover marquee items still use source-level `item.cover_url`.
-- Remaining risk: `apps/mobile/src/features/sources/screens/DiscoverSourceCard.tsx` fallback uses `item.cover_url`.
-- Remaining risk: `apps/mobile/src/features/sources/useDiscoverSourceMetrics.ts` remote payload parser reads only `cover_url`.
+- Mobile reading nav and source summary builders were fixed to prefer thumbnails, but the existing resolver is not yet the unified contract.
+- `apps/mobile/src/features/sources/sourceCoverUrl.ts` should support structured thumbnail, flat thumbnail, legacy fallback, and empty-string cleanup.
+- `apps/mobile/src/features/nav/navDashboardBuilders.ts` discover marquee items still need resolver-backed selection.
+- `apps/mobile/src/features/sources/screens/DiscoverSourceCard.tsx` fallback uses `item.cover_url` and should use the unified resolver.
+- `apps/mobile/src/features/sources/useDiscoverSourceMetrics.ts` remote payload parser should parse `cover.thumbnail_url`, then `thumbnail_url`, then `cover_url`.
 - `apps/mobile/src/features/nav/screens/NavScreen.tsx` prefetch/render code is not the selector; it downloads whatever `coverImage` upstream builders provide. Fix selectors, not the prefetch layer.
 
 ## Implementation Tasks
 
-### Task 1: Backend Continue Cards Use Local-Book Thumbnails
+### Task 1: Backend Cover Contract And Continue Helper
 
 **Files:**
 - Modify: `app/services/content/cover_resource_service.py`
 - Modify: `app/services/content/continue_items_service.py`
-- Test: `tests/test_content_continue_router_unit.py` or existing continue service/router test file if present
-- Possibly modify generated types if response schema changes; this task should avoid schema changes if `cover_image_url` is reused
+- Test: `tests/test_continue_items_service_unit.py`
+- Optional test: `tests/test_local_book_metadata_service_unit.py` if adding an explicit original-cover contract assertion
 
-**Step 1: Write failing backend test**
+**Step 1: Write failing backend tests**
 
-Add a test that builds an EPUB/local-book continue item whose `SourceItem.detail_json["cover"]` has `thumbnail_asset_key` and `version`, and whose `cover_url` points to `path=cover`.
+Add tests for both EPUB Continue Learning branches in `tests/test_continue_items_service_unit.py`:
+
+- Cursor-based EPUB resume path.
+- Legacy `ContentProgress` fallback path.
+
+Each test should build a local-book `SourceItem` whose `detail_json["cover"]` contains thumbnail metadata and whose `cover_url` points to `path=cover`.
 
 Expected assertion:
 
@@ -106,41 +153,53 @@ Also assert original fallback remains when no thumbnail metadata exists:
 assert item_without_thumb["cover_image_url"].endswith("&path=cover")
 ```
 
+If there is no existing explicit metadata test, add a small contract assertion that `build_local_book_cover_url(record)` still returns `path=cover`, not `path=cover-thumb`.
+
 **Step 2: Verify RED**
 
-Run the targeted continue test.
+Run:
 
-Expected: FAIL because `cover_image_url` is currently `source_item.cover_url`.
+```powershell
+uv run pytest tests/test_continue_items_service_unit.py -q
+```
 
-**Step 3: Implement minimal backend helper**
+Expected: new continue assertions fail because `cover_image_url` currently uses `source_item.cover_url`.
 
-In `app/services/content/cover_resource_service.py`, add one helper that returns the list/card URL for a `SourceItem`:
+**Step 3: Implement backend helper**
+
+In `app/services/content/cover_resource_service.py`, add one helper for backend-owned list/card fields:
 
 ```python
 def build_list_cover_url(item: Any) -> str | None:
     cover = build_shelf_cover_resource(item, include_cover=True)
-    if cover and cover.thumbnail_url:
+    if cover and _clean_optional_string(cover.thumbnail_url):
         return cover.thumbnail_url
     return _clean_optional_string(getattr(item, "cover_url", None))
 ```
 
-Use this in `continue_items_service.py` for EPUB/local-book reading continue rows instead of `source_item.cover_url`.
+Use this helper in both EPUB branches in `continue_items_service.py` instead of `source_item.cover_url`.
+
+Do not change `SourceItem.cover_url` generation in `local_book_metadata_service.py` or `source_subscription_refresh.py`.
 
 **Step 4: Verify GREEN**
 
-Run the targeted continue tests.
+Run:
+
+```powershell
+uv run pytest tests/test_continue_items_service_unit.py -q
+```
 
 Expected: PASS.
 
-### Task 2: Backend Thumbnail Fields Must Not Masquerade As Originals
+### Task 2: Backend Thumbnail Fields Are True Thumbnails
 
 **Files:**
 - Modify: `app/services/content/content_index_query_service.py`
 - Test: `tests/test_content_catalog_router_unit.py`
 
-**Step 1: Write failing test**
+**Step 1: Add/confirm catalog tests**
 
-Add/adjust a catalog test for an indexed EPUB item with `cover_url="...&path=cover"` and no `detail_json["cover"]` metadata.
+Add or confirm a catalog test for an indexed EPUB item with `cover_url="...&path=cover"` and no `detail_json["cover"]` thumbnail metadata.
 
 Expected:
 
@@ -149,13 +208,13 @@ assert item_payload["cover_url"].endswith("&path=cover")
 assert item_payload["thumbnail_url"] is None
 ```
 
-Keep the existing positive test where thumbnail metadata exists:
+Keep the positive thumbnail test:
 
 ```python
 assert item_payload["thumbnail_url"].endswith("&path=cover-thumb&v=v1")
 ```
 
-**Step 2: Verify RED**
+**Step 2: Verify current behavior**
 
 Run:
 
@@ -163,13 +222,13 @@ Run:
 uv run pytest tests/test_content_catalog_router_unit.py::test_epub_catalog_prefers_local_book_thumbnail_url -q
 ```
 
-and the new missing-thumbnail test.
+and the missing-thumbnail test.
 
-Expected: missing-thumbnail test fails because `thumbnail_url` falls back to `item.cover_url`.
+Expected: the missing-thumbnail test may already pass because the fallback branch is mostly unreachable. Treat this as semantic cleanup, not a guaranteed RED.
 
-**Step 3: Implement minimal fix**
+**Step 3: Implement semantic cleanup**
 
-Change:
+Change any catalog `thumbnail_url` fallback that can imply original-as-thumbnail:
 
 ```python
 "thumbnail_url": cover.thumbnail_url if cover else item.cover_url,
@@ -185,7 +244,11 @@ or equivalent that only emits a true thumbnail URL.
 
 **Step 4: Verify GREEN**
 
-Run catalog tests.
+Run:
+
+```powershell
+uv run pytest tests/test_content_catalog_router_unit.py -q
+```
 
 Expected: PASS.
 
@@ -216,7 +279,17 @@ expect(resolveListCoverImageUrl({
 })).toContain("/cover.jpg");
 ```
 
-Also include empty-string cases so `""` does not block fallback.
+Also include empty-string and whitespace-only cases:
+
+```ts
+expect(resolveListCoverImageUrl({
+  cover: { thumbnail_url: " " },
+  thumbnail_url: "",
+  cover_url: "/cover.jpg",
+})).toContain("/cover.jpg");
+```
+
+Add a test that verifies the helper delegates through `resolveCoverImageUrl` for backend/token handling rather than returning raw ad-hoc URLs.
 
 **Step 2: Verify RED**
 
@@ -239,11 +312,16 @@ type CoverLike = {
   cover_url?: string | null;
 };
 
+function cleanOptionalString(value: string | null | undefined) {
+  const cleaned = value?.trim();
+  return cleaned ? cleaned : undefined;
+}
+
 export function resolveListCoverImageUrl(item: CoverLike) {
   return (
-    resolveCoverImageUrl(item.cover?.thumbnail_url) ||
-    resolveCoverImageUrl(item.thumbnail_url) ||
-    resolveCoverImageUrl(item.cover_url) ||
+    resolveCoverImageUrl(cleanOptionalString(item.cover?.thumbnail_url)) ||
+    resolveCoverImageUrl(cleanOptionalString(item.thumbnail_url)) ||
+    resolveCoverImageUrl(cleanOptionalString(item.cover_url)) ||
     undefined
   );
 }
@@ -257,35 +335,45 @@ Run the resolver test.
 
 Expected: PASS.
 
-### Task 4: Web Migrate Remaining List/Card Consumers
+### Task 4: Web Migrate List/Card Consumers And Hydration
 
 **Files:**
-- Modify: `apps/web/src/views/navDashboard/sourceCards.ts`
+- Modify: `apps/web/src/views/sourceSubscriptions/ShelfItemsGrid.tsx`
+- Modify: `apps/web/src/views/sourceSubscriptions/shelfCoverHydration.ts`
 - Modify: `apps/web/src/views/sourceSubscriptions/useDiscoverSourceMetrics.ts`
 - Modify: `apps/web/src/views/sourceSubscriptions/DiscoverDeck.tsx`
 - Modify: `apps/web/src/components/nav/MarqueeDiscoverRail.tsx`
+- Modify as needed: `apps/web/src/views/navDashboard/sourceCards.ts`
+- Test: `apps/web/src/views/sourceSubscriptions/ShelfItemsGrid.test.tsx`
+- Test: `apps/web/src/views/sourceSubscriptions/shelfCoverHydration.test.ts`
+- Add test: `apps/web/src/views/sourceSubscriptions/useDiscoverSourceMetrics.test.ts` if absent
+- Add/modify tests: `apps/web/src/components/nav/MarqueeDiscoverRail.test.tsx` and/or `DiscoverDeck` tests if practical
 - Test: `apps/web/src/views/navDashboard/sourceCards.test.ts`
-- Add/modify tests for source subscription discover metrics/cards if existing test files are present
 
 **Step 1: Write failing tests**
 
 Add tests proving:
 
-- `buildAudiobookSourceCards` prefers `item.cover.thumbnail_url` over `item.cover_url`.
+- `ShelfItemsGrid` uses `cover.thumbnail_url`, then flat `thumbnail_url`, then `cover_url`.
+- `ShelfItemsGrid` treats empty structured thumbnail as missing and falls back.
+- `needsShelfCoverHydration` returns true when an item has `cover_url` but no usable structured/flat thumbnail.
 - Web discover subscribed shelf previews prefer `entry.cover.thumbnail_url` over `entry.cover_url`.
-- Remote discover payload parser prefers `thumbnail_url` / `cover.thumbnail_url` over `cover_url` when those fields are present.
+- Remote discover payload parser prefers `cover.thumbnail_url`, then `thumbnail_url`, then `cover_url`.
+- Source-level discover cards call the shared resolver so future thumbnail fields are honored.
+
+If keeping legacy/test-only nav builders, add a test that `buildAudiobookSourceCards` uses the resolver. If they are truly unused, consider reducing the surface in a separate cleanup instead of presenting them as active `/nav` behavior.
 
 **Step 2: Verify RED**
 
 Run targeted Web tests.
 
-Expected: FAIL because current code reads `cover_url` directly in those paths.
+Expected: FAIL in direct-`cover_url` or `??` priority paths.
 
 **Step 3: Implement minimal migration**
 
 Replace direct list/card cover selection with `resolveListCoverImageUrl`.
 
-For subscribed discover shelf preview metrics, request cover data if needed:
+For subscribed discover shelf preview metrics, keep or add `includeCover: true`:
 
 ```ts
 const shelf = await sourcesApi.getShelf(linkedSubscription.subscription_id, {
@@ -303,14 +391,14 @@ entry.thumbnail_url
 entry.cover_url
 ```
 
-For source-level discover cards, call the resolver even if today only `cover_url` exists. This makes future `thumbnail_url` fields automatically work.
+Update hydration to check for a usable thumbnail candidate, not only any `cover_url`.
 
 **Step 4: Verify GREEN**
 
 Run:
 
 ```powershell
-pnpm --filter @lumoralingo/web test -- src/views/navDashboard/sourceCards.test.ts src/views/sourceSubscriptions
+pnpm --filter @lumoralingo/web test -- src/utils/coverResource.test.ts src/views/navDashboard/sourceCards.test.ts src/views/sourceSubscriptions src/components/nav/MarqueeDiscoverRail.test.tsx
 pnpm --filter @lumoralingo/web typecheck
 pnpm --filter @lumoralingo/web run lint:asset-url
 ```
@@ -320,12 +408,12 @@ Expected: PASS.
 ### Task 5: Mobile Unified List Cover Resolver
 
 **Files:**
-- Modify or create: `apps/mobile/src/features/sources/sourceCoverUrl.ts`
-- Modify or create tests: `apps/mobile/src/features/sources/sourceCoverUrl.test.ts`
+- Modify: `apps/mobile/src/features/sources/sourceCoverUrl.ts`
+- Modify: `apps/mobile/src/features/sources/sourceCoverUrl.test.ts`
 
 **Step 1: Write failing resolver tests**
 
-Extend mobile source cover tests for flat and structured thumbnail priority:
+Extend mobile source cover tests for structured/flat/fallback priority:
 
 ```ts
 expect(resolveSourceListCoverUrl({
@@ -335,7 +423,12 @@ expect(resolveSourceListCoverUrl({
 })).toContain("/thumb.webp");
 ```
 
-Include empty-string fallback behavior.
+Add cases for:
+
+- flat `thumbnail_url` without structured `cover`.
+- structured thumbnail wins over flat thumbnail.
+- empty/whitespace structured thumbnail falls back to flat thumbnail or `cover_url`.
+- no thumbnail falls back to `cover_url`.
 
 **Step 2: Verify RED**
 
@@ -345,17 +438,19 @@ Run:
 pnpm --filter @lumoralingo/mobile exec vitest run src/features/sources/sourceCoverUrl.test.ts
 ```
 
-Expected: FAIL if helper does not exist or does not support flat thumbnail fields.
+Expected: FAIL if current helper does not support flat thumbnail fields or empty-string fallback.
 
 **Step 3: Implement helper**
 
 Centralize mobile list/card resolution with the same priority:
 
-```ts
-cover?.thumbnail_url -> thumbnail_url -> cover_url
+```text
+cover.thumbnail_url -> thumbnail_url -> cover_url
 ```
 
 Use existing auth-aware `resolveSourceCoverUrl` / `resolveAssetUrl` behavior rather than composing URLs.
+
+Keep `resolveSourceShelfCoverUrl` as an alias or wrapper if existing callers/tests use it, but make it call the unified resolver.
 
 **Step 4: Verify GREEN**
 
@@ -363,23 +458,27 @@ Run the targeted mobile test.
 
 Expected: PASS.
 
-### Task 6: Mobile Migrate Remaining List/Card Consumers
+### Task 6: Mobile Migrate List/Card Consumers
 
 **Files:**
 - Modify: `apps/mobile/src/features/nav/navDashboardBuilders.ts`
+- Modify: `apps/mobile/src/features/sources/screens/SourceShelfGrid.tsx` tests if resolver is mocked
 - Modify: `apps/mobile/src/features/sources/screens/DiscoverSourceCard.tsx`
 - Modify: `apps/mobile/src/features/sources/useDiscoverSourceMetrics.ts`
+- Modify types as needed: `packages/api/src/endpoints/sources.ts`
 - Test: `apps/mobile/src/features/nav/navDashboardBuilders.test.ts`
 - Test: `apps/mobile/src/features/sources/useDiscoverSourceMetrics.test.ts`
+- Test: `apps/mobile/src/features/sources/screens/SourceShelfGrid.test.tsx`
 - Add/modify test for `DiscoverSourceCard` if practical
 
 **Step 1: Write failing tests**
 
 Add tests proving:
 
-- `buildDiscoverMarqueeItems` prefers `thumbnail_url` over `cover_url` for reading/audiobook discover items.
+- `buildDiscoverMarqueeItems` prefers thumbnail fields over `cover_url` for reading/audiobook discover items when those fields are available.
 - `DiscoverSourceCard` fallback prefers thumbnail fields over `cover_url` when `previewCoverUrls` is absent.
-- Remote preview payload parsing prefers `cover.thumbnail_url` / `thumbnail_url` over `cover_url`.
+- Remote preview payload parsing prefers `cover.thumbnail_url`, then `thumbnail_url`, then `cover_url`.
+- `SourceShelfGrid` has at least one test that uses the real resolver or otherwise proves rendered image source uses thumbnail over original. Do not rely only on a resolver mock that returns `item.cover_url`.
 
 Existing tests already cover mobile nav source-summary and shelf paths; keep them.
 
@@ -396,6 +495,9 @@ Use the unified mobile resolver in:
 - `buildDiscoverMarqueeItems`
 - `DiscoverSourceCard`
 - `parseDiscoverSourceCoverCandidates`
+- any shelf/list card code that still selects URLs manually
+
+If `SourceDiscoverItem` or related shared API types need optional thumbnail fields, add them only if backend/runtime data can actually provide those fields. For remote JSON-only fields, use narrow local parser types instead of pretending first-party API always emits them.
 
 Keep podcast artwork behavior unchanged.
 
@@ -414,30 +516,34 @@ Expected: tests/typecheck pass; style audit may keep existing unrelated warnings
 ### Task 7: Shared API Type Alignment
 
 **Files:**
-- Modify: `packages/api/src/endpoints/sources.ts`
-- Generated: `apps/web/openapi.json`
-- Generated: `apps/web/src/types/schema.d.ts`
-- Generated: `packages/api/src/schema.d.ts`
+- Modify if needed: `packages/api/src/endpoints/sources.ts`
+- Generated if backend schema changes: `apps/web/openapi.json`
+- Generated if backend schema changes: `apps/web/src/types/schema.d.ts`
+- Generated if backend schema changes: `packages/api/src/schema.d.ts`
 
-**Step 1: Add optional fields where backend supports them**
+**Step 1: Decide which types are real API fields**
 
-If backend source discover/subscription schemas are extended, align shared types:
+Only add fields to first-party shared types when backend responses actually emit them.
+
+Examples:
 
 ```ts
 thumbnail_url?: string | null;
 cover?: CoverResource | null;
 ```
 
-Only add backend fields when a backend response actually emits them. Do not add client-only fantasy fields and assume they exist at runtime.
+Do not add client-only fantasy fields and assume they exist at runtime. If remote discover JSON can optionally contain thumbnail fields, parse those with local runtime types.
 
 **Step 2: Generate types when backend schemas change**
 
-Run:
+If backend schemas changed, run the repository's established type generation:
 
 ```powershell
 pnpm turbo gen:types
 pnpm exec openapi-typescript apps/web/openapi.json -o packages/api/src/schema.d.ts
 ```
+
+If only hand-maintained endpoint helper types changed, run typechecks without regeneration.
 
 **Step 3: Verify typechecks**
 
@@ -451,16 +557,33 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 Expected: PASS.
 
-### Task 8: Cover URL Guardrail
+### Task 8: Cover URL Guardrails
 
 **Files:**
-- Create: `scripts/check_cover_url_priority.py` or JS equivalent under the relevant app scripts directory
-- Modify: root/package scripts only if the project wants this guard in `test:ci`
-- Test: add script unit test if the repo has script tests; otherwise document expected command output
+- Create: `apps/web/scripts/check-cover-url-priority.mjs`
+- Create: `apps/mobile/scripts/check-cover-url-priority.mjs`
+- Modify: `apps/web/package.json` only after false positives are tuned
+- Modify: `apps/mobile/package.json` only after false positives are tuned
 
-**Step 1: Define high-risk patterns**
+**Step 1: Define high-risk scope**
 
-Flag direct thumbnail/card usage patterns such as:
+Start with high-risk list/card directories:
+
+- Web: `apps/web/src/views/navDashboard`, `apps/web/src/views/sourceSubscriptions`, `apps/web/src/components/nav`.
+- Mobile: `apps/mobile/src/features/nav`, `apps/mobile/src/features/sources`.
+
+Ignore:
+
+- generated schemas and type declarations
+- tests that intentionally assert fallback behavior
+- unified resolver files
+- backend compatibility builders
+- detail/full-size contexts with clear naming
+- cache/hydration code that preserves `cover_url` without rendering it
+
+**Step 2: Flag direct priority violations**
+
+Flag patterns such as:
 
 ```text
 resolveCoverImageUrl(item.cover_url)
@@ -468,25 +591,23 @@ resolveCoverImageUrl(entry.cover_url)
 assetUrlResolver(item.cover_url)
 resolveAssetUrl(entry.cover_url)
 resolveSourceCoverUrl(item.cover_url)
+src={item.cover_url}
+source={{ uri: item.cover_url }}
+cover_url before thumbnail_url in the same priority expression
 ```
 
-Allowlist:
+Allowlist entries should be file-specific and include a reason.
 
-- unified resolver files
-- backend compatibility builders
-- tests that intentionally assert fallback behavior
-- detail/full-size image contexts with clear naming
-
-**Step 2: Run guardrail locally**
+**Step 3: Run guardrails locally**
 
 Expected behavior:
 
-- Current direct usages in migrated list/card files should be gone or allowlisted with a reason.
-- New direct card/list usages fail with a clear message telling developers to use the unified resolver.
+- Migrated list/card files should not fail.
+- New direct card/list usage fails with a clear message telling developers to use the approved resolver.
 
-**Step 3: Decide CI integration**
+**Step 4: Decide CI integration**
 
-Recommended: run the guardrail in `pnpm test:ci` only after false positives are low. Until then, keep it as a manual verification command documented in this plan.
+Recommended: wire each guardrail into the app's lint/test script only after false positives are low. Until then, keep it as a manual verification command documented in this plan.
 
 ### Task 9: Final Verification And HAR Recapture
 
@@ -496,18 +617,20 @@ Recommended: run the guardrail in `pnpm test:ci` only after false positives are 
 **Step 1: Run backend focused tests**
 
 ```powershell
-uv run pytest tests/test_source_summary_service_unit.py tests/test_content_catalog_router_unit.py tests/test_content_bundle_router_unit.py tests/test_source_shelf_router_unit.py tests/test_local_book_cover_service_unit.py -q
+uv run pytest tests/test_continue_items_service_unit.py tests/test_source_summary_service_unit.py tests/test_content_catalog_router_unit.py tests/test_content_bundle_router_unit.py tests/test_source_shelf_router_unit.py tests/test_local_book_cover_service_unit.py -q
 ```
 
-Add continue tests to this command once the continue test file is identified.
+Expected: PASS.
 
 **Step 2: Run Web focused tests**
 
 ```powershell
-pnpm --filter @lumoralingo/web test -- src/views/navDashboard src/views/sourceSubscriptions src/utils/coverResource.test.ts
+pnpm --filter @lumoralingo/web test -- src/utils/coverResource.test.ts src/views/navDashboard src/views/sourceSubscriptions src/components/nav/MarqueeDiscoverRail.test.tsx
 pnpm --filter @lumoralingo/web typecheck
 pnpm --filter @lumoralingo/web run lint:asset-url
 ```
+
+Expected: PASS.
 
 **Step 3: Run Mobile focused tests**
 
@@ -517,31 +640,43 @@ pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile run lint:styles
 ```
 
+Expected: tests/typecheck pass; style audit strict checks pass.
+
 **Step 4: Browser/Web recapture**
+
+Use a fresh browser context or disable cache.
 
 Open `/nav?collection=reading` and `/sources?tab=library`.
 
 Expected DOM/network evidence:
 
-- local-book card/list image `src` values use `path=cover-thumb&v=...`.
-- `path=cover` does not appear in card/list image requests when thumbnails exist.
-- fallback cards do not show broken images.
+- At least one local-book card/list item has payload data with both original `cover_url=...path=cover` and thumbnail metadata.
+- Rendered local-book card/list image `src` values use `path=cover-thumb&v=...`.
+- There are zero rendered card/list image requests matching `/api/content/asset` with `source_id=local-book:*` and `path=cover` for items whose payload includes a thumbnail.
+- `path=cover` appears only for items without thumbnails or for documented full-size/detail contexts.
+- Fallback cards do not show broken images.
 
 **Step 5: Mobile HAR recapture**
 
 Capture the same mobile screen that produced `D:\Downloads\network-log.har`.
 
+Filter HAR by:
+
+```text
+/api/content/asset + source_id=local-book + image resource type
+```
+
 Expected HAR evidence:
 
-- `/api/content/asset` local-book list/card requests mostly use `path=cover-thumb&v=...`.
+- For every local-book list/card item whose API payload includes `cover.thumbnail_url` or `thumbnail_url`, the image request uses `path=cover-thumb&v=...`.
 - `image/webp` appears for generated thumbnails.
-- `path=cover` remains only for legitimate fallback/original contexts.
+- `path=cover` remains only when the corresponding payload lacks a thumbnail or when the screen is a documented full-size/detail context.
 
 ## Rollback Plan
 
-- Backend changes keep `cover_url` and `path=cover`, so rollback can be limited to client resolver preference if a thumbnail-specific bug appears.
+- Backend changes keep `cover_url` and `path=cover`, so rollback can be limited to resolver preference if a thumbnail-specific bug appears.
 - If thumbnail generation metadata is missing or corrupt, clients should fall back to `cover_url` rather than breaking images.
-- If the guardrail has false positives, remove it from CI first; do not revert runtime thumbnail preference.
+- If a guardrail has false positives, remove it from CI first; do not revert runtime thumbnail preference.
 
 ## Open Questions
 
