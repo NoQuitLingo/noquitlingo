@@ -23,6 +23,19 @@ from app.services.content.podcast_progress_service import calculate_progress_per
 logger = logging.getLogger(__name__)
 
 
+def _build_episode_artwork_dict(
+    episode_id: int,
+    image_url: str | None,
+) -> dict[str, str | None] | None:
+    if not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
+        "image_url": image_url,
+        "version": None,
+    }
+
+
 def build_episode_progress_fields(
     episode: PodcastEpisode,
     progress: Optional[PodcastEpisodeProgress],
@@ -297,6 +310,10 @@ class PodcastFeedService:
                     "duration_seconds": episode.duration_seconds,
                     "chapters": episode.chapters,
                     "image_url": episode.image_url,
+                    "artwork": _build_episode_artwork_dict(
+                        episode.id,
+                        episode.image_url,
+                    ),
                     "published_at": episode.published_at.isoformat()
                     if episode.published_at
                     else None,

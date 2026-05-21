@@ -5,7 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.models.orm import ContentIndexState, ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentIndexState, ContentSource, SourceItem
 from app.services.content.content_index_repository import upsert_source_item_unit
 from app.services.content.visual_reading_library_service import (
     normalize_comic_problem_reason,
@@ -144,6 +144,9 @@ async def index_comic_content(
             "indexed_generation": generation,
             "indexed_at": utc_now().isoformat(),
         }
+        cover_metadata = book.get("cover")
+        if isinstance(cover_metadata, dict):
+            detail_json["cover"] = dict(cover_metadata)
         if problem_reason:
             detail_json["problem_reason"] = problem_reason
 

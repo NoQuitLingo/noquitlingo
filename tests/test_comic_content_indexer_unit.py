@@ -36,7 +36,12 @@ async def test_index_comic_content_creates_source_items_and_page_units(
                 "format": "cbz",
                 "page_count": 4,
                 "cover_asset_path": "pages/0",
-                "thumbnail_url": "/thumb.jpg",
+                "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=cover-thumb&v=v1",
+                "cover": {
+                    "thumbnail_asset_key": "comic/comic-id/v1-thumb.webp",
+                    "version": "v1",
+                    "thumbnail_mime": "image/webp",
+                },
                 "metadata": {"author": "A"},
             }
         ],
@@ -55,6 +60,8 @@ async def test_index_comic_content_creates_source_items_and_page_units(
     assert source.source_type == "visual-reading"
     assert item.item_id == "comic-id"
     assert item.detail_json["filename"] == "comic.cbz"
+    assert item.detail_json["cover"]["version"] == "v1"
+    assert item.cover_url.endswith("path=cover-thumb&v=v1")
     assert item.detail_json["index_status"] == "indexed"
     assert unit.source_id == "comic:comic-id:0"
     assert unit.progress_unit == "page"

@@ -362,6 +362,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/cover-asset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Cover Asset */
+        get: operations["get_content_cover_asset_api_content_cover_asset_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/continue": {
         parameters: {
             query?: never;
@@ -731,6 +748,40 @@ export interface paths {
         };
         /** Get Episode Image */
         get: operations["get_episode_image_api_podcast_episode__episode_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/feed/{feed_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Feed Artwork */
+        get: operations["get_feed_artwork_api_podcast_feed__feed_id__artwork_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/episode/{episode_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Episode Artwork */
+        get: operations["get_episode_artwork_api_podcast_episode__episode_id__artwork_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4847,6 +4898,7 @@ export interface components {
             }[] | null;
             /** Image Url */
             image_url: string | null;
+            artwork?: components["schemas"]["PodcastArtworkResource"] | null;
             /** Published At */
             published_at: string | null;
             /** Transcript Status */
@@ -5022,6 +5074,7 @@ export interface components {
             episode_count?: number | null;
             /** Category */
             category?: string | null;
+            artwork?: components["schemas"]["PodcastArtworkResource"] | null;
         };
         /** GenerateImageRequest */
         GenerateImageRequest: {
@@ -5853,6 +5906,15 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** PodcastArtworkResource */
+        PodcastArtworkResource: {
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Version */
+            version?: string | null;
         };
         /** PodcastReviewProgressState */
         PodcastReviewProgressState: {
@@ -7986,6 +8048,43 @@ export interface operations {
             };
         };
     };
+    get_content_cover_asset_api_content_cover_asset_get: {
+        parameters: {
+            query: {
+                cover_id: string;
+                variant?: string;
+                v?: string | null;
+                token?: string | null;
+                access_token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                refresh_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_continue_items_api_content_continue_get: {
         parameters: {
             query?: {
@@ -8637,6 +8736,72 @@ export interface operations {
     get_episode_image_api_podcast_episode__episode_id__image_get: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_feed_artwork_api_podcast_feed__feed_id__artwork_get: {
+        parameters: {
+            query?: {
+                variant?: string;
+            };
+            header?: never;
+            path: {
+                feed_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_episode_artwork_api_podcast_episode__episode_id__artwork_get: {
+        parameters: {
+            query?: {
+                variant?: string;
+            };
             header?: never;
             path: {
                 episode_id: number;

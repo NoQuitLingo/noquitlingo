@@ -18,6 +18,11 @@ from app.services.content.local_book_library import (
 )
 from app.services.content.local_book_metadata_service import enrich_local_book_metadata
 from app.services.content.local_book_cover_service import generate_local_book_cover_metadata
+from app.services.content.remote_reading_cover_cache_service import (
+    generate_remote_reading_cover_metadata,
+    get_remote_reading_cover_asset,
+    is_remote_reading_data_image_uri,
+)
 from app.services.content.podcast_service import podcast_service
 from app.services.content.resource_paths import content_paths
 from app.services.content.source_subscription_discover import invalidate_discover_json
@@ -369,7 +374,8 @@ async def refresh_reading_source_items(
     source_detail = source.detail_json if isinstance(source.detail_json, dict) else {}
     items: List[Dict[str, Any]] = []
 
-    if source_detail.get("provider") == builtin_local_provider:
+    is_builtin_local_source = source_detail.get("provider") == builtin_local_provider
+    if is_builtin_local_source:
         items = await run_in_threadpool(_local_book_entries, content_paths.local_books)
     else:
         items_url = source_detail.get("items_url")
@@ -442,23 +448,65 @@ async def refresh_reading_source_items(
 
         existing = existing_items.get(item_id)
         if existing is None:
-            db.add(
-                SourceItem(
-                    source_db_id=source.id,
-                    item_id=item_id,
-                    title=title,
-                    cover_url=cover_url_value,
-                    summary=summary_value,
-                    item_type=item_type,
-                    size_bytes=size_bytes,
-                    status="active",
-                    capabilities_json=capabilities,
-                    detail_json=payload_detail,
-                    resources_json=resources,
-                )
+            item = SourceItem(
+                source_db_id=source.id,
+                item_id=item_id,
+                title=title,
+                cover_url=cover_url_value,
+                summary=summary_value,
+                item_type=item_type,
+                size_bytes=size_bytes,
+                status="active",
+                capabilities_json=capabilities,
+                detail_json=payload_detail,
+                resources_json=resources,
             )
+            db.add(item)
+            await db.flush()
+            if (
+                not is_builtin_local_source
+                and cover_url_value
+                and is_remote_reading_data_image_uri(cover_url_value)
+            ):
+                cover_metadata = await run_in_threadpool(
+                    generate_remote_reading_cover_metadata,
+                    item_db_id=item.id,
+                    cover_url=cover_url_value,
+                    existing_metadata=None,
+                )
+                if cover_metadata:
+                    payload_detail = dict(payload_detail)
+                    payload_detail["original_cover_url"] = cover_url_value
+                    payload_detail["cover"] = cover_metadata
+                    item.detail_json = payload_detail
+                    item.cover_url = None
             changed += 1
             continue
+
+        if (
+            not is_builtin_local_source
+            and cover_url_value
+            and is_remote_reading_data_image_uri(cover_url_value)
+        ):
+            existing_detail = existing.detail_json if isinstance(existing.detail_json, dict) else {}
+            existing_cover = (
+                existing_detail.get("cover")
+                if isinstance(existing_detail.get("cover"), dict)
+                else None
+            )
+            cover_metadata = await run_in_threadpool(
+                generate_remote_reading_cover_metadata,
+                item_db_id=existing.id,
+                cover_url=cover_url_value,
+                existing_metadata=existing_cover,
+            )
+            if cover_metadata:
+                payload_detail["original_cover_url"] = cover_url_value
+                payload_detail["cover"] = cover_metadata
+                cover_url_value = None
+            elif existing_cover and get_remote_reading_cover_asset(existing_cover):
+                payload_detail["cover"] = existing_cover
+                cover_url_value = None
 
         if _update_source_item_if_changed(
             existing,

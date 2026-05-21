@@ -6,8 +6,20 @@ from sqlalchemy import select
 
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.orm import SourceItem
+from app.services.content import remote_reading_cover_cache_service
 from app.services.content import source_subscription_service as subscription_service
 from tests.helpers.epub_fixtures import EpubFixtureSpec, EpubResource, write_epub_fixture
+
+
+def _jpeg_data_uri() -> str:
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+
+    output = BytesIO()
+    Image.new("RGB", (640, 960), "purple").save(output, format="JPEG")
+    return f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
 
 
 async def _get_local_reading_subscription_id(client) -> int:
@@ -368,7 +380,7 @@ async def test_refresh_shelf_for_builtin_reading_source(client, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_shelf_reads_cached_remote_items_after_explicit_refresh(
-    client, monkeypatch
+    client, monkeypatch, tmp_path
 ):
     source_id = "awesome-english-ebooks-02_new_yorker"
 
@@ -401,6 +413,7 @@ async def test_shelf_reads_cached_remote_items_after_explicit_refresh(
                     "item_id": "02_new_yorker/2025.01.06/new_yorker.2025.01.06.epub",
                     "item_type": "book",
                     "title": "The New Yorker 2025-01-06",
+                    "cover_url": _jpeg_data_uri(),
                     "resources": {
                         "native": [
                             {
@@ -425,6 +438,11 @@ async def test_shelf_reads_cached_remote_items_after_explicit_refresh(
         fake_builtin_detail,
     )
     monkeypatch.setattr(subscription_service, "_fetch_json", fake_fetch_json)
+    monkeypatch.setattr(
+        remote_reading_cover_cache_service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
 
     create_resp = await client.post("/api/subscriptions", json={"source_id": source_id})
     assert create_resp.status_code == 200
@@ -437,11 +455,18 @@ async def test_shelf_reads_cached_remote_items_after_explicit_refresh(
     refresh_resp = await client.post(f"/api/subscriptions/{subscription_id}/refresh")
     assert refresh_resp.status_code == 200
 
-    cached_shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    cached_shelf_resp = await client.get(
+        f"/api/subscriptions/{subscription_id}/shelf?include_cover=true"
+    )
     assert cached_shelf_resp.status_code == 200
     items = cached_shelf_resp.json()["items"]
     assert len(items) == 1
     assert items[0]["title"] == "The New Yorker 2025-01-06"
+    assert items[0]["cover_url"] is None
+    assert items[0]["cover"]["thumbnail_url"].startswith(
+        "/api/content/cover-asset?cover_id="
+    )
+    assert "data:image" not in cached_shelf_resp.text
 
 
 @pytest.mark.asyncio

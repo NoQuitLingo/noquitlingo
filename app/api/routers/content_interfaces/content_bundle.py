@@ -15,6 +15,9 @@ from app.services.content.local_book_cover_service import (
     LOCAL_BOOK_SOURCE_TYPE,
     get_local_book_cover_asset,
 )
+from app.services.content.remote_reading_cover_cache_service import (
+    get_remote_reading_cover_asset,
+)
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.epub.asset_service import resolve_document_href
@@ -42,6 +45,12 @@ def _local_book_cover_cache_control(
     ):
         return "private, max-age=31536000, immutable"
     return "private, max-age=86400"
+
+
+def _comic_asset_cache_control(asset_path: str) -> str:
+    if asset_path == "cover-thumb":
+        return "private, max-age=31536000, immutable"
+    return "public, max-age=86400"
 
 
 def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
@@ -202,6 +211,16 @@ async def get_content_asset(
             raise HTTPException(
                 status_code=404, detail="Comic not found or not accessible"
             )
+        if path == "cover-thumb":
+            result = provider.get_cover_thumbnail(resolved)
+            if result is None:
+                raise HTTPException(status_code=404, detail="Comic cover not found")
+            image_data, content_type = result
+            return Response(
+                content=image_data,
+                media_type=content_type,
+                headers={"Cache-Control": _comic_asset_cache_control(path)},
+            )
         try:
             image_data, content_type = provider.get_image(resolved, path)
         except ComicArchiveError as exc:
@@ -209,7 +228,7 @@ async def get_content_asset(
         return Response(
             content=image_data,
             media_type=content_type,
-            headers={"Cache-Control": "public, max-age=86400"},
+            headers={"Cache-Control": _comic_asset_cache_control(path)},
         )
 
     if parsed.source_type == LOCAL_BOOK_SOURCE_TYPE:
@@ -263,6 +282,37 @@ async def get_content_asset(
         raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
 
     return get_epub_image(filename=resolved, image_path=asset_path)
+
+
+@router.get("/api/content/cover-asset")
+async def get_content_cover_asset(
+    cover_id: str,
+    variant: str = "thumb",
+    v: str | None = None,
+    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
+    db: AsyncSession = Depends(get_db),
+):
+    if variant != "thumb":
+        raise HTTPException(status_code=404, detail="Cover asset not found")
+    item = await source_subscription_service.get_accessible_remote_reading_cover_item(
+        db,
+        user_id=user_id,
+        cover_id=cover_id,
+        version=v,
+    )
+    if item is None:
+        raise HTTPException(status_code=404, detail="Cover asset not found")
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    cover_metadata = detail.get("cover") if isinstance(detail.get("cover"), dict) else None
+    result = get_remote_reading_cover_asset(cover_metadata)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Cover asset not found")
+    image_data, content_type = result
+    return Response(
+        content=image_data,
+        media_type=content_type,
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
+    )
 
 
 async def get_article_content(

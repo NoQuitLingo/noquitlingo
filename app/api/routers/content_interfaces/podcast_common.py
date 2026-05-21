@@ -9,6 +9,7 @@ from app.models.content.podcast_schemas import (
     EpisodeResponse,
     FeedDetailResponse,
     FeedResponse,
+    PodcastArtworkResource,
 )
 from app.services.content.resource_paths import content_paths
 
@@ -53,6 +54,29 @@ def build_feed_response(feed: Any, episode_count: int) -> FeedResponse:
         rss_url=feed.rss_url,
         episode_count=episode_count,
         category=feed.category,
+        artwork=build_feed_artwork(feed),
+    )
+
+
+def build_feed_artwork(feed: Any) -> PodcastArtworkResource | None:
+    image_url = getattr(feed, "image_url", None)
+    feed_id = getattr(feed, "id", None)
+    if not isinstance(feed_id, int) or not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return PodcastArtworkResource(
+        thumbnail_url=f"/api/podcast/feed/{feed_id}/artwork?variant=thumb",
+        image_url=image_url,
+    )
+
+
+def build_episode_artwork(ep: dict) -> PodcastArtworkResource | None:
+    image_url = ep.get("image_url")
+    episode_id = ep.get("id")
+    if not isinstance(episode_id, int) or not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return PodcastArtworkResource(
+        thumbnail_url=f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
+        image_url=image_url,
     )
 
 
@@ -67,6 +91,7 @@ def build_episode_response(ep: dict) -> EpisodeResponse:
         duration_seconds=ep["duration_seconds"],
         chapters=ep.get("chapters"),
         image_url=ep.get("image_url"),
+        artwork=build_episode_artwork(ep),
         published_at=ep["published_at"],
         transcript_status=ep["transcript_status"],
         position_seconds=ep.get("position_seconds", 0.0),

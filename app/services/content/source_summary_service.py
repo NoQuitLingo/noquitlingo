@@ -293,6 +293,9 @@ async def _build_content_source_summary(
                     title=_safe_title(feed.get("title"), "Podcast"),
                     subtitle="Podcast channel",
                     cover_url=feed.get("image_url"),
+                    thumbnail_url=(feed.get("artwork") or {}).get("thumbnail_url")
+                    if isinstance(feed.get("artwork"), dict)
+                    else None,
                     summary=feed.get("description"),
                     stat=(
                         f"{feed.get('episode_count')} episodes"

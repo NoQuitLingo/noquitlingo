@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import logging
+import socket
+from io import BytesIO
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlparse
+
+import httpx
+from PIL import Image, ImageOps
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.services.content.resource_paths import content_paths
+
+
+logger = logging.getLogger(__name__)
+
+PODCAST_ARTWORK_THUMB_MAX_SIZE = (320, 320)
+PODCAST_ARTWORK_MAX_BYTES = 5 * 1024 * 1024
+PODCAST_ARTWORK_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=86400"
+_ALLOWED_OUTPUT_MIME = "image/webp"
+
+
+async def get_podcast_artwork_asset(
+    db: AsyncSession,
+    *,
+    scope: Literal["feed", "episode"],
+    scope_id: int,
+    variant: str = "thumb",
+) -> tuple[bytes, str] | None:
+    if variant != "thumb":
+        return None
+    source_url = await _resolve_artwork_url(db, scope=scope, scope_id=scope_id)
+    if not source_url:
+        return None
+    return await get_or_create_podcast_artwork_thumbnail(source_url)
+
+
+async def get_or_create_podcast_artwork_thumbnail(
+    source_url: str,
+) -> tuple[bytes, str] | None:
+    if not _is_allowed_artwork_url(source_url):
+        return None
+    asset_path = _podcast_artwork_cache_path(source_url)
+    if asset_path.is_file():
+        return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
+    try:
+        image_data, _mime = await download_artwork_bytes(source_url)
+        thumbnail_data = _build_thumbnail_bytes(image_data)
+    except Exception as exc:
+        logger.warning("Podcast artwork thumbnail generation failed for %s: %s", source_url, exc)
+        return None
+    asset_path.parent.mkdir(parents=True, exist_ok=True)
+    if not asset_path.is_file():
+        asset_path.write_bytes(thumbnail_data)
+    return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
+
+
+async def download_artwork_bytes(source_url: str) -> tuple[bytes, str]:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
+    }
+    proxy = settings.PROXY_URL if settings.PROXY_URL else None
+    async with httpx.AsyncClient(
+        timeout=10.0,
+        follow_redirects=True,
+        max_redirects=3,
+        proxy=proxy,
+        verify=settings.OUTBOUND_SSL_VERIFY,
+        headers=headers,
+    ) as client:
+        response = await client.get(source_url)
+        response.raise_for_status()
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+        if content_type and not content_type.startswith("image/"):
+            raise ValueError("Artwork response is not an image")
+        data = response.content
+        if not data or len(data) > PODCAST_ARTWORK_MAX_BYTES:
+            raise ValueError("Artwork response is too large")
+        return data, content_type or "image/jpeg"
+
+
+async def _resolve_artwork_url(
+    db: AsyncSession,
+    *,
+    scope: Literal["feed", "episode"],
+    scope_id: int,
+) -> str | None:
+    if scope == "feed":
+        result = await db.execute(select(PodcastFeed.image_url).where(PodcastFeed.id == scope_id))
+        value = result.scalar_one_or_none()
+        return value if isinstance(value, str) and value.strip() else None
+
+    result = await db.execute(
+        select(PodcastEpisode, PodcastFeed)
+        .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+        .where(PodcastEpisode.id == scope_id)
+    )
+    row = result.first()
+    if row is None:
+        return None
+    episode, feed = row
+    for value in (episode.image_url, feed.image_url):
+        if isinstance(value, str) and value.strip():
+            return value
+    return None
+
+
+def _podcast_artwork_cache_path(source_url: str) -> Path:
+    url_hash = hashlib.sha256(source_url.encode("utf-8")).hexdigest()
+    return content_paths.cover_cache / "podcast" / url_hash[:2] / f"{url_hash}-thumb.webp"
+
+
+def _build_thumbnail_bytes(image_data: bytes) -> bytes:
+    if len(image_data) > PODCAST_ARTWORK_MAX_BYTES:
+        raise ValueError("Artwork image is too large")
+    with Image.open(BytesIO(image_data)) as image:
+        normalized = ImageOps.exif_transpose(image)
+        normalized.thumbnail(PODCAST_ARTWORK_THUMB_MAX_SIZE)
+        if normalized.mode not in {"RGB", "RGBA"}:
+            normalized = normalized.convert("RGB")
+        output = BytesIO()
+        normalized.save(output, format="WEBP", quality=82, method=4)
+        return output.getvalue()
+
+
+def _is_allowed_artwork_url(source_url: str) -> bool:
+    parsed = urlparse(source_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+    host = parsed.hostname.strip().lower()
+    if host in {"localhost", "localhost.localdomain"}:
+        return False
+    if _is_private_host(host):
+        return False
+    return True
+
+
+def _is_private_host(host: str) -> bool:
+    try:
+        return _is_private_ip(ipaddress.ip_address(host))
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return False
+    return any(_is_private_ip(ipaddress.ip_address(info[4][0])) for info in infos)
+
+
+def _is_private_ip(address: ipaddress._BaseAddress) -> bool:
+    return any(
+        [
+            address.is_private,
+            address.is_loopback,
+            address.is_link_local,
+            address.is_multicast,
+            address.is_reserved,
+            address.is_unspecified,
+        ]
+    )

@@ -3,6 +3,10 @@ from __future__ import annotations
 from typing import Any
 
 from app.models.content.source_subscription_schemas import CoverResource
+from app.services.content.remote_reading_cover_cache_service import (
+    build_remote_reading_cover_asset_url,
+    is_remote_reading_cover_metadata,
+)
 
 
 LOCAL_BOOK_ASSET_SOURCE_TYPE = "local-book"
@@ -17,12 +21,19 @@ def build_shelf_cover_resource(item: Any, *, include_cover: bool) -> CoverResour
     cover_meta = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
     version = _clean_optional_string(cover_meta.get("version"))
     image_url = _clean_optional_string(getattr(item, "cover_url", None))
-    thumbnail_url = _build_local_book_thumbnail_url(
-        item_id=getattr(item, "item_id", None),
-        detail=detail,
-        cover_meta=cover_meta,
-        version=version,
-    )
+    thumbnail_url = _build_remote_reading_thumbnail_url(cover_meta, version)
+    if thumbnail_url is None:
+        thumbnail_url = _build_podcast_thumbnail_url(item, detail)
+    if thumbnail_url is None:
+        thumbnail_url = _build_local_book_thumbnail_url(
+            item_id=getattr(item, "item_id", None),
+            detail=detail,
+            cover_meta=cover_meta,
+            version=version,
+        )
+
+    if is_remote_reading_cover_metadata(cover_meta) and thumbnail_url is not None:
+        image_url = None
 
     if thumbnail_url is None and image_url is None and version is None:
         return None
@@ -39,6 +50,39 @@ def build_list_cover_url(item: Any) -> str | None:
     if cover and _clean_optional_string(cover.thumbnail_url):
         return cover.thumbnail_url
     return _clean_optional_string(getattr(item, "cover_url", None))
+
+
+def build_shelf_cover_url(item: Any, *, include_cover: bool = True) -> str | None:
+    if not include_cover:
+        return None
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    cover_meta = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
+    if is_remote_reading_cover_metadata(cover_meta):
+        cover = build_shelf_cover_resource(item, include_cover=True)
+        if cover and _clean_optional_string(cover.thumbnail_url):
+            return None
+    return _clean_optional_string(getattr(item, "cover_url", None))
+
+
+def _build_remote_reading_thumbnail_url(
+    cover_meta: dict[str, Any],
+    version: str | None,
+) -> str | None:
+    if not is_remote_reading_cover_metadata(cover_meta):
+        return None
+    cover_id = _clean_optional_string(cover_meta.get("cover_id"))
+    if cover_id is None:
+        return None
+    return build_remote_reading_cover_asset_url(cover_id, version)
+
+
+def _build_podcast_thumbnail_url(item: Any, detail: dict[str, Any]) -> str | None:
+    if getattr(item, "item_type", None) != "podcast_episode":
+        return None
+    episode_id = detail.get("episode_id")
+    if not isinstance(episode_id, int):
+        return None
+    return f"/api/podcast/episode/{episode_id}/artwork?variant=thumb"
 
 
 def _build_local_book_thumbnail_url(

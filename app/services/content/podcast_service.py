@@ -44,6 +44,29 @@ logger = logging.getLogger(__name__)
 ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 
 
+def _build_feed_artwork_dict(feed_id: int, image_url: str | None) -> dict[str, str | None] | None:
+    if not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/feed/{feed_id}/artwork?variant=thumb",
+        "image_url": image_url,
+        "version": None,
+    }
+
+
+def _build_episode_artwork_dict(
+    episode_id: int,
+    image_url: str | None,
+) -> dict[str, str | None] | None:
+    if not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
+        "image_url": image_url,
+        "version": None,
+    }
+
+
 class PodcastService:
     """Service for podcast management."""
 
@@ -276,6 +299,7 @@ class PodcastService:
                 "description": feed.description,
                 "author": feed.author,
                 "image_url": feed.image_url,
+                "artwork": _build_feed_artwork_dict(feed.id, feed.image_url),
                 "rss_url": feed.rss_url,
                 "episode_count": count,
             }
@@ -354,6 +378,10 @@ class PodcastService:
                     "duration_seconds": episode.duration_seconds,
                     "chapters": episode.chapters,
                     "image_url": episode.image_url,
+                    "artwork": _build_episode_artwork_dict(
+                        episode.id,
+                        episode.image_url,
+                    ),
                     "published_at": episode.published_at.isoformat()
                     if episode.published_at
                     else None,
@@ -364,6 +392,7 @@ class PodcastService:
                     "id": feed.id,
                     "title": feed.title,
                     "image_url": feed.image_url,
+                    "artwork": _build_feed_artwork_dict(feed.id, feed.image_url),
                 },
             }
             episodes.append(ep_dict)

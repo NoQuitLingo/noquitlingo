@@ -1,4 +1,3 @@
-import json
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -45,6 +44,17 @@ async def test_proxy_and_image_endpoints(monkeypatch):
         router.podcast_service, "get_episode_image_url", fake_episode_image_url
     )
 
+    async def fake_artwork_asset(db, *, scope, scope_id, variant):
+        _ = db
+        assert variant == "thumb"
+        if scope == "feed" and scope_id == 1:
+            return b"feed-thumb", "image/webp"
+        if scope == "episode" and scope_id == 2:
+            return b"episode-thumb", "image/webp"
+        return None
+
+    monkeypatch.setattr(router, "get_podcast_artwork_asset", fake_artwork_asset)
+
     with pytest.raises(HTTPException):
         await router.get_feed_image(0, db=object())
     ok_feed = await router.get_feed_image(1, db=object())
@@ -54,6 +64,14 @@ async def test_proxy_and_image_endpoints(monkeypatch):
         await router.get_episode_image(0, db=object())
     ok_ep = await router.get_episode_image(2, db=object())
     assert ok_ep["filename"] == "episode_2.jpg"
+
+    feed_artwork = await router.get_feed_artwork(1, db=object())
+    assert feed_artwork.body == b"feed-thumb"
+    assert feed_artwork.media_type == "image/webp"
+    assert feed_artwork.headers["cache-control"].startswith("public, max-age=604800")
+
+    episode_artwork = await router.get_episode_artwork(2, db=object())
+    assert episode_artwork.body == b"episode-thumb"
 
 
 @pytest.mark.asyncio

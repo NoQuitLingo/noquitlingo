@@ -14,6 +14,7 @@ from app.models.content.content_schemas import (
 )
 from app.services.content_providers import epub_provider as epub_provider_module
 from app.services.content_providers.epub_provider import EpubProvider
+from app.services.content import remote_reading_cover_cache_service
 from tests.helpers.epub_fixtures import (
     EpubDocument,
     EpubFixtureSpec,
@@ -816,6 +817,32 @@ async def test_get_content_asset_serves_local_book_cover(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_content_asset_serves_comic_cover_thumb(monkeypatch):
+    class _Provider:
+        def resolve_item_reference(self, item_reference):
+            return "comic.cbz" if item_reference == "comic-id" else None
+
+        def get_image(self, _filename, _image_path):
+            raise AssertionError("cover-thumb must be served from the thumbnail cache")
+
+        def get_cover_thumbnail(self, filename):
+            assert filename == "comic.cbz"
+            return b"thumb", "image/webp"
+
+    monkeypatch.setattr(router, "ComicProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
+    )
+
+    assert response.body == b"thumb"
+    assert response.media_type == "image/webp"
+    assert response.headers["cache-control"] == (
+        "private, max-age=31536000, immutable"
+    )
+
+
+@pytest.mark.asyncio
 async def test_get_content_asset_sets_immutable_cache_for_local_book_thumbnail(
     monkeypatch,
 ):
@@ -898,6 +925,77 @@ async def test_get_content_asset_denies_inaccessible_local_book_cover(monkeypatc
         )
 
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_content_cover_asset_serves_authorized_remote_reading_thumbnail(
+    db_session,
+    client,
+    monkeypatch,
+    tmp_path,
+):
+    from app.models.orm import ContentSource, SourceItem, UserSourceSubscription
+
+    monkeypatch.setattr(
+        remote_reading_cover_cache_service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+    source = ContentSource(
+        source_id="remote-reading:source",
+        source_type="reading",
+        title="Remote Reading",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    db_session.add(
+        UserSourceSubscription(
+            user_id="default_user",
+            source_db_id=source.id,
+            status="active",
+        )
+    )
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="remote-book.epub",
+        title="Remote Book",
+        item_type="book",
+        status="active",
+        detail_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+
+    output = BytesIO()
+    Image.new("RGB", (320, 480), "green").save(output, format="JPEG")
+    data_uri = f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+    metadata = remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
+        item_db_id=item.id,
+        cover_url=data_uri,
+        existing_metadata=None,
+    )
+    assert metadata is not None
+    item.detail_json = {"cover": metadata}
+    await db_session.commit()
+
+    response = await router.get_content_cover_asset(
+        cover_id=metadata["cover_id"],
+        variant="thumb",
+        v=metadata["version"],
+        user_id="default_user",
+        db=db_session,
+    )
+
+    assert response.headers["content-type"] == "image/webp"
+    assert response.headers["cache-control"] == (
+        "private, max-age=31536000, immutable"
+    )
 
 
 def test_get_epub_image_success_not_found_and_error(monkeypatch):

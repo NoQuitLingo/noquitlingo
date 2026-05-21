@@ -22,10 +22,15 @@ from app.models.content.podcast_schemas import (
     SubscribeRequest,
 )
 from app.services.content.podcast_service import podcast_service
+from app.services.content.podcast_artwork_cache_service import (
+    PODCAST_ARTWORK_CACHE_CONTROL,
+    get_podcast_artwork_asset,
+)
 
 from .podcast_common import (
     PODCAST_CATEGORIES,
     build_feed_detail_response,
+    build_feed_artwork,
     proxy_image,
     verify_signed_url,
 )
@@ -55,6 +60,50 @@ async def get_episode_image(episode_id: int, db: AsyncSession = Depends(get_db))
     if not image_url:
         raise HTTPException(status_code=404, detail="Episode has no image")
     return await proxy_image(image_url, f"episode_{episode_id}.jpg")
+
+
+@router.get("/feed/{feed_id}/artwork")
+async def get_feed_artwork(
+    feed_id: int,
+    variant: str = "thumb",
+    db: AsyncSession = Depends(get_db),
+):
+    result = await get_podcast_artwork_asset(
+        db,
+        scope="feed",
+        scope_id=feed_id,
+        variant=variant,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Feed artwork not found")
+    image_data, content_type = result
+    return Response(
+        content=image_data,
+        media_type=content_type,
+        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL},
+    )
+
+
+@router.get("/episode/{episode_id}/artwork")
+async def get_episode_artwork(
+    episode_id: int,
+    variant: str = "thumb",
+    db: AsyncSession = Depends(get_db),
+):
+    result = await get_podcast_artwork_asset(
+        db,
+        scope="episode",
+        scope_id=episode_id,
+        variant=variant,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Episode artwork not found")
+    image_data, content_type = result
+    return Response(
+        content=image_data,
+        media_type=content_type,
+        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL},
+    )
 
 
 @router.get("/search")
@@ -130,6 +179,7 @@ async def subscribe_to_podcast(
             rss_url=feed.rss_url,
             episode_count=episode_count,
             category=feed.category,
+            artwork=build_feed_artwork(feed),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -45,7 +45,13 @@ from app.services.content.book_conversion_service import (
     ensure_local_book_epub,
 )
 from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
-from app.services.content.cover_resource_service import build_shelf_cover_resource
+from app.services.content.cover_resource_service import (
+    build_shelf_cover_resource,
+    build_shelf_cover_url,
+)
+from app.services.content.remote_reading_cover_cache_service import (
+    resolve_remote_reading_cover_id,
+)
 from app.services.content.source_subscription_discover import (
     fetch_discover_json,
 )
@@ -738,7 +744,7 @@ def build_shelf_item(item: SourceItem, *, include_cover: bool = True) -> ShelfIt
         item_db_id=item.id,
         item_id=item.item_id,
         title=item.title,
-        cover_url=item.cover_url if include_cover else None,
+        cover_url=build_shelf_cover_url(item, include_cover=include_cover),
         cover=build_shelf_cover_resource(item, include_cover=include_cover),
         summary=item.summary,
         item_type=item.item_type,
@@ -838,6 +844,47 @@ async def get_accessible_local_book_source_item(
     )
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
+
+
+async def get_accessible_remote_reading_cover_item(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    cover_id: str,
+    version: str | None = None,
+) -> SourceItem | None:
+    parsed = resolve_remote_reading_cover_id(cover_id)
+    if parsed is None:
+        return None
+    item_db_id, signed_version = parsed
+    if version and version != signed_version:
+        return None
+    stmt = (
+        select(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .join(
+            UserSourceSubscription,
+            UserSourceSubscription.source_db_id == ContentSource.id,
+        )
+        .where(SourceItem.id == item_db_id)
+        .where(SourceItem.status == "active")
+        .where(ContentSource.source_type == DiscoverSourceType.READING.value)
+        .where(ContentSource.status == "active")
+        .where(UserSourceSubscription.user_id == user_id)
+        .where(UserSourceSubscription.status == "active")
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    item = result.scalar_one_or_none()
+    if item is None:
+        return None
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    cover_metadata = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
+    if cover_metadata.get("cover_id") != cover_id:
+        return None
+    if cover_metadata.get("version") != signed_version:
+        return None
+    return item
 
 
 async def list_accessible_epub_filenames(

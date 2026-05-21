@@ -4,6 +4,10 @@ import hashlib
 from pathlib import Path
 
 from app.services.content.resource_paths import content_paths
+from app.services.content.comic_cover_service import (
+    build_comic_cover_thumbnail_url,
+    generate_comic_cover_metadata,
+)
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.manifest import build_comic_manifest
 from app.services.content_providers.comic.manifest_cache import comic_manifest_cache
@@ -64,8 +68,14 @@ class ComicLibraryRepository:
 
     def _catalog_item_from_manifest(self, manifest: ComicManifest) -> dict:
         thumbnail_url = None
+        cover_metadata = generate_comic_cover_metadata(manifest)
+        if cover_metadata:
+            thumbnail_url = build_comic_cover_thumbnail_url(
+                manifest.item_id,
+                cover_metadata.get("version") if isinstance(cover_metadata.get("version"), str) else None,
+            )
         if manifest.cover_asset_path:
-            thumbnail_url = (
+            thumbnail_url = thumbnail_url or (
                 f"/api/content/asset?source_id=comic:{manifest.item_id}:0&path={manifest.cover_asset_path}"
             )
         return {
@@ -76,6 +86,7 @@ class ComicLibraryRepository:
             "page_count": manifest.page_count,
             "cover_asset_path": manifest.cover_asset_path,
             "thumbnail_url": thumbnail_url,
+            "cover": cover_metadata,
             "metadata": manifest.metadata.to_dict(),
             "size_bytes": manifest.fingerprint.size_bytes,
             "modified_at": manifest.archive_path.stat().st_mtime,

@@ -5,6 +5,9 @@ from zipfile import ZipFile
 from app.models.content.content_schemas import ContentBundle, SourceType
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
+from app.services.content.comic_cover_service import (
+    get_or_create_comic_cover_thumbnail_asset,
+)
 from app.services.content_providers.comic.library_repository import ComicLibraryRepository
 from app.services.content_providers.comic.manifest_builder import (
     build_comic_bundle_from_manifest,
@@ -81,3 +84,9 @@ class ComicProvider(BaseContentProvider):
             raise ComicArchiveError("Invalid comic page asset path")
         with ZipFile(manifest.archive_path) as zf:
             return zf.read(page.entry_name), page.media_type
+
+    def get_cover_thumbnail(self, filename: str) -> tuple[bytes, str] | None:
+        manifest = self.repository.get_manifest(filename)
+        if manifest is None:
+            return None
+        return get_or_create_comic_cover_thumbnail_asset(manifest)

@@ -1,5 +1,16 @@
+from io import BytesIO
+
+from PIL import Image
+
+from app.services.content import comic_cover_service
 from app.services.content_providers.comic.library_repository import ComicLibraryRepository
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
+
+
+def _jpeg_bytes(color: str = "orange") -> bytes:
+    output = BytesIO()
+    Image.new("RGB", (720, 1080), color).save(output, format="JPEG")
+    return output.getvalue()
 
 
 def test_list_books_reads_main_and_local_roots(tmp_path):
@@ -15,6 +26,26 @@ def test_list_books_reads_main_and_local_roots(tmp_path):
     assert [book["filename"] for book in books] == ["downloaded.cbz", "local/local-book.zip"]
     assert all(book["id"] for book in books)
     assert books[0]["page_count"] == 1
+
+
+def test_list_books_uses_cached_cover_thumbnail_url(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        comic_cover_service,
+        "content_paths",
+        type("Paths", (), {"cover_cache": tmp_path / "cache" / "covers"})(),
+    )
+    main = tmp_path / "main"
+    write_comic_zip_fixture(main / "comic.cbz", {"cover.jpg": _jpeg_bytes()})
+    repo = ComicLibraryRepository(main_dir=main, local_dir=tmp_path / "local")
+
+    [book] = repo.list_books()
+
+    assert book["thumbnail_url"] == (
+        f"/api/content/asset?source_id=comic:{book['id']}:0"
+        f"&path=cover-thumb&v={book['cover']['version']}"
+    )
+    assert book["cover"]["thumbnail_asset_key"].startswith("comic/")
+    assert (comic_cover_service.content_paths.cover_cache / book["cover"]["thumbnail_asset_key"]).is_file()
 
 
 def test_resolve_scoped_filepath_blocks_traversal(tmp_path):

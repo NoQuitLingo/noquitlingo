@@ -49,6 +49,12 @@ class ItunesSearchResult(BaseModel):
     is_subscribed: bool = False
 
 
+class PodcastArtworkResource(BaseModel):
+    thumbnail_url: Optional[str] = None
+    image_url: Optional[str] = None
+    version: Optional[str] = None
+
+
 class Category(BaseModel):
     id: str
     name: str
@@ -71,6 +77,7 @@ class FeedResponse(BaseModel):
     rss_url: str
     episode_count: Optional[int] = None
     category: Optional[str] = None
+    artwork: Optional[PodcastArtworkResource] = None
 
     class Config:
         from_attributes = True
@@ -86,6 +93,7 @@ class EpisodeResponse(BaseModel):
     duration_seconds: Optional[int]
     chapters: Optional[List[dict]] = None
     image_url: Optional[str]
+    artwork: Optional[PodcastArtworkResource] = None
     published_at: Optional[str]
     transcript_status: str
     transcript_segments: Optional[List[dict]] = None  # Time-aligned segments
