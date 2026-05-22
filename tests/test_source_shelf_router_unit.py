@@ -204,6 +204,63 @@ async def test_subscription_shelf_defaults_to_lightweight_cover_payload(
 
 
 @pytest.mark.asyncio
+async def test_subscription_shelf_repairs_stale_remote_inline_covers(
+    client, db_session, monkeypatch, tmp_path
+):
+    source = subscription_service.ContentSource(
+        source_id="awesome-english-ebooks-stale-inline-cover",
+        source_type="reading",
+        title="Stale Inline Covers",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    subscription = subscription_service.UserSourceSubscription(
+        user_id="default_user",
+        source_db_id=source.id,
+        status="active",
+        pinned=False,
+    )
+    db_session.add(subscription)
+    await db_session.flush()
+
+    db_session.add(
+        SourceItem(
+            source_db_id=source.id,
+            item_id="stale-inline-cover.epub",
+            title="Stale Inline Cover",
+            cover_url=_jpeg_data_uri(),
+            item_type="book",
+            status="active",
+            detail_json={"published_at": "2026-01-02"},
+            capabilities_json={"reading": "native"},
+            resources_json={},
+        )
+    )
+    await db_session.commit()
+    monkeypatch.setattr(
+        remote_reading_cover_cache_service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+
+    shelf_resp = await client.get(
+        f"/api/subscriptions/{subscription.id}/shelf?include_cover=true"
+    )
+
+    assert shelf_resp.status_code == 200
+    items = shelf_resp.json()["items"]
+    assert len(items) == 1
+    assert items[0]["cover_url"] is None
+    assert items[0]["cover"]["thumbnail_url"].startswith(
+        "/api/content/cover-asset?cover_id="
+    )
+    assert "data:image" not in shelf_resp.text
+
+
+@pytest.mark.asyncio
 async def test_refresh_shelf_and_mode_flows(client, db_session, monkeypatch):
     async def fake_preview(db, rss_url):
         _ = db

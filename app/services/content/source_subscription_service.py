@@ -49,6 +49,9 @@ from app.services.content.cover_resource_service import (
     build_shelf_cover_resource,
     build_shelf_cover_url,
 )
+from app.services.content.remote_reading_cover_repair_service import (
+    ensure_remote_reading_cover_resource,
+)
 from app.services.content.remote_reading_cover_cache_service import (
     resolve_remote_reading_cover_id,
 )
@@ -784,12 +787,19 @@ async def list_shelf_items(
         return list(items_result.scalars().all())
 
     items = await _query_items()
-    sub.last_opened_at = utc_now()
-    await db.commit()
     ordered_items = _sort_shelf_source_items(items)
-    return [
+    if include_cover:
+        source = await db.get(ContentSource, sub.source_db_id)
+        if source is not None and source.source_type == DiscoverSourceType.READING.value:
+            for item in ordered_items:
+                await ensure_remote_reading_cover_resource(item, source)
+
+    shelf_items = [
         build_shelf_item(item, include_cover=include_cover) for item in ordered_items
     ]
+    sub.last_opened_at = utc_now()
+    await db.commit()
+    return shelf_items
 
 
 async def get_source_item_or_raise(db: AsyncSession, item_db_id: int) -> SourceItem:
