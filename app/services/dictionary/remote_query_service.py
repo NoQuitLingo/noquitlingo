@@ -24,6 +24,7 @@ class RemoteDictionaryQueryService:
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
         self._api_key = api_key.strip()
+        self._client: httpx.AsyncClient | None = None
 
     async def lookup_collins(self, word: str) -> CollinsWord:
         payload = await self._fetch("collins", word)
@@ -36,6 +37,17 @@ class RemoteDictionaryQueryService:
     async def is_ready(self) -> bool:
         return True
 
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(timeout=self._timeout_seconds)
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is None:
+            return
+        await self._client.aclose()
+        self._client = None
+
     async def _fetch(self, source: str, word: str):
         headers = {"X-Dictionary-Service-Key": self._api_key} if self._api_key else None
         logger.info(
@@ -43,27 +55,26 @@ class RemoteDictionaryQueryService:
             source,
             word,
         )
-        async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
-            try:
-                response = await client.get(
-                    f"{self._base_url}/api/dictionary/{source}/{word}",
-                    headers=headers,
-                )
-                response.raise_for_status()
-                payload = response.json()
-                logger.info(
-                    "dictionary_lookup_complete source=%s word=%s remote=true found=%s",
-                    source,
-                    word,
-                    payload.get("found"),
-                )
-                return payload
-            except Exception:
-                logger.exception(
-                    "dictionary_lookup_error source=%s word=%s remote=true",
-                    source,
-                    word,
-                )
-                raise DictionaryServiceClientError(
-                    f"Dictionary service lookup failed for source={source} word={word}"
-                ) from None
+        try:
+            response = await self._get_client().get(
+                f"{self._base_url}/api/dictionary/{source}/{word}",
+                headers=headers,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            logger.info(
+                "dictionary_lookup_complete source=%s word=%s remote=true found=%s",
+                source,
+                word,
+                payload.get("found"),
+            )
+            return payload
+        except Exception:
+            logger.exception(
+                "dictionary_lookup_error source=%s word=%s remote=true",
+                source,
+                word,
+            )
+            raise DictionaryServiceClientError(
+                f"Dictionary service lookup failed for source={source} word={word}"
+            ) from None

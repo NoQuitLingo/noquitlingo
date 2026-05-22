@@ -98,3 +98,54 @@ async def test_remote_client_wraps_http_failures_in_dictionary_service_error(
 
     assert "ldoce" in str(exc_info.value)
     assert "mucus" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_remote_client_reuses_http_client_between_lookups(monkeypatch):
+    from app.services.dictionary.remote_query_service import (
+        RemoteDictionaryQueryService,
+    )
+
+    created_clients: list[dict[str, object]] = []
+    requested_urls: list[str] = []
+
+    class _Response:
+        def __init__(self, payload: dict[str, object]):
+            self._payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._payload
+
+    class _Client:
+        def __init__(self, **kwargs):
+            created_clients.append(kwargs)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url, params=None, headers=None):
+            requested_urls.append(url)
+            if "/ldoce/" in url:
+                return _Response({"word": "mucus", "found": True, "entries": []})
+            return _Response({"word": "mucus", "found": True, "entry": None})
+
+    monkeypatch.setattr(
+        "app.services.dictionary.remote_query_service.httpx.AsyncClient", _Client
+    )
+
+    service = RemoteDictionaryQueryService(base_url="http://dict-service")
+
+    await service.lookup_ldoce("mucus")
+    await service.lookup_collins("mucus")
+
+    assert len(created_clients) == 1
+    assert requested_urls == [
+        "http://dict-service/api/dictionary/ldoce/mucus",
+        "http://dict-service/api/dictionary/collins/mucus",
+    ]
