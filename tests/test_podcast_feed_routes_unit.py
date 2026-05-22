@@ -56,12 +56,14 @@ async def test_proxy_and_image_endpoints(monkeypatch):
     monkeypatch.setattr(router, "get_podcast_artwork_asset", fake_artwork_asset)
 
     missing_feed_artwork = await router.get_feed_artwork(0, db=object())
-    assert missing_feed_artwork.status_code == 200
-    assert missing_feed_artwork.media_type == "image/png"
-    assert missing_feed_artwork.headers["cache-control"] == (
-        router.PODCAST_ARTWORK_FAILURE_CACHE_CONTROL
-    )
-    assert missing_feed_artwork.body.startswith(b"\x89PNG\r\n\x1a\n")
+    assert missing_feed_artwork.status_code == 404
+    assert missing_feed_artwork.headers["cache-control"] == "no-store"
+    assert missing_feed_artwork.body == b""
+
+    missing_episode_artwork = await router.get_episode_artwork(0, db=object())
+    assert missing_episode_artwork.status_code == 404
+    assert missing_episode_artwork.headers["cache-control"] == "no-store"
+    assert missing_episode_artwork.body == b""
 
     with pytest.raises(HTTPException):
         await router.get_feed_image(0, db=object())

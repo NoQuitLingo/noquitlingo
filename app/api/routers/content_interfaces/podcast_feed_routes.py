@@ -1,11 +1,8 @@
 import json
-from functools import lru_cache
-from io import BytesIO
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
-from PIL import Image, ImageDraw
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -27,7 +24,6 @@ from app.models.content.podcast_schemas import (
 from app.services.content.podcast_service import podcast_service
 from app.services.content.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
-    PODCAST_ARTWORK_FAILURE_CACHE_CONTROL,
     get_podcast_artwork_asset,
 )
 
@@ -40,23 +36,13 @@ from .podcast_common import (
 )
 
 router = APIRouter()
-
-@lru_cache(maxsize=1)
-def _podcast_artwork_placeholder_png() -> bytes:
-    image = Image.new("RGB", (320, 320), "#111827")
-    draw = ImageDraw.Draw(image)
-    draw.ellipse((104, 72, 216, 184), fill="#374151")
-    draw.arc((88, 148, 232, 292), start=205, end=335, fill="#9CA3AF", width=18)
-    output = BytesIO()
-    image.save(output, format="PNG", optimize=True)
-    return output.getvalue()
+PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL = "no-store"
 
 
-def _podcast_artwork_placeholder_response() -> Response:
+def _podcast_artwork_unavailable_response() -> Response:
     return Response(
-        content=_podcast_artwork_placeholder_png(),
-        media_type="image/png",
-        headers={"Cache-Control": PODCAST_ARTWORK_FAILURE_CACHE_CONTROL},
+        status_code=404,
+        headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
     )
 
 
@@ -97,7 +83,7 @@ async def get_feed_artwork(
         variant=variant,
     )
     if result is None:
-        return _podcast_artwork_placeholder_response()
+        return _podcast_artwork_unavailable_response()
     image_data, content_type = result
     return Response(
         content=image_data,
@@ -119,7 +105,7 @@ async def get_episode_artwork(
         variant=variant,
     )
     if result is None:
-        return _podcast_artwork_placeholder_response()
+        return _podcast_artwork_unavailable_response()
     image_data, content_type = result
     return Response(
         content=image_data,

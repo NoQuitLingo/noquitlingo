@@ -25,7 +25,6 @@ logger = logging.getLogger(__name__)
 PODCAST_ARTWORK_THUMB_MAX_SIZE = (320, 320)
 PODCAST_ARTWORK_MAX_BYTES = 5 * 1024 * 1024
 PODCAST_ARTWORK_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=86400"
-PODCAST_ARTWORK_FAILURE_CACHE_CONTROL = "public, max-age=900"
 PODCAST_ARTWORK_FAILURE_TTL_SECONDS = 15 * 60
 _ALLOWED_OUTPUT_MIME = "image/webp"
 _PROXY_FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
