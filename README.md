@@ -66,7 +66,7 @@ Optional but recommended:
 
 - Local MDX or MDD dictionary support via `uv sync --extra dictionary`
 - Local dictionary assets under `resources/dictionaries/`
-- Calibre `ebook-convert` on the backend runtime `PATH` when local `MOBI`, `AZW`, or `AZW3` books should open in Reading/Sentence Study
+- Calibre `ebook-convert` on the backend runtime `PATH` when running outside the default Docker image and local `MOBI`, `AZW`, or `AZW3` books should open in Reading/Sentence Study
 
 ## Setup
 
@@ -175,7 +175,7 @@ CONTENT_ROOT/
 
 Local Reading supports EPUB directly. Local `MOBI`, `AZW`, and `AZW3` books are converted to managed EPUB files under `CONTENT_ROOT/cache/converted-epub` through Calibre `ebook-convert`.
 
-Install Calibre so the `ebook-convert` command is visible to the backend process, or set `EBOOK_CONVERT_BINARY` to the executable path. Without it, convertible local books remain catalog-visible but are marked unsupported and are not counted as directly usable Reading/Sentence Study items.
+The default Docker runtime image includes Calibre `ebook-convert` for out-of-the-box conversion. For manual backend runs or custom slim images, install Calibre so the `ebook-convert` command is visible to the backend process, or set `EBOOK_CONVERT_BINARY` to the executable path. Without it, convertible local books remain catalog-visible but are marked unsupported and are not counted as directly usable Reading/Sentence Study items.
 
 ## Documentation
 

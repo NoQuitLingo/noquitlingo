@@ -44,6 +44,9 @@ WORKDIR /app
 # Optional dictionary toolchain toggle.
 # Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
 ARG INSTALL_DICTIONARY_TOOLCHAIN=false
+# Calibre provides ebook-convert for local MOBI/AZW/AZW3 materialization.
+# Enabled by default so local Reading works out of the box in deployed images.
+ARG INSTALL_EBOOK_CONVERT=true
 ARG APT_MIRROR=default
 ARG APT_FORCE_IPV4=true
 ARG HTTP_PROXY=
@@ -80,6 +83,7 @@ RUN set -eux; \
     apt-get $apt_args update; \
     pkgs="build-essential libpq-dev curl"; \
     if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-dev"; fi; \
+    if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then pkgs="$pkgs calibre"; fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
     rm -rf /var/lib/apt/lists/*
 

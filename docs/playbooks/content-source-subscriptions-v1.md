@@ -79,6 +79,7 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 - Local reading format contract:
   - EPUB is native when already readable by the EPUB provider; external local EPUBs can be copied into the managed cache on open.
   - MOBI/AZW/AZW3 are catalog-visible as derivable and materialize to EPUB through Calibre `ebook-convert` before Reading/Sentence Study opens.
+  - Default production Docker images include `ebook-convert`; custom slim/manual runtimes must provide it on `PATH` or configure `EBOOK_CONVERT_BINARY`.
   - Missing `ebook-convert` should leave convertible local books unsupported until Calibre is installed or `EBOOK_CONVERT_BINARY` points to a working converter; do not count those items as directly usable Reading/Sentence Study content.
   - PDF remains catalog-visible but unsupported for Reading/Sentence Study until a separate PDF design exists.
   - Converted EPUBs use the `local-cache/` EPUB provider prefix and must not be written into user/Calibre source folders.
