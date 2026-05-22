@@ -70,56 +70,66 @@ describe("getNativeSentenceTokenStyle", () => {
   });
 
   it("commits a token lookup when drag state is stale after background loading", () => {
-    const onWordPress = vi.fn();
-    const onBenchmarkEvent = vi.fn();
-    const tree = renderTree(
-      <NativeSentence
-        text="Focus on clarity."
-        sentenceIndex={0}
-        onWordPress={onWordPress}
-        onBenchmarkEvent={onBenchmarkEvent}
-        getScrollTouchState={() => ({
-          isScrollActive: true,
-          isDragging: true,
-          isMomentum: false,
-          sinceScrollEndMs: null,
-          sinceMomentumEndMs: null,
+    vi.useFakeTimers();
+    try {
+      const onWordPress = vi.fn();
+      const onBenchmarkEvent = vi.fn();
+      const tree = renderTree(
+        <NativeSentence
+          text="Focus on clarity."
+          sentenceIndex={0}
+          onWordPress={onWordPress}
+          onBenchmarkEvent={onBenchmarkEvent}
+          getScrollTouchState={() => ({
+            isScrollActive: true,
+            isDragging: true,
+            isMomentum: false,
+            sinceScrollEndMs: null,
+            sinceMomentumEndMs: null,
+            sinceLastScrollEventMs: 220,
+          })}
+        />,
+      );
+
+      const token = tree.root.find(
+        (instance) => instance.props?.testID === "token-0-focus",
+      );
+
+      act(() => {
+        token.props.onPressIn({
+          nativeEvent: { pageX: 10, pageY: 20 },
+          stopPropagation: vi.fn(),
+        });
+        token.props.onPressOut({
+          nativeEvent: { pageX: 11, pageY: 20 },
+          stopPropagation: vi.fn(),
+        });
+      });
+
+      // Flush the deferred fallback commit timer.
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+
+      expect(onWordPress).toHaveBeenCalledWith(
+        "focus",
+        "Focus on clarity.",
+        0,
+      );
+      expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "tap",
+          phase: "press-out-commit",
+          dragState: "stale",
           sinceLastScrollEventMs: 220,
-        })}
-      />,
-    );
-
-    const token = tree.root.find(
-      (instance) => instance.props?.testID === "token-0-focus",
-    );
-
-    act(() => {
-      token.props.onPressIn({
-        nativeEvent: { pageX: 10, pageY: 20 },
-        stopPropagation: vi.fn(),
-      });
-      token.props.onPressOut({
-        nativeEvent: { pageX: 11, pageY: 20 },
-        stopPropagation: vi.fn(),
-      });
-    });
-
-    expect(onWordPress).toHaveBeenCalledWith(
-      "focus",
-      "Focus on clarity.",
-      0,
-    );
-    expect(onBenchmarkEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "tap",
-        phase: "press-out-commit",
-        dragState: "stale",
-        sinceLastScrollEventMs: 220,
-      }),
-    );
-    expect(onBenchmarkEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "lookup-handler-start" }),
-    );
+        }),
+      );
+      expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "lookup-handler-start" }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("still cancels a token press during active drag movement", () => {
@@ -166,6 +176,72 @@ describe("getNativeSentenceTokenStyle", () => {
         dragState: "active",
       }),
     );
+  });
+
+  it("aborts the fallback commit when a scroll signal arrives just after press-out", () => {
+    vi.useFakeTimers();
+    try {
+      const onWordPress = vi.fn();
+      const onBenchmarkEvent = vi.fn();
+      let touchState = {
+        isScrollActive: false,
+        isDragging: false,
+        isMomentum: false,
+        sinceScrollEndMs: null as number | null,
+        sinceMomentumEndMs: null as number | null,
+        sinceLastScrollEventMs: null as number | null,
+      };
+      const tree = renderTree(
+        <NativeSentence
+          text="Focus on clarity."
+          sentenceIndex={0}
+          onWordPress={onWordPress}
+          onBenchmarkEvent={onBenchmarkEvent}
+          getScrollTouchState={() => touchState}
+        />,
+      );
+
+      const token = tree.root.find(
+        (instance) => instance.props?.testID === "token-0-focus",
+      );
+
+      act(() => {
+        token.props.onPressIn({
+          nativeEvent: { pageX: 10, pageY: 20 },
+          stopPropagation: vi.fn(),
+        });
+        token.props.onPressOut({
+          nativeEvent: { pageX: 12, pageY: 22 },
+          stopPropagation: vi.fn(),
+        });
+      });
+
+      // Scroll signal arrives after press-out — simulates RN dispatching
+      // onScrollBeginDrag/onScroll a frame after the press is canceled.
+      touchState = {
+        isScrollActive: true,
+        isDragging: true,
+        isMomentum: false,
+        sinceScrollEndMs: null,
+        sinceMomentumEndMs: null,
+        sinceLastScrollEventMs: 5,
+      };
+
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+
+      expect(onWordPress).not.toHaveBeenCalled();
+      expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "tap",
+          phase: "press-out-cancel",
+          cancelReason: "dragging",
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not commit the follow-up token press after drag cancellation", () => {

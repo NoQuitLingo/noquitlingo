@@ -104,6 +104,10 @@ const TOKEN_FALLBACK_MAX_MOVE_PX = 14;
 const TOKEN_DUPLICATE_COMMIT_WINDOW_MS = 250;
 const TOKEN_CANCELED_PRESS_SUPPRESSION_MS = 250;
 const TOKEN_STALE_DRAG_SCROLL_GAP_MS = 160;
+// RN dispatches onPressOut before onScrollBeginDrag/onScroll when a parent
+// ScrollView claims the gesture. Defer the fallback commit so a scroll signal
+// arriving in the next frame can abort it.
+const TOKEN_FALLBACK_COMMIT_DEFER_MS = 30;
 
 const getNow = () =>
   typeof performance !== "undefined" && typeof performance.now === "function"
@@ -131,6 +135,13 @@ type PendingTokenPress = {
 type CanceledTokenPress = {
   spanKey: string;
   canceledAt: number;
+};
+
+type PendingFallbackCommit = {
+  spanKey: string;
+  timerId: ReturnType<typeof setTimeout>;
+  durationMs: number;
+  movePx: number;
 };
 
 const getDragState = (
@@ -320,10 +331,28 @@ export const NativeSentence = React.memo(function NativeSentence({
   >(() => new Set());
   const pendingTokenPressRef = React.useRef<PendingTokenPress | null>(null);
   const canceledTokenPressRef = React.useRef<CanceledTokenPress | null>(null);
+  const pendingFallbackCommitRef =
+    React.useRef<PendingFallbackCommit | null>(null);
   const lastTokenCommitRef = React.useRef<{
     spanKey: string;
     committedAt: number;
   } | null>(null);
+
+  const cancelPendingFallbackCommit = React.useCallback(() => {
+    const pending = pendingFallbackCommitRef.current;
+    if (!pending) {
+      return;
+    }
+    clearTimeout(pending.timerId);
+    pendingFallbackCommitRef.current = null;
+  }, []);
+
+  React.useEffect(
+    () => () => {
+      cancelPendingFallbackCommit();
+    },
+    [cancelPendingFallbackCommit],
+  );
 
   const addLocalMarkerHighlight = React.useCallback((lookupText: string) => {
     const normalizedLookupText = normalizeMarkerLookupText(lookupText);
@@ -519,10 +548,11 @@ export const NativeSentence = React.memo(function NativeSentence({
       };
       canceledTokenPressRef.current = null;
       pendingTokenPressRef.current = null;
+      cancelPendingFallbackCommit();
       emitTapBenchmarkEvent("commit", span);
       handleLookupPress(span);
     },
-    [emitTapBenchmarkEvent, handleLookupPress],
+    [cancelPendingFallbackCommit, emitTapBenchmarkEvent, handleLookupPress],
   );
 
   const shouldSuppressCanceledTokenPress = React.useCallback(
@@ -547,6 +577,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       event.stopPropagation?.();
       onLookupTouchStart?.();
       canceledTokenPressRef.current = null;
+      cancelPendingFallbackCommit();
       pendingTokenPressRef.current = {
         spanKey: span.key,
         lookupText: span.lookupText || "",
@@ -570,7 +601,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       };
       emitTapBenchmarkEvent("press-in", span);
     },
-    [emitTapBenchmarkEvent, onLookupTouchStart],
+    [cancelPendingFallbackCommit, emitTapBenchmarkEvent, onLookupTouchStart],
   );
 
   const handleTokenPressOut = React.useCallback(
@@ -633,7 +664,47 @@ export const NativeSentence = React.memo(function NativeSentence({
       );
 
       if (shouldCommitFallback) {
-        commitLookupOnce(span);
+        // Defer the commit so that a lagging onScrollBeginDrag/onScroll
+        // signal (RN dispatches them a frame after onPressOut when scroll
+        // claims the gesture) can still abort the commit.
+        cancelPendingFallbackCommit();
+        const spanForTimer = span;
+        const timerId = setTimeout(() => {
+          pendingFallbackCommitRef.current = null;
+          const latestState = getScrollTouchState?.() || null;
+          const latestDragState = getDragState(latestState);
+          const scrollSignalArrivedDuringDefer =
+            typeof latestState?.sinceLastScrollEventMs === "number" &&
+            Number.isFinite(latestState.sinceLastScrollEventMs) &&
+            latestState.sinceLastScrollEventMs <=
+              TOKEN_FALLBACK_COMMIT_DEFER_MS;
+
+          if (
+            latestDragState === "active" ||
+            latestState?.isMomentum ||
+            scrollSignalArrivedDuringDefer
+          ) {
+            canceledTokenPressRef.current = {
+              spanKey: spanForTimer.key,
+              canceledAt: getNow(),
+            };
+            pendingTokenPressRef.current = null;
+            emitTapBenchmarkEvent("press-out-cancel", spanForTimer, {
+              durationMs,
+              movePx,
+              cancelReason: "dragging",
+            });
+            return;
+          }
+
+          commitLookupOnce(spanForTimer);
+        }, TOKEN_FALLBACK_COMMIT_DEFER_MS);
+        pendingFallbackCommitRef.current = {
+          spanKey: span.key,
+          timerId,
+          durationMs,
+          movePx,
+        };
       } else {
         canceledTokenPressRef.current = {
           spanKey: span.key,
@@ -642,7 +713,12 @@ export const NativeSentence = React.memo(function NativeSentence({
         pendingTokenPressRef.current = null;
       }
     },
-    [commitLookupOnce, emitTapBenchmarkEvent, getScrollTouchState],
+    [
+      cancelPendingFallbackCommit,
+      commitLookupOnce,
+      emitTapBenchmarkEvent,
+      getScrollTouchState,
+    ],
   );
 
   const spans = lightweight
