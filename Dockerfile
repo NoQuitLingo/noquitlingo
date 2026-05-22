@@ -45,7 +45,7 @@ WORKDIR /app
 # Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
 ARG INSTALL_DICTIONARY_TOOLCHAIN=false
 # Calibre provides ebook-convert for local MOBI/AZW/AZW3 materialization.
-# Enabled by default so local Reading works out of the box in deployed images.
+# Enabled by default, but avoid the full GUI/WebEngine dependency chain.
 ARG INSTALL_EBOOK_CONVERT=true
 ARG APT_MIRROR=default
 ARG APT_FORCE_IPV4=true
@@ -83,9 +83,17 @@ RUN set -eux; \
     apt-get $apt_args update; \
     pkgs="build-essential libpq-dev curl"; \
     if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-dev"; fi; \
-    if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then pkgs="$pkgs calibre"; fi; \
+    if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
+      pkgs="$pkgs calibre-bin fonts-liberation2 libjpeg-turbo-progs libjxr-tools optipng poppler-utils python3-apsw python3-bs4 python3-chm python3-css-parser python3-cssselect python3-dateutil python3-feedparser python3-html2text python3-html5-parser python3-html5lib python3-jeepney python3-lxml python3-markdown python3-mechanize python3-msgpack python3-netifaces python3-pil python3-pkg-resources python3-py7zr python3-pycryptodome python3-pygments python3-pyparsing python3-pyqt6 python3-pyqt6.qtsvg python3-regex python3-routes python3-zeroconf xdg-utils"; \
+    fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
-    rm -rf /var/lib/apt/lists/*
+    if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
+      apt-get $apt_args download calibre; \
+      dpkg-deb -x calibre_*.deb /; \
+      rm -f calibre_*.deb; \
+      rm -rf /usr/lib/x86_64-linux-gnu/dri /usr/lib/x86_64-linux-gnu/libLLVM-15.so* /usr/lib/x86_64-linux-gnu/libz3.so*; \
+    fi; \
+    rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
 
 # Copy backend dependency files
 COPY pyproject.toml uv.lock .
