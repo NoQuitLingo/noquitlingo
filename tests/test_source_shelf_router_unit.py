@@ -119,6 +119,46 @@ def test_build_shelf_item_includes_structured_cover_resource():
     assert lightweight_item.cover is None
 
 
+def test_build_shelf_item_includes_structured_comic_cover_resource():
+    item = cast(
+        SourceItem,
+        SimpleNamespace(
+            id=1,
+            item_id="comic-id",
+            title="Comic",
+            cover_url="/api/content/asset?source_id=comic:comic-id:0&path=cover-thumb&v=v1",
+            summary="summary",
+            item_type="comic_book",
+            detail_json={
+                "cover": {
+                    "thumbnail_asset_key": "comic/comic-id/v1-thumb.webp",
+                    "version": "v1",
+                    "thumbnail_mime": "image/webp",
+                },
+            },
+            resources_json={},
+            updated_at=None,
+            capabilities_json={},
+        ),
+    )
+
+    full_item = subscription_service.build_shelf_item(item)
+    lightweight_item = subscription_service.build_shelf_item(item, include_cover=False)
+
+    assert full_item.cover is not None
+    assert full_item.cover.thumbnail_url == (
+        "/api/content/asset?source_id=comic:comic-id:0&path=cover-thumb&v=v1"
+    )
+    assert full_item.cover.image_url == (
+        "/api/content/asset?source_id=comic:comic-id:0&path=cover-thumb&v=v1"
+    )
+    assert full_item.cover.version == "v1"
+    assert full_item.cover_url == (
+        "/api/content/asset?source_id=comic:comic-id:0&path=cover-thumb&v=v1"
+    )
+    assert lightweight_item.cover is None
+
+
 @pytest.mark.asyncio
 async def test_subscription_shelf_defaults_to_lightweight_cover_payload(
     client, db_session

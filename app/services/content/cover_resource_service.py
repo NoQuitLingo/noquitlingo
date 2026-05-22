@@ -5,6 +5,7 @@ from typing import Any
 from fastapi.concurrency import run_in_threadpool
 
 from app.models.content.source_subscription_schemas import CoverResource
+from app.services.content.comic_cover_service import build_comic_cover_thumbnail_url
 from app.services.content.remote_reading_cover_cache_service import (
     build_remote_reading_cover_asset_url,
     generate_remote_reading_cover_metadata,
@@ -29,8 +30,16 @@ def build_shelf_cover_resource(item: Any, *, include_cover: bool) -> CoverResour
     if thumbnail_url is None:
         thumbnail_url = _build_podcast_thumbnail_url(item, detail)
     if thumbnail_url is None:
+        thumbnail_url = _build_comic_thumbnail_url(
+            item_id=getattr(item, "item_id", None),
+            item_type=getattr(item, "item_type", None),
+            cover_meta=cover_meta,
+            version=version,
+        )
+    if thumbnail_url is None:
         thumbnail_url = _build_local_book_thumbnail_url(
             item_id=getattr(item, "item_id", None),
+            item_type=getattr(item, "item_type", None),
             detail=detail,
             cover_meta=cover_meta,
             version=version,
@@ -127,10 +136,13 @@ def _build_podcast_thumbnail_url(item: Any, detail: dict[str, Any]) -> str | Non
 def _build_local_book_thumbnail_url(
     *,
     item_id: Any,
+    item_type: Any,
     detail: dict[str, Any],
     cover_meta: dict[str, Any],
     version: str | None,
 ) -> str | None:
+    if item_type != "book":
+        return None
     thumbnail_asset_key = _clean_optional_string(cover_meta.get("thumbnail_asset_key"))
     if thumbnail_asset_key is None:
         return None
@@ -146,6 +158,22 @@ def _build_local_book_thumbnail_url(
         f"/api/content/asset?source_id={LOCAL_BOOK_ASSET_SOURCE_TYPE}:{local_book_id}:0"
         f"&path={COVER_THUMB_ASSET_PATH}{suffix}"
     )
+
+
+def _build_comic_thumbnail_url(
+    *,
+    item_id: Any,
+    item_type: Any,
+    cover_meta: dict[str, Any],
+    version: str | None,
+) -> str | None:
+    if item_type != "comic_book":
+        return None
+    thumbnail_asset_key = _clean_optional_string(cover_meta.get("thumbnail_asset_key"))
+    comic_id = _clean_optional_string(item_id)
+    if thumbnail_asset_key is None or comic_id is None:
+        return None
+    return build_comic_cover_thumbnail_url(comic_id, version)
 
 
 def _clean_optional_string(value: Any) -> str | None:
