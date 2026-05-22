@@ -209,13 +209,16 @@ async def get_content_asset(
 
     if parsed.source_type == SourceType.COMIC.value:
         provider = ComicProvider()
-        resolved = provider.resolve_item_reference(parsed.item_id)
+        resolved = await run_in_threadpool(
+            provider.resolve_item_reference,
+            parsed.item_id,
+        )
         if not resolved:
             raise HTTPException(
                 status_code=404, detail="Comic not found or not accessible"
             )
         if path == "cover-thumb":
-            result = provider.get_cover_thumbnail(resolved)
+            result = await run_in_threadpool(provider.get_cover_thumbnail, resolved)
             if result is None:
                 raise HTTPException(status_code=404, detail="Comic cover not found")
             image_data, content_type = result
@@ -225,7 +228,11 @@ async def get_content_asset(
                 headers={"Cache-Control": _comic_asset_cache_control(path)},
             )
         try:
-            image_data, content_type = provider.get_image(resolved, path)
+            image_data, content_type = await run_in_threadpool(
+                provider.get_image,
+                resolved,
+                path,
+            )
         except ComicArchiveError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return Response(
@@ -246,7 +253,8 @@ async def get_content_asset(
         cover_metadata = (
             detail.get("cover") if isinstance(detail.get("cover"), dict) else None
         )
-        result = get_local_book_cover_asset(
+        result = await run_in_threadpool(
+            get_local_book_cover_asset,
             parsed.item_id,
             path,
             cover_metadata=cover_metadata,
@@ -284,7 +292,9 @@ async def get_content_asset(
     if not resolved:
         raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
 
-    return get_epub_image(filename=resolved, image_path=asset_path)
+    return await run_in_threadpool(
+        get_epub_image, filename=resolved, image_path=asset_path
+    )
 
 
 @router.get("/api/content/cover-asset")
@@ -306,8 +316,10 @@ async def get_content_cover_asset(
     if item is None:
         raise HTTPException(status_code=404, detail="Cover asset not found")
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    cover_metadata = detail.get("cover") if isinstance(detail.get("cover"), dict) else None
-    result = get_remote_reading_cover_asset(cover_metadata)
+    cover_metadata = (
+        detail.get("cover") if isinstance(detail.get("cover"), dict) else None
+    )
+    result = await run_in_threadpool(get_remote_reading_cover_asset, cover_metadata)
     if result is None:
         original_cover_url = detail.get("original_cover_url")
         if is_remote_reading_data_image_uri(original_cover_url):
@@ -322,7 +334,10 @@ async def get_content_cover_asset(
                 next_detail["cover"] = repaired_metadata
                 item.detail_json = next_detail
                 await db.commit()
-                result = get_remote_reading_cover_asset(repaired_metadata)
+                result = await run_in_threadpool(
+                    get_remote_reading_cover_asset,
+                    repaired_metadata,
+                )
     if result is None:
         raise HTTPException(status_code=404, detail="Cover asset not found")
     image_data, content_type = result

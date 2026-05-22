@@ -1,3 +1,4 @@
+import threading
 from types import SimpleNamespace
 from typing import Any, cast
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -278,6 +279,32 @@ async def test_get_content_asset_supports_comic(monkeypatch):
 
     assert response.body == b"page"
     assert response.media_type == "image/jpeg"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_runs_comic_provider_work_off_event_loop(monkeypatch):
+    event_loop_thread_id = threading.get_ident()
+    provider_thread_ids: list[int] = []
+
+    class _Provider:
+        def resolve_item_reference(self, item_reference):
+            provider_thread_ids.append(threading.get_ident())
+            return "comic.cbz" if item_reference == "comic-id" else None
+
+        def get_cover_thumbnail(self, filename):
+            provider_thread_ids.append(threading.get_ident())
+            assert filename == "comic.cbz"
+            return b"thumb", "image/webp"
+
+    monkeypatch.setattr(router, "ComicProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
+    )
+
+    assert response.body == b"thumb"
+    assert provider_thread_ids
+    assert all(thread_id != event_loop_thread_id for thread_id in provider_thread_ids)
 
 
 def test_get_content_asset_route_serves_exact_epub_asset_path(monkeypatch):
