@@ -22,10 +22,18 @@ type PodcastArtworkImageProps = {
 };
 
 const styles = StyleSheet.create({
+  frame: {
+    overflow: "hidden",
+  },
   fallback: {
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colorTokens.bg.elevated,
+  },
+  imageFill: {
+    ...StyleSheet.absoluteFillObject,
+    height: "100%",
+    width: "100%",
   },
 });
 
@@ -58,7 +66,7 @@ export function PodcastArtworkImage({
     return (
       <View
         className={className}
-        style={[styles.fallback, style as StyleProp<ViewStyle>]}
+        style={[styles.frame, styles.fallback, style as StyleProp<ViewStyle>]}
         testID={fallbackTestID}
       >
         <Headphones size={fallbackIconSize} color={colorTokens.text.muted} />
@@ -67,19 +75,24 @@ export function PodcastArtworkImage({
   }
 
   return (
-    <Image
+    <View
       className={className}
-      contentFit={contentFit}
-      onError={() => {
-        if (imageUri) {
-          setFailedUris((current) =>
-            current.includes(imageUri) ? current : [...current, imageUri],
-          );
-        }
-      }}
-      source={{ uri: imageUri }}
-      style={style}
-      testID={testID}
-    />
+      style={[styles.frame, style as StyleProp<ViewStyle>]}
+      testID="podcast-artwork-frame"
+    >
+      <Image
+        contentFit={contentFit}
+        onError={() => {
+          if (imageUri) {
+            setFailedUris((current) =>
+              current.includes(imageUri) ? current : [...current, imageUri],
+            );
+          }
+        }}
+        source={{ uri: imageUri }}
+        style={[styles.imageFill, style]}
+        testID={testID}
+      />
+    </View>
   );
 }

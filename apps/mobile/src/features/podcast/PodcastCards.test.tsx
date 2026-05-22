@@ -16,6 +16,13 @@ vi.mock("react-native", async () => {
   return {
     Image: createHostComponent("ReactNativeImage"),
     StyleSheet: {
+      absoluteFillObject: {
+        position: "absolute",
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+      },
       create: (styles: unknown) => styles,
       flatten: (style: unknown) => style,
     },
@@ -93,5 +100,28 @@ describe("PodcastDiscoveryCard artwork", () => {
 
     expect(screen.getByTestId("podcast-artwork-fallback")).toBeTruthy();
     expect(screen.queryByTestId("podcast-artwork-image")).toBeNull();
+  });
+
+  it("renders artwork through a sized native wrapper with an absolute fill image", () => {
+    render(
+      <PodcastDiscoveryCard
+        item={{
+          title: "Backend Thumb",
+          author: "Example",
+          artwork: {
+            thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+          },
+        } as any}
+        onPress={vi.fn()}
+        width={160}
+      />,
+    );
+
+    expect(screen.getByTestId("podcast-artwork-frame")).toBeTruthy();
+    expect(screen.getByTestId("podcast-artwork-image").props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ position: "absolute", left: 0, right: 0 }),
+      ]),
+    );
   });
 });
