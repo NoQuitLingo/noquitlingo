@@ -173,6 +173,10 @@ class Settings(BaseSettings):
     CONTENT_INDEX_STARTUP_PREWARM_ENABLED: bool = True
     CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 300
     CONTENT_INDEX_STARTUP_DELAY_SECONDS: int = 3
+    # Periodic backend refresh for subscribed podcast RSS feeds.
+    PODCAST_AUTO_REFRESH_ENABLED: bool = True
+    PODCAST_AUTO_REFRESH_INTERVAL_SECONDS: int = 12 * 60 * 60
+    PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS: int = 300
 
     # CORS Settings
     # WARNING: Setting to true is insecure for production!

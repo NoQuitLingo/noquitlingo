@@ -426,6 +426,16 @@ class PodcastService:
             initial_delay=initial_delay
         )
 
+    async def start_subscribed_feed_auto_refresher(
+        self,
+        interval_seconds: int,
+        initial_delay: int = 0,
+    ) -> None:
+        await self.feed.start_subscribed_feed_auto_refresher(
+            interval_seconds=interval_seconds,
+            initial_delay=initial_delay,
+        )
+
     async def refresh_trending_cache(self):
         await podcast_trending_service.refresh_trending_cache()
 

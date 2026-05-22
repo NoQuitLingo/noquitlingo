@@ -1,6 +1,6 @@
 import hashlib
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Dict, Optional
 
 import feedparser
@@ -10,7 +10,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastEpisodeProgress,
@@ -338,17 +338,152 @@ class PodcastFeedService:
         if not sub_result.scalar_one_or_none():
             return 0
 
+        return await self.refresh_feed_by_id(db, feed_id, lock=True)
+
+    async def refresh_feed_by_id(
+        self,
+        db: AsyncSession,
+        feed_id: int,
+        *,
+        max_age_seconds: int | None = None,
+        lock: bool = False,
+        skip_locked: bool = False,
+    ) -> int:
         stmt = select(PodcastFeed).where(PodcastFeed.id == feed_id)
+        if lock or skip_locked:
+            stmt = stmt.with_for_update(skip_locked=skip_locked)
         result = await db.execute(stmt)
         feed = result.scalar_one_or_none()
 
         if not feed:
             return 0
 
+        if max_age_seconds is not None:
+            cutoff = utc_now() - timedelta(seconds=max(int(max_age_seconds), 1))
+            last_fetched_at = ensure_utc_datetime(feed.last_fetched_at)
+            if last_fetched_at is not None and last_fetched_at >= cutoff:
+                return 0
+
+        return await self._refresh_feed_record(db, feed)
+
+    async def refresh_due_subscribed_feeds(
+        self,
+        db: AsyncSession,
+        *,
+        max_age_seconds: int,
+    ) -> Dict[str, int]:
+        max_age = max(int(max_age_seconds), 1)
+        cutoff = utc_now() - timedelta(seconds=max_age)
+        subscription_exists = (
+            select(PodcastFeedSubscription.feed_id)
+            .where(PodcastFeedSubscription.feed_id == PodcastFeed.id)
+            .exists()
+        )
+        stmt = (
+            select(PodcastFeed.id)
+            .where(
+                subscription_exists,
+                or_(
+                    PodcastFeed.last_fetched_at.is_(None),
+                    PodcastFeed.last_fetched_at < cutoff,
+                )
+            )
+            .order_by(PodcastFeed.last_fetched_at.asc().nullsfirst(), PodcastFeed.id)
+        )
+        result = await db.execute(stmt)
+        feed_ids = [getattr(feed, "id", feed) for feed in result.scalars().all()]
+
+        feeds_refreshed = 0
+        failed_feeds = 0
+        new_episodes = 0
+        for feed_id in feed_ids:
+            try:
+                count = await self.refresh_feed_by_id(
+                    db,
+                    int(feed_id),
+                    max_age_seconds=max_age,
+                    skip_locked=True,
+                )
+            except Exception as exc:
+                failed_feeds += 1
+                try:
+                    await db.rollback()
+                except Exception:
+                    logger.debug(
+                        "Failed to rollback podcast refresh transaction",
+                        exc_info=True,
+                    )
+                logger.warning(
+                    "Podcast auto-refresh failed for feed_id=%s: %s",
+                    feed_id,
+                    exc,
+                    exc_info=True,
+                )
+                continue
+
+            feeds_refreshed += 1
+            new_episodes += int(count or 0)
+
+        return {
+            "feeds_checked": len(feed_ids),
+            "feeds_refreshed": feeds_refreshed,
+            "failed_feeds": failed_feeds,
+            "new_episodes": new_episodes,
+        }
+
+    async def start_subscribed_feed_auto_refresher(
+        self,
+        interval_seconds: int,
+        initial_delay: int = 0,
+        session_factory=None,
+        sleep=None,
+    ) -> None:
+        import asyncio
+
+        from app.core.db import AsyncSessionLocal
+
+        interval = max(int(interval_seconds), 1)
+        delay = max(int(initial_delay), 0)
+        sleep_fn = sleep or asyncio.sleep
+        session_factory = session_factory or AsyncSessionLocal
+
+        if delay > 0:
+            logger.info(
+                "Podcast subscribed feed auto-refresh: waiting %ss before first run",
+                delay,
+            )
+            await sleep_fn(delay)
+
+        while True:
+            try:
+                async with session_factory() as db:
+                    stats = await self.refresh_due_subscribed_feeds(
+                        db,
+                        max_age_seconds=interval,
+                    )
+                logger.info(
+                    "Podcast subscribed feed auto-refresh complete: checked=%s refreshed=%s failed=%s new_episodes=%s",
+                    stats.get("feeds_checked", 0),
+                    stats.get("feeds_refreshed", 0),
+                    stats.get("failed_feeds", 0),
+                    stats.get("new_episodes", 0),
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "Podcast subscribed feed auto-refresh cycle failed: %s",
+                    exc,
+                    exc_info=True,
+                )
+
+            await sleep_fn(interval)
+
+    async def _refresh_feed_record(self, db: AsyncSession, feed: PodcastFeed) -> int:
         parsed = await self.parse_feed(feed.rss_url)
         episodes_data = parsed["episodes"]
 
-        ep_stmt = select(PodcastEpisode).where(PodcastEpisode.feed_id == feed_id)
+        ep_stmt = select(PodcastEpisode).where(PodcastEpisode.feed_id == feed.id)
         ep_result = await db.execute(ep_stmt)
         existing_episodes = {ep.guid: ep for ep in ep_result.scalars().all()}
 

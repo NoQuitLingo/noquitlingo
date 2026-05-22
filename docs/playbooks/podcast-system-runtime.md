@@ -33,6 +33,14 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Web feed detail uses `q` for paginated filter consistency.
 - `resume_episode` query param can auto-start normal-mode playback for target episode (used by nav continue; avoid unexpected switch to intensive mode).
 
+## Subscribed Feed Auto-Refresh
+
+- Backend startup schedules a subscribed podcast feed refresher when `PODCAST_AUTO_REFRESH_ENABLED=true`.
+- Default cadence is 12 hours via `PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200`; first run delay defaults to `PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300`.
+- The refresher scans shared `PodcastFeed` rows with at least one `PodcastFeedSubscription` and only refreshes feeds whose `last_fetched_at` is missing or older than the cadence.
+- A failed RSS refresh logs a warning and rolls back that feed's transaction without stopping the rest of the cycle.
+- Manual feed refresh and feed-detail silent refresh remain available for immediate user-triggered updates.
+
 ## Progress Authority
 
 - Authoritative podcast progress lives in `podcast_episode_progress` (`PodcastEpisodeProgress`), keyed by `(user_id, episode_id)`.

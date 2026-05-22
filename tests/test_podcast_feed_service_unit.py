@@ -1,8 +1,10 @@
+import asyncio
 from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 
+from app.config import Settings
 from app.services.content.podcast_feed_service import PodcastFeedService
 
 
@@ -33,6 +35,7 @@ class _FakeDB:
         self._results = list(results)
         self.added = []
         self.commits = 0
+        self.rollbacks = 0
 
     async def execute(self, _stmt):
         return self._results.pop(0)
@@ -43,6 +46,9 @@ class _FakeDB:
     async def commit(self):
         self.commits += 1
 
+    async def rollback(self):
+        self.rollbacks += 1
+
 
 class _RecordingDB(_FakeDB):
     def __init__(self, results):
@@ -52,6 +58,29 @@ class _RecordingDB(_FakeDB):
     async def execute(self, stmt):
         self.statements.append(stmt)
         return await super().execute(stmt)
+
+
+class _AsyncSessionContext:
+    def __init__(self, db):
+        self.db = db
+
+    async def __aenter__(self):
+        return self.db
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+class _RollbackSensitiveFeed:
+    def __init__(self, feed_id, db):
+        self._feed_id = feed_id
+        self._db = db
+
+    @property
+    def id(self):
+        if self._db.rollbacks:
+            raise RuntimeError("expired after rollback")
+        return self._feed_id
 
 
 @pytest.mark.asyncio
@@ -168,7 +197,7 @@ async def test_refresh_feed_upserts_episodes_without_duplication(monkeypatch):
 
     monkeypatch.setattr(service, "parse_feed", _fake_parse_feed)
 
-    db = _FakeDB(
+    db = _RecordingDB(
         [
             _ExecResult(scalar_one_or_none=SimpleNamespace(id=1)),
             _ExecResult(scalar_one_or_none=feed),
@@ -179,10 +208,168 @@ async def test_refresh_feed_upserts_episodes_without_duplication(monkeypatch):
     new_count = await service.refresh_feed(db, user_id="u1", feed_id=1)
 
     assert new_count == 1
+    feed_select = str(db.statements[1].compile(compile_kwargs={"literal_binds": True}))
+    assert "for update" in feed_select.lower()
     assert existing_episode.duration_seconds == 111
     assert existing_episode.file_size == 321
     assert len(db.added) == 1
     assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_refresh_due_subscribed_feeds_refreshes_due_subscribed_feeds(monkeypatch):
+    service = PodcastFeedService()
+    feeds = [SimpleNamespace(id=10), SimpleNamespace(id=11)]
+    db = _RecordingDB([_ExecResult(scalars_all=feeds)])
+    refreshed_feed_ids = []
+
+    async def _fake_refresh_feed_by_id(db_arg, feed_id, **kwargs):
+        assert db_arg is db
+        assert kwargs == {"max_age_seconds": 12 * 60 * 60, "skip_locked": True}
+        refreshed_feed_ids.append(feed_id)
+        return {10: 3, 11: 0}[feed_id]
+
+    monkeypatch.setattr(service, "refresh_feed_by_id", _fake_refresh_feed_by_id)
+
+    result = await service.refresh_due_subscribed_feeds(
+        db,
+        max_age_seconds=12 * 60 * 60,
+    )
+
+    compiled = str(db.statements[0].compile(compile_kwargs={"literal_binds": True}))
+    compiled_lower = compiled.lower()
+
+    assert result == {
+        "feeds_checked": 2,
+        "feeds_refreshed": 2,
+        "failed_feeds": 0,
+        "new_episodes": 3,
+    }
+    assert refreshed_feed_ids == [10, 11]
+    assert "podcast_feed_subscriptions" in compiled_lower
+    assert "last_fetched_at" in compiled_lower
+    assert "is null" in compiled_lower
+    assert "distinct" not in compiled_lower
+
+
+@pytest.mark.asyncio
+async def test_refresh_due_subscribed_feeds_continues_after_feed_failure(monkeypatch):
+    service = PodcastFeedService()
+    feeds = [SimpleNamespace(id=10), SimpleNamespace(id=11)]
+    db = _FakeDB([_ExecResult(scalars_all=feeds)])
+    refreshed_feed_ids = []
+
+    async def _fake_refresh_feed_by_id(_db, feed_id, **_kwargs):
+        refreshed_feed_ids.append(feed_id)
+        if feed_id == 10:
+            raise RuntimeError("rss unavailable")
+        return 4
+
+    monkeypatch.setattr(service, "refresh_feed_by_id", _fake_refresh_feed_by_id)
+
+    result = await service.refresh_due_subscribed_feeds(
+        db,
+        max_age_seconds=12 * 60 * 60,
+    )
+
+    assert result == {
+        "feeds_checked": 2,
+        "feeds_refreshed": 1,
+        "failed_feeds": 1,
+        "new_episodes": 4,
+    }
+    assert refreshed_feed_ids == [10, 11]
+    assert db.rollbacks == 1
+
+
+@pytest.mark.asyncio
+async def test_refresh_due_subscribed_feeds_does_not_read_feed_objects_after_rollback(
+    monkeypatch,
+):
+    service = PodcastFeedService()
+    db = _FakeDB([])
+    db._results = [
+        _ExecResult(
+            scalars_all=[
+                _RollbackSensitiveFeed(10, db),
+                _RollbackSensitiveFeed(11, db),
+            ]
+        )
+    ]
+    refreshed_feed_ids = []
+
+    async def _fake_refresh_feed_by_id(_db, feed_id, **_kwargs):
+        refreshed_feed_ids.append(feed_id)
+        if feed_id == 10:
+            raise RuntimeError("rss unavailable")
+        return 1
+
+    monkeypatch.setattr(service, "refresh_feed_by_id", _fake_refresh_feed_by_id)
+
+    result = await service.refresh_due_subscribed_feeds(
+        db,
+        max_age_seconds=12 * 60 * 60,
+    )
+
+    assert result == {
+        "feeds_checked": 2,
+        "feeds_refreshed": 1,
+        "failed_feeds": 1,
+        "new_episodes": 1,
+    }
+    assert refreshed_feed_ids == [10, 11]
+
+
+@pytest.mark.asyncio
+async def test_start_subscribed_feed_auto_refresher_runs_after_startup_delay(monkeypatch):
+    service = PodcastFeedService()
+    db = object()
+    sleep_calls = []
+    refresh_calls = []
+
+    async def _fake_refresh_due_subscribed_feeds(db_arg, *, max_age_seconds):
+        assert db_arg is db
+        refresh_calls.append(max_age_seconds)
+        return {
+            "feeds_checked": 1,
+            "feeds_refreshed": 1,
+            "failed_feeds": 0,
+            "new_episodes": 2,
+        }
+
+    async def _fake_sleep(seconds):
+        sleep_calls.append(seconds)
+        if seconds == 30:
+            raise asyncio.CancelledError()
+
+    monkeypatch.setattr(
+        service,
+        "refresh_due_subscribed_feeds",
+        _fake_refresh_due_subscribed_feeds,
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await service.start_subscribed_feed_auto_refresher(
+            interval_seconds=30,
+            initial_delay=5,
+            session_factory=lambda: _AsyncSessionContext(db),
+            sleep=_fake_sleep,
+        )
+
+    assert sleep_calls == [5, 30]
+    assert refresh_calls == [30]
+
+
+def test_podcast_auto_refresh_settings_default_to_twelve_hours(monkeypatch):
+    monkeypatch.delenv("PODCAST_AUTO_REFRESH_ENABLED", raising=False)
+    monkeypatch.delenv("PODCAST_AUTO_REFRESH_INTERVAL_SECONDS", raising=False)
+    monkeypatch.delenv("PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS", raising=False)
+
+    configured = Settings(_env_file=None)
+
+    assert configured.PODCAST_AUTO_REFRESH_ENABLED is True
+    assert configured.PODCAST_AUTO_REFRESH_INTERVAL_SECONDS == 12 * 60 * 60
+    assert configured.PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS == 300
 
 
 @pytest.mark.asyncio

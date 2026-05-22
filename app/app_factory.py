@@ -70,6 +70,22 @@ async def lifespan(app: FastAPI):
     )
     background_tasks.append(("podcast_cache_refresher", podcast_refresher_task))
 
+    podcast_auto_refresh_interval = int(
+        settings.PODCAST_AUTO_REFRESH_INTERVAL_SECONDS or 0
+    )
+    if settings.PODCAST_AUTO_REFRESH_ENABLED and podcast_auto_refresh_interval > 0:
+        podcast_auto_refresh_task = asyncio.create_task(
+            podcast_service.start_subscribed_feed_auto_refresher(
+                interval_seconds=podcast_auto_refresh_interval,
+                initial_delay=int(
+                    settings.PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS or 0
+                ),
+            )
+        )
+        background_tasks.append(
+            ("podcast_subscribed_feed_auto_refresh", podcast_auto_refresh_task)
+        )
+
     from app.services.content.content_analysis import content_analysis_service
     from app.services.content.source_subscription_service import (
         prewarm_discover_sources_cache,
