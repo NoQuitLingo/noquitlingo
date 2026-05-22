@@ -15,6 +15,18 @@ describe("resolveSentenceStudyBootstrapTarget", () => {
     });
   });
 
+  it("removes unit format suffix when deriving book id from epub source", () => {
+    expect(
+      resolveSentenceStudyBootstrapTarget(
+        "?source_id=epub%3A50e4830c9f80152e%40u2%3A3&sentence=12",
+      ),
+    ).toEqual({
+      sourceId: "epub:50e4830c9f80152e@u2:3",
+      preferredBookId: "50e4830c9f80152e",
+      sentenceIndex: 12,
+    });
+  });
+
   it("falls back to book_id when source_id is missing", () => {
     expect(
       resolveSentenceStudyBootstrapTarget(

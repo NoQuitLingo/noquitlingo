@@ -14,6 +14,19 @@ describe("resolveReadingBootstrapTarget", () => {
     });
   });
 
+  it("removes unit format suffix when deriving book id from epub source", () => {
+    expect(
+      resolveReadingBootstrapTarget(
+        "?source_id=epub%3A50e4830c9f80152e%40u2%3A3",
+      ),
+    ).toEqual({
+      sourceId: "epub:50e4830c9f80152e@u2:3",
+      preferredBookId: "50e4830c9f80152e",
+      reviewMode: null,
+      reviewItemId: null,
+    });
+  });
+
   it("falls back to book_id when source_id is missing", () => {
     expect(resolveReadingBootstrapTarget("?book_id=fac03dbac40b30c7")).toEqual({
       sourceId: null,

@@ -11,7 +11,8 @@ const parseEpubItemIdFromSourceId = (sourceId: string): string | null => {
   const segments = trimmed.split(":");
   if (segments.length < 3) return null;
   const itemId = segments[1]?.trim();
-  return itemId ? itemId : null;
+  if (!itemId) return null;
+  return itemId.endsWith("@u2") ? itemId.slice(0, -"@u2".length) : itemId;
 };
 
 export const resolveReadingBootstrapTarget = (
