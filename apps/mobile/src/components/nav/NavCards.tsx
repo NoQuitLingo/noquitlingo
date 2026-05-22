@@ -6,14 +6,20 @@ import {
   View,
 } from "react-native";
 import { ArrowRight, Compass } from "lucide-react-native";
-import { buildImageSource, withTone } from "../../utils/navHelpers";
+import { withTone } from "../../utils/navHelpers";
 import { surfaceStyles } from "../../styles/surfaces";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverImage";
 
 const navCardStyles = StyleSheet.create({
   fallbackTitleOverlay: {
     backgroundColor: rgbaToken("249, 250, 251", 0.8),
+  },
+  imageFill: {
+    ...StyleSheet.absoluteFillObject,
+    height: "100%",
+    width: "100%",
   },
   pillSurfaceStrong: {
     backgroundColor: rgbaToken("249, 250, 251", 0.9),
@@ -65,6 +71,7 @@ export function CoverCard({
   coverGlyph,
   coverImage,
   toneIndex,
+  imageAuthToken,
   typeLabel,
   modeBadge,
   chapterBadge,
@@ -77,6 +84,7 @@ export function CoverCard({
   subtitle: string;
   coverGlyph: string;
   coverImage?: string;
+  imageAuthToken?: string | null;
   toneIndex: number;
   typeLabel: string;
   modeBadge?: string;
@@ -87,7 +95,7 @@ export function CoverCard({
   showBorder?: boolean;
 }) {
   const tone = withTone(toneIndex);
-  const imageSource = coverImage ? buildImageSource(coverImage) : null;
+  const imageSource = buildSourceCoverImageSource(coverImage, imageAuthToken);
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
   const progressLabel =
     typeof progress === "number"
@@ -116,7 +124,7 @@ export function CoverCard({
         <Image
           source={imageSource}
           resizeMode="cover"
-          className="absolute inset-0"
+          style={navCardStyles.imageFill}
         />
       ) : (
         <View
@@ -222,8 +230,10 @@ export function CoverCard({
 }
 
 export function MiniCoverStack({
+  imageAuthToken,
   sources,
 }: {
+  imageAuthToken?: string | null;
   sources: Array<{
     toneIndex: number;
     coverGlyph: string;
@@ -236,9 +246,10 @@ export function MiniCoverStack({
     <View className="h-14 w-[104px] flex-row items-end justify-end">
       {previewSources.map((source, idx) => {
         const tone = withTone(source.toneIndex);
-        const imageSource = source.coverImage
-          ? buildImageSource(source.coverImage)
-          : null;
+        const imageSource = buildSourceCoverImageSource(
+          source.coverImage,
+          imageAuthToken,
+        );
         return (
           <View
             key={`${source.coverGlyph}-${idx}`}
@@ -255,7 +266,7 @@ export function MiniCoverStack({
               <Image
                 source={imageSource}
                 resizeMode="cover"
-                className="absolute inset-0"
+                style={navCardStyles.imageFill}
               />
             ) : null}
             <Text className="text-[9px] font-bold text-text-primary">

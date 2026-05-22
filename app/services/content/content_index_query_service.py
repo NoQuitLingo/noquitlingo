@@ -14,7 +14,9 @@ from app.models.orm import (
 )
 from app.services.content.cover_resource_service import (
     build_payload_cover_url,
-    ensure_shelf_cover_resource,
+)
+from app.services.content.remote_reading_cover_repair_service import (
+    ensure_remote_reading_cover_resource,
 )
 from app.services.content.content_catalog_service import (
     EPUB_UNIT_METADATA_FIELDS,
@@ -163,10 +165,10 @@ async def list_indexed_epub_catalog(
     rows = await _indexed_epub_items(db, user_id)
     items: list[dict[str, Any]] = []
     cover_repaired = False
-    for item, _source in rows:
+    for item, source in rows:
         detail = _detail(item)
         filename = _filename(item)
-        cover, repaired = await ensure_shelf_cover_resource(item)
+        cover, repaired = await ensure_remote_reading_cover_resource(item, source)
         cover_repaired = cover_repaired or repaired
         items.append(
             {

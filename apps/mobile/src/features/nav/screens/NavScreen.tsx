@@ -689,7 +689,7 @@ export default function NavScreen() {
     (uri?: string) => {
       if (!uri) return undefined;
       if (!isProtectedAssetUrl(uri)) return uri;
-      return protectedCoverUriMap[withAuthNonce(uri)];
+      return protectedCoverUriMap[withAuthNonce(uri)] || uri;
     },
     [protectedCoverUriMap],
   );
@@ -941,6 +941,7 @@ export default function NavScreen() {
 
       {shouldRenderVirtualizedCollection ? (
         <NavSourceGrid
+          imageAuthToken={imageAuthToken}
           sources={activeCollectionSources}
           sourceCardWidth={sourceCardWidth}
           resolveRenderCoverUri={resolveRenderCoverUri}
@@ -1079,6 +1080,7 @@ export default function NavScreen() {
                                 coverImage={resolveRenderCoverUri(
                                   item.coverImage,
                                 )}
+                                imageAuthToken={imageAuthToken}
                                 toneIndex={index + 1}
                                 typeLabel={item.type}
                                 modeBadge={item.modeBadge}
@@ -1204,6 +1206,7 @@ export default function NavScreen() {
                               </View>
 
                               <MiniCoverStack
+                                imageAuthToken={imageAuthToken}
                                 sources={sourceList
                                   .slice(0, 3)
                                   .map((source) => ({
@@ -1318,6 +1321,7 @@ export default function NavScreen() {
                           subtitle={source.subtitle}
                           coverGlyph={source.coverGlyph}
                           coverImage={resolveRenderCoverUri(source.coverImage)}
+                          imageAuthToken={imageAuthToken}
                           toneIndex={source.toneIndex}
                           typeLabel={
                             source.sourceType === "epub"
@@ -1439,6 +1443,7 @@ export default function NavScreen() {
                   subtitle={activeSource.subtitle}
                   coverGlyph={activeSource.coverGlyph}
                   coverImage={resolveRenderCoverUri(activeSource.coverImage)}
+                  imageAuthToken={imageAuthToken}
                   toneIndex={activeSource.toneIndex}
                   typeLabel={
                     activeSource.sourceType === "epub"

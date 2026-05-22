@@ -10,6 +10,7 @@ import {
 } from "./components/NavHomeSkeleton";
 
 export type MobileSourceCardRendererProps = {
+  imageAuthToken?: string | null;
   source: SourceCard;
   sourceCardWidth: number;
   resolveRenderCoverUri: (uri?: string) => string | undefined;

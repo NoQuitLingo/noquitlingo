@@ -21,6 +21,7 @@ const WINDOW_SIZE = 5;
 export const NAV_SOURCE_GRID_COLUMN_GAP = 14;
 
 type NavSourceGridProps = {
+  imageAuthToken?: string | null;
   sources: SourceCard[];
   sourceCardWidth: number;
   resolveRenderCoverUri: (uri?: string) => string | undefined;
@@ -32,6 +33,7 @@ type NavSourceGridProps = {
 };
 
 type SourceGridCardProps = {
+  imageAuthToken?: string | null;
   source: SourceCard;
   cellStyle: StyleProp<ViewStyle>;
   resolveRenderCoverUri: (uri?: string) => string | undefined;
@@ -116,6 +118,7 @@ const problemBadgeTestId = (sourceId: string) =>
 
 const SourceGridCard = memo(function SourceGridCard({
   cellStyle,
+  imageAuthToken,
   onOpenSource,
   renderSourceCard,
   resolveRenderCoverUri,
@@ -135,6 +138,7 @@ const SourceGridCard = memo(function SourceGridCard({
       <View className="mb-2" style={cellStyle}>
         {renderSourceCard({
           source,
+          imageAuthToken,
           sourceCardWidth,
           resolveRenderCoverUri,
           onOpenSource,
@@ -152,6 +156,7 @@ const SourceGridCard = memo(function SourceGridCard({
           subtitle={source.subtitle}
           coverGlyph={source.coverGlyph}
           coverImage={resolveRenderCoverUri(source.coverImage)}
+          imageAuthToken={imageAuthToken}
           toneIndex={source.toneIndex}
           typeLabel={
             source.sourceType === "epub" ? "EPUB" : source.sourceType.toUpperCase()
@@ -204,6 +209,7 @@ const SourceGridCard = memo(function SourceGridCard({
 
 export function NavSourceGrid({
   contentContainerStyle,
+  imageAuthToken,
   ListHeaderComponent,
   onOpenSource,
   renderSourceCard,
@@ -221,6 +227,7 @@ export function NavSourceGrid({
     ({ item }: ListRenderItemInfo<SourceCard>) => (
       <SourceGridCard
         cellStyle={cellStyle}
+        imageAuthToken={imageAuthToken}
         source={item}
         sourceCardWidth={sourceCardWidth}
         resolveRenderCoverUri={resolveRenderCoverUri}
@@ -228,7 +235,14 @@ export function NavSourceGrid({
         renderSourceCard={renderSourceCard}
       />
     ),
-    [cellStyle, onOpenSource, renderSourceCard, resolveRenderCoverUri, sourceCardWidth],
+    [
+      cellStyle,
+      imageAuthToken,
+      onOpenSource,
+      renderSourceCard,
+      resolveRenderCoverUri,
+      sourceCardWidth,
+    ],
   );
 
   const keyExtractor = useCallback((item: SourceCard) => item.id, []);

@@ -12,7 +12,9 @@ from app.models.content.source_subscription_schemas import (
 from app.models.orm import SourceItem
 from app.services.content.cover_resource_service import (
     build_payload_cover_url,
-    ensure_shelf_cover_resource,
+)
+from app.services.content.remote_reading_cover_repair_service import (
+    ensure_remote_reading_cover_resource,
 )
 from app.services.content import source_subscription_service
 from app.services.content.podcast_service import podcast_service
@@ -110,6 +112,7 @@ async def get_content_source_summary(
     cache_key = cache_service.namespaced(
         "content",
         "source-summary",
+        "cover-repair-v1",
         "u",
         user_id,
         "ver",
@@ -225,7 +228,10 @@ async def _build_content_source_summary(
                 seen_reading_item_ids.add(item.item_id)
                 collections["reading"].count += 1
                 if _preview_limit(collections["reading"].previews, preview_limit):
-                    cover, repaired = await ensure_shelf_cover_resource(item)
+                    cover, repaired = await ensure_remote_reading_cover_resource(
+                        item,
+                        source,
+                    )
                     cover_repaired = cover_repaired or repaired
                     collections["reading"].previews.append(
                         SourceCollectionPreviewItem(
