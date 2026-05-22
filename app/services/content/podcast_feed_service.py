@@ -481,7 +481,12 @@ class PodcastFeedService:
 
     async def _refresh_feed_record(self, db: AsyncSession, feed: PodcastFeed) -> int:
         parsed = await self.parse_feed(feed.rss_url)
+        feed_data = parsed.get("feed") or {}
         episodes_data = parsed["episodes"]
+
+        image_url = feed_data.get("image_url")
+        if isinstance(image_url, str) and image_url.strip():
+            feed.image_url = image_url.strip()
 
         ep_stmt = select(PodcastEpisode).where(PodcastEpisode.feed_id == feed.id)
         ep_result = await db.execute(ep_stmt)

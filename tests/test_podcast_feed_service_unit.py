@@ -217,6 +217,35 @@ async def test_refresh_feed_upserts_episodes_without_duplication(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_refresh_feed_updates_existing_feed_image_url(monkeypatch):
+    service = PodcastFeedService()
+
+    feed = SimpleNamespace(
+        id=1,
+        rss_url="https://example.com/feed.rss",
+        image_url="https://cdn.example.com/stale.jpg",
+        last_fetched_at=None,
+    )
+
+    async def _fake_parse_feed(rss_url):
+        assert rss_url == "https://example.com/feed.rss"
+        return {
+            "feed": {"image_url": "https://cdn.example.com/current.jpg"},
+            "episodes": [],
+        }
+
+    monkeypatch.setattr(service, "parse_feed", _fake_parse_feed)
+
+    db = _FakeDB([_ExecResult(scalars_all=[])])
+
+    new_count = await service._refresh_feed_record(db, feed)
+
+    assert new_count == 0
+    assert feed.image_url == "https://cdn.example.com/current.jpg"
+    assert db.commits == 1
+
+
+@pytest.mark.asyncio
 async def test_refresh_due_subscribed_feeds_refreshes_due_subscribed_feeds(monkeypatch):
     service = PodcastFeedService()
     feeds = [SimpleNamespace(id=10), SimpleNamespace(id=11)]
