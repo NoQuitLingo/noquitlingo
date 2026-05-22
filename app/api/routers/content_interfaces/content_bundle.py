@@ -16,6 +16,9 @@ from app.services.content.local_book_cover_service import (
     LOCAL_BOOK_SOURCE_TYPE,
     get_local_book_cover_asset,
 )
+from app.services.content.comic_asset_service import (
+    get_indexed_comic_cover_thumbnail_asset,
+)
 from app.services.content.remote_reading_cover_cache_service import (
     generate_remote_reading_cover_metadata,
     get_remote_reading_cover_asset,
@@ -208,6 +211,19 @@ async def get_content_asset(
         raise HTTPException(status_code=400, detail="Invalid source_id format")
 
     if parsed.source_type == SourceType.COMIC.value:
+        if path == "cover-thumb":
+            indexed_result = await get_indexed_comic_cover_thumbnail_asset(
+                db,
+                item_id=parsed.item_id,
+            )
+            if indexed_result is not None:
+                image_data, content_type = indexed_result
+                return Response(
+                    content=image_data,
+                    media_type=content_type,
+                    headers={"Cache-Control": _comic_asset_cache_control(path)},
+                )
+
         provider = ComicProvider()
         resolved = await run_in_threadpool(
             provider.resolve_item_reference,

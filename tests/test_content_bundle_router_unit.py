@@ -34,6 +34,11 @@ def _content_bundle_test_client() -> TestClient:
     return TestClient(app)
 
 
+async def _missing_indexed_comic_cover_thumb(_db, *, item_id):
+    _ = item_id
+    return None
+
+
 @pytest.mark.asyncio
 async def test_epub_fetch_marks_image_heavy_bundle_metadata(tmp_path):
     epub_provider_module._epub_cache.clear()
@@ -272,6 +277,12 @@ async def test_get_content_asset_supports_comic(monkeypatch):
             return b"page", "image/jpeg"
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
+    monkeypatch.setattr(
+        router,
+        "get_indexed_comic_cover_thumbnail_asset",
+        _missing_indexed_comic_cover_thumb,
+        raising=False,
+    )
 
     response = await router.get_content_asset(
         "comic:comic-id:0", "pages/0", user_id="u1", db=object()
@@ -297,6 +308,12 @@ async def test_get_content_asset_runs_comic_provider_work_off_event_loop(monkeyp
             return b"thumb", "image/webp"
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
+    monkeypatch.setattr(
+        router,
+        "get_indexed_comic_cover_thumbnail_asset",
+        _missing_indexed_comic_cover_thumb,
+        raising=False,
+    )
 
     response = await router.get_content_asset(
         "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
@@ -857,6 +874,12 @@ async def test_get_content_asset_serves_comic_cover_thumb(monkeypatch):
             return b"thumb", "image/webp"
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
+    monkeypatch.setattr(
+        router,
+        "get_indexed_comic_cover_thumbnail_asset",
+        _missing_indexed_comic_cover_thumb,
+        raising=False,
+    )
 
     response = await router.get_content_asset(
         "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
@@ -867,6 +890,65 @@ async def test_get_content_asset_serves_comic_cover_thumb(monkeypatch):
     assert response.headers["cache-control"] == (
         "private, max-age=31536000, immutable"
     )
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_serves_indexed_comic_cover_thumb_without_provider_scan(
+    monkeypatch,
+):
+    async def _indexed_thumb(_db, *, item_id):
+        assert item_id == "comic-id"
+        return b"indexed-thumb", "image/webp"
+
+    class _Provider:
+        def __init__(self):
+            raise AssertionError("ComicProvider must not be used for indexed cover-thumb")
+
+    monkeypatch.setattr(
+        router,
+        "get_indexed_comic_cover_thumbnail_asset",
+        _indexed_thumb,
+        raising=False,
+    )
+    monkeypatch.setattr(router, "ComicProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
+    )
+
+    assert response.body == b"indexed-thumb"
+    assert response.media_type == "image/webp"
+    assert response.headers["cache-control"] == (
+        "private, max-age=31536000, immutable"
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_falls_back_for_missing_indexed_comic_cover_thumb(
+    monkeypatch,
+):
+    class _Provider:
+        def resolve_item_reference(self, item_reference):
+            return "comic.cbz" if item_reference == "comic-id" else None
+
+        def get_cover_thumbnail(self, filename):
+            assert filename == "comic.cbz"
+            return b"fallback-thumb", "image/webp"
+
+    monkeypatch.setattr(
+        router,
+        "get_indexed_comic_cover_thumbnail_asset",
+        _missing_indexed_comic_cover_thumb,
+        raising=False,
+    )
+    monkeypatch.setattr(router, "ComicProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
+    )
+
+    assert response.body == b"fallback-thumb"
+    assert response.media_type == "image/webp"
 
 
 @pytest.mark.asyncio
