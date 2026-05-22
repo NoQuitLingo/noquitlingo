@@ -2129,6 +2129,10 @@ function ReadingScreen() {
         onAddToReview={handleAddToReview}
         onPlayAudio={playTtsAudio}
         currentSentenceContext={explainer.currentSentenceContext}
+        lookupSourceMeta={{
+          sourceType: "epub",
+          sourceId: articleSourceId || null,
+        }}
       />
 
       {/* Sentence Inspector Modal */}

@@ -1,6 +1,8 @@
 import React from "react";
+import { TouchableOpacity } from "react-native";
 import { act, create } from "react-test-renderer";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { vocabularyApi } from "@lumoralingo/api";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -36,6 +38,7 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 import {
+  DictionaryModal,
   DictionaryActionFooter,
   DictionaryBodySection,
   DictionaryExplanationSection,
@@ -50,6 +53,20 @@ const expectMemoComponent = (component: unknown) => {
     Symbol.for("react.memo"),
   );
 };
+
+const getRenderedText = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return value.map(getRenderedText).join("");
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  return "";
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("DictionaryModal memo sections", () => {
   it("keeps heavy modal sections memoized", () => {
@@ -88,5 +105,66 @@ describe("DictionaryBodySection fallback states", () => {
     const renderedText = JSON.stringify(renderer!.toJSON());
     expect(renderedText).not.toContain("Word not found");
     expect(renderedText).not.toContain("Failed to load definition");
+  });
+});
+
+describe("DictionaryModal usages", () => {
+  it("loads usages only after opening the usages tab with current-book scope", async () => {
+    vi.useFakeTimers();
+    vi.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    vi.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+
+    let renderer: ReturnType<typeof create> | null = null;
+    await act(async () => {
+      renderer = create(
+        <DictionaryModal
+          visible={true}
+          onClose={vi.fn()}
+          inspectorData={{ found: true, ldoce: { found: true, entries: [] } }}
+          contextExplanation={null}
+          isInspecting={false}
+          isExplaining={false}
+          selectedWord="tenacious"
+          isPhrase={false}
+          explainStyle="default"
+          generatedImage={null}
+          isGeneratingImage={false}
+          imagePrompt={null}
+          onExplainStyle={vi.fn()}
+          onGenerateImage={vi.fn()}
+          onMarkAsKnown={vi.fn()}
+          onPlayAudio={vi.fn()}
+          currentSentenceContext="She remained tenacious during practice."
+          lookupSourceMeta={{
+            sourceType: "epub",
+            sourceId: "epub:book-a@u2:3",
+          }}
+        />,
+      );
+    });
+
+    expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
+
+    const usagesButton = renderer!.root
+      .findAllByType(TouchableOpacity)
+      .find((node) =>
+        node
+          .findAllByType("Text")
+          .some((textNode) =>
+            getRenderedText(textNode.props.children).includes("Usages"),
+          ),
+      );
+
+    await act(async () => {
+      usagesButton!.props.onPress();
+    });
+
+    expect(vocabularyApi.getUsages).toHaveBeenCalledWith("tenacious", {
+      limit: 10,
+      excludeSentence: "She remained tenacious during practice.",
+      sourceType: "epub",
+      sourceId: "epub:book-a@u2:3",
+      scope: "current_book",
+    });
   });
 });

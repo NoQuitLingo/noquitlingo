@@ -65,6 +65,10 @@ interface WordInspectorProps {
   canGenerateImage?: boolean;
   onGenerateImage?: () => void;
   isWordKnown?: boolean;
+  lookupSourceMeta?: {
+    sourceType?: string;
+    sourceId?: string | null;
+  };
 }
 
 const markdownComponents: Record<
@@ -129,9 +133,11 @@ const WordInspector = ({
   canGenerateImage = false,
   onGenerateImage = () => {},
   isWordKnown = false,
+  lookupSourceMeta,
 }: WordInspectorProps) => {
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const backgroundFetchKeyRef = useRef<string | null>(null);
+  const usageFetchKeyRef = useRef<string | null>(null);
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   // Derive default tab from inspectorData (memoized to avoid recalculation)
   const defaultTab = useMemo(() => {
@@ -148,6 +154,7 @@ const WordInspector = ({
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [isUsagesLoading, setIsUsagesLoading] = useState(false);
   const [now] = useState(() => Date.now());
+  const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
 
   const scrollContentToTop = useCallback(() => {
     contentScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -227,14 +234,15 @@ const WordInspector = ({
 
   useEffect(() => {
     backgroundFetchKeyRef.current = null;
+    usageFetchKeyRef.current = null;
     setHistory([]);
     setUsages([]);
     setIsHistoryLoading(false);
     setIsUsagesLoading(false);
-  }, [selectedWord, currentSentenceContext]);
+  }, [selectedWord, currentSentenceContext, lookupSourceKey]);
 
   useEffect(() => {
-    const fetchKey = `${selectedWord || ""}::${currentSentenceContext || ""}`;
+    const fetchKey = `${selectedWord || ""}::${currentSentenceContext || ""}::${lookupSourceKey}`;
     if (
       !shouldStartWordInspectorBackgroundFetch({
         selectedWord,
@@ -255,7 +263,6 @@ const WordInspector = ({
       }
 
       setIsHistoryLoading(true);
-      setIsUsagesLoading(true);
 
       getWordContexts(selectedWord, { limit: 30 })
         .then((res) => {
@@ -270,28 +277,64 @@ const WordInspector = ({
           }
         });
 
-      getWordUsages(selectedWord, {
-        limit: 10,
-        excludeSentence: currentSentenceContext || undefined,
-      })
-        .then((res) => {
-          if (!cancelled && Array.isArray(res)) {
-            setUsages(res as HistoryItem[]);
-          }
-        })
-        .catch(console.error)
-        .finally(() => {
-          if (!cancelled) {
-            setIsUsagesLoading(false);
-          }
-        });
     });
 
     return () => {
       cancelled = true;
       cancelScheduledFetch();
     };
-  }, [selectedWord, currentSentenceContext, isInspecting]);
+  }, [selectedWord, currentSentenceContext, lookupSourceKey, isInspecting]);
+
+  useEffect(() => {
+    if (effectiveTab !== "USAGES" || !selectedWord) {
+      return;
+    }
+
+    const fetchKey = `${selectedWord}::${currentSentenceContext || ""}::${lookupSourceKey}`;
+    if (usageFetchKeyRef.current === fetchKey) {
+      return;
+    }
+    usageFetchKeyRef.current = fetchKey;
+
+    let cancelled = false;
+    const usageScopeOptions =
+      lookupSourceMeta?.sourceType === "epub" && lookupSourceMeta.sourceId
+        ? {
+            sourceType: "epub",
+            sourceId: lookupSourceMeta.sourceId,
+            scope: "current_book" as const,
+          }
+        : {};
+
+    setIsUsagesLoading(true);
+    getWordUsages(selectedWord, {
+      limit: 10,
+      excludeSentence: currentSentenceContext || undefined,
+      ...usageScopeOptions,
+    })
+      .then((res) => {
+        if (!cancelled && Array.isArray(res)) {
+          setUsages(res as HistoryItem[]);
+        }
+      })
+      .catch(console.error)
+      .finally(() => {
+        if (!cancelled) {
+          setIsUsagesLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    effectiveTab,
+    selectedWord,
+    currentSentenceContext,
+    lookupSourceKey,
+    lookupSourceMeta?.sourceType,
+    lookupSourceMeta?.sourceId,
+  ]);
 
   if (!selectedWord) return null;
 

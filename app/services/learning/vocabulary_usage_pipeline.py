@@ -1,23 +1,19 @@
-from datetime import datetime
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.content.content_schemas import SourceType
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.models.orm import (
-    ContentProgress,
     ReviewItem,
     SentenceLearningRecord,
     VocabLearningLog,
 )
 from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 from app.services.content import source_title_service
-from app.services.content.content_service import content_service
-from app.services.core.source_id import get_source_type, parse_epub_source_id
+from app.services.core.source_id import get_source_type, parse_source_id
 
 
 def extract_podcast_episode_id(source_id: Optional[str]) -> Optional[int]:
@@ -63,6 +59,59 @@ def split_text_to_sentences(text: str) -> List[str]:
     ]
 
 
+def source_id_matches_usage_scope(
+    candidate_source_id: Optional[str],
+    *,
+    source_type: Optional[str],
+    source_id: Optional[str],
+    scope: str,
+) -> bool:
+    if scope != "current_book":
+        return True
+    if source_type != "epub" or not source_id or not candidate_source_id:
+        return False
+
+    target = parse_source_id(source_id)
+    candidate = parse_source_id(candidate_source_id)
+    return bool(
+        target
+        and candidate
+        and target.source_type == "epub"
+        and candidate.source_type == "epub"
+        and target.item_id == candidate.item_id
+    )
+
+
+def _current_epub_book_source_patterns(
+    *,
+    source_type: Optional[str],
+    source_id: Optional[str],
+    scope: str,
+) -> Optional[Tuple[str, str]]:
+    if scope != "current_book" or source_type != "epub" or not source_id:
+        return None
+    parsed = parse_source_id(source_id)
+    if not parsed or parsed.source_type != "epub":
+        return None
+    book_prefix = f"epub:{parsed.item_id}"
+    return f"{book_prefix}:%", f"{book_prefix}@u2:%"
+
+
+def _apply_source_scope(stmt, column, *, source_type, source_id, scope):
+    if scope != "current_book":
+        return stmt
+
+    patterns = _current_epub_book_source_patterns(
+        source_type=source_type,
+        source_id=source_id,
+        scope=scope,
+    )
+    if not patterns:
+        return stmt.where(column == "__no_current_book_scope_match__")
+
+    return stmt.where(or_(column.like(patterns[0]), column.like(patterns[1])))
+
+
 async def _build_source_title_maps(
     db: AsyncSession,
     user_id: str,
@@ -105,6 +154,9 @@ async def collect_usage_rows(
     word: str,
     fetch_limit: int,
     excluded_context: str,
+    source_type: Optional[str] = None,
+    source_id: Optional[str] = None,
+    scope: str = "all",
 ) -> List[Dict[str, Any]]:
     word_lower = word.lower().strip()
     usage_rows: List[Dict[str, Any]] = []
@@ -124,8 +176,22 @@ async def collect_usage_rows(
         .order_by(desc(VocabLearningLog.created_at))
         .limit(fetch_limit)
     )
+    log_stmt = _apply_source_scope(
+        log_stmt,
+        VocabLearningLog.source_id,
+        source_type=source_type,
+        source_id=source_id,
+        scope=scope,
+    )
     log_result = await db.execute(log_stmt)
     for row in log_result.all():
+        if not source_id_matches_usage_scope(
+            row.source_id,
+            source_type=source_type,
+            source_id=source_id,
+            scope=scope,
+        ):
+            continue
         sentence = (row.context_sentence or "").strip()
         if not sentence:
             continue
@@ -157,8 +223,22 @@ async def collect_usage_rows(
         .order_by(desc(SentenceLearningRecord.updated_at))
         .limit(fetch_limit * 2)
     )
+    slr_stmt = _apply_source_scope(
+        slr_stmt,
+        SentenceLearningRecord.source_id,
+        source_type=source_type,
+        source_id=source_id,
+        scope=scope,
+    )
     slr_result = await db.execute(slr_stmt)
     for row in slr_result.all():
+        if not source_id_matches_usage_scope(
+            row.source_id,
+            source_type=source_type,
+            source_id=source_id,
+            scope=scope,
+        ):
+            continue
         sentence = (row.sentence_text or "").strip()
         if not sentence:
             continue
@@ -190,8 +270,22 @@ async def collect_usage_rows(
         .order_by(desc(ReviewItem.created_at))
         .limit(fetch_limit)
     )
+    review_stmt = _apply_source_scope(
+        review_stmt,
+        ReviewItem.source_id,
+        source_type=source_type,
+        source_id=source_id,
+        scope=scope,
+    )
     review_result = await db.execute(review_stmt)
     for row in review_result.all():
+        if not source_id_matches_usage_scope(
+            row.source_id,
+            source_type=source_type,
+            source_id=source_id,
+            scope=scope,
+        ):
+            continue
         sentence = (row.sentence_text or "").strip()
         if not sentence:
             continue
@@ -209,64 +303,6 @@ async def collect_usage_rows(
                 "word": word_lower,
             }
         )
-
-    recent_sources_stmt = (
-        select(
-            ContentProgress.source_id,
-            ContentProgress.updated_at,
-        )
-        .where(
-            ContentProgress.user_id == user_id,
-            ContentProgress.source_type == "epub",
-        )
-        .order_by(desc(ContentProgress.updated_at))
-        .limit(180)
-    )
-    recent_sources_result = await db.execute(recent_sources_stmt)
-
-    recent_epub_sources: List[tuple[str, Optional[datetime]]] = []
-    seen_source_ids: Set[str] = set()
-    for row in recent_sources_result.all():
-        source_id = row.source_id
-        if not source_id or source_id in seen_source_ids:
-            continue
-        seen_source_ids.add(source_id)
-        recent_epub_sources.append((source_id, row.updated_at))
-
-    for source_id, source_updated_at in recent_epub_sources:
-        parsed = parse_epub_source_id(source_id)
-        if not parsed:
-            continue
-        filename, chapter_index = parsed
-        try:
-            bundle = await content_service.get_content(
-                SourceType.EPUB,
-                filename=filename,
-                chapter_index=chapter_index,
-            )
-        except Exception:
-            continue
-
-        for sentence in split_text_to_sentences(bundle.full_text or ""):
-            if not sentence_contains_item(sentence, word_lower):
-                continue
-            normalized_sentence = " ".join(sentence.split()).lower()
-            if excluded_context and normalized_sentence == excluded_context:
-                continue
-            usage_rows.append(
-                {
-                    "source_type": "epub",
-                    "source_id": source_id,
-                    "context_sentence": sentence,
-                    "created_at": source_updated_at,
-                    "word": word_lower,
-                    "source_title_hint": bundle.title,
-                }
-            )
-            if len(usage_rows) >= fetch_limit * 3:
-                break
-        if len(usage_rows) >= fetch_limit * 3:
-            break
 
     return usage_rows
 

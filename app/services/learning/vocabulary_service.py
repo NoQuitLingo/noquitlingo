@@ -155,6 +155,9 @@ async def fetch_word_usages(
     word: str,
     limit: int = 10,
     exclude_sentence: Optional[str] = None,
+    source_type: Optional[str] = None,
+    source_id: Optional[str] = None,
+    scope: str = "all",
 ) -> List[VocabularyContext]:
     if not word:
         return []
@@ -168,6 +171,9 @@ async def fetch_word_usages(
         word=word_lower,
         fetch_limit=fetch_limit,
         excluded_context=excluded_context,
+        source_type=source_type,
+        source_id=source_id,
+        scope=scope,
     )
     ranked_rows = vocabulary_usage_pipeline.dedupe_and_rank_usage_rows(
         usage_rows,

@@ -29,7 +29,7 @@ from app.models.learning.vocabulary_schemas import (
 )
 from app.api.deps.auth import get_current_user
 from app.services.core.cache_invalidation import (
-    invalidate_vocab_and_content,
+    invalidate_lookup_log_write,
     invalidate_vocab_review_content,
 )
 from app.services.core.cache_service import cache_service
@@ -86,7 +86,7 @@ async def log_vocabulary_lookup(
     db.add(log_entry)
     await db.commit()
 
-    await invalidate_vocab_and_content(current_user.user_id_str)
+    await invalidate_lookup_log_write(current_user.user_id_str)
 
     return {"status": "logged", "id": log_entry.id}
 
@@ -229,6 +229,9 @@ async def get_word_usages(
     word: str,
     limit: int = 10,
     exclude_sentence: Optional[str] = Query(default=None),
+    source_type: Optional[str] = Query(default=None),
+    source_id: Optional[str] = Query(default=None),
+    scope: Literal["all", "current_book"] = Query(default="all"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -247,6 +250,12 @@ async def get_word_usages(
         _hash_token(word),
         "ex",
         _hash_token(exclude_sentence),
+        "st",
+        _hash_token(source_type),
+        "sid",
+        _hash_token(source_id),
+        "scope",
+        scope,
         "lim",
         str(limit),
     )
@@ -261,6 +270,9 @@ async def get_word_usages(
         word=word,
         limit=limit,
         exclude_sentence=exclude_sentence,
+        source_type=source_type,
+        source_id=source_id,
+        scope=scope,
     )
     payload = [item.model_dump(mode="json") for item in usages]
     await cache_service.set(key, payload, ttl_seconds=300)

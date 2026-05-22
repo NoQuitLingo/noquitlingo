@@ -45,8 +45,29 @@ class _FakeDB:
 
 
 @pytest.mark.asyncio
-async def test_log_vocabulary_lookup_duplicate_and_create():
+async def test_log_vocabulary_lookup_duplicate_and_create(monkeypatch):
     user = SimpleNamespace(user_id_str="u1")
+    narrow_calls = []
+    broad_calls = []
+
+    async def _invalidate_lookup_log_write(user_id):
+        narrow_calls.append(user_id)
+
+    async def _invalidate_vocab_and_content(user_id):
+        broad_calls.append(user_id)
+
+    monkeypatch.setattr(
+        router,
+        "invalidate_lookup_log_write",
+        _invalidate_lookup_log_write,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router,
+        "invalidate_vocab_and_content",
+        _invalidate_vocab_and_content,
+        raising=False,
+    )
 
     duplicate = SimpleNamespace(id=11)
     db_dup = _FakeDB([_ExecResult(scalar_one_or_none=duplicate)])
@@ -62,6 +83,8 @@ async def test_log_vocabulary_lookup_duplicate_and_create():
     )
     assert out == {"status": "duplicate_skipped", "id": 11}
     assert db_dup.commits == 0
+    assert narrow_calls == []
+    assert broad_calls == []
 
     db_new = _FakeDB([_ExecResult(scalar_one_or_none=None)])
     out2 = await router.log_vocabulary_lookup(
@@ -78,6 +101,8 @@ async def test_log_vocabulary_lookup_duplicate_and_create():
     assert db_new.commits == 1
     assert db_new.added[0].word == "hello"
     assert db_new.added[0].context_sentence == "A sentence"
+    assert narrow_calls == ["u1"]
+    assert broad_calls == []
 
 
 @pytest.mark.asyncio
@@ -90,6 +115,9 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
 
     async def _usages(**kwargs):
         assert kwargs["exclude_sentence"] == "skip"
+        assert kwargs["source_type"] == "epub"
+        assert kwargs["source_id"] == "epub:book-a@u2:3"
+        assert kwargs["scope"] == "current_book"
         return [
             VocabularyContext(
                 source_type="epub",
@@ -105,9 +133,31 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
     monkeypatch.setattr(router, "fetch_word_contexts", _contexts)
     monkeypatch.setattr(router, "fetch_word_usages", _usages)
 
+    class _FakeCache:
+        async def get_version(self, *_args):
+            return 1
+
+        def namespaced(self, *parts):
+            return ":".join(parts)
+
+        async def get(self, _key):
+            return None
+
+        async def set(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr(router, "cache_service", _FakeCache())
+
     c = await router.get_word_contexts("run", limit=5, db=object(), current_user=user)
     u = await router.get_word_usages(
-        "run", limit=3, exclude_sentence="skip", db=object(), current_user=user
+        "run",
+        limit=3,
+        exclude_sentence="skip",
+        source_type="epub",
+        source_id="epub:book-a@u2:3",
+        scope="current_book",
+        db=object(),
+        current_user=user,
     )
     assert len(c) == 1
     assert c[0].id == 3

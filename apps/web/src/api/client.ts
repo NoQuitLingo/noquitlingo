@@ -8,6 +8,9 @@ export const explainInContext = async (word: string, sentence: string) => {
 export interface GetWordContextsOptions {
   limit?: number;
   excludeSentence?: string;
+  sourceType?: string;
+  sourceId?: string | null;
+  scope?: "all" | "current_book";
 }
 
 export interface VocabularyContextItem {
@@ -32,6 +35,15 @@ export const getWordContexts = async (
   if (options.excludeSentence && options.excludeSentence.trim()) {
     params.set("exclude_sentence", options.excludeSentence.trim());
   }
+  if (options.sourceType && options.sourceType.trim()) {
+    params.set("source_type", options.sourceType.trim());
+  }
+  if (options.sourceId && options.sourceId.trim()) {
+    params.set("source_id", options.sourceId.trim());
+  }
+  if (options.scope) {
+    params.set("scope", options.scope);
+  }
   return apiGet(`/api/vocabulary/contexts?${params.toString()}`) as Promise<
     VocabularyContextItem[]
   >;
@@ -47,6 +59,15 @@ export const getWordUsages = async (
   }
   if (options.excludeSentence && options.excludeSentence.trim()) {
     params.set("exclude_sentence", options.excludeSentence.trim());
+  }
+  if (options.sourceType && options.sourceType.trim()) {
+    params.set("source_type", options.sourceType.trim());
+  }
+  if (options.sourceId && options.sourceId.trim()) {
+    params.set("source_id", options.sourceId.trim());
+  }
+  if (options.scope) {
+    params.set("scope", options.scope);
   }
   return apiGet(`/api/vocabulary/usages?${params.toString()}`) as Promise<
     VocabularyContextItem[]

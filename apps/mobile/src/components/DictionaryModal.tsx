@@ -64,6 +64,10 @@ interface DictionaryModalProps {
   onAddToReview?: (word: string) => void;
   onPlayAudio: (text: string) => void;
   currentSentenceContext: string;
+  lookupSourceMeta?: {
+    sourceType?: string;
+    sourceId?: string | null;
+  };
 }
 
 const formatContextDate = (value: string) => {
@@ -698,9 +702,11 @@ export function DictionaryModal({
   onAddToReview,
   onPlayAudio,
   currentSentenceContext,
+  lookupSourceMeta,
 }: DictionaryModalProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
+  const usageFetchKeyRef = useRef<string | null>(null);
   const [history, setHistory] = useState<VocabularyContextItem[]>([]);
   const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
@@ -710,14 +716,22 @@ export function DictionaryModal({
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   }, []);
 
-  const resetToken = useMemo(
+  const lookupSourceKey = useMemo(
     () =>
-      getDictionaryModalResetToken({
+      `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`,
+    [lookupSourceMeta?.sourceId, lookupSourceMeta?.sourceType],
+  );
+
+  const resetToken = useMemo(
+    () => {
+      const baseToken = getDictionaryModalResetToken({
         visible,
         selectedWord,
         currentSentenceContext,
-      }),
-    [visible, selectedWord, currentSentenceContext],
+      });
+      return `${baseToken}::${lookupSourceKey}`;
+    },
+    [visible, selectedWord, currentSentenceContext, lookupSourceKey],
   );
 
   useEffect(() => {
@@ -761,6 +775,7 @@ export function DictionaryModal({
     }
 
     let cancelled = false;
+    usageFetchKeyRef.current = null;
     setHistory([]);
     setUsages([]);
     setIsHistoryLoading(false);
@@ -770,7 +785,6 @@ export function DictionaryModal({
       if (cancelled) return;
 
       setIsHistoryLoading(true);
-      setIsUsagesLoading(true);
 
       vocabularyApi
         .getContexts(selectedWord, { limit: 30 })
@@ -786,29 +800,13 @@ export function DictionaryModal({
           if (!cancelled) setIsHistoryLoading(false);
         });
 
-      vocabularyApi
-        .getUsages(selectedWord, {
-          limit: 10,
-          excludeSentence: currentSentenceContext || undefined,
-        })
-        .then((items) => {
-          if (!cancelled && Array.isArray(items)) {
-            setUsages(items as VocabularyContextItem[]);
-          }
-        })
-        .catch((error) => {
-          console.error("Failed to load mobile word usages", error);
-        })
-        .finally(() => {
-          if (!cancelled) setIsUsagesLoading(false);
-        });
     }, SECONDARY_LOOKUP_DELAY_MS);
 
     return () => {
       cancelled = true;
       clearTimeout(timerId);
     };
-  }, [currentSentenceContext, selectedWord, visible]);
+  }, [currentSentenceContext, lookupSourceKey, selectedWord, visible]);
 
   const groupedUsages = useMemo(
     () => groupVocabularyUsagesBySource(usages),
@@ -832,6 +830,59 @@ export function DictionaryModal({
       return "Collins";
     return defaultTab;
   }, [activeTab, inspectorData, defaultTab]);
+
+  useEffect(() => {
+    if (!visible || !selectedWord || effectiveTab !== "USAGES") {
+      return;
+    }
+
+    const fetchKey = `${selectedWord}::${currentSentenceContext || ""}::${lookupSourceKey}`;
+    if (usageFetchKeyRef.current === fetchKey) {
+      return;
+    }
+    usageFetchKeyRef.current = fetchKey;
+
+    let cancelled = false;
+    const usageScopeOptions =
+      lookupSourceMeta?.sourceType === "epub" && lookupSourceMeta.sourceId
+        ? {
+            sourceType: "epub",
+            sourceId: lookupSourceMeta.sourceId,
+            scope: "current_book" as const,
+          }
+        : {};
+
+    setIsUsagesLoading(true);
+    vocabularyApi
+      .getUsages(selectedWord, {
+        limit: 10,
+        excludeSentence: currentSentenceContext || undefined,
+        ...usageScopeOptions,
+      })
+      .then((items) => {
+        if (!cancelled && Array.isArray(items)) {
+          setUsages(items as VocabularyContextItem[]);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to load mobile word usages", error);
+      })
+      .finally(() => {
+        if (!cancelled) setIsUsagesLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentSentenceContext,
+    effectiveTab,
+    lookupSourceKey,
+    lookupSourceMeta?.sourceId,
+    lookupSourceMeta?.sourceType,
+    selectedWord,
+    visible,
+  ]);
 
   const hasInspectorData = Boolean(inspectorData);
   const ldoceFound = Boolean(inspectorData?.ldoce?.found);

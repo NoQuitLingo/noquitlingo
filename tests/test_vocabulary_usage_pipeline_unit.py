@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.models.content.content_schemas import SourceType
 from app.services.learning import vocabulary_usage_pipeline as pipeline
 
 
@@ -102,31 +101,56 @@ class _FakeDb:
 
 
 @pytest.mark.asyncio
-async def test_collect_usage_rows_scans_recent_epub_content_progress(monkeypatch):
+async def test_collect_usage_rows_current_book_scope_filters_epub_sources(monkeypatch):
     updated_at = datetime(2026, 4, 30, 12, 0, tzinfo=timezone.utc)
     db = _FakeDb(
         [
-            [],
-            [],
-            [],
             [
                 SimpleNamespace(
-                    source_id="epub:book:0",
-                    started_at=datetime(2026, 4, 1, tzinfo=timezone.utc),
+                    source_type="epub",
+                    source_id="epub:book-a@u2:0",
+                    context_sentence="Run fast.",
+                    created_at=updated_at,
+                ),
+                SimpleNamespace(
+                    source_type="epub",
+                    source_id="epub:book-b@u2:0",
+                    context_sentence="Run elsewhere.",
+                    created_at=updated_at,
+                ),
+            ],
+            [
+                SimpleNamespace(
+                    source_type="epub",
+                    source_id="epub:book-a@u2:1",
+                    sentence_text="They run daily.",
                     updated_at=updated_at,
+                )
+            ],
+            [
+                SimpleNamespace(
+                    source_id="epub:book-a@u2:2",
+                    sentence_text="Run it again.",
+                    created_at=updated_at,
+                ),
+                SimpleNamespace(
+                    source_id="epub:book:0",
+                    sentence_text="Run in an old source.",
+                    created_at=updated_at,
                 )
             ],
         ]
     )
 
-    class _FakeContentService:
-        async def get_content(self, source_type, *, filename, chapter_index):
-            assert source_type == SourceType.EPUB
-            assert filename == "book"
-            assert chapter_index == 0
-            return SimpleNamespace(full_text="Run fast. Walk slowly.", title="Book")
+    async def _unexpected_get_content(*args, **kwargs):
+        raise AssertionError("usages must not parse EPUB content in request path")
 
-    monkeypatch.setattr(pipeline, "content_service", _FakeContentService())
+    monkeypatch.setattr(
+        pipeline,
+        "content_service",
+        SimpleNamespace(get_content=_unexpected_get_content),
+        raising=False,
+    )
 
     rows = await pipeline.collect_usage_rows(
         db=db,
@@ -134,10 +158,29 @@ async def test_collect_usage_rows_scans_recent_epub_content_progress(monkeypatch
         word="run",
         fetch_limit=10,
         excluded_context="",
+        source_type="epub",
+        source_id="epub:book-a@u2:3",
+        scope="current_book",
     )
 
-    sql = " ".join(db.statements).lower()
-    assert "content_progress" in sql
-    assert "reading_sessions" not in sql
-    assert rows[0]["source_id"] == "epub:book:0"
-    assert rows[0]["created_at"] == updated_at
+    assert {row["source_id"] for row in rows} == {
+        "epub:book-a@u2:0",
+        "epub:book-a@u2:1",
+        "epub:book-a@u2:2",
+    }
+    assert all("content_progress" not in stmt.lower() for stmt in db.statements)
+
+
+def test_source_id_matches_usage_scope_current_epub_book():
+    assert pipeline.source_id_matches_usage_scope(
+        "epub:book-a@u2:4",
+        source_type="epub",
+        source_id="epub:book-a@u2:1",
+        scope="current_book",
+    )
+    assert not pipeline.source_id_matches_usage_scope(
+        "epub:book-b@u2:4",
+        source_type="epub",
+        source_id="epub:book-a@u2:1",
+        scope="current_book",
+    )

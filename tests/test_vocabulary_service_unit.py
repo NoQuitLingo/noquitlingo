@@ -10,8 +10,28 @@ from app.services.learning import vocabulary_service
 async def test_fetch_word_usages_uses_pipeline(monkeypatch):
     calls = []
 
-    async def _collect_usage_rows(db, user_id, word, fetch_limit, excluded_context):
-        calls.append(("collect", user_id, word, fetch_limit, excluded_context))
+    async def _collect_usage_rows(
+        db,
+        user_id,
+        word,
+        fetch_limit,
+        excluded_context,
+        source_type=None,
+        source_id=None,
+        scope="all",
+    ):
+        calls.append(
+            (
+                "collect",
+                user_id,
+                word,
+                fetch_limit,
+                excluded_context,
+                source_type,
+                source_id,
+                scope,
+            )
+        )
         return [
             {
                 "source_type": "epub",
@@ -72,8 +92,21 @@ async def test_fetch_word_usages_uses_pipeline(monkeypatch):
         word="run",
         limit=5,
         exclude_sentence="ignored",
+        source_type="epub",
+        source_id="epub:book-a@u2:3",
+        scope="current_book",
     )
 
     assert len(result) == 1
     assert result[0].word == "run"
     assert [entry[0] for entry in calls] == ["collect", "dedupe", "enrich", "map"]
+    assert calls[0] == (
+        "collect",
+        "u1",
+        "run",
+        200,
+        "ignored",
+        "epub",
+        "epub:book-a@u2:3",
+        "current_book",
+    )
