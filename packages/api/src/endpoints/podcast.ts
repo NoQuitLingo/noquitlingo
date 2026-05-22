@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiDelete, authFetch } from "../auth";
+import { apiGet, apiPost, apiDelete, apiPatch, authFetch } from "../auth";
 
 export interface ItunesSearchResult {
   itunes_id?: number;
@@ -93,6 +93,19 @@ export interface PodcastRecentlyPlayedItem {
     image_url?: string | null;
   };
   last_played_at?: string | null;
+}
+
+export interface PodcastPlaylistItem {
+  episode_id: number;
+  added_at: string;
+}
+
+export interface PodcastPlaylist {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  items: PodcastPlaylistItem[];
 }
 
 export interface PodcastTranscriptionJobResponse {
@@ -317,6 +330,62 @@ export const podcastApi = {
 
   async removeFavoriteEpisode(episodeId: number) {
     return apiDelete(`/api/podcast/episode/${episodeId}/favorite`);
+  },
+
+  async getPlaylists() {
+    return apiGet("/api/podcast/playlists") as Promise<PodcastPlaylist[]>;
+  },
+
+  async getPlaylist(playlistId: string) {
+    return apiGet(
+      `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
+    ) as Promise<PodcastPlaylist>;
+  },
+
+  async createPlaylist(name: string) {
+    return apiPost("/api/podcast/playlists", {
+      name,
+    }) as Promise<PodcastPlaylist>;
+  },
+
+  async renamePlaylist(playlistId: string, name: string) {
+    return apiPatch(`/api/podcast/playlists/${encodeURIComponent(playlistId)}`, {
+      name,
+    }) as Promise<PodcastPlaylist>;
+  },
+
+  async deletePlaylist(playlistId: string) {
+    return apiDelete(`/api/podcast/playlists/${encodeURIComponent(playlistId)}`);
+  },
+
+  async importPlaylists(playlists: PodcastPlaylist[]) {
+    return apiPost("/api/podcast/playlists/import", {
+      playlists,
+    }) as Promise<PodcastPlaylist[]>;
+  },
+
+  async addEpisodeToPlaylist(playlistId: string, episodeId: number) {
+    return apiPost(
+      `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
+      {},
+    ) as Promise<PodcastPlaylist>;
+  },
+
+  async removeEpisodeFromPlaylist(playlistId: string, episodeId: number) {
+    return apiDelete(
+      `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
+    ) as Promise<PodcastPlaylist>;
+  },
+
+  async moveEpisodeInPlaylist(
+    playlistId: string,
+    episodeId: number,
+    direction: "up" | "down",
+  ) {
+    return apiPost(
+      `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}/move`,
+      { direction },
+    ) as Promise<PodcastPlaylist>;
   },
 
   async startTranscriptionJob(

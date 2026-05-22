@@ -1,0 +1,165 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps.auth import get_current_user_id
+from app.core.db import get_db
+from app.models.content.podcast_schemas import (
+    PodcastPlaylistCreateRequest,
+    PodcastPlaylistImportRequest,
+    PodcastPlaylistMoveRequest,
+    PodcastPlaylistRenameRequest,
+    PodcastPlaylistResponse,
+)
+from app.services.content.podcast_playlist_service import podcast_playlist_service
+
+router = APIRouter()
+
+
+@router.get("/playlists", response_model=list[PodcastPlaylistResponse])
+async def list_podcast_playlists(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await podcast_playlist_service.list_playlists(db, user_id)
+
+
+@router.post(
+    "/playlists",
+    response_model=PodcastPlaylistResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_podcast_playlist(
+    req: PodcastPlaylistCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        return await podcast_playlist_service.create_playlist(db, user_id, req.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/playlists/import", response_model=list[PodcastPlaylistResponse])
+async def import_podcast_playlists(
+    req: PodcastPlaylistImportRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        return await podcast_playlist_service.import_playlists(
+            db,
+            user_id,
+            [item.model_dump() for item in req.playlists],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/playlists/{playlist_id}", response_model=PodcastPlaylistResponse)
+async def get_podcast_playlist(
+    playlist_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    playlist = await podcast_playlist_service.get_playlist(db, user_id, playlist_id)
+    if playlist is None:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    return playlist
+
+
+@router.patch("/playlists/{playlist_id}", response_model=PodcastPlaylistResponse)
+async def rename_podcast_playlist(
+    playlist_id: str,
+    req: PodcastPlaylistRenameRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        playlist = await podcast_playlist_service.rename_playlist(
+            db,
+            user_id,
+            playlist_id,
+            req.name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if playlist is None:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    return playlist
+
+
+@router.delete("/playlists/{playlist_id}")
+async def delete_podcast_playlist(
+    playlist_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    success = await podcast_playlist_service.delete_playlist(db, user_id, playlist_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    return {"success": True}
+
+
+@router.post(
+    "/playlists/{playlist_id}/episodes/{episode_id}",
+    response_model=PodcastPlaylistResponse,
+)
+async def add_episode_to_podcast_playlist(
+    playlist_id: str,
+    episode_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    playlist = await podcast_playlist_service.add_episode(
+        db,
+        user_id,
+        playlist_id,
+        episode_id,
+    )
+    if playlist is None:
+        raise HTTPException(status_code=404, detail="Playlist or episode not found")
+    return playlist
+
+
+@router.delete(
+    "/playlists/{playlist_id}/episodes/{episode_id}",
+    response_model=PodcastPlaylistResponse,
+)
+async def remove_episode_from_podcast_playlist(
+    playlist_id: str,
+    episode_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    playlist = await podcast_playlist_service.remove_episode(
+        db,
+        user_id,
+        playlist_id,
+        episode_id,
+    )
+    if playlist is None:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    return playlist
+
+
+@router.post(
+    "/playlists/{playlist_id}/episodes/{episode_id}/move",
+    response_model=PodcastPlaylistResponse,
+)
+async def move_episode_in_podcast_playlist(
+    playlist_id: str,
+    episode_id: int,
+    req: PodcastPlaylistMoveRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    playlist = await podcast_playlist_service.move_episode(
+        db,
+        user_id,
+        playlist_id,
+        episode_id,
+        req.direction,
+    )
+    if playlist is None:
+        raise HTTPException(status_code=404, detail="Playlist episode not found")
+    return playlist

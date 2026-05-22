@@ -177,6 +177,48 @@ class FavoriteEpisodeIdsResponse(BaseModel):
     episode_ids: List[int]
 
 
+class PodcastPlaylistItemResponse(BaseModel):
+    episode_id: int
+    added_at: datetime
+
+
+class PodcastPlaylistResponse(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+    updated_at: datetime
+    items: List[PodcastPlaylistItemResponse]
+
+
+class PodcastPlaylistCreateRequest(BaseModel):
+    name: str
+
+
+class PodcastPlaylistRenameRequest(BaseModel):
+    name: str
+
+
+class PodcastPlaylistMoveRequest(BaseModel):
+    direction: Literal["up", "down"]
+
+
+class PodcastPlaylistImportItem(BaseModel):
+    episode_id: int
+    added_at: Optional[datetime] = None
+
+
+class PodcastPlaylistImportPayload(BaseModel):
+    id: Optional[str] = None
+    name: str
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    items: List[PodcastPlaylistImportItem] = Field(default_factory=list)
+
+
+class PodcastPlaylistImportRequest(BaseModel):
+    playlists: List[PodcastPlaylistImportPayload]
+
+
 class TranscribeResponse(BaseModel):
     status: str
     message: str

@@ -1098,6 +1098,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Podcast Playlists */
+        get: operations["list_podcast_playlists_api_podcast_playlists_get"];
+        put?: never;
+        /** Create Podcast Playlist */
+        post: operations["create_podcast_playlist_api_podcast_playlists_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/playlists/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Podcast Playlists */
+        post: operations["import_podcast_playlists_api_podcast_playlists_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/playlists/{playlist_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Podcast Playlist */
+        get: operations["get_podcast_playlist_api_podcast_playlists__playlist_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Podcast Playlist */
+        delete: operations["delete_podcast_playlist_api_podcast_playlists__playlist_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Podcast Playlist */
+        patch: operations["rename_podcast_playlist_api_podcast_playlists__playlist_id__patch"];
+        trace?: never;
+    };
+    "/api/podcast/playlists/{playlist_id}/episodes/{episode_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Episode To Podcast Playlist */
+        post: operations["add_episode_to_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__post"];
+        /** Remove Episode From Podcast Playlist */
+        delete: operations["remove_episode_from_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/playlists/{playlist_id}/episodes/{episode_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move Episode In Podcast Playlist */
+        post: operations["move_episode_in_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/session/start-v2": {
         parameters: {
             query?: never;
@@ -5916,6 +6005,78 @@ export interface components {
             /** Version */
             version?: string | null;
         };
+        /** PodcastPlaylistCreateRequest */
+        PodcastPlaylistCreateRequest: {
+            /** Name */
+            name: string;
+        };
+        /** PodcastPlaylistImportItem */
+        PodcastPlaylistImportItem: {
+            /** Episode Id */
+            episode_id: number;
+            /** Added At */
+            added_at?: string | null;
+        };
+        /** PodcastPlaylistImportPayload */
+        PodcastPlaylistImportPayload: {
+            /** Id */
+            id?: string | null;
+            /** Name */
+            name: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Items */
+            items?: components["schemas"]["PodcastPlaylistImportItem"][];
+        };
+        /** PodcastPlaylistImportRequest */
+        PodcastPlaylistImportRequest: {
+            /** Playlists */
+            playlists: components["schemas"]["PodcastPlaylistImportPayload"][];
+        };
+        /** PodcastPlaylistItemResponse */
+        PodcastPlaylistItemResponse: {
+            /** Episode Id */
+            episode_id: number;
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+        };
+        /** PodcastPlaylistMoveRequest */
+        PodcastPlaylistMoveRequest: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "up" | "down";
+        };
+        /** PodcastPlaylistRenameRequest */
+        PodcastPlaylistRenameRequest: {
+            /** Name */
+            name: string;
+        };
+        /** PodcastPlaylistResponse */
+        PodcastPlaylistResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Items */
+            items: components["schemas"]["PodcastPlaylistItemResponse"][];
+        };
         /** PodcastReviewProgressState */
         PodcastReviewProgressState: {
             /**
@@ -9403,6 +9564,289 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FavoriteToggleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_podcast_playlists_api_podcast_playlists_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"][];
+                };
+            };
+        };
+    };
+    create_podcast_playlist_api_podcast_playlists_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastPlaylistCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_podcast_playlists_api_podcast_playlists_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastPlaylistImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_podcast_playlist_api_podcast_playlists__playlist_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playlist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_podcast_playlist_api_podcast_playlists__playlist_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playlist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_podcast_playlist_api_podcast_playlists__playlist_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playlist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastPlaylistRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_episode_to_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playlist_id: string;
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_episode_from_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playlist_id: string;
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_episode_in_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playlist_id: string;
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastPlaylistMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"];
                 };
             };
             /** @description Validation Error */

@@ -3,18 +3,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./auth", () => ({
   apiDelete: vi.fn(),
   apiGet: vi.fn(),
+  apiPatch: vi.fn(),
   apiPost: vi.fn(),
   authFetch: vi.fn(),
 }));
 
-import { apiGet } from "./auth";
+import { apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 import {
+  createPodcastPlaylist,
+  deletePodcastPlaylist,
   getRecentlyPlayed,
   getSubscriptions,
+  getPodcastPlaylists,
+  importPodcastPlaylists,
+  renamePodcastPlaylist,
   resetPodcastApiRequestCacheForTest,
 } from "./podcast";
 
+const mockedApiDelete = vi.mocked(apiDelete);
 const mockedApiGet = vi.mocked(apiGet);
+const mockedApiPatch = vi.mocked(apiPatch);
+const mockedApiPost = vi.mocked(apiPost);
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -28,7 +37,10 @@ function createDeferred<T>() {
 
 describe("podcast API request dedupe", () => {
   beforeEach(() => {
+    mockedApiDelete.mockReset();
     mockedApiGet.mockReset();
+    mockedApiPatch.mockReset();
+    mockedApiPost.mockReset();
     resetPodcastApiRequestCacheForTest();
   });
 
@@ -72,5 +84,51 @@ describe("podcast API request dedupe", () => {
     await expect(getSubscriptions()).resolves.toEqual([]);
 
     expect(mockedApiGet).toHaveBeenCalledTimes(2);
+  });
+
+  it("calls server-backed playlist endpoints", async () => {
+    mockedApiGet.mockResolvedValueOnce([]);
+    mockedApiPost.mockResolvedValueOnce({ id: "pl_1", name: "Focus", items: [] });
+    mockedApiPatch.mockResolvedValueOnce({ id: "pl_1", name: "Commute", items: [] });
+    mockedApiDelete.mockResolvedValueOnce({ success: true });
+
+    await expect(getPodcastPlaylists()).resolves.toEqual([]);
+    await expect(createPodcastPlaylist("Focus")).resolves.toMatchObject({
+      id: "pl_1",
+    });
+    await expect(renamePodcastPlaylist("pl_1", "Commute")).resolves.toMatchObject({
+      name: "Commute",
+    });
+    await expect(deletePodcastPlaylist("pl_1")).resolves.toEqual({
+      success: true,
+    });
+
+    expect(mockedApiGet).toHaveBeenCalledWith("/api/podcast/playlists");
+    expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/playlists", {
+      name: "Focus",
+    });
+    expect(mockedApiPatch).toHaveBeenCalledWith("/api/podcast/playlists/pl_1", {
+      name: "Commute",
+    });
+    expect(mockedApiDelete).toHaveBeenCalledWith("/api/podcast/playlists/pl_1");
+  });
+
+  it("imports legacy playlists", async () => {
+    const legacy = [
+      {
+        id: "pl_old",
+        name: "Old",
+        created_at: "2026-05-22T08:00:00Z",
+        updated_at: "2026-05-22T08:00:00Z",
+        items: [{ episode_id: 42, added_at: "2026-05-22T08:00:00Z" }],
+      },
+    ];
+    mockedApiPost.mockResolvedValueOnce(legacy);
+
+    await expect(importPodcastPlaylists(legacy)).resolves.toEqual(legacy);
+
+    expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/playlists/import", {
+      playlists: legacy,
+    });
   });
 });

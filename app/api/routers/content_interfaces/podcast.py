@@ -16,11 +16,13 @@ from .podcast_download_routes import (
     router as download_router,
 )
 from .podcast_feed_routes import router as feed_router
+from .podcast_playlist_routes import router as playlist_router
 from .podcast_session_routes import router as session_router
 from .podcast_transcription_routes import router as transcription_router
 
 router = APIRouter(prefix="/api/podcast", tags=["podcast"])
 router.include_router(feed_router)
+router.include_router(playlist_router)
 router.include_router(session_router)
 router.include_router(download_router)
 router.include_router(transcription_router)

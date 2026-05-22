@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ListMusic, Plus, Trash2 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
@@ -14,24 +14,35 @@ import { getErrorMessage } from "./podcastFeedFormat";
 export default function PodcastPlaylistsView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const [version, setVersion] = useState(0);
+  const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
+  const [loading, setLoading] = useState(true);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<PodcastPlaylist | null>(
     null,
   );
 
-  const playlists = useMemo(() => {
-    void version;
-    return getPlaylists();
-  }, [version]);
+  const loadPlaylists = useCallback(async () => {
+    try {
+      setLoading(true);
+      setPlaylists(await getPlaylists());
+    } catch (error: unknown) {
+      addToast("Failed to load playlists: " + getErrorMessage(error), "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [addToast]);
 
-  function handleCreate() {
+  useEffect(() => {
+    void loadPlaylists();
+  }, [loadPlaylists]);
+
+  async function handleCreate() {
     const name = newPlaylistName.trim();
     if (!name) return;
     try {
-      const playlist = createPlaylist(name);
-      setVersion((v) => v + 1);
+      const playlist = await createPlaylist(name);
+      await loadPlaylists();
       addToast("Playlist created", "success");
       setIsCreateOpen(false);
       setNewPlaylistName("");
@@ -41,10 +52,10 @@ export default function PodcastPlaylistsView() {
     }
   }
 
-  function handleDeleteConfirmed() {
+  async function handleDeleteConfirmed() {
     if (!deleteTarget) return;
-    deletePlaylist(deleteTarget.id);
-    setVersion((v) => v + 1);
+    await deletePlaylist(deleteTarget.id);
+    await loadPlaylists();
     setDeleteTarget(null);
     addToast("Playlist deleted", "info");
   }
@@ -62,7 +73,9 @@ export default function PodcastPlaylistsView() {
         </button>
       </div>
 
-      {playlists.length === 0 ? (
+      {loading ? (
+        <div className="text-text-muted">Loading...</div>
+      ) : playlists.length === 0 ? (
         <div className="text-center py-16 space-y-4">
           <ListMusic className="mx-auto h-12 w-12 text-text-muted" />
           <h3 className="text-lg text-text-primary">No playlists yet</h3>
@@ -115,7 +128,7 @@ export default function PodcastPlaylistsView() {
             </DialogButton>
             <DialogButton
               variant="primary"
-              onClick={handleCreate}
+              onClick={() => void handleCreate()}
               disabled={!newPlaylistName.trim()}
             >
               Create
@@ -130,7 +143,7 @@ export default function PodcastPlaylistsView() {
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              handleCreate();
+              void handleCreate();
             }
           }}
         />
@@ -145,7 +158,10 @@ export default function PodcastPlaylistsView() {
             <DialogButton variant="ghost" onClick={() => setDeleteTarget(null)}>
               Cancel
             </DialogButton>
-            <DialogButton variant="danger" onClick={handleDeleteConfirmed}>
+            <DialogButton
+              variant="danger"
+              onClick={() => void handleDeleteConfirmed()}
+            >
               Delete
             </DialogButton>
           </>
@@ -154,7 +170,7 @@ export default function PodcastPlaylistsView() {
         <p>
           Delete playlist{" "}
           <span className="text-text-primary">{deleteTarget?.name}</span>? This
-          only removes the local playlist and does not affect downloaded audio.
+          does not affect downloaded audio.
         </p>
       </Dialog>
     </PodcastLayout>

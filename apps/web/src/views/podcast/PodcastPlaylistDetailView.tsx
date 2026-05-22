@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -56,6 +56,7 @@ export default function PodcastPlaylistDetailView() {
   const { addToast } = useToast();
   const { playEpisode, currentEpisode, isPlaying } = usePodcast();
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
+  const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
@@ -71,10 +72,22 @@ export default function PodcastPlaylistDetailView() {
     [items],
   );
 
+  const loadPlaylist = useCallback(async () => {
+    setPlaylistLoaded(false);
+    try {
+      const current = await getPlaylistById(playlistId);
+      setPlaylist(current);
+    } catch (error: unknown) {
+      setPlaylist(null);
+      addToast("Failed to load playlist: " + getErrorMessage(error), "error");
+    } finally {
+      setPlaylistLoaded(true);
+    }
+  }, [addToast, playlistId]);
+
   useEffect(() => {
-    const current = getPlaylistById(playlistId);
-    setPlaylist(current);
-  }, [playlistId]);
+    void loadPlaylist();
+  }, [loadPlaylist]);
 
   useEffect(() => {
     async function loadItems() {
@@ -91,13 +104,14 @@ export default function PodcastPlaylistDetailView() {
         )) as EpisodeBatchItem[];
 
         const existingIds = data.map((item) => item.episode.id);
-        const { removedCount } = pruneMissingEpisodesFromPlaylist(
-          playlist.id,
-          existingIds,
-        );
+        const { playlist: prunedPlaylist, removedCount } =
+          await pruneMissingEpisodesFromPlaylist(
+            playlist.id,
+            existingIds,
+          );
 
         if (removedCount > 0) {
-          setPlaylist(getPlaylistById(playlistId));
+          setPlaylist(prunedPlaylist);
           addToast(
             `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed from playlist`,
             "info",
@@ -123,17 +137,17 @@ export default function PodcastPlaylistDetailView() {
     }
 
     void loadItems();
-  }, [playlistId, playlist, episodeIdsKey, episodeIds, addToast]);
+  }, [playlist, episodeIdsKey, episodeIds, addToast]);
 
-  function refreshPlaylist() {
-    setPlaylist(getPlaylistById(playlistId));
+  async function refreshPlaylist() {
+    setPlaylist(await getPlaylistById(playlistId));
   }
 
-  function handleRename() {
+  async function handleRename() {
     if (!playlist || !renameValue.trim()) return;
     try {
-      renamePlaylist(playlist.id, renameValue.trim());
-      refreshPlaylist();
+      await renamePlaylist(playlist.id, renameValue.trim());
+      await refreshPlaylist();
       setIsRenameOpen(false);
       addToast("Playlist renamed", "success");
     } catch (error: unknown) {
@@ -141,18 +155,26 @@ export default function PodcastPlaylistDetailView() {
     }
   }
 
-  function handleRemoveEpisode(episodeId: number) {
+  async function handleRemoveEpisode(episodeId: number) {
     if (!playlist) return;
-    removeEpisodeFromPlaylist(playlist.id, episodeId);
-    refreshPlaylist();
+    await removeEpisodeFromPlaylist(playlist.id, episodeId);
+    await refreshPlaylist();
     setItems((prev) => prev.filter((item) => item.episode.id !== episodeId));
     addToast("Episode removed", "info");
   }
 
-  function handleMove(episodeId: number, direction: "up" | "down") {
+  async function handleMove(episodeId: number, direction: "up" | "down") {
     if (!playlist) return;
-    moveEpisodeInPlaylist(playlist.id, episodeId, direction);
-    refreshPlaylist();
+    await moveEpisodeInPlaylist(playlist.id, episodeId, direction);
+    await refreshPlaylist();
+  }
+
+  if (!playlistLoaded) {
+    return (
+      <PodcastLayout title="Playlist">
+        <div className="text-text-muted">Loading...</div>
+      </PodcastLayout>
+    );
   }
 
   if (!playlist) {
@@ -246,7 +268,7 @@ export default function PodcastPlaylistDetailView() {
                 )}
 
                 <button
-                  onClick={() => handleMove(item.episode.id, "up")}
+                  onClick={() => void handleMove(item.episode.id, "up")}
                   className="rounded-lg p-2 text-text-muted hover:bg-bg-elevated hover:text-text-primary"
                   title="Move up"
                 >
@@ -254,7 +276,7 @@ export default function PodcastPlaylistDetailView() {
                 </button>
 
                 <button
-                  onClick={() => handleMove(item.episode.id, "down")}
+                  onClick={() => void handleMove(item.episode.id, "down")}
                   className="rounded-lg p-2 text-text-muted hover:bg-bg-elevated hover:text-text-primary"
                   title="Move down"
                 >
@@ -262,7 +284,7 @@ export default function PodcastPlaylistDetailView() {
                 </button>
 
                 <button
-                  onClick={() => handleRemoveEpisode(item.episode.id)}
+                  onClick={() => void handleRemoveEpisode(item.episode.id)}
                   className="p-2 rounded-lg text-semantic-danger hover:bg-semantic-danger/10"
                   title="Remove"
                 >
@@ -288,7 +310,7 @@ export default function PodcastPlaylistDetailView() {
             </DialogButton>
             <DialogButton
               variant="primary"
-              onClick={handleRename}
+              onClick={() => void handleRename()}
               disabled={!renameValue.trim()}
             >
               Save
@@ -303,7 +325,7 @@ export default function PodcastPlaylistDetailView() {
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              handleRename();
+              void handleRename();
             }
           }}
         />

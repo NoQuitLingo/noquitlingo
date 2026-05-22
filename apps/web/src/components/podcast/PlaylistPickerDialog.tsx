@@ -32,12 +32,24 @@ export default function PlaylistPickerDialog({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     if (!isOpen) {
       setNewPlaylistName("");
       return;
     }
-    setPlaylists(getPlaylists());
-  }, [isOpen]);
+    void getPlaylists()
+      .then((data) => {
+        if (!cancelled) {
+          setPlaylists(data);
+        }
+      })
+      .catch((error: unknown) => {
+        addToast("Failed to load playlists: " + getErrorMessage(error), "error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [addToast, isOpen]);
 
   const normalizedName = useMemo(
     () => newPlaylistName.trim(),
@@ -53,21 +65,24 @@ export default function PlaylistPickerDialog({
     if (!saving) onClose();
   }
 
-  function addToPlaylist(playlist: PodcastPlaylist) {
+  async function addToPlaylist(playlist: PodcastPlaylist) {
     if (episodeId == null) return;
     try {
+      setSaving(true);
       const before = playlist.items.some(
         (item) => item.episodeId === episodeId,
       );
-      addEpisodeToPlaylist(playlist.id, episodeId);
+      await addEpisodeToPlaylist(playlist.id, episodeId);
       const message = before
         ? `Already in ${playlist.name}`
         : `Added to ${playlist.name}`;
       addToast(message, before ? "info" : "success");
-      setPlaylists(getPlaylists());
+      setPlaylists(await getPlaylists());
       if (!before) onClose();
     } catch (error: unknown) {
       addToast("Failed to add playlist: " + getErrorMessage(error), "error");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -75,10 +90,10 @@ export default function PlaylistPickerDialog({
     if (!normalizedName || episodeId == null) return;
     try {
       setSaving(true);
-      const playlist = createPlaylist(normalizedName);
-      addEpisodeToPlaylist(playlist.id, episodeId);
+      const playlist = await createPlaylist(normalizedName);
+      await addEpisodeToPlaylist(playlist.id, episodeId);
       addToast(`Added to ${playlist.name}`, "success");
-      setPlaylists(getPlaylists());
+      setPlaylists(await getPlaylists());
       setNewPlaylistName("");
       onClose();
     } catch (error: unknown) {
@@ -149,7 +164,7 @@ export default function PlaylistPickerDialog({
                 return (
                   <button
                     key={playlist.id}
-                    onClick={() => addToPlaylist(playlist)}
+                    onClick={() => void addToPlaylist(playlist)}
                     className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-bg-surface px-3 py-2 text-left hover:bg-bg-elevated"
                   >
                     <div className="min-w-0">

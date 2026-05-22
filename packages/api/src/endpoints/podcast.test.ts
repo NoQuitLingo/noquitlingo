@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { apiPostMock, authFetchMock } = vi.hoisted(() => ({
-  apiPostMock: vi.fn(),
-  authFetchMock: vi.fn(),
-}));
+const { apiDeleteMock, apiGetMock, apiPatchMock, apiPostMock, authFetchMock } =
+  vi.hoisted(() => ({
+    apiDeleteMock: vi.fn(),
+    apiGetMock: vi.fn(),
+    apiPatchMock: vi.fn(),
+    apiPostMock: vi.fn(),
+    authFetchMock: vi.fn(),
+  }));
 
 vi.mock("../auth", () => ({
+  apiDelete: apiDeleteMock,
+  apiGet: apiGetMock,
+  apiPatch: apiPatchMock,
   apiPost: apiPostMock,
   authFetch: authFetchMock,
 }));
@@ -78,6 +85,52 @@ describe("podcastApi", () => {
     expect(response).toEqual({
       status: "pending",
       message: "Transcription queued.",
+    });
+  });
+
+  it("calls server-backed playlist endpoints", async () => {
+    apiGetMock.mockResolvedValueOnce([]);
+    apiPostMock.mockResolvedValueOnce({ id: "pl_1", name: "Focus", items: [] });
+    apiPatchMock.mockResolvedValueOnce({ id: "pl_1", name: "Commute", items: [] });
+    apiDeleteMock.mockResolvedValueOnce({ success: true });
+
+    await expect(podcastApi.getPlaylists()).resolves.toEqual([]);
+    await expect(podcastApi.createPlaylist("Focus")).resolves.toMatchObject({
+      id: "pl_1",
+    });
+    await expect(podcastApi.renamePlaylist("pl_1", "Commute")).resolves.toMatchObject({
+      name: "Commute",
+    });
+    await expect(podcastApi.deletePlaylist("pl_1")).resolves.toEqual({
+      success: true,
+    });
+
+    expect(apiGetMock).toHaveBeenCalledWith("/api/podcast/playlists");
+    expect(apiPostMock).toHaveBeenCalledWith("/api/podcast/playlists", {
+      name: "Focus",
+    });
+    expect(apiPatchMock).toHaveBeenCalledWith("/api/podcast/playlists/pl_1", {
+      name: "Commute",
+    });
+    expect(apiDeleteMock).toHaveBeenCalledWith("/api/podcast/playlists/pl_1");
+  });
+
+  it("imports legacy playlists through the backend", async () => {
+    const legacy = [
+      {
+        id: "pl_old",
+        name: "Old",
+        created_at: "2026-05-22T08:00:00Z",
+        updated_at: "2026-05-22T08:00:00Z",
+        items: [{ episode_id: 42, added_at: "2026-05-22T08:00:00Z" }],
+      },
+    ];
+    apiPostMock.mockResolvedValueOnce(legacy);
+
+    await expect(podcastApi.importPlaylists(legacy)).resolves.toEqual(legacy);
+
+    expect(apiPostMock).toHaveBeenCalledWith("/api/podcast/playlists/import", {
+      playlists: legacy,
     });
   });
 

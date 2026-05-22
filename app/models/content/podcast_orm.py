@@ -233,6 +233,62 @@ class PodcastFavoriteEpisode(Base):
         "PodcastEpisode", back_populates="favorites"
     )
 
+
+class PodcastPlaylist(Base):
+    """Account-scoped podcast playlist."""
+
+    __tablename__ = "podcast_playlists"
+    __table_args__ = (Index("idx_podcast_playlist_user_updated", "user_id", "updated_at"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(Text, index=True)
+    name: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    items: Mapped[List["PodcastPlaylistItem"]] = relationship(
+        "PodcastPlaylistItem",
+        back_populates="playlist",
+        cascade="all, delete-orphan",
+        order_by="PodcastPlaylistItem.position",
+    )
+
+
+class PodcastPlaylistItem(Base):
+    """Ordered episode membership inside a podcast playlist."""
+
+    __tablename__ = "podcast_playlist_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "playlist_id",
+            "episode_id",
+            name="uq_podcast_playlist_episode",
+        ),
+        Index("idx_podcast_playlist_item_position", "playlist_id", "position"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    playlist_id: Mapped[str] = mapped_column(
+        ForeignKey("podcast_playlists.id", ondelete="CASCADE")
+    )
+    episode_id: Mapped[int] = mapped_column(
+        ForeignKey("podcast_episodes.id", ondelete="CASCADE")
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    added_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+
+    playlist: Mapped["PodcastPlaylist"] = relationship(
+        "PodcastPlaylist", back_populates="items"
+    )
+    episode: Mapped["PodcastEpisode"] = relationship("PodcastEpisode")
+
+
 class PodcastListeningSession(Base):
     """
     Tracks listening sessions for performance metrics and analytics.

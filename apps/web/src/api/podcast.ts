@@ -2,7 +2,7 @@
  * Podcast API client.
  */
 
-import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
+import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
 const searchCache = new Map<string, { timestamp: number; data: unknown }>();
@@ -70,6 +70,19 @@ export interface ListeningSnapshotIngestV2Request {
   is_interacting?: boolean;
   reason: ListeningSnapshotReason;
   is_finished?: boolean;
+}
+
+export interface PodcastPlaylistItemResponse {
+  episode_id: number;
+  added_at: string;
+}
+
+export interface PodcastPlaylistResponse {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  items: PodcastPlaylistItemResponse[];
 }
 
 export interface ListeningSnapshotIngestV2Response {
@@ -350,6 +363,69 @@ export async function addFavoriteEpisode(episodeId: number) {
 
 export async function removeFavoriteEpisode(episodeId: number) {
   return apiDelete(`${BASE_URL}/episode/${episodeId}/favorite`);
+}
+
+export async function getPodcastPlaylists() {
+  return apiGet(`${BASE_URL}/playlists`) as Promise<PodcastPlaylistResponse[]>;
+}
+
+export async function getPodcastPlaylist(playlistId: string) {
+  return apiGet(
+    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`,
+  ) as Promise<PodcastPlaylistResponse>;
+}
+
+export async function createPodcastPlaylist(name: string) {
+  return apiPost(`${BASE_URL}/playlists`, {
+    name,
+  }) as Promise<PodcastPlaylistResponse>;
+}
+
+export async function renamePodcastPlaylist(playlistId: string, name: string) {
+  return apiPatch(`${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`, {
+    name,
+  }) as Promise<PodcastPlaylistResponse>;
+}
+
+export async function deletePodcastPlaylist(playlistId: string) {
+  return apiDelete(`${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`);
+}
+
+export async function importPodcastPlaylists(
+  playlists: PodcastPlaylistResponse[],
+) {
+  return apiPost(`${BASE_URL}/playlists/import`, {
+    playlists,
+  }) as Promise<PodcastPlaylistResponse[]>;
+}
+
+export async function addEpisodeToPodcastPlaylist(
+  playlistId: string,
+  episodeId: number,
+) {
+  return apiPost(
+    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
+  ) as Promise<PodcastPlaylistResponse>;
+}
+
+export async function removeEpisodeFromPodcastPlaylist(
+  playlistId: string,
+  episodeId: number,
+) {
+  return apiDelete(
+    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
+  ) as Promise<PodcastPlaylistResponse>;
+}
+
+export async function moveEpisodeInPodcastPlaylist(
+  playlistId: string,
+  episodeId: number,
+  direction: "up" | "down",
+) {
+  return apiPost(
+    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}/move`,
+    { direction },
+  ) as Promise<PodcastPlaylistResponse>;
 }
 
 export async function checkEpisodeSizes(episodeIds: number[]) {

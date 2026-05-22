@@ -1,5 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
+  ApiError,
+  podcastApi,
+  type PodcastPlaylist as ServerPodcastPlaylist,
+} from "@lumoralingo/api";
+import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
@@ -18,6 +23,7 @@ export interface PodcastPlaylist {
 }
 
 const STORAGE_KEY = "podcast_playlists_v1";
+const IMPORT_MARKER_SCOPE = "mobile:podcast:playlists:server-imported";
 
 async function resolveStorageKey() {
   const scopedKey = await resolveScopedPersistenceKey(
@@ -26,6 +32,10 @@ async function resolveStorageKey() {
   );
   await migrateLegacyStorageKey(scopedKey, STORAGE_KEY);
   return scopedKey;
+}
+
+async function resolveImportMarkerKey() {
+  return resolveScopedPersistenceKey(IMPORT_MARKER_SCOPE, "v1");
 }
 
 async function loadRaw(): Promise<PodcastPlaylist[]> {
@@ -39,12 +49,50 @@ async function loadRaw(): Promise<PodcastPlaylist[]> {
   }
 }
 
-async function saveRaw(playlists: PodcastPlaylist[]): Promise<void> {
-  await AsyncStorage.setItem(await resolveStorageKey(), JSON.stringify(playlists));
+function fromServerPlaylist(playlist: ServerPodcastPlaylist): PodcastPlaylist {
+  return {
+    id: playlist.id,
+    name: playlist.name,
+    createdAt: playlist.created_at,
+    updatedAt: playlist.updated_at,
+    items: playlist.items.map((item) => ({
+      episodeId: item.episode_id,
+      addedAt: item.added_at,
+    })),
+  };
+}
+
+function toServerPlaylist(playlist: PodcastPlaylist): ServerPodcastPlaylist {
+  return {
+    id: playlist.id,
+    name: playlist.name,
+    created_at: playlist.createdAt,
+    updated_at: playlist.updatedAt,
+    items: playlist.items.map((item) => ({
+      episode_id: item.episodeId,
+      added_at: item.addedAt,
+    })),
+  };
+}
+
+async function importLegacyPlaylistsOnce(): Promise<void> {
+  const markerKey = await resolveImportMarkerKey();
+  if ((await AsyncStorage.getItem(markerKey)) === "true") {
+    return;
+  }
+
+  const legacyPlaylists = await loadRaw();
+  if (legacyPlaylists.length === 0) {
+    return;
+  }
+
+  await podcastApi.importPlaylists(legacyPlaylists.map(toServerPlaylist));
+  await AsyncStorage.setItem(markerKey, "true");
 }
 
 export async function getPlaylists(): Promise<PodcastPlaylist[]> {
-  const playlists = await loadRaw();
+  await importLegacyPlaylistsOnce();
+  const playlists = (await podcastApi.getPlaylists()).map(fromServerPlaylist);
   return playlists.sort((a, b) => {
     const aTime = new Date(a.updatedAt).getTime();
     const bTime = new Date(b.updatedAt).getTime();
@@ -55,8 +103,15 @@ export async function getPlaylists(): Promise<PodcastPlaylist[]> {
 export async function getPlaylistById(
   playlistId: string,
 ): Promise<PodcastPlaylist | null> {
-  const playlists = await loadRaw();
-  return playlists.find((p) => p.id === playlistId) ?? null;
+  await importLegacyPlaylistsOnce();
+  try {
+    return fromServerPlaylist(await podcastApi.getPlaylist(playlistId));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function createPlaylist(name: string): Promise<PodcastPlaylist> {
@@ -64,18 +119,8 @@ export async function createPlaylist(name: string): Promise<PodcastPlaylist> {
   if (!trimmed) {
     throw new Error("Playlist name is required");
   }
-  const now = new Date().toISOString();
-  const playlist: PodcastPlaylist = {
-    id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    name: trimmed,
-    createdAt: now,
-    updatedAt: now,
-    items: [],
-  };
-  const playlists = await loadRaw();
-  playlists.unshift(playlist);
-  await saveRaw(playlists);
-  return playlist;
+  await importLegacyPlaylistsOnce();
+  return fromServerPlaylist(await podcastApi.createPlaylist(trimmed));
 }
 
 export async function createPlaylistWithEpisode(
@@ -87,23 +132,16 @@ export async function createPlaylistWithEpisode(
     throw new Error("Playlist name is required");
   }
 
-  const now = new Date().toISOString();
-  const playlist: PodcastPlaylist = {
-    id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    name: trimmed,
-    createdAt: now,
-    updatedAt: now,
-    items: [{ episodeId, addedAt: now }],
-  };
-  const playlists = await loadRaw();
-  playlists.unshift(playlist);
-  await saveRaw(playlists);
-  return playlist;
+  await importLegacyPlaylistsOnce();
+  const playlist = await podcastApi.createPlaylist(trimmed);
+  return fromServerPlaylist(
+    await podcastApi.addEpisodeToPlaylist(playlist.id, episodeId),
+  );
 }
 
 export async function deletePlaylist(playlistId: string): Promise<void> {
-  const playlists = (await loadRaw()).filter((p) => p.id !== playlistId);
-  await saveRaw(playlists);
+  await importLegacyPlaylistsOnce();
+  await podcastApi.deletePlaylist(playlistId);
 }
 
 export async function renamePlaylist(
@@ -115,50 +153,30 @@ export async function renamePlaylist(
     throw new Error("Playlist name is required");
   }
 
-  const playlists = await loadRaw();
-  const target = playlists.find((p) => p.id === playlistId);
-  if (!target) {
-    throw new Error("Playlist not found");
-  }
-  target.name = trimmed;
-  target.updatedAt = new Date().toISOString();
-  await saveRaw(playlists);
-  return target;
+  await importLegacyPlaylistsOnce();
+  return fromServerPlaylist(
+    await podcastApi.renamePlaylist(playlistId, trimmed),
+  );
 }
 
 export async function addEpisodeToPlaylist(
   playlistId: string,
   episodeId: number,
 ): Promise<PodcastPlaylist> {
-  const playlists = await loadRaw();
-  const target = playlists.find((p) => p.id === playlistId);
-  if (!target) {
-    throw new Error("Playlist not found");
-  }
-
-  const exists = target.items.some((item) => item.episodeId === episodeId);
-  if (!exists) {
-    target.items.push({ episodeId, addedAt: new Date().toISOString() });
-    target.updatedAt = new Date().toISOString();
-    await saveRaw(playlists);
-  }
-
-  return target;
+  await importLegacyPlaylistsOnce();
+  return fromServerPlaylist(
+    await podcastApi.addEpisodeToPlaylist(playlistId, episodeId),
+  );
 }
 
 export async function removeEpisodeFromPlaylist(
   playlistId: string,
   episodeId: number,
 ): Promise<PodcastPlaylist> {
-  const playlists = await loadRaw();
-  const target = playlists.find((p) => p.id === playlistId);
-  if (!target) {
-    throw new Error("Playlist not found");
-  }
-  target.items = target.items.filter((item) => item.episodeId !== episodeId);
-  target.updatedAt = new Date().toISOString();
-  await saveRaw(playlists);
-  return target;
+  await importLegacyPlaylistsOnce();
+  return fromServerPlaylist(
+    await podcastApi.removeEpisodeFromPlaylist(playlistId, episodeId),
+  );
 }
 
 export async function moveEpisodeInPlaylist(
@@ -166,25 +184,8 @@ export async function moveEpisodeInPlaylist(
   episodeId: number,
   direction: "up" | "down",
 ): Promise<PodcastPlaylist> {
-  const playlists = await loadRaw();
-  const target = playlists.find((p) => p.id === playlistId);
-  if (!target) {
-    throw new Error("Playlist not found");
-  }
-
-  const index = target.items.findIndex((item) => item.episodeId === episodeId);
-  if (index < 0) {
-    throw new Error("Episode not in playlist");
-  }
-
-  const nextIndex = direction === "up" ? index - 1 : index + 1;
-  if (nextIndex < 0 || nextIndex >= target.items.length) {
-    return target;
-  }
-
-  const [moved] = target.items.splice(index, 1);
-  target.items.splice(nextIndex, 0, moved);
-  target.updatedAt = new Date().toISOString();
-  await saveRaw(playlists);
-  return target;
+  await importLegacyPlaylistsOnce();
+  return fromServerPlaylist(
+    await podcastApi.moveEpisodeInPlaylist(playlistId, episodeId, direction),
+  );
 }
