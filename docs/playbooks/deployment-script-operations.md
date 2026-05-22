@@ -25,6 +25,7 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 
 - `deploy/docker-compose.yml` mounts named volume `app-data` to `/var/lib/lumoralingo`.
 - Default `USER_HOME` / `CONTENT_ROOT` point to this mounted volume so downloaded libraries, local libraries, caches, and staging resources survive container recreation.
+- If production needs local `MOBI`, `AZW`, or `AZW3` books to open in Reading/Sentence Study, the app container must have Calibre `ebook-convert` available on `PATH` or via `EBOOK_CONVERT_BINARY`; otherwise those local books remain unsupported and source counts only include already-readable EPUB materializations.
 - Production compose now runs `app` and `dictionary-service` as sibling services. `app` should use `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_BASE_URL=http://dictionary-service:8011`, and `DICTIONARY_SERVICE_MANAGED=false`.
 - `dictionary-service` mounts `../resources:/app/resources:ro` just like `app`, but remains internal-only behind nginx.
 - `dictionary-service` container health should probe `http://localhost:8011/readyz`; keep `healthz` only as compatibility alias, not as the primary readiness target.

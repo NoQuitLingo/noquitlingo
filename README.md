@@ -66,6 +66,7 @@ Optional but recommended:
 
 - Local MDX or MDD dictionary support via `uv sync --extra dictionary`
 - Local dictionary assets under `resources/dictionaries/`
+- Calibre `ebook-convert` on the backend runtime `PATH` when local `MOBI`, `AZW`, or `AZW3` books should open in Reading/Sentence Study
 
 ## Setup
 
@@ -171,6 +172,10 @@ CONTENT_ROOT/
 ├── cache/converted-epub
 └── staging/transcription
 ```
+
+Local Reading supports EPUB directly. Local `MOBI`, `AZW`, and `AZW3` books are converted to managed EPUB files under `CONTENT_ROOT/cache/converted-epub` through Calibre `ebook-convert`.
+
+Install Calibre so the `ebook-convert` command is visible to the backend process, or set `EBOOK_CONVERT_BINARY` to the executable path. Without it, convertible local books remain catalog-visible but are marked unsupported and are not counted as directly usable Reading/Sentence Study items.
 
 ## Documentation
 
