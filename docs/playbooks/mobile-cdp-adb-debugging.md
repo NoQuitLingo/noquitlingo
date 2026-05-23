@@ -8,6 +8,18 @@ Test-NetConnection -ComputerName 127.0.0.1 -Port 8081
 Test-NetConnection -ComputerName 127.0.0.1 -Port 8000
 ```
 
+If `adb devices -l` shows no device, start an AVD first. On Windows, `emulator` may not be on PATH, so use the SDK path:
+
+```powershell
+& "$env:ANDROID_HOME\emulator\emulator.exe" -list-avds
+Start-Process -FilePath "$env:ANDROID_HOME\emulator\emulator.exe" -ArgumentList @("-avd", "<AVD_NAME>")
+adb wait-for-device
+adb shell getprop sys.boot_completed
+adb devices -l
+```
+
+Continue after `sys.boot_completed` returns `1` and the device state is `device`.
+
 ## 2. Start Dev Client
 
 ```powershell
@@ -27,7 +39,7 @@ Use this explicit route step when the dev client opens a loading screen, launche
 ## 3. Capture RN DevTools CDP Data
 
 ```powershell
-pnpm --filter @lumoralingo/mobile debug:mobile:cdp -- --out "C:\Users\Example\AppData\Local\Temp\opencode\rn-cdp-report.json" --duration-ms 8000 --reload --network-bodies --body-limit 65536
+pnpm --filter @lumoralingo/mobile debug:mobile:cdp -- --out "C:\Users\Example\AppData\Local\Temp\opencode\rn-cdp-report.json" --duration-ms 15000 --reload --network-bodies --body-limit 65536
 ```
 
 The report includes:
