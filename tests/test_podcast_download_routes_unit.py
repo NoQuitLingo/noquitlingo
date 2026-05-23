@@ -77,7 +77,6 @@ def _patch_httpx(monkeypatch):
     _FakeClient.send_results = []
     _FakeClient.requests = []
     _FakeClient.instances = []
-    router._FINAL_URL_CACHE.clear()
     monkeypatch.setattr(router.httpx, "AsyncClient", _FakeClient)
     monkeypatch.setattr(router, "PODCAST_RETRY_DELAYS", (0, 0))
 
@@ -258,24 +257,43 @@ async def test_download_episode_leaves_unrelated_audio_url_unchanged(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_download_episode_no_range_returns_before_upstream_send(monkeypatch):
+async def test_download_episode_no_range_sends_upstream_range_immediately(monkeypatch):
+    """SOCKS5 + CloudFront refuses no-Range requests in production.
+
+    The route therefore must always send a Range header upstream, even when
+    the client did not, and downgrade an upstream 206 to a 200 for the client.
+    """
     _patch_httpx(monkeypatch)
 
     async def fake_audio_url(db, episode_id):
         return "https://cdn.example.com/audio/episode.mp3"
 
     monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    _FakeClient.stream_response = _FakeStreamResponse(
+        status_code=206,
+        headers={
+            "Content-Length": "1000",
+            "Content-Range": "bytes 0-999/2048",
+            "Content-Type": "audio/mpeg",
+        },
+        chunks=[b"x"],
+    )
 
     resp = await router.download_episode(
         1, SimpleNamespace(headers={}), user_id="u1", db=object()
     )
 
+    # Upstream was called with a Range header.
+    assert len(_FakeClient.requests) == 1
+    assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=0-"
+
+    # 206 from upstream is downgraded to 200 for the no-Range client.
     assert resp.status_code == 200
+    assert resp.headers["Content-Length"] == "2048"
+    assert "Content-Range" not in resp.headers
     assert resp.headers["Content-Disposition"] == 'attachment; filename="episode_1.mp3"'
     assert resp.headers["Accept-Ranges"] == "bytes"
-    assert resp.headers["Content-Type"] == "audio/mpeg"
     assert resp.headers["X-Accel-Buffering"] == "no"
-    assert _FakeClient.requests == []
 
 
 @pytest.mark.asyncio
@@ -312,59 +330,18 @@ async def test_download_episode_no_range_consumes_normalized_upstream_chunks(
 
 
 @pytest.mark.asyncio
-async def test_download_episode_no_range_streams_multiple_internal_segments(
-    monkeypatch,
-):
+async def test_download_episode_no_range_passes_through_upstream_200(monkeypatch):
+    """When upstream ignores Range and returns 200, forward the full body."""
     _patch_httpx(monkeypatch)
-    monkeypatch.setattr(router, "PODCAST_INTERNAL_SEGMENT_SIZE", 3)
-
-    async def fake_audio_url(db, episode_id):
-        return "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
-
-    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
-    _FakeClient.send_results = [
-        _FakeStreamResponse(
-            status_code=206,
-            headers={"Content-Range": "bytes 0-2/5"},
-            chunks=[b"abc"],
-        ),
-        _FakeStreamResponse(
-            status_code=206,
-            headers={"Content-Range": "bytes 3-4/5"},
-            chunks=[b"de"],
-        ),
-    ]
-
-    resp = await router.download_episode(
-        22318, SimpleNamespace(headers={}), user_id="u1", db=object()
-    )
-
-    chunks = []
-    async for chunk in resp.body_iterator:
-        chunks.append(chunk)
-
-    assert resp.status_code == 200
-    assert chunks == [b"abc", b"de"]
-    assert [request["headers"]["Range"] for request in _FakeClient.requests] == [
-        "bytes=0-2",
-        "bytes=3-4",
-    ]
-    assert all(instance.closed is True for instance in _FakeClient.instances)
-
-
-@pytest.mark.asyncio
-async def test_download_episode_no_range_streams_once_when_upstream_ignores_range(
-    monkeypatch,
-):
-    _patch_httpx(monkeypatch)
-    monkeypatch.setattr(router, "PODCAST_INTERNAL_SEGMENT_SIZE", 3)
 
     async def fake_audio_url(db, episode_id):
         return "https://cdn.example.com/audio/episode.mp3"
 
     monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
     _FakeClient.stream_response = _FakeStreamResponse(
-        status_code=200, headers={}, chunks=[b"full", b"body"]
+        status_code=200,
+        headers={"Content-Length": "8"},
+        chunks=[b"full", b"body"],
     )
 
     resp = await router.download_episode(
@@ -375,9 +352,11 @@ async def test_download_episode_no_range_streams_once_when_upstream_ignores_rang
     async for chunk in resp.body_iterator:
         chunks.append(chunk)
 
+    assert resp.status_code == 200
+    assert resp.headers["Content-Length"] == "8"
     assert chunks == [b"full", b"body"]
     assert len(_FakeClient.requests) == 1
-    assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=0-2"
+    assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=0-"
 
 
 @pytest.mark.asyncio
