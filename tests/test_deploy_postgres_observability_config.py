@@ -39,6 +39,16 @@ def test_compose_exposes_mobile_transcription_staging_settings():
     ) in compose
 
 
+def test_compose_exposes_realtime_caption_provider_settings():
+    compose = Path("deploy/docker-compose.yml").read_text(encoding="utf-8")
+
+    assert "REALTIME_CAPTION_PROVIDER: ${REALTIME_CAPTION_PROVIDER:-voxtral}" in compose
+    assert (
+        "REALTIME_CAPTION_ENABLED_PROVIDERS: "
+        "${REALTIME_CAPTION_ENABLED_PROVIDERS:-voxtral}"
+    ) in compose
+
+
 def test_nginx_allows_mobile_transcription_uploads():
     nginx_conf = Path("deploy/nginx/nginx.conf").read_text(encoding="utf-8")
 
