@@ -36,17 +36,14 @@ COPY packages ./packages
 # --concurrency=1 avoids parallel builds; NODE_OPTIONS caps V8 heap to ~1GB.
 RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=1024" pnpm turbo build --filter=@lumoralingo/web --concurrency=2
 
-# Stage 2: Python Backend
-FROM python:3.11-slim-bookworm
+# Stage 2: Python Dependencies
+FROM python:3.11-slim-bookworm AS python-deps
 
 WORKDIR /app
 
 # Optional dictionary toolchain toggle.
 # Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
 ARG INSTALL_DICTIONARY_TOOLCHAIN=false
-# Calibre provides ebook-convert for local MOBI/AZW/AZW3 materialization.
-# Enabled by default, but avoid the full GUI/WebEngine dependency chain.
-ARG INSTALL_EBOOK_CONVERT=true
 ARG APT_MIRROR=default
 ARG APT_FORCE_IPV4=true
 ARG HTTP_PROXY=
@@ -58,7 +55,7 @@ ARG UV_EXTRA_INDEX_URL=
 ARG UV_SYNC_RETRIES=4
 ARG UV_SYNC_RETRY_DELAY=15
 
-# Install system dependencies.
+# Install build dependencies for Python wheels. These stay out of the runtime image.
 RUN set -eux; \
     export DEBIAN_FRONTEND=noninteractive; \
     if [ -n "$HTTP_PROXY" ]; then export http_proxy="$HTTP_PROXY" HTTP_PROXY="$HTTP_PROXY"; fi; \
@@ -83,16 +80,7 @@ RUN set -eux; \
     apt-get $apt_args update; \
     pkgs="build-essential libpq-dev curl"; \
     if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-dev"; fi; \
-    if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
-      pkgs="$pkgs calibre-bin fonts-liberation2 libjpeg-turbo-progs libjxr-tools optipng poppler-utils python3-apsw python3-bs4 python3-chm python3-css-parser python3-cssselect python3-dateutil python3-feedparser python3-html2text python3-html5-parser python3-html5lib python3-jeepney python3-lxml python3-markdown python3-mechanize python3-msgpack python3-netifaces python3-pil python3-pkg-resources python3-py7zr python3-pycryptodome python3-pygments python3-pyparsing python3-pyqt6 python3-pyqt6.qtsvg python3-regex python3-routes python3-zeroconf xdg-utils"; \
-    fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
-    if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
-      apt-get $apt_args download calibre; \
-      dpkg-deb -x calibre_*.deb /; \
-      rm -f calibre_*.deb; \
-      rm -rf /usr/lib/x86_64-linux-gnu/dri /usr/lib/x86_64-linux-gnu/libLLVM-15.so* /usr/lib/x86_64-linux-gnu/libz3.so*; \
-    fi; \
     rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
 
 # Copy backend dependency files
@@ -116,6 +104,7 @@ RUN set -eux; \
 RUN --mount=type=cache,target=/root/.cache/uv \
     set -eux; \
     export UV_HTTP_TIMEOUT="$UV_HTTP_TIMEOUT"; \
+    export UV_LINK_MODE=copy; \
     if [ -n "$UV_INDEX_URL" ]; then export UV_INDEX_URL="$UV_INDEX_URL"; fi; \
     if [ -n "$UV_EXTRA_INDEX_URL" ]; then export UV_EXTRA_INDEX_URL="$UV_EXTRA_INDEX_URL"; fi; \
     sync_args="--frozen --no-dev --no-install-project"; \
@@ -134,6 +123,65 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         echo "[docker-build] retrying in ${UV_SYNC_RETRY_DELAY}s..."; \
         sleep "$UV_SYNC_RETRY_DELAY"; \
     done
+
+# Stage 3: Python Backend
+FROM python:3.11-slim-bookworm
+
+WORKDIR /app
+
+# Optional dictionary toolchain toggle.
+# Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
+ARG INSTALL_DICTIONARY_TOOLCHAIN=false
+# Calibre provides ebook-convert for local MOBI/AZW/AZW3 materialization.
+# Enabled by default, but avoid the full GUI/WebEngine dependency chain.
+ARG INSTALL_EBOOK_CONVERT=true
+ARG APT_MIRROR=default
+ARG APT_FORCE_IPV4=true
+ARG HTTP_PROXY=
+ARG HTTPS_PROXY=
+ARG NO_PROXY=
+
+# Install runtime system dependencies only. Build tools and uv stay in python-deps.
+RUN set -eux; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    if [ -n "$HTTP_PROXY" ]; then export http_proxy="$HTTP_PROXY" HTTP_PROXY="$HTTP_PROXY"; fi; \
+    if [ -n "$HTTPS_PROXY" ]; then export https_proxy="$HTTPS_PROXY" HTTPS_PROXY="$HTTPS_PROXY"; fi; \
+    if [ -n "$NO_PROXY" ]; then export no_proxy="$NO_PROXY" NO_PROXY="$NO_PROXY"; fi; \
+    case "$APT_MIRROR" in \
+      tuna) mirror_base="https://mirrors.tuna.tsinghua.edu.cn/debian"; mirror_security="https://mirrors.tuna.tsinghua.edu.cn/debian-security" ;; \
+      aliyun) mirror_base="https://mirrors.aliyun.com/debian"; mirror_security="https://mirrors.aliyun.com/debian-security" ;; \
+      default) mirror_base=""; mirror_security="" ;; \
+      *) echo "Unknown APT_MIRROR: $APT_MIRROR"; exit 1 ;; \
+    esac; \
+    if [ -n "$mirror_base" ]; then \
+      if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+        sed -i "s|http://deb.debian.org/debian|$mirror_base|g; s|https://deb.debian.org/debian|$mirror_base|g; s|http://deb.debian.org/debian-security|$mirror_security|g; s|https://deb.debian.org/debian-security|$mirror_security|g" /etc/apt/sources.list.d/debian.sources; \
+      fi; \
+      if [ -f /etc/apt/sources.list ]; then \
+        sed -i "s|http://deb.debian.org/debian|$mirror_base|g; s|https://deb.debian.org/debian|$mirror_base|g; s|http://deb.debian.org/debian-security|$mirror_security|g; s|https://deb.debian.org/debian-security|$mirror_security|g" /etc/apt/sources.list; \
+      fi; \
+    fi; \
+    apt_args="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"; \
+    if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
+    apt-get $apt_args update; \
+    pkgs="curl"; \
+    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-2"; fi; \
+    if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
+      pkgs="$pkgs calibre-bin fonts-liberation2 libjpeg-turbo-progs libjxr-tools optipng poppler-utils python3-apsw python3-bs4 python3-chm python3-css-parser python3-cssselect python3-dateutil python3-feedparser python3-html2text python3-html5-parser python3-html5lib python3-jeepney python3-lxml python3-markdown python3-mechanize python3-msgpack python3-netifaces python3-pil python3-pkg-resources python3-py7zr python3-pycryptodome python3-pygments python3-pyparsing python3-pyqt6 python3-pyqt6.qtsvg python3-regex python3-routes python3-zeroconf xdg-utils"; \
+    fi; \
+    apt-get $apt_args install -y --no-install-recommends $pkgs; \
+    if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
+      apt-get $apt_args download calibre; \
+      dpkg-deb -x calibre_*.deb /; \
+      rm -f calibre_*.deb; \
+      rm -rf /usr/lib/x86_64-linux-gnu/dri /usr/lib/x86_64-linux-gnu/libLLVM-15.so* /usr/lib/x86_64-linux-gnu/libz3.so*; \
+    fi; \
+    rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+
+# Copy backend dependency files and resolved virtualenv.
+COPY pyproject.toml uv.lock .
+COPY packages/python/lumoralingo_dictionary ./packages/python/lumoralingo_dictionary
+COPY --from=python-deps /app/.venv /app/.venv
 
 # Copy application code (backend logic in root and app folder)
 COPY app ./app
