@@ -43,7 +43,9 @@ import {
 } from "./audioServiceHelpers";
 
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
-const RESUME_PLAYBACK_CONFIRMATION_MS = 2000;
+const RESUME_PROBE_SOFT_CHECK_MS = 4000;
+const RESUME_PROBE_HARD_TIMEOUT_MS = 15000;
+const RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS = 0.3;
 const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
   showSeekForward: true,
@@ -72,7 +74,15 @@ class AudioService {
   private playerGeneration = 0;
   private audioCommandId = 0;
   private pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
-  private resumeConfirmationTimer: ReturnType<typeof setTimeout> | null = null;
+  private resumeProbe: {
+    commandId: number;
+    player: AudioPlayer;
+    initialPosition: number;
+    sawAdvancement: boolean;
+    sawBuffering: boolean;
+    softTimer: ReturnType<typeof setTimeout> | null;
+    hardTimer: ReturnType<typeof setTimeout> | null;
+  } | null = null;
   private currentLocalAudioUri: string | null = null;
   private currentPlaybackAudioUri: string | null = null;
   private currentPlaybackScopeId: string | null = null;
@@ -377,7 +387,7 @@ class AudioService {
         usePodcastStore.getState().setBuffering(true);
         usePodcastStore.getState().setIsPlaying(false);
         player.play();
-        this.scheduleResumeConfirmation(++this.audioCommandId, player);
+        this.startResumeProbe(++this.audioCommandId, player);
       } else {
         usePodcastStore.getState().setIsPlaying(false);
         usePodcastStore.getState().setBuffering(false);
@@ -437,7 +447,7 @@ class AudioService {
     const playbackGeneration = ++this.playerGeneration;
     ++this.audioCommandId;
     this.clearPendingSessionSync();
-    this.clearResumeConfirmationTimer();
+    this.clearResumeProbe();
     this.currentPlaybackScopeId = null;
     this.hasMarkedCurrentEpisodeFinished = false;
     store.setRate(playbackRate);
@@ -723,7 +733,7 @@ class AudioService {
       const store = usePodcastStore.getState();
       this.pendingInitialPlayback = false;
       this.playbackIntent = false;
-      this.clearResumeConfirmationTimer();
+      this.clearResumeProbe();
       store.setIsPlaying(false);
       store.setBuffering(false);
       this.media3PlaybackSession.pause();
@@ -752,7 +762,7 @@ class AudioService {
       const store = usePodcastStore.getState();
       this.pendingInitialPlayback = false;
       this.playbackIntent = false;
-      this.clearResumeConfirmationTimer();
+      this.clearResumeProbe();
       store.setIsPlaying(false);
       store.setBuffering(false);
 
@@ -778,7 +788,7 @@ class AudioService {
     const store = usePodcastStore.getState();
 
     if (this.media3PlaybackSession) {
-      this.clearResumeConfirmationTimer();
+      this.clearResumeProbe();
       this.pendingInitialPlayback = true;
       this.playbackIntent = true;
       store.setBuffering(true);
@@ -805,7 +815,7 @@ class AudioService {
         } else {
           const commandId = ++this.audioCommandId;
           const player = this.player;
-          this.clearResumeConfirmationTimer();
+          this.clearResumeProbe();
           this.pendingInitialPlayback = true;
           this.playbackIntent = true;
           store.setBuffering(true);
@@ -823,7 +833,7 @@ class AudioService {
     if (this.player && this.isLoaded) {
       const commandId = ++this.audioCommandId;
       const player = this.player;
-      this.clearResumeConfirmationTimer();
+      this.clearResumeProbe();
       this.pendingInitialPlayback = true;
       this.playbackIntent = true;
       store.setBuffering(true);
@@ -850,7 +860,7 @@ class AudioService {
         if (commandId !== this.audioCommandId || player !== this.player) {
           return;
         }
-        this.scheduleResumeConfirmation(commandId, player);
+        this.startResumeProbe(commandId, player);
       });
     }
   }
@@ -930,7 +940,7 @@ class AudioService {
       this.isLoaded = false;
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
-      this.clearResumeConfirmationTimer();
+      this.clearResumeProbe();
 
       if (shouldEndSession) {
         await this.endSession(finalPosition, false);
@@ -957,7 +967,7 @@ class AudioService {
       if (isCurrentPlayer) {
         this.pendingInitialPlayback = false;
         this.playbackIntent = null;
-        this.clearResumeConfirmationTimer();
+        this.clearResumeProbe();
       }
 
       // End session if active
@@ -1010,6 +1020,10 @@ class AudioService {
       return;
     }
 
+    if (player) {
+      this.updateResumeProbe(status, player);
+    }
+
     const store = usePodcastStore.getState();
 
     if (!status.isLoaded) {
@@ -1024,7 +1038,7 @@ class AudioService {
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
       this.isLoaded = false;
-      this.clearResumeConfirmationTimer();
+      this.clearResumeProbe();
       store.setIsPlaying(false);
       store.setBuffering(false);
       if (wasPlaying) {
@@ -1057,7 +1071,7 @@ class AudioService {
         isInitialPlaybackPending && !hasConfirmedInitialPlayback;
       if (hasConfirmedInitialPlayback) {
         this.pendingInitialPlayback = false;
-        this.clearResumeConfirmationTimer();
+        this.clearResumeProbe();
       }
       store.setProgress(positionMillis, durationMillis);
       store.setIsPlaying(effectiveIsPlaying);
@@ -1108,7 +1122,7 @@ class AudioService {
 
       if (status.didJustFinish || shouldFinishFromNearEnd) {
         store.setIsPlaying(false);
-        this.clearResumeConfirmationTimer();
+        this.clearResumeProbe();
         this.clearLockScreenControls();
         this.markCurrentEpisodeFinished(finishedPositionSec);
         // End session if not already handled
@@ -1158,7 +1172,7 @@ class AudioService {
 
     if (hasConfirmedInitialPlayback) {
       this.pendingInitialPlayback = false;
-      this.clearResumeConfirmationTimer();
+      this.clearResumeProbe();
     }
 
     this.media3PlaybackPositionSeconds = positionSeconds;
@@ -1196,7 +1210,7 @@ class AudioService {
     );
     if (status.didJustFinish || shouldFinishFromNearEnd) {
       store.setIsPlaying(false);
-      this.clearResumeConfirmationTimer();
+      this.clearResumeProbe();
       this.markCurrentEpisodeFinished(durationSeconds || positionSeconds);
       if (this.sessionId) {
         await this.endSession(durationSeconds || positionSeconds, true);
@@ -1236,30 +1250,94 @@ class AudioService {
     player.setPlaybackRate(rate, PODCAST_PITCH_CORRECTION_QUALITY);
   }
 
-  private scheduleResumeConfirmation(commandId: number, player: AudioPlayer) {
-    this.clearResumeConfirmationTimer();
-    this.resumeConfirmationTimer = setTimeout(() => {
-      this.resumeConfirmationTimer = null;
-      if (commandId !== this.audioCommandId || player !== this.player) {
-        return;
-      }
-      if (!this.pendingInitialPlayback || this.playbackIntent !== true) {
-        return;
-      }
-
-      const status = player.currentStatus;
-      if (status?.playing || status?.isBuffering) {
-        return;
-      }
-
-      void this.rebuildCurrentEpisodeAfterStaleResume(commandId, player);
-    }, RESUME_PLAYBACK_CONFIRMATION_MS);
+  private startResumeProbe(commandId: number, player: AudioPlayer) {
+    this.clearResumeProbe();
+    const initialPosition = this.getPlayerPositionSeconds(player);
+    const probe: NonNullable<typeof this.resumeProbe> = {
+      commandId,
+      player,
+      initialPosition,
+      sawAdvancement: false,
+      sawBuffering: false,
+      softTimer: null,
+      hardTimer: null,
+    };
+    probe.softTimer = setTimeout(() => {
+      if (this.resumeProbe !== probe) return;
+      this.handleResumeProbeSoftCheck(probe);
+    }, RESUME_PROBE_SOFT_CHECK_MS);
+    probe.hardTimer = setTimeout(() => {
+      if (this.resumeProbe !== probe) return;
+      this.handleResumeProbeHardTimeout(probe);
+    }, RESUME_PROBE_HARD_TIMEOUT_MS);
+    this.resumeProbe = probe;
   }
 
-  private clearResumeConfirmationTimer() {
-    if (!this.resumeConfirmationTimer) return;
-    clearTimeout(this.resumeConfirmationTimer);
-    this.resumeConfirmationTimer = null;
+  private clearResumeProbe() {
+    const probe = this.resumeProbe;
+    if (!probe) return;
+    if (probe.softTimer) clearTimeout(probe.softTimer);
+    if (probe.hardTimer) clearTimeout(probe.hardTimer);
+    this.resumeProbe = null;
+  }
+
+  private updateResumeProbe(status: AudioStatus, player: AudioPlayer) {
+    const probe = this.resumeProbe;
+    if (!probe || probe.player !== player) return;
+    if (!status.isLoaded) return;
+    if (status.isBuffering) {
+      probe.sawBuffering = true;
+    }
+    const currentTime = status.currentTime;
+    if (
+      Number.isFinite(currentTime) &&
+      currentTime > probe.initialPosition + RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS
+    ) {
+      probe.sawAdvancement = true;
+      this.clearResumeProbe();
+    }
+  }
+
+  private handleResumeProbeSoftCheck(
+    probe: NonNullable<typeof this.resumeProbe>,
+  ) {
+    if (probe.commandId !== this.audioCommandId || probe.player !== this.player) {
+      this.clearResumeProbe();
+      return;
+    }
+    if (probe.sawAdvancement) {
+      this.clearResumeProbe();
+      return;
+    }
+    const status = probe.player.currentStatus;
+    // Native is actively loading - defer to the hard timeout safety net so that
+    // legitimate slow CDN/redirect/buffering windows aren't cut short.
+    if (status?.isBuffering || probe.sawBuffering) {
+      return;
+    }
+    // Player is alive but producing nothing (no advance, never buffered) -
+    // rebuild from a fresh native session.
+    this.clearResumeProbe();
+    void this.rebuildCurrentEpisodeAfterStaleResume(probe.commandId, probe.player);
+  }
+
+  private handleResumeProbeHardTimeout(
+    probe: NonNullable<typeof this.resumeProbe>,
+  ) {
+    if (probe.commandId !== this.audioCommandId || probe.player !== this.player) {
+      this.clearResumeProbe();
+      return;
+    }
+    this.clearResumeProbe();
+    if (probe.sawAdvancement) return;
+    this.pendingInitialPlayback = false;
+    this.playbackIntent = null;
+    const store = usePodcastStore.getState();
+    store.setBuffering(false);
+    store.setIsPlaying(false);
+    console.warn(
+      "[AudioService] Resume probe timed out without confirmed playback - check network",
+    );
   }
 
   private async rebuildCurrentEpisodeAfterStaleResume(

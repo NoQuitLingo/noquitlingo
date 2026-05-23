@@ -184,12 +184,12 @@ describe("AudioService playback state", () => {
     (audioService as any).media3TapLiveCaptionPositionSeconds = null;
     (audioService as any).playerGeneration = 0;
     (audioService as any).audioCommandId = 0;
-    const resumeConfirmationTimer = (audioService as any)
-      .resumeConfirmationTimer;
-    if (resumeConfirmationTimer) {
-      clearTimeout(resumeConfirmationTimer);
+    const resumeProbe = (audioService as any).resumeProbe;
+    if (resumeProbe) {
+      if (resumeProbe.softTimer) clearTimeout(resumeProbe.softTimer);
+      if (resumeProbe.hardTimer) clearTimeout(resumeProbe.hardTimer);
     }
-    (audioService as any).resumeConfirmationTimer = null;
+    (audioService as any).resumeProbe = null;
   });
 
   it("marks playback as paused immediately after pausing", async () => {
@@ -1734,7 +1734,7 @@ describe("AudioService playback state", () => {
 
       await audioService.resume();
       await vi.advanceTimersByTimeAsync(0);
-      await vi.advanceTimersByTimeAsync(2500);
+      await vi.advanceTimersByTimeAsync(4500);
       await vi.runOnlyPendingTimersAsync();
 
       expect(stalePlayer.play).toHaveBeenCalledOnce();
@@ -1748,6 +1748,143 @@ describe("AudioService playback state", () => {
       expect(usePodcastStore.getState().currentEpisode?.id).toBe(42);
       expect(usePodcastStore.getState().isPlaying).toBe(false);
       expect(usePodcastStore.getState().isBuffering).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not rebuild when playback position is actually advancing", async () => {
+    vi.useFakeTimers();
+    try {
+      const livePlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 50,
+          duration: 120,
+          isBuffering: false,
+          playing: true,
+        },
+      });
+      vi.mocked(createAudioPlayer).mockReturnValue(
+        createMockPlayer() as any,
+      );
+      (audioService as any).player = livePlayer;
+      (audioService as any).isLoaded = true;
+      usePodcastStore.getState().setEpisode({
+        id: 50,
+        title: "Advancing episode",
+        audio_url: "https://example.com/advancing.mp3",
+        duration_seconds: 120,
+      } as any);
+      usePodcastStore.getState().setProgress(50_000, 120_000);
+      usePodcastStore.getState().setIsPlaying(false);
+
+      await audioService.resume();
+      await vi.advanceTimersByTimeAsync(0);
+
+      // Native confirms playback by advancing the clock past the threshold.
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 51,
+        didJustFinish: false,
+        duration: 120,
+        isBuffering: false,
+        isLoaded: true,
+        playing: true,
+      });
+
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(livePlayer.remove).not.toHaveBeenCalled();
+      expect(createAudioPlayer).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("defers rebuild while native reports buffering during a slow CDN load", async () => {
+    vi.useFakeTimers();
+    try {
+      const bufferingPlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 0,
+          duration: 0,
+          isBuffering: true,
+          playing: false,
+        },
+      });
+      vi.mocked(createAudioPlayer).mockReturnValue(
+        createMockPlayer() as any,
+      );
+      (audioService as any).player = bufferingPlayer;
+      (audioService as any).isLoaded = true;
+      usePodcastStore.getState().setEpisode({
+        id: 51,
+        title: "Slow CDN episode",
+        audio_url: "https://example.com/slow.mp3",
+        duration_seconds: 600,
+      } as any);
+      usePodcastStore.getState().setIsPlaying(false);
+
+      await audioService.resume();
+      await vi.advanceTimersByTimeAsync(0);
+
+      // Native reports buffering at the 2s mark - probe should remember it.
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 0,
+        didJustFinish: false,
+        duration: 0,
+        isBuffering: true,
+        isLoaded: true,
+        playing: false,
+      });
+
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(bufferingPlayer.remove).not.toHaveBeenCalled();
+      expect(createAudioPlayer).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears the loading spinner when resume never confirms within the hard timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const bufferingPlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 0,
+          duration: 0,
+          isBuffering: true,
+          playing: false,
+        },
+      });
+      (audioService as any).player = bufferingPlayer;
+      (audioService as any).isLoaded = true;
+      usePodcastStore.getState().setEpisode({
+        id: 52,
+        title: "Stuck buffering episode",
+        audio_url: "https://example.com/stuck.mp3",
+        duration_seconds: 600,
+      } as any);
+      usePodcastStore.getState().setIsPlaying(false);
+
+      await audioService.resume();
+      await vi.advanceTimersByTimeAsync(0);
+
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 0,
+        didJustFinish: false,
+        duration: 0,
+        isBuffering: true,
+        isLoaded: true,
+        playing: false,
+      });
+
+      await vi.advanceTimersByTimeAsync(16_000);
+
+      expect(usePodcastStore.getState().isBuffering).toBe(false);
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect((audioService as any).pendingInitialPlayback).toBe(false);
+      expect((audioService as any).resumeProbe).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1821,7 +1958,7 @@ describe("AudioService playback state", () => {
 
       await audioService.resume();
       await vi.advanceTimersByTimeAsync(0);
-      await vi.advanceTimersByTimeAsync(2500);
+      await vi.advanceTimersByTimeAsync(4500);
       expect(stalePlayer.remove).toHaveBeenCalledOnce();
 
       usePodcastStore.getState().reset();
