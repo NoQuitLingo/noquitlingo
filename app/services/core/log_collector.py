@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from enum import Enum
 from datetime import datetime
 from typing import Optional
+import logging
 import threading
 
 
@@ -447,9 +448,13 @@ def detect_category(message: str, data: Optional[dict] = None) -> LogCategory:
 # Python Logging Handler Bridge
 # =============================================================================
 
-import logging
-
 logger = logging.getLogger(__name__)
+_HTTP_CLIENT_LOGGERS = ("httpx", "httpcore")
+
+
+def _suppress_http_client_info_logs() -> None:
+    for logger_name in _HTTP_CLIENT_LOGGERS:
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
 
 
 class LogCollectorHandler(logging.Handler):
@@ -522,6 +527,8 @@ def setup_logging(collector: LogCollector = None) -> None:
     """
     if collector is None:
         collector = log_collector
+
+    _suppress_http_client_info_logs()
 
     # Check if handler already exists (prevents duplicates on uvicorn reload)
     root_logger = logging.getLogger()

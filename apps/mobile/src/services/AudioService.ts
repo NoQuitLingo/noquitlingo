@@ -57,15 +57,19 @@ const ENABLE_ANDROID_MEDIA3_PCM_TAP_CC = true;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
 
-function buildPodcastBackendProxyPlaybackUri(episodeId: number): Promise<string> {
+async function buildPodcastBackendProxyPlaybackUri(
+  episodeId: number,
+): Promise<string> {
   const baseUrl = authService.getBaseUrl().replace(/\/$/, "");
   const url = `${baseUrl}/api/podcast/episode/${episodeId}/download`;
 
-  return authService.getAccessToken().then((rawToken) => {
-    const token = rawToken?.trim();
-    if (!token) return url;
-    return `${url}?token=${encodeURIComponent(token)}`;
-  });
+  if (await authService.isTokenExpired()) {
+    await authService.refreshAccessToken().catch(() => null);
+  }
+
+  const token = (await authService.getAccessToken())?.trim();
+  if (!token) return url;
+  return `${url}?token=${encodeURIComponent(token)}`;
 }
 
 class AudioService {

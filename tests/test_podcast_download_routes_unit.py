@@ -1,4 +1,3 @@
-import sys
 from types import SimpleNamespace
 
 import pytest
@@ -22,11 +21,6 @@ def test_download_routes_accept_query_token_auth():
         assert get_current_user_id_with_access_or_refresh in dependencies
 
 
-class _FakeHeadResponse:
-    def __init__(self, headers=None):
-        self.headers = headers or {}
-
-
 class _FakeStreamResponse:
     def __init__(self, status_code=200, headers=None, chunks=None):
         self.status_code = status_code
@@ -43,12 +37,16 @@ class _FakeStreamResponse:
 
 
 class _FakeClient:
-    head_error = False
     stream_response = _FakeStreamResponse()
+    send_results = []
+    requests = []
+    instances = []
 
     def __init__(self, **kwargs):
         self.kwargs = kwargs
         self.closed = False
+        self.requests = []
+        _FakeClient.instances.append(self)
 
     async def __aenter__(self):
         return self
@@ -56,25 +54,32 @@ class _FakeClient:
     async def __aexit__(self, exc_type, exc, tb):
         return False
 
-    async def head(self, url):
-        if _FakeClient.head_error:
-            raise RuntimeError("head failed")
-        return _FakeHeadResponse(
-            headers={"content-length": "123", "content-type": "audio/mp3"}
-        )
-
     def build_request(self, method, url, headers=None):
         return {"method": method, "url": url, "headers": headers}
 
     async def send(self, req, stream=True):
-        return _FakeClient.stream_response
+        self.requests.append(req)
+        _FakeClient.requests.append(req)
+        if _FakeClient.send_results:
+            result = _FakeClient.send_results.pop(0)
+        else:
+            result = _FakeClient.stream_response
+        if isinstance(result, BaseException):
+            raise result
+        return result
 
     async def aclose(self):
         self.closed = True
 
 
 def _patch_httpx(monkeypatch):
-    monkeypatch.setitem(sys.modules, "httpx", SimpleNamespace(AsyncClient=_FakeClient))
+    _FakeClient.stream_response = _FakeStreamResponse()
+    _FakeClient.send_results = []
+    _FakeClient.requests = []
+    _FakeClient.instances = []
+    router._FINAL_URL_CACHE.clear()
+    monkeypatch.setattr(router.httpx, "AsyncClient", _FakeClient)
+    monkeypatch.setattr(router, "PODCAST_RETRY_DELAYS", (0, 0))
 
 
 @pytest.mark.asyncio
@@ -90,15 +95,32 @@ async def test_download_episode_head_paths(monkeypatch):
         await router.download_episode_head(0, user_id="u1", db=object())
     assert exc.value.status_code == 404
 
-    _FakeClient.head_error = False
+    _FakeClient.send_results = [
+        _FakeStreamResponse(
+            status_code=206,
+            headers={
+                "Content-Length": "1",
+                "Content-Range": "bytes 0-0/123",
+                "Content-Type": "audio/mp3",
+                "Accept-Ranges": "bytes",
+            },
+        )
+    ]
     resp = await router.download_episode_head(1, user_id="u1", db=object())
     assert resp.headers["Content-Length"] == "123"
     assert resp.headers["Content-Type"] == "audio/mp3"
+    assert resp.headers["Content-Range"] == "bytes 0-0/123"
+    assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=0-0"
 
-    _FakeClient.head_error = True
-    fallback = await router.download_episode_head(1, user_id="u1", db=object())
-    assert fallback.headers["Content-Length"] == "0"
-    assert fallback.headers["Content-Type"] == "audio/mpeg"
+    _FakeClient.send_results = [
+        _FakeStreamResponse(
+            status_code=206,
+            headers={"Content-Length": "1", "Content-Range": "bytes 0-0/*"},
+        )
+    ]
+    with pytest.raises(HTTPException) as metadata_exc:
+        await router.download_episode_head(1, user_id="u1", db=object())
+    assert metadata_exc.value.status_code == 502
 
 
 @pytest.mark.asyncio
@@ -139,6 +161,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
     async for chunk in resp.body_iterator:
         out.append(chunk)
     assert out == [b"x", b"y"]
+    assert _FakeClient.requests[-1]["headers"]["Range"] == "bytes=0-99"
 
     _FakeClient.stream_response = _FakeStreamResponse(
         status_code=200, headers={}, chunks=[b"m4a"]
@@ -155,3 +178,310 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
         3, SimpleNamespace(headers={}), user_id="u1", db=object()
     )
     assert resp_ogg.media_type == "audio/ogg"
+
+
+@pytest.mark.asyncio
+async def test_download_episode_normalizes_spotify_megaphone_tracking_url(monkeypatch):
+    _patch_httpx(monkeypatch)
+
+    async def fake_audio_url(db, episode_id):
+        return (
+            "https://prfx.byspotify.com/e/pscrb.fm/rss/p/claritaspod.com/"
+            "measure/traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        )
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+
+    resp = await router.download_episode(
+        22318, SimpleNamespace(headers={}), user_id="u1", db=object()
+    )
+
+    assert resp.status_code == 200
+    chunks = []
+    async for chunk in resp.body_iterator:
+        chunks.append(chunk)
+
+    assert _FakeClient.requests[0]["url"] == (
+        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+    )
+
+
+@pytest.mark.asyncio
+async def test_download_episode_forwards_range_when_tracking_url_is_normalized(
+    monkeypatch,
+):
+    _patch_httpx(monkeypatch)
+    monkeypatch.setattr(router.settings, "PROXY_URL", "socks5://127.0.0.1:1080")
+
+    async def fake_audio_url(db, episode_id):
+        return (
+            "https://prfx.byspotify.com/e/rss/p/measure/"
+            "traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        )
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+
+    await router.download_episode(
+        22318,
+        SimpleNamespace(headers={"range": "bytes=100-199"}),
+        user_id="u1",
+        db=object(),
+    )
+
+    assert _FakeClient.requests[0]["url"] == (
+        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+    )
+    assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=100-199"
+    assert _FakeClient.instances[0].kwargs["proxy"] is None
+
+
+@pytest.mark.asyncio
+async def test_download_episode_leaves_unrelated_audio_url_unchanged(monkeypatch):
+    _patch_httpx(monkeypatch)
+
+    async def fake_audio_url(db, episode_id):
+        return "https://cdn.example.com/audio/episode.mp3?keep=1"
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+
+    resp = await router.download_episode(
+        1, SimpleNamespace(headers={}), user_id="u1", db=object()
+    )
+
+    chunks = []
+    async for chunk in resp.body_iterator:
+        chunks.append(chunk)
+
+    assert _FakeClient.requests[0]["url"] == (
+        "https://cdn.example.com/audio/episode.mp3?keep=1"
+    )
+
+
+@pytest.mark.asyncio
+async def test_download_episode_no_range_returns_before_upstream_send(monkeypatch):
+    _patch_httpx(monkeypatch)
+
+    async def fake_audio_url(db, episode_id):
+        return "https://cdn.example.com/audio/episode.mp3"
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+
+    resp = await router.download_episode(
+        1, SimpleNamespace(headers={}), user_id="u1", db=object()
+    )
+
+    assert resp.status_code == 200
+    assert resp.headers["Content-Disposition"] == 'attachment; filename="episode_1.mp3"'
+    assert resp.headers["Accept-Ranges"] == "bytes"
+    assert resp.headers["Content-Type"] == "audio/mpeg"
+    assert resp.headers["X-Accel-Buffering"] == "no"
+    assert _FakeClient.requests == []
+
+
+@pytest.mark.asyncio
+async def test_download_episode_no_range_consumes_normalized_upstream_chunks(
+    monkeypatch,
+):
+    _patch_httpx(monkeypatch)
+
+    async def fake_audio_url(db, episode_id):
+        return (
+            "https://prfx.byspotify.com/e/rss/p/measure/"
+            "traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        )
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    _FakeClient.stream_response = _FakeStreamResponse(
+        status_code=200, headers={}, chunks=[b"x", b"y"]
+    )
+
+    resp = await router.download_episode(
+        22318, SimpleNamespace(headers={}), user_id="u1", db=object()
+    )
+
+    chunks = []
+    async for chunk in resp.body_iterator:
+        chunks.append(chunk)
+
+    assert chunks == [b"x", b"y"]
+    assert _FakeClient.requests[0]["url"] == (
+        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+    )
+    assert _FakeClient.requests[0]["headers"]["Range"].startswith("bytes=0-")
+    assert _FakeClient.instances[0].closed is True
+
+
+@pytest.mark.asyncio
+async def test_download_episode_no_range_streams_multiple_internal_segments(
+    monkeypatch,
+):
+    _patch_httpx(monkeypatch)
+    monkeypatch.setattr(router, "PODCAST_INTERNAL_SEGMENT_SIZE", 3)
+
+    async def fake_audio_url(db, episode_id):
+        return "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    _FakeClient.send_results = [
+        _FakeStreamResponse(
+            status_code=206,
+            headers={"Content-Range": "bytes 0-2/5"},
+            chunks=[b"abc"],
+        ),
+        _FakeStreamResponse(
+            status_code=206,
+            headers={"Content-Range": "bytes 3-4/5"},
+            chunks=[b"de"],
+        ),
+    ]
+
+    resp = await router.download_episode(
+        22318, SimpleNamespace(headers={}), user_id="u1", db=object()
+    )
+
+    chunks = []
+    async for chunk in resp.body_iterator:
+        chunks.append(chunk)
+
+    assert resp.status_code == 200
+    assert chunks == [b"abc", b"de"]
+    assert [request["headers"]["Range"] for request in _FakeClient.requests] == [
+        "bytes=0-2",
+        "bytes=3-4",
+    ]
+    assert all(instance.closed is True for instance in _FakeClient.instances)
+
+
+@pytest.mark.asyncio
+async def test_download_episode_no_range_streams_once_when_upstream_ignores_range(
+    monkeypatch,
+):
+    _patch_httpx(monkeypatch)
+    monkeypatch.setattr(router, "PODCAST_INTERNAL_SEGMENT_SIZE", 3)
+
+    async def fake_audio_url(db, episode_id):
+        return "https://cdn.example.com/audio/episode.mp3"
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    _FakeClient.stream_response = _FakeStreamResponse(
+        status_code=200, headers={}, chunks=[b"full", b"body"]
+    )
+
+    resp = await router.download_episode(
+        1, SimpleNamespace(headers={}), user_id="u1", db=object()
+    )
+
+    chunks = []
+    async for chunk in resp.body_iterator:
+        chunks.append(chunk)
+
+    assert chunks == [b"full", b"body"]
+    assert len(_FakeClient.requests) == 1
+    assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=0-2"
+
+
+@pytest.mark.asyncio
+async def test_download_episode_retries_transient_pre_header_failure(monkeypatch):
+    _patch_httpx(monkeypatch)
+
+    async def fake_audio_url(db, episode_id):
+        return "https://a.mp3?token=secret"
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    _FakeClient.send_results = [
+        router.httpx.ConnectError("temporary connect failure"),
+        _FakeStreamResponse(
+            status_code=206,
+            headers={"Content-Length": "2", "Content-Range": "bytes 0-1/2"},
+            chunks=[b"ok"],
+        ),
+    ]
+
+    req = SimpleNamespace(headers={"range": "bytes=0-99"})
+    resp = await router.download_episode(1, req, user_id="u1", db=object())
+
+    assert resp.status_code == 206
+    assert len(_FakeClient.requests) == 2
+    assert [call["headers"]["Range"] for call in _FakeClient.requests] == [
+        "bytes=0-99",
+        "bytes=0-99",
+    ]
+    assert _FakeClient.instances[0].closed is True
+
+    chunks = []
+    async for chunk in resp.body_iterator:
+        chunks.append(chunk)
+    assert chunks == [b"ok"]
+    assert _FakeClient.instances[1].closed is True
+
+
+@pytest.mark.asyncio
+async def test_download_episode_exhausted_errors_map_to_http_status(monkeypatch):
+    _patch_httpx(monkeypatch)
+
+    async def fake_audio_url(db, episode_id):
+        return "https://a.mp3"
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+
+    _FakeClient.send_results = [
+        router.httpx.RemoteProtocolError("no response"),
+        router.httpx.RemoteProtocolError("no response"),
+        router.httpx.RemoteProtocolError("no response"),
+    ]
+    with pytest.raises(HTTPException) as protocol_exc:
+        await router.download_episode(
+            1,
+            SimpleNamespace(headers={"range": "bytes=0-99"}),
+            user_id="u1",
+            db=object(),
+        )
+    assert protocol_exc.value.status_code == 502
+
+    _FakeClient.send_results = [
+        router.httpx.ReadTimeout("slow upstream"),
+        router.httpx.ReadTimeout("slow upstream"),
+        router.httpx.ReadTimeout("slow upstream"),
+    ]
+    with pytest.raises(HTTPException) as timeout_exc:
+        await router.download_episode(
+            1,
+            SimpleNamespace(headers={"range": "bytes=0-99"}),
+            user_id="u1",
+            db=object(),
+        )
+    assert timeout_exc.value.status_code == 504
+
+
+@pytest.mark.asyncio
+async def test_download_episode_iterator_cancellation_closes_upstream(monkeypatch):
+    _patch_httpx(monkeypatch)
+
+    async def fake_audio_url(db, episode_id):
+        return "https://a.mp3"
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    upstream = _FakeStreamResponse(status_code=200, headers={}, chunks=[b"a", b"b"])
+    _FakeClient.send_results = [upstream]
+
+    resp = await router.download_episode(
+        1, SimpleNamespace(headers={}), user_id="u1", db=object()
+    )
+    assert await resp.body_iterator.__anext__() == b"a"
+    await resp.body_iterator.aclose()
+
+    assert upstream.closed is True
+    assert _FakeClient.instances[0].closed is True
+
+
+def test_download_episode_log_url_redaction():
+    redacted = router._redact_url_for_log(
+        "https://example.com/audio.mp3?token=abc&X-Amz-Signature=sig&keep=1#frag"
+    )
+
+    assert "abc" not in redacted
+    assert "sig" not in redacted
+    assert "token=%3Credacted%3E" in redacted
+    assert "X-Amz-Signature=%3Credacted%3E" in redacted
+    assert "keep=1" in redacted
+    assert "frag" not in redacted

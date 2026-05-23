@@ -1,8 +1,6 @@
 from datetime import datetime
 import logging
 
-import pytest
-
 from app.services.core.log_collector import (
     LogCategory,
     LogCollector,
@@ -13,6 +11,11 @@ from app.services.core.log_collector import (
     detect_category,
     setup_logging,
 )
+
+
+class _NoopCollector:
+    def _write_to_file(self, entry):
+        pass
 
 
 def _entry(
@@ -140,3 +143,29 @@ def test_setup_logging_is_idempotent(monkeypatch, tmp_path):
         assert len(handlers) == 1
     finally:
         root.handlers = before_handlers
+
+
+def test_setup_logging_suppresses_http_client_info_logs():
+    httpx_logger = logging.getLogger("httpx")
+    httpcore_logger = logging.getLogger("httpcore")
+    root_logger = logging.getLogger()
+    original_httpx_level = httpx_logger.level
+    original_httpcore_level = httpcore_logger.level
+    original_handlers = list(root_logger.handlers)
+    try:
+        root_logger.handlers = [
+            handler
+            for handler in root_logger.handlers
+            if not isinstance(handler, LogCollectorHandler)
+        ]
+        httpx_logger.setLevel(logging.INFO)
+        httpcore_logger.setLevel(logging.INFO)
+
+        setup_logging(collector=_NoopCollector())
+
+        assert httpx_logger.getEffectiveLevel() >= logging.WARNING
+        assert httpcore_logger.getEffectiveLevel() >= logging.WARNING
+    finally:
+        httpx_logger.setLevel(original_httpx_level)
+        httpcore_logger.setLevel(original_httpcore_level)
+        root_logger.handlers = original_handlers
