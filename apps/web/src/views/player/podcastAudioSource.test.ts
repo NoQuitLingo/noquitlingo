@@ -181,6 +181,37 @@ describe("resolvePodcastAudioUrl", () => {
     );
     expect(getCachedAudioUrl).toHaveBeenNthCalledWith(2, "https://cdn/ep1.mp3");
   });
+
+  it("falls back to backend proxy playback when enabled", async () => {
+    vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
+
+    const resolved = await resolvePodcastAudioSource(
+      101,
+      "https://cdn/ep1.mp3",
+      { proxyPlaybackEnabled: true },
+    );
+
+    expect(resolved.source).toBe("backend-proxy");
+    expect(resolved.audioUrl).toContain("/api/podcast/episode/101/download");
+    expect(getCachedAudioUrl).toHaveBeenNthCalledWith(
+      1,
+      "/api/podcast/episode/101/download",
+    );
+    expect(getCachedAudioUrl).toHaveBeenNthCalledWith(2, "https://cdn/ep1.mp3");
+  });
+
+  it("keeps direct remote playback when proxy playback is disabled", async () => {
+    vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
+
+    const resolved = await resolvePodcastAudioSource(
+      101,
+      "https://cdn/ep1.mp3",
+      { proxyPlaybackEnabled: false },
+    );
+
+    expect(resolved.audioUrl).toBe("https://cdn/ep1.mp3");
+    expect(resolved.source).toBe("remote");
+  });
 });
 
 describe("canUseRealtimeCaptionsForPodcastAudio", () => {

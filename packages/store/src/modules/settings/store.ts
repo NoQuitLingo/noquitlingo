@@ -9,6 +9,7 @@ export const useSettingsStore = create<SettingsState>()(
       theme: "dark",
       ttsRate: 1.0,
       podcastSpeed: 1.0,
+      podcastProxyPlaybackEnabled: false,
       podcastLiveCaptionLookaheadSeconds: 4,
       podcastKeymapMode: "vim",
       voiceId: "en-US-AndrewMultilingualNeural",
@@ -30,6 +31,8 @@ export const useSettingsStore = create<SettingsState>()(
       setTheme: (theme) => set({ theme }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
+      setPodcastProxyPlaybackEnabled: (podcastProxyPlaybackEnabled) =>
+        set({ podcastProxyPlaybackEnabled }),
       setPodcastLiveCaptionLookaheadSeconds: (
         podcastLiveCaptionLookaheadSeconds,
       ) => set({ podcastLiveCaptionLookaheadSeconds }),

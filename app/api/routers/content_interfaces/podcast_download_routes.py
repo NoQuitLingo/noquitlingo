@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.auth import get_current_user_id
+from app.api.deps.auth import get_current_user_id_with_access_or_refresh
 from app.config import settings
 from app.core.db import get_db
 from app.services.content.podcast_service import podcast_service
@@ -15,7 +15,7 @@ router = APIRouter()
 @router.head("/episode/{episode_id}/download")
 async def download_episode_head(
     episode_id: int,
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
 ):
     _ = user_id
@@ -58,7 +58,7 @@ async def download_episode_head(
 async def download_episode(
     episode_id: int,
     request: Request,
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
 ):
     _ = user_id

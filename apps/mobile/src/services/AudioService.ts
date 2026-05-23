@@ -11,6 +11,7 @@ import {
 } from "@lumoralingo/store";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import {
+  authService,
   podcastApi,
   type ListeningMode,
   type ListeningSnapshotReason,
@@ -55,6 +56,17 @@ const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = IS_REACT_NATIVE_DEV;
 const ENABLE_ANDROID_MEDIA3_PCM_TAP_CC = true;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
+
+function buildPodcastBackendProxyPlaybackUri(episodeId: number): Promise<string> {
+  const baseUrl = authService.getBaseUrl().replace(/\/$/, "");
+  const url = `${baseUrl}/api/podcast/episode/${episodeId}/download`;
+
+  return authService.getAccessToken().then((rawToken) => {
+    const token = rawToken?.trim();
+    if (!token) return url;
+    return `${url}?token=${encodeURIComponent(token)}`;
+  });
+}
 
 class AudioService {
   private player: AudioPlayer | null = null;
@@ -498,6 +510,14 @@ class AudioService {
         uri = download.localPath;
         localAudioUri = download.localPath;
       }
+    }
+
+    if (
+      !localAudioUri &&
+      useSettingsStore.getState().podcastProxyPlaybackEnabled
+    ) {
+      uri = await buildPodcastBackendProxyPlaybackUri(episode.id);
+      if (playbackGeneration !== this.playerGeneration) return;
     }
 
     // Guard against null/undefined URI

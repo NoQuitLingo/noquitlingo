@@ -955,6 +955,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const resolvedSource = await resolvePodcastAudioSource(
           episode.id,
           episode.audio_url,
+          {
+            proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
+          },
         );
         const fallbackSrc = episode.audio_url;
         const audioSrc = resolvedSource.audioUrl || fallbackSrc;
@@ -1003,7 +1006,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         console.error("Failed to resolve podcast audio source:", error);
       }
     },
-    [playbackRate],
+    [playbackRate, settings.podcastProxyPlaybackEnabled],
   );
 
   const playNextInQueue = useCallback(async () => {

@@ -19,4 +19,8 @@ describe("DEFAULT_SETTINGS podcast focus listening", () => {
     expect(DEFAULT_SETTINGS.realtimeCaptionWsUrl).toBe("");
     expect(DEFAULT_SETTINGS.transcriptionRemoteUrl).toBe("");
   });
+
+  it("defaults podcast proxy playback to disabled", () => {
+    expect(DEFAULT_SETTINGS.podcastProxyPlaybackEnabled).toBe(false);
+  });
 });

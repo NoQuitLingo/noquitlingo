@@ -152,6 +152,7 @@ interface WebSettings {
   markerModePrefetchExplanation: boolean;
   activeWordbookWords?: string[];
   podcastSpeed: number;
+  podcastProxyPlaybackEnabled?: boolean;
   podcastKeymapMode?: "standard" | "vim";
   focusListeningQuickMarkEnabled?: boolean;
   unclearMarkAutoReplayCount?: number;
@@ -895,6 +896,19 @@ const SettingsPage = () => {
                       "podcastSpeed",
                       typeof val === "number" ? val : 1,
                     )
+                  }
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Backend Proxy Playback"
+                description="Route podcast audio playback through the backend. Useful when CDN playback is blocked or needs the backend outbound proxy."
+                layout="inline"
+              >
+                <Toggle
+                  value={settings.podcastProxyPlaybackEnabled ?? false}
+                  onChange={(val) =>
+                    updateSetting("podcastProxyPlaybackEnabled", val)
                   }
                 />
               </SettingsRow>

@@ -7,6 +7,21 @@ from fastapi import HTTPException
 from app.api.routers.content_interfaces import podcast_download_routes as router
 
 
+def test_download_routes_accept_query_token_auth():
+    from app.api.deps.auth import get_current_user_id_with_access_or_refresh
+
+    download_routes = [
+        route
+        for route in router.router.routes
+        if getattr(route, "path", "") == "/episode/{episode_id}/download"
+    ]
+
+    assert len(download_routes) == 2
+    for route in download_routes:
+        dependencies = [dependency.call for dependency in route.dependant.dependencies]
+        assert get_current_user_id_with_access_or_refresh in dependencies
+
+
 class _FakeHeadResponse:
     def __init__(self, headers=None):
         self.headers = headers or {}

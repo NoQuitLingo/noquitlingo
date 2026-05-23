@@ -230,6 +230,7 @@ export default function UnifiedPlayerView() {
     sourceType,
     contentId,
     audiobookTrackIndex,
+    podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
   });
 
   const sortedUnclearMarks = useMemo(

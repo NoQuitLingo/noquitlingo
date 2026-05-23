@@ -6,12 +6,20 @@ import {
 import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 
-export type PodcastAudioUrlSource = "desktop-file" | "cache" | "remote";
+export type PodcastAudioUrlSource =
+  | "desktop-file"
+  | "cache"
+  | "backend-proxy"
+  | "remote";
 
 export type ResolvedPodcastAudioSource = {
   audioUrl: string;
   source: PodcastAudioUrlSource;
   reason?: string;
+};
+
+export type ResolvePodcastAudioSourceOptions = {
+  proxyPlaybackEnabled?: boolean;
 };
 
 export function canUseRealtimeCaptionsForPodcastAudio(
@@ -44,6 +52,17 @@ function buildEpisodePlaybackUrl(
   const _ = episodeId;
   return resolveBackendResourceUrl(remoteAudioUrl, {
     accessTokenFallback: "never",
+  });
+}
+
+function buildEpisodeProxyPlaybackUrl(episodeId: number): string | null {
+  const proxyPath = buildEpisodeProxyCacheKey(episodeId);
+  if (!proxyPath) {
+    return null;
+  }
+
+  return resolveBackendResourceUrl(proxyPath, {
+    accessTokenFallback: "always",
   });
 }
 
@@ -121,6 +140,7 @@ function base64ToBlob(dataBase64: string, mimeType: string): Blob | null {
 export async function resolvePodcastAudioSource(
   episodeId: number,
   remoteAudioUrl: string,
+  options: ResolvePodcastAudioSourceOptions = {},
 ): Promise<ResolvedPodcastAudioSource> {
   if (!remoteAudioUrl) {
     return { audioUrl: "", source: "remote", reason: "empty-remote-url" };
@@ -167,6 +187,17 @@ export async function resolvePodcastAudioSource(
         audioUrl: cachedUrl,
         source: "cache",
         reason: `cache:${cacheKey}`,
+      };
+    }
+  }
+
+  if (options.proxyPlaybackEnabled) {
+    const proxyPlaybackUrl = buildEpisodeProxyPlaybackUrl(episodeId);
+    if (proxyPlaybackUrl) {
+      return {
+        audioUrl: proxyPlaybackUrl,
+        source: "backend-proxy",
+        reason: "proxy-playback-enabled",
       };
     }
   }

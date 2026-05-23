@@ -11,12 +11,14 @@ interface UseUnifiedPlayerBundleParams {
   sourceType: string | undefined;
   contentId: string | undefined;
   audiobookTrackIndex: number;
+  podcastProxyPlaybackEnabled?: boolean;
 }
 
 export function useUnifiedPlayerBundle({
   sourceType,
   contentId,
   audiobookTrackIndex,
+  podcastProxyPlaybackEnabled = false,
 }: UseUnifiedPlayerBundleParams) {
   const [bundle, setBundle] = useState<ContentBundle | null>(null);
   const [loading, setLoading] = useState(true);
@@ -126,6 +128,7 @@ export function useUnifiedPlayerBundle({
           const resolvedAudio = await resolvePodcastAudioSource(
             episodeId,
             enrichedData.audio_url,
+            { proxyPlaybackEnabled: podcastProxyPlaybackEnabled },
           );
           if (cancelled) {
             if (resolvedAudio.audioUrl.startsWith("blob:")) {
@@ -198,7 +201,12 @@ export function useUnifiedPlayerBundle({
     return () => {
       cancelled = true;
     };
-  }, [sourceType, contentId, audiobookTrackIndex]);
+  }, [
+    sourceType,
+    contentId,
+    audiobookTrackIndex,
+    podcastProxyPlaybackEnabled,
+  ]);
 
   useEffect(() => {
     return () => {

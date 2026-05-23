@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
+import {
+  useDownloadStore,
+  usePodcastStore,
+  useSettingsStore,
+} from "@lumoralingo/store";
 import { createAudioPlayer } from "expo-audio";
-import { podcastApi } from "@lumoralingo/api";
+import { authService, podcastApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import { InteractionManager, Platform } from "react-native";
 import {
@@ -53,6 +57,10 @@ vi.mock("@lumoralingo/api", () => ({
       endV2: vi.fn(),
     },
     syncPosition: vi.fn(),
+  },
+  authService: {
+    getAccessToken: vi.fn(() => Promise.resolve(null)),
+    getBaseUrl: vi.fn(() => "https://api.example.com"),
   },
 }));
 
@@ -157,11 +165,14 @@ describe("AudioService playback state", () => {
       server_total_active_seconds: 6,
       last_seq: 2,
     });
+    vi.mocked(authService.getAccessToken).mockResolvedValue(null);
+    vi.mocked(authService.getBaseUrl).mockReturnValue("https://api.example.com");
     player = createMockPlayer();
     vi.mocked(createAudioPlayer).mockReturnValue(player as any);
     (Platform as any).OS = "ios";
     usePodcastStore.getState().reset();
     usePodcastStore.getState().setRate(1);
+    useSettingsStore.setState({ podcastProxyPlaybackEnabled: false });
     useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
     (audioService as any).player = player;
     (audioService as any).isLoaded = true;
@@ -461,6 +472,62 @@ describe("AudioService playback state", () => {
       expect(player.play).toHaveBeenCalledOnce();
 
       await playPromise;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses backend proxy playback uri when enabled and no local download exists", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      vi.mocked(authService.getAccessToken).mockResolvedValue("access-token");
+      vi.mocked(authService.getBaseUrl).mockReturnValue("https://api.example.com");
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Proxy stream episode",
+        audio_url: "https://cdn.example.com/audio.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        {
+          uri: "https://api.example.com/api/podcast/episode/42/download?token=access-token",
+        },
+        { updateInterval: 500 },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps direct remote uri when backend proxy playback is disabled", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: false });
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Direct stream episode",
+        audio_url: "https://cdn.example.com/audio.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "https://cdn.example.com/audio.mp3" },
+        { updateInterval: 500 },
+      );
     } finally {
       vi.useRealTimers();
     }

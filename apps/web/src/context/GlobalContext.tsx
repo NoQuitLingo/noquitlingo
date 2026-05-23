@@ -24,6 +24,7 @@ export interface GlobalSettings {
   markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
   podcastSpeed: number;
+  podcastProxyPlaybackEnabled: boolean;
   podcastKeymapMode: "standard" | "vim";
   focusListeningQuickMarkEnabled: boolean;
   unclearMarkAutoReplayCount: number;
@@ -57,6 +58,7 @@ export const DEFAULT_SETTINGS = {
   markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
   podcastSpeed: 1.0,
+  podcastProxyPlaybackEnabled: false,
   podcastKeymapMode: "vim" as const,
   focusListeningQuickMarkEnabled: true,
   unclearMarkAutoReplayCount: 2,

@@ -135,6 +135,7 @@ export default function SettingsScreen() {
   const {
     ttsRate,
     podcastSpeed,
+    podcastProxyPlaybackEnabled,
     podcastKeymapMode,
     notificationsEnabled,
     reminderTime,
@@ -149,6 +150,7 @@ export default function SettingsScreen() {
     realtimeCaptionProvider,
     setTtsRate,
     setPodcastSpeed,
+    setPodcastProxyPlaybackEnabled,
     setPodcastKeymapMode,
     setNotificationsEnabled,
     setReminderTime,
@@ -1007,6 +1009,13 @@ export default function SettingsScreen() {
             label="Default Podcast Speed"
             value={`${podcastSpeed}x`}
             onPress={cyclePodcastSpeed}
+          />
+          <Item
+            icon={Cloud}
+            label="Backend Proxy Playback"
+            isSwitch
+            switchValue={podcastProxyPlaybackEnabled}
+            onSwitch={setPodcastProxyPlaybackEnabled}
           />
           <Item
             icon={Cloud}

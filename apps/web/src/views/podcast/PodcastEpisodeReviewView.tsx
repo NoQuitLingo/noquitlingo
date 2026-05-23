@@ -22,6 +22,7 @@ import {
 } from "./podcastReviewPlayback";
 import { bindPodcastReviewLoop } from "./podcastReviewLoop";
 import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
+import { useGlobalState } from "../../context/GlobalContext";
 
 interface PodcastReviewItem {
   id: number;
@@ -255,6 +256,9 @@ export default function PodcastEpisodeReviewView({
   const { itemId } = useParams();
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const {
+    state: { settings },
+  } = useGlobalState();
   const [item, setItem] = useState<PodcastReviewItem | null>(previewItem || null);
   const [signals, setSignals] = useState<PodcastReviewSignal[]>(previewSignals || []);
   const [bundle, setBundle] = useState<ContentBundle | null>(null);
@@ -415,7 +419,9 @@ export default function PodcastEpisodeReviewView({
     }
 
     let cancelled = false;
-    void resolvePodcastAudioSource(episodeId, bundle.audio_url)
+    void resolvePodcastAudioSource(episodeId, bundle.audio_url, {
+      proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
+    })
       .then((resolvedAudio) => {
         if (!cancelled) {
           setAudioUrl(resolvedAudio.audioUrl);
@@ -431,7 +437,7 @@ export default function PodcastEpisodeReviewView({
     return () => {
       cancelled = true;
     };
-  }, [bundle?.audio_url, episodeId]);
+  }, [bundle?.audio_url, episodeId, settings.podcastProxyPlaybackEnabled]);
 
   useEffect(() => {
     const audio = audioRef.current;
