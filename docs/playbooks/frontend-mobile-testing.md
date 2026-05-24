@@ -65,9 +65,11 @@ Current Phase 1 status after the stabilization work:
 
 ## Mobile RNTL Behavior Tests
 
-Mobile behavior tests use React Native Testing Library through `@testing-library/react-native/pure` so Vitest remains explicit about imported globals and cleanup behavior. Vitest remains the runner for mobile unit and behavior tests; do not switch mobile tests to Jest to use RNTL.
+Mobile behavior tests currently have two runners during the Jest migration. Vitest remains the required mobile CI gate through `pnpm --filter @lumoralingo/mobile test`, while new Jest migration candidates use the official `jest-expo` path through `pnpm --filter @lumoralingo/mobile run test:jest`.
 
-`apps/mobile/test:jest-spike` is an opt-in evaluation command for `jest-expo`. It is not part of PR CI and does not replace the Vitest mobile gate. The current spike lives under `apps/mobile/jest-spike/` so `vitest run src scripts` does not collect Jest-only files.
+Jest-only migrated tests use the suffix `*.jest.test.{ts,tsx}` and import RNTL from `@testing-library/react-native`. `apps/mobile/vitest.config.ts` excludes those files so `vitest run src scripts` does not collect Jest-only globals. Keep existing Vitest tests in place until the equivalent Jest coverage is required by CI.
+
+`apps/mobile/test:jest-spike` remains an opt-in evaluation command for `jest-expo` route/runtime experiments. The current spike lives under `apps/mobile/jest-spike/` and is also included in `test:jest`.
 
 Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.ts` and `apps/mobile/src/test/`:
 
@@ -77,6 +79,7 @@ Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.t
 | Vite imports of native modules | `vitest.config.ts` aliases | Alias `react-native` and `react-native-safe-area-context` to shared mocks so app TSX can load in Node. |
 | RNTL CommonJS internals | `src/test/setupRntl.ts` | Patch Node CJS loading for RNTL's internal `require("react-native")` path; Vite aliases do not intercept those native requires. |
 | Shared providers | `src/test/renderWithProviders.tsx` | Add only wrappers required by representative behavior tests; currently safe-area metrics. |
+| Jest official runner | `jest.config.cjs`, `src/test/jestSetup.ts` | Use `jest-expo`, official RNTL imports, and `jest.*` mocks for migrated `*.jest.test` files. |
 
 The shared RN mock should stay minimal and deterministic. It may cover common host components and safe no-op RN APIs such as `FlatList`, `Image`, `InteractionManager`, `useWindowDimensions`, `Keyboard`, `Alert`, `BackHandler`, `Linking`, `NativeModules`, and `StyleSheet` helpers. Tests that assert calls must still provide local `vi.fn()` mocks for that dependency instead of relying on the central no-op shim.
 
@@ -86,9 +89,9 @@ Keep screen-specific dependencies local to each behavior test unless multiple te
 
 | Change Type | Primary Test Layer | Tool | Notes |
 | --- | --- | --- | --- |
-| Pure logic, formatting, reducers, route builders, URL helpers | Logic/contract unit test | Vitest | Keep these in the default `test` script. Do not move them to jsdom or RNTL. |
+| Pure logic, formatting, reducers, route builders, URL helpers | Logic/contract unit test | Vitest or Jest migration subset | Keep existing coverage in the default Vitest `test` script until the Jest equivalent is required by CI. |
 | Web component behavior visible to users | DOM behavior test | Testing Library plus Vitest jsdom | Use `*.behavior.test.{ts,tsx}` and `pnpm --filter @lumoralingo/web test:ui`. |
-| Mobile screen/component behavior visible to users | RN behavior test | React Native Testing Library plus Vitest | Use RNTL queries/events. Do not add new direct `react-test-renderer` tree assertions for behavior. |
+| Mobile screen/component behavior visible to users | RN behavior test | React Native Testing Library plus Vitest or Jest | Use RNTL queries/events. Prefer Jest for new migration candidates with `*.jest.test.{ts,tsx}`; do not add new direct `react-test-renderer` tree assertions for behavior. |
 | Mobile navigation route helper or backend route mapping | Route contract smoke | Vitest filesystem/contract test | Keep this at route-file/helper level. Do not mount the full Expo Router root layout for smoke coverage. |
 | Mobile Jest migration feasibility | Sidecar spike | `jest-expo` | Optional only: `pnpm --filter @lumoralingo/mobile run test:jest-spike`. Current spike covers route helpers, RNTL rendering, a minimal `expo-router/testing-library` fixture, and one real app dynamic-route redirect without mounting root layout. |
 | Browser SPA boot, route bootstrap, auth shell smoke | Runtime smoke test | Playwright | Mock backend routes explicitly and fail unexpected `/api/**` calls. |
@@ -117,6 +120,8 @@ Focused Mobile commands:
 
 ```powershell
 pnpm --filter @lumoralingo/mobile test
+pnpm --filter @lumoralingo/mobile run test:vitest
+pnpm --filter @lumoralingo/mobile run test:jest
 pnpm --filter @lumoralingo/mobile run test:jest-spike
 pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile lint

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const resolveFromRoot = (...segments: string[]) => path.resolve(rootDir, ...segments);
@@ -28,6 +28,11 @@ export default defineConfig({
     ],
   },
   test: {
+    exclude: [
+      ...configDefaults.exclude,
+      "**/*.jest.test.ts",
+      "**/*.jest.test.tsx",
+    ],
     setupFiles: ["./src/test/setupRntl.ts"],
     server: {
       deps: {

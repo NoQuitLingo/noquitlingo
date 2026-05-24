@@ -32,7 +32,7 @@ If Jest conflicts with Expo SDK 55, React 19, React Native 0.83, or pnpm resolut
 
 ## Spike Result
 
-- Added `apps/mobile/jest.spike.config.cjs`, `apps/mobile/src/test/jestSpikeSetup.ts`, and `apps/mobile/jest-spike/*` as a sidecar runner.
+- Added `apps/mobile/jest.spike.config.cjs`, `apps/mobile/src/test/jestSetup.ts`, and `apps/mobile/jest-spike/*` as a sidecar runner.
 - Installed Expo 55-aligned Jest dependencies: `jest@29`, `jest-expo@55`, and `@types/jest@29`.
 - Verified pure route helper, RNTL component rendering, and minimal `expo-router/testing-library` fixture coverage.
 - Kept Jest spike files outside `apps/mobile/src/` so the existing Vitest command does not collect them.
@@ -57,4 +57,17 @@ Command run successfully:
 
 ```powershell
 pnpm --filter @lumoralingo/mobile run test:jest-spike -- --runTestsByPath jest-spike/app-routes.jest-spike.test.tsx
+```
+
+## Official Migration Phase 1 Result
+
+- Added `apps/mobile/jest.config.cjs` as the formal Jest runner and kept `apps/mobile/jest.spike.config.cjs` as a narrowed spike config that extends it.
+- Added `pnpm --filter @lumoralingo/mobile run test:jest` and `test:vitest`; the existing `test` command still runs Vitest to preserve the current CI gate.
+- Added `apps/mobile/src/navigation/routes.jest.test.ts` and `apps/mobile/src/components/nav/NavCards.jest.test.tsx` as representative official-style Jest tests.
+- Updated `apps/mobile/vitest.config.ts` to exclude `*.jest.test.{ts,tsx}` so Jest-only globals do not enter the Vitest suite.
+
+Command run successfully:
+
+```powershell
+pnpm --filter @lumoralingo/mobile run test:jest
 ```
