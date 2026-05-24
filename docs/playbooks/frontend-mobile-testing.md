@@ -65,11 +65,11 @@ Current Phase 1 status after the stabilization work:
 
 ## Mobile RNTL Behavior Tests
 
-Mobile behavior tests currently have two runners during the Jest migration. Vitest remains the required mobile CI gate through `pnpm --filter @lumoralingo/mobile test`, while new Jest migration candidates use the official `jest-expo` path through `pnpm --filter @lumoralingo/mobile run test:jest`.
+Mobile behavior tests currently have two runners during the Jest migration. Vitest remains the required mobile CI gate through `pnpm --filter @lumoralingo/mobile test`, while new Jest migration candidates use the official `jest-expo` path. The `test:jest` command is being prepared as the formal Jest subset, but it must not be promoted to CI until `pnpm --filter @lumoralingo/mobile run test:jest -- --listTests` proves it no longer includes `apps/mobile/jest-spike/*` tests.
 
-Jest-only migrated tests use the suffix `*.jest.test.{ts,tsx}` and import RNTL from `@testing-library/react-native`. `apps/mobile/vitest.config.ts` excludes those files so `vitest run src scripts` does not collect Jest-only globals. Keep existing Vitest tests in place until the equivalent Jest coverage is required by CI.
+Jest-only migrated tests use the suffix `*.jest.test.{ts,tsx}` and import RNTL from `@testing-library/react-native`. Existing Vitest RNTL tests continue to import from `@testing-library/react-native/pure`, because the Vitest setup patches RNTL's CommonJS `react-native` require path. `apps/mobile/vitest.config.ts` excludes Jest-only files so `vitest run src scripts` does not collect Jest globals. Keep existing Vitest tests in place until the equivalent Jest coverage is required by CI.
 
-`apps/mobile/test:jest-spike` remains an opt-in evaluation command for `jest-expo` route/runtime experiments. The current spike lives under `apps/mobile/jest-spike/` and is also included in `test:jest`.
+`apps/mobile/test:jest-spike` remains an opt-in evaluation command for `jest-expo` route/runtime experiments. The current spike lives under `apps/mobile/jest-spike/`; if `test:jest` still lists those files, treat that as migration setup still in progress rather than a CI-ready formal subset.
 
 Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.ts` and `apps/mobile/src/test/`:
 
@@ -81,9 +81,9 @@ Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.t
 | Shared providers | `src/test/renderWithProviders.tsx` | Add only wrappers required by representative behavior tests; currently safe-area metrics. |
 | Jest official runner | `jest.config.cjs`, `src/test/jestSetup.ts` | Use `jest-expo`, official RNTL imports, and `jest.*` mocks for migrated `*.jest.test` files. |
 
-The shared RN mock should stay minimal and deterministic. It may cover common host components and safe no-op RN APIs such as `FlatList`, `Image`, `InteractionManager`, `useWindowDimensions`, `Keyboard`, `Alert`, `BackHandler`, `Linking`, `NativeModules`, and `StyleSheet` helpers. Tests that assert calls must still provide local `vi.fn()` mocks for that dependency instead of relying on the central no-op shim.
+The shared RN mock should stay minimal and deterministic. It may cover common host components and safe no-op RN APIs such as `FlatList`, `Image`, `InteractionManager`, `useWindowDimensions`, `Keyboard`, `Alert`, `BackHandler`, `Linking`, `NativeModules`, and `StyleSheet` helpers. Tests that assert calls must still provide runner-local `vi.fn()` or `jest.fn()` mocks for that dependency instead of relying on the central no-op shim.
 
-Keep screen-specific dependencies local to each behavior test unless multiple tests need the same runtime boundary. Expo Router, store selectors, auth runtime helpers, and SSE cache behavior should usually be local `vi.mock` calls so each screen states its own navigation and data contract. Add shared helpers for AsyncStorage, Reanimated/Gesture Handler, or Expo native modules only when at least two behavior tests need the same stable shim.
+Keep screen-specific dependencies local to each behavior test unless multiple tests need the same runtime boundary. Expo Router, store selectors, auth runtime helpers, and SSE cache behavior should usually be local `vi.mock` or `jest.mock` calls so each screen states its own navigation and data contract. Add shared helpers for AsyncStorage, Reanimated/Gesture Handler, or Expo native modules only when at least two behavior tests need the same stable shim.
 
 ## Layer Decision Table
 
@@ -154,7 +154,7 @@ Keep the default Web Vitest suite Node-oriented. `apps/web/vitest.config.ts` int
 
 ## Mobile Behavior Tests
 
-New mobile behavior tests should use React Native Testing Library, imported from `@testing-library/react-native/pure`, and shared rendering through `apps/mobile/src/test/renderWithProviders.tsx` when providers are needed. RNTL is the default for new mobile UI behavior tests. Existing direct `react-test-renderer` tests are legacy-only and may remain for narrow structural contracts until migrated, but do not add new behavior coverage with renderer tree traversal.
+New mobile behavior tests should use React Native Testing Library and shared rendering through `apps/mobile/src/test/renderWithProviders.tsx` when providers are needed. Use `@testing-library/react-native/pure` for Vitest RNTL tests and `@testing-library/react-native` for formal Jest migration tests. RNTL is the default for new mobile UI behavior tests. Existing direct `react-test-renderer` tests are legacy-only and may remain for narrow structural contracts until migrated, but do not add new behavior coverage with renderer tree traversal.
 
 Prefer queries in this order: accessibility role/name, label text, placeholder text, visible text, display value, then `testID`. Use `testID` for non-text native controls, repeated virtualized rows, and intentionally hidden implementation surfaces. Props or tree-shape assertions are exceptions for low-level adapter contracts such as list virtualization settings, not normal user behavior.
 
