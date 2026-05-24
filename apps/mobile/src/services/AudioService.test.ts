@@ -62,7 +62,7 @@ vi.mock("@lumoralingo/api", () => ({
     getAccessToken: vi.fn(() => Promise.resolve(null)),
     getBaseUrl: vi.fn(() => "https://api.example.com"),
     isTokenExpired: vi.fn(() => Promise.resolve(false)),
-    refreshAccessToken: vi.fn(() => Promise.resolve(null)),
+    refreshAccessToken: vi.fn(() => Promise.resolve("access-token")),
   },
 }));
 
@@ -169,6 +169,8 @@ describe("AudioService playback state", () => {
     });
     vi.mocked(authService.getAccessToken).mockResolvedValue(null);
     vi.mocked(authService.getBaseUrl).mockReturnValue("https://api.example.com");
+    vi.mocked(authService.isTokenExpired).mockResolvedValue(false);
+    vi.mocked(authService.refreshAccessToken).mockResolvedValue("access-token");
     player = createMockPlayer();
     vi.mocked(createAudioPlayer).mockReturnValue(player as any);
     (Platform as any).OS = "ios";

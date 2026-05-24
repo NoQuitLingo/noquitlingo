@@ -65,6 +65,7 @@ import { getPodcastPlayerCollapseFallback } from "../../src/navigation/routes";
 import {
   getPodcastLiveCaptionButtonText,
   getPodcastPlayerStatusLabel,
+  shouldPausePodcastPlayerOnToggle,
   shouldCollapsePodcastAdjustmentOnPlayToggle,
   type PodcastPlayerAdjustmentMode,
 } from "../../src/features/podcast/playerControls";
@@ -375,6 +376,7 @@ export default function PodcastPlayerScreen() {
     id,
     scopeKey,
   );
+  const isCurrentEpisode = currentEpisode?.id === id;
 
   // Display Episode: active player state, fresh API progress, then offline download fallback.
   const displayEpisode = useMemo(() => {
@@ -727,7 +729,13 @@ export default function PodcastPlayerScreen() {
     ) {
       collapseAdjustmentControl();
     }
-    if (isPlaying) {
+    if (
+      shouldPausePodcastPlayerOnToggle({
+        isCurrentEpisode,
+        isBuffering,
+        isPlaying,
+      })
+    ) {
       liveCaptionControllerRef.current?.pause();
       void audioService.pause();
     } else {
@@ -931,7 +939,6 @@ export default function PodcastPlayerScreen() {
 
   if (!displayEpisode) return null;
 
-  const isCurrentEpisode = currentEpisode?.id === id;
   const hasPlaybackTiming = isCurrentEpisode && duration > 1;
   const playerStatusLabel = getPodcastPlayerStatusLabel({
     isEpisodeLoading: isLoading && !displayEpisode,

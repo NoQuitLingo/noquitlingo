@@ -2,7 +2,12 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
+vi.hoisted(() => {
+  (globalThis as typeof globalThis & { __DEV__?: boolean }).__DEV__ = true;
+});
+
 vi.stubGlobal("React", React);
+vi.stubGlobal("__DEV__", true);
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -81,6 +86,10 @@ vi.mock("@lumoralingo/store", () => ({
 
 vi.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => "test-scope",
+}));
+
+vi.mock("../../utils/navHelpers", () => ({
+  resolveAssetUrl: (value?: string | null) => value || undefined,
 }));
 
 vi.mock("../../services/DownloadService", () => ({

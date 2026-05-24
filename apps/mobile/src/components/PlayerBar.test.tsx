@@ -119,6 +119,20 @@ describe("PlayerBar podcast loading state", () => {
     );
   });
 
+  it("pauses instead of resuming when tapped while buffering", () => {
+    const tree = renderTree(<PlayerBar />);
+    const playbackButton = tree.root.findByProps({
+      accessibilityLabel: "Pause podcast",
+    });
+
+    act(() => {
+      playbackButton.props.onPress();
+    });
+
+    expect(audioServiceMock.pause).toHaveBeenCalledTimes(1);
+    expect(audioServiceMock.resume).not.toHaveBeenCalled();
+  });
+
   it("keeps the collapsed bar loading until playback timing is ready", () => {
     act(() => {
       const store = usePodcastStore.getState();

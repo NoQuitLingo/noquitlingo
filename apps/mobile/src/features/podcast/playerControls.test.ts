@@ -5,6 +5,7 @@ import {
   getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
   getPodcastLiveCaptionButtonText,
+  shouldPausePodcastPlayerOnToggle,
   shouldCollapsePodcastAdjustmentOnPlayToggle,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
 } from "./playerControls";
@@ -56,6 +57,26 @@ describe("podcast player controls", () => {
         liveCaptionsOpen: false,
       }),
     ).toBe(true);
+  });
+
+  it("treats a current buffering podcast as pauseable", () => {
+    expect(
+      shouldPausePodcastPlayerOnToggle({
+        isCurrentEpisode: true,
+        isBuffering: true,
+        isPlaying: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("does not pause a non-current buffering podcast", () => {
+    expect(
+      shouldPausePodcastPlayerOnToggle({
+        isCurrentEpisode: false,
+        isBuffering: true,
+        isPlaying: false,
+      }),
+    ).toBe(false);
   });
 
   it("shows loading before episode data and playback timing are ready", () => {

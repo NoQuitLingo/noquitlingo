@@ -19,7 +19,10 @@ import {
   mobileRoutes,
   shouldHideGlobalPlayerBar,
 } from "../navigation/routes";
-import { getPodcastPlayerStatusLabel } from "../features/podcast/playerControls";
+import {
+  getPodcastPlayerStatusLabel,
+  shouldPausePodcastPlayerOnToggle,
+} from "../features/podcast/playerControls";
 import {
   STYLE_PLAYER_COVER_FALLBACK,
   STYLE_PLAYER_FLOATING_SURFACE,
@@ -41,12 +44,18 @@ export default function PlayerBar() {
 
   if (!currentEpisode || isHidden) return null;
 
+  const shouldPauseOnToggle = shouldPausePodcastPlayerOnToggle({
+    isCurrentEpisode: true,
+    isBuffering,
+    isPlaying,
+  });
+
   const handlePress = () => {
     router.push(mobileRoutes.podcastPlayer(currentEpisode.id, pathname) as never);
   };
 
   const togglePlay = () => {
-    if (isPlaying) {
+    if (shouldPauseOnToggle) {
       void audioService.pause();
     } else {
       void audioService.resume();
@@ -130,7 +139,9 @@ export default function PlayerBar() {
         <TouchableOpacity
           onPress={togglePlay}
           accessibilityRole="button"
-          accessibilityLabel={isPlaying ? "Pause podcast" : "Resume podcast"}
+          accessibilityLabel={
+            shouldPauseOnToggle ? "Pause podcast" : "Resume podcast"
+          }
           accessibilityState={{ busy: isLoading }}
           className="w-8 h-8 rounded-full items-center justify-center mr-2"
           style={STYLE_PLAYER_PRIMARY_BUTTON}

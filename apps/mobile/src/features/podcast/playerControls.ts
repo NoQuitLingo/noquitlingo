@@ -69,6 +69,18 @@ export function shouldCollapsePodcastAdjustmentOnPlayToggle({
   return !(activeAdjustment === "caption-offset" && liveCaptionsOpen);
 }
 
+export function shouldPausePodcastPlayerOnToggle({
+  isCurrentEpisode,
+  isBuffering,
+  isPlaying,
+}: {
+  isCurrentEpisode: boolean;
+  isBuffering: boolean;
+  isPlaying: boolean;
+}): boolean {
+  return isCurrentEpisode && (isPlaying || isBuffering);
+}
+
 export function getPodcastPlayerPrimaryActions({
   playbackRate,
 }: {
