@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { renderToString } from "react-dom/server";
 
@@ -8,6 +8,16 @@ import PodcastEpisodeReviewView, {
   resolvePodcastReviewResumeState,
 } from "./PodcastEpisodeReviewView";
 import { getAutoplaySignalKey } from "./podcastReviewAutoplay";
+
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: {
+      settings: {
+        podcastProxyPlaybackEnabled: false,
+      },
+    },
+  }),
+}));
 
 describe("PodcastEpisodeReviewView", () => {
   it("waits for audio readiness before auto-playing a review signal", () => {
