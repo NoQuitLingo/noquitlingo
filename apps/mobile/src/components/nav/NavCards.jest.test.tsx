@@ -12,6 +12,12 @@ jest.mock("../../utils/navHelpers", () => ({
 }));
 
 describe("NavCards under Jest", () => {
+  it("does not synthesize collection fallback covers when there are no sources", () => {
+    render(<MiniCoverStack sources={[]} />);
+
+    expect(screen.queryByText("VR")).toBeNull();
+  });
+
   it("renders only actual source covers", () => {
     render(<MiniCoverStack sources={[{ toneIndex: 1, coverGlyph: "AB" }]} />);
 
