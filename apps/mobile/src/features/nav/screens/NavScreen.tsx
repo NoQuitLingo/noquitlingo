@@ -239,6 +239,19 @@ export default function NavScreen() {
     protectedCoverQueuedRef.current.clear();
   }, [accountCacheScopeKey]);
 
+  const refreshImageAuthToken = useCallback(async (): Promise<string | null> => {
+    let token = await authService.getAccessToken();
+    if (token && (await authService.isTokenExpired())) {
+      try {
+        await authService.refreshAccessToken();
+        token = await authService.getAccessToken();
+      } catch {
+        token = null;
+      }
+    }
+    return token;
+  }, []);
+
   useEffect(() => {
     if (!accountCacheScopeKey) {
       setImageAuthToken(null);
@@ -247,23 +260,35 @@ export default function NavScreen() {
 
     let mounted = true;
     void (async () => {
-      let token = await authService.getAccessToken();
-      if (token && (await authService.isTokenExpired())) {
-        try {
-          await authService.refreshAccessToken();
-          token = await authService.getAccessToken();
-        } catch {
-          token = null;
-        }
-      }
-
+      const token = await refreshImageAuthToken();
       if (!mounted) return;
       setImageAuthToken(token);
     })();
     return () => {
       mounted = false;
     };
-  }, [accountCacheScopeKey]);
+  }, [accountCacheScopeKey, refreshImageAuthToken]);
+
+  // Re-validate the cached image-auth token every time the nav screen regains
+  // focus. Without this, returning from a long podcast playback session leaves
+  // `imageAuthToken` holding an expired access token, which (a) makes the
+  // inline `<Image>` fallback render 401s and (b) used to poison the prefetch
+  // cache before navCoverCache became self-sourcing. Focus-driven refresh keeps
+  // both render paths aligned with the rest of the API client.
+  useFocusEffect(
+    useCallback(() => {
+      if (!accountCacheScopeKey) return;
+      let cancelled = false;
+      void (async () => {
+        const token = await refreshImageAuthToken();
+        if (cancelled) return;
+        setImageAuthToken((prev) => (prev === token ? prev : token));
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [accountCacheScopeKey, refreshImageAuthToken]),
+  );
 
   useEffect(() => {
     failedProtectedCoverUrlsRef.current.clear();
@@ -624,7 +649,7 @@ export default function NavScreen() {
   ]);
 
   useEffect(() => {
-    if (!accountCacheScopeKey || !imageAuthToken || protectedCoverUrls.length === 0) {
+    if (!accountCacheScopeKey || protectedCoverUrls.length === 0) {
       return;
     }
 
@@ -648,7 +673,6 @@ export default function NavScreen() {
       void (async () => {
         const { localUris } = await cacheProtectedCovers({
           urls: pending,
-          token: imageAuthToken,
           cacheScopeKey: accountCacheScopeKey,
           isCancelled: () => cancelled,
           onCompleted: (url) => {

@@ -165,6 +165,16 @@ class DownloadService {
 
       const result = await downloadResumable.downloadAsync();
       if (result) {
+        // `downloadAsync` does not throw on HTTP errors — a 401 from the
+        // podcast proxy (expired access token, etc.) silently writes the
+        // ~144-byte JSON error body to disk as if it were the mp3. Reject
+        // anything that is not a clean 200 so the user never ends up with
+        // a poisoned file in their offline downloads.
+        if (result.status !== 200) {
+          await deleteAsync(result.uri, { idempotent: true }).catch(() => {});
+          throw new Error(`Download failed (HTTP ${result.status})`);
+        }
+
         // Complete - get actual file size from filesystem
         let size = 0;
         try {
