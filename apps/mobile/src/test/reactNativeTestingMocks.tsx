@@ -236,7 +236,15 @@ export function createReactNativeMock(ReactModule: ReactModule) {
     },
     NativeModules: {},
     PanResponder: {
-      create: () => ({ panHandlers: {} }),
+      create: (config: Record<string, unknown>) => ({
+        panHandlers: {
+          onStartShouldSetResponder: config.onStartShouldSetPanResponder,
+          onMoveShouldSetResponder: config.onMoveShouldSetPanResponder,
+          onResponderMove: config.onPanResponderMove,
+          onResponderRelease: config.onPanResponderRelease,
+          onResponderTerminate: config.onPanResponderTerminate,
+        },
+      }),
     },
     Platform: {
       OS: "ios",

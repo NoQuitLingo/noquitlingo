@@ -1,6 +1,12 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ActivityIndicator } from "react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react-native/pure";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePodcastStore } from "@lumoralingo/store";
 
 vi.stubGlobal("React", React);
@@ -14,27 +20,6 @@ const audioServiceMock = vi.hoisted(() => ({
   resume: vi.fn(),
   unload: vi.fn(),
 }));
-
-vi.mock("react-native", async () => {
-  const React = await import("react");
-
-  const createHostComponent = (name: string) => {
-    const Component = React.forwardRef<any, any>((props, ref) =>
-      React.createElement(name, { ...props, ref }, props.children),
-    );
-    Component.displayName = name;
-    return Component;
-  };
-
-  return {
-    ActivityIndicator: createHostComponent("ActivityIndicator"),
-    Image: createHostComponent("Image"),
-    Pressable: createHostComponent("Pressable"),
-    Text: createHostComponent("Text"),
-    TouchableOpacity: createHostComponent("TouchableOpacity"),
-    View: createHostComponent("View"),
-  };
-});
 
 vi.mock("expo-router", () => ({
   usePathname: () => "/podcast/1",
@@ -52,34 +37,7 @@ vi.mock("../services/AudioService", () => ({
   audioService: audioServiceMock,
 }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-const originalConsoleError = console.error;
-const consoleErrorSpy = vi
-  .spyOn(console, "error")
-  .mockImplementation((...args: Parameters<typeof console.error>) => {
-    if (
-      typeof args[0] === "string" &&
-      args[0].includes("react-test-renderer is deprecated")
-    ) {
-      return;
-    }
-    originalConsoleError(...args);
-  });
-
-afterAll(() => {
-  consoleErrorSpy.mockRestore();
-});
-
 import PlayerBar from "./PlayerBar";
-
-const renderTree = (element: React.ReactElement) => {
-  let tree!: ReturnType<typeof create>;
-  act(() => {
-    tree = create(element);
-  });
-  return tree;
-};
 
 describe("PlayerBar podcast loading state", () => {
   beforeEach(() => {
@@ -103,31 +61,21 @@ describe("PlayerBar podcast loading state", () => {
   });
 
   it("shows loading instead of paused while the current episode is buffering", () => {
-    const tree = renderTree(<PlayerBar />);
+    const view = render(<PlayerBar />);
 
+    expect(screen.getByText(/Loading/)).toBeTruthy();
     expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" &&
-          instance.children.some(
-            (child) => typeof child === "string" && child.includes("Loading"),
-          ),
-      ).length,
-    ).toBeGreaterThan(0);
-    expect(tree.root.findAllByType("ActivityIndicator").length).toBeGreaterThan(
-      0,
-    );
+      screen.getByLabelText("Pause podcast").props.accessibilityState,
+    ).toMatchObject({
+      busy: true,
+    });
+    expect(view.UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
   });
 
   it("pauses instead of resuming when tapped while buffering", () => {
-    const tree = renderTree(<PlayerBar />);
-    const playbackButton = tree.root.findByProps({
-      accessibilityLabel: "Pause podcast",
-    });
+    render(<PlayerBar />);
 
-    act(() => {
-      playbackButton.props.onPress();
-    });
+    fireEvent.press(screen.getByLabelText("Pause podcast"));
 
     expect(audioServiceMock.pause).toHaveBeenCalledTimes(1);
     expect(audioServiceMock.resume).not.toHaveBeenCalled();
@@ -141,32 +89,21 @@ describe("PlayerBar podcast loading state", () => {
       store.setProgress(0, 1);
     });
 
-    const tree = renderTree(<PlayerBar />);
+    const view = render(<PlayerBar />);
 
+    expect(screen.getByText(/Loading/)).toBeTruthy();
     expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" &&
-          instance.children.some(
-            (child) => typeof child === "string" && child.includes("Loading"),
-          ),
-      ).length,
-    ).toBeGreaterThan(0);
-    expect(tree.root.findAllByType("ActivityIndicator").length).toBeGreaterThan(
-      0,
-    );
+      screen.getByLabelText("Resume podcast").props.accessibilityState,
+    ).toMatchObject({
+      busy: true,
+    });
+    expect(view.UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
   });
 
   it("closes without triggering playback or opening the player", () => {
-    const tree = renderTree(<PlayerBar />);
+    render(<PlayerBar />);
 
-    const closeButton = tree.root.findByProps({
-      accessibilityLabel: "Close podcast mini player",
-    });
-
-    act(() => {
-      closeButton.props.onPress();
-    });
+    fireEvent.press(screen.getByLabelText("Close podcast mini player"));
 
     expect(audioServiceMock.unload).toHaveBeenCalledTimes(1);
     expect(audioServiceMock.pause).not.toHaveBeenCalled();

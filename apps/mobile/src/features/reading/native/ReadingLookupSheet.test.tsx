@@ -1,114 +1,16 @@
-import React from "react";
-import { act, create } from "react-test-renderer";
-import { afterAll, describe, expect, it, vi } from "vitest";
-
-vi.mock("react-native", async () => {
-  const React = await import("react");
-
-  const createHostComponent = (name: string) => {
-    const Component = React.forwardRef<any, any>((props, ref) =>
-      React.createElement(name, { ...props, ref }, props.children),
-    );
-    Component.displayName = name;
-    return Component;
-  };
-
-  return {
-    View: createHostComponent("View"),
-    Text: createHostComponent("Text"),
-    Pressable: createHostComponent("Pressable"),
-    ScrollView: createHostComponent("ScrollView"),
-    Modal: createHostComponent("Modal"),
-    Dimensions: {
-      get: () => ({ width: 390, height: 844 }),
-    },
-    Animated: {
-      View: createHostComponent("AnimatedView"),
-      Value: class MockAnimatedValue {
-        value: number;
-
-        constructor(initial: number) {
-          this.value = initial;
-        }
-
-        setValue(next: number) {
-          this.value = next;
-        }
-
-        stopAnimation(callback?: (value: number) => void) {
-          callback?.(this.value);
-        }
-
-        interpolate() {
-          return this;
-        }
-      },
-      spring: () => ({
-        start: (callback?: (result: { finished: boolean }) => void) =>
-          callback?.({ finished: true }),
-      }),
-      timing: () => ({
-        start: (callback?: (result: { finished: boolean }) => void) =>
-          callback?.({ finished: true }),
-      }),
-    },
-    Easing: {
-      out: (value: unknown) => value,
-      cubic: "cubic",
-    },
-    PanResponder: {
-      create: (config: any) => ({
-        panHandlers: {
-          onStartShouldSetResponder: config.onStartShouldSetPanResponder,
-          onMoveShouldSetResponder: config.onMoveShouldSetPanResponder,
-          onResponderMove: config.onPanResponderMove,
-          onResponderRelease: config.onPanResponderRelease,
-        },
-      }),
-    },
-  };
-});
-
-vi.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
-}));
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-const originalConsoleError = console.error;
-const consoleErrorSpy = vi
-  .spyOn(console, "error")
-  .mockImplementation((...args: Parameters<typeof console.error>) => {
-    if (
-      typeof args[0] === "string" &&
-      args[0].includes("react-test-renderer is deprecated")
-    ) {
-      return;
-    }
-
-    originalConsoleError(...args);
-  });
-
-afterAll(() => {
-  consoleErrorSpy.mockRestore();
-});
+import React, { act } from "react";
+import { ScrollView } from "react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native/pure";
+import { describe, expect, it, vi } from "vitest";
 
 import { ReadingLookupSheet } from "./ReadingLookupSheet";
-
-const renderTree = (element: React.ReactElement) => {
-  let tree!: ReturnType<typeof create>;
-  act(() => {
-    tree = create(element);
-  });
-  return tree;
-};
 
 describe("ReadingLookupSheet", () => {
   it("shows lookup rows and emits jump and delete actions", () => {
     const onJumpToSentence = vi.fn();
     const onDeleteItem = vi.fn();
 
-    const tree = renderTree(
+    render(
       <ReadingLookupSheet
         visible={true}
         loadFailed={false}
@@ -130,21 +32,11 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    expect(
-      tree.root.find((instance) => instance.props.testID === "lookup-row-id:1"),
-    ).toBeTruthy();
+    expect(screen.getByText("clarity")).toBeTruthy();
+    expect(screen.getByText("Focus on clarity.")).toBeTruthy();
 
-    act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "lookup-jump-id:1")
-        .props.onPress();
-    });
-
-    act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "lookup-delete-id:1")
-        .props.onPress();
-    });
+    fireEvent.press(screen.getByTestId("lookup-jump-id:1"));
+    fireEvent.press(screen.getByTestId("lookup-delete-id:1"));
 
     expect(onJumpToSentence).toHaveBeenCalledWith(4);
     expect(onDeleteItem).toHaveBeenCalledWith(
@@ -153,7 +45,7 @@ describe("ReadingLookupSheet", () => {
   });
 
   it("renders a stable empty state when no lookups exist", () => {
-    const tree = renderTree(
+    render(
       <ReadingLookupSheet
         visible={true}
         loadFailed={true}
@@ -165,14 +57,12 @@ describe("ReadingLookupSheet", () => {
     );
 
     expect(
-      tree.root.find(
-        (instance) => instance.props.testID === "lookup-empty-state",
-      ),
+      screen.getByText("Could not load lookup history right now."),
     ).toBeTruthy();
   });
 
   it("keeps the lookup list in a bounded scroll area with bottom padding", () => {
-    const tree = renderTree(
+    const view = render(
       <ReadingLookupSheet
         visible={true}
         loadFailed={false}
@@ -192,7 +82,7 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    const scrollView = tree.root.findByType("ScrollView");
+    const scrollView = view.UNSAFE_getByType(ScrollView);
 
     expect(scrollView.props.style).toMatchObject({ flexShrink: 1 });
     expect(scrollView.props.contentContainerStyle).toMatchObject({
@@ -200,9 +90,9 @@ describe("ReadingLookupSheet", () => {
     });
   });
 
-  it("closes from a downward drag on the visible handle area", () => {
+  it("closes from a downward drag on the visible handle area", async () => {
     const onClose = vi.fn();
-    const tree = renderTree(
+    render(
       <ReadingLookupSheet
         visible={true}
         loadFailed={false}
@@ -213,9 +103,7 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    const dragArea = tree.root.find(
-      (instance) => instance.props.testID === "lookup-drag-area",
-    );
+    const dragArea = screen.getByTestId("lookup-drag-area");
 
     expect(dragArea.props.onStartShouldSetResponder()).toBe(true);
     expect(dragArea.props.onMoveShouldSetResponder({}, { dy: 24, dx: 2 })).toBe(
@@ -223,17 +111,12 @@ describe("ReadingLookupSheet", () => {
     );
     expect(typeof dragArea.props.onResponderMove).toBe("function");
 
-    act(() => {
-      dragArea.props.onResponderMove({}, { dy: 48, dx: 0 });
-    });
-
-    act(() => {
+    dragArea.props.onResponderMove({}, { dy: 48, dx: 0 });
+    await act(async () => {
       dragArea.props.onResponderRelease({}, { dy: 120, dx: 0, vy: 0.2 });
     });
 
-    const backdrop = tree.root.find(
-      (instance) => instance.props.testID === "lookup-backdrop",
-    );
+    const backdrop = screen.getByTestId("lookup-backdrop");
     expect(backdrop.props.pointerEvents).toBe("none");
     expect(backdrop.props.style).toMatchObject({
       backgroundColor: "transparent",
@@ -242,7 +125,7 @@ describe("ReadingLookupSheet", () => {
   });
 
   it("only mounts the sheet when visible is true", () => {
-    const hiddenTree = renderTree(
+    const view = render(
       <ReadingLookupSheet
         visible={false}
         loadFailed={false}
@@ -253,13 +136,9 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    expect(
-      hiddenTree.root.findAll(
-        (instance) => instance.props.testID === "lookup-modal",
-      ),
-    ).toHaveLength(0);
+    expect(screen.queryByTestId("lookup-modal")).toBeNull();
 
-    const visibleTree = renderTree(
+    view.rerender(
       <ReadingLookupSheet
         visible={true}
         loadFailed={false}
@@ -270,15 +149,11 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    expect(
-      visibleTree.root.find(
-        (instance) => instance.props.testID === "lookup-modal",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByTestId("lookup-modal")).toBeTruthy();
   });
 
   it("uses no modal animation so the backdrop disappears immediately", () => {
-    const tree = renderTree(
+    render(
       <ReadingLookupSheet
         visible={true}
         loadFailed={false}
@@ -289,9 +164,7 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    const modal = tree.root.find(
-      (instance) => instance.props.testID === "lookup-modal",
-    );
+    const modal = screen.getByTestId("lookup-modal");
 
     expect(modal.props.animationType).toBe("none");
   });
