@@ -108,6 +108,7 @@ import {
   type NativeReadingRendererHandle,
 } from "../../src/features/reading/native/NativeReadingRenderer";
 import { NativePinnedReadingRenderer } from "../../src/features/reading/native/NativePinnedReadingRenderer";
+import { broadcastReadingMarkerHighlightRemoval } from "../../src/features/reading/native/NativeSentence";
 import type {
   NativeReadingNode,
   ReadingScrollDirection,
@@ -527,6 +528,10 @@ function ReadingScreen() {
   const lastViewportCollocationAnchorRef = useRef<number | null>(null);
   const lastReaderCollocationLoadKeyRef = useRef("");
   const lastViewableCollocationRangeKeyRef = useRef("");
+  // Words currently in-flight to `proficiencyApi.updateWordStatus(..., "mastered")`.
+  // Why: avoid a race where a server-side log refresh runs before the proficiency
+  // PUT commits and overwrites the optimistic "mastered" set with stale data.
+  const pendingMasteredRef = useRef<Set<string>>(new Set());
 
   // List cells can keep older callback props; read marker mode from a ref so
   // toolbar toggles apply immediately without forcing a full list re-render.
@@ -658,10 +663,28 @@ function ReadingScreen() {
           offset += limit;
         }
 
-        const mapped = filterOutMasteredLookupItems(
+        const serverMasteredTexts = getMasteredLookupTexts(logs);
+        const pendingMastered = pendingMasteredRef.current;
+        const masteredTexts =
+          pendingMastered.size === 0
+            ? serverMasteredTexts
+            : new Set<string>([
+                ...serverMasteredTexts,
+                ...pendingMastered,
+              ]);
+        const baseMapped = filterOutMasteredLookupItems(
           mapReadingLookupLogsToItems(logs, resolveSentenceIndex, sourceId),
         );
-        const masteredTexts = getMasteredLookupTexts(logs);
+        const mapped =
+          pendingMastered.size === 0
+            ? baseMapped
+            : baseMapped.filter((item) => {
+                const normalized = item.text
+                  .toLowerCase()
+                  .trim()
+                  .replace(/\s+/g, " ");
+                return !pendingMastered.has(normalized);
+              });
         setLookupItems((prev) =>
           areLookupItemsEqual(prev, mapped) ? prev : mapped,
         );
@@ -677,7 +700,10 @@ function ReadingScreen() {
         console.error("Failed to load reading lookup logs", error);
         setLookupItems([]);
         setRenderLookupItems([]);
-        setMasteredLookupTexts(new Set());
+        const pendingMastered = pendingMasteredRef.current;
+        setMasteredLookupTexts(
+          pendingMastered.size === 0 ? new Set() : new Set(pendingMastered),
+        );
         setLookupLoadFailed(true);
         setLookupLoadedSourceId(normalizedSourceId);
       }
@@ -718,6 +744,7 @@ function ReadingScreen() {
   const explainer = useWordExplainer({ onLookupLogged: handleLookupLogged });
   const explainWordClick = explainer.handleWordClick;
   const prefetchContextExplanation = explainer.prefetchContextExplanation;
+  const closeWordInspector = explainer.closeInspector;
 
   const renderArticle = useMemo(
     () =>
@@ -1636,33 +1663,70 @@ function ReadingScreen() {
     [],
   );
 
-  const handleMarkAsKnown = useCallback(async (word: string) => {
-    const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
-    setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
-    setRenderLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
-    setMasteredLookupTexts((prev) => new Set([...prev, lowerWord]));
-    setSuppressedLookupTexts((prev) =>
-      addSuppressedReadingHighlight(prev, lowerWord),
-    );
-    try {
-      await proficiencyApi.updateWordStatus(lowerWord, "mastered");
-      handleCloseModal();
-    } catch (e) {
-      console.error("Failed to mark as known", e);
-      Alert.alert("Error", "Failed to mark word as known");
-    }
-  }, []);
+  const handleMarkAsKnown = useCallback(
+    async (word: string) => {
+      const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
+      if (!lowerWord) return;
 
-  const handleAddToReview = useCallback(async (word: string) => {
-    const lowerWord = word.toLowerCase();
-    try {
-      await proficiencyApi.updateWordStatus(lowerWord, "learning");
-      handleCloseModal();
-    } catch (e) {
-      console.error("Failed to add word to review", e);
-      Alert.alert("Error", "Failed to add word to review");
-    }
-  }, []);
+      pendingMasteredRef.current.add(lowerWord);
+
+      setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
+      setRenderLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
+      setMasteredLookupTexts((prev) => new Set([...prev, lowerWord]));
+      setSuppressedLookupTexts((prev) =>
+        addSuppressedReadingHighlight(prev, lowerWord),
+      );
+
+      // Clear the word from every sentence's local marker cache. Without this,
+      // the per-sentence localStudyWordSet (populated by tap broadcast) keeps the
+      // highlight visible whenever knownWords loses the word (e.g., on a later
+      // lookup-logs refresh).
+      broadcastReadingMarkerHighlightRemoval(lowerWord);
+
+      setModalVisible(false);
+      closeWordInspector();
+
+      try {
+        await proficiencyApi.updateWordStatus(lowerWord, "mastered");
+      } catch (e) {
+        console.error("Failed to mark as known", e);
+        setMasteredLookupTexts((prev) => {
+          if (!prev.has(lowerWord)) return prev;
+          const next = new Set(prev);
+          next.delete(lowerWord);
+          return next;
+        });
+        setSuppressedLookupTexts((prev) =>
+          prev.includes(lowerWord)
+            ? prev.filter((entry) => entry !== lowerWord)
+            : prev,
+        );
+        const sourceId = articleSourceId.trim();
+        if (sourceId) {
+          void loadLookupItems(sourceId);
+        }
+        Alert.alert("Error", "Failed to mark word as known");
+      } finally {
+        pendingMasteredRef.current.delete(lowerWord);
+      }
+    },
+    [articleSourceId, closeWordInspector, loadLookupItems],
+  );
+
+  const handleAddToReview = useCallback(
+    async (word: string) => {
+      const lowerWord = word.toLowerCase();
+      setModalVisible(false);
+      closeWordInspector();
+      try {
+        await proficiencyApi.updateWordStatus(lowerWord, "learning");
+      } catch (e) {
+        console.error("Failed to add word to review", e);
+        Alert.alert("Error", "Failed to add word to review");
+      }
+    },
+    [closeWordInspector],
+  );
 
   const handleCloseModal = () => {
     setModalVisible(false);

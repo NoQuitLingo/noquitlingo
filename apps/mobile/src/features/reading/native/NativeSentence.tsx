@@ -117,10 +117,16 @@ const getNow = () =>
 const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
 const WORD_TOKEN_REGEX = new RegExp(WORD_TOKEN_PATTERN, "gu");
 
-type NativeSentenceMarkerHighlightEvent = {
-  lookupText: string;
-  sourceSentenceIndex: number;
-};
+type NativeSentenceMarkerHighlightEvent =
+  | {
+      kind: "add";
+      lookupText: string;
+      sourceSentenceIndex: number;
+    }
+  | {
+      kind: "remove";
+      lookupText: string;
+    };
 
 type PendingTokenPress = {
   spanKey: string;
@@ -237,6 +243,11 @@ const scheduleMarkerHighlightBroadcast = (
   }
 
   setTimeout(run, 0);
+};
+
+export const broadcastReadingMarkerHighlightRemoval = (lookupText: string) => {
+  if (!lookupText) return;
+  scheduleMarkerHighlightBroadcast({ kind: "remove", lookupText });
 };
 
 export const getNativeSentenceTokenStyle = (
@@ -378,6 +389,30 @@ export const NativeSentence = React.memo(function NativeSentence({
     });
   }, []);
 
+  const removeLocalMarkerHighlight = React.useCallback((lookupText: string) => {
+    const normalizedLookupText = normalizeMarkerLookupText(lookupText);
+    if (!normalizedLookupText) {
+      return;
+    }
+
+    if (normalizedLookupText.includes(" ")) {
+      setLocalStudyPhraseSet((prev) => {
+        if (!prev.has(normalizedLookupText)) return prev;
+        const next = new Set(prev);
+        next.delete(normalizedLookupText);
+        return next;
+      });
+      return;
+    }
+
+    setLocalStudyWordSet((prev) => {
+      if (!prev.has(normalizedLookupText)) return prev;
+      const next = new Set(prev);
+      next.delete(normalizedLookupText);
+      return next;
+    });
+  }, []);
+
   React.useEffect(() => {
     setLocalStudyWordSet((prev) => (prev.size === 0 ? prev : new Set()));
     setLocalStudyPhraseSet((prev) => (prev.size === 0 ? prev : new Set()));
@@ -389,6 +424,10 @@ export const NativeSentence = React.memo(function NativeSentence({
     }
 
     const listener = (event: NativeSentenceMarkerHighlightEvent) => {
+      if (event.kind === "remove") {
+        removeLocalMarkerHighlight(event.lookupText);
+        return;
+      }
       if (event.sourceSentenceIndex === sentenceIndex) {
         return;
       }
@@ -402,7 +441,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     return () => {
       markerHighlightListeners.delete(listener);
     };
-  }, [addLocalMarkerHighlight, lightweight, sentenceIndex, text]);
+  }, [addLocalMarkerHighlight, lightweight, removeLocalMarkerHighlight, sentenceIndex, text]);
 
   const effectiveStudyWordSet = React.useMemo(() => {
     if (localStudyWordSet.size === 0) {
@@ -485,6 +524,7 @@ export const NativeSentence = React.memo(function NativeSentence({
 
       addLocalMarkerHighlight(lookupText);
       scheduleMarkerHighlightBroadcast({
+        kind: "add",
         lookupText,
         sourceSentenceIndex: sentenceIndex,
       });
