@@ -20,6 +20,26 @@ from app.services.content.podcast_progress_service import (
 )
 
 
+def _build_feed_artwork(feed: PodcastFeed) -> Dict[str, Optional[str]] | None:
+    if not feed.image_url:
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/feed/{feed.id}/artwork?variant=thumb",
+        "image_url": feed.image_url,
+        "version": None,
+    }
+
+
+def _build_episode_artwork(episode: PodcastEpisode) -> Dict[str, Optional[str]] | None:
+    if not episode.image_url:
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/episode/{episode.id}/artwork?variant=thumb",
+        "image_url": episode.image_url,
+        "version": None,
+    }
+
+
 class PodcastPlaybackStateService:
     @staticmethod
     def _ensure_utc_datetime(value: Optional[datetime]) -> Optional[datetime]:
@@ -190,6 +210,7 @@ class PodcastPlaybackStateService:
                             "audio_url": episode.audio_url,
                             "duration_seconds": episode.duration_seconds,
                             "image_url": episode.image_url,
+                            "artwork": _build_episode_artwork(episode),
                             "position_seconds": position,
                             "progress_percent": progress_percent,
                             "is_finished": bool(progress.is_finished),
@@ -198,6 +219,7 @@ class PodcastPlaybackStateService:
                             "id": feed.id,
                             "title": feed.title,
                             "image_url": feed.image_url,
+                            "artwork": _build_feed_artwork(feed),
                         },
                         "last_played_at": last_played_at.isoformat()
                         if last_played_at

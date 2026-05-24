@@ -211,6 +211,54 @@ async def test_recently_played_uses_current_position_from_progress(db_session):
 
 
 @pytest.mark.asyncio
+async def test_recently_played_includes_backend_artwork_resources(db_session):
+    user_id = "scope_recent_artwork_user"
+    feed = PodcastFeed(
+        rss_url="https://example.com/recent-artwork.xml",
+        title="Recent Artwork Feed",
+        image_url="https://cdn.example.com/feed-large.jpg",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="recent-artwork-guid",
+        title="Recent Artwork Episode",
+        audio_url="https://cdn.example.com/audio.mp3",
+        duration_seconds=1200,
+        image_url="https://cdn.example.com/episode-large.jpg",
+    )
+    db_session.add(episode)
+    await db_session.flush()
+    db_session.add(PodcastFeedSubscription(user_id=user_id, feed_id=feed.id))
+    db_session.add(
+        PodcastEpisodeProgress(
+            user_id=user_id,
+            episode_id=episode.id,
+            position_seconds=120,
+            duration_seconds=1200,
+            is_finished=False,
+            last_mode="podcast_normal",
+        )
+    )
+    await db_session.commit()
+
+    rows = await podcast_service.get_recently_played(db_session, user_id, limit=10)
+    row = next(item for item in rows if item["episode"]["id"] == episode.id)
+
+    assert row["episode"]["artwork"] == {
+        "thumbnail_url": f"/api/podcast/episode/{episode.id}/artwork?variant=thumb",
+        "image_url": "https://cdn.example.com/episode-large.jpg",
+        "version": None,
+    }
+    assert row["feed"]["artwork"] == {
+        "thumbnail_url": f"/api/podcast/feed/{feed.id}/artwork?variant=thumb",
+        "image_url": "https://cdn.example.com/feed-large.jpg",
+        "version": None,
+    }
+
+
+@pytest.mark.asyncio
 async def test_recently_played_excludes_finished_mid_track_replay(db_session):
     user_id = "scope_recent_finished_user"
     subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)

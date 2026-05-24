@@ -395,6 +395,46 @@ async def test_podcast_continue_skips_finished_progress_without_duration(db_sess
 
 
 @pytest.mark.asyncio
+async def test_podcast_continue_uses_backend_episode_artwork_thumbnail(db_session):
+    feed = PodcastFeed(
+        rss_url="https://example.com/podcast-cover.xml",
+        title="Cover Feed",
+        image_url="https://cdn.example.com/feed-large.jpg",
+    )
+    episode = PodcastEpisode(
+        feed=feed,
+        guid="podcast-cover-guid",
+        title="Cover Episode",
+        audio_url="https://cdn.example.com/cover.mp3",
+        duration_seconds=1200,
+        transcript_status="none",
+    )
+    db_session.add(feed)
+    db_session.add(episode)
+    await db_session.flush()
+
+    db_session.add(PodcastFeedSubscription(user_id="u1", feed_id=feed.id))
+    db_session.add(
+        PodcastEpisodeProgress(
+            user_id="u1",
+            episode_id=episode.id,
+            position_seconds=120,
+            duration_seconds=1200,
+            is_finished=False,
+            last_mode="podcast_normal",
+        )
+    )
+    await db_session.commit()
+
+    item = await _build_podcast_continue_item(db_session, "u1")
+
+    assert item is not None
+    assert item["cover_image_url"] == (
+        f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
+    )
+
+
+@pytest.mark.asyncio
 async def test_epub_continue_uses_reading_mode_for_content_progress(
     db_session, monkeypatch
 ):

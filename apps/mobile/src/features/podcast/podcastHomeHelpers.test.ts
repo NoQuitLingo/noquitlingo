@@ -69,6 +69,44 @@ describe("podcastHomeHelpers", () => {
     expect(normalized[0]?.feed.image_url).toBeNull();
   });
 
+  it("normalizes recently played artwork thumbnails before original image URLs", () => {
+    const resolver = (value?: string | null) =>
+      value?.startsWith("/") ? `https://api.test${value}` : value?.trim();
+
+    const normalized = normalizeRecentlyPlayedItems(
+      [
+        {
+          episode: {
+            id: 1,
+            title: "Episode",
+            image_url: "https://cdn.example.com/episode-large.jpg",
+            artwork: {
+              thumbnail_url: "/api/podcast/episode/1/artwork?variant=thumb",
+              image_url: "https://cdn.example.com/episode-large.jpg",
+            },
+          },
+          feed: {
+            id: 10,
+            title: "Feed",
+            image_url: "https://cdn.example.com/feed-large.jpg",
+            artwork: {
+              thumbnail_url: "/api/podcast/feed/10/artwork?variant=thumb",
+              image_url: "https://cdn.example.com/feed-large.jpg",
+            },
+          },
+        },
+      ],
+      resolver,
+    );
+
+    expect(normalized[0]?.episode.image_url).toBe(
+      "https://api.test/api/podcast/episode/1/artwork?variant=thumb",
+    );
+    expect(normalized[0]?.feed.image_url).toBe(
+      "https://api.test/api/podcast/feed/10/artwork?variant=thumb",
+    );
+  });
+
   it("computes recently played progress", () => {
     expect(
       getRecentlyPlayedProgressPercent({

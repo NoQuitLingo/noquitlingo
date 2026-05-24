@@ -30,6 +30,12 @@ def _podcast_activity_at(progress: PodcastEpisodeProgress) -> datetime | None:
     return progress.last_synced_at or progress.created_at or progress.updated_at
 
 
+def _podcast_continue_cover_url(episode: PodcastEpisode, feed: PodcastFeed) -> str | None:
+    if episode.image_url or feed.image_url:
+        return f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
+    return None
+
+
 def _clean_epub_chapter_title(value: Any, unit_index: int) -> str | None:
     if not isinstance(value, str):
         return None
@@ -353,7 +359,7 @@ async def _build_podcast_continue_item(
             if mode == "podcast_intensive"
             else "Resume in Podcast"
         ),
-        "cover_image_url": episode.image_url or feed.image_url,
+        "cover_image_url": _podcast_continue_cover_url(episode, feed),
         "progress_percent": progress_percent,
         "position_seconds": podcast_progress.position_seconds,
         "is_finished": bool(podcast_progress.is_finished),
