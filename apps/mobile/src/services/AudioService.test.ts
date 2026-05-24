@@ -59,6 +59,7 @@ vi.mock("@lumoralingo/api", () => ({
     syncPosition: vi.fn(),
   },
   authService: {
+    authFetch: vi.fn(),
     getAccessToken: vi.fn(() => Promise.resolve(null)),
     getBaseUrl: vi.fn(() => "https://api.example.com"),
     isTokenExpired: vi.fn(() => Promise.resolve(false)),
@@ -169,6 +170,10 @@ describe("AudioService playback state", () => {
     });
     vi.mocked(authService.getAccessToken).mockResolvedValue(null);
     vi.mocked(authService.getBaseUrl).mockReturnValue("https://api.example.com");
+    vi.mocked(authService.authFetch).mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ media_token: "media-token" }),
+    } as any);
     vi.mocked(authService.isTokenExpired).mockResolvedValue(false);
     vi.mocked(authService.refreshAccessToken).mockResolvedValue("access-token");
     player = createMockPlayer();
@@ -481,13 +486,12 @@ describe("AudioService playback state", () => {
     }
   });
 
-  it("uses backend proxy playback uri when enabled and no local download exists", async () => {
+  it("uses long-lived backend media token when proxy playback is enabled", async () => {
     vi.useFakeTimers();
     try {
       (audioService as any).player = null;
       (audioService as any).isLoaded = false;
       useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
-      vi.mocked(authService.getAccessToken).mockResolvedValue("access-token");
       vi.mocked(authService.getBaseUrl).mockReturnValue("https://api.example.com");
 
       const playPromise = audioService.playEpisode({
@@ -502,9 +506,12 @@ describe("AudioService playback state", () => {
 
       expect(createAudioPlayer).toHaveBeenCalledWith(
         {
-          uri: "https://api.example.com/api/podcast/episode/42/download?token=access-token",
+          uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token",
         },
         { updateInterval: 500 },
+      );
+      expect(authService.authFetch).toHaveBeenCalledWith(
+        "/api/podcast/episode/42/playback-token",
       );
     } finally {
       vi.useRealTimers();

@@ -17,6 +17,24 @@ export async function buildPodcastBackendProxyPlaybackUri(
   const baseUrl = authService.getBaseUrl().replace(/\/$/, "");
   const url = `${baseUrl}/api/podcast/episode/${episodeId}/download`;
 
+  try {
+    const response = await authService.authFetch(
+      `/api/podcast/episode/${episodeId}/playback-token`,
+    );
+    if (response.ok) {
+      const data = (await response.json().catch(() => null)) as {
+        media_token?: unknown;
+      } | null;
+      const mediaToken =
+        typeof data?.media_token === "string" ? data.media_token.trim() : "";
+      if (mediaToken) {
+        return `${url}?media_token=${encodeURIComponent(mediaToken)}`;
+      }
+    }
+  } catch {
+    // Fall back to the legacy access-token URL so playback still attempts to start.
+  }
+
   if (await authService.isTokenExpired()) {
     await authService.refreshAccessToken().catch(() => null);
   }

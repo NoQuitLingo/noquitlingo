@@ -104,6 +104,9 @@ class Settings(BaseSettings):
     # downloaded prefix, the request is served pass-through instead of waiting
     # for the prefetcher to catch up — treats it as a real seek.
     PODCAST_PROXY_CACHE_SEEK_PASSTHROUGH_BYTES: int = 2 * 1024 * 1024
+    # Native media players may issue fresh Range requests long after playback
+    # starts; do not bind proxy playback URLs to the 15-minute access token.
+    PODCAST_PLAYBACK_TOKEN_EXPIRE_MINUTES: int = 12 * 60
 
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod

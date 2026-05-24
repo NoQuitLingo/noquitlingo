@@ -9,7 +9,23 @@ from app.services.content import podcast_proxy_cache_service, podcast_upstream
 
 
 def test_download_routes_accept_query_token_auth():
-    from app.api.deps.auth import get_current_user_id_with_access_or_refresh
+    download_user_dep = getattr(router, "get_podcast_download_user_id", None)
+    assert download_user_dep is not None
+    download_routes = [
+        route
+        for route in router.router.routes
+        if getattr(route, "path", "") == "/episode/{episode_id}/download"
+    ]
+
+    assert len(download_routes) == 2
+    for route in download_routes:
+        dependencies = [dependency.call for dependency in route.dependant.dependencies]
+        assert download_user_dep in dependencies
+
+
+def test_download_routes_use_media_token_aware_auth():
+    download_user_dep = getattr(router, "get_podcast_download_user_id", None)
+    assert download_user_dep is not None
 
     download_routes = [
         route
@@ -20,7 +36,44 @@ def test_download_routes_accept_query_token_auth():
     assert len(download_routes) == 2
     for route in download_routes:
         dependencies = [dependency.call for dependency in route.dependant.dependencies]
-        assert get_current_user_id_with_access_or_refresh in dependencies
+        assert download_user_dep in dependencies
+
+
+@pytest.mark.asyncio
+async def test_download_media_token_is_episode_scoped(monkeypatch):
+    create_token = getattr(router, "create_podcast_playback_token", None)
+    download_user_dep = getattr(router, "get_podcast_download_user_id", None)
+    assert create_token is not None
+    assert download_user_dep is not None
+
+    async def fake_get_user_by_id(db, user_id):
+        return SimpleNamespace(id=user_id, is_active=True)
+
+    monkeypatch.setattr(router, "get_user_by_id", fake_get_user_by_id)
+
+    media_token, _expires_at = create_token(user_id="7", episode_id=42)
+
+    user_id = await download_user_dep(
+        episode_id=42,
+        authorization_token=None,
+        token_query=None,
+        access_token_query=None,
+        media_token=media_token,
+        refresh_token_cookie=None,
+        db=object(),
+    )
+    assert user_id == "7"
+
+    with pytest.raises(HTTPException):
+        await download_user_dep(
+            episode_id=43,
+            authorization_token=None,
+            token_query=None,
+            access_token_query=None,
+            media_token=media_token,
+            refresh_token_cookie=None,
+            db=object(),
+        )
 
 
 class _FakeStreamResponse:

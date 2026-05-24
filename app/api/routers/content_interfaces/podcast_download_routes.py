@@ -18,13 +18,22 @@ Production probes (2026-05) that motivated the architecture:
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.auth import get_current_user_id_with_access_or_refresh
+from app.api.security.auth_deps import (
+    get_current_user_id_with_access_or_refresh,
+    oauth2_scheme,
+)
+from app.config import settings
 from app.core.db import get_db
+from app.services.content.podcast_playback_token_service import (
+    create_podcast_playback_token,
+    verify_podcast_playback_token,
+)
 from app.services.content.podcast_proxy_cache_service import (
     podcast_proxy_cache,
 )
@@ -39,9 +48,38 @@ from app.services.content.podcast_upstream import (
     send_upstream_request_with_retry,
     upstream_host,
 )
+from app.services.core.auth import get_user_by_id
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+async def get_podcast_download_user_id(
+    episode_id: int,
+    authorization_token: Optional[str] = Depends(oauth2_scheme),
+    token_query: Optional[str] = Query(None, alias="token"),
+    access_token_query: Optional[str] = Query(None, alias="access_token"),
+    media_token: Optional[str] = Query(None, alias="media_token"),
+    refresh_token_cookie: Optional[str] = Cookie(None, alias="refresh_token"),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    if media_token:
+        token_user_id = verify_podcast_playback_token(
+            media_token,
+            episode_id=episode_id,
+        )
+        if token_user_id is not None:
+            user = await get_user_by_id(db, token_user_id)
+            if user and user.is_active:
+                return str(user.id)
+
+    return await get_current_user_id_with_access_or_refresh(
+        token=authorization_token,
+        token_query=token_query,
+        access_token_query=access_token_query,
+        refresh_token_cookie=refresh_token_cookie,
+        db=db,
+    )
 
 
 def _parse_client_range(header: str | None) -> tuple[int | None, int | None]:
@@ -82,7 +120,7 @@ def _parse_client_range(header: str | None) -> tuple[int | None, int | None]:
 @router.head("/episode/{episode_id}/download")
 async def download_episode_head(
     episode_id: int,
-    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
+    user_id: str = Depends(get_podcast_download_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     _ = user_id
@@ -150,6 +188,26 @@ async def download_episode_head(
         status_code=200,
         headers=response_headers,
     )
+
+
+@router.get("/episode/{episode_id}/playback-token")
+async def get_podcast_playback_token(
+    episode_id: int,
+    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
+    db: AsyncSession = Depends(get_db),
+):
+    audio_url = await podcast_service.get_episode_audio_url(db, episode_id)
+    if not audio_url:
+        raise HTTPException(status_code=404, detail="Episode not found")
+
+    media_token, _expires_at = create_podcast_playback_token(
+        user_id=user_id,
+        episode_id=episode_id,
+    )
+    return {
+        "media_token": media_token,
+        "expires_in": settings.PODCAST_PLAYBACK_TOKEN_EXPIRE_MINUTES * 60,
+    }
 
 
 async def _passthrough_response(
@@ -242,7 +300,7 @@ async def _passthrough_response(
 async def download_episode(
     episode_id: int,
     request: Request,
-    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
+    user_id: str = Depends(get_podcast_download_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     _ = user_id
