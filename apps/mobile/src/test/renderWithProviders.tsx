@@ -1,5 +1,9 @@
 import React from "react";
-import { render, type RenderOptions } from "@testing-library/react-native/pure";
+import {
+  render,
+  userEvent,
+  type RenderOptions,
+} from "@testing-library/react-native/pure";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 const initialSafeAreaMetrics = {
@@ -17,4 +21,8 @@ export function renderWithProviders(
     </SafeAreaProvider>,
     options,
   );
+}
+
+export function setupUser() {
+  return userEvent.setup();
 }

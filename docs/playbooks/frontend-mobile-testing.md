@@ -65,7 +65,7 @@ Current Phase 1 status after the stabilization work:
 
 ## Mobile RNTL Behavior Tests
 
-Mobile behavior tests use React Native Testing Library through `@testing-library/react-native/pure` so Vitest remains explicit about imported globals and cleanup behavior.
+Mobile behavior tests use React Native Testing Library through `@testing-library/react-native/pure` so Vitest remains explicit about imported globals and cleanup behavior. Vitest remains the runner for mobile unit and behavior tests; do not switch mobile tests to Jest to use RNTL.
 
 Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.ts` and `apps/mobile/src/test/`:
 
@@ -75,6 +75,8 @@ Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.t
 | Vite imports of native modules | `vitest.config.ts` aliases | Alias `react-native` and `react-native-safe-area-context` to shared mocks so app TSX can load in Node. |
 | RNTL CommonJS internals | `src/test/setupRntl.ts` | Patch Node CJS loading for RNTL's internal `require("react-native")` path; Vite aliases do not intercept those native requires. |
 | Shared providers | `src/test/renderWithProviders.tsx` | Add only wrappers required by representative behavior tests; currently safe-area metrics. |
+
+The shared RN mock should stay minimal and deterministic. It may cover common host components and safe no-op RN APIs such as `FlatList`, `Image`, `InteractionManager`, `useWindowDimensions`, `Keyboard`, `Alert`, `BackHandler`, `Linking`, `NativeModules`, and `StyleSheet` helpers. Tests that assert calls must still provide local `vi.fn()` mocks for that dependency instead of relying on the central no-op shim.
 
 Keep screen-specific dependencies local to each behavior test unless multiple tests need the same runtime boundary. Expo Router, store selectors, auth runtime helpers, and SSE cache behavior should usually be local `vi.mock` calls so each screen states its own navigation and data contract. Add shared helpers for AsyncStorage, Reanimated/Gesture Handler, or Expo native modules only when at least two behavior tests need the same stable shim.
 
@@ -140,7 +142,11 @@ Keep the default Web Vitest suite Node-oriented. `apps/web/vitest.config.ts` int
 
 ## Mobile Behavior Tests
 
-New mobile behavior tests should use React Native Testing Library, imported from `@testing-library/react-native/pure`, and shared rendering through `apps/mobile/src/test/renderWithProviders.tsx` when providers are needed.
+New mobile behavior tests should use React Native Testing Library, imported from `@testing-library/react-native/pure`, and shared rendering through `apps/mobile/src/test/renderWithProviders.tsx` when providers are needed. RNTL is the default for new mobile UI behavior tests. Existing direct `react-test-renderer` tests are legacy-only and may remain for narrow structural contracts until migrated, but do not add new behavior coverage with renderer tree traversal.
+
+Prefer queries in this order: accessibility role/name, label text, placeholder text, visible text, display value, then `testID`. Use `testID` for non-text native controls, repeated virtualized rows, and intentionally hidden implementation surfaces. Props or tree-shape assertions are exceptions for low-level adapter contracts such as list virtualization settings, not normal user behavior.
+
+Prefer `setupUser()` for ordinary user flows when it stays deterministic under Vitest. Use `fireEvent` for low-level React Native events such as scroll, layout, image load/error, and custom responder surfaces.
 
 Good mobile behavior tests assert visible text, accessibility roles/labels where available, and user actions:
 
@@ -151,7 +157,7 @@ fireEvent.press(screen.getByText("Sign In"));
 expect(login).toHaveBeenCalled();
 ```
 
-Existing direct `react-test-renderer` tests may remain for low-level structural contracts during migration, but do not add new behavior coverage by inspecting renderer tree props when RNTL can exercise the user-facing surface.
+Avoid asserting style object identity or private props unless the test is explicitly guarding a native adapter contract. For behavior tests, assert the user-visible result of the interaction.
 
 ## Runtime Smoke Tests
 

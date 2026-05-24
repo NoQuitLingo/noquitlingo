@@ -4,10 +4,19 @@ import { createReactNativeMock } from "./reactNativeTestingMocks";
 const reactNativeMock = createReactNativeMock(React);
 
 export const ActivityIndicator = reactNativeMock.ActivityIndicator;
+export const Alert = reactNativeMock.Alert;
 export const Animated = reactNativeMock.Animated;
+export const BackHandler = reactNativeMock.BackHandler;
 export const Dimensions = reactNativeMock.Dimensions;
+export const FlatList = reactNativeMock.FlatList;
+export const Image = reactNativeMock.Image;
+export const InteractionManager = reactNativeMock.InteractionManager;
+export const Keyboard = reactNativeMock.Keyboard;
 export const KeyboardAvoidingView = reactNativeMock.KeyboardAvoidingView;
+export const Linking = reactNativeMock.Linking;
 export const Modal = reactNativeMock.Modal;
+export const NativeEventEmitter = reactNativeMock.NativeEventEmitter;
+export const NativeModules = reactNativeMock.NativeModules;
 export const PanResponder = reactNativeMock.PanResponder;
 export const Platform = reactNativeMock.Platform;
 export const Pressable = reactNativeMock.Pressable;
@@ -17,6 +26,7 @@ export const Switch = reactNativeMock.Switch;
 export const Text = reactNativeMock.Text;
 export const TextInput = reactNativeMock.TextInput;
 export const TouchableOpacity = reactNativeMock.TouchableOpacity;
+export const useWindowDimensions = reactNativeMock.useWindowDimensions;
 export const View = reactNativeMock.View;
 
 export default reactNativeMock;
