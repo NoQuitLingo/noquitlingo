@@ -220,6 +220,69 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_stream_word_explanation_retries_empty_stream_before_caching(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            side_effect=[
+                _AsyncStream([_chunk(""), _chunk(None)]),
+                _AsyncStream([_chunk("retry ok")]),
+            ]
+        ),
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+
+    events = [
+        json.loads(x)
+        async for x in service.stream_word_explanation(
+            "make a killing",
+            "They make a killing.",
+            db=db,
+        )
+    ]
+
+    assert events[0] == {"type": "chunk", "content": "retry ok"}
+    assert events[-1]["type"] == "done"
+    assert service.llm.create_primary_chat_completion.await_count == 2
+    assert ss_mod._explain_cache
+    assert db.added
+    assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_retries_upstream_error(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            side_effect=[
+                RuntimeError("upstream down"),
+                _AsyncStream([_chunk("after retry")]),
+            ]
+        ),
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+
+    events = [
+        json.loads(x)
+        async for x in service.stream_word_explanation(
+            "fair",
+            "This is fair.",
+            db=db,
+        )
+    ]
+
+    assert events[0] == {"type": "chunk", "content": "after retry"}
+    assert not any(event["type"] == "error" for event in events)
+    assert service.llm.create_primary_chat_completion.await_count == 2
+
+
+@pytest.mark.asyncio
 async def test_explain_word_sync_db_cache_and_persist():
     service = ss_mod.SentenceStudyService()
 

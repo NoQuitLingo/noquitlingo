@@ -833,42 +833,79 @@ class SentenceStudyService:
                 )
 
                 # DIRECT STREAM from LLM - CRITICAL for React Native SSE
-                full_text = ""
-                try:
-                    stream = await self.llm.create_primary_chat_completion(
-                        model=self.llm.model_name,
-                        messages=[{"role": "user", "content": prompt}],
-                        max_tokens=max_gen_tokens,
-                        temperature=0.3,
-                        stream=True,  # MUST be True for real streaming
-                    )
-
-                    async for chunk in stream:
-                        if chunk.choices and chunk.choices[0].delta.content:
-                            content = chunk.choices[0].delta.content
-                            full_text += content
-                            yield json.dumps({"type": "chunk", "content": content})
-
-                    # Cache the complete response
-                    _explain_cache[cache_key] = full_text
-                    if db is not None and hasattr(db, "execute"):
-                        await self._persist_explain_cache_to_db(
-                            db,
-                            cache_key,
-                            text,
-                            sentence,
-                            resolved_style,
-                            model_signature,
-                            prompt_version,
-                            full_text,
+                max_attempts = 2
+                for attempt in range(1, max_attempts + 1):
+                    full_text = ""
+                    yielded_content = False
+                    try:
+                        stream = await self.llm.create_primary_chat_completion(
+                            model=self.llm.model_name,
+                            messages=[{"role": "user", "content": prompt}],
+                            max_tokens=max_gen_tokens,
+                            temperature=0.3,
+                            stream=True,  # MUST be True for real streaming
                         )
-                    logger.info(
-                        f"[stream_word_explanation] Cached new explanation, length={len(full_text)}"
-                    )
 
-                except Exception as e:
-                    logger.error(f"Stream word explanation error: {e}")
-                    yield json.dumps({"type": "error", "message": str(e)})
+                        async for chunk in stream:
+                            if chunk.choices and chunk.choices[0].delta.content:
+                                content = chunk.choices[0].delta.content
+                                full_text += content
+                                yielded_content = True
+                                yield json.dumps({"type": "chunk", "content": content})
+
+                        if not full_text.strip():
+                            if attempt < max_attempts and not yielded_content:
+                                logger.warning(
+                                    "[stream_word_explanation] Empty explanation stream for text=%r; retrying attempt=%s/%s",
+                                    text,
+                                    attempt + 1,
+                                    max_attempts,
+                                )
+                                continue
+
+                            logger.warning(
+                                "[stream_word_explanation] Empty explanation stream for text=%r",
+                                text,
+                            )
+                            yield json.dumps(
+                                {
+                                    "type": "error",
+                                    "message": "AI explanation returned no content. Please try again.",
+                                }
+                            )
+                        else:
+                            # Cache only usable responses; empty upstream streams would poison retries.
+                            _explain_cache[cache_key] = full_text
+                            if db is not None and hasattr(db, "execute"):
+                                await self._persist_explain_cache_to_db(
+                                    db,
+                                    cache_key,
+                                    text,
+                                    sentence,
+                                    resolved_style,
+                                    model_signature,
+                                    prompt_version,
+                                    full_text,
+                                )
+                            logger.info(
+                                f"[stream_word_explanation] Cached new explanation, length={len(full_text)}"
+                            )
+                        break
+
+                    except Exception as e:
+                        if attempt < max_attempts and not yielded_content:
+                            logger.warning(
+                                "[stream_word_explanation] Stream error for text=%r; retrying attempt=%s/%s: %s",
+                                text,
+                                attempt + 1,
+                                max_attempts,
+                                e,
+                            )
+                            continue
+
+                        logger.error(f"Stream word explanation error: {e}")
+                        yield json.dumps({"type": "error", "message": str(e)})
+                        break
 
         # Parallel Task Result: Check if image check completed
         if detect_task:
