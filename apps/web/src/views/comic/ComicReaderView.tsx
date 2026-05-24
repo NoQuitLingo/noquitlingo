@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type PointerEvent,
   type SyntheticEvent,
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -30,6 +31,7 @@ import {
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
   getComicPageAspectRatio,
+  getComicPageIndexFromProgressRatio,
   getComicPageIndexFromScrollPosition,
   getComicPageIndexesToLoad,
   getComicProgressSaveDelay,
@@ -132,6 +134,44 @@ interface ComicScrollPageProps {
     index: number,
     event: SyntheticEvent<HTMLImageElement>,
   ) => void;
+}
+
+interface ComicProgressSeekPillProps {
+  label: string;
+  percent: number;
+  onSeekRatio: (ratio: number) => void;
+}
+
+function ComicProgressSeekPill({
+  label,
+  percent,
+  onSeekRatio,
+}: ComicProgressSeekPillProps) {
+  const handlePointerDown = useCallback(
+    (event: PointerEvent<HTMLButtonElement>) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      onSeekRatio((event.clientX - rect.left) / rect.width);
+    },
+    [onSeekRatio],
+  );
+
+  return (
+    <button
+      type="button"
+      aria-label={`Jump to comic page. ${label}`}
+      onPointerDown={handlePointerDown}
+      className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-bg-base/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated"
+    >
+      <span className="block text-xs font-bold text-text-primary">{label}</span>
+      <div className="mt-1 h-1 overflow-hidden rounded-full bg-bg-elevated">
+        <div
+          className="h-full rounded-full bg-accent-primary"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+    </button>
+  );
 }
 
 const ComicScrollPage = memo(function ComicScrollPage({
@@ -397,6 +437,21 @@ export default function ComicReaderView() {
     [flushProgress],
   );
 
+  const getScrollLoadedPageWindow = useCallback(
+    (centerIndex: number) =>
+      new Set(
+        getComicPageIndexesToLoad({
+          currentIndex: centerIndex,
+          pageCount: pages.length,
+          before: SCROLL_IMAGE_LOAD_BEFORE,
+          after: SCROLL_IMAGE_LOAD_AFTER,
+          retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
+          retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
+        }),
+      ),
+    [pages.length],
+  );
+
   const expandScrollLoadedPages = useCallback(
     (centerIndex: number) => {
       setScrollLoadedPageIndexes((previous) => {
@@ -550,6 +605,33 @@ export default function ComicReaderView() {
     },
     [
       expandScrollLoadedPages,
+      imageError,
+      pages.length,
+      recordInteraction,
+      scheduleProgressSave,
+      scrollToPage,
+    ],
+  );
+
+  const jumpToProgressRatio = useCallback(
+    (ratio: number) => {
+      if (pages.length <= 0) return;
+      const targetIndex = getComicPageIndexFromProgressRatio(ratio, pages.length);
+      if (targetIndex === currentPageRef.current && !imageError) return;
+
+      currentPageRef.current = targetIndex;
+      setCurrentPage(targetIndex);
+      setImageError(false);
+      setImageRetryKey(0);
+      if (readerModeRef.current === "scroll") {
+        setScrollLoadedPageIndexes(getScrollLoadedPageWindow(targetIndex));
+        window.requestAnimationFrame(() => scrollToPage(targetIndex, "auto"));
+      }
+      recordInteraction();
+      scheduleProgressSave(targetIndex);
+    },
+    [
+      getScrollLoadedPageWindow,
       imageError,
       pages.length,
       recordInteraction,
@@ -929,15 +1011,11 @@ export default function ComicReaderView() {
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
-                <div className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-bg-base/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl">
-                  <p className="text-xs font-bold text-text-primary">{pageLabel}</p>
-                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="h-full rounded-full bg-accent-primary"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-                </div>
+                <ComicProgressSeekPill
+                  label={pageLabel}
+                  percent={progressPercent}
+                  onSeekRatio={jumpToProgressRatio}
+                />
                 <button
                   type="button"
                   onClick={() => goToPage(currentPage + 1)}
@@ -1014,15 +1092,11 @@ export default function ComicReaderView() {
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
-                <div className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-bg-base/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl">
-                  <p className="text-xs font-bold text-text-primary">{pageLabel}</p>
-                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="h-full rounded-full bg-accent-primary"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-                </div>
+                <ComicProgressSeekPill
+                  label={pageLabel}
+                  percent={progressPercent}
+                  onSeekRatio={jumpToProgressRatio}
+                />
                 <button
                   type="button"
                   onClick={() => goToPage(currentPage + 1)}

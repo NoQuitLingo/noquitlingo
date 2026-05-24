@@ -19,6 +19,8 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -44,6 +46,7 @@ import {
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
   getComicPageAspectRatio,
+  getComicPageIndexFromProgressRatio,
   getComicPageIndexesToLoad,
   getComicProgressSaveDelay,
   getComicReaderModeStorageKey,
@@ -168,13 +171,33 @@ function SegmentButton({
 function PageProgressPill({
   label,
   percent,
+  onSeekRatio,
 }: {
   label: string;
   percent: number;
+  onSeekRatio: (ratio: number) => void;
 }) {
+  const [controlWidth, setControlWidth] = useState(0);
+
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    setControlWidth(event.nativeEvent.layout.width);
+  }, []);
+
+  const handlePress = useCallback(
+    (event: GestureResponderEvent) => {
+      if (controlWidth <= 0) return;
+      onSeekRatio(event.nativeEvent.locationX / controlWidth);
+    },
+    [controlWidth, onSeekRatio],
+  );
+
   return (
-    <View
+    <Pressable
+      accessibilityLabel={`Jump to comic page. ${label}`}
+      accessibilityRole="button"
       className="min-w-[132px] rounded-full border border-border-default bg-bg-base px-3 py-2"
+      onLayout={handleLayout}
+      onPress={handlePress}
       style={nativeWindFallbacks.borderDefault}
     >
       <Text className="text-text-primary text-center text-xs font-bold">{label}</Text>
@@ -184,7 +207,7 @@ function PageProgressPill({
           style={[styles.progressFill, { width: `${Math.max(percent, 4)}%` }]}
         />
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -307,6 +330,21 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   useEffect(() => {
     pageCountRef.current = pageCount;
   }, [pageCount]);
+
+  const getScrollLoadedPageWindow = useCallback(
+    (centerIndex: number) =>
+      new Set(
+        getComicPageIndexesToLoad({
+          currentIndex: centerIndex,
+          pageCount: pages.length,
+          before: SCROLL_IMAGE_LOAD_BEFORE,
+          after: SCROLL_IMAGE_LOAD_AFTER,
+          retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
+          retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
+        }),
+      ),
+    [pages.length],
+  );
 
   const expandScrollLoadedPages = useCallback(
     (centerIndex: number) => {
@@ -478,6 +516,33 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       }
     },
     [expandScrollLoadedPages, imageError, pages.length, recordInteraction, scheduleProgressSave, scrollToPage],
+  );
+
+  const jumpToProgressRatio = useCallback(
+    (ratio: number) => {
+      if (pages.length <= 0) return;
+      const targetIndex = getComicPageIndexFromProgressRatio(ratio, pages.length);
+      if (targetIndex === currentPageRef.current && !imageError) return;
+
+      currentPageRef.current = targetIndex;
+      setCurrentPage(targetIndex);
+      setImageError(false);
+      setImageRetryKey(0);
+      if (readerModeRef.current === "scroll") {
+        setScrollLoadedPageIndexes(getScrollLoadedPageWindow(targetIndex));
+        scrollToPage(targetIndex, false);
+      }
+      recordInteraction();
+      scheduleProgressSave(targetIndex);
+    },
+    [
+      getScrollLoadedPageWindow,
+      imageError,
+      pages.length,
+      recordInteraction,
+      scheduleProgressSave,
+      scrollToPage,
+    ],
   );
 
   const changeReaderMode = useCallback(
@@ -927,7 +992,11 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
                   />
                 </View>
               ) : null}
-              <PageProgressPill label={pageLabel} percent={progressPercent} />
+              <PageProgressPill
+                label={pageLabel}
+                percent={progressPercent}
+                onSeekRatio={jumpToProgressRatio}
+              />
               {saveWarningCount >= 2 ? (
                 <Text className="text-text-muted mt-1 text-[10px]">
                   Progress will retry automatically.

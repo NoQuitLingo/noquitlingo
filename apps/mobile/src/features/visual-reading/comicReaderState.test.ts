@@ -5,6 +5,7 @@ import {
   formatComicPageLabel,
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
+  getComicPageIndexFromProgressRatio,
   getComicPageIndexesToLoad,
   getComicProgressSaveDelay,
   getComicReaderModeStorageKey,
@@ -32,6 +33,16 @@ describe("mobile comic reader state", () => {
   it("keeps a small adjacent preload window for paged reading", () => {
     expect(getAdjacentComicPageIndexes(2, 5)).toEqual([1, 2, 3]);
     expect(getAdjacentComicPageIndexes(0, 5)).toEqual([0, 1]);
+  });
+
+  it("maps pressed progress ratios to bounded page indexes", () => {
+    expect(getComicPageIndexFromProgressRatio(0, 10)).toBe(0);
+    expect(getComicPageIndexFromProgressRatio(0.5, 10)).toBe(5);
+    expect(getComicPageIndexFromProgressRatio(1, 10)).toBe(9);
+    expect(getComicPageIndexFromProgressRatio(-0.4, 10)).toBe(0);
+    expect(getComicPageIndexFromProgressRatio(1.4, 10)).toBe(9);
+    expect(getComicPageIndexFromProgressRatio(Number.NaN, 10)).toBe(0);
+    expect(getComicPageIndexFromProgressRatio(0.5, 0)).toBe(0);
   });
 
   it("derives a bounded scroll image window without preloading the whole archive", () => {

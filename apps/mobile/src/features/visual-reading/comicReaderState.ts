@@ -36,6 +36,20 @@ export const getAdjacentComicPageIndexes = (index: number, pageCount: number) =>
   );
 };
 
+export const getComicPageIndexFromProgressRatio = (
+  ratio: number,
+  pageCount: number,
+) => {
+  if (!Number.isFinite(pageCount) || pageCount <= 0) return 0;
+  const clampedRatio = Number.isFinite(ratio)
+    ? Math.max(0, Math.min(1, ratio))
+    : 0;
+  return getBoundedComicPageIndex(
+    Math.round(clampedRatio * (Math.floor(pageCount) - 1)),
+    pageCount,
+  );
+};
+
 export const getAutoComicReaderMode = (
   pages: ComicPageShape[],
 ): ComicReaderMode => {

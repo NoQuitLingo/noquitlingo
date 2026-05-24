@@ -8,6 +8,7 @@ import {
   getAutoComicReaderMode,
   getBoundedComicPageIndex,
   getComicPageAspectRatio,
+  getComicPageIndexFromProgressRatio,
   getComicPageIndexFromScrollPosition,
   getComicPageIndexesToLoad,
   getComicProgressSaveDelay,
@@ -104,6 +105,16 @@ describe("comicReaderState", () => {
         fallbackIndex: 0,
       }),
     ).toBe(1);
+  });
+
+  it("maps clicked progress ratios to bounded page indexes", () => {
+    expect(getComicPageIndexFromProgressRatio(0, 10)).toBe(0);
+    expect(getComicPageIndexFromProgressRatio(0.5, 10)).toBe(5);
+    expect(getComicPageIndexFromProgressRatio(1, 10)).toBe(9);
+    expect(getComicPageIndexFromProgressRatio(-0.4, 10)).toBe(0);
+    expect(getComicPageIndexFromProgressRatio(1.4, 10)).toBe(9);
+    expect(getComicPageIndexFromProgressRatio(Number.NaN, 10)).toBe(0);
+    expect(getComicPageIndexFromProgressRatio(0.5, 0)).toBe(0);
   });
 
   it("loads more upcoming scroll images than previous images", () => {
