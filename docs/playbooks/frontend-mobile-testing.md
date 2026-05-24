@@ -34,7 +34,8 @@ Current Phase 1 status after the stabilization work:
 | Web logic/contract tests | Required and green | `pnpm --filter @lumoralingo/web test` |
 | Web behavior tests | Required and green | `pnpm --filter @lumoralingo/web test:ui` |
 | Web smoke e2e | Required in CI after local Playwright install | `pnpm --filter @lumoralingo/web test:e2e` |
-| Mobile logic/behavior tests | Required and green | `pnpm --filter @lumoralingo/mobile test` |
+| Mobile Vitest logic/behavior tests | Required and green | `pnpm --filter @lumoralingo/mobile test` |
+| Mobile Jest migration tests | Required and green | `pnpm --filter @lumoralingo/mobile run test:jest` |
 | Mobile smoke e2e | Manual/nightly only | `pnpm --filter @lumoralingo/mobile test:e2e` |
 
 ## Package Script Matrix
@@ -43,7 +44,7 @@ Current Phase 1 status after the stabilization work:
 | --- | --- | --- | --- | --- |
 | root | `turbo test` plus explicit `test:ci` | `turbo typecheck` | `turbo lint` | Use explicit `test:ci` for Phase 1 Web/Mobile gates. |
 | `@lumoralingo/web` | Yes, green | Yes, green | Yes, green with warnings | Required PR gate. |
-| `@lumoralingo/mobile` | Yes, green | Yes, green | Yes, green with warnings | Required PR gate. |
+| `@lumoralingo/mobile` | `test` and `test:jest`, green | Yes, green | Yes, green with warnings | Required PR gate. |
 | `@lumoralingo/desktop` | Smoke/e2e only | Yes | Yes | Keep separate from browser SPA Playwright coverage. |
 | `@lumoralingo/backend` | No JS test | No | Yes | Out of JS Phase 1 test gate. |
 | `@lumoralingo/api` | Yes, green | Yes | No | Eligible for explicit Phase 1 JS package test gate. |
@@ -56,7 +57,7 @@ Current Phase 1 status after the stabilization work:
 | Package | Required PR Gate | Condition |
 | --- | --- | --- |
 | `@lumoralingo/web` | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` | Required once local green. |
-| `@lumoralingo/mobile` | `test`, `typecheck`, `lint` | Required now that mobile Vitest is green. |
+| `@lumoralingo/mobile` | `test`, `test:jest`, `typecheck`, `lint` | Required now that mobile Vitest and formal Jest are green. |
 | `@lumoralingo/api` | `test` | Required if root CI script intentionally includes shared JS package tests. |
 | `@lumoralingo/shared` | `test` | Required if root CI script intentionally includes shared JS package tests. |
 | `@lumoralingo/desktop` | Existing smoke/e2e | Separate desktop workflow or Phase 1.5. |
@@ -65,9 +66,9 @@ Current Phase 1 status after the stabilization work:
 
 ## Mobile RNTL Behavior Tests
 
-Mobile behavior tests currently have two runners during the Jest migration. Vitest remains the required mobile CI gate through `pnpm --filter @lumoralingo/mobile test`, while new Jest migration candidates use the official `jest-expo` path. The `test:jest` command runs the formal migration subset under `apps/mobile/src/**/*.jest.test.{ts,tsx}` and must not include `apps/mobile/jest-spike/*` tests.
+Mobile behavior tests currently have two required runners during the Jest migration. Vitest remains required through `pnpm --filter @lumoralingo/mobile test`, and the formal Jest migration subset is required through `pnpm --filter @lumoralingo/mobile run test:jest`. The `test:jest` command runs only `apps/mobile/src/**/*.jest.test.{ts,tsx}` and must not include `apps/mobile/jest-spike/*` tests.
 
-Jest-only migrated tests use the suffix `*.jest.test.{ts,tsx}` and import RNTL from `@testing-library/react-native`. Existing Vitest RNTL tests continue to import from `@testing-library/react-native/pure`, because the Vitest setup patches RNTL's CommonJS `react-native` require path. `apps/mobile/vitest.config.ts` excludes Jest-only files so `vitest run src scripts` does not collect Jest globals. Keep existing Vitest tests in place until the equivalent Jest coverage is required by CI.
+Jest-only migrated tests use the suffix `*.jest.test.{ts,tsx}` and import RNTL from `@testing-library/react-native`. Existing Vitest RNTL tests continue to import from `@testing-library/react-native/pure`, because the Vitest setup patches RNTL's CommonJS `react-native` require path. `apps/mobile/vitest.config.ts` excludes Jest-only files so `vitest run src scripts` does not collect Jest globals. Keep existing duplicate Vitest tests in place until the parity deletion task removes them in small batches.
 
 `apps/mobile/test:jest-spike` remains an opt-in evaluation command for `jest-expo` route/runtime experiments. The current spike lives under `apps/mobile/jest-spike/` and stays separate from the formal `test:jest` subset unless an explicit combined local command is added.
 
@@ -239,7 +240,7 @@ Removal criteria: <specific command exits 0 or environment exists>
 
 ## CI Policy
 
-`.github/workflows/frontend-mobile-tests.yml` runs explicit Web/Mobile commands rather than broad workspace `turbo test` gates. The root `test:ci` script mirrors the fast local gate for Web/Mobile tests, typechecks, and lints.
+`.github/workflows/frontend-mobile-tests.yml` runs explicit Web/Mobile commands rather than broad workspace `turbo test` gates. The root `test:ci` script mirrors the fast local gate for Web/Mobile tests, the mobile formal Jest subset, typechecks, and lints.
 
 Playwright is included in CI after installing Chromium with dependencies. Maestro remains manual/nightly only in Phase 1.
 

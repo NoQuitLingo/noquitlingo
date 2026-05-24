@@ -33,6 +33,9 @@ jobs:
       - name: Run mobile tests
         run: pnpm --filter @lumoralingo/mobile test
 
+      - name: Run mobile Jest migration tests
+        run: pnpm --filter @lumoralingo/mobile run test:jest
+
       - name: Typecheck web
         run: pnpm --filter @lumoralingo/web typecheck
 

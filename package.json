@@ -10,7 +10,7 @@
     "dev:desktop": "pnpm --filter @lumoralingo/desktop dev:full",
     "desktop": "pnpm --filter @lumoralingo/desktop dev",
     "build:desktop": "pnpm --filter @lumoralingo/desktop build",
-    "test:ci": "pnpm --filter @lumoralingo/web test && pnpm --filter @lumoralingo/web test:ui && pnpm --filter @lumoralingo/mobile test && pnpm --filter @lumoralingo/web typecheck && pnpm --filter @lumoralingo/mobile typecheck && pnpm --filter @lumoralingo/web lint && pnpm --filter @lumoralingo/mobile lint",
+    "test:ci": "pnpm --filter @lumoralingo/web test && pnpm --filter @lumoralingo/web test:ui && pnpm --filter @lumoralingo/mobile test && pnpm --filter @lumoralingo/mobile run test:jest && pnpm --filter @lumoralingo/web typecheck && pnpm --filter @lumoralingo/mobile typecheck && pnpm --filter @lumoralingo/web lint && pnpm --filter @lumoralingo/mobile lint",
     "test:desktop:smoke": "pnpm --filter @lumoralingo/desktop test:smoke",
     "test:desktop:e2e": "pnpm --filter @lumoralingo/desktop test:e2e",
     "dist:desktop": "pnpm --filter @lumoralingo/desktop dist",
