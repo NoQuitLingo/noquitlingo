@@ -21,6 +21,10 @@ export default defineConfig({
           "src/test/reactNativeSafeAreaContextMock.tsx",
         ),
       },
+      {
+        find: /^expo-image$/,
+        replacement: resolveFromRoot("src/test/expoImageMock.tsx"),
+      },
     ],
   },
   test: {
