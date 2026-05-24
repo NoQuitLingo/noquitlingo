@@ -71,3 +71,9 @@ Command run successfully:
 ```powershell
 pnpm --filter @lumoralingo/mobile run test:jest
 ```
+
+## Runner Boundary Decision
+
+- `apps/mobile/jest.config.cjs` is the formal Jest migration runner and only matches `apps/mobile/src/**/*.jest.test.{ts,tsx}`.
+- `apps/mobile/jest.spike.config.cjs` remains the opt-in spike runner for `apps/mobile/jest-spike/**/*.test.{ts,tsx}`.
+- `test:jest` is safe to evaluate as the future CI candidate without silently requiring spike-only route/runtime experiments; use `test:jest-spike` when those experiments need verification.

@@ -65,11 +65,11 @@ Current Phase 1 status after the stabilization work:
 
 ## Mobile RNTL Behavior Tests
 
-Mobile behavior tests currently have two runners during the Jest migration. Vitest remains the required mobile CI gate through `pnpm --filter @lumoralingo/mobile test`, while new Jest migration candidates use the official `jest-expo` path. The `test:jest` command is being prepared as the formal Jest subset, but it must not be promoted to CI until `pnpm --filter @lumoralingo/mobile run test:jest -- --listTests` proves it no longer includes `apps/mobile/jest-spike/*` tests.
+Mobile behavior tests currently have two runners during the Jest migration. Vitest remains the required mobile CI gate through `pnpm --filter @lumoralingo/mobile test`, while new Jest migration candidates use the official `jest-expo` path. The `test:jest` command runs the formal migration subset under `apps/mobile/src/**/*.jest.test.{ts,tsx}` and must not include `apps/mobile/jest-spike/*` tests.
 
 Jest-only migrated tests use the suffix `*.jest.test.{ts,tsx}` and import RNTL from `@testing-library/react-native`. Existing Vitest RNTL tests continue to import from `@testing-library/react-native/pure`, because the Vitest setup patches RNTL's CommonJS `react-native` require path. `apps/mobile/vitest.config.ts` excludes Jest-only files so `vitest run src scripts` does not collect Jest globals. Keep existing Vitest tests in place until the equivalent Jest coverage is required by CI.
 
-`apps/mobile/test:jest-spike` remains an opt-in evaluation command for `jest-expo` route/runtime experiments. The current spike lives under `apps/mobile/jest-spike/`; if `test:jest` still lists those files, treat that as migration setup still in progress rather than a CI-ready formal subset.
+`apps/mobile/test:jest-spike` remains an opt-in evaluation command for `jest-expo` route/runtime experiments. The current spike lives under `apps/mobile/jest-spike/` and stays separate from the formal `test:jest` subset unless an explicit combined local command is added.
 
 Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.ts` and `apps/mobile/src/test/`:
 

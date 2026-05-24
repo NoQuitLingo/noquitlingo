@@ -2,10 +2,7 @@ module.exports = {
   preset: "jest-expo",
   rootDir: ".",
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
-  testMatch: [
-    "<rootDir>/src/**/*.jest.test.ts?(x)",
-    "<rootDir>/jest-spike/**/*.test.ts?(x)",
-  ],
+  testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
   moduleNameMapper: {
     "^@lumoralingo/api/(.*)$": "<rootDir>/../../packages/api/src/$1",
     "^@lumoralingo/shared/(.*)$": "<rootDir>/../../packages/shared/src/$1",
