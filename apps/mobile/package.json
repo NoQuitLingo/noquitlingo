@@ -15,6 +15,7 @@
     "test:e2e:smoke": "adb reverse tcp:8081 tcp:8081 && maestro test maestro/smoke.yaml",
     "test:e2e:reading": "adb reverse tcp:8081 tcp:8081 && maestro test maestro/reading-smoke.yaml",
     "test:watch": "vitest src scripts --watch",
+    "test:jest-spike": "jest --config jest.spike.config.cjs --runInBand",
     "typecheck": "tsc --noEmit",
     "test:mobile": "pnpm run test && pnpm run lint",
     "lint": "pnpm run lint:styles && pnpm run lint:routes",
@@ -70,8 +71,11 @@
   "private": true,
   "devDependencies": {
     "@testing-library/react-native": "^13.3.3",
+    "@types/jest": "^29.5.14",
     "babel-plugin-transform-import-meta": "^2.3.3",
     "expo-build-disk-cache": "^0.7.4",
+    "jest": "^29.7.0",
+    "jest-expo": "^55.0.18",
     "react-test-renderer": "19.2.0"
   }
 }
