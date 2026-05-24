@@ -67,6 +67,8 @@ Current Phase 1 status after the stabilization work:
 
 Mobile behavior tests use React Native Testing Library through `@testing-library/react-native/pure` so Vitest remains explicit about imported globals and cleanup behavior. Vitest remains the runner for mobile unit and behavior tests; do not switch mobile tests to Jest to use RNTL.
 
+`apps/mobile/test:jest-spike` is an opt-in evaluation command for `jest-expo`. It is not part of PR CI and does not replace the Vitest mobile gate. The current spike lives under `apps/mobile/jest-spike/` so `vitest run src scripts` does not collect Jest-only files.
+
 Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.ts` and `apps/mobile/src/test/`:
 
 | Concern | Location | Rule |
@@ -88,6 +90,7 @@ Keep screen-specific dependencies local to each behavior test unless multiple te
 | Web component behavior visible to users | DOM behavior test | Testing Library plus Vitest jsdom | Use `*.behavior.test.{ts,tsx}` and `pnpm --filter @lumoralingo/web test:ui`. |
 | Mobile screen/component behavior visible to users | RN behavior test | React Native Testing Library plus Vitest | Use RNTL queries/events. Do not add new direct `react-test-renderer` tree assertions for behavior. |
 | Mobile navigation route helper or backend route mapping | Route contract smoke | Vitest filesystem/contract test | Keep this at route-file/helper level. Do not mount the full Expo Router root layout for smoke coverage. |
+| Mobile Jest migration feasibility | Sidecar spike | `jest-expo` | Optional only: `pnpm --filter @lumoralingo/mobile run test:jest-spike`. Current spike covers route helpers, RNTL rendering, and a minimal `expo-router/testing-library` fixture. |
 | Browser SPA boot, route bootstrap, auth shell smoke | Runtime smoke test | Playwright | Mock backend routes explicitly and fail unexpected `/api/**` calls. |
 | Native app launch and first-screen smoke | Runtime smoke test | Maestro | Manual/nightly first phase; requires prepared native build or device. |
 | Electron shell, preload, IPC, desktop sidecars | Desktop smoke/e2e | Existing desktop scripts | Web Playwright does not replace Electron coverage. |
@@ -114,6 +117,7 @@ Focused Mobile commands:
 
 ```powershell
 pnpm --filter @lumoralingo/mobile test
+pnpm --filter @lumoralingo/mobile run test:jest-spike
 pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile lint
 pnpm --filter @lumoralingo/mobile test:e2e
