@@ -17,6 +17,11 @@ type ModuleWithLoader = typeof Module & {
   _load: CommonJsModuleLoader;
 };
 
+type ExpoImageMockProps = {
+  children?: React.ReactNode;
+  [key: string]: unknown;
+};
+
 const patchKey = Symbol.for("lumoralingo.mobile.rntlModuleLoaderPatch");
 const globalWithPatch = globalThis as typeof globalThis & {
   [patchKey]?: true;
@@ -30,8 +35,9 @@ if (!globalWithPatch[patchKey]) {
   // out for any RNTL test that transitively imports a component using
   // expo-image (NavCards, SourceShelfGrid, podcast artwork, comic screens).
   const expoImageMock = {
-    Image: React.forwardRef<unknown, Record<string, unknown>>((props, ref) =>
-      React.createElement("ExpoImage", { ...props, ref }, props.children),
+    Image: React.forwardRef<unknown, ExpoImageMockProps>(
+      ({ children: _children, ...props }, ref) =>
+        React.createElement("ExpoImage", { ...props, ref }),
     ),
   };
   const moduleWithLoader = Module as ModuleWithLoader;
