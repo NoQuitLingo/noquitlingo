@@ -33,6 +33,7 @@ import type {
   MobileLiveCaptionAudioInput,
   MobileLiveCaptionSampleSubscription,
 } from "../features/podcast/mobileLiveCaptionController";
+import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
 import {
   buildLockScreenMetadata,
   buildMedia3PodcastMetadata,
@@ -56,21 +57,6 @@ const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = IS_REACT_NATIVE_DEV;
 const ENABLE_ANDROID_MEDIA3_PCM_TAP_CC = true;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
-
-async function buildPodcastBackendProxyPlaybackUri(
-  episodeId: number,
-): Promise<string> {
-  const baseUrl = authService.getBaseUrl().replace(/\/$/, "");
-  const url = `${baseUrl}/api/podcast/episode/${episodeId}/download`;
-
-  if (await authService.isTokenExpired()) {
-    await authService.refreshAccessToken().catch(() => null);
-  }
-
-  const token = (await authService.getAccessToken())?.trim();
-  if (!token) return url;
-  return `${url}?token=${encodeURIComponent(token)}`;
-}
 
 class AudioService {
   private player: AudioPlayer | null = null;

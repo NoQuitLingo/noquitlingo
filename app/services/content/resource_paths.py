@@ -17,6 +17,7 @@ class ContentResourcePaths:
     converted_epub_cache: Path
     cover_cache: Path
     manifest_cache: Path
+    podcast_proxy_cache: Path
     transcription_staging: Path
 
     @classmethod
@@ -32,6 +33,7 @@ class ContentResourcePaths:
             converted_epub_cache=root_path / "cache" / "converted-epub",
             cover_cache=root_path / "cache" / "covers",
             manifest_cache=root_path / "cache" / "manifests",
+            podcast_proxy_cache=root_path / "cache" / "podcast-proxy",
             transcription_staging=root_path / "staging" / "transcription",
         )
         for path in paths.all_dirs():
@@ -49,6 +51,7 @@ class ContentResourcePaths:
             self.converted_epub_cache,
             self.cover_cache,
             self.manifest_cache,
+            self.podcast_proxy_cache,
             self.transcription_staging,
         )
 

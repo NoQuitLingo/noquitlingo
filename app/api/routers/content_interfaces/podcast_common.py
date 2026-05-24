@@ -11,12 +11,23 @@ from app.models.content.podcast_schemas import (
     FeedResponse,
     PodcastArtworkResource,
 )
+from app.services.content.podcast_upstream import BROWSER_USER_AGENT
 from app.services.content.resource_paths import content_paths
 
 logger = logging.getLogger(__name__)
 
-# Standard User-Agent to avoid blocking by CDNs (Cloudflare, etc.)
-BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
+__all__ = [
+    "BROWSER_USER_AGENT",
+    "PODCAST_CATEGORIES",
+    "build_episode_artwork",
+    "build_episode_response",
+    "build_feed_artwork",
+    "build_feed_detail_response",
+    "build_feed_response",
+    "proxy_image",
+    "sign_url",
+    "verify_signed_url",
+]
 
 PODCAST_CATEGORIES = [
     Category(id="1301", name="Arts"),

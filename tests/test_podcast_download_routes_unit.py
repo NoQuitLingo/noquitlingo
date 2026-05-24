@@ -1,9 +1,11 @@
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
+from app.services.content import podcast_proxy_cache_service, podcast_upstream
 
 
 def test_download_routes_accept_query_token_auth():
@@ -77,8 +79,19 @@ def _patch_httpx(monkeypatch):
     _FakeClient.send_results = []
     _FakeClient.requests = []
     _FakeClient.instances = []
-    monkeypatch.setattr(router.httpx, "AsyncClient", _FakeClient)
-    monkeypatch.setattr(router, "PODCAST_RETRY_DELAYS", (0, 0))
+    monkeypatch.setattr(podcast_upstream.httpx, "AsyncClient", _FakeClient)
+    monkeypatch.setattr(podcast_upstream, "PODCAST_RETRY_DELAYS", (0, 0))
+
+    # Existing tests exercise the legacy pass-through path. Force cache
+    # admission to refuse so those assertions still describe real behavior.
+    async def _refuse_admission(*, episode_id, upstream_url):
+        return None
+
+    monkeypatch.setattr(
+        podcast_proxy_cache_service.podcast_proxy_cache,
+        "acquire",
+        _refuse_admission,
+    )
 
 
 @pytest.mark.asyncio
@@ -210,7 +223,7 @@ async def test_download_episode_forwards_range_when_tracking_url_is_normalized(
     monkeypatch,
 ):
     _patch_httpx(monkeypatch)
-    monkeypatch.setattr(router.settings, "PROXY_URL", "socks5://127.0.0.1:1080")
+    monkeypatch.setattr(podcast_upstream.settings, "PROXY_URL", "socks5://127.0.0.1:1080")
 
     async def fake_audio_url(db, episode_id):
         return (
@@ -368,7 +381,7 @@ async def test_download_episode_retries_transient_pre_header_failure(monkeypatch
 
     monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
     _FakeClient.send_results = [
-        router.httpx.ConnectError("temporary connect failure"),
+        httpx.ConnectError("temporary connect failure"),
         _FakeStreamResponse(
             status_code=206,
             headers={"Content-Length": "2", "Content-Range": "bytes 0-1/2"},
@@ -404,9 +417,9 @@ async def test_download_episode_exhausted_errors_map_to_http_status(monkeypatch)
     monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
 
     _FakeClient.send_results = [
-        router.httpx.RemoteProtocolError("no response"),
-        router.httpx.RemoteProtocolError("no response"),
-        router.httpx.RemoteProtocolError("no response"),
+        httpx.RemoteProtocolError("no response"),
+        httpx.RemoteProtocolError("no response"),
+        httpx.RemoteProtocolError("no response"),
     ]
     with pytest.raises(HTTPException) as protocol_exc:
         await router.download_episode(
@@ -418,9 +431,9 @@ async def test_download_episode_exhausted_errors_map_to_http_status(monkeypatch)
     assert protocol_exc.value.status_code == 502
 
     _FakeClient.send_results = [
-        router.httpx.ReadTimeout("slow upstream"),
-        router.httpx.ReadTimeout("slow upstream"),
-        router.httpx.ReadTimeout("slow upstream"),
+        httpx.ReadTimeout("slow upstream"),
+        httpx.ReadTimeout("slow upstream"),
+        httpx.ReadTimeout("slow upstream"),
     ]
     with pytest.raises(HTTPException) as timeout_exc:
         await router.download_episode(
@@ -454,7 +467,7 @@ async def test_download_episode_iterator_cancellation_closes_upstream(monkeypatc
 
 
 def test_download_episode_log_url_redaction():
-    redacted = router._redact_url_for_log(
+    redacted = podcast_upstream.redact_url_for_log(
         "https://example.com/audio.mp3?token=abc&X-Amz-Signature=sig&keep=1#frag"
     )
 

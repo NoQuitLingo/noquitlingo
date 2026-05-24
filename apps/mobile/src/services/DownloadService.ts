@@ -14,6 +14,7 @@ import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
 } from "../features/podcast/downloadScope";
+import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
 
@@ -154,7 +155,7 @@ class DownloadService {
       };
 
       const downloadResumable = createDownloadResumable(
-        episode.audio_url,
+        await buildPodcastBackendProxyPlaybackUri(episode.id),
         localPath,
         {},
         callback,

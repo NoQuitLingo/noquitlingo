@@ -61,6 +61,8 @@ vi.mock("@lumoralingo/api", () => ({
   authService: {
     getAccessToken: vi.fn(() => Promise.resolve(null)),
     getBaseUrl: vi.fn(() => "https://api.example.com"),
+    isTokenExpired: vi.fn(() => Promise.resolve(false)),
+    refreshAccessToken: vi.fn(() => Promise.resolve(null)),
   },
 }));
 

@@ -61,9 +61,16 @@ async def lifespan(app: FastAPI):
 
     await input_service.start_listener()
 
+    from app.services.content.podcast_proxy_cache_service import (
+        podcast_proxy_cache,
+    )
     from app.services.content.podcast_service import podcast_service
     from app.core.db import AsyncSessionLocal
     from app.services.learning.sentence_study_service import sentence_study_service
+
+    # Wipe any orphan `.bin` files left behind by a previous process — the
+    # cache's in-memory state is gone so the disk files are unreachable.
+    podcast_proxy_cache.purge_on_startup()
 
     podcast_refresher_task = asyncio.create_task(
         podcast_service.start_cache_refresher(initial_delay=3600)

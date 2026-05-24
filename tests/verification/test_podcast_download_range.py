@@ -1,119 +1,123 @@
+"""Regression tests for podcast download HEAD/GET routes.
+
+Mirrors the contracts covered by `test_podcast_download_routes_unit.py`
+but with the original brittle MagicMock-based approach updated to the
+cache-aware shape: cache admission is refused so the legacy pass-through
+path runs, and the upstream HEAD probe goes through GET-with-Range
+(`bytes=0-0`).
+"""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
-from httpx import AsyncClient
-
-# Mock the podcast service or database if needed, but for integration test
-# we want to test the router logic.
-
-
-@pytest.mark.asyncio
-async def test_download_range_support(client: AsyncClient, db_session):
-    # 1. Create a dummy podcast episode in DB (using existing fixtures if available, else manual)
-    # Since we don't have easy access to factories here, let's mock the upstream httpx request instead
-    # The routers uses `httpx.AsyncClient` internally blocks us from easily mocking
-    # without `respx` or monkeypatching.
-    pass
-
-
-# Retrying with a simpler Unit Test approach using Starlette TestClient and mocking httpx
-from unittest.mock import MagicMock, patch, AsyncMock
 
 
 @pytest.mark.asyncio
 async def test_download_endpoint_range_header():
-    """
-    Test that the download endpoint correctly handles Range headers
-    and forwards them to the upstream client.
-    """
+    """The download endpoint forwards client Range to upstream when the
+    cache refuses admission (legacy pass-through path)."""
+
     with patch(
         "app.services.content.podcast_service.podcast_service.get_episode_audio_url",
-        return_value="http://example.com/audio.mp3",
-    ):
-        with patch("httpx.AsyncClient") as MockClient:
-            mock_client_instance = MockClient.return_value
+        AsyncMock(return_value="http://example.com/audio.mp3"),
+    ), patch(
+        "app.services.content.podcast_proxy_cache_service.podcast_proxy_cache.acquire",
+        AsyncMock(return_value=None),
+    ), patch(
+        "app.services.content.podcast_upstream.httpx.AsyncClient"
+    ) as MockClient:
+        mock_client_instance = MockClient.return_value
 
-            mock_response = MagicMock()
-            mock_response.status_code = 206
-            mock_response.headers = {
-                "Content-Length": "100",
-                "Content-Range": "bytes 0-99/1000",
-                "Content-Type": "audio/mpeg",
-            }
+        mock_response = MagicMock()
+        mock_response.status_code = 206
+        mock_response.headers = {
+            "Content-Length": "100",
+            "Content-Range": "bytes 0-99/1000",
+            "Content-Type": "audio/mpeg",
+        }
 
-            async def async_gen(chunk_size=None):
-                yield b"fake_audio_data"
+        async def async_gen(chunk_size=None):
+            yield b"fake_audio_data"
 
-            mock_response.aiter_bytes = async_gen
-            mock_response.aclose = AsyncMock()
+        mock_response.aiter_bytes = async_gen
+        mock_response.aclose = AsyncMock()
 
-            mock_request_obj = MagicMock()
-            mock_client_instance.build_request.return_value = mock_request_obj
-            mock_client_instance.send = AsyncMock(return_value=mock_response)
-            mock_client_instance.aclose = AsyncMock()
+        mock_request_obj = MagicMock()
+        mock_client_instance.build_request.return_value = mock_request_obj
+        mock_client_instance.send = AsyncMock(return_value=mock_response)
+        mock_client_instance.aclose = AsyncMock()
 
-            from app.api.routers.content_interfaces.podcast import download_episode
-            from fastapi import Request
+        from app.api.routers.content_interfaces.podcast_download_routes import (
+            download_episode,
+        )
+        from fastapi import Request
 
-            mock_request = MagicMock(spec=Request)
-            mock_request.headers = {"range": "bytes=0-99"}
-            mock_db = MagicMock()
+        mock_request = MagicMock(spec=Request)
+        mock_request.headers = {"range": "bytes=0-99"}
+        mock_db = MagicMock()
 
-            response = await download_episode(
-                episode_id=1,
-                request=mock_request,
-                user_id="test_user",
-                db=mock_db,
-            )
+        response = await download_episode(
+            episode_id=1,
+            request=mock_request,
+            user_id="test_user",
+            db=mock_db,
+        )
 
-            call_args = mock_client_instance.build_request.call_args
-            headers_passed = call_args.kwargs.get("headers")
-            assert headers_passed is not None
-            assert "User-Agent" in headers_passed
-            assert "Mozilla/5.0" in headers_passed["User-Agent"]
-            assert headers_passed["Range"] == "bytes=0-99"
+        call_args = mock_client_instance.build_request.call_args
+        headers_passed = call_args.kwargs.get("headers")
+        assert headers_passed is not None
+        assert "User-Agent" in headers_passed
+        assert "Mozilla/5.0" in headers_passed["User-Agent"]
+        assert headers_passed["Range"] == "bytes=0-99"
 
-            assert response.status_code == 206
-            assert response.headers["Content-Range"] == "bytes 0-99/1000"
-            assert response.headers["Accept-Ranges"] == "bytes"
+        assert response.status_code == 206
+        assert response.headers["Content-Range"] == "bytes 0-99/1000"
+        assert response.headers["Accept-Ranges"] == "bytes"
 
-            body = [chunk async for chunk in response.body_iterator]
-            assert b"fake_audio_data" in body
+        body = [chunk async for chunk in response.body_iterator]
+        assert b"fake_audio_data" in body
 
 
 @pytest.mark.asyncio
 async def test_download_head_endpoint_headers():
-    """
-    Test that the download HEAD endpoint includes proper User-Agent header.
-    """
+    """HEAD probes upstream via GET with `Range: bytes=0-0` (SOCKS5+CloudFront
+    refuse no-Range requests in production) and forwards the User-Agent."""
+
     with patch(
         "app.services.content.podcast_service.podcast_service.get_episode_audio_url",
-        return_value="http://example.com/audio.mp3",
-    ):
-        with patch("httpx.AsyncClient") as MockClient:
-            mock_client_instance = MockClient.return_value
-            mock_client_instance.__aenter__ = AsyncMock(
-                return_value=mock_client_instance
-            )
-            mock_client_instance.__aexit__ = AsyncMock(return_value=None)
+        AsyncMock(return_value="http://example.com/audio.mp3"),
+    ), patch(
+        "app.services.content.podcast_upstream.httpx.AsyncClient"
+    ) as MockClient:
+        mock_client_instance = MockClient.return_value
 
-            mock_response = MagicMock()
-            mock_response.status_code = 200
-            mock_response.headers = {
-                "content-length": "12345",
-                "content-type": "audio/mpeg",
-            }
-            mock_client_instance.head = AsyncMock(return_value=mock_response)
+        mock_response = MagicMock()
+        mock_response.status_code = 206
+        mock_response.headers = {
+            "Content-Length": "1",
+            "Content-Range": "bytes 0-0/12345",
+            "Content-Type": "audio/mpeg",
+        }
+        mock_response.aclose = AsyncMock()
 
-            from app.api.routers.content_interfaces.podcast import download_episode_head
+        mock_client_instance.build_request.return_value = MagicMock()
+        mock_client_instance.send = AsyncMock(return_value=mock_response)
+        mock_client_instance.aclose = AsyncMock()
 
-            await download_episode_head(
-                episode_id=1,
-                user_id="test_user",
-                db=MagicMock(),
-            )
+        from app.api.routers.content_interfaces.podcast_download_routes import (
+            download_episode_head,
+        )
 
-            call_args = MockClient.call_args
-            headers_passed = call_args.kwargs.get("headers")
+        await download_episode_head(
+            episode_id=1,
+            user_id="test_user",
+            db=MagicMock(),
+        )
 
-            assert headers_passed is not None
-            assert "User-Agent" in headers_passed
-            assert "Mozilla/5.0" in headers_passed["User-Agent"]
+        call_args = mock_client_instance.build_request.call_args
+        headers_passed = call_args.kwargs.get("headers")
+
+        assert headers_passed is not None
+        assert "User-Agent" in headers_passed
+        assert "Mozilla/5.0" in headers_passed["User-Agent"]
+        assert headers_passed["Range"] == "bytes=0-0"
