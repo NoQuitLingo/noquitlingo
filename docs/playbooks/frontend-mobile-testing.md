@@ -183,7 +183,7 @@ Maestro smoke tests live in `apps/mobile/maestro/`. Phase 1 uses a short launch 
 
 Mobile route smoke tests live outside `apps/mobile/app/`, for example `apps/mobile/src/navigation/routeFiles.test.ts`. They should verify representative route helper outputs and backend route mappings have matching Expo Router files such as dynamic reading, podcast, player, comic, and review routes. Do not mount `apps/mobile/app/_layout.tsx` or the full Expo Router tree for this contract; full app boot belongs in Maestro once a native runtime is available.
 
-Before running Maestro locally or in a nightly job, install a dev-client/native build, start Metro with `pnpm --filter @lumoralingo/mobile start`, connect an emulator/device, and ensure Android can reach Metro with `adb reverse tcp:8081 tcp:8081`. The package `test:e2e*` scripts include the Android reverse command, but they do not start Metro or install the app.
+Before running Maestro locally or in a nightly job, install a dev-client/native build, start Metro with `pnpm --filter @lumoralingo/mobile start`, connect an emulator/device, and ensure Android can reach Metro with `adb reverse tcp:8081 tcp:8081`. The package `test:e2e*` scripts include the Android reverse command, so use direct `maestro test ...` commands on iOS-only machines. The scripts do not start Metro or install the app.
 
 ## Fixture And Mock Policy
 
