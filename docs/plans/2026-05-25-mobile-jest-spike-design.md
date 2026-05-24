@@ -46,3 +46,15 @@ pnpm --filter @lumoralingo/mobile typecheck
 ```
 
 One setup issue was found and fixed: a `jest.mock` factory that referenced React through a Babel/NativeWind-transformed helper violated Jest's hoist rules. The spike setup now uses a string host-component mock for `expo-image` to avoid external factory references.
+
+## Phase 2 Router Result
+
+- Added `apps/mobile/jest-spike/app-routes.jest-spike.test.tsx` as a more realistic Expo Router spike.
+- The test imports the real `app/books/[filename].tsx` route and verifies its dynamic legacy redirect to `/sentence-study` using a fixture destination route.
+- This keeps the root layout out of scope while proving `jest-expo` can run a real app route module with Expo Router matching and `Redirect` behavior.
+
+Command run successfully:
+
+```powershell
+pnpm --filter @lumoralingo/mobile run test:jest-spike -- --runTestsByPath jest-spike/app-routes.jest-spike.test.tsx
+```

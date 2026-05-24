@@ -90,7 +90,7 @@ Keep screen-specific dependencies local to each behavior test unless multiple te
 | Web component behavior visible to users | DOM behavior test | Testing Library plus Vitest jsdom | Use `*.behavior.test.{ts,tsx}` and `pnpm --filter @lumoralingo/web test:ui`. |
 | Mobile screen/component behavior visible to users | RN behavior test | React Native Testing Library plus Vitest | Use RNTL queries/events. Do not add new direct `react-test-renderer` tree assertions for behavior. |
 | Mobile navigation route helper or backend route mapping | Route contract smoke | Vitest filesystem/contract test | Keep this at route-file/helper level. Do not mount the full Expo Router root layout for smoke coverage. |
-| Mobile Jest migration feasibility | Sidecar spike | `jest-expo` | Optional only: `pnpm --filter @lumoralingo/mobile run test:jest-spike`. Current spike covers route helpers, RNTL rendering, and a minimal `expo-router/testing-library` fixture. |
+| Mobile Jest migration feasibility | Sidecar spike | `jest-expo` | Optional only: `pnpm --filter @lumoralingo/mobile run test:jest-spike`. Current spike covers route helpers, RNTL rendering, a minimal `expo-router/testing-library` fixture, and one real app dynamic-route redirect without mounting root layout. |
 | Browser SPA boot, route bootstrap, auth shell smoke | Runtime smoke test | Playwright | Mock backend routes explicitly and fail unexpected `/api/**` calls. |
 | Native app launch and first-screen smoke | Runtime smoke test | Maestro | Manual/nightly first phase; requires prepared native build or device. |
 | Electron shell, preload, IPC, desktop sidecars | Desktop smoke/e2e | Existing desktop scripts | Web Playwright does not replace Electron coverage. |
