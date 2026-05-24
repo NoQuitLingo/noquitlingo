@@ -1,10 +1,15 @@
 import {
-  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+// Use expo-image (not react-native's bare Image): RN core rejects non-standard
+// MIME types like `image/jpg` (some podcast CDNs, notably cloudfront-served
+// uploads, serve covers with that MIME instead of `image/jpeg`). The rest of
+// the cover surfaces (SourceShelfGrid, PodcastArtworkImage, comic screens)
+// already use expo-image -- keep nav covers consistent with them.
+import { Image } from "expo-image";
 import { ArrowRight, Compass } from "lucide-react-native";
 import { withTone } from "../../utils/navHelpers";
 import { surfaceStyles } from "../../styles/surfaces";
@@ -123,7 +128,7 @@ export function CoverCard({
       {imageSource ? (
         <Image
           source={imageSource}
-          resizeMode="cover"
+          contentFit="cover"
           style={navCardStyles.imageFill}
         />
       ) : (
@@ -265,7 +270,7 @@ export function MiniCoverStack({
             {imageSource ? (
               <Image
                 source={imageSource}
-                resizeMode="cover"
+                contentFit="cover"
                 style={navCardStyles.imageFill}
               />
             ) : null}

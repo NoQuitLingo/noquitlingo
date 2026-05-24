@@ -25,6 +25,15 @@ const globalWithPatch = globalThis as typeof globalThis & {
 if (!globalWithPatch[patchKey]) {
   const reactNativeMock = createReactNativeMock(React);
   const safeAreaContextMock = createSafeAreaContextMock(React);
+  // expo-image pulls in react-native NativeEventEmitter + __DEV__ from the
+  // native runtime at import time, neither of which exists in vitest. Stub it
+  // out for any RNTL test that transitively imports a component using
+  // expo-image (NavCards, SourceShelfGrid, podcast artwork, comic screens).
+  const expoImageMock = {
+    Image: React.forwardRef<unknown, Record<string, unknown>>((props, ref) =>
+      React.createElement("ExpoImage", { ...props, ref }, props.children),
+    ),
+  };
   const moduleWithLoader = Module as ModuleWithLoader;
   const originalLoad = moduleWithLoader._load;
 
@@ -39,6 +48,9 @@ if (!globalWithPatch[patchKey]) {
     }
     if (request === "react-native-safe-area-context") {
       return safeAreaContextMock;
+    }
+    if (request === "expo-image") {
+      return expoImageMock;
     }
 
     return originalLoad.apply(this, [request, parent, isMain]);

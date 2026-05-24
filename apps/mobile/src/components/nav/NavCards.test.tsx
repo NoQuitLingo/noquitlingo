@@ -16,11 +16,18 @@ vi.mock("react-native", async () => {
   };
 
   return {
-    Image: createHostComponent("Image"),
-    StyleSheet: { create: (styles: unknown) => styles },
+    StyleSheet: { create: (styles: unknown) => styles, absoluteFillObject: {} },
     Text: createHostComponent("Text"),
     TouchableOpacity: createHostComponent("TouchableOpacity"),
     View: createHostComponent("View"),
+  };
+});
+
+vi.mock("expo-image", async () => {
+  const React = await import("react");
+  return {
+    Image: (props: Record<string, unknown>) =>
+      React.createElement("ExpoImage", props),
   };
 });
 
