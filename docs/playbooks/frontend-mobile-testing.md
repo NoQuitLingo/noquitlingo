@@ -87,6 +87,7 @@ Keep screen-specific dependencies local to each behavior test unless multiple te
 | Pure logic, formatting, reducers, route builders, URL helpers | Logic/contract unit test | Vitest | Keep these in the default `test` script. Do not move them to jsdom or RNTL. |
 | Web component behavior visible to users | DOM behavior test | Testing Library plus Vitest jsdom | Use `*.behavior.test.{ts,tsx}` and `pnpm --filter @lumoralingo/web test:ui`. |
 | Mobile screen/component behavior visible to users | RN behavior test | React Native Testing Library plus Vitest | Use RNTL queries/events. Do not add new direct `react-test-renderer` tree assertions for behavior. |
+| Mobile navigation route helper or backend route mapping | Route contract smoke | Vitest filesystem/contract test | Keep this at route-file/helper level. Do not mount the full Expo Router root layout for smoke coverage. |
 | Browser SPA boot, route bootstrap, auth shell smoke | Runtime smoke test | Playwright | Mock backend routes explicitly and fail unexpected `/api/**` calls. |
 | Native app launch and first-screen smoke | Runtime smoke test | Maestro | Manual/nightly first phase; requires prepared native build or device. |
 | Electron shell, preload, IPC, desktop sidecars | Desktop smoke/e2e | Existing desktop scripts | Web Playwright does not replace Electron coverage. |
@@ -116,6 +117,8 @@ pnpm --filter @lumoralingo/mobile test
 pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile lint
 pnpm --filter @lumoralingo/mobile test:e2e
+pnpm --filter @lumoralingo/mobile test:e2e:smoke
+pnpm --filter @lumoralingo/mobile test:e2e:reading
 ```
 
 Run `pnpm --filter @lumoralingo/web exec playwright install chromium` before the first local Playwright run if the browser is missing. Maestro is installed outside pnpm and is documented in `apps/mobile/maestro/README.md`.
@@ -177,6 +180,10 @@ await page.route("**/api/**", async (route) => {
 ```
 
 Maestro smoke tests live in `apps/mobile/maestro/`. Phase 1 uses a short launch and first-screen assertion against `com.lumoralingo.practice`. Keep Maestro out of required PR gates until CI has stable native build/device provisioning.
+
+Mobile route smoke tests live outside `apps/mobile/app/`, for example `apps/mobile/src/navigation/routeFiles.test.ts`. They should verify representative route helper outputs and backend route mappings have matching Expo Router files such as dynamic reading, podcast, player, comic, and review routes. Do not mount `apps/mobile/app/_layout.tsx` or the full Expo Router tree for this contract; full app boot belongs in Maestro once a native runtime is available.
+
+Before running Maestro locally or in a nightly job, install a dev-client/native build, start Metro with `pnpm --filter @lumoralingo/mobile start`, connect an emulator/device, and ensure Android can reach Metro with `adb reverse tcp:8081 tcp:8081`. The package `test:e2e*` scripts include the Android reverse command, but they do not start Metro or install the app.
 
 ## Fixture And Mock Policy
 

@@ -16,6 +16,19 @@ describe("mobile podcast routes", () => {
     expect(mobileRoutes.comicReader("comic id")).toBe("/comic/comic%20id");
   });
 
+  it("builds dynamic content routes with encoded path segments", () => {
+    expect(mobileRoutes.studyDetail("reading/source 1")).toBe(
+      "/study/reading%2Fsource%201",
+    );
+    expect(mobileRoutes.podcastFeed("feed id")).toBe("/podcast/feed%20id");
+    expect(mobileRoutes.unifiedPlayer("podcast", "episode id")).toBe(
+      "/player/podcast/episode%20id",
+    );
+    expect(mobileRoutes.unifiedPlayer("audiobook", "book id")).toBe(
+      "/player/audiobook/book%20id",
+    );
+  });
+
   it("opens nav podcast sources inside the tab navigator", () => {
     expect(mobileRoutes.podcastFromNavSource()).toBe(
       "/(tabs)/podcast?from=nav&collection=podcast",
