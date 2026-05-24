@@ -350,7 +350,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
   - Performance aggregation is version-aware: v2 from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, v1 from `podcast_listening_sessions.total_active_seconds` fallback (no double count).
   - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics).
-  - Backend proxy playback URLs must use scoped podcast media tokens (`media_token`) instead of normal 15-minute access tokens; native players may issue delayed Range requests after background/network interruptions.
+  - Backend proxy playback URLs must use scoped podcast media tokens (`media_token`) instead of normal 15-minute access tokens; browser and native media elements may issue delayed Range requests after background/network interruptions.
   - Podcast web playback/session URL sinks must go through `resolveBackendResourceUrl` in `apps/web/src/utils/mediaUrl.ts` so backend override applies consistently.
   - Podcast offline scope must derive from active account context (account-bound backend origin + active-account token).
   - Downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.

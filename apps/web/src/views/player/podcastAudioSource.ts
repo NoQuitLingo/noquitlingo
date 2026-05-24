@@ -5,6 +5,7 @@ import {
 } from "../../utils/desktopBridge";
 import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { authFetch } from "../../api/auth";
 
 export type PodcastAudioUrlSource =
   | "desktop-file"
@@ -55,10 +56,54 @@ function buildEpisodePlaybackUrl(
   });
 }
 
-function buildEpisodeProxyPlaybackUrl(episodeId: number): string | null {
+async function getEpisodePlaybackMediaToken(
+  episodeId: number,
+): Promise<string | null> {
+  try {
+    const response = await authFetch(
+      `/api/podcast/episode/${episodeId}/playback-token`,
+    );
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json().catch(() => null)) as {
+      media_token?: unknown;
+    } | null;
+    const mediaToken =
+      typeof payload?.media_token === "string" ? payload.media_token.trim() : "";
+    return mediaToken || null;
+  } catch {
+    return null;
+  }
+}
+
+function appendMediaToken(url: string, mediaToken: string): string {
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set("media_token", mediaToken);
+    return parsed.toString();
+  } catch {
+    const separator = url.includes("?") ? "&" : "?";
+    return `${url}${separator}media_token=${encodeURIComponent(mediaToken)}`;
+  }
+}
+
+async function buildEpisodeProxyPlaybackUrl(
+  episodeId: number,
+): Promise<string | null> {
   const proxyPath = buildEpisodeProxyCacheKey(episodeId);
   if (!proxyPath) {
     return null;
+  }
+
+  const mediaToken = await getEpisodePlaybackMediaToken(episodeId);
+  if (mediaToken) {
+    return appendMediaToken(
+      resolveBackendResourceUrl(proxyPath, {
+        accessTokenFallback: "never",
+      }),
+      mediaToken,
+    );
   }
 
   return resolveBackendResourceUrl(proxyPath, {
@@ -192,7 +237,7 @@ export async function resolvePodcastAudioSource(
   }
 
   if (options.proxyPlaybackEnabled) {
-    const proxyPlaybackUrl = buildEpisodeProxyPlaybackUrl(episodeId);
+    const proxyPlaybackUrl = await buildEpisodeProxyPlaybackUrl(episodeId);
     if (proxyPlaybackUrl) {
       return {
         audioUrl: proxyPlaybackUrl,

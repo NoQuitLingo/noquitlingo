@@ -10,6 +10,21 @@ import {
   readDesktopBinaryFile,
 } from "../../utils/desktopBridge";
 import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
+import { authFetch } from "../../api/auth";
+
+const localStorageStore = new Map<string, string>();
+const localStorageMock = {
+  getItem: (key: string) => localStorageStore.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    localStorageStore.set(key, value);
+  },
+  removeItem: (key: string) => {
+    localStorageStore.delete(key);
+  },
+  clear: () => {
+    localStorageStore.clear();
+  },
+} as Storage;
 
 vi.mock("../../utils/offline", () => ({
   getCachedAudioUrl: vi.fn(),
@@ -24,6 +39,10 @@ vi.mock("../../utils/desktopAudioLibrary", () => ({
   resolveDesktopExportedAudioPathForPlayback: vi.fn(),
 }));
 
+vi.mock("../../api/auth", () => ({
+  authFetch: vi.fn(),
+}));
+
 describe("resolvePodcastAudioUrl", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -33,6 +52,9 @@ describe("resolvePodcastAudioUrl", () => {
     vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
       null,
     );
+    vi.mocked(authFetch).mockReset();
+    vi.stubGlobal("localStorage", localStorageMock);
+    localStorageStore.clear();
   });
 
   it("uses desktop local file when available", async () => {
@@ -198,6 +220,31 @@ describe("resolvePodcastAudioUrl", () => {
       "/api/podcast/episode/101/download",
     );
     expect(getCachedAudioUrl).toHaveBeenNthCalledWith(2, "https://cdn/ep1.mp3");
+  });
+
+  it("uses scoped media token for backend proxy playback", async () => {
+    globalThis.localStorage.setItem("access_token", "short-access-token");
+    vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
+    vi.mocked(authFetch).mockResolvedValue(
+      new Response(JSON.stringify({ media_token: "media-token" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const resolved = await resolvePodcastAudioSource(
+      101,
+      "https://cdn/ep1.mp3",
+      { proxyPlaybackEnabled: true },
+    );
+
+    expect(authFetch).toHaveBeenCalledWith(
+      "/api/podcast/episode/101/playback-token",
+    );
+    expect(resolved.source).toBe("backend-proxy");
+    expect(resolved.audioUrl).toContain("/api/podcast/episode/101/download");
+    expect(resolved.audioUrl).toContain("media_token=media-token");
+    expect(resolved.audioUrl).not.toContain("token=short-access-token");
   });
 
   it("keeps direct remote playback when proxy playback is disabled", async () => {
