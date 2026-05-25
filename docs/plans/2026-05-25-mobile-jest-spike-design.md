@@ -77,3 +77,12 @@ pnpm --filter @lumoralingo/mobile run test:jest
 - `apps/mobile/jest.config.cjs` is the formal Jest migration runner and only matches `apps/mobile/src/**/*.jest.test.{ts,tsx}`.
 - `apps/mobile/jest.spike.config.cjs` remains the opt-in spike runner for `apps/mobile/jest-spike/**/*.test.{ts,tsx}`.
 - `test:jest` is safe to evaluate as the future CI candidate without silently requiring spike-only route/runtime experiments; use `test:jest-spike` when those experiments need verification.
+
+## Roadmap Progress 2026-05-25
+
+- Formal `test:jest` is now required in root `pnpm test:ci` and `.github/workflows/frontend-mobile-tests.yml` after the mobile Vitest gate.
+- Current formal Jest subset: 12 source test files and 77 tests.
+- Current mobile Vitest gate: 118 files and 625 tests after deleting duplicate route/helper and RNTL coverage now owned by Jest.
+- Retired duplicate Vitest files: `src/navigation/routes.test.ts`, `src/navigation/routeFiles.test.ts`, `src/utils/mobileRouteMapper.test.ts`, `src/components/nav/NavCards.test.tsx`, `src/components/PlayerBar.test.tsx`, and `src/features/reading/native/ReadingLookupSheet.test.tsx`.
+- Migrated legacy renderer coverage: `src/features/podcast/PodcastSeekBar.jest.test.tsx` replaced `src/features/podcast/PodcastSeekBar.test.tsx`.
+- `test:jest-spike` remains opt-in and passes separately with 4 suites and 4 tests; the real-route spike stays out of required CI.

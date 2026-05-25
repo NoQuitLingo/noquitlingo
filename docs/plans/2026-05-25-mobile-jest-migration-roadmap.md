@@ -14,11 +14,13 @@
 
 - `apps/mobile` has a formal Jest runner in `apps/mobile/jest.config.cjs`.
 - `apps/mobile` has a narrowed spike runner in `apps/mobile/jest.spike.config.cjs`.
-- `pnpm --filter @lumoralingo/mobile test` still runs Vitest and remains the required CI gate.
-- `pnpm --filter @lumoralingo/mobile run test:jest` currently runs `src/**/*.jest.test.{ts,tsx}` and the `jest-spike` directory.
+- `pnpm --filter @lumoralingo/mobile test` still runs Vitest and remains a required CI gate.
+- `pnpm --filter @lumoralingo/mobile run test:jest` is now a required CI gate after mobile Vitest and only runs `src/**/*.jest.test.{ts,tsx}`.
 - `pnpm --filter @lumoralingo/mobile run test:jest-spike` runs only `apps/mobile/jest-spike/**/*.test.{ts,tsx}`.
-- Current formal Jest subset has two source tests: `src/navigation/routes.jest.test.ts` and `src/components/nav/NavCards.jest.test.tsx`.
-- Current mobile test inventory is roughly 123 `src` test files, 2 formal Jest files, 15 RNTL files, and 22 direct `react-test-renderer` files.
+- Current formal Jest subset has 12 source test files and 77 tests, including route/helper coverage, `NavCards`, `PlayerBar`, `ReadingLookupSheet`, and `PodcastSeekBar`.
+- Current mobile Vitest gate has 118 files and 625 tests after retiring route/helper duplicates, RNTL duplicates, and the old `PodcastSeekBar` renderer test.
+- Retired duplicate Vitest coverage: `routes.test.ts`, `routeFiles.test.ts`, `mobileRouteMapper.test.ts`, `NavCards.test.tsx`, `PlayerBar.test.tsx`, and `ReadingLookupSheet.test.tsx`.
+- Migrated one legacy renderer candidate to Jest RNTL: `PodcastSeekBar.jest.test.tsx` replaced `PodcastSeekBar.test.tsx`.
 - Existing policy is in `docs/playbooks/frontend-mobile-testing.md`.
 - Do not use git worktrees unless the user explicitly asks. This plan should be executed in the current workspace under the repo's `AGENTS.md` constraint.
 
