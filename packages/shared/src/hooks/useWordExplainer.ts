@@ -201,9 +201,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
     const fetchData = async () => {
       try {
-        const logPromise = lookupWord
+        const logPromise = selectedWord
           ? apiPost("/api/vocabulary/log", {
-              word: lookupWord,
+              word: selectedWord,
               context_sentence: currentSentenceContext,
               source_type: lookupSource.sourceType || "sentence_study",
               source_id: lookupSource.sourceId || undefined,
