@@ -326,8 +326,12 @@ export function PodcastHomeScreen() {
   }, [favoriteItems]);
 
   const loadPlaylists = useCallback(async () => {
-    const data = await getPlaylists();
-    setPlaylists(data);
+    try {
+      const data = await getPlaylists();
+      setPlaylists(data);
+    } catch (error) {
+      console.warn("Failed to load playlists:", error);
+    }
   }, []);
 
   const loadSubscriptionAccessCounts = useCallback(async () => {
@@ -342,6 +346,15 @@ export function PodcastHomeScreen() {
   useEffect(() => {
     void loadPlaylists();
   }, [loadPlaylists]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (activeTab !== "playlists") {
+        return;
+      }
+      void loadPlaylists();
+    }, [activeTab, loadPlaylists]),
+  );
 
   useEffect(() => {
     if (activeTab !== "library" || !downloadScopeKey) {
