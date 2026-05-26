@@ -70,10 +70,10 @@ _collocation_cache = TTLCache(maxsize=300, ttl=86400)  # 300 entries, 24h TTL
 def sweep_in_memory_caches() -> dict[str, int]:
     """Expire stale entries from all in-memory LLM caches. Returns counts."""
     counts = {
-        "simplify": _simplify_cache.expire(),
-        "explain": _explain_cache.expire(),
-        "overview": _overview_cache.expire(),
-        "collocation": _collocation_cache.expire(),
+        "simplify": len(_simplify_cache.expire()),
+        "explain": len(_explain_cache.expire()),
+        "overview": len(_overview_cache.expire()),
+        "collocation": len(_collocation_cache.expire()),
     }
     return counts
 
