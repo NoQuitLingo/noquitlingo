@@ -67,6 +67,8 @@ async def lifespan(app: FastAPI):
     from app.services.content.podcast_service import podcast_service
     from app.core.db import AsyncSessionLocal
     from app.services.learning.sentence_study_service import sentence_study_service
+    from app.services.core.cache_service import cache_service
+    from app.services.learning.sentence_study_service import sweep_in_memory_caches
 
     # Wipe any orphan `.bin` files left behind by a previous process — the
     # cache's in-memory state is gone so the disk files are unreachable.
@@ -156,6 +158,30 @@ async def lifespan(app: FastAPI):
 
     cache_status_task = asyncio.create_task(log_context_explain_cache_status())
     background_tasks.append(("context_explain_cache_status", cache_status_task))
+
+    async def run_cache_sweep():
+        await asyncio.sleep(60)
+        while True:
+            try:
+                api_removed = await cache_service.evict_expired()
+                version_removed = await cache_service.prune_version_store()
+                llm_counts = sweep_in_memory_caches()
+                total_llm = sum(llm_counts.values())
+                if api_removed or version_removed or total_llm:
+                    logger.info(
+                        "Cache sweep: api_expired=%s version_orphans=%s llm_expired=%s",
+                        api_removed,
+                        version_removed,
+                        total_llm,
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.warning("Cache sweep failed: %s", e)
+            await asyncio.sleep(300)
+
+    cache_sweep_task = asyncio.create_task(run_cache_sweep())
+    background_tasks.append(("cache_sweep", cache_sweep_task))
 
     if settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
         retention_days = max(int(settings.EXPLAIN_CACHE_RETENTION_DAYS or 14), 1)

@@ -10,6 +10,7 @@ import json
 import logging
 import re
 from typing import Dict, List, Optional, Any
+from cachetools import TTLCache
 from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,20 +51,31 @@ CJK_TOKEN_REGEX = re.compile(
 # =============================================================================
 
 # Cache for simplified sentence results (key: hash(sentence|type|stage), value: text)
-_simplify_cache: Dict[str, str] = {}
+_simplify_cache = TTLCache(maxsize=300, ttl=86400)  # 300 entries, 24h TTL
 
 # Cache for word/phrase explanations (key: hash(word+sentence+style), value: explanation text)
-_explain_cache: Dict[str, str] = {}
+_explain_cache = TTLCache(maxsize=500, ttl=86400)  # 500 entries, 24h TTL
 
 # Cache for article overviews (key: title hash, value: overview dict)
-_overview_cache: Dict[str, Dict] = {}
+_overview_cache = TTLCache(maxsize=100, ttl=3600)  # 100 entries, 1h TTL (lower: summary is time-sensitive)
 
 # Cache for collocation detection (key: sentence hash, value: collocations list)
-_collocation_cache: Dict[str, List[dict]] = {}
+_collocation_cache = TTLCache(maxsize=300, ttl=86400)  # 300 entries, 24h TTL
 
 # =============================================================================
 # Service Class
 # =============================================================================
+
+
+def sweep_in_memory_caches() -> dict[str, int]:
+    """Expire stale entries from all in-memory LLM caches. Returns counts."""
+    counts = {
+        "simplify": _simplify_cache.expire(),
+        "explain": _explain_cache.expire(),
+        "overview": _overview_cache.expire(),
+        "collocation": _collocation_cache.expire(),
+    }
+    return counts
 
 
 class SentenceStudyService:
