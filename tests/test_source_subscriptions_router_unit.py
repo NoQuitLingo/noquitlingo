@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
-from app.services.content import source_subscription_service as subscription_service
+from app.services.content.subscription import source_subscription_service as subscription_service
 
 
 @pytest.mark.asyncio

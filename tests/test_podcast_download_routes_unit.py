@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
-from app.services.content import podcast_proxy_cache_service, podcast_upstream
+from app.services.content.podcast import podcast_proxy_cache_service, podcast_upstream
 
 
 def test_download_routes_accept_query_token_auth():

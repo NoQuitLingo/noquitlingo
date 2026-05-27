@@ -3,8 +3,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from app.services.content.resource_paths import content_paths
-from app.services.content.comic_cover_service import (
+from app.services.content.core.resource_paths import content_paths
+from app.services.content.comic.comic_cover_service import (
     build_comic_cover_thumbnail_url,
     generate_comic_cover_metadata,
 )

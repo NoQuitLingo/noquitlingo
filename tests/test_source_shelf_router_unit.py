@@ -6,8 +6,8 @@ from sqlalchemy import select
 
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.orm import SourceItem
-from app.services.content import remote_reading_cover_cache_service
-from app.services.content import source_subscription_service as subscription_service
+from app.services.content.reading import remote_reading_cover_cache_service
+from app.services.content.subscription import source_subscription_service as subscription_service
 from tests.helpers.epub_fixtures import EpubFixtureSpec, EpubResource, write_epub_fixture
 
 
@@ -647,8 +647,8 @@ async def test_open_reading_item_requires_completed_download(client, monkeypatch
 async def test_local_reading_shelf_includes_mobi_only_calibre_book(
     client, monkeypatch, tmp_path
 ):
-    from app.services.content import source_subscription_refresh as refresh_ops
-    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+    from app.services.content.subscription import source_subscription_refresh as refresh_ops
+    from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
     monkeypatch.setattr(refresh_ops.settings, "EBOOK_CONVERT_BINARY", "ebook-convert")
 
@@ -705,9 +705,9 @@ async def test_local_reading_shelf_includes_mobi_only_calibre_book(
 async def test_local_reading_shelf_does_not_convert_mobi_for_cover_hydration(
     client, monkeypatch, tmp_path
 ):
-    from app.services.content import local_book_metadata_service as metadata_ops
-    from app.services.content import source_subscription_refresh as refresh_ops
-    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+    from app.services.content.reading import local_book_metadata_service as metadata_ops
+    from app.services.content.subscription import source_subscription_refresh as refresh_ops
+    from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
     paths = SimpleNamespace(
         local_books=tmp_path / "library" / "books",
@@ -763,11 +763,11 @@ async def test_local_reading_shelf_does_not_convert_mobi_for_cover_hydration(
 async def test_local_reading_shelf_reuses_cached_epub_without_reconversion(
     client, monkeypatch, tmp_path
 ):
-    from app.services.content import local_book_cover_service
-    from app.services.content import local_book_metadata_service as metadata_ops
-    from app.services.content import source_subscription_refresh as refresh_ops
-    from app.services.content.local_book_cache_names import build_local_book_cache_path
-    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+    from app.services.content.reading import local_book_cover_service
+    from app.services.content.reading import local_book_metadata_service as metadata_ops
+    from app.services.content.subscription import source_subscription_refresh as refresh_ops
+    from app.services.content.reading.local_book_cache_names import build_local_book_cache_path
+    from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
     paths = SimpleNamespace(
         local_books=tmp_path / "library" / "books",
@@ -833,12 +833,12 @@ async def test_local_reading_shelf_reuses_cached_epub_without_reconversion(
 async def test_local_reading_shelf_persists_metadata_status_when_converter_missing(
     client, db_session, monkeypatch, tmp_path
 ):
-    from app.services.content import book_conversion_service
-    from app.services.content import local_book_cover_service
-    from app.services.content import local_book_metadata_service as metadata_ops
-    from app.services.content import source_subscription_refresh as refresh_ops
-    from app.services.content.book_conversion_service import BookConversionError
-    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+    from app.services.content.reading import book_conversion_service
+    from app.services.content.reading import local_book_cover_service
+    from app.services.content.reading import local_book_metadata_service as metadata_ops
+    from app.services.content.subscription import source_subscription_refresh as refresh_ops
+    from app.services.content.reading.book_conversion_service import BookConversionError
+    from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
     paths = SimpleNamespace(
         local_books=tmp_path / "library" / "books",
@@ -900,8 +900,8 @@ async def test_local_reading_shelf_persists_metadata_status_when_converter_missi
 async def test_local_reading_shelf_refresh_preserves_content_index_status(
     client, db_session, monkeypatch, tmp_path
 ):
-    from app.services.content import source_subscription_refresh as refresh_ops
-    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+    from app.services.content.subscription import source_subscription_refresh as refresh_ops
+    from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
     azw3 = tmp_path / "library" / "books" / "Dragon Ball" / "Volume 1.azw3"
     azw3.parent.mkdir(parents=True, exist_ok=True)
@@ -969,12 +969,12 @@ async def test_local_reading_shelf_refresh_preserves_content_index_status(
 async def test_open_mobi_local_book_materializes_epub_before_reading(
     client, monkeypatch, tmp_path
 ):
-    from app.services.content import local_book_cover_service
-    from app.services.content import local_book_metadata_service as metadata_ops
-    from app.services.content import source_subscription_refresh as refresh_ops
-    from app.services.content import source_subscription_service as service
-    from app.services.content.book_conversion_service import BookConversionError
-    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+    from app.services.content.reading import local_book_cover_service
+    from app.services.content.reading import local_book_metadata_service as metadata_ops
+    from app.services.content.subscription import source_subscription_refresh as refresh_ops
+    from app.services.content.subscription import source_subscription_service as service
+    from app.services.content.reading.book_conversion_service import BookConversionError
+    from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
     monkeypatch.setattr(refresh_ops.settings, "EBOOK_CONVERT_BINARY", "ebook-convert")
 
@@ -1045,10 +1045,10 @@ async def test_open_mobi_local_book_materializes_epub_before_reading(
 async def test_open_local_book_conversion_failure_persists_index_problem(
     client, db_session, monkeypatch, tmp_path
 ):
-    from app.services.content import source_subscription_refresh as refresh_ops
-    from app.services.content import source_subscription_service as service
-    from app.services.content.book_conversion_service import BookConversionError
-    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+    from app.services.content.subscription import source_subscription_refresh as refresh_ops
+    from app.services.content.subscription import source_subscription_service as service
+    from app.services.content.reading.book_conversion_service import BookConversionError
+    from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
     monkeypatch.setattr(refresh_ops.settings, "EBOOK_CONVERT_BINARY", "ebook-convert")
 
@@ -1179,8 +1179,8 @@ async def test_open_local_book_with_existing_epub_filename_skips_materialization
 async def test_open_local_epub_item_does_not_require_download(
     client, monkeypatch, tmp_path
 ):
-    from app.services.content import source_subscription_refresh as refresh_ops
-    from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+    from app.services.content.subscription import source_subscription_refresh as refresh_ops
+    from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
     fake_paths = SimpleNamespace(
         local_books=tmp_path / "library" / "books",

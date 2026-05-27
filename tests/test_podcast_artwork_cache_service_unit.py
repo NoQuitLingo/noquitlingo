@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from app.services.content import podcast_artwork_cache_service as service
+from app.services.content.podcast import podcast_artwork_cache_service as service
 
 
 def _jpeg_bytes() -> bytes:

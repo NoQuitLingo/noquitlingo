@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from app.services.content.local_book_library import scan_local_book_library
+from app.services.content.reading.local_book_library import scan_local_book_library
 
 
 def write_calibre_opf(

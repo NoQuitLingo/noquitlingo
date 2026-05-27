@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.content.podcast_playback_state_service import (
+from app.services.content.podcast.podcast_playback_state_service import (
     PodcastPlaybackStateService,
 )
 

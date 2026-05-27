@@ -1,7 +1,7 @@
 import pytest
 
 from app.models.content.content_schemas import ContentBundle, SourceType
-from app.services.content.content_service import ContentService
+from app.services.content.core.content_service import ContentService
 
 
 class _FakeProvider:

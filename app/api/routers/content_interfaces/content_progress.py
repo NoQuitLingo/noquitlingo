@@ -9,7 +9,7 @@ from app.models.content.content_schemas import (
     ContentProgressRequest,
     ContentProgressResponse,
 )
-from app.services.content import content_progress_service
+from app.services.content.core import content_progress_service
 
 
 router = APIRouter()

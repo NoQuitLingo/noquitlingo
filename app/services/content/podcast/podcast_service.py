@@ -1,0 +1,785 @@
+"""
+Podcast Service.
+Handles iTunes search, RSS feed parsing, subscriptions, and OPML import/export.
+
+Uses the Shared Feed Model:
+- PodcastFeed: Global feed metadata (no user_id)
+- PodcastFeedSubscription: User <-> Feed many-to-many
+- PodcastEpisodeProgress: authoritative current position and sticky completion per episode
+"""
+
+import logging
+from datetime import datetime
+from typing import List, Optional, Dict, Any, Tuple
+from xml.etree import ElementTree as ET
+
+import httpx
+
+from sqlalchemy import select, func, and_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.core.datetime_utils import utc_now
+from app.models.content.podcast_orm import (
+    PodcastFeed,
+    PodcastFeedSubscription,
+    PodcastEpisode,
+    PodcastEpisodeProgress,
+    PodcastListeningSession,
+)
+from app.services.content.podcast.podcast_favorite_service import PodcastFavoriteService
+from app.services.content.podcast.podcast_feed_service import (
+    PodcastFeedService,
+    build_episode_progress_fields,
+)
+from app.services.content.podcast.podcast_playback_state_service import (
+    PodcastPlaybackStateService,
+)
+from app.services.content.podcast.podcast_session_service import PodcastSessionService
+from app.services.content.podcast.podcast_trending import podcast_trending_service
+
+logger = logging.getLogger(__name__)
+
+# iTunes Search API
+ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
+
+
+def _build_feed_artwork_dict(feed_id: int, image_url: str | None) -> dict[str, str | None] | None:
+    if not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/feed/{feed_id}/artwork?variant=thumb",
+        "image_url": image_url,
+        "version": None,
+    }
+
+
+def _build_episode_artwork_dict(
+    episode_id: int,
+    image_url: str | None,
+) -> dict[str, str | None] | None:
+    if not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
+        "image_url": image_url,
+        "version": None,
+    }
+
+
+class PodcastService:
+    """Service for podcast management."""
+
+    def __init__(self) -> None:
+        self.feed = PodcastFeedService()
+        self.playback = PodcastPlaybackStateService()
+        self.favorites = PodcastFavoriteService()
+        self.sessions = PodcastSessionService(self.update_episode_state)
+
+    # --- iTunes Search ---
+
+    async def search_itunes(
+        self,
+        db: AsyncSession,
+        query: str,
+        user_id: Optional[str] = None,
+        limit: int = 20,
+        country: str = "US",
+    ) -> List[Dict[str, Any]]:
+        """
+        Search podcasts via iTunes Search API.
+        Returns a list of podcast results with rss_url, title, author, artwork,
+        AND is_subscribed status if user_id and db are provided.
+        """
+        params = {
+            "term": query,
+            "media": "podcast",
+            "entity": "podcast",
+            "limit": limit,
+            "country": country,
+        }
+
+        try:
+            proxies = settings.PROXY_URL if settings.PROXY_URL else None
+            async with httpx.AsyncClient(timeout=15.0, proxy=proxies) as client:
+                response = await client.get(ITUNES_SEARCH_URL, params=params)
+                response.raise_for_status()
+                data = response.json()
+
+            results = []
+            rss_urls = []
+
+            for item in data.get("results", []):
+                rss_url = item.get("feedUrl")
+                results.append(
+                    {
+                        "itunes_id": item.get("collectionId"),
+                        "title": item.get("collectionName"),
+                        "author": item.get("artistName"),
+                        "rss_url": rss_url,
+                        "artwork_url": item.get("artworkUrl600")
+                        or item.get("artworkUrl100"),
+                        "genre": item.get("primaryGenreName"),
+                        "episode_count": item.get("trackCount"),
+                        "is_subscribed": False,  # Default
+                    }
+                )
+                if rss_url:
+                    rss_urls.append(rss_url)
+
+            # Enrich with subscription status if user_id is provided
+            if user_id and rss_urls and db:
+                # Find which of these RSS URLs are subscribed by the user
+                stmt = (
+                    select(PodcastFeed.rss_url)
+                    .join(
+                        PodcastFeedSubscription,
+                        PodcastFeedSubscription.feed_id == PodcastFeed.id,
+                    )
+                    .where(
+                        PodcastFeedSubscription.user_id == user_id,
+                        PodcastFeed.rss_url.in_(rss_urls),
+                    )
+                )
+                result = await db.execute(stmt)
+                subscribed_urls = set(result.scalars().all())
+
+                for r in results:
+                    if r.get("rss_url") in subscribed_urls:
+                        r["is_subscribed"] = True
+
+            return results
+
+        except Exception as e:
+            logger.error(f"iTunes search failed: {e}")
+            return []
+
+    # --- Feed Parsing ---
+
+    async def parse_feed(self, rss_url: str) -> Dict[str, Any]:
+        return await self.feed.parse_feed(rss_url)
+
+    # --- Subscription Management (Shared Feed Model) ---
+
+    async def get_or_create_feed(self, db: AsyncSession, rss_url: str) -> PodcastFeed:
+        """
+        Get existing feed or parse and create new one (Shared Feed Model).
+        Does NOT create subscription.
+        """
+        # Check if feed exists globally
+        stmt = select(PodcastFeed).where(PodcastFeed.rss_url == rss_url)
+        result = await db.execute(stmt)
+        feed = result.scalar_one_or_none()
+
+        if not feed:
+            # Parse the feed and create global record
+            parsed = await self.parse_feed(rss_url)
+            feed_data = parsed["feed"]
+            episodes_data = parsed["episodes"]
+
+            feed = PodcastFeed(
+                rss_url=rss_url,
+                title=feed_data["title"],
+                description=feed_data["description"],
+                author=feed_data["author"],
+                image_url=feed_data["image_url"],
+                website_url=feed_data["website_url"],
+                category=feed_data["category"],
+                last_fetched_at=utc_now(),
+            )
+            db.add(feed)
+            await db.flush()  # Get feed.id
+
+            # Add episodes
+            for ep_data in episodes_data:
+                episode = PodcastEpisode(
+                    feed_id=feed.id,
+                    guid=ep_data["guid"],
+                    title=ep_data["title"],
+                    description=ep_data["description"],
+                    audio_url=ep_data["audio_url"],
+                    file_size=ep_data.get("file_size"),
+                    duration_seconds=ep_data["duration_seconds"],
+                    image_url=ep_data["image_url"],
+                    published_at=ep_data["published_at"],
+                )
+                db.add(episode)
+
+        return feed
+
+    async def subscribe(
+        self, db: AsyncSession, user_id: str, rss_url: str
+    ) -> Tuple[PodcastFeed, bool]:
+        """
+        Subscribe to a podcast feed.
+        Uses the Shared Feed Model:
+        1. Get or create the global PodcastFeed
+        2. Create a PodcastFeedSubscription for the user
+        Returns (feed, is_new_subscription)
+        """
+        feed = await self.get_or_create_feed(db, rss_url)
+
+        # Check if user is already subscribed
+        sub_stmt = select(PodcastFeedSubscription).where(
+            PodcastFeedSubscription.user_id == user_id,
+            PodcastFeedSubscription.feed_id == feed.id,
+        )
+        sub_result = await db.execute(sub_stmt)
+        existing_sub = sub_result.scalar_one_or_none()
+
+        if existing_sub:
+            # Already subscribed
+            return feed, False
+
+        # Create subscription
+        subscription = PodcastFeedSubscription(
+            user_id=user_id,
+            feed_id=feed.id,
+        )
+        db.add(subscription)
+
+        await db.commit()
+        await db.refresh(feed)
+        return feed, True
+
+    async def preview_feed(self, db: AsyncSession, rss_url: str) -> PodcastFeed:
+        """
+        Preview a feed (fetch and store, but don't subscribe).
+        Returns the feed object.
+        """
+        feed = await self.get_or_create_feed(db, rss_url)
+        await db.commit()
+        await db.refresh(feed)
+        return feed
+
+    async def unsubscribe(self, db: AsyncSession, user_id: str, feed_id: int) -> bool:
+        """Remove user's subscription to a feed."""
+        stmt = select(PodcastFeedSubscription).where(
+            PodcastFeedSubscription.feed_id == feed_id,
+            PodcastFeedSubscription.user_id == user_id,
+        )
+        result = await db.execute(stmt)
+        subscription = result.scalar_one_or_none()
+
+        if not subscription:
+            return False
+
+        await db.delete(subscription)
+        await db.commit()
+        return True
+
+    async def get_subscriptions(
+        self, db: AsyncSession, user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all feeds that user is subscribed to, with episode counts.
+        Optimized to use a single query instead of N+1.
+        """
+        stmt = (
+            select(PodcastFeed, func.count(PodcastEpisode.id).label("episode_count"))
+            .join(
+                PodcastFeedSubscription,
+                PodcastFeedSubscription.feed_id == PodcastFeed.id,
+            )
+            .outerjoin(PodcastEpisode, PodcastEpisode.feed_id == PodcastFeed.id)
+            .where(PodcastFeedSubscription.user_id == user_id)
+            .group_by(PodcastFeed.id)
+            .order_by(PodcastFeed.title)
+        )
+
+        result = await db.execute(stmt)
+        rows = result.all()
+
+        subscriptions = []
+        for feed, count in rows:
+            # Create a dict merging feed data with episode count
+            feed_dict = {
+                "id": feed.id,
+                "title": feed.title,
+                "description": feed.description,
+                "author": feed.author,
+                "image_url": feed.image_url,
+                "artwork": _build_feed_artwork_dict(feed.id, feed.image_url),
+                "rss_url": feed.rss_url,
+                "episode_count": count,
+            }
+            subscriptions.append(feed_dict)
+
+        return subscriptions
+
+    async def get_feed_episode_count(self, db: AsyncSession, feed_id: int) -> int:
+        """Get total episode count for a feed."""
+        stmt = select(func.count(PodcastEpisode.id)).where(
+            PodcastEpisode.feed_id == feed_id
+        )
+        result = await db.execute(stmt)
+        return int(result.scalar_one() or 0)
+
+    async def get_feed_image_url(self, db: AsyncSession, feed_id: int) -> Optional[str]:
+        """Get feed image URL by feed id."""
+        stmt = select(PodcastFeed.image_url).where(PodcastFeed.id == feed_id)
+        result = await db.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_episode_image_url(
+        self, db: AsyncSession, episode_id: int
+    ) -> Optional[str]:
+        """Get episode image URL by episode id."""
+        stmt = select(PodcastEpisode.image_url).where(PodcastEpisode.id == episode_id)
+        result = await db.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_episode_audio_url(
+        self, db: AsyncSession, episode_id: int
+    ) -> Optional[str]:
+        """Get episode audio URL by episode id."""
+        stmt = select(PodcastEpisode.audio_url).where(PodcastEpisode.id == episode_id)
+        result = await db.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_episodes_batch(
+        self, db: AsyncSession, user_id: str, episode_ids: List[int]
+    ) -> List[Dict[str, Any]]:
+        """
+        Get details for multiple episodes by ID.
+        Includes user state (playback position).
+        Used for downloads page to fetch metadata efficiently.
+        """
+        if not episode_ids:
+            return []
+
+        stmt = (
+            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
+            .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+            .outerjoin(
+                PodcastEpisodeProgress,
+                and_(
+                    PodcastEpisodeProgress.episode_id == PodcastEpisode.id,
+                    PodcastEpisodeProgress.user_id == user_id,
+                ),
+            )
+            .where(PodcastEpisode.id.in_(episode_ids))
+        )
+
+        result = await db.execute(stmt)
+        rows = result.all()
+
+        episodes = []
+        for episode, feed, progress in rows:
+            progress_fields = build_episode_progress_fields(episode, progress)
+            ep_dict = {
+                "episode": {
+                    "id": episode.id,
+                    "guid": episode.guid,
+                    "title": episode.title,
+                    "description": episode.description,
+                    "audio_url": episode.audio_url,
+                    "file_size": episode.file_size,
+                    "duration_seconds": episode.duration_seconds,
+                    "chapters": episode.chapters,
+                    "image_url": episode.image_url,
+                    "artwork": _build_episode_artwork_dict(
+                        episode.id,
+                        episode.image_url,
+                    ),
+                    "published_at": episode.published_at.isoformat()
+                    if episode.published_at
+                    else None,
+                    "transcript_status": episode.transcript_status,
+                    **progress_fields,
+                },
+                "feed": {
+                    "id": feed.id,
+                    "title": feed.title,
+                    "image_url": feed.image_url,
+                    "artwork": _build_feed_artwork_dict(feed.id, feed.image_url),
+                },
+            }
+            episodes.append(ep_dict)
+
+        return episodes
+
+    async def get_feed_with_episodes(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        feed_id: int,
+        limit: int = 50,
+        offset: int = 0,
+        query: Optional[str] = None,
+        progress_filter: str = "all",
+    ) -> Optional[Dict[str, Any]]:
+        return await self.feed.get_feed_with_episodes(
+            db=db,
+            user_id=user_id,
+            feed_id=feed_id,
+            limit=limit,
+            offset=offset,
+            query=query,
+            progress_filter=progress_filter,
+        )
+
+    # --- Trending / Top Charts ---
+
+    async def start_cache_refresher(self, initial_delay: int = 0):
+        await podcast_trending_service.start_cache_refresher(
+            initial_delay=initial_delay
+        )
+
+    async def start_subscribed_feed_auto_refresher(
+        self,
+        interval_seconds: int,
+        initial_delay: int = 0,
+    ) -> None:
+        await self.feed.start_subscribed_feed_auto_refresher(
+            interval_seconds=interval_seconds,
+            initial_delay=initial_delay,
+        )
+
+    async def refresh_trending_cache(self):
+        await podcast_trending_service.refresh_trending_cache()
+
+    async def _fetch_trending_upstream(
+        self,
+        category_id: Optional[str] = None,
+        limit: int = 20,
+        force_refresh: bool = False,
+    ) -> List[Dict[str, Any]]:
+        return await podcast_trending_service._fetch_trending_upstream(
+            category_id=category_id,
+            limit=limit,
+            force_refresh=force_refresh,
+        )
+
+    async def get_trending_podcasts(
+        self,
+        db: AsyncSession,
+        user_id: Optional[str] = None,
+        category_id: Optional[str] = None,
+        limit: int = 20,
+    ) -> List[Dict[str, Any]]:
+        return await podcast_trending_service.get_trending_podcasts(
+            db=db,
+            user_id=user_id,
+            category_id=category_id,
+            limit=limit,
+        )
+
+    async def refresh_feed(self, db: AsyncSession, user_id: str, feed_id: int) -> int:
+        return await self.feed.refresh_feed(db=db, user_id=user_id, feed_id=feed_id)
+
+    async def update_episode_sizes(
+        self, db: AsyncSession, episode_ids: List[int]
+    ) -> Dict[int, int]:
+        """
+        Check and update file sizes for specified episodes using HEAD requests.
+        Returns a map of {episode_id: file_size} for successful updates.
+        """
+        import asyncio
+
+        if not episode_ids:
+            return {}
+
+        stmt = select(PodcastEpisode).where(PodcastEpisode.id.in_(episode_ids))
+        result = await db.execute(stmt)
+        episodes = result.scalars().all()
+
+        updated_sizes = {}
+        # Only check episodes that have no size or 0 size
+        to_check = [ep for ep in episodes if not ep.file_size]
+
+        if not to_check:
+            return {}
+
+        semaphore = asyncio.Semaphore(10)  # 10 concurrent requests
+        proxies = settings.PROXY_URL if settings.PROXY_URL else None
+
+        async with httpx.AsyncClient(
+            timeout=10.0, follow_redirects=True, proxy=proxies
+        ) as client:
+
+            async def check_size(ep):
+                async with semaphore:
+                    try:
+                        resp = await client.head(ep.audio_url)
+                        if resp.status_code == 200:
+                            cl = resp.headers.get("content-length")
+                            if cl and cl.isdigit():
+                                size = int(cl)
+                                ep.file_size = size
+                                updated_sizes[ep.id] = size
+                    except Exception as e:
+                        logger.warning(f"Failed to check size for ep {ep.id}: {e}")
+
+            await asyncio.gather(*(check_size(ep) for ep in to_check))
+
+        if updated_sizes:
+            await db.commit()
+
+        return updated_sizes
+
+    # --- OPML Import/Export ---
+
+    def parse_opml(self, opml_content: str) -> List[Dict[str, str]]:
+        """
+        Parse OPML file content and extract podcast feeds.
+        Returns list of {title, rss_url}.
+        """
+        feeds = []
+        try:
+            root = ET.fromstring(opml_content)
+            for outline in root.iter("outline"):
+                xml_url = outline.get("xmlUrl")
+                if xml_url:
+                    feeds.append(
+                        {
+                            "title": outline.get("text")
+                            or outline.get("title")
+                            or "Unknown",
+                            "rss_url": xml_url,
+                        }
+                    )
+        except ET.ParseError as e:
+            logger.error(f"OPML parse error: {e}")
+            raise ValueError(f"Invalid OPML format: {e}")
+
+        return feeds
+
+    async def import_opml(
+        self, db: AsyncSession, user_id: str, opml_content: str
+    ) -> Dict[str, Any]:
+        """
+        Import podcasts from OPML file.
+        Returns summary of imported/skipped feeds.
+        """
+        feeds = self.parse_opml(opml_content)
+
+        imported = 0
+        skipped = 0
+        errors = []
+
+        for feed_info in feeds:
+            try:
+                # We can safely discard the return value here as we just want to subscribe
+                await self.subscribe(db, user_id, feed_info["rss_url"])
+                imported += 1
+            except Exception as e:
+                errors.append(
+                    {
+                        "title": feed_info["title"],
+                        "error": str(e),
+                        "rss_url": feed_info["rss_url"],
+                    }
+                )
+                skipped += 1
+
+        return {
+            "total": len(feeds),
+            "imported": imported,
+            "skipped": skipped,
+            "errors": errors,
+        }
+
+    async def export_opml(self, db: AsyncSession, user_id: str) -> str:
+        """Generate OPML file content from user's subscriptions."""
+        feeds = await self.get_subscriptions(db, user_id)
+
+        root = ET.Element("opml", version="2.0")
+        head = ET.SubElement(root, "head")
+        title = ET.SubElement(head, "title")
+        title.text = "Podcast Subscriptions"
+
+        body = ET.SubElement(root, "body")
+        for feed in feeds:
+            feed_title = (
+                feed.get("title", "")
+                if isinstance(feed, dict)
+                else getattr(feed, "title", "")
+            )
+            feed_rss_url = (
+                feed.get("rss_url", "")
+                if isinstance(feed, dict)
+                else getattr(feed, "rss_url", "")
+            )
+            ET.SubElement(
+                body,
+                "outline",
+                type="rss",
+                text=feed_title,
+                title=feed_title,
+                xmlUrl=feed_rss_url,
+            )
+
+        return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+    # --- User Episode State (Resume Playback) ---
+
+    async def update_episode_state(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        episode_id: int,
+        position: float,
+        is_finished: bool = False,
+        duration: Optional[int] = None,
+        device_id: Optional[str] = None,
+        device_type: Optional[str] = None,
+        timestamp: Optional[datetime] = None,
+        playback_rate: float = 1.0,
+        last_mode: Optional[str] = None,
+        commit: bool = True,
+    ) -> Optional[PodcastEpisodeProgress]:
+        return await self.playback.update_episode_state(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
+            position=position,
+            is_finished=is_finished,
+            duration=duration,
+            device_id=device_id,
+            device_type=device_type,
+            timestamp=timestamp,
+            playback_rate=playback_rate,
+            last_mode=last_mode,
+            commit=commit,
+        )
+
+    async def get_episode_state(
+        self, db: AsyncSession, user_id: str, episode_id: int
+    ) -> Optional[PodcastEpisodeProgress]:
+        return await self.playback.get_episode_state(db, user_id, episode_id)
+
+    async def get_last_position(
+        self, db: AsyncSession, user_id: str, episode_id: int
+    ) -> float:
+        return await self.playback.get_last_position(db, user_id, episode_id)
+
+    async def list_devices(
+        self, db: AsyncSession, user_id: str
+    ) -> List[Dict[str, Any]]:
+        return await self.playback.list_devices(db, user_id)
+
+    # --- Listening Session (Analytics) ---
+
+    async def start_listening_session_v2(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        episode_id: int,
+        listening_mode: str = "normal",
+    ) -> Tuple[PodcastListeningSession, str]:
+        return await self.sessions.start_listening_session_v2(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
+            listening_mode=listening_mode,
+        )
+
+    async def ingest_listening_snapshot_v2(
+        self,
+        db: AsyncSession,
+        *,
+        session_id: int,
+        session_token: Optional[str],
+        seq: int,
+        client_ts_ms: int,
+        position_seconds: float,
+        playback_rate: float,
+        is_playing: bool,
+        is_interacting: bool = False,
+        reason: str,
+        is_finished: bool = False,
+        duration_seconds: Optional[float] = None,
+        user_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        return await self.sessions.ingest_listening_snapshot_v2(
+            db=db,
+            session_id=session_id,
+            session_token=session_token,
+            seq=seq,
+            client_ts_ms=client_ts_ms,
+            position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
+            playback_rate=playback_rate,
+            is_playing=is_playing,
+            is_interacting=is_interacting,
+            reason=reason,
+            is_finished=is_finished,
+            user_id=user_id,
+        )
+
+    async def end_listening_session_v2(
+        self,
+        db: AsyncSession,
+        *,
+        session_id: int,
+        session_token: Optional[str],
+        seq: int,
+        client_ts_ms: int,
+        position_seconds: float,
+        playback_rate: float,
+        is_playing: bool,
+        is_interacting: bool = False,
+        reason: str,
+        is_finished: bool = False,
+        duration_seconds: Optional[float] = None,
+        user_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        return await self.sessions.end_listening_session_v2(
+            db=db,
+            session_id=session_id,
+            session_token=session_token,
+            seq=seq,
+            client_ts_ms=client_ts_ms,
+            position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
+            playback_rate=playback_rate,
+            is_playing=is_playing,
+            is_interacting=is_interacting,
+            reason=reason,
+            is_finished=is_finished,
+            user_id=user_id,
+        )
+
+    async def get_recently_played(
+        self, db: AsyncSession, user_id: str, limit: int = 10
+    ) -> List[Dict[str, Any]]:
+        return await self.playback.get_recently_played(db, user_id, limit=limit)
+
+    async def cleanup_unsubscribed_progress(
+        self, db: AsyncSession, user_id: str
+    ) -> Dict[str, int]:
+        return await self.playback.cleanup_unsubscribed_progress(db, user_id)
+
+    async def set_episode_favorite(
+        self, db: AsyncSession, user_id: str, episode_id: int
+    ) -> bool:
+        return await self.favorites.set_episode_favorite(db, user_id, episode_id)
+
+    async def remove_episode_favorite(
+        self, db: AsyncSession, user_id: str, episode_id: int
+    ) -> bool:
+        return await self.favorites.remove_episode_favorite(db, user_id, episode_id)
+
+    async def get_favorite_episode_ids(
+        self, db: AsyncSession, user_id: str
+    ) -> List[int]:
+        return await self.favorites.get_favorite_episode_ids(db, user_id)
+
+    async def get_favorite_episodes(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> List[Dict[str, Any]]:
+        return await self.favorites.get_favorite_episodes(
+            db=db,
+            user_id=user_id,
+            limit=limit,
+            offset=offset,
+        )
+
+
+# Global singleton
+podcast_service = PodcastService()

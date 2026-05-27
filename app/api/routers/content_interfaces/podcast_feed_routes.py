@@ -21,8 +21,8 @@ from app.models.content.podcast_schemas import (
     PreviewRequest,
     SubscribeRequest,
 )
-from app.services.content.podcast_service import podcast_service
-from app.services.content.podcast_artwork_cache_service import (
+from app.services.content.podcast.podcast_service import podcast_service
+from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
     get_podcast_artwork_asset,
 )

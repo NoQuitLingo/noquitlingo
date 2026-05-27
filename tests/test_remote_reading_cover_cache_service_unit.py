@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from PIL import Image
 
-from app.services.content import remote_reading_cover_cache_service as service
+from app.services.content.reading import remote_reading_cover_cache_service as service
 
 
 def _data_uri(color: str = "blue") -> str:

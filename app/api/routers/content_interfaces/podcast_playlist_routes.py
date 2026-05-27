@@ -10,7 +10,7 @@ from app.models.content.podcast_schemas import (
     PodcastPlaylistRenameRequest,
     PodcastPlaylistResponse,
 )
-from app.services.content.podcast_playlist_service import podcast_playlist_service
+from app.services.content.podcast.podcast_playlist_service import podcast_playlist_service
 
 router = APIRouter()
 

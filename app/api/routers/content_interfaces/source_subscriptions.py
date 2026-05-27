@@ -14,8 +14,8 @@ from app.models.content.source_subscription_schemas import (
     SubscriptionListItem,
     SubscriptionListResponse,
 )
-from app.services.content import source_summary_service
-from app.services.content.source_subscription_service import (
+from app.services.content.subscription import source_summary_service
+from app.services.content.subscription.source_subscription_service import (
     disable_subscription,
     get_discover_source_detail,
     list_discover_sources,

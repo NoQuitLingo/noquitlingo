@@ -21,9 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id_with_access_or_refresh
 from app.core.db import get_db
-from app.services.content.podcast_file_store import podcast_file_store
-from app.services.content.podcast_service import podcast_service
-from app.services.content.podcast_upstream import (
+from app.services.content.podcast.podcast_file_store import podcast_file_store
+from app.services.content.podcast.podcast_service import podcast_service
+from app.services.content.podcast.podcast_upstream import (
     BROWSER_USER_AGENT,
     CONTENT_RANGE_TOTAL_RE,
     PODCAST_EXPOSED_HEADERS,
@@ -33,7 +33,7 @@ from app.services.content.podcast_upstream import (
     send_upstream_request_with_retry,
     upstream_host,
 )
-from app.services.content.resource_paths import content_paths
+from app.services.content.core.resource_paths import content_paths
 
 router = APIRouter()
 logger = logging.getLogger(__name__)

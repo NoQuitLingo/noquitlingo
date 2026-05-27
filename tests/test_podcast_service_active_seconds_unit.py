@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.content.podcast_service import PodcastService
+from app.services.content.podcast.podcast_service import PodcastService
 
 
 @pytest.mark.asyncio

@@ -5,7 +5,7 @@ from pathlib import Path
 # Add project root to path
 sys.path.append(str(Path(__file__).parent.parent))
 
-from app.services.content.content_feeder import content_feeder
+from app.services.content.core.content_feeder import content_feeder
 
 
 async def main():

@@ -9,10 +9,8 @@ from app.models.content.podcast_orm import (
     PodcastListeningDelta,
     PodcastListeningSession,
 )
-from app.services.content import (
-    podcast_session_service as podcast_session_service_module,
-)
-from app.services.content.podcast_service import podcast_service
+from app.services.content.podcast import podcast_session_service as podcast_session_service_module
+from app.services.content.podcast.podcast_service import podcast_service
 
 
 async def _create_episode(db_session, suffix: str) -> PodcastEpisode:

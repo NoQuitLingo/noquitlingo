@@ -11,8 +11,9 @@ from app.models.orm import (
     SourceItemUnit,
     UserSourceSubscription,
 )
-from app.services.content import continue_items_service, source_summary_service
-from app.services.content import visual_reading_library_service
+from app.services.content.core import continue_items_service
+from app.services.content.subscription import source_summary_service
+from app.services.content.reading import visual_reading_library_service
 from app.services.content_providers import audiobook_provider, epub_provider
 from app.services.content_providers.comic import provider as comic_provider
 

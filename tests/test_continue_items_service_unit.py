@@ -9,8 +9,8 @@ from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
 )
 from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
-from app.services.content import continue_items_service
-from app.services.content.continue_items_service import (
+from app.services.content.core import continue_items_service
+from app.services.content.core.continue_items_service import (
     _build_comic_continue_items,
     _build_podcast_continue_item,
     sort_continue_items,

@@ -16,7 +16,7 @@ from pathlib import Path
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.orm import ContentProgressCursor
-from app.services.content.content_service import content_service
+from app.services.content.core.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.models.content.content_schemas import SourceType
 from app.services.transcription import AudioInput, get_default_engine

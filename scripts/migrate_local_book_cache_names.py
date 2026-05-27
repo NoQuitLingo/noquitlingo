@@ -9,8 +9,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.core.db import AsyncSessionLocal
-from app.services.content.local_book_cache_migration import migrate_local_book_cache_names
-from app.services.content.resource_paths import content_paths
+from app.services.content.reading.local_book_cache_migration import migrate_local_book_cache_names
+from app.services.content.core.resource_paths import content_paths
 
 
 async def main() -> None:

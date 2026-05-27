@@ -2,9 +2,9 @@ from types import SimpleNamespace
 
 from PIL import Image
 
-from app.services.content import local_book_cover_service as service
-from app.services.content.local_book_cache_names import build_local_book_cache_path
-from app.services.content.local_book_library import scan_local_book_library
+from app.services.content.reading import local_book_cover_service as service
+from app.services.content.reading.local_book_cache_names import build_local_book_cache_path
+from app.services.content.reading.local_book_library import scan_local_book_library
 from tests.helpers.epub_fixtures import EpubFixtureSpec, EpubResource, write_epub_fixture
 
 

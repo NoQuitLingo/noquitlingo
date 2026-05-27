@@ -1,0 +1,322 @@
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import AsyncSessionLocal
+from app.models.content.source_subscription_schemas import (
+    ContentSourceSummaryResponse,
+    SourceCollectionPreviewItem,
+    SourceCollectionSummary,
+)
+from app.models.orm import SourceItem
+from app.services.content.core.cover_resource_service import (
+    build_payload_cover_url,
+)
+from app.services.content.reading.remote_reading_cover_repair_service import (
+    ensure_remote_reading_cover_resource,
+)
+from app.services.content.subscription import source_subscription_service
+from app.services.content.podcast.podcast_service import podcast_service
+from app.services.core.cache_service import cache_service
+from app.services.core.swr_cache import swr_cache
+
+
+COLLECTION_IDS = ("reading", "podcast", "audiobook", "visual-reading")
+SOURCE_SUMMARY_CACHE_FRESH_SECONDS = 30
+SOURCE_SUMMARY_CACHE_STALE_SECONDS = 15 * 60
+
+
+def _empty_collections() -> dict[str, SourceCollectionSummary]:
+    return {key: SourceCollectionSummary() for key in COLLECTION_IDS}
+
+
+def _can_open_reading_item(item: SourceItem) -> bool:
+    capabilities = source_subscription_service.parse_mode_capabilities(
+        item.capabilities_json
+    )
+    if not capabilities:
+        return True
+    reading = capabilities.get(source_subscription_service.LearningMode.READING)
+    sentence_study = capabilities.get(
+        source_subscription_service.LearningMode.SENTENCE_STUDY
+    )
+    if reading is None and sentence_study is None:
+        return True
+    unsupported = source_subscription_service.ModeCapabilityState.UNSUPPORTED
+    return reading != unsupported or sentence_study != unsupported
+
+
+def _preview_limit(previews: list[SourceCollectionPreviewItem], limit: int) -> bool:
+    return len(previews) < max(limit, 0)
+
+
+async def _source_items_by_source_db_id(
+    db: AsyncSession,
+    source_db_ids: list[int],
+) -> dict[int, list[SourceItem]]:
+    if not source_db_ids:
+        return {}
+
+    result = await db.execute(
+        select(SourceItem)
+        .where(SourceItem.source_db_id.in_(source_db_ids))
+        .where(SourceItem.status == "active")
+    )
+    grouped: dict[int, list[SourceItem]] = {}
+    for item in result.scalars().all():
+        grouped.setdefault(item.source_db_id, []).append(item)
+
+    return {
+        source_db_id: source_subscription_service._sort_shelf_source_items(items)
+        for source_db_id, items in grouped.items()
+    }
+
+
+def _safe_title(value: Any, fallback: str) -> str:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return fallback
+
+
+def _failed_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | None:
+    if detail.get("index_status") != "failed":
+        return None
+
+    source_format = _safe_title(detail.get("source_format"), "").upper()
+    problem_detail = (
+        f"{source_format} conversion failed. Import a DRM-free EPUB instead."
+        if source_format and source_format != "EPUB"
+        else "This local book couldn't be indexed. Import a valid DRM-free EPUB instead."
+    )
+    return {
+        "summary": problem_detail,
+        "stat": "Conversion failed",
+        "is_problem": True,
+        "problem_label": "Conversion failed",
+        "problem_detail": problem_detail,
+    }
+
+
+async def get_content_source_summary(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    preview_limit: int = 3,
+    collection: str | None = None,
+) -> ContentSourceSummaryResponse:
+    if collection is not None and collection not in COLLECTION_IDS:
+        raise ValueError(f"Unsupported collection: {collection}")
+
+    content_ver = await cache_service.get_version("content", user_id)
+    cache_key = cache_service.namespaced(
+        "content",
+        "source-summary",
+        "cover-repair-v1",
+        "u",
+        user_id,
+        "ver",
+        str(content_ver),
+        "preview",
+        str(preview_limit),
+        "collection",
+        collection or "all",
+    )
+    cached, state = await swr_cache.get(cache_key)
+    if state == "fresh":
+        if isinstance(cached, ContentSourceSummaryResponse):
+            return cached
+        return ContentSourceSummaryResponse.model_validate(cached)
+    if state == "stale":
+        await swr_cache.refresh_in_background(
+            cache_key,
+            lambda: _build_content_source_summary_in_new_session(
+                user_id=user_id,
+                preview_limit=preview_limit,
+                collection=collection,
+            ),
+            fresh_seconds=SOURCE_SUMMARY_CACHE_FRESH_SECONDS,
+            stale_seconds=SOURCE_SUMMARY_CACHE_STALE_SECONDS,
+        )
+        if isinstance(cached, ContentSourceSummaryResponse):
+            return cached
+        return ContentSourceSummaryResponse.model_validate(cached)
+
+    response = await _build_content_source_summary(
+        db,
+        user_id=user_id,
+        preview_limit=preview_limit,
+        collection=collection,
+    )
+    await swr_cache.set(
+        cache_key,
+        response,
+        fresh_seconds=SOURCE_SUMMARY_CACHE_FRESH_SECONDS,
+        stale_seconds=SOURCE_SUMMARY_CACHE_STALE_SECONDS,
+    )
+    return response
+
+
+async def _build_content_source_summary_in_new_session(
+    *,
+    user_id: str,
+    preview_limit: int,
+    collection: str | None = None,
+) -> ContentSourceSummaryResponse:
+    async with AsyncSessionLocal() as db:
+        return await _build_content_source_summary(
+            db,
+            user_id=user_id,
+            preview_limit=preview_limit,
+            collection=collection,
+        )
+
+
+async def _build_content_source_summary(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    preview_limit: int = 3,
+    collection: str | None = None,
+) -> ContentSourceSummaryResponse:
+    if collection is not None and collection not in COLLECTION_IDS:
+        raise ValueError(f"Unsupported collection: {collection}")
+
+    target_collections = {collection} if collection else set(COLLECTION_IDS)
+    collections = _empty_collections()
+    subscription_rows = await source_subscription_service.list_user_subscriptions(
+        db, user_id=user_id
+    )
+    subscription_rows = [
+        (subscription, source)
+        for subscription, source in subscription_rows
+        if source.source_type in target_collections
+    ]
+    source_db_ids = [source.id for _, source in subscription_rows]
+    item_groups = await _source_items_by_source_db_id(db, source_db_ids)
+
+    completed_download_item_ids: set[int] = set()
+    if "reading" in target_collections:
+        downloads = await source_subscription_service.list_download_records(
+            db, user_id=user_id
+        )
+        completed_download_item_ids = {
+            item.item_db_id for item in downloads if item.status == "completed"
+        }
+
+    seen_reading_item_ids: set[str] = set()
+    cover_repaired = False
+
+    for subscription, source in subscription_rows:
+        source_type = source.source_type
+        items = item_groups.get(source.id, [])
+
+        if source_type == "reading":
+            is_builtin_local = source.source_id.startswith(
+                source_subscription_service.BUILTIN_SOURCE_PREFIX
+            )
+            for item in items:
+                if item.item_id in seen_reading_item_ids:
+                    continue
+                if not _can_open_reading_item(item):
+                    continue
+                if not is_builtin_local and item.id not in completed_download_item_ids:
+                    continue
+
+                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                problem = _failed_reading_item_problem(detail) or {}
+                seen_reading_item_ids.add(item.item_id)
+                collections["reading"].count += 1
+                if _preview_limit(collections["reading"].previews, preview_limit):
+                    cover, repaired = await ensure_remote_reading_cover_resource(
+                        item,
+                        source,
+                    )
+                    cover_repaired = cover_repaired or repaired
+                    collections["reading"].previews.append(
+                        SourceCollectionPreviewItem(
+                            id=f"epub:{subscription.id}:{item.item_id}",
+                            source_type="epub",
+                            item_id=item.item_id,
+                            title=_safe_title(item.title, "Untitled"),
+                            subtitle=_safe_title(source.title, "EPUB source"),
+                            cover_url=build_payload_cover_url(item),
+                            thumbnail_url=cover.thumbnail_url if cover else None,
+                            summary=problem.get("summary") or item.summary,
+                            stat=problem.get("stat") or "Ready",
+                            is_problem=bool(problem.get("is_problem")),
+                            problem_label=problem.get("problem_label"),
+                            problem_detail=problem.get("problem_detail"),
+                        )
+                    )
+
+        if source_type == "audiobook":
+            for item in items:
+                collections["audiobook"].count += 1
+                if _preview_limit(collections["audiobook"].previews, preview_limit):
+                    collections["audiobook"].previews.append(
+                        SourceCollectionPreviewItem(
+                            id=f"audiobook:{subscription.id}:{item.item_id}",
+                            source_type="audiobook",
+                            item_id=item.item_id,
+                            title=_safe_title(item.title, "Untitled"),
+                            subtitle=_safe_title(source.title, "Audiobook"),
+                            cover_url=item.cover_url or source.cover_url,
+                            summary=item.summary,
+                            stat="Ready",
+                        )
+                    )
+
+        if source_type == "visual-reading":
+            for item in items:
+                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                collections["visual-reading"].count += 1
+                if _preview_limit(collections["visual-reading"].previews, preview_limit):
+                    page_count = detail.get("page_count")
+                    collections["visual-reading"].previews.append(
+                        SourceCollectionPreviewItem(
+                            id=f"comic:{item.item_id}",
+                            source_type="comic",
+                            item_id=item.item_id,
+                            title=_safe_title(item.title, "Untitled comic"),
+                            subtitle=_safe_title(detail.get("format"), "comic").upper(),
+                            cover_url=item.cover_url,
+                            summary=item.summary
+                            or "Image-based story with saved page progress.",
+                            stat=(
+                                f"{page_count} pages"
+                                if isinstance(page_count, int)
+                                else None
+                            ),
+                        )
+                    )
+
+    if "podcast" in target_collections:
+        feeds = await podcast_service.get_subscriptions(db, user_id)
+        collections["podcast"].count = len(feeds)
+        for feed in feeds[: max(preview_limit, 0)]:
+            feed_id = feed.get("id")
+            collections["podcast"].previews.append(
+                SourceCollectionPreviewItem(
+                    id=f"podcast:feed:{feed_id}",
+                    source_type="podcast",
+                    item_id=str(feed_id),
+                    title=_safe_title(feed.get("title"), "Podcast"),
+                    subtitle="Podcast channel",
+                    cover_url=feed.get("image_url"),
+                    thumbnail_url=(feed.get("artwork") or {}).get("thumbnail_url")
+                    if isinstance(feed.get("artwork"), dict)
+                    else None,
+                    summary=feed.get("description"),
+                    stat=(
+                        f"{feed.get('episode_count')} episodes"
+                        if isinstance(feed.get("episode_count"), int)
+                        else "Subscribed"
+                    ),
+                )
+            )
+
+    if cover_repaired:
+        await db.commit()
+
+    return ContentSourceSummaryResponse(collections=collections)

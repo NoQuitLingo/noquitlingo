@@ -2,8 +2,8 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-from app.services.content import audiobook_content_indexer
-from app.services.content.audiobook_content_indexer import index_audiobook_content
+from app.services.content.audiobook import audiobook_content_indexer
+from app.services.content.audiobook.audiobook_content_indexer import index_audiobook_content
 
 
 class FakeAudiobookProvider:

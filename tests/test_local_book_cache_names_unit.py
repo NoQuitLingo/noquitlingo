@@ -1,10 +1,10 @@
-from app.services.content.local_book_cache_names import (
+from app.services.content.reading.local_book_cache_names import (
     build_local_book_cache_basename,
     build_local_book_cache_filename,
     is_legacy_local_book_cache_filename,
     legacy_local_book_cache_filename,
 )
-from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
 
 def _record(title: str, record_id: str = "local-book-251b169974f9fe42"):

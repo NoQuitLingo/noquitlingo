@@ -6,7 +6,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 import pytest
 from bs4 import BeautifulSoup
 
-from app.services.content.epub_index_builder import build_epub_unit_index_entries
+from app.services.content.reading.epub_index_builder import build_epub_unit_index_entries
 from app.services.content_providers import epub_provider as module
 from app.services.content_providers.epub_provider import (
     EpubProvider,

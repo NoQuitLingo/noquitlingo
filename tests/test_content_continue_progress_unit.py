@@ -5,7 +5,7 @@ import pytest
 
 from app.database import performance_aggregations
 from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
-from app.services.content import continue_items_service
+from app.services.content.core import continue_items_service
 
 
 def _provider_boom(*_args, **_kwargs):

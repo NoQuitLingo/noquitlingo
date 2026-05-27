@@ -3,9 +3,9 @@ from types import SimpleNamespace
 import pytest
 
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
-from app.services.content import source_subscription_downloads as download_ops
-from app.services.content import source_subscription_service as subscription_service
-from app.services.content.resource_paths import ContentResourcePaths
+from app.services.content.subscription import source_subscription_downloads as download_ops
+from app.services.content.subscription import source_subscription_service as subscription_service
+from app.services.content.core.resource_paths import ContentResourcePaths
 
 
 @pytest.mark.asyncio

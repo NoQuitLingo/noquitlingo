@@ -8,9 +8,9 @@ from sqlalchemy.dialects import postgresql
 
 from app.models.content.content_schemas import ContentAnchor
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-from app.services.content import content_catalog_service
-from app.services.content import content_progress_service as service
-from app.services.content.content_progress_service import validate_anchor_for_unit
+from app.services.content.core import content_catalog_service
+from app.services.content.core import content_progress_service as service
+from app.services.content.core.content_progress_service import validate_anchor_for_unit
 
 
 class _EmptyExecuteResult:

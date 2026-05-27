@@ -2,8 +2,8 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-from app.services.content import comic_content_indexer
-from app.services.content.comic_content_indexer import index_comic_content
+from app.services.content.comic import comic_content_indexer
+from app.services.content.comic.comic_content_indexer import index_comic_content
 
 
 class FakeComicProvider:

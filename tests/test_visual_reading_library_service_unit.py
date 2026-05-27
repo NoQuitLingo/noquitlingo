@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.content import visual_reading_library_service
+from app.services.content.reading import visual_reading_library_service
 
 
 @pytest.mark.asyncio

@@ -2,7 +2,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.ai_tools import negotiation as router
-from app.services.content.content_feeder import FeedContent
+from app.services.content.core.content_feeder import FeedContent
 
 
 @pytest.mark.asyncio

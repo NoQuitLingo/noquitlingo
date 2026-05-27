@@ -5,7 +5,7 @@ from zipfile import ZipFile
 from app.models.content.content_schemas import ContentBundle, SourceType
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
-from app.services.content.comic_cover_service import (
+from app.services.content.comic.comic_cover_service import (
     get_or_create_comic_cover_thumbnail_asset,
 )
 from app.services.content_providers.comic.library_repository import ComicLibraryRepository

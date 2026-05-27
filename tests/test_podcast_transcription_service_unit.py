@@ -3,7 +3,7 @@ from io import BytesIO
 
 import pytest
 
-from app.services.content import podcast_transcription_service as transcription_service
+from app.services.content.podcast import podcast_transcription_service as transcription_service
 
 
 class _FakeDB:

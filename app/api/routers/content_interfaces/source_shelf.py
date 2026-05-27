@@ -13,7 +13,7 @@ from app.models.content.source_subscription_schemas import (
     PrepareModeResponse,
     ShelfResponse,
 )
-from app.services.content import source_subscription_service
+from app.services.content.subscription import source_subscription_service
 
 router = APIRouter()
 

@@ -1,4 +1,4 @@
-from app.services.content.resource_paths import ContentResourcePaths
+from app.services.content.core.resource_paths import ContentResourcePaths
 
 
 def test_content_resource_paths_derive_canonical_layout(tmp_path):

@@ -2,13 +2,13 @@ from pathlib import Path
 
 import pytest
 
-from app.services.content import book_conversion_service
-from app.services.content.book_conversion_service import (
+from app.services.content.reading import book_conversion_service
+from app.services.content.reading.book_conversion_service import (
     BookConversionError,
     ensure_local_book_epub,
     is_ebook_converter_available,
 )
-from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
+from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
 
 
 def record(

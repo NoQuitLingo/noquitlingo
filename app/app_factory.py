@@ -61,8 +61,8 @@ async def lifespan(app: FastAPI):
 
     await input_service.start_listener()
 
-    from app.services.content.podcast_file_store import podcast_file_store
-    from app.services.content.podcast_service import podcast_service
+    from app.services.content.podcast.podcast_file_store import podcast_file_store
+    from app.services.content.podcast.podcast_service import podcast_service
     from app.core.db import AsyncSessionLocal
     from app.services.learning.sentence_study_service import sentence_study_service
     from app.services.core.cache_service import cache_service
@@ -93,8 +93,8 @@ async def lifespan(app: FastAPI):
             ("podcast_subscribed_feed_auto_refresh", podcast_auto_refresh_task)
         )
 
-    from app.services.content.content_analysis import content_analysis_service
-    from app.services.content.source_subscription_service import (
+    from app.services.content.core.content_analysis import content_analysis_service
+    from app.services.content.subscription.source_subscription_service import (
         prewarm_discover_sources_cache,
     )
 
@@ -116,7 +116,7 @@ async def lifespan(app: FastAPI):
     discover_prewarm_task = asyncio.create_task(run_discover_prewarm())
     background_tasks.append(("discover_sources_prewarm", discover_prewarm_task))
 
-    from app.services.content.content_index_service import (
+    from app.services.content.index.content_index_service import (
         run_content_index_startup_prewarm,
         run_periodic_content_index_scan,
     )

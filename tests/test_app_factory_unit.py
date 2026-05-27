@@ -131,6 +131,9 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
 
+        async def start_subscribed_feed_auto_refresher(self, interval_seconds, initial_delay):
+            calls.append(f"podcast_auto_refresh:{interval_seconds}")
+
     class _ContentAnalysisService:
         async def analyze_all_epubs(self):
             calls.append("analyze_all_epubs")
@@ -148,12 +151,12 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.content.podcast_service",
+        "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.content.content_analysis",
+        "app.services.content.core.content_analysis",
         SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
@@ -234,6 +237,9 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
 
+        async def start_subscribed_feed_auto_refresher(self, interval_seconds, initial_delay):
+            calls.append(f"podcast_auto_refresh:{interval_seconds}")
+
     class _ContentAnalysisService:
         async def analyze_all_epubs(self):
             calls.append("analyze_all_epubs")
@@ -257,12 +263,12 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.content.podcast_service",
+        "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.content.content_analysis",
+        "app.services.content.core.content_analysis",
         SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
@@ -300,6 +306,9 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
 
+        async def start_subscribed_feed_auto_refresher(self, interval_seconds, initial_delay):
+            calls.append(f"podcast_auto_refresh:{interval_seconds}")
+
     class _ContentAnalysisService:
         async def analyze_all_epubs(self):
             calls.append("analyze_all_epubs")
@@ -326,12 +335,12 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.content.podcast_service",
+        "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.content.content_analysis",
+        "app.services.content.core.content_analysis",
         SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 

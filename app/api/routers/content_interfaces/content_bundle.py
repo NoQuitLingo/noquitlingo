@@ -9,17 +9,17 @@ from app.api.deps.auth import get_current_user_id
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
-from app.services.content import source_subscription_service
-from app.services.content import content_bundle_overlay_service
-from app.services.content.content_service import content_service
-from app.services.content.local_book_cover_service import (
+from app.services.content.subscription import source_subscription_service
+from app.services.content.core import content_bundle_overlay_service
+from app.services.content.core.content_service import content_service
+from app.services.content.reading.local_book_cover_service import (
     LOCAL_BOOK_SOURCE_TYPE,
     get_local_book_cover_asset,
 )
-from app.services.content.comic_asset_service import (
+from app.services.content.comic.comic_asset_service import (
     get_indexed_comic_cover_thumbnail_asset,
 )
-from app.services.content.remote_reading_cover_cache_service import (
+from app.services.content.reading.remote_reading_cover_cache_service import (
     generate_remote_reading_cover_metadata,
     get_remote_reading_cover_asset,
     is_remote_reading_data_image_uri,

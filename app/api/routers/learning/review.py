@@ -102,7 +102,7 @@ async def get_review_context(
         return ReviewContextResponse(target_sentence=item.sentence_text)
 
     try:
-        from app.services.content.content_service import content_service
+        from app.services.content.core.content_service import content_service
         from app.models.content.content_schemas import BlockType, SourceType
 
         filename, chapter_index = parsed_epub
