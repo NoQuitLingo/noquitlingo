@@ -31,9 +31,9 @@ BROWSER_USER_AGENT = (
 )
 
 PODCAST_MEDIA_TIMEOUT = httpx.Timeout(
-    connect=5.0,
-    read=30.0,
-    write=10.0,
+    connect=15.0,
+    read=60.0,
+    write=15.0,
     pool=5.0,
 )
 PODCAST_RETRY_DELAYS: Tuple[float, ...] = (0.25, 0.75)
@@ -130,12 +130,59 @@ def content_type_for_audio_url(audio_url: str) -> str:
     return "audio/mpeg"
 
 
-def normalize_podcast_audio_url(audio_url: str) -> str:
-    """Extract the real CDN URL from tracking wrappers.
+def _extract_embedded_url(path: str, marker: str) -> str | None:
+    """Extract a real CDN URL embedded in a redirect-service path.
 
-    Anchor encodes the real URL in the path (no HTTP redirect available).
-    Spotify's prfx.byspotify.com does redirect, but normalizing saves one
-    or two SOCKS5 round-trips that matter in the CN -> US link.
+    Returns None if no actionable URL could be extracted.
+    """
+    decoded = unquote(path)
+    marker_index = decoded.find(marker)
+    if marker_index < 0:
+        return None
+    target = decoded[marker_index + len(marker) :]
+    if not target:
+        return None
+    for scheme in ("https://", "http://"):
+        nested_index = target.find(scheme)
+        if nested_index >= 0:
+            return target[nested_index:]
+    return f"https://{target}"
+
+
+def _extract_after_first_segment(path: str) -> str | None:
+    """Extract the real URL after an ID/slug in the first path segment.
+
+    Used by: pfx.vpixl.com, pdrl.fm, play.podtrac.com, media.blubrry.com,
+    podtrac.com (non-redirect paths), clrtpod.com.
+    """
+    decoded = unquote(path)
+    idx = decoded.find("/", 1)  # skip leading /
+    if idx < 0:
+        return None
+    target = decoded[idx + 1 :]
+    if not target:
+        return None
+    for scheme in ("https://", "http://"):
+        nested_index = target.find(scheme)
+        if nested_index >= 0:
+            return target[nested_index:]
+    return f"https://{target}"
+
+
+_PODTRAC_REDIRECT_MARKERS = (
+    "/redirect.mp3/",
+    "/redirect.mp/",
+    "/pts/redirect.mp3/",
+    "/pts/redirect.mp/",
+)
+
+
+def normalize_podcast_audio_url(audio_url: str) -> str:
+    """Extract the real CDN URL from tracking/redirect wrappers.
+
+    Many podcast tracking services encode the real CDN URL in the path.
+    Normalizing avoids HTTP round-trips through the tracking host and
+    prevents timeouts when that host is unreachable.
     """
     try:
         parsed = urlsplit(audio_url)
@@ -143,19 +190,84 @@ def normalize_podcast_audio_url(audio_url: str) -> str:
         return audio_url
 
     host = (parsed.hostname or "").lower()
+
+    # --- Directly embedded in path ---
     if host == "anchor.fm":
-        decoded_path = unquote(parsed.path)
-        for scheme in ("https://", "http://"):
-            marker = f"/{scheme}"
-            marker_index = decoded_path.find(marker)
-            if marker_index >= 0:
-                return decoded_path[marker_index + 1 :]
+        extracted = _extract_embedded_url(parsed.path, "/https://")
+        if extracted is None:
+            extracted = _extract_embedded_url(parsed.path, "/http://")
+        if extracted is not None:
+            return normalize_podcast_audio_url(extracted)
+
+    if host in ("dts.podtrac.com", "www.podtrac.com", "podtrac.com"):
+        for marker in _PODTRAC_REDIRECT_MARKERS:
+            extracted = _extract_embedded_url(parsed.path, marker)
+            if extracted is not None:
+                return normalize_podcast_audio_url(extracted)
+
+    if host == "play.podtrac.com":
+        extracted = _extract_after_first_segment(parsed.path)
+        if extracted is not None:
+            return normalize_podcast_audio_url(extracted)
+
+    if host == "pdst.fm":
+        extracted = _extract_embedded_url(parsed.path, "/e/")
+        if extracted is not None:
+            return normalize_podcast_audio_url(extracted)
+
+    if host == "chtbl.com":
+        match = re.search(r"^/track/\w+/", parsed.path)
+        if match:
+            extracted = _extract_embedded_url(parsed.path, match.group(0))
+            if extracted is not None:
+                return normalize_podcast_audio_url(extracted)
 
     if host == "prfx.byspotify.com":
         match = _SPOTIFY_MEGAPHONE_MEDIA_RE.search(unquote(parsed.path))
         if match:
-            host, filename = match.groups()
-            return f"https://{host.lower()}/{filename}"
+            extracted_host, filename = match.groups()
+            return normalize_podcast_audio_url(
+                f"https://{extracted_host.lower()}/{filename}"
+            )
+        extracted = _extract_embedded_url(parsed.path, "/e/")
+        if extracted is not None:
+            return normalize_podcast_audio_url(extracted)
+
+    # --- First-segment-is-ID pattern ---
+    if host in ("pfx.vpixl.com", "pdrl.fm", "media.blubrry.com", "p.podderapp.com"):
+        extracted = _extract_after_first_segment(parsed.path)
+        if extracted is not None:
+            return normalize_podcast_audio_url(extracted)
+
+    # --- Specific markers ---
+    if host == "mgln.ai":
+        match = re.search(r"^/e/\d+/", parsed.path)
+        if match:
+            extracted = _extract_embedded_url(parsed.path, match.group(0))
+            if extracted is not None:
+                return normalize_podcast_audio_url(extracted)
+
+    if host == "pscrb.fm":
+        extracted = _extract_embedded_url(parsed.path, "/rss/p/")
+        if extracted is not None:
+            return normalize_podcast_audio_url(extracted)
+
+    if host == "claritaspod.com":
+        extracted = _extract_embedded_url(parsed.path, "/measure/")
+        if extracted is not None:
+            return normalize_podcast_audio_url(extracted)
+
+    if host == "tracking.swap.fm":
+        match = re.search(r"^/track/[^/]+/", parsed.path)
+        if match:
+            extracted = _extract_embedded_url(parsed.path, match.group(0))
+            if extracted is not None:
+                return normalize_podcast_audio_url(extracted)
+
+    if host == "clrtpod.com":
+        extracted = _extract_embedded_url(parsed.path, "/m/")
+        if extracted is not None:
+            return normalize_podcast_audio_url(extracted)
 
     return audio_url
 
