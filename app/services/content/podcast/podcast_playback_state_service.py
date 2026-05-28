@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import and_, select, update, func
+from sqlalchemy import and_, or_, select, update, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
@@ -134,7 +134,15 @@ class PodcastPlaybackStateService:
     async def get_recently_played(
         self, db: AsyncSession, user_id: str, limit: int = 10
     ) -> List[Dict[str, Any]]:
-        base_stmt = (
+        # Compute effective duration: prefer progress.duration_seconds, fall back
+        # to episode.duration_seconds, then 0 (unknown).
+        effective_duration = func.coalesce(
+            func.nullif(PodcastEpisodeProgress.duration_seconds, 0),
+            PodcastEpisode.duration_seconds,
+            0,
+        )
+
+        stmt = (
             select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
             .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
             .join(
@@ -151,65 +159,54 @@ class PodcastPlaybackStateService:
                     PodcastEpisodeProgress.user_id == user_id,
                 ),
             )
+            .where(
+                PodcastEpisodeProgress.is_finished == False,
+                PodcastEpisodeProgress.position_seconds > 1,
+                or_(
+                    effective_duration <= 0,
+                    PodcastEpisodeProgress.position_seconds
+                    < effective_duration - PODCAST_END_EPSILON_SECONDS,
+                ),
+            )
             .order_by(PodcastEpisodeProgress.updated_at.desc())
+            .limit(limit)
         )
 
-        recently_played = []
-        offset = 0
-        batch_size = max(limit, 20)
-        while len(recently_played) < limit:
-            result = await db.execute(base_stmt.offset(offset).limit(batch_size))
-            rows = result.all()
-            if not rows:
-                break
+        result = await db.execute(stmt)
+        rows = result.all()
 
-            for episode, feed, progress in rows:
-                position = float(progress.position_seconds or 0.0)
-                duration_base = (
-                    float(progress.duration_seconds or 0.0)
-                    if progress.duration_seconds and progress.duration_seconds > 0
-                    else float(episode.duration_seconds or 0.0)
-                )
-                if position <= 1:
-                    continue
-                if bool(progress.is_finished):
-                    continue
-                if (
-                    duration_base > 0
-                    and position >= duration_base - PODCAST_END_EPSILON_SECONDS
-                ):
-                    continue
-
-                progress_percent = calculate_progress_percent(position, duration_base)
-                last_played_at = progress.last_synced_at or progress.updated_at
-                recently_played.append(
-                    {
-                        "episode": {
-                            "id": episode.id,
-                            "title": episode.title,
-                            "audio_url": episode.audio_url,
-                            "duration_seconds": episode.duration_seconds,
-                            "image_url": episode.image_url,
-                            "position_seconds": position,
-                            "progress_percent": progress_percent,
-                            "is_finished": bool(progress.is_finished),
-                        },
-                        "feed": {
-                            "id": feed.id,
-                            "title": feed.title,
-                            "image_url": feed.image_url,
-                        },
-                        "last_played_at": last_played_at.isoformat()
-                        if last_played_at
-                        else None,
-                    }
-                )
-                if len(recently_played) >= limit:
-                    break
-
-            if len(rows) < batch_size:
-                break
-            offset += batch_size
+        recently_played: List[Dict[str, Any]] = []
+        for episode, feed, progress in rows:
+            position = float(progress.position_seconds or 0.0)
+            duration_base = (
+                float(progress.duration_seconds or 0.0)
+                if progress.duration_seconds and progress.duration_seconds > 0
+                else float(episode.duration_seconds or 0.0)
+            )
+            progress_percent = calculate_progress_percent(position, duration_base)
+            last_played_at = progress.last_synced_at or progress.updated_at
+            recently_played.append(
+                {
+                    "episode": {
+                        "id": episode.id,
+                        "title": episode.title,
+                        "audio_url": episode.audio_url,
+                        "duration_seconds": episode.duration_seconds,
+                        "image_url": episode.image_url,
+                        "position_seconds": position,
+                        "progress_percent": progress_percent,
+                        "is_finished": bool(progress.is_finished),
+                    },
+                    "feed": {
+                        "id": feed.id,
+                        "title": feed.title,
+                        "image_url": feed.image_url,
+                    },
+                    "last_played_at": last_played_at.isoformat()
+                    if last_played_at
+                    else None,
+                }
+            )
 
         return recently_played
 
