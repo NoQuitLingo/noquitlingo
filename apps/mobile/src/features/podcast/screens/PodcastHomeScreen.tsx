@@ -18,7 +18,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSubscriptions, useTrendingPodcasts, usePodcastSearch } from "@lumoralingo/shared";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
-import { useDownloadStore } from "@lumoralingo/store";
+import {
+  selectCurrentEpisode,
+  selectIsPlaying,
+  useDownloadStore,
+  usePodcastStore,
+} from "@lumoralingo/store";
 import { downloadService } from "../../../services/DownloadService";
 import { usePodcastFavorites, usePodcastMutations } from "@lumoralingo/shared";
 import { formatDuration } from "@lumoralingo/shared";
@@ -133,6 +138,13 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.bg.elevated,
     borderColor: colorTokens.border.default,
   },
+  activeDownloadItem: {
+    borderColor: colorTokens.accent.primaryHex,
+  },
+  activeDownloadCover: {
+    borderColor: colorTokens.text.inverse,
+    borderWidth: 1,
+  },
   baseBorder: {
     backgroundColor: colorTokens.bg.base,
     borderColor: colorTokens.border.default,
@@ -224,6 +236,9 @@ export function PodcastHomeScreen() {
   } = usePodcastSearch(searchQuery, podcastQueryOptions);
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
+  const currentPodcastEpisode = usePodcastStore(selectCurrentEpisode);
+  const isCurrentPodcastPlaying = usePodcastStore(selectIsPlaying);
+  const isCurrentPodcastBuffering = usePodcastStore((state) => state.isBuffering);
   const { items: favoriteItems, isLoading: favoritesLoading } =
     usePodcastFavorites(200, 0, podcastQueryOptions);
   const { addFavorite, removeFavorite } = usePodcastMutations(podcastQueryOptions);
@@ -1053,6 +1068,11 @@ export function PodcastHomeScreen() {
             renderItem={({ item }) => {
               const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
               const isFinished = !!item.episode.is_finished;
+              const isCurrentDownloadEpisode =
+                currentPodcastEpisode?.id === item.episode.id;
+              const isDownloadEpisodeActive =
+                isCurrentDownloadEpisode &&
+                (isCurrentPodcastPlaying || isCurrentPodcastBuffering);
               const coverImageUrl = resolveDownloadedEpisodeCoverImageUrl(
                 item.episode.image_url,
                 downloadCoverImageByEpisodeId[item.episode.id],
@@ -1065,11 +1085,28 @@ export function PodcastHomeScreen() {
                   className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
                   activeOpacity={0.92}
                   onPress={() => handlePlay(item.episode.id)}
-                  style={styles.neutralBorder}
+                  style={[
+                    styles.neutralBorder,
+                    isDownloadEpisodeActive ? styles.activeDownloadItem : null,
+                  ]}
                 >
                   <TouchableOpacity
                     onPress={() => handlePlay(item.episode.id)}
                     className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
+                    style={
+                      isDownloadEpisodeActive ? styles.activeDownloadCover : null
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isCurrentPodcastBuffering && isCurrentDownloadEpisode
+                        ? "Podcast is loading"
+                        : isCurrentPodcastPlaying && isCurrentDownloadEpisode
+                          ? "Podcast is playing"
+                          : "Play podcast"
+                    }
+                    accessibilityState={{
+                      busy: isCurrentPodcastBuffering && isCurrentDownloadEpisode,
+                    }}
                   >
                     <PodcastArtworkImage
                       uri={coverImageUrl}
@@ -1077,9 +1114,20 @@ export function PodcastHomeScreen() {
                     />
                     <View
                       className="absolute inset-0 items-center justify-center"
-                      style={{ backgroundColor: DOWNLOAD_COVER_OVERLAY_COLOR }}
+                      style={{
+                        backgroundColor: isDownloadEpisodeActive
+                          ? `rgba(${colorTokens.accent.primaryRgb}, 0.64)`
+                          : DOWNLOAD_COVER_OVERLAY_COLOR,
+                      }}
                     >
-                      {isFinished ? (
+                      {isCurrentDownloadEpisode && isCurrentPodcastBuffering ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={colorTokens.text.inverse}
+                        />
+                      ) : isDownloadEpisodeActive ? (
+                        <Pause size={16} color={colorTokens.text.inverse} />
+                      ) : isFinished ? (
                         <CheckCircle size={16} color={colorTokens.semantic.success} />
                       ) : (
                         <PlayCircle size={16} color={colorTokens.text.inverse} />
