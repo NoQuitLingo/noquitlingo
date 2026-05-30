@@ -47,6 +47,9 @@ function persistCurrentDownloadedEpisodeCover(
   }
 
   if (matchingDownloads.length === 1) {
+    if (matchingDownloads[0]?.episode.image_url?.trim() === imageUrl) {
+      return;
+    }
     store.updateDownloadEpisode(
       episodeId,
       { image_url: imageUrl },
@@ -56,6 +59,12 @@ function persistCurrentDownloadedEpisodeCover(
   }
 
   void getActiveMobilePersistenceScope().then((scope) => {
+    const scopedDownload = matchingDownloads.find(
+      (download) => download.scopeId === scope.scopeId,
+    );
+    if (scopedDownload?.episode.image_url?.trim() === imageUrl) {
+      return;
+    }
     useDownloadStore
       .getState()
       .updateDownloadEpisode(episodeId, { image_url: imageUrl }, scope.scopeId);
