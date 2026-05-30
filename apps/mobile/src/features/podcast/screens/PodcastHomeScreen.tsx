@@ -805,6 +805,7 @@ export function PodcastHomeScreen() {
       {activeTab === "library" ? (
         <View className="flex-1 px-4 pt-4">
           <FlatList
+            key="podcast-library-grid"
             data={sortedSubscriptions}
             numColumns={2}
             keyExtractor={(item) => item.id.toString()}
