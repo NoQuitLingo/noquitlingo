@@ -144,6 +144,10 @@ const styles = StyleSheet.create({
   },
   activeDownloadCover: {
     borderColor: colorTokens.text.inverse,
+  },
+  downloadCoverShell: {
+    backgroundColor: colorTokens.bg.elevated,
+    borderColor: "transparent",
     borderWidth: 1,
   },
   baseBorder: {
@@ -1148,9 +1152,10 @@ export function PodcastHomeScreen() {
                   <TouchableOpacity
                     onPress={() => handlePlay(item.episode.id)}
                     className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
-                    style={
-                      isDownloadEpisodeActive ? styles.activeDownloadCover : null
-                    }
+                    style={[
+                      styles.downloadCoverShell,
+                      isDownloadEpisodeActive ? styles.activeDownloadCover : null,
+                    ]}
                     accessibilityRole="button"
                     accessibilityLabel={
                       isCurrentPodcastBuffering && isCurrentDownloadEpisode
