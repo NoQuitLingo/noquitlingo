@@ -95,11 +95,12 @@ import {
   formatDownloadSize,
   getRecentlyPlayedProgressPercent,
   groupFavoritesByFeed,
+  isSamePodcastEpisodeIdentity,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkImageUrls,
-  resolveDownloadedEpisodeCoverImageUrl,
+  resolveDownloadedEpisodeCoverImageUrls,
   normalizeTopTab,
   readStringParam,
   sortFavoritesByFavoriteTime,
@@ -465,6 +466,50 @@ export function PodcastHomeScreen() {
   useEffect(() => {
     void refreshDownloadedEpisodeMetadata();
   }, [refreshDownloadedEpisodeMetadata]);
+
+  useEffect(() => {
+    if (!downloadScopeKey || !currentPodcastEpisode?.id) {
+      return;
+    }
+
+    const imageUrl = resolvePodcastArtworkImageUrl(
+      currentPodcastEpisode,
+      resolveAssetUrl,
+    );
+    if (!imageUrl) {
+      return;
+    }
+
+    const store = useDownloadStore.getState();
+    const currentDownload = getScopedPodcastDownload(
+      store.downloads,
+      currentPodcastEpisode.id,
+      downloadScopeKey,
+    );
+    if (
+      !isSamePodcastEpisodeIdentity(
+        currentPodcastEpisode,
+        currentDownload?.episode,
+      )
+    ) {
+      return;
+    }
+
+    setDownloadCoverImageByEpisodeId((prev) =>
+      prev[currentPodcastEpisode.id] === imageUrl
+        ? prev
+        : { ...prev, [currentPodcastEpisode.id]: imageUrl },
+    );
+
+    const currentImageUrl = currentDownload?.episode.image_url?.trim();
+    if (currentDownload && currentImageUrl !== imageUrl) {
+      store.updateDownloadEpisode(
+        currentPodcastEpisode.id,
+        { image_url: imageUrl },
+        downloadScopeKey,
+      );
+    }
+  }, [currentPodcastEpisode, downloadScopeKey]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1068,16 +1113,25 @@ export function PodcastHomeScreen() {
             renderItem={({ item }) => {
               const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
               const isFinished = !!item.episode.is_finished;
-              const isCurrentDownloadEpisode =
-                currentPodcastEpisode?.id === item.episode.id;
-              const isDownloadEpisodeActive =
-                isCurrentDownloadEpisode &&
-                (isCurrentPodcastPlaying || isCurrentPodcastBuffering);
-              const coverImageUrl = resolveDownloadedEpisodeCoverImageUrl(
-                item.episode.image_url,
-                downloadCoverImageByEpisodeId[item.episode.id],
-                CARD_IMAGE_PLACEHOLDER,
-                resolveAssetUrl,
+              const isCurrentDownloadEpisode = isSamePodcastEpisodeIdentity(
+                currentPodcastEpisode,
+                item.episode,
+              );
+              const isDownloadEpisodeActive = isCurrentDownloadEpisode;
+              const currentEpisodeCoverImageUrls = isCurrentDownloadEpisode
+                ? resolvePodcastArtworkImageUrls(
+                    currentPodcastEpisode,
+                    resolveAssetUrl,
+                  )
+                : [];
+              const coverImageUrls = mergeArtworkImageUrls(
+                currentEpisodeCoverImageUrls,
+                resolveDownloadedEpisodeCoverImageUrls(
+                  item.episode.image_url,
+                  downloadCoverImageByEpisodeId[item.episode.id],
+                  CARD_IMAGE_PLACEHOLDER,
+                  resolveAssetUrl,
+                ),
               );
 
               return (
@@ -1109,7 +1163,7 @@ export function PodcastHomeScreen() {
                     }}
                   >
                     <PodcastArtworkImage
-                      uri={coverImageUrl}
+                      uris={coverImageUrls}
                       className="h-full w-full"
                     />
                     <View
@@ -1125,7 +1179,7 @@ export function PodcastHomeScreen() {
                           size="small"
                           color={colorTokens.text.inverse}
                         />
-                      ) : isDownloadEpisodeActive ? (
+                      ) : isCurrentDownloadEpisode && isCurrentPodcastPlaying ? (
                         <Pause size={16} color={colorTokens.text.inverse} />
                       ) : isFinished ? (
                         <CheckCircle size={16} color={colorTokens.semantic.success} />

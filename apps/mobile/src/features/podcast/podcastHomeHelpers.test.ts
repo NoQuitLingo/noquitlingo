@@ -7,11 +7,13 @@ import {
   formatDownloadSize,
   getRecentlyPlayedProgressPercent,
   groupFavoritesByFeed,
+  isSamePodcastEpisodeIdentity,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkImageUrls,
   resolveDownloadedEpisodeCoverImageUrl,
+  resolveDownloadedEpisodeCoverImageUrls,
   normalizeTopTab,
   readStringParam,
   sortFavoritesByFavoriteTime,
@@ -263,5 +265,59 @@ describe("podcastHomeHelpers", () => {
         "https://example.com/placeholder.jpg",
       ),
     ).toBe("https://example.com/feed-cover.jpg");
+  });
+
+  it("tries hydrated downloaded artwork before stale persisted episode artwork", () => {
+    const urls = resolveDownloadedEpisodeCoverImageUrls(
+      "https://cdn.example.com/stale-or-blocked.jpg",
+      "/api/podcast/feed/7/artwork?variant=thumb",
+      "",
+      (value?: string | null) =>
+        value?.startsWith("/") ? `https://api.test${value}` : value?.trim(),
+    );
+
+    expect(urls).toEqual([
+      "https://api.test/api/podcast/feed/7/artwork?variant=thumb",
+      "https://cdn.example.com/stale-or-blocked.jpg",
+    ]);
+    expect(
+      resolveDownloadedEpisodeCoverImageUrl(
+        "https://cdn.example.com/stale-or-blocked.jpg",
+        "/api/podcast/feed/7/artwork?variant=thumb",
+        "",
+        (value?: string | null) =>
+          value?.startsWith("/") ? `https://api.test${value}` : value?.trim(),
+      ),
+    ).toBe("https://api.test/api/podcast/feed/7/artwork?variant=thumb");
+  });
+
+  it("matches current podcast episodes by id plus guid or audio url", () => {
+    expect(
+      isSamePodcastEpisodeIdentity(
+        { id: 42, guid: "episode-guid", audio_url: "https://a.test/1.mp3" },
+        { id: 42, guid: "episode-guid", audio_url: "https://b.test/1.mp3" },
+      ),
+    ).toBe(true);
+
+    expect(
+      isSamePodcastEpisodeIdentity(
+        { id: 42, audio_url: "https://a.test/1.mp3" },
+        { id: 42, audio_url: "https://a.test/1.mp3" },
+      ),
+    ).toBe(true);
+
+    expect(
+      isSamePodcastEpisodeIdentity(
+        { id: 42, guid: "account-a", audio_url: "https://a.test/1.mp3" },
+        { id: 42, guid: "account-b", audio_url: "https://a.test/1.mp3" },
+      ),
+    ).toBe(false);
+
+    expect(
+      isSamePodcastEpisodeIdentity(
+        { id: 42, audio_url: "https://a.test/1.mp3" },
+        { id: 42, audio_url: "https://b.test/1.mp3" },
+      ),
+    ).toBe(false);
   });
 });

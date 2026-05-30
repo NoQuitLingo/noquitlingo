@@ -62,6 +62,12 @@ type DownloadEpisodeMetadataItem = {
   } | null;
 };
 
+type PodcastEpisodeIdentityCandidate = {
+  id?: number | null;
+  guid?: string | null;
+  audio_url?: string | null;
+};
+
 const cleanUrl = (value?: string | null) => {
   const trimmed = value?.trim();
   return trimmed || undefined;
@@ -148,15 +154,57 @@ export const buildDownloadCoverImageMap = (
   return coverByEpisodeId;
 };
 
+export const isSamePodcastEpisodeIdentity = (
+  left: PodcastEpisodeIdentityCandidate | null | undefined,
+  right: PodcastEpisodeIdentityCandidate | null | undefined,
+) => {
+  if (!left?.id || !right?.id || left.id !== right.id) {
+    return false;
+  }
+
+  const leftGuid = cleanUrl(left.guid);
+  const rightGuid = cleanUrl(right.guid);
+  if (leftGuid && rightGuid) {
+    return leftGuid === rightGuid;
+  }
+
+  const leftAudioUrl = cleanUrl(left.audio_url);
+  const rightAudioUrl = cleanUrl(right.audio_url);
+  if (leftAudioUrl && rightAudioUrl) {
+    return leftAudioUrl === rightAudioUrl;
+  }
+
+  return false;
+};
+
+export const resolveDownloadedEpisodeCoverImageUrls = (
+  episodeImageUrl: string | null | undefined,
+  hydratedImageUrl: string | null | undefined,
+  placeholderImageUrl: string,
+  resolver: PodcastArtworkUrlResolver = identityUrlResolver,
+) => {
+  const urls = [
+    resolveCandidateUrl(hydratedImageUrl, resolver),
+    resolveCandidateUrl(episodeImageUrl, resolver),
+    cleanUrl(placeholderImageUrl),
+  ];
+  return urls.filter(
+    (url, index): url is string => Boolean(url) && urls.indexOf(url) === index,
+  );
+};
+
 export const resolveDownloadedEpisodeCoverImageUrl = (
   episodeImageUrl: string | null | undefined,
   hydratedImageUrl: string | null | undefined,
   placeholderImageUrl: string,
   resolver: PodcastArtworkUrlResolver = identityUrlResolver,
 ) =>
-  resolveCandidateUrl(episodeImageUrl, resolver) ||
-  resolveCandidateUrl(hydratedImageUrl, resolver) ||
-  placeholderImageUrl;
+  resolveDownloadedEpisodeCoverImageUrls(
+    episodeImageUrl,
+    hydratedImageUrl,
+    placeholderImageUrl,
+    resolver,
+  )[0] || placeholderImageUrl;
 
 export const formatDownloadSize = (bytes: number) =>
   `${(bytes / 1024 / 1024).toFixed(1)} MB`;

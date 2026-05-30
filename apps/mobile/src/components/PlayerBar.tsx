@@ -11,9 +11,11 @@ import {
   usePodcastStore,
   selectCurrentEpisode,
   selectIsPlaying,
+  useDownloadStore,
 } from "@lumoralingo/store";
 import { Music, Play, Pause, X } from "lucide-react-native";
 import { audioService } from "../services/AudioService";
+import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {
   isTabNavigatorPath,
   mobileRoutes,
@@ -30,6 +32,35 @@ import {
 } from "./podcast/podcastStyles";
 
 const PLAYER_ICON_COLOR = "#ffffff";
+
+function persistCurrentDownloadedEpisodeCover(
+  episodeId: number,
+  imageUrl: string,
+) {
+  const store = useDownloadStore.getState();
+  const matchingDownloads = Object.values(store.downloads).filter(
+    (download) => download.episode?.id === episodeId,
+  );
+
+  if (matchingDownloads.length === 0) {
+    return;
+  }
+
+  if (matchingDownloads.length === 1) {
+    store.updateDownloadEpisode(
+      episodeId,
+      { image_url: imageUrl },
+      matchingDownloads[0]?.scopeId,
+    );
+    return;
+  }
+
+  void getActiveMobilePersistenceScope().then((scope) => {
+    useDownloadStore
+      .getState()
+      .updateDownloadEpisode(episodeId, { image_url: imageUrl }, scope.scopeId);
+  });
+}
 
 export default function PlayerBar() {
   const router = useRouter();
@@ -63,6 +94,10 @@ export default function PlayerBar() {
   };
 
   const closePlayer = () => {
+    const imageUrl = currentEpisode.image_url?.trim();
+    if (imageUrl) {
+      persistCurrentDownloadedEpisodeCover(currentEpisode.id, imageUrl);
+    }
     usePodcastStore.getState().reset();
     void audioService.unload();
   };
