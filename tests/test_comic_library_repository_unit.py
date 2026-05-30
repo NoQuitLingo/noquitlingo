@@ -2,7 +2,7 @@ from io import BytesIO
 
 from PIL import Image
 
-from app.services.content import comic_cover_service
+from app.services.content.comic import comic_cover_service
 from app.services.content_providers.comic.library_repository import ComicLibraryRepository
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
 

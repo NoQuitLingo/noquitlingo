@@ -2,7 +2,7 @@ import hashlib
 
 import pytest
 
-from app.services.content.content_analysis import (
+from app.services.content.core.content_analysis import (
     FIRST_WORDS_LIMIT,
     ContentAnalysisService,
 )
@@ -52,7 +52,7 @@ async def test_analyze_article_parses_response_and_filters_topics(monkeypatch):
             "\n```"
         )
 
-    from app.services.content import content_analysis as module
+    from app.services.content.core import content_analysis as module
 
     monkeypatch.setattr(module.llm_service, "chat_complete", fake_chat_complete)
 
@@ -73,7 +73,7 @@ async def test_analyze_article_returns_none_on_invalid_json(monkeypatch):
     async def fake_chat_complete(_messages, _temperature):
         return "not-json"
 
-    from app.services.content import content_analysis as module
+    from app.services.content.core import content_analysis as module
 
     monkeypatch.setattr(module.llm_service, "chat_complete", fake_chat_complete)
 
@@ -103,7 +103,7 @@ async def test_analyze_all_epubs_returns_zero_stats_when_dir_missing(
 ):
     service = ContentAnalysisService()
 
-    from app.services.content import content_analysis as module
+    from app.services.content.core import content_analysis as module
 
     class FakeProvider:
         EPUB_DIR = tmp_path / "missing"
@@ -130,7 +130,7 @@ async def test_analyze_all_epubs_filters_cached_short_toc_and_failures(
     long_text = " ".join(["word"] * 60)
     short_text = " ".join(["word"] * 10)
 
-    from app.services.content import content_analysis as module
+    from app.services.content.core import content_analysis as module
 
     class FakeProvider:
         EPUB_DIR = epub_dir
@@ -182,7 +182,7 @@ async def test_analyze_all_epubs_triggers_circuit_breaker(monkeypatch, tmp_path)
 
     long_text = " ".join(["word"] * 60)
 
-    from app.services.content import content_analysis as module
+    from app.services.content.core import content_analysis as module
 
     class FakeProvider:
         EPUB_DIR = epub_dir
@@ -252,7 +252,7 @@ async def test_get_cached_overviews_returns_mapped_values(monkeypatch):
         async def __aexit__(self, exc_type, exc_val, exc_tb):
             return None
 
-    from app.services.content import content_analysis as module
+    from app.services.content.core import content_analysis as module
 
     monkeypatch.setattr(module, "AsyncSessionLocal", lambda: FakeSessionContext())
 

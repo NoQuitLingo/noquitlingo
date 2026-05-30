@@ -2,8 +2,8 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models.orm import ContentSource, DownloadRecord, SourceItem, SourceItemUnit
-from app.services.content import reading_content_indexer
-from app.services.content.reading_content_indexer import index_reading_content
+from app.services.content.reading import reading_content_indexer
+from app.services.content.reading.reading_content_indexer import index_reading_content
 
 
 @pytest.fixture(autouse=True)

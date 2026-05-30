@@ -1,7 +1,7 @@
 import React from "react";
 import { ActivityIndicator } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { usePodcastStore } from "@lumoralingo/store";
+import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 
 const mockRouter = {
   push: jest.fn(),
@@ -27,10 +27,25 @@ jest.mock("../services/AudioService", () => ({
   },
 }));
 
+jest.mock("../lib/persistenceScope", () => ({
+  __esModule: true,
+  getActiveMobilePersistenceScope: jest.fn(() =>
+    Promise.resolve({
+      accountId: "account-a",
+      backendBaseUrl: "https://api-a.test",
+      scopeId: "scope-a",
+    }),
+  ),
+}));
+
 import { audioService } from "../services/AudioService";
+import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import PlayerBar from "./PlayerBar";
 
 const mockAudioService = jest.mocked(audioService);
+const mockGetActiveMobilePersistenceScope = jest.mocked(
+  getActiveMobilePersistenceScope,
+);
 
 describe("PlayerBar podcast loading state under Jest", () => {
   beforeEach(() => {
@@ -46,11 +61,13 @@ describe("PlayerBar podcast loading state under Jest", () => {
       } as any);
       store.setIsPlaying(false);
       store.setBuffering(true);
+      useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
     });
     mockRouter.push.mockClear();
     mockAudioService.pause.mockClear();
     mockAudioService.resume.mockClear();
     mockAudioService.unload.mockClear();
+    mockGetActiveMobilePersistenceScope.mockClear();
   });
 
   it("shows loading instead of paused while the current episode is buffering", () => {
@@ -103,5 +120,98 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(mockAudioService.resume).not.toHaveBeenCalled();
     expect(mockRouter.push).not.toHaveBeenCalled();
     expect(usePodcastStore.getState().currentEpisode).toBeNull();
+  });
+
+  it("preserves current cover art in downloaded episode metadata before closing", () => {
+    act(() => {
+      useDownloadStore.setState({
+        activeDownloads: {},
+        downloads: {
+          "42": {
+            episode: {
+              id: 42,
+              title: "Episode under test",
+              audio_url: "https://example.com/audio.mp3",
+              image_url: "",
+            } as any,
+            localPath: "file:///episode.mp3",
+            size: 1024,
+            downloadedAt: 1,
+          },
+        },
+      });
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Episode under test",
+        audio_url: "https://example.com/audio.mp3",
+        duration_seconds: 600,
+        image_url: "https://example.com/cover.jpg",
+      } as any);
+    });
+
+    render(<PlayerBar />);
+
+    fireEvent.press(screen.getByLabelText("Close podcast mini player"));
+
+    expect(useDownloadStore.getState().downloads["42"]?.episode.image_url).toBe(
+      "https://example.com/cover.jpg",
+    );
+  });
+
+  it("scopes cover preservation when duplicate episode ids exist", async () => {
+    act(() => {
+      useDownloadStore.setState({
+        activeDownloads: {},
+        downloads: {
+          "scope-a:42": {
+            episode: {
+              id: 42,
+              title: "Episode under test",
+              audio_url: "https://example.com/audio.mp3",
+              image_url: "",
+            } as any,
+            localPath: "file:///episode-a.mp3",
+            size: 1024,
+            downloadedAt: 1,
+            scopeId: "scope-a",
+          },
+          "scope-b:42": {
+            episode: {
+              id: 42,
+              title: "Episode under test",
+              audio_url: "https://example.com/audio.mp3",
+              image_url: "https://example.com/other-account.jpg",
+            } as any,
+            localPath: "file:///episode-b.mp3",
+            size: 1024,
+            downloadedAt: 1,
+            scopeId: "scope-b",
+          },
+        },
+      });
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Episode under test",
+        audio_url: "https://example.com/audio.mp3",
+        duration_seconds: 600,
+        image_url: "https://example.com/cover.jpg",
+      } as any);
+    });
+
+    render(<PlayerBar />);
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Close podcast mini player"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const downloads = useDownloadStore.getState().downloads;
+    expect(downloads["scope-a:42"]?.episode.image_url).toBe(
+      "https://example.com/cover.jpg",
+    );
+    expect(downloads["scope-b:42"]?.episode.image_url).toBe(
+      "https://example.com/other-account.jpg",
+    );
   });
 });

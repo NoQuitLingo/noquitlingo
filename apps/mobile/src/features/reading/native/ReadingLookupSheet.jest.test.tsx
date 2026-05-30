@@ -1,6 +1,6 @@
 import React, { act, type ReactNode } from "react";
-import { ScrollView } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ReadingLookupSheet } from "./ReadingLookupSheet";
@@ -18,30 +18,6 @@ function renderWithSafeArea(element: React.ReactElement) {
       </SafeAreaProvider>
     ),
   });
-}
-
-function makePanResponderEvent(previousPageY: number, currentPageY: number, time: number) {
-  return {
-    nativeEvent: {
-      touches: [{ pageX: 0, pageY: currentPageY }],
-    },
-    touchHistory: {
-      touchBank: [
-        {
-          touchActive: true,
-          previousPageX: 0,
-          previousPageY,
-          currentPageX: 0,
-          currentPageY,
-          previousTimeStamp: time - 1,
-          currentTimeStamp: time,
-        },
-      ],
-      numberActiveTouches: 1,
-      indexOfSingleActiveTouch: 0,
-      mostRecentTimeStamp: time,
-    },
-  } as any;
 }
 
 describe("ReadingLookupSheet under Jest", () => {
@@ -121,56 +97,33 @@ describe("ReadingLookupSheet under Jest", () => {
       />,
     );
 
-    const scrollView = view.UNSAFE_getByType(ScrollView);
+    const scrollView = view.UNSAFE_getByType(BottomSheetScrollView);
 
-    expect(scrollView.props.style).toMatchObject({ flexShrink: 1 });
+    expect(scrollView.props.style).toMatchObject({ flex: 1 });
     expect(scrollView.props.contentContainerStyle).toMatchObject({
       paddingBottom: expect.any(Number),
     });
   });
 
-  it("closes from a downward drag on the visible handle area", async () => {
-    jest.useFakeTimers();
+  it("closes from the backdrop and exposes a drag handle", () => {
     const onClose = jest.fn();
-    try {
-      renderWithSafeArea(
-        <ReadingLookupSheet
-          visible={true}
-          loadFailed={false}
-          items={[]}
-          onClose={onClose}
-          onJumpToSentence={jest.fn()}
-          onDeleteItem={jest.fn()}
-        />,
-      );
+    renderWithSafeArea(
+      <ReadingLookupSheet
+        visible={true}
+        loadFailed={false}
+        items={[]}
+        onClose={onClose}
+        onJumpToSentence={jest.fn()}
+        onDeleteItem={jest.fn()}
+      />,
+    );
 
-      const dragArea = screen.getByTestId("lookup-drag-area");
+    expect(screen.getByTestId("lookup-drag-area")).toBeTruthy();
+    expect(screen.getByTestId("lookup-drag-handle")).toBeTruthy();
 
-      const startEvent = makePanResponderEvent(0, 0, 1);
-      const moveIntentEvent = makePanResponderEvent(0, 24, 2);
-      const moveEvent = makePanResponderEvent(24, 144, 3);
+    fireEvent.press(screen.getByTestId("lookup-backdrop"));
 
-      dragArea.props.onStartShouldSetResponderCapture(startEvent);
-      expect(dragArea.props.onStartShouldSetResponder(startEvent)).toBe(true);
-      dragArea.props.onMoveShouldSetResponderCapture(moveIntentEvent);
-      expect(dragArea.props.onMoveShouldSetResponder(moveIntentEvent)).toBe(true);
-      expect(typeof dragArea.props.onResponderMove).toBe("function");
-
-      await act(async () => {
-        dragArea.props.onResponderMove(moveEvent);
-        dragArea.props.onResponderRelease(moveEvent);
-        jest.runOnlyPendingTimers();
-      });
-
-      const backdrop = screen.getByTestId("lookup-backdrop");
-      expect(backdrop.props.pointerEvents).toBe("none");
-      expect(backdrop.props.style).toMatchObject({
-        backgroundColor: "transparent",
-      });
-      expect(onClose).toHaveBeenCalledTimes(1);
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("only mounts the sheet when visible is true", () => {
@@ -201,8 +154,8 @@ describe("ReadingLookupSheet under Jest", () => {
     expect(screen.getByTestId("lookup-modal")).toBeTruthy();
   });
 
-  it("uses no modal animation so the backdrop disappears immediately", () => {
-    renderWithSafeArea(
+  it("uses a pan-down-close bottom sheet", () => {
+    const view = renderWithSafeArea(
       <ReadingLookupSheet
         visible={true}
         loadFailed={false}
@@ -213,8 +166,9 @@ describe("ReadingLookupSheet under Jest", () => {
       />,
     );
 
-    const modal = screen.getByTestId("lookup-modal");
+    const modal = view.UNSAFE_getByType(BottomSheetModal);
 
-    expect(modal.props.animationType).toBe("none");
+    expect(modal.props.enablePanDownToClose).toBe(true);
+    expect(modal.props.snapPoints).toEqual([expect.any(Number)]);
   });
 });

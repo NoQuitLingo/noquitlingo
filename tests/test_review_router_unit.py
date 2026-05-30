@@ -289,7 +289,7 @@ async def test_get_memory_curve_and_context_and_undo(monkeypatch):
         metadata={"filename": "book.epub"},
     )
 
-    import app.services.content.content_service as content_service_module
+    import app.services.content.core.content_service as content_service_module
 
     async def _get_content(**_kwargs):
         return bundle

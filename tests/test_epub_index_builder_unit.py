@@ -1,5 +1,5 @@
-from app.services.content.content_catalog_service import build_article_capabilities
-from app.services.content.epub_index_builder import build_epub_unit_index_entries
+from app.services.content.core.content_catalog_service import build_article_capabilities
+from app.services.content.reading.epub_index_builder import build_epub_unit_index_entries
 
 
 class FakeEpubProvider:

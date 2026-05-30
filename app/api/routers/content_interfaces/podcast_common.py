@@ -11,8 +11,8 @@ from app.models.content.podcast_schemas import (
     FeedResponse,
     PodcastArtworkResource,
 )
-from app.services.content.podcast_upstream import BROWSER_USER_AGENT
-from app.services.content.resource_paths import content_paths
+from app.services.content.podcast.podcast_upstream import BROWSER_USER_AGENT
+from app.services.content.core.resource_paths import content_paths
 
 logger = logging.getLogger(__name__)
 

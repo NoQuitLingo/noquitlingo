@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
-from app.services.content import podcast_proxy_cache_service, podcast_upstream
+from app.services.content.podcast import podcast_upstream
 
 
 def test_download_routes_accept_query_token_auth():
@@ -135,15 +135,20 @@ def _patch_httpx(monkeypatch):
     monkeypatch.setattr(podcast_upstream.httpx, "AsyncClient", _FakeClient)
     monkeypatch.setattr(podcast_upstream, "PODCAST_RETRY_DELAYS", (0, 0))
 
-    # Existing tests exercise the legacy pass-through path. Force cache
-    # admission to refuse so those assertions still describe real behavior.
-    async def _refuse_admission(*, episode_id, upstream_url):
+    # Existing tests exercise the pass-through path. Force cache misses and
+    # suppress the background download task so assertions stay focused on the
+    # streaming response.
+    def _cache_miss(episode_id):
+        return False
+
+    async def _ignore_background_download(*args, **kwargs):
         return None
 
+    monkeypatch.setattr(router.podcast_file_store, "is_complete", _cache_miss)
     monkeypatch.setattr(
-        podcast_proxy_cache_service.podcast_proxy_cache,
-        "acquire",
-        _refuse_admission,
+        router.podcast_file_store,
+        "need_download",
+        _ignore_background_download,
     )
 
 

@@ -13,10 +13,11 @@ from app.services.core.log_collector import (
 
 
 class CacheService:
-    def __init__(self) -> None:
+    def __init__(self, max_entries: int = 2000) -> None:
         self._backend = (settings.CACHE_BACKEND or "memory").strip().lower()
         self._prefix = (settings.CACHE_KEY_PREFIX or "v1").strip() or "v1"
         self._default_ttl = max(int(settings.CACHE_DEFAULT_TTL_SECONDS or 120), 1)
+        self._max_entries = max(int(max_entries), 100)
         self._memory_store: dict[str, tuple[float, Any]] = {}
         self._version_store: dict[str, int] = {}
         self._version_bump_times: dict[str, float] = {}
@@ -57,11 +58,56 @@ class CacheService:
         ttl = max(int(ttl_seconds or self._default_ttl), 1)
         expires_at = time.time() + ttl
         async with self._lock:
+            if key not in self._memory_store:
+                self._evict_if_full()
             self._memory_store[key] = (expires_at, copy.deepcopy(value))
 
     async def delete(self, key: str) -> None:
         async with self._lock:
             self._memory_store.pop(key, None)
+
+    def _evict_if_full(self) -> None:
+        if len(self._memory_store) < self._max_entries:
+            return
+        now = time.time()
+        for k, (expires_at, _) in self._memory_store.items():
+            if expires_at <= now:
+                self._memory_store.pop(k, None)
+                return
+        oldest_key, _ = min(
+            self._memory_store.items(), key=lambda item: item[1][0]
+        )
+        self._memory_store.pop(oldest_key, None)
+
+    async def evict_expired(self) -> int:
+        now = time.time()
+        removed = 0
+        async with self._lock:
+            for key, (expires_at, _) in list(self._memory_store.items()):
+                if expires_at <= now:
+                    self._memory_store.pop(key, None)
+                    removed += 1
+        return removed
+
+    async def prune_version_store(self) -> int:
+        active_domains: set[tuple[str, str]] = set()
+        async with self._lock:
+            for key in self._memory_store:
+                parts = key.split(":")
+                if len(parts) >= 4 and parts[0] == "v1":
+                    active_domains.add((parts[1], parts[2]))
+
+            removed = 0
+            for version_key in list(self._version_store.keys()):
+                ver_parts = version_key.split(":")
+                if len(ver_parts) >= 5 and ver_parts[0] == "v1":
+                    domain = ver_parts[2]
+                    user_part = ver_parts[4] if len(ver_parts) > 4 else ""
+                    if (domain, user_part) not in active_domains:
+                        self._version_store.pop(version_key, None)
+                        self._version_bump_times.pop(version_key, None)
+                        removed += 1
+        return removed
 
     async def get_version(self, domain: str, user_id: str) -> int:
         key = self.namespaced("ver", domain, "u", user_id)

@@ -1,11 +1,102 @@
 import Module from "node:module";
 import React from "react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 
 import {
   createReactNativeMock,
   createSafeAreaContextMock,
 } from "./reactNativeTestingMocks";
+
+vi.mock("@gorhom/bottom-sheet", async () => {
+  const ReactModule = (await import("react")).default;
+
+  type HostComponentProps = { children?: React.ReactNode } & Record<
+    string,
+    unknown
+  >;
+
+  const createHostComponent = (name: string) => {
+    const Component = ReactModule.forwardRef<unknown, HostComponentProps>(
+      (props, ref) => {
+        const { children, ...rest } = props;
+        return ReactModule.createElement(
+          name,
+          { ...rest, ref },
+          children as React.ReactNode,
+        );
+      },
+    );
+    Component.displayName = name;
+    return Component;
+  };
+
+  type BottomSheetModalMockProps = Record<string, unknown> & {
+    backdropComponent?: React.ComponentType<Record<string, unknown>>;
+    children?: React.ReactNode;
+    handleComponent?: React.ComponentType<Record<string, unknown>>;
+    onDismiss?: () => void;
+  };
+
+  const BottomSheetModal = ReactModule.forwardRef<unknown, BottomSheetModalMockProps>(
+    (props, ref) => {
+      const {
+        backdropComponent: BackdropComponent,
+        children,
+        handleComponent: HandleComponent,
+        onDismiss,
+        ...rest
+      } = props;
+
+      const dismiss = typeof onDismiss === "function" ? onDismiss : undefined;
+      const Backdrop = BackdropComponent as
+        | React.ComponentType<Record<string, unknown>>
+        | undefined;
+      const Handle = HandleComponent as React.ComponentType | undefined;
+
+      ReactModule.useImperativeHandle(ref, () => ({
+        close: () => dismiss?.(),
+        collapse: () => undefined,
+        dismiss: () => dismiss?.(),
+        expand: () => undefined,
+        forceClose: () => dismiss?.(),
+        present: () => undefined,
+        snapToIndex: () => undefined,
+        snapToPosition: () => undefined,
+      }));
+
+      return ReactModule.createElement(
+        "BottomSheetModal",
+        { ...rest, onDismiss: dismiss, ref },
+        Backdrop
+          ? ReactModule.createElement(Backdrop, {
+              animatedIndex: { value: 0 },
+              animatedPosition: { value: 0 },
+              style: {
+                bottom: 0,
+                left: 0,
+                position: "absolute",
+                right: 0,
+                top: 0,
+              },
+            })
+          : null,
+        Handle ? ReactModule.createElement(Handle) : null,
+        children as React.ReactNode,
+      );
+    },
+  );
+  BottomSheetModal.displayName = "BottomSheetModal";
+
+  return {
+    __esModule: true,
+    default: createHostComponent("BottomSheet"),
+    BottomSheetBackdrop: createHostComponent("BottomSheetBackdrop"),
+    BottomSheetModal,
+    BottomSheetModalProvider: createHostComponent("BottomSheetModalProvider"),
+    BottomSheetScrollView: createHostComponent("ScrollView"),
+    BottomSheetView: createHostComponent("View"),
+  };
+});
 
 type CommonJsModuleLoader = (
   request: string,
@@ -17,10 +108,10 @@ type ModuleWithLoader = typeof Module & {
   _load: CommonJsModuleLoader;
 };
 
-type ExpoImageMockProps = {
-  children?: React.ReactNode;
-  [key: string]: unknown;
-};
+type ExpoImageMockProps = { children?: React.ReactNode } & Record<
+  string,
+  unknown
+>;
 
 const patchKey = Symbol.for("lumoralingo.mobile.rntlModuleLoaderPatch");
 const globalWithPatch = globalThis as typeof globalThis & {
@@ -35,9 +126,12 @@ if (!globalWithPatch[patchKey]) {
   // out for any RNTL test that transitively imports a component using
   // expo-image (NavCards, SourceShelfGrid, podcast artwork, comic screens).
   const expoImageMock = {
-    Image: React.forwardRef<unknown, ExpoImageMockProps>(
-      ({ children: _children, ...props }, ref) =>
-        React.createElement("ExpoImage", { ...props, ref }),
+    Image: React.forwardRef<unknown, ExpoImageMockProps>((props, ref) =>
+      React.createElement(
+        "ExpoImage",
+        { ...props, ref },
+        props.children as React.ReactNode,
+      ),
     ),
   };
   const moduleWithLoader = Module as ModuleWithLoader;

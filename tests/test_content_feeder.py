@@ -8,7 +8,7 @@ from app.models.content.content_schemas import (
     ContentSentence,
     SourceType,
 )
-from app.services.content.content_feeder import ContentFeeder
+from app.services.content.core.content_feeder import ContentFeeder
 
 
 class _FakeExample:
@@ -47,7 +47,7 @@ async def test_get_next_content_returns_fallback_when_lookup_empty(monkeypatch):
     async def fake_lookup_collins(_word: str):
         return _FakeParsed(False, None)
 
-    from app.services.content import content_feeder as module
+    from app.services.content.core import content_feeder as module
 
     monkeypatch.setattr(
         module.dictionary_query_service, "lookup_collins", fake_lookup_collins
@@ -69,7 +69,7 @@ async def test_get_next_content_returns_dictionary_example(monkeypatch):
         )
         return _FakeParsed(True, _FakeEntry([sense]))
 
-    from app.services.content import content_feeder as module
+    from app.services.content.core import content_feeder as module
 
     monkeypatch.setattr(
         module.dictionary_query_service, "lookup_collins", fake_lookup_collins
@@ -91,7 +91,7 @@ async def test_get_next_content_deduplicates_used_example(monkeypatch):
         sense = _FakeSense("meaning", [_FakeExample("Same example")])
         return _FakeParsed(True, _FakeEntry([sense]))
 
-    from app.services.content import content_feeder as module
+    from app.services.content.core import content_feeder as module
 
     monkeypatch.setattr(
         module.dictionary_query_service, "lookup_collins", fake_lookup_collins
@@ -115,7 +115,7 @@ async def test_get_all_examples_returns_grouped_result(monkeypatch):
         ]
         return _FakeParsed(True, _FakeEntry(senses))
 
-    from app.services.content import content_feeder as module
+    from app.services.content.core import content_feeder as module
 
     monkeypatch.setattr(
         module.dictionary_query_service, "lookup_collins", fake_lookup_collins
@@ -168,14 +168,14 @@ async def test_get_next_content_content_mode_with_highlights_and_wsd(monkeypatch
         )
     )
 
-    from app.services.content import content_feeder as module
+    from app.services.content.core import content_feeder as module
 
     monkeypatch.setattr(
         module.dictionary_query_service, "lookup_collins", fake_lookup_collins
     )
     monkeypatch.setattr(feeder, "_disambiguate_word_sense", fake_wsd)
     monkeypatch.setitem(
-        sys.modules, "app.services.content.content_service", fake_content_service_mod
+        sys.modules, "app.services.content.core.content_service", fake_content_service_mod
     )
     monkeypatch.setitem(
         sys.modules,
@@ -220,7 +220,7 @@ async def test_get_next_content_content_mode_returns_none_at_end(monkeypatch):
         content_service=types.SimpleNamespace(get_content=fake_get_content)
     )
     monkeypatch.setitem(
-        sys.modules, "app.services.content.content_service", fake_content_service_mod
+        sys.modules, "app.services.content.core.content_service", fake_content_service_mod
     )
 
     result = await feeder.get_next_content(

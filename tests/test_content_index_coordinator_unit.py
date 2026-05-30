@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from app.services.content.content_index_coordinator import (
+from app.services.content.index.content_index_coordinator import (
     ContentIndexCoordinator,
     ContentIndexRunContext,
 )

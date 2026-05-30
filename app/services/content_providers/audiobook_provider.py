@@ -33,7 +33,7 @@ from app.models.content.content_schemas import (
     BlockType,
     SourceType,
 )
-from app.services.content.resource_paths import content_paths
+from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
 
 logger = logging.getLogger(__name__)

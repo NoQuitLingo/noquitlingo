@@ -11,7 +11,7 @@ from app.models.orm import (
     UserSourceSubscription,
 )
 from app.models.content.source_subscription_schemas import LearningMode
-from app.services.content import source_subscription_service
+from app.services.content.subscription import source_subscription_service
 
 
 @pytest.mark.asyncio

@@ -10,7 +10,7 @@ from app.models.content.podcast_schemas import (
     StartTranscriptionRequest,
     TranscribeResponse,
 )
-from app.services.content import podcast_transcription_service
+from app.services.content.podcast import podcast_transcription_service
 
 router = APIRouter()
 

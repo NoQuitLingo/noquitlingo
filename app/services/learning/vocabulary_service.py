@@ -7,7 +7,7 @@ from app.core.datetime_utils import utc_now
 from app.models.orm import VocabLearningLog
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
-from app.services.content import source_title_service
+from app.services.content.subscription import source_title_service
 from app.services.learning import vocabulary_usage_pipeline
 
 

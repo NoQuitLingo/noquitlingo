@@ -10,9 +10,9 @@ from app.models.content.source_subscription_schemas import (
     SourceCollectionSummary,
 )
 from app.models.orm import ContentSource, DownloadRecord, SourceItem, UserSourceSubscription
-from app.services.content import remote_reading_cover_cache_service
-from app.services.content import source_summary_service
-from app.services.content import visual_reading_library_service
+from app.services.content.reading import remote_reading_cover_cache_service
+from app.services.content.subscription import source_summary_service
+from app.services.content.reading import visual_reading_library_service
 
 
 def _data_image_uri(color: str = "blue") -> str:

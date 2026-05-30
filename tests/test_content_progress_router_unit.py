@@ -10,7 +10,7 @@ from app.models.content.content_schemas import (
     ContentAnchor,
     ContentProgressRequest,
 )
-from app.services.content import content_progress_service as service
+from app.services.content.core import content_progress_service as service
 
 
 class _FakeDb:

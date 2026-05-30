@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.config import Settings
-from app.services.content.podcast_feed_service import PodcastFeedService
+from app.services.content.podcast.podcast_feed_service import PodcastFeedService
 
 
 class _ExecResult:
@@ -135,10 +135,10 @@ async def test_parse_feed_extracts_metadata_and_audio_entries(monkeypatch):
         return fake_feed
 
     monkeypatch.setattr(
-        "app.services.content.podcast_feed_service.httpx.AsyncClient", _FakeClient
+        "app.services.content.podcast.podcast_feed_service.httpx.AsyncClient", _FakeClient
     )
     monkeypatch.setattr(
-        "app.services.content.podcast_feed_service.run_in_threadpool",
+        "app.services.content.podcast.podcast_feed_service.run_in_threadpool",
         _fake_run_in_threadpool,
     )
 

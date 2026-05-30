@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from app.api.routers.content_interfaces import podcast_session_routes as router
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.content.podcast_schemas import ListeningSnapshotIngestV2Request
-from app.services.content.podcast_service import podcast_service
+from app.services.content.podcast.podcast_service import podcast_service
 
 
 async def _create_episode(db_session, suffix: str) -> PodcastEpisode:

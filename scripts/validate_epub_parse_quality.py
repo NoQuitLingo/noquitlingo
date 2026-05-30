@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
 
 from app.core.db import AsyncSessionLocal
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-from app.services.content.reading_content_indexer import _resolve_epub_filename
+from app.services.content.reading.reading_content_indexer import _resolve_epub_filename
 from app.services.content_providers.epub_provider import EpubProvider
 
 

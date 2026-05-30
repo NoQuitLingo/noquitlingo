@@ -1,5 +1,5 @@
 from app.models.content.content_schemas import SourceType
-from app.services.content.resource_paths import ContentResourcePaths
+from app.services.content.core.resource_paths import ContentResourcePaths
 from app.services.content_providers.comic.library_repository import ComicLibraryRepository
 
 

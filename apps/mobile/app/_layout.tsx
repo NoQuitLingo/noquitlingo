@@ -8,6 +8,7 @@ import {
 import "../global.css";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import {
   useFonts,
   Merriweather_400Regular,
@@ -196,7 +197,9 @@ export default function RootLayout() {
     <GestureHandlerRootView style={surfaceStyles.appRoot}>
       <QueryClientProvider client={queryClient}>
         <SafeAreaProvider>
-          <RootContent />
+          <BottomSheetModalProvider>
+            <RootContent />
+          </BottomSheetModalProvider>
         </SafeAreaProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

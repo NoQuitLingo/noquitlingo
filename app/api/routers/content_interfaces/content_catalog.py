@@ -8,8 +8,8 @@ from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
 from app.services.core.cache_service import cache_service
-from app.services.content import content_catalog_service
-from app.services.content import content_index_query_service
+from app.services.content.core import content_catalog_service
+from app.services.content.index import content_index_query_service
 from app.services.content_providers.comic.provider import ComicProvider
 
 router = APIRouter()

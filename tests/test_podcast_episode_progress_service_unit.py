@@ -1,7 +1,7 @@
 import pytest
 
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
-from app.services.content.podcast_progress_service import podcast_progress_service
+from app.services.content.podcast.podcast_progress_service import podcast_progress_service
 
 
 async def _create_episode(db_session, guid="progress-episode", duration=1000):

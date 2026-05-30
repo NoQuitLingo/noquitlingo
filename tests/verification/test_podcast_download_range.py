@@ -18,13 +18,13 @@ async def test_download_endpoint_range_header():
     cache refuses admission (legacy pass-through path)."""
 
     with patch(
-        "app.services.content.podcast_service.podcast_service.get_episode_audio_url",
+        "app.services.content.podcast.podcast_service.podcast_service.get_episode_audio_url",
         AsyncMock(return_value="http://example.com/audio.mp3"),
     ), patch(
-        "app.services.content.podcast_proxy_cache_service.podcast_proxy_cache.acquire",
+        "app.services.content.podcast.podcast_proxy_cache_service.podcast_proxy_cache.acquire",
         AsyncMock(return_value=None),
     ), patch(
-        "app.services.content.podcast_upstream.httpx.AsyncClient"
+        "app.services.content.podcast.podcast_upstream.httpx.AsyncClient"
     ) as MockClient:
         mock_client_instance = MockClient.return_value
 
@@ -84,10 +84,10 @@ async def test_download_head_endpoint_headers():
     refuse no-Range requests in production) and forwards the User-Agent."""
 
     with patch(
-        "app.services.content.podcast_service.podcast_service.get_episode_audio_url",
+        "app.services.content.podcast.podcast_service.podcast_service.get_episode_audio_url",
         AsyncMock(return_value="http://example.com/audio.mp3"),
     ), patch(
-        "app.services.content.podcast_upstream.httpx.AsyncClient"
+        "app.services.content.podcast.podcast_upstream.httpx.AsyncClient"
     ) as MockClient:
         mock_client_instance = MockClient.return_value
 

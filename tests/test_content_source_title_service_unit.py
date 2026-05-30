@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.content import source_title_service
+from app.services.content.subscription import source_title_service
 from app.services.learning import vocabulary_service, vocabulary_usage_pipeline
 
 

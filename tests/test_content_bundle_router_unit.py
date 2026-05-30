@@ -15,7 +15,7 @@ from app.models.content.content_schemas import (
 )
 from app.services.content_providers import epub_provider as epub_provider_module
 from app.services.content_providers.epub_provider import EpubProvider
-from app.services.content import remote_reading_cover_cache_service
+from app.services.content.reading import remote_reading_cover_cache_service
 from tests.helpers.epub_fixtures import (
     EpubDocument,
     EpubFixtureSpec,

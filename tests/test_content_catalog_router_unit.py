@@ -18,7 +18,7 @@ from app.models.orm import (
     SourceItemUnit,
     UserSourceSubscription,
 )
-from app.services.content import remote_reading_cover_cache_service
+from app.services.content.reading import remote_reading_cover_cache_service
 
 
 def _data_image_uri(color: str = "blue") -> str:
@@ -656,7 +656,7 @@ async def test_get_content_units_does_not_blocking_refresh_when_units_missing(
     async def _refresh_content_index(*_args, **_kwargs):
         raise AssertionError("unit reads must not run a blocking full index scan")
 
-    import app.services.content.content_index_service as content_index_service
+    import app.services.content.index.content_index_service as content_index_service
 
     monkeypatch.setattr(
         content_index_service,
@@ -706,7 +706,7 @@ async def test_get_content_units_with_status_falls_back_to_legacy_articles_when_
             ],
         }
 
-    import app.services.content.content_index_service as content_index_service
+    import app.services.content.index.content_index_service as content_index_service
 
     monkeypatch.setattr(
         content_index_service,
@@ -762,7 +762,7 @@ async def test_get_content_units_with_status_falls_back_without_blocking_full_in
             ],
         }
 
-    import app.services.content.content_index_service as content_index_service
+    import app.services.content.index.content_index_service as content_index_service
 
     monkeypatch.setattr(
         content_index_service,
@@ -858,8 +858,8 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
             ],
         }
 
-    import app.services.content.content_index_service as content_index_service
-    import app.services.content.source_subscription_service as source_subscription_service
+    import app.services.content.index.content_index_service as content_index_service
+    import app.services.content.subscription.source_subscription_service as source_subscription_service
 
     monkeypatch.setattr(
         content_index_service,
@@ -940,7 +940,7 @@ async def test_get_content_units_with_status_reports_failed_local_book_conversio
     async def _legacy_articles_with_status(*_args, **_kwargs):
         raise AssertionError("failed local conversion should not call EPUB parser")
 
-    import app.services.content.content_index_service as content_index_service
+    import app.services.content.index.content_index_service as content_index_service
 
     monkeypatch.setattr(
         content_index_service,
@@ -1134,7 +1134,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
 
     _patch_epub_provider(monkeypatch, _Provider)
 
-    import app.services.content.content_analysis as analysis_module
+    import app.services.content.core.content_analysis as analysis_module
 
     class _AnalysisService:
         async def get_cached_overviews(self, _titles):
@@ -1251,7 +1251,7 @@ async def test_list_epub_articles_with_status_uses_cached_preview_sentence(monke
 
     _patch_epub_provider(monkeypatch, _Provider)
 
-    import app.services.content.content_analysis as analysis_module
+    import app.services.content.core.content_analysis as analysis_module
 
     class _AnalysisService:
         async def get_cached_overviews(self, _titles):
@@ -1311,7 +1311,7 @@ async def test_list_epub_articles_with_status_empty_404_and_500(monkeypatch):
 
     _patch_epub_provider(monkeypatch, _ProviderError)
 
-    import app.services.content.content_analysis as analysis_module
+    import app.services.content.core.content_analysis as analysis_module
 
     class _AnalysisService:
         async def get_cached_overviews(self, _titles):

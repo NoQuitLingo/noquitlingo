@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from app.services.content import source_subscription_discover as service
+from app.services.content.subscription import source_subscription_discover as service
 
 
 class _FakeResponse:

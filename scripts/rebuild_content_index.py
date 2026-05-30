@@ -3,7 +3,7 @@ import asyncio
 import json
 from typing import Sequence
 
-from app.services.content.content_index_service import (
+from app.services.content.index.content_index_service import (
     content_index_coordinator,
     expand_content_index_scope,
 )

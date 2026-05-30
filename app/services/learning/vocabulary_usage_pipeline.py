@@ -12,7 +12,7 @@ from app.models.orm import (
     VocabLearningLog,
 )
 from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
-from app.services.content import source_title_service
+from app.services.content.subscription import source_title_service
 from app.services.core.source_id import get_source_type, parse_source_id
 
 

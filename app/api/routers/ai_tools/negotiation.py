@@ -9,7 +9,7 @@ from app.models.ai_tools.negotiation_schemas import (
     ContextResponse,
 )
 from app.services.ai_tools.negotiation_service import negotiation_service
-from app.services.content.content_feeder import content_feeder, FeedContent
+from app.services.content.core.content_feeder import content_feeder, FeedContent
 from app.services.learning.proficiency_service import proficiency_service
 from app.core.utils import validate_input
 from app.api.deps.auth import get_current_user_id

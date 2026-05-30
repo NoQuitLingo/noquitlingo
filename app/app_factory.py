@@ -61,16 +61,16 @@ async def lifespan(app: FastAPI):
 
     await input_service.start_listener()
 
-    from app.services.content.podcast_proxy_cache_service import (
-        podcast_proxy_cache,
-    )
-    from app.services.content.podcast_service import podcast_service
+    from app.services.content.podcast.podcast_file_store import podcast_file_store
+    from app.services.content.podcast.podcast_service import podcast_service
     from app.core.db import AsyncSessionLocal
     from app.services.learning.sentence_study_service import sentence_study_service
+    from app.services.core.cache_service import cache_service
+    from app.services.learning.sentence_study_service import sweep_in_memory_caches
 
-    # Wipe any orphan `.bin` files left behind by a previous process — the
-    # cache's in-memory state is gone so the disk files are unreachable.
-    podcast_proxy_cache.purge_on_startup()
+    # Delete orphaned .partial files from previous process runs.
+    # Completed .bin files are preserved across restarts.
+    podcast_file_store.purge_on_startup()
 
     podcast_refresher_task = asyncio.create_task(
         podcast_service.start_cache_refresher(initial_delay=3600)
@@ -93,8 +93,8 @@ async def lifespan(app: FastAPI):
             ("podcast_subscribed_feed_auto_refresh", podcast_auto_refresh_task)
         )
 
-    from app.services.content.content_analysis import content_analysis_service
-    from app.services.content.source_subscription_service import (
+    from app.services.content.core.content_analysis import content_analysis_service
+    from app.services.content.subscription.source_subscription_service import (
         prewarm_discover_sources_cache,
     )
 
@@ -116,7 +116,7 @@ async def lifespan(app: FastAPI):
     discover_prewarm_task = asyncio.create_task(run_discover_prewarm())
     background_tasks.append(("discover_sources_prewarm", discover_prewarm_task))
 
-    from app.services.content.content_index_service import (
+    from app.services.content.index.content_index_service import (
         run_content_index_startup_prewarm,
         run_periodic_content_index_scan,
     )
@@ -156,6 +156,30 @@ async def lifespan(app: FastAPI):
 
     cache_status_task = asyncio.create_task(log_context_explain_cache_status())
     background_tasks.append(("context_explain_cache_status", cache_status_task))
+
+    async def run_cache_sweep():
+        await asyncio.sleep(60)
+        while True:
+            try:
+                api_removed = await cache_service.evict_expired()
+                version_removed = await cache_service.prune_version_store()
+                llm_counts = sweep_in_memory_caches()
+                total_llm = sum(llm_counts.values())
+                if api_removed or version_removed or total_llm:
+                    logger.info(
+                        "Cache sweep: api_expired=%s version_orphans=%s llm_expired=%s",
+                        api_removed,
+                        version_removed,
+                        total_llm,
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.warning("Cache sweep failed: %s", e)
+            await asyncio.sleep(300)
+
+    cache_sweep_task = asyncio.create_task(run_cache_sweep())
+    background_tasks.append(("cache_sweep", cache_sweep_task))
 
     if settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
         retention_days = max(int(settings.EXPLAIN_CACHE_RETENTION_DAYS or 14), 1)

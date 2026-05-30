@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models.orm import ContentIndexState, ContentSource, SourceItem, SourceItemUnit
-from app.services.content.content_index_repository import (
+from app.services.content.index.content_index_repository import (
     allocate_generation,
     cleanup_stale_units,
     finish_generation,

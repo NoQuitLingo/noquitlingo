@@ -2,13 +2,13 @@ import pytest
 from sqlalchemy import select
 
 from app.models.orm import ContentSource, SourceItem
-from app.services.content.local_book_cache_names import (
+from app.services.content.reading.local_book_cache_names import (
     build_local_book_cache_filename,
     build_local_book_cache_path,
     legacy_local_book_cache_path,
 )
-from app.services.content.local_book_cache_migration import migrate_local_book_cache_names
-from app.services.content.local_book_library import scan_local_book_library
+from app.services.content.reading.local_book_cache_migration import migrate_local_book_cache_names
+from app.services.content.reading.local_book_library import scan_local_book_library
 
 
 @pytest.mark.asyncio

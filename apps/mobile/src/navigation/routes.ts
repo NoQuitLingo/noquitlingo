@@ -67,7 +67,7 @@ export const mobileRoutes = Object.freeze({
   podcastRoot: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/podcast", query),
   podcastFromNavSource: () =>
-    withQuery(tabNavigatorRoutes.podcast, {
+    withQuery("/podcast", {
       from: "nav",
       collection: "podcast",
     }),

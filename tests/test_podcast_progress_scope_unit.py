@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.api.routers.content_interfaces.content_continue import get_continue_items
-from app.services.content import continue_items_service
+from app.services.content.core import continue_items_service
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastEpisodeProgress,
@@ -12,8 +12,8 @@ from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
 )
 from app.models.orm import ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
-from app.services.content.podcast_progress_service import podcast_progress_service
-from app.services.content.podcast_service import podcast_service
+from app.services.content.podcast.podcast_progress_service import podcast_progress_service
+from app.services.content.podcast.podcast_service import podcast_service
 
 
 def _provider_boom(*_args, **_kwargs):

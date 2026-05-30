@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from app.services.content.local_book_library import LocalBookFormat, LocalBookRecord
-from app.services.content.local_book_metadata_service import enrich_local_book_metadata
+from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
+from app.services.content.reading.local_book_metadata_service import enrich_local_book_metadata
 from tests.helpers.epub_fixtures import EpubFixtureSpec, EpubResource, write_epub_fixture
 
 
@@ -53,7 +53,7 @@ def _write_epub_with_cover(path: Path) -> None:
 
 
 def test_epub_with_embedded_cover_returns_ready_without_conversion(tmp_path, monkeypatch):
-    from app.services.content import local_book_cover_service
+    from app.services.content.reading import local_book_cover_service
 
     record = _record(tmp_path, record_id="local-book-epub", file_name="Book.epub")
     _write_epub_with_cover(record.primary_path)
@@ -92,7 +92,7 @@ def test_epub_with_embedded_cover_returns_ready_without_conversion(tmp_path, mon
 
 
 def test_convertible_with_existing_cached_epub_skips_conversion(tmp_path, monkeypatch):
-    from app.services.content import local_book_cover_service
+    from app.services.content.reading import local_book_cover_service
 
     record = _record(
         tmp_path,
@@ -138,8 +138,8 @@ def test_convertible_with_existing_cached_epub_skips_conversion(tmp_path, monkey
 def test_convertible_without_cache_and_missing_converter_returns_needs_tool(
     tmp_path, monkeypatch
 ):
-    from app.services.content import book_conversion_service
-    from app.services.content import local_book_cover_service
+    from app.services.content.reading import book_conversion_service
+    from app.services.content.reading import local_book_cover_service
 
     record = _record(
         tmp_path,
@@ -176,8 +176,8 @@ def test_convertible_without_cache_and_missing_converter_returns_needs_tool(
 def test_convertible_with_external_cover_and_missing_converter_keeps_cover_but_needs_tool(
     tmp_path, monkeypatch
 ):
-    from app.services.content import book_conversion_service
-    from app.services.content import local_book_cover_service
+    from app.services.content.reading import book_conversion_service
+    from app.services.content.reading import local_book_cover_service
 
     cover = tmp_path / "library" / "books" / "local-book-cover" / "cover.jpg"
     cover.parent.mkdir(parents=True, exist_ok=True)
@@ -220,7 +220,7 @@ def test_convertible_with_external_cover_and_missing_converter_keeps_cover_but_n
 def test_convertible_successful_conversion_returns_deterministic_cache_filename(
     tmp_path, monkeypatch
 ):
-    from app.services.content import local_book_cover_service
+    from app.services.content.reading import local_book_cover_service
 
     record = _record(
         tmp_path,

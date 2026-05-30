@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.content.podcast_favorite_service import PodcastFavoriteService
+from app.services.content.podcast.podcast_favorite_service import PodcastFavoriteService
 
 
 class _ExecResult:

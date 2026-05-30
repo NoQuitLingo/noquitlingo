@@ -7,7 +7,7 @@ from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
     PodcastFeed,
 )
-from app.services.content.podcast_service import podcast_service
+from app.services.content.podcast.podcast_service import podcast_service
 
 
 @pytest.mark.asyncio
@@ -94,7 +94,7 @@ async def test_sync_endpoint_conflict(client):
 
     # Mock the service to return None (Conflict)
     with patch(
-        "app.services.content.podcast_service.podcast_service.update_episode_state",
+        "app.services.content.podcast.podcast_service.podcast_service.update_episode_state",
         return_value=None,
     ):
         # Mock get_episode_state to return the "server" state
@@ -108,7 +108,7 @@ async def test_sync_endpoint_conflict(client):
         )
 
         with patch(
-            "app.services.content.podcast_service.podcast_service.get_episode_state",
+            "app.services.content.podcast.podcast_service.podcast_service.get_episode_state",
             return_value=mock_state,
         ):
             response = await client.post(
@@ -140,7 +140,7 @@ async def test_sync_endpoint_success(client):
     )
 
     with patch(
-        "app.services.content.podcast_service.podcast_service.update_episode_state",
+        "app.services.content.podcast.podcast_service.podcast_service.update_episode_state",
         return_value=mock_state,
     ):
         response = await client.post(
@@ -176,7 +176,7 @@ async def test_resolve_position_endpoint(client):
     )
 
     with patch(
-        "app.services.content.podcast_service.podcast_service.get_episode_state",
+        "app.services.content.podcast.podcast_service.podcast_service.get_episode_state",
         return_value=mock_state,
     ):
         response = await client.post(
@@ -197,7 +197,7 @@ async def test_resolve_position_endpoint(client):
 
     # Case 2: Local timestamps do not override server state before playback
     with patch(
-        "app.services.content.podcast_service.podcast_service.get_episode_state",
+        "app.services.content.podcast.podcast_service.podcast_service.get_episode_state",
         return_value=mock_state,
     ):
         response = await client.post(

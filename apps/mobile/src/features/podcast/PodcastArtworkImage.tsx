@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   StyleSheet,
   type StyleProp,
@@ -52,13 +52,30 @@ export function PodcastArtworkImage({
   testID = "podcast-artwork-image",
   fallbackTestID = "podcast-artwork-fallback",
 }: PodcastArtworkImageProps) {
-  const imageUris = [uri, ...(uris ?? [])]
-    .map(cleanUri)
-    .filter(
-      (candidate, index, all): candidate is string =>
-        Boolean(candidate) && all.indexOf(candidate) === index,
-    );
-  const [failedUris, setFailedUris] = useState<string[]>([]);
+  const imageUris = useMemo(
+    () =>
+      [uri, ...(uris ?? [])]
+        .map(cleanUri)
+        .filter(
+          (candidate, index, all): candidate is string =>
+            Boolean(candidate) && all.indexOf(candidate) === index,
+        ),
+    [uri, uris],
+  );
+  const imageUrisKey = imageUris.join("\n");
+  const lastImageUrisKeyRef = useRef<string | null>(null);
+  const imageUrisGenerationRef = useRef(0);
+  if (lastImageUrisKeyRef.current !== imageUrisKey) {
+    lastImageUrisKeyRef.current = imageUrisKey;
+    imageUrisGenerationRef.current += 1;
+  }
+  const imageUrisGeneration = imageUrisGenerationRef.current;
+  const [failedUriState, setFailedUriState] = useState<{
+    generation: number;
+    uris: string[];
+  }>({ generation: -1, uris: [] });
+  const failedUris =
+    failedUriState.generation === imageUrisGeneration ? failedUriState.uris : [];
   const imageUri = imageUris.find((candidate) => !failedUris.includes(candidate));
   const shouldRenderImage = Boolean(imageUri);
 
@@ -84,9 +101,17 @@ export function PodcastArtworkImage({
         contentFit={contentFit}
         onError={() => {
           if (imageUri) {
-            setFailedUris((current) =>
-              current.includes(imageUri) ? current : [...current, imageUri],
-            );
+            setFailedUriState((current) => {
+              const currentUris =
+                current.generation === imageUrisGeneration ? current.uris : [];
+              if (currentUris.includes(imageUri)) {
+                return current;
+              }
+              return {
+                generation: imageUrisGeneration,
+                uris: [...currentUris, imageUri],
+              };
+            });
           }
         }}
         source={{ uri: imageUri }}

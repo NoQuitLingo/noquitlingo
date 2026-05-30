@@ -5,7 +5,7 @@ from unittest.mock import patch
 @pytest.mark.asyncio
 async def test_get_favorite_ids(client):
     with patch(
-        "app.services.content.podcast_service.podcast_service.get_favorite_episode_ids",
+        "app.services.content.podcast.podcast_service.podcast_service.get_favorite_episode_ids",
         return_value=[1, 2, 3],
     ):
         response = await client.get("/api/podcast/favorites/ids")
@@ -16,7 +16,7 @@ async def test_get_favorite_ids(client):
 @pytest.mark.asyncio
 async def test_add_favorite_success(client):
     with patch(
-        "app.services.content.podcast_service.podcast_service.set_episode_favorite",
+        "app.services.content.podcast.podcast_service.podcast_service.set_episode_favorite",
         return_value=True,
     ):
         response = await client.post("/api/podcast/episode/11/favorite")
@@ -30,7 +30,7 @@ async def test_add_favorite_success(client):
 @pytest.mark.asyncio
 async def test_add_favorite_not_found(client):
     with patch(
-        "app.services.content.podcast_service.podcast_service.set_episode_favorite",
+        "app.services.content.podcast.podcast_service.podcast_service.set_episode_favorite",
         return_value=False,
     ):
         response = await client.post("/api/podcast/episode/999/favorite")
@@ -40,7 +40,7 @@ async def test_add_favorite_not_found(client):
 @pytest.mark.asyncio
 async def test_remove_favorite_success(client):
     with patch(
-        "app.services.content.podcast_service.podcast_service.remove_episode_favorite",
+        "app.services.content.podcast.podcast_service.podcast_service.remove_episode_favorite",
         return_value=True,
     ):
         response = await client.delete("/api/podcast/episode/11/favorite")

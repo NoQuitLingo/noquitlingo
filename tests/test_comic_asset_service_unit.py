@@ -43,8 +43,8 @@ async def test_get_indexed_comic_cover_thumbnail_asset_reads_cached_cover(
     monkeypatch,
     tmp_path,
 ):
-    from app.services.content import comic_cover_service
-    from app.services.content.comic_asset_service import (
+    from app.services.content.comic import comic_cover_service
+    from app.services.content.comic.comic_asset_service import (
         get_indexed_comic_cover_thumbnail_asset,
     )
 
@@ -80,8 +80,8 @@ async def test_get_indexed_comic_cover_thumbnail_asset_returns_none_for_missing_
     monkeypatch,
     tmp_path,
 ):
-    from app.services.content import comic_cover_service
-    from app.services.content.comic_asset_service import (
+    from app.services.content.comic import comic_cover_service
+    from app.services.content.comic.comic_asset_service import (
         get_indexed_comic_cover_thumbnail_asset,
     )
 
@@ -114,8 +114,8 @@ async def test_get_indexed_comic_cover_thumbnail_asset_ignores_inactive_items(
     monkeypatch,
     tmp_path,
 ):
-    from app.services.content import comic_cover_service
-    from app.services.content.comic_asset_service import (
+    from app.services.content.comic import comic_cover_service
+    from app.services.content.comic.comic_asset_service import (
         get_indexed_comic_cover_thumbnail_asset,
     )
 
@@ -151,8 +151,8 @@ async def test_get_indexed_comic_cover_thumbnail_asset_ignores_inactive_sources(
     monkeypatch,
     tmp_path,
 ):
-    from app.services.content import comic_cover_service
-    from app.services.content.comic_asset_service import (
+    from app.services.content.comic import comic_cover_service
+    from app.services.content.comic.comic_asset_service import (
         get_indexed_comic_cover_thumbnail_asset,
     )
 
@@ -187,7 +187,7 @@ async def test_get_indexed_comic_cover_thumbnail_asset_reads_cache_off_event_loo
     db_session,
     monkeypatch,
 ):
-    from app.services.content import comic_asset_service
+    from app.services.content.comic import comic_asset_service
 
     event_loop_thread_id = threading.get_ident()
     reader_thread_ids: list[int] = []

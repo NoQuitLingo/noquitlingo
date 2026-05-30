@@ -407,6 +407,29 @@ export default function PodcastPlayerScreen() {
   const liveCaptionAudioUri =
     download?.localPath ?? displayEpisode?.audio_url ?? null;
 
+  useEffect(() => {
+    if (!scopeKey || !download || !displayEpisode || displayEpisode.id !== id) {
+      return;
+    }
+
+    const episodeWithArtwork = withFeedImageFallback(displayEpisode);
+    const imageUrl = episodeWithArtwork.image_url?.trim();
+    const currentImageUrl = download.episode.image_url?.trim();
+    if (!imageUrl || imageUrl === currentImageUrl) {
+      return;
+    }
+
+    useDownloadStore
+      .getState()
+      .updateDownloadEpisode(id, { image_url: imageUrl }, scopeKey);
+  }, [
+    displayEpisode,
+    download?.episode.id,
+    download?.episode.image_url,
+    id,
+    scopeKey,
+  ]);
+
   // Initialize Audio if needed
   useEffect(() => {
     // Use displayEpisode which includes download.episode fallback

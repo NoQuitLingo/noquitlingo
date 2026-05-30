@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query
 
-from app.services.content.content_index_service import refresh_content_index
+from app.services.content.index.content_index_service import refresh_content_index
 
 
 router = APIRouter(prefix="/api/content/index", tags=["content-index"])

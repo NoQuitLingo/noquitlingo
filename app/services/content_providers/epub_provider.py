@@ -17,7 +17,7 @@ from app.models.content.content_schemas import (
     BlockType,
     SourceType,
 )
-from app.services.content.resource_paths import content_paths
+from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.epub.asset_service import (
     get_resource_media_type,
@@ -26,7 +26,7 @@ from app.services.content_providers.epub.asset_service import (
 )
 from app.services.content_providers.epub.package_reader import read_epub_package
 from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
-from app.services.content.content_catalog_service import (
+from app.services.content.core.content_catalog_service import (
     build_article_capabilities,
     get_article_progress_unit,
 )

@@ -22,10 +22,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
-from app.services.content import (
-    podcast_proxy_cache_service as cache_module,
-    podcast_upstream,
-)
+from app.services.content.podcast import podcast_proxy_cache_service as cache_module
+from app.services.content.podcast import podcast_upstream
 
 
 class _FakeUpstreamResponse:

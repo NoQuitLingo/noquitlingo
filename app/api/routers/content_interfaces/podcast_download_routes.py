@@ -1,23 +1,19 @@
 """Podcast audio proxy.
 
-Single transparent passthrough to upstream CDN, fronted by a per-episode
-read-ahead disk cache (see `podcast_proxy_cache_service`). The cache
-collapses many concurrent Range requests into one sustained upstream
-fetch, which kills the per-Range SOCKS5+CloudFront handshake latency
-that previously starved mobile players' buffers.
+Two-branch architecture (v2 — May 2026):
 
-Production probes (2026-05) that motivated the architecture:
-- Internal 128KB segmentation does not improve throughput; the per-segment
-  SOCKS5 handshake actually hurts FBT.
-- CloudFront returns 403 to direct connections from CN; Megaphone direct is
-  available and ~1.5x faster than via the configured SOCKS5 proxy.
-- CloudFront via SOCKS5 with no Range header timed out in 3/3 probes; with a
-  Range header it works. Always set Range upstream.
-"""
+1. Cache hit → serve from local ``.bin`` file (instant, full seek support).
+2. Cache miss → passthrough to upstream CDN (0ms startup) +
+   background download to disk (independent, never blocks playback).
+
+The previous v1 architecture (single prefetch connection + reader Condition
+locks) was replaced because long-running TCP connections to CDNs degrade
+over time, causing playback stalls when the prefetch slowed down."""
 
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request
@@ -30,15 +26,14 @@ from app.api.security.auth_deps import (
 )
 from app.config import settings
 from app.core.db import get_db
+from app.services.content.core.resource_paths import content_paths
 from app.services.content.podcast_playback_token_service import (
     create_podcast_playback_token,
     verify_podcast_playback_token,
 )
-from app.services.content.podcast_proxy_cache_service import (
-    podcast_proxy_cache,
-)
-from app.services.content.podcast_service import podcast_service
-from app.services.content.podcast_upstream import (
+from app.services.content.podcast.podcast_file_store import podcast_file_store
+from app.services.content.podcast.podcast_service import podcast_service
+from app.services.content.podcast.podcast_upstream import (
     BROWSER_USER_AGENT,
     CONTENT_RANGE_TOTAL_RE,
     PODCAST_EXPOSED_HEADERS,
@@ -52,6 +47,10 @@ from app.services.core.auth import get_user_by_id
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+_STREAM_CHUNK_BYTES = 65536
+_BIN_SUFFIX = ".bin"
+_META_SUFFIX = ".meta"
 
 
 async def get_podcast_download_user_id(
@@ -83,7 +82,7 @@ async def get_podcast_download_user_id(
 
 
 def _parse_client_range(header: str | None) -> tuple[int | None, int | None]:
-    """Parse a `bytes=START-END?` request header. Returns (start, end_inclusive).
+    """Parse a ``bytes=START-END?`` request header. Returns (start, end_inclusive).
 
     Unparseable or unsupported forms (multi-range, suffix-only) return
     (None, None) and the route treats it as no Range.
@@ -101,7 +100,7 @@ def _parse_client_range(header: str | None) -> tuple[int | None, int | None]:
         return None, None
     start_str, end_str = parts[0].strip(), parts[1].strip()
     if not start_str:
-        return None, None  # suffix range bytes=-N: not supported in cache path
+        return None, None
     try:
         start = int(start_str)
     except ValueError:
@@ -115,6 +114,25 @@ def _parse_client_range(header: str | None) -> tuple[int | None, int | None]:
         if end < start:
             return None, None
     return start, end
+
+
+def _bin_path(episode_id: int) -> Path:
+    return content_paths.podcast_proxy_cache / f"{episode_id}{_BIN_SUFFIX}"
+
+
+def _meta_path(episode_id: int) -> Path:
+    return content_paths.podcast_proxy_cache / f"{episode_id}{_BIN_SUFFIX}{_META_SUFFIX}"
+
+
+def _read_meta_content_type(episode_id: int) -> str | None:
+    p = _meta_path(episode_id)
+    try:
+        return p.read_text().strip() or None
+    except (FileNotFoundError, OSError):
+        return None
+
+
+# ------------------------------------------------------------------ HEAD
 
 
 @router.head("/episode/{episode_id}/download")
@@ -210,35 +228,43 @@ async def get_podcast_playback_token(
     }
 
 
+# --------------------------------------------------------------- PASSTHROUGH
+
+
 async def _passthrough_response(
     *,
     episode_id: int,
     upstream_audio_url: str,
     client_range_header: str | None,
 ) -> StreamingResponse:
-    """Stream directly from upstream without touching the cache.
+    """Stream from upstream with transparent reconnect on drop.
 
-    Used when the cache refuses admission (budget exhausted) or when the
-    client seeks past the contiguous cached prefix.
+    When the upstream TCP connection drops mid-stream, this
+    reconnects from the last byte position and continues yielding,
+    so the client sees one uninterrupted stream.
+
+    Used when no local cache file exists (first play or cache miss).
     """
-    upstream_headers = {
-        "User-Agent": BROWSER_USER_AGENT,
-        "Range": client_range_header or "bytes=0-",
-    }
+    client_start, _ = _parse_client_range(client_range_header)
+    seek_base = client_start if client_start is not None else 0
+    host = upstream_host(upstream_audio_url)
+    _MAX_RECONNECT_ATTEMPTS = 5
 
-    client, upstream = await send_upstream_request_with_retry(
+    # Open first connection to resolve headers for the response.
+    first_client, first_upstream = await send_upstream_request_with_retry(
         method="GET",
         audio_url=upstream_audio_url,
-        headers=upstream_headers,
+        headers={
+            "User-Agent": BROWSER_USER_AGENT,
+            "Range": client_range_header or "bytes=0-",
+        },
         episode_id=episode_id,
     )
+    upstream_content_type = get_header(first_upstream.headers, "Content-Type")
+    upstream_content_range = get_header(first_upstream.headers, "Content-Range")
+    upstream_content_length = get_header(first_upstream.headers, "Content-Length")
 
-    upstream_status = upstream.status_code
-    upstream_content_type = get_header(upstream.headers, "Content-Type")
-    upstream_content_range = get_header(upstream.headers, "Content-Range")
-    upstream_content_length = get_header(upstream.headers, "Content-Length")
-
-    response_status = upstream_status
+    response_status = first_upstream.status_code
     response_headers: dict[str, str] = {
         "Content-Disposition": f'attachment; filename="episode_{episode_id}.mp3"',
         "Accept-Ranges": "bytes",
@@ -248,7 +274,8 @@ async def _passthrough_response(
         "X-Accel-Buffering": "no",
     }
 
-    if upstream_status == 206:
+    total_size: int | None = None
+    if first_upstream.status_code == 206:
         if client_range_header:
             if upstream_content_range:
                 response_headers["Content-Range"] = upstream_content_range
@@ -261,32 +288,99 @@ async def _passthrough_response(
                     upstream_content_range.strip()
                 )
                 if match and match.group(1) != "*":
-                    response_headers["Content-Length"] = match.group(1)
+                    total = match.group(1)
+                    response_headers["Content-Length"] = total
+                    total_size = int(total)
     elif upstream_content_length:
         response_headers["Content-Length"] = upstream_content_length
 
     async def iter_response() -> AsyncIterator[bytes]:
-        try:
-            async for chunk in upstream.aiter_bytes(chunk_size=65536):
-                yield chunk
-        except asyncio.CancelledError:
-            logger.info(
-                "Podcast downstream disconnected: episode_id=%s host=%s",
-                episode_id,
-                upstream_host(upstream_audio_url),
-            )
-            raise
-        except Exception as exc:
-            logger.warning(
-                "Podcast upstream error during streaming: "
-                "episode_id=%s host=%s error=%s",
-                episode_id,
-                upstream_host(upstream_audio_url),
-                type(exc).__name__,
-            )
-        finally:
-            await upstream.aclose()
-            await client.aclose()
+        current_client = first_client
+        current_upstream = first_upstream
+        bytes_yielded = 0
+        reconnect_attempts = 0
+
+        while True:
+            try:
+                async for chunk in current_upstream.aiter_bytes(
+                    chunk_size=_STREAM_CHUNK_BYTES
+                ):
+                    bytes_yielded += len(chunk)
+                    yield chunk
+                # Stream ended naturally — upstream sent EOF.
+                return
+            except asyncio.CancelledError:
+                logger.info(
+                    "Podcast downstream disconnected: episode_id=%s host=%s",
+                    episode_id,
+                    host,
+                )
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "Podcast upstream dropped (reconnecting):"
+                    " episode_id=%s host=%s position=%s error=%s",
+                    episode_id,
+                    host,
+                    seek_base + bytes_yielded,
+                    type(exc).__name__,
+                )
+            finally:
+                await current_upstream.aclose()
+                await current_client.aclose()
+
+            # Check if background download caught up — if so, stop
+            # passthrough and let the client reconnect to cache-hit.
+            if podcast_file_store.is_complete(episode_id):
+                logger.info(
+                    "Podcast background download complete during"
+                    " passthrough, yielding to cache: episode_id=%s",
+                    episode_id,
+                )
+                return
+
+            # Reconnect from last byte position.
+            reconnect_attempts += 1
+            if reconnect_attempts > _MAX_RECONNECT_ATTEMPTS:
+                logger.warning(
+                    "Podcast passthrough reconnect exhausted:"
+                    " episode_id=%s host=%s attempts=%s",
+                    episode_id,
+                    host,
+                    reconnect_attempts,
+                )
+                return
+
+            next_start = seek_base + bytes_yielded
+            try:
+                current_client, current_upstream = (
+                    await send_upstream_request_with_retry(
+                        method="GET",
+                        audio_url=upstream_audio_url,
+                        headers={
+                            "User-Agent": BROWSER_USER_AGENT,
+                            "Range": f"bytes={next_start}-",
+                        },
+                        episode_id=episode_id,
+                    )
+                )
+                logger.info(
+                    "Podcast passthrough reconnected: episode_id=%s"
+                    " position=%s attempt=%s",
+                    episode_id,
+                    next_start,
+                    reconnect_attempts,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Podcast passthrough reconnect failed:"
+                    " episode_id=%s host=%s position=%s error=%s",
+                    episode_id,
+                    host,
+                    next_start,
+                    type(exc).__name__,
+                )
+                return
 
     return StreamingResponse(
         iter_response(),
@@ -294,6 +388,109 @@ async def _passthrough_response(
         headers=response_headers,
         media_type=response_headers["Content-Type"],
     )
+
+
+# ----------------------------------------------------------- LOCAL FILE SERVE
+
+
+def _serve_from_cache(
+    *,
+    episode_id: int,
+    client_range_header: str | None,
+) -> StreamingResponse:
+    """Stream a complete cache file to the client.
+
+    Supports Range requests (seek) on the local file.
+    """
+    file_path = _bin_path(episode_id)
+    file_size = file_path.stat().st_size
+    content_type = (
+        _read_meta_content_type(episode_id)
+        or content_type_for_audio_url("")
+    )
+
+    client_start, client_end = _parse_client_range(client_range_header)
+
+    if client_start is not None:
+        start = client_start
+        end = client_end if client_end is not None else file_size - 1
+
+        if start >= file_size:
+            raise HTTPException(
+                status_code=416, detail="Range not satisfiable"
+            )
+
+        content_length = end - start + 1
+        headers = {
+            "Content-Disposition": f'attachment; filename="episode_{episode_id}.mp3"',
+            "Accept-Ranges": "bytes",
+            "Access-Control-Expose-Headers": PODCAST_EXPOSED_HEADERS,
+            "Content-Type": content_type,
+            "Content-Range": f"bytes {start}-{end}/{file_size}",
+            "Content-Length": str(content_length),
+        }
+
+        async def iter_range() -> AsyncIterator[bytes]:
+            try:
+                with file_path.open("rb") as fp:
+                    fp.seek(start)
+                    remaining = content_length
+                    while remaining > 0:
+                        chunk_size = min(_STREAM_CHUNK_BYTES, remaining)
+                        chunk = fp.read(chunk_size)
+                        if not chunk:
+                            break
+                        remaining -= len(chunk)
+                        yield chunk
+            except asyncio.CancelledError:
+                logger.info(
+                    "Podcast downstream disconnected (cache-range):"
+                    " episode_id=%s",
+                    episode_id,
+                )
+                raise
+
+        return StreamingResponse(
+            iter_range(),
+            status_code=206,
+            headers=headers,
+            media_type=content_type,
+        )
+
+    # Full file, no Range header.
+    headers = {
+        "Content-Disposition": f'attachment; filename="episode_{episode_id}.mp3"',
+        "Accept-Ranges": "bytes",
+        "Access-Control-Expose-Headers": PODCAST_EXPOSED_HEADERS,
+        "Content-Type": content_type,
+        "Content-Length": str(file_size),
+    }
+
+    async def iter_full() -> AsyncIterator[bytes]:
+        try:
+            with file_path.open("rb") as fp:
+                while True:
+                    chunk = fp.read(_STREAM_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    yield chunk
+        except asyncio.CancelledError:
+            logger.info(
+                "Podcast downstream disconnected (cache-full):"
+                " episode_id=%s",
+                episode_id,
+            )
+            raise
+
+    return StreamingResponse(
+        iter_full(),
+        status_code=200,
+        headers=headers,
+        media_type=content_type,
+    )
+
+
+# ----------------------------------------------------------------- GET
 
 
 @router.get("/episode/{episode_id}/download")
@@ -311,91 +508,31 @@ async def download_episode(
     upstream_audio_url = normalize_podcast_audio_url(audio_url)
 
     client_range_header = request.headers.get("range")
-    client_start, client_end = _parse_client_range(client_range_header)
 
-    reader = await podcast_proxy_cache.acquire(
-        episode_id=episode_id, upstream_url=upstream_audio_url
-    )
-    if reader is None:
-        return await _passthrough_response(
-            episode_id=episode_id,
-            upstream_audio_url=upstream_audio_url,
-            client_range_header=client_range_header,
-        )
-
-    cache = reader.cache
-    metadata_ok = await cache.wait_for_metadata()
-    if not metadata_ok or cache.total_size is None:
-        await reader.close()
-        return await _passthrough_response(
-            episode_id=episode_id,
-            upstream_audio_url=upstream_audio_url,
-            client_range_header=client_range_header,
-        )
-
-    total_size = cache.total_size
-    start = client_start if client_start is not None else 0
-    end = client_end if client_end is not None else total_size - 1
-    if start >= total_size:
-        await reader.close()
-        # Unsatisfiable per RFC 7233, but match existing route which would
-        # have just bubbled upstream — pass through and let upstream answer.
-        return await _passthrough_response(
-            episode_id=episode_id,
-            upstream_audio_url=upstream_audio_url,
-            client_range_header=client_range_header,
-        )
-
-    if cache.should_passthrough_seek(start):
-        await reader.close()
+    # Branch 1: cache hit — serve from local disk.
+    if podcast_file_store.is_complete(episode_id):
         logger.info(
-            "Podcast seek bypassed cache: episode_id=%s start=%s downloaded=%s",
+            "Podcast cache hit: episode_id=%s",
             episode_id,
-            start,
-            cache.downloaded_bytes,
         )
-        return await _passthrough_response(
+        return _serve_from_cache(
             episode_id=episode_id,
-            upstream_audio_url=upstream_audio_url,
             client_range_header=client_range_header,
         )
 
-    content_length = end - start + 1
-    response_status = 206 if client_range_header else 200
-    response_headers: dict[str, str] = {
-        "Content-Disposition": f'attachment; filename="episode_{episode_id}.mp3"',
-        "Accept-Ranges": "bytes",
-        "Access-Control-Expose-Headers": PODCAST_EXPOSED_HEADERS,
-        "Content-Type": cache.content_type
-        or content_type_for_audio_url(upstream_audio_url),
-        "X-Accel-Buffering": "no",
-        "Content-Length": str(content_length),
-    }
-    if client_range_header:
-        response_headers["Content-Range"] = f"bytes {start}-{end}/{total_size}"
-
-    async def iter_cached() -> AsyncIterator[bytes]:
-        try:
-            async for chunk in cache.iter_range(start, end):
-                yield chunk
-        except asyncio.CancelledError:
-            logger.info(
-                "Podcast downstream disconnected (cache): episode_id=%s",
-                episode_id,
-            )
-            raise
-        except Exception as exc:
-            logger.warning(
-                "Podcast cache read error: episode_id=%s error=%s",
-                episode_id,
-                type(exc).__name__,
-            )
-        finally:
-            await reader.close()
-
-    return StreamingResponse(
-        iter_cached(),
-        status_code=response_status,
-        headers=response_headers,
-        media_type=response_headers["Content-Type"],
+    # Branch 2: cache miss — passthrough for instant playback,
+    #           kick off background download for next time.
+    logger.info(
+        "Podcast cache miss (passthrough): episode_id=%s",
+        episode_id,
+    )
+    # Fire-and-forget background download.
+    asyncio.create_task(
+        podcast_file_store.need_download(episode_id, upstream_audio_url),
+        name=f"pcast-need-dl-{episode_id}",
+    )
+    return await _passthrough_response(
+        episode_id=episode_id,
+        upstream_audio_url=upstream_audio_url,
+        client_range_header=client_range_header,
     )
