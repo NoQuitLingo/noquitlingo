@@ -1,8 +1,17 @@
 import React from "react";
 
-export const Image = React.forwardRef<unknown, Record<string, unknown>>(
+type ExpoImageMockProps = { children?: React.ReactNode } & Record<
+  string,
+  unknown
+>;
+
+export const Image = React.forwardRef<unknown, ExpoImageMockProps>(
   (props, ref) =>
-    React.createElement("ExpoImage", { ...props, ref }, props.children),
+    React.createElement(
+      "ExpoImage",
+      { ...props, ref },
+      props.children as React.ReactNode,
+    ),
 );
 
 export default { Image };

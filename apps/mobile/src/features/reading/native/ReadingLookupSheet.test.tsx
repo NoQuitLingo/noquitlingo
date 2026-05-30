@@ -66,6 +66,9 @@ vi.mock("react-native", async () => {
         },
       }),
     },
+    StyleSheet: {
+      create: (styles: any) => styles,
+    },
   };
 });
 
@@ -194,13 +197,13 @@ describe("ReadingLookupSheet", () => {
 
     const scrollView = tree.root.findByType("ScrollView");
 
-    expect(scrollView.props.style).toMatchObject({ flexShrink: 1 });
+    expect(scrollView.props.style).toMatchObject({ flex: 1 });
     expect(scrollView.props.contentContainerStyle).toMatchObject({
       paddingBottom: expect.any(Number),
     });
   });
 
-  it("closes from a downward drag on the visible handle area", () => {
+  it("closes from the backdrop and exposes a drag handle", () => {
     const onClose = vi.fn();
     const tree = renderTree(
       <ReadingLookupSheet
@@ -213,31 +216,19 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    const dragArea = tree.root.find(
-      (instance) => instance.props.testID === "lookup-drag-area",
-    );
-
-    expect(dragArea.props.onStartShouldSetResponder()).toBe(true);
-    expect(dragArea.props.onMoveShouldSetResponder({}, { dy: 24, dx: 2 })).toBe(
-      true,
-    );
-    expect(typeof dragArea.props.onResponderMove).toBe("function");
+    expect(
+      tree.root.find((instance) => instance.props.testID === "lookup-drag-area"),
+    ).toBeTruthy();
+    expect(
+      tree.root.find((instance) => instance.props.testID === "lookup-drag-handle"),
+    ).toBeTruthy();
 
     act(() => {
-      dragArea.props.onResponderMove({}, { dy: 48, dx: 0 });
+      tree.root
+        .find((instance) => instance.props.testID === "lookup-backdrop")
+        .props.onPress();
     });
 
-    act(() => {
-      dragArea.props.onResponderRelease({}, { dy: 120, dx: 0, vy: 0.2 });
-    });
-
-    const backdrop = tree.root.find(
-      (instance) => instance.props.testID === "lookup-backdrop",
-    );
-    expect(backdrop.props.pointerEvents).toBe("none");
-    expect(backdrop.props.style).toMatchObject({
-      backgroundColor: "transparent",
-    });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -253,11 +244,7 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    expect(
-      hiddenTree.root.findAll(
-        (instance) => instance.props.testID === "lookup-modal",
-      ),
-    ).toHaveLength(0);
+    expect(hiddenTree.root.findAllByType("BottomSheetModal")).toHaveLength(0);
 
     const visibleTree = renderTree(
       <ReadingLookupSheet
@@ -270,14 +257,10 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    expect(
-      visibleTree.root.find(
-        (instance) => instance.props.testID === "lookup-modal",
-      ),
-    ).toBeTruthy();
+    expect(visibleTree.root.findByType("BottomSheetModal")).toBeTruthy();
   });
 
-  it("uses no modal animation so the backdrop disappears immediately", () => {
+  it("uses a pan-down-close bottom sheet", () => {
     const tree = renderTree(
       <ReadingLookupSheet
         visible={true}
@@ -289,10 +272,9 @@ describe("ReadingLookupSheet", () => {
       />,
     );
 
-    const modal = tree.root.find(
-      (instance) => instance.props.testID === "lookup-modal",
-    );
+    const modal = tree.root.findByType("BottomSheetModal");
 
-    expect(modal.props.animationType).toBe("none");
+    expect(modal.props.enablePanDownToClose).toBe(true);
+    expect(modal.props.snapPoints).toEqual([expect.any(Number)]);
   });
 });
