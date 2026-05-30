@@ -16,9 +16,9 @@ describe("mobile podcast routes", () => {
     expect(mobileRoutes.comicReader("comic id")).toBe("/comic/comic%20id");
   });
 
-  it("opens nav podcast sources inside the tab navigator", () => {
+  it("opens nav podcast sources through the public podcast route", () => {
     expect(mobileRoutes.podcastFromNavSource()).toBe(
-      "/(tabs)/podcast?from=nav&collection=podcast",
+      "/podcast?from=nav&collection=podcast",
     );
   });
 

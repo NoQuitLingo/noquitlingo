@@ -207,7 +207,7 @@ describe("mobile nav collection renderers", () => {
 
     await waitFor(() => {
       expect(navScreenMocks.push).toHaveBeenCalledWith(
-        "/(tabs)/podcast?from=nav&collection=podcast",
+        "/podcast?from=nav&collection=podcast",
       );
     });
     expect(screen.queryByLabelText("Loading reading sources")).toBeNull();
