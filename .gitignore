@@ -45,6 +45,7 @@ test.db-wal
 
 apps/web/test-results/
 apps/web/playwright-report/
+apps/web/storybook-static/
 
 .idea
 .agents

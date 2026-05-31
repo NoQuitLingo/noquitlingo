@@ -416,6 +416,11 @@ const SettingsPage = () => {
       ? "<system Downloads>/library/audiobooks"
       : `${effectiveContentRoot.replace(/[\\/]$/, "")}/library/audiobooks`;
 
+  const openDesignSystemStorybook = () => {
+    const host = window.location.hostname || "localhost";
+    window.open(`http://${host}:6006`, "_blank", "noopener,noreferrer");
+  };
+
   const syncActiveWordsToGlobal = async () => {
     const activeWordsResponse = await getActiveWordbookWords();
     const nextWords = Array.isArray(activeWordsResponse?.words)
@@ -759,6 +764,21 @@ const SettingsPage = () => {
                   className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
                 />
               </SettingsRow>
+
+              {import.meta.env.DEV ? (
+                <SettingsRow
+                  title="Design System"
+                  description="Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first."
+                >
+                  <button
+                    type="button"
+                    onClick={openDesignSystemStorybook}
+                    className="w-full rounded-xl border border-border bg-bg-elevated px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-accent-primary/40 hover:bg-bg-surface"
+                  >
+                    Open Design System
+                  </button>
+                </SettingsRow>
+              ) : null}
 
               <SettingsRow
                 title="Shared Wordbooks"

@@ -56,6 +56,7 @@ export const mobileRoutes = Object.freeze({
   performanceDebug: () => "/performance/debug",
   performanceMemoryDebug: () => "/performance/memory-debug",
   performanceAnalyticsDebug: () => "/performance/analytics-debug",
+  designSystem: () => "/debug/design-system",
   tabHome: () => tabNavigatorRoutes.home,
   tabSources: (query?: Record<string, RouteQueryValue>) =>
     withQuery(tabNavigatorRoutes.sources, query),
@@ -130,4 +131,5 @@ export const shouldHideGlobalPlayerBar = (pathname: string) =>
   pathname.includes("/podcast/player") ||
   pathname.startsWith("/player/") ||
   pathname.startsWith("/comic") ||
+  pathname.startsWith("/debug/design-system") ||
   pathname.startsWith("/auth/");

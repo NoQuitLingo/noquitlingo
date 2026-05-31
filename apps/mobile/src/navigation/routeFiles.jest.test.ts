@@ -47,6 +47,12 @@ describe("mobile Expo route file contracts under Jest", () => {
       routePattern: /^\/review\/podcast\/[^/]+$/,
       routeFile: "review/podcast/[itemId].tsx",
     },
+    {
+      name: "design system storybook",
+      route: mobileRoutes.designSystem(),
+      routePattern: /^\/debug\/design-system$/,
+      routeFile: "debug/design-system.tsx",
+    },
   ])(
     "keeps $name backed by an app route file",
     ({ route, routePattern, routeFile }) => {

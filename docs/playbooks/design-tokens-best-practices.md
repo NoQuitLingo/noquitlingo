@@ -126,6 +126,12 @@ Do not add new NativeWind alpha slash classes such as `bg-.../10` or `border-...
 
 Do not add new hardcoded color literals. Existing hardcoded color debt is protected by counted allowlist entries; increasing a file beyond its allowed count fails `lint:styles`.
 
+## Storybook Review Surfaces
+
+Web and Mobile Storybook stories are design review surfaces, not token sources. Stories must import real app components and generated token outputs. Do not copy production styles into stories or create local palettes. If a visual issue appears in Storybook, fix the real component or token source first.
+
+Runtime commands and environment rules live in [Storybook Playbook](storybook.md).
+
 ## Guardrails
 
 The root design-system gate is:

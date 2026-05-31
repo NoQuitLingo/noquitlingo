@@ -20,91 +20,94 @@ const plugins = [react()];
 // Only enable SSL if explicitly requested via HTTPS=true
 // Default is HTTP
 const useHttps = process.env.HTTPS === "true";
+const isStorybook = process.env.STORYBOOK === "true";
 if (useHttps) {
   plugins.push(basicSsl());
 }
 
 // Add PWA plugin for offline podcast playback
-plugins.push(
-  VitePWA({
-    registerType: "autoUpdate",
-    includeAssets: ["lumoralingo-icon-bubble.svg"],
-    manifest: {
-      name: "LumoraLingo",
-      short_name: "LumoraLingo",
-      description:
-        "English learning platform with podcast, reading, and vocabulary",
-      theme_color: pwaThemeColor,
-      background_color: pwaBackgroundColor,
-      display: "standalone",
-      icons: [
-        {
-          src: "/lumoralingo-icon-bubble.svg",
-          sizes: "any",
-          type: "image/svg+xml",
-        },
-        {
-          src: "/lumoralingo-icon-bubble.svg",
-          sizes: "any",
-          type: "image/svg+xml",
-          purpose: "any maskable",
-        },
-      ],
-    },
-    workbox: {
-      // Allow offline navigation (SPA fallback)
-      navigateFallback: "/index.html",
-      navigateFallbackDenylist: [/^\/api/, /^\/dict/, /^\/ws/],
+if (!isStorybook) {
+  plugins.push(
+    VitePWA({
+      registerType: "autoUpdate",
+      includeAssets: ["lumoralingo-icon-bubble.svg"],
+      manifest: {
+        name: "LumoraLingo",
+        short_name: "LumoraLingo",
+        description:
+          "English learning platform with podcast, reading, and vocabulary",
+        theme_color: pwaThemeColor,
+        background_color: pwaBackgroundColor,
+        display: "standalone",
+        icons: [
+          {
+            src: "/lumoralingo-icon-bubble.svg",
+            sizes: "any",
+            type: "image/svg+xml",
+          },
+          {
+            src: "/lumoralingo-icon-bubble.svg",
+            sizes: "any",
+            type: "image/svg+xml",
+            purpose: "any maskable",
+          },
+        ],
+      },
+      workbox: {
+        // Allow offline navigation (SPA fallback)
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api/, /^\/dict/, /^\/ws/],
 
-      // Cache API responses
-      runtimeCaching: [
-        {
-          // Cache podcast episode audio files (mp3, m4a, ogg)
-          urlPattern: ({ request, url }) =>
-            request.destination === "audio" ||
-            url.pathname.startsWith("/api/podcast/episode/") ||
-            /\.(mp3|m4a|ogg|wav)$/i.test(url.pathname),
-          handler: "CacheFirst",
-          options: {
-            cacheName: "podcast-audio-cache",
-            expiration: {
-              maxEntries: 50, // Limit max cached episodes
-              maxAgeSeconds: 30 * 24 * 60 * 60, // 30 days
-            },
-            cacheableResponse: {
-              statuses: [200, 206], // Only cache transparent responses (NOT opaque status 0)
-            },
-            rangeRequests: true, // CRITICAL: Enable Range Request support for seeking
-          },
-        },
-        {
-          // Cache API responses (feeds, episodes list)
-          urlPattern: /\/api\/podcast\/(feeds|feed\/\d+|recently-played)/,
-          handler: "StaleWhileRevalidate",
-          options: {
-            cacheName: "podcast-api-cache",
-            expiration: {
-              maxEntries: 100,
-              maxAgeSeconds: 24 * 60 * 60, // 1 day
+        // Cache API responses
+        runtimeCaching: [
+          {
+            // Cache podcast episode audio files (mp3, m4a, ogg)
+            urlPattern: ({ request, url }) =>
+              request.destination === "audio" ||
+              url.pathname.startsWith("/api/podcast/episode/") ||
+              /\.(mp3|m4a|ogg|wav)$/i.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "podcast-audio-cache",
+              expiration: {
+                maxEntries: 50, // Limit max cached episodes
+                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 days
+              },
+              cacheableResponse: {
+                statuses: [200, 206], // Only cache transparent responses (NOT opaque status 0)
+              },
+              rangeRequests: true, // CRITICAL: Enable Range Request support for seeking
             },
           },
-        },
-        {
-          // Cache podcast images
-          urlPattern: /\.(jpg|jpeg|png|gif|webp)$/i,
-          handler: "CacheFirst",
-          options: {
-            cacheName: "images-cache",
-            expiration: {
-              maxEntries: 200,
-              maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days
+          {
+            // Cache API responses (feeds, episodes list)
+            urlPattern: /\/api\/podcast\/(feeds|feed\/\d+|recently-played)/,
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "podcast-api-cache",
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 24 * 60 * 60, // 1 day
+              },
             },
           },
-        },
-      ],
-    },
-  }),
-);
+          {
+            // Cache podcast images
+            urlPattern: /\.(jpg|jpeg|png|gif|webp)$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "images-cache",
+              expiration: {
+                maxEntries: 200,
+                maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days
+              },
+            },
+          },
+        ],
+      },
+    }),
+  );
+}
 
 // Backend target protocol should match frontend mode usually,
 // or default to HTTP if not specified.

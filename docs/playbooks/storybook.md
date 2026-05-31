@@ -1,0 +1,184 @@
+# Storybook Playbook
+
+This playbook explains how to run and verify the LumoraLingo Storybook review surfaces.
+
+Storybook is a development-only design review surface. Stories should import real app components and generated design-token outputs. Do not create story-only palettes or copy production styles into stories.
+
+## Surfaces
+
+| Surface | Location | Runtime |
+| --- | --- | --- |
+| Web Storybook | `apps/web/.storybook`, `apps/web/src/stories` | Independent Storybook web server on port `6006` |
+| Mobile Storybook | `apps/mobile/.rnstorybook`, `apps/mobile/src/storybook` | React Native Storybook inside the Expo dev client |
+
+## Root Commands
+
+```powershell
+pnpm storybook:web
+pnpm storybook:web:build
+pnpm storybook:mobile
+```
+
+`pnpm storybook:web` starts the Web Storybook dev server:
+
+```text
+http://localhost:6006
+```
+
+Use it for day-to-day Web component, token, desktop viewport, and mobile viewport review.
+
+`pnpm storybook:web:build` builds the Web Storybook static output into `apps/web/storybook-static`. Use it before submitting Storybook changes to verify the production Storybook build.
+
+`pnpm storybook:mobile` starts the Expo/Metro dev server with Storybook enabled. It does not build or install the Android/iOS app. Use it after a Storybook-enabled dev client is already installed.
+
+## Web Workflow
+
+Start Web Storybook:
+
+```powershell
+pnpm storybook:web
+```
+
+Open:
+
+```text
+http://localhost:6006
+```
+
+Review desktop and mobile layouts through the Storybook viewport toolbar.
+
+The Web Settings page shows a development-only `Design System` button when the normal Web app runs in Vite dev mode. That button only opens `localhost:6006`; it does not start Storybook for you.
+
+Start the normal Web app separately if needed:
+
+```powershell
+pnpm --filter @lumoralingo/web dev
+```
+
+## Web Environment Rules
+
+Web uses two separate environment checks:
+
+| Check | Where | Purpose |
+| --- | --- | --- |
+| `import.meta.env.DEV` | Browser code | Show development-only app UI such as the Settings `Design System` button |
+| `process.env.STORYBOOK === "true"` | `apps/web/vite.config.js` | Detect the Storybook process and disable the app PWA plugin |
+
+The Web Storybook package scripts set `STORYBOOK=true`:
+
+```json
+"storybook": "cross-env STORYBOOK=true storybook dev -p 6006",
+"build-storybook": "cross-env STORYBOOK=true storybook build"
+```
+
+The PWA plugin must stay disabled in Storybook so Storybook does not register the app service worker or get affected by app caching.
+
+## Mobile Workflow
+
+Mobile Storybook runs inside the native app and needs Metro, not a `localhost:6006` Storybook website.
+
+If the Storybook-enabled dev client is already installed, start Metro with Storybook enabled:
+
+```powershell
+pnpm storybook:mobile
+```
+
+Then open the app and navigate to:
+
+```text
+Settings -> Design System
+```
+
+If the dev client is not installed, or if native dependencies changed, build/install it first:
+
+```powershell
+pnpm --filter @lumoralingo/mobile storybook:android
+```
+
+For iOS:
+
+```powershell
+pnpm --filter @lumoralingo/mobile storybook:ios
+```
+
+After the app is installed, day-to-day Storybook review normally only needs:
+
+```powershell
+pnpm storybook:mobile
+```
+
+## Mobile Environment Rules
+
+Mobile Storybook is explicit opt-in and requires both flags:
+
+```text
+STORYBOOK_ENABLED=true
+EXPO_PUBLIC_STORYBOOK_ENABLED=true
+```
+
+The scripts set both flags:
+
+```json
+"storybook": "cross-env STORYBOOK_ENABLED=true EXPO_PUBLIC_STORYBOOK_ENABLED=true expo start --dev-client --lan",
+"storybook:android": "cross-env STORYBOOK_ENABLED=true EXPO_PUBLIC_STORYBOOK_ENABLED=true expo run:android",
+"storybook:ios": "cross-env STORYBOOK_ENABLED=true EXPO_PUBLIC_STORYBOOK_ENABLED=true expo run:ios"
+```
+
+`STORYBOOK_ENABLED` controls Metro/build-time Storybook inclusion. `EXPO_PUBLIC_STORYBOOK_ENABLED` controls runtime app UI such as the Settings row and guarded debug route.
+
+Normal Mobile development uses:
+
+```powershell
+pnpm --filter @lumoralingo/mobile dev
+```
+
+That normal command should not show the `Design System` entry and should not load Storybook.
+
+## Mobile Story Generation
+
+React Native Storybook uses a generated requires file:
+
+```text
+apps/mobile/.rnstorybook/storybook.requires.ts
+```
+
+Regenerate it after adding, removing, or renaming Mobile stories:
+
+```powershell
+pnpm --filter @lumoralingo/mobile storybook-generate
+```
+
+Commit the generated file when it changes. Do not hand-edit it.
+
+## Verification
+
+For Storybook-related changes, run the relevant checks:
+
+```powershell
+pnpm lint:design-system
+pnpm --filter @lumoralingo/web build-storybook
+pnpm --filter @lumoralingo/web typecheck
+pnpm --filter @lumoralingo/web lint
+pnpm --filter @lumoralingo/mobile typecheck
+pnpm --filter @lumoralingo/mobile lint:routes
+pnpm --filter @lumoralingo/mobile lint:styles
+pnpm --filter @lumoralingo/mobile exec jest --config jest.config.cjs --runInBand src/navigation/routes.jest.test.ts src/navigation/routeFiles.jest.test.ts
+pnpm --filter @lumoralingo/mobile exec vitest run src/features/settings/DesignSystemSettingsRow.test.ts
+git diff --check
+```
+
+Use the subset that matches the files touched. Always run `storybook-generate` first if Mobile story file names changed.
+
+## Troubleshooting
+
+If the Web Settings button opens a blank or unreachable page, make sure `pnpm storybook:web` is running.
+
+If Mobile Settings does not show `Design System`, make sure Metro was started with `pnpm storybook:mobile` rather than the normal `dev` script.
+
+If Mobile Storybook does not list a new story, run:
+
+```powershell
+pnpm --filter @lumoralingo/mobile storybook-generate
+```
+
+If Mobile Storybook still does not load after changing native dependencies, rebuild the dev client with `storybook:android` or `storybook:ios`.

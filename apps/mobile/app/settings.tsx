@@ -46,6 +46,7 @@ import {
   type Media3PodcastPlaybackCacheInfo,
 } from "../src/features/podcast/media3Audio";
 import { mobileRoutes } from "../src/navigation/routes";
+import { DesignSystemSettingsRow } from "../src/features/settings/DesignSystemSettingsRow";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
 
@@ -1001,6 +1002,9 @@ export default function SettingsScreen() {
               </View>
             </View>
           )}
+          <DesignSystemSettingsRow
+            onNavigate={(path) => router.push(path as never)}
+          />
         </Section>
 
         <Section title="Podcast">

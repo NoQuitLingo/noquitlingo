@@ -33,6 +33,10 @@ describe("mobile podcast routes under Jest", () => {
     );
   });
 
+  it("builds the development design system route", () => {
+    expect(mobileRoutes.designSystem()).toBe("/debug/design-system");
+  });
+
   it("keeps a deterministic return target for the full-screen player", () => {
     expect(mobileRoutes.podcastPlayer(42, "/podcast/7")).toEqual({
       pathname: "/podcast/player",
@@ -51,6 +55,7 @@ describe("mobile podcast routes under Jest", () => {
     expect(shouldHideGlobalPlayerBar("/player/podcast/42")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/player/audiobook/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/comic/book-1")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/debug/design-system")).toBe(true);
   });
 
   it("falls back to the podcast root when collapse has no reliable history", () => {

@@ -7,7 +7,13 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import { defineConfig, globalIgnores } from "eslint/config";
 
 export default defineConfig([
-  globalIgnores(["dist", "candidate_ui", "candidate_ui/**"]),
+  globalIgnores([
+    "dist",
+    "candidate_ui",
+    "candidate_ui/**",
+    "storybook-static",
+    "storybook-static/**",
+  ]),
   {
     files: ["**/*.{js,jsx}"],
     extends: [

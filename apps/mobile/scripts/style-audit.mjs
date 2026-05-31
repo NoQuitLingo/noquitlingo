@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SCAN_DIRS = ["app", "src"];
+const SCAN_DIRS = ["app", "src", ".rnstorybook"];
 const EXTENSIONS = new Set([".ts", ".tsx"]);
 const EXCLUDE_DIRS = new Set([
   "node_modules",
