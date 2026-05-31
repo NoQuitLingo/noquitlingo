@@ -30,7 +30,6 @@
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@expo-google-fonts/merriweather": "^0.4.2",
-    "@gorhom/bottom-sheet": "^5.2.6",
     "@legendapp/list": "2.0.19",
     "@lumoralingo/api": "workspace:*",
     "@lumoralingo/shared": "workspace:*",

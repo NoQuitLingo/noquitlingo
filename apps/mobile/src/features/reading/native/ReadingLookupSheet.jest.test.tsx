@@ -1,6 +1,6 @@
 import React, { act, type ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { ScrollView } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ReadingLookupSheet } from "./ReadingLookupSheet";
@@ -97,9 +97,9 @@ describe("ReadingLookupSheet under Jest", () => {
       />,
     );
 
-    const scrollView = view.UNSAFE_getByType(BottomSheetScrollView);
+    const scrollView = view.UNSAFE_getByType(ScrollView);
 
-    expect(scrollView.props.style).toMatchObject({ flex: 1 });
+    expect(scrollView.props.style).toMatchObject({ flexShrink: 1 });
     expect(scrollView.props.contentContainerStyle).toMatchObject({
       paddingBottom: expect.any(Number),
     });
@@ -154,7 +154,7 @@ describe("ReadingLookupSheet under Jest", () => {
     expect(screen.getByTestId("lookup-modal")).toBeTruthy();
   });
 
-  it("uses a pan-down-close bottom sheet", () => {
+  it("uses no modal animation so the backdrop disappears immediately", () => {
     const view = renderWithSafeArea(
       <ReadingLookupSheet
         visible={true}
@@ -166,9 +166,8 @@ describe("ReadingLookupSheet under Jest", () => {
       />,
     );
 
-    const modal = view.UNSAFE_getByType(BottomSheetModal);
+    const modal = screen.getByTestId("lookup-modal");
 
-    expect(modal.props.enablePanDownToClose).toBe(true);
-    expect(modal.props.snapPoints).toEqual([expect.any(Number)]);
+    expect(modal.props.animationType).toBe("none");
   });
 });
