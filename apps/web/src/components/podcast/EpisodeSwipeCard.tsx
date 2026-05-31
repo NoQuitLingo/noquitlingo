@@ -3,7 +3,13 @@
  * 支持左滑显示操作按钮，适配移动端
  */
 
-import { useState, useRef, useCallback, type ReactNode } from "react";
+import {
+  useState,
+  useRef,
+  useCallback,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { SWIPE_HINT_KEY, type SwipeAction } from "./episodeSwipeShared";
 
 interface EpisodeSwipeCardProps {
@@ -50,7 +56,7 @@ export default function EpisodeSwipeCard({
   const [internalExpanded, setInternalExpanded] = useState<
     number | string | null
   >(null);
-  const touchStartXRef = useRef<number | null>(null);
+  const gestureStartXRef = useRef<number | null>(null);
 
   // 支持受控和非受控模式
   const isExpanded =
@@ -69,15 +75,15 @@ export default function EpisodeSwipeCard({
     [onExpandedChange],
   );
 
-  const handleCardTouchStart = (clientX: number) => {
-    touchStartXRef.current = clientX;
+  const handleCardGestureStart = (clientX: number) => {
+    gestureStartXRef.current = clientX;
     externalTouchStart?.(clientX);
   };
 
-  const handleCardTouchEnd = (clientX: number) => {
-    if (touchStartXRef.current === null) return;
-    const deltaX = clientX - touchStartXRef.current;
-    touchStartXRef.current = null;
+  const handleCardGestureEnd = (clientX: number) => {
+    if (gestureStartXRef.current === null) return;
+    const deltaX = clientX - gestureStartXRef.current;
+    gestureStartXRef.current = null;
 
     // 左滑展开
     if (deltaX < -swipeThreshold) {
@@ -99,18 +105,38 @@ export default function EpisodeSwipeCard({
 
   // 过滤出显示的 actions
   const visibleActions = actions.filter((action) => action.show !== false);
+  const swipeContentStyle = isExpanded
+    ? ({ "--episode-swipe-rail-width": `${swipeRailWidth}px` } as CSSProperties)
+    : undefined;
+  const shouldIgnoreTouchFallback = () =>
+    typeof window !== "undefined" && "PointerEvent" in window;
 
   return (
     <div
-      className={`group relative rounded-xl transition-all duration-300 overflow-hidden ${className}`}
-      onTouchStart={(e) => {
+      className={`group relative rounded-xl transition-all duration-300 overflow-hidden touch-pan-y ${className}`}
+      onPointerDown={(e) => {
         if (isExpanded) {
           // 如果已展开，点击内容区域应该收起
           setExpanded(null);
         }
-        handleCardTouchStart(e.changedTouches[0].clientX);
+        handleCardGestureStart(e.clientX);
       }}
-      onTouchEnd={(e) => handleCardTouchEnd(e.changedTouches[0].clientX)}
+      onPointerUp={(e) => handleCardGestureEnd(e.clientX)}
+      onPointerCancel={() => {
+        gestureStartXRef.current = null;
+      }}
+      onTouchStart={(e) => {
+        if (shouldIgnoreTouchFallback()) return;
+        if (isExpanded) {
+          // 如果已展开，点击内容区域应该收起
+          setExpanded(null);
+        }
+        handleCardGestureStart(e.changedTouches[0].clientX);
+      }}
+      onTouchEnd={(e) => {
+        if (shouldIgnoreTouchFallback()) return;
+        handleCardGestureEnd(e.changedTouches[0].clientX);
+      }}
     >
       {/* Mobile swipe action rail - 滑出按钮区域 */}
       <div
@@ -118,6 +144,9 @@ export default function EpisodeSwipeCard({
           isExpanded ? "translate-x-0" : "translate-x-full"
         }`}
         style={{ width: swipeRailWidth + 36 }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+        onPointerCancel={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onTouchEnd={(e) => e.stopPropagation()}
       >
@@ -165,13 +194,11 @@ export default function EpisodeSwipeCard({
       {/* Card content - 主内容区域 */}
       <div
         className={`relative z-10 transition-transform duration-200 ${
-          isExpanded ? `-translate-x-[${swipeRailWidth}px]` : "translate-x-0"
+          isExpanded
+            ? "-translate-x-[var(--episode-swipe-rail-width)] sm:translate-x-0"
+            : "translate-x-0"
         }`}
-        style={{
-          transform: isExpanded
-            ? `translateX(-${swipeRailWidth}px)`
-            : undefined,
-        }}
+        style={swipeContentStyle}
       >
         {children}
       </div>

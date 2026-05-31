@@ -87,9 +87,20 @@ function SwipeCardFixture() {
 }
 
 export const EpisodeSwipeActions: Story = {
+  globals: {
+    viewport: { value: "lumoraMobileWeb", isRotated: false },
+  },
+  parameters: {
+    docs: {
+      story: { inline: false, height: "420px" },
+    },
+  },
   render: () => (
     <div className="min-h-screen bg-bg-base p-6">
-      <StorySection title="EpisodeSwipeCard" description="Controlled open rail with real action layout.">
+      <StorySection
+        title="EpisodeSwipeCard"
+        description="Mobile-only swipe rail in the Lumora Mobile Web viewport. Drag left/right with mouse or touch to test it."
+      >
         <SwipeCardFixture />
       </StorySection>
     </div>
