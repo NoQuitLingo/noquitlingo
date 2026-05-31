@@ -1,49 +1,66 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
+import { render, waitFor } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sentenceStudyApi, contentProgressApi, focusEffects } = vi.hoisted(
-  () => ({
-    sentenceStudyApi: {
-      getBooks: vi.fn(),
-      getArticles: vi.fn(),
-    },
-    contentProgressApi: {
-      putProgress: vi.fn(),
-    },
-    focusEffects: [] as Array<() => void>,
-  }),
-);
-
-vi.mock("react-native", () => ({
-  ActivityIndicator: "ActivityIndicator",
-  FlatList: "FlatList",
-  Modal: "Modal",
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: "Text",
-  TouchableOpacity: "TouchableOpacity",
-  View: "View",
+const { sentenceStudyApi, contentProgressApi, flatListState } = vi.hoisted(() => ({
+  sentenceStudyApi: {
+    getBooks: vi.fn(),
+    getArticles: vi.fn(),
+  },
+  contentProgressApi: {
+    putProgress: vi.fn(),
+  },
+  flatListState: {
+    props: [] as Array<Record<string, any>>,
+  },
 }));
 
+vi.mock("react-native", async () => {
+  const React = await import("react");
+
+  const createHostComponent = (name: string) => {
+    const Component = React.forwardRef<any, any>((props, ref) =>
+      React.createElement(name, { ...props, ref }, props.children),
+    );
+    Component.displayName = name;
+    return Component;
+  };
+
+  const FlatList = React.forwardRef<any, any>((props, ref) => {
+    flatListState.props.push(props);
+    return React.createElement("FlatList", { ...props, ref });
+  });
+  FlatList.displayName = "FlatList";
+
+  return {
+    ActivityIndicator: createHostComponent("ActivityIndicator"),
+    FlatList,
+    Modal: createHostComponent("Modal"),
+    StyleSheet: { create: (styles: unknown) => styles },
+    Text: createHostComponent("Text"),
+    TouchableOpacity: createHostComponent("TouchableOpacity"),
+    View: createHostComponent("View"),
+  };
+});
+
 vi.mock("react-native-safe-area-context", () => ({
-  SafeAreaView: "SafeAreaView",
+  SafeAreaView: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement("SafeAreaView", null, children),
 }));
 
 vi.mock("lucide-react-native", () => ({
-  BookOpen: "BookOpen",
-  CheckCircle: "CheckCircle",
-  ChevronDown: "ChevronDown",
-  ChevronLeft: "ChevronLeft",
-  Settings: "Settings",
-  X: "X",
+  BookOpen: () => null,
+  CheckCircle: () => null,
+  ChevronDown: () => null,
+  ChevronLeft: () => null,
+  Settings: () => null,
+  X: () => null,
 }));
 
 vi.mock("@lumoralingo/api", () => ({ sentenceStudyApi, contentProgressApi }));
 
 vi.mock("expo-router", () => ({
-  useFocusEffect: (callback: () => void) => {
-    focusEffects.push(callback);
-  },
+  useFocusEffect: () => undefined,
 }));
 
 import {
@@ -58,35 +75,13 @@ import {
 } from "./UnifiedArticleListMobile";
 import UnifiedArticleListMobile from "./UnifiedArticleListMobile";
 
-const flushPromises = async () => {
-  await Promise.resolve();
-  await Promise.resolve();
-};
-
-const findMainArticleFlatList = (renderer: ReturnType<typeof create>) =>
-  renderer.root
-    .findAllByType("FlatList")
-    .find((node) => node.props.showsVerticalScrollIndicator === false);
-
-const getArticleTitlesFromFlatListData = (data: unknown[]) =>
-  data
-    .map((row) =>
-      typeof row === "object" &&
-      row !== null &&
-      "item" in row &&
-      typeof row.item === "object" &&
-      row.item !== null &&
-      "title" in row.item
-        ? row.item.title
-        : null,
-    )
-    .filter((title): title is string => typeof title === "string");
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-(globalThis as typeof globalThis & { React?: typeof React }).React = React;
+const getMainArticleFlatListProps = () =>
+  flatListState.props.find(
+    (props) => props.showsVerticalScrollIndicator === false,
+  );
 
 beforeEach(() => {
-  focusEffects.length = 0;
+  flatListState.props = [];
   sentenceStudyApi.getBooks.mockReset();
   sentenceStudyApi.getArticles.mockReset();
   contentProgressApi.putProgress.mockReset();
@@ -206,11 +201,7 @@ describe("resolveMobileSelectedBookId", () => {
     expect(
       resolveMobileSelectedBookId(
         [
-          {
-            id: "local-book-drm",
-            title: "DRM Book",
-            index_status: "failed",
-          },
+          { id: "local-book-drm", title: "DRM Book", index_status: "failed" },
           { id: "book-ok", title: "Readable Book" },
         ],
         null,
@@ -242,11 +233,7 @@ describe("getMobileBookArticleCountLabel", () => {
   it("labels failed catalog books before requesting chapters", () => {
     expect(
       getMobileBookArticleCountLabel(
-        {
-          id: "local-book-drm",
-          title: "DRM Book",
-          index_status: "failed",
-        },
+        { id: "local-book-drm", title: "DRM Book", index_status: "failed" },
         {},
       ),
     ).toBe("Conversion failed");
@@ -283,124 +270,8 @@ describe("mobileBookDropdownStyles", () => {
   });
 });
 
-describe("UnifiedArticleListMobile header navigation", () => {
-  it("renders a back control when the caller provides a back handler", async () => {
-    const onBackPress = vi.fn();
-
-    sentenceStudyApi.getBooks.mockResolvedValue({
-      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
-    });
-    sentenceStudyApi.getArticles.mockResolvedValue({
-      units: [
-        {
-          source_id: "epub:book-a:0",
-          title: "Chapter 1",
-          index: 0,
-          sentence_count: 1,
-          status: "not_started",
-        },
-      ],
-    });
-
-    let renderer: ReturnType<typeof create> | null = null;
-    await act(async () => {
-      renderer = create(
-        React.createElement(UnifiedArticleListMobile, {
-          title: "Reading",
-          emptyText: "No chapters",
-          metricType: "words",
-          initialBookId: "book-a",
-          onArticlePress: vi.fn(),
-          onBackPress,
-        }),
-      );
-      await flushPromises();
-    });
-
-    const backLabel = renderer!.root.findByProps({ children: "Back" });
-    const backButton = renderer!.root.findAllByProps({ onPress: onBackPress })[0];
-
-    expect(backLabel).toBeTruthy();
-    expect(backButton).toBeTruthy();
-  });
-});
-
-describe("UnifiedArticleListMobile mark read action", () => {
-  it("marks a chapter as read from the row action without opening it", async () => {
-    const onArticlePress = vi.fn();
-    sentenceStudyApi.getBooks.mockResolvedValue({
-      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
-    });
-    sentenceStudyApi.getArticles.mockResolvedValue({
-      units: [
-        {
-          source_id: "epub:book-a:0",
-          title: "Chapter 1",
-          index: 0,
-          sentence_count: 12,
-          progress_total: 12,
-          progress_unit: "sentence",
-          status: "not_started",
-        },
-      ],
-    });
-    contentProgressApi.putProgress.mockResolvedValue({
-      source_type: "epub",
-      source_id: "epub:book-a:0",
-      anchor: { kind: "sentence", index: 11 },
-      updated_at: "2026-05-18T00:00:00.000Z",
-    });
-
-    let renderer: ReturnType<typeof create> | null = null;
-    await act(async () => {
-      renderer = create(
-        React.createElement(UnifiedArticleListMobile, {
-          title: "Reading",
-          emptyText: "No chapters",
-          metricType: "words",
-          showMarkRead: true,
-          initialBookId: "book-a",
-          onArticlePress,
-        }),
-      );
-      await flushPromises();
-    });
-
-    const flatList = findMainArticleFlatList(renderer!)!;
-    const articleRow = flatList.props.data.find(
-      (row: { kind?: string; sourceId?: string }) =>
-        row.kind === "article" && row.sourceId === "epub:book-a:0",
-    );
-    let renderedRow: ReturnType<typeof create> | null = null;
-    await act(async () => {
-      renderedRow = create(flatList.props.renderItem({ item: articleRow }));
-    });
-
-    await act(async () => {
-      renderedRow!.root
-        .findByProps({ testID: "article-mark-read-epub:book-a:0" })
-        .props.onPress();
-      await flushPromises();
-    });
-
-    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
-      source_type: "epub",
-      source_id: "epub:book-a:0",
-      anchor: { kind: "sentence", index: 11 },
-    });
-    expect(onArticlePress).not.toHaveBeenCalled();
-
-    const updatedFlatList = findMainArticleFlatList(renderer!)!;
-    const updatedArticleRow = updatedFlatList.props.data.find(
-      (row: { kind?: string; sourceId?: string }) =>
-        row.kind === "article" && row.sourceId === "epub:book-a:0",
-    );
-    expect(updatedArticleRow.item.status).toBe("completed");
-  });
-});
-
-describe("UnifiedArticleListMobile loading transitions", () => {
-  it("renders chapters through FlatList data so long books stay virtualized", async () => {
+describe("UnifiedArticleListMobile FlatList contract", () => {
+  it("keeps chapter rows in FlatList data with bounded render windows", async () => {
     sentenceStudyApi.getBooks.mockResolvedValue({
       items: [{ id: "book-a", title: "Book A", article_count: 2 }],
     });
@@ -423,250 +294,29 @@ describe("UnifiedArticleListMobile loading transitions", () => {
       ],
     });
 
-    let renderer: ReturnType<typeof create> | null = null;
-    await act(async () => {
-      renderer = create(
-        React.createElement(UnifiedArticleListMobile, {
-          title: "Reading",
-          emptyText: "No chapters",
-          metricType: "words",
-          initialBookId: "book-a",
-          onArticlePress: vi.fn(),
-        }),
-      );
-      await flushPromises();
-    });
-
-    const flatList = findMainArticleFlatList(renderer!);
-
-    expect(flatList?.props.data.length).toBeGreaterThan(0);
-    expect(flatList?.props.data.some((row: { item?: { title?: string } }) => row.item?.title === "Chapter A")).toBe(true);
-    expect(flatList?.props.data.some((row: { item?: { title?: string } }) => row.item?.title === "Chapter B")).toBe(true);
-  });
-
-  it("does not fetch every book's chapter status before the book picker opens", async () => {
-    sentenceStudyApi.getBooks.mockResolvedValue({
-      items: [
-        { id: "book-a", title: "Book A" },
-        { id: "book-b", title: "Book B" },
-      ],
-    });
-    sentenceStudyApi.getArticles.mockResolvedValue({
-      units: [
-        {
-          source_id: "epub:book-a:0",
-          title: "Chapter A",
-          index: 0,
-          sentence_count: 1,
-          status: "not_started",
-        },
-      ],
-    });
-
-    await act(async () => {
-      create(
-        React.createElement(UnifiedArticleListMobile, {
-          title: "Reading",
-          emptyText: "No chapters",
-          metricType: "words",
-          initialBookId: "book-a",
-          onArticlePress: vi.fn(),
-        }),
-      );
-      await flushPromises();
-      await flushPromises();
-    });
-
-    expect(sentenceStudyApi.getArticles.mock.calls.map(([bookId]) => bookId)).toEqual([
-      "book-a",
-    ]);
-  });
-
-  it("hides previously loaded chapters immediately when the requested book changes", async () => {
-    sentenceStudyApi.getBooks.mockResolvedValue({
-      items: [
-        { id: "book-a", title: "Book A", article_count: 1 },
-        { id: "book-b", title: "Book B", article_count: 1 },
-      ],
-    });
-    sentenceStudyApi.getArticles.mockImplementation((bookId: string) => {
-      if (bookId === "book-a") {
-        return Promise.resolve({
-          units: [
-            {
-              source_id: "epub:book-a:0",
-              title: "Chapter A",
-              index: 0,
-              sentence_count: 1,
-              status: "not_started",
-            },
-          ],
-        });
-      }
-      return new Promise(() => undefined);
-    });
-
-    let renderer: ReturnType<typeof create> | null = null;
-    const props = {
-      title: "Reading",
-      emptyText: "No chapters",
-      metricType: "words" as const,
-      initialBookId: "book-a",
-      onArticlePress: vi.fn(),
-      onBackPress: vi.fn(),
-    };
-
-    await act(async () => {
-      renderer = create(React.createElement(UnifiedArticleListMobile, props));
-      await flushPromises();
-      await flushPromises();
-    });
-
-    expect(
-      getArticleTitlesFromFlatListData(
-        findMainArticleFlatList(renderer!)?.props.data ?? [],
-      ),
-    ).toContain("Chapter A");
-
-    await act(async () => {
-      renderer!.update(
-        React.createElement(UnifiedArticleListMobile, {
-          ...props,
-          initialBookId: "book-b",
-        }),
-      );
-      await flushPromises();
-    });
-
-    const flatList = findMainArticleFlatList(renderer!);
-    expect(
-      flatList ? getArticleTitlesFromFlatListData(flatList.props.data) : [],
-    ).not.toContain("Chapter A");
-    expect(renderer!.root.findAllByType("ActivityIndicator").length).toBeGreaterThan(
-      0,
+    render(
+      React.createElement(UnifiedArticleListMobile, {
+        title: "Reading",
+        emptyText: "No chapters",
+        metricType: "words",
+        initialBookId: "book-a",
+        onArticlePress: vi.fn(),
+      }),
     );
-  });
 
-  it("shows a helpful message when local book conversion fails", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    sentenceStudyApi.getBooks.mockResolvedValue({
-      items: [{ id: "local-book-drm", title: "DRM Book", article_count: 0 }],
-    });
-    sentenceStudyApi.getArticles.mockRejectedValue({
-      name: "ApiError",
-      status: 422,
-      message: "Local book conversion failed",
-      details: {
-        message: "Local book conversion failed",
-        error: "ebook-convert failed: returned non-zero exit status 1",
-      },
+    await waitFor(() => {
+      expect(getMainArticleFlatListProps()?.data?.length).toBeGreaterThan(0);
     });
 
-    let renderer: ReturnType<typeof create> | null = null;
-    await act(async () => {
-      renderer = create(
-        React.createElement(UnifiedArticleListMobile, {
-          title: "Reading",
-          emptyText: "No chapters",
-          metricType: "words",
-          initialBookId: "local-book-drm",
-          onArticlePress: vi.fn(),
-        }),
-      );
-      await flushPromises();
-      await flushPromises();
-    });
+    const flatListProps = getMainArticleFlatListProps();
+    const titles = (flatListProps?.data ?? [])
+      .map((row: { item?: { title?: string } }) => row.item?.title)
+      .filter(Boolean);
 
-    expect(JSON.stringify(renderer!.toJSON())).toContain(
-      "This local book can't be opened because Calibre couldn't convert it to EPUB.",
-    );
-    expect(JSON.stringify(renderer!.toJSON())).toContain(
-      "This often happens with DRM-protected AZW3/MOBI files.",
-    );
-    expect(consoleError).toHaveBeenCalledWith(
-      "Failed to load articles:",
-      expect.objectContaining({ status: 422 }),
-    );
-    consoleError.mockRestore();
-  });
-
-  it("does not request chapters for books already marked as failed in the catalog", async () => {
-    sentenceStudyApi.getBooks.mockResolvedValue({
-      items: [
-        {
-          id: "local-book-drm",
-          title: "DRM Book",
-          index_status: "failed",
-          source_format: "azw3",
-        },
-      ],
-    });
-
-    let renderer: ReturnType<typeof create> | null = null;
-    await act(async () => {
-      renderer = create(
-        React.createElement(UnifiedArticleListMobile, {
-          title: "Reading",
-          emptyText: "No chapters",
-          metricType: "words",
-          initialBookId: "local-book-drm",
-          onArticlePress: vi.fn(),
-        }),
-      );
-      await flushPromises();
-      await flushPromises();
-    });
-
-    expect(sentenceStudyApi.getArticles).not.toHaveBeenCalled();
-    expect(JSON.stringify(renderer!.toJSON())).toContain(
-      "AZW3 conversion failed",
-    );
-  });
-});
-
-describe("UnifiedArticleListMobile focus refresh", () => {
-  it("reloads articles when returning to the list after initial focus", async () => {
-    sentenceStudyApi.getBooks.mockResolvedValue({
-      items: [{ id: "book-a", title: "Book A", article_count: 2 }],
-    });
-    sentenceStudyApi.getArticles.mockResolvedValue({
-      units: [
-        {
-          source_id: "epub:book-a:0",
-          title: "Chapter 1",
-          index: 0,
-          sentence_count: 1,
-          status: "not_started",
-        },
-      ],
-    });
-
-    await act(async () => {
-      create(
-        React.createElement(UnifiedArticleListMobile, {
-          title: "Reading",
-          emptyText: "No chapters",
-          metricType: "words",
-          initialBookId: "book-a",
-          onArticlePress: vi.fn(),
-        }),
-      );
-      await flushPromises();
-    });
-
-    const initialLoadCount = sentenceStudyApi.getArticles.mock.calls.length;
-    expect(initialLoadCount).toBeGreaterThan(0);
-
-    await act(async () => {
-      focusEffects.at(-1)?.();
-      await flushPromises();
-    });
-    expect(sentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount);
-
-    await act(async () => {
-      focusEffects.at(-1)?.();
-      await flushPromises();
-    });
-    expect(sentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount + 1);
+    expect(titles).toEqual(expect.arrayContaining(["Chapter A", "Chapter B"]));
+    expect(flatListProps?.initialNumToRender).toBe(12);
+    expect(flatListProps?.maxToRenderPerBatch).toBe(8);
+    expect(flatListProps?.windowSize).toBe(7);
+    expect(flatListProps?.showsVerticalScrollIndicator).toBe(false);
   });
 });

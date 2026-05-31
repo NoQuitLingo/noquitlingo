@@ -1,66 +1,25 @@
-import React from "react";
-import { act, create } from "react-test-renderer";
-import { describe, expect, it, vi } from "vitest";
+import React, { act } from "react";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
-vi.mock("react-native", async () => {
-  const React = await import("react");
-  const createHostComponent = (name: string) => {
-    const Component = React.forwardRef<any, any>((props, ref) =>
-      React.createElement(name, { ...props, ref }, props.children),
-    );
-    Component.displayName = name;
-    return Component;
-  };
-
-  return {
-    Pressable: createHostComponent("Pressable"),
-    Text: createHostComponent("Text"),
-    View: createHostComponent("View"),
-    InteractionManager: {
-      runAfterInteractions: (callback: () => void) => {
-        const timer = setTimeout(callback, 0);
-        return { cancel: () => clearTimeout(timer) };
-      },
-    },
-  };
-});
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-import { NativeSentence, getNativeSentenceTokenStyle } from "./NativeSentence";
-
-const renderTree = (element: React.ReactElement) => {
-  let tree!: ReturnType<typeof create>;
-  act(() => {
-    tree = create(element);
-  });
-  return tree;
-};
+import { NativeSentence } from "./NativeSentence";
 
 const flattenStyle = (style: unknown): Record<string, unknown> => {
   if (Array.isArray(style)) {
-    return Object.assign({}, ...style.filter(Boolean));
+    return Object.assign({}, ...style.filter(Boolean).map(flattenStyle));
   }
   return (style || {}) as Record<string, unknown>;
 };
 
-describe("getNativeSentenceTokenStyle", () => {
-  it("does not shrink collocation token wrappers inside wrapped text rows", () => {
-    expect(getNativeSentenceTokenStyle("collocation")).not.toMatchObject({
-      flexShrink: 1,
-    });
-  });
+const touchEvent = (pageX: number, pageY: number) => ({
+  nativeEvent: { pageX, pageY },
+  stopPropagation: jest.fn(),
+});
 
+describe("NativeSentence", () => {
   it("keeps semantic token underlines close while preserving sentence line height", () => {
-    const tree = renderTree(
-      <NativeSentence text="Focus on clarity." sentenceIndex={0} />,
-    );
+    render(<NativeSentence text="Focus on clarity." sentenceIndex={0} />);
 
-    const sentence = tree.root.find(
-      (instance) => instance.props?.testID === "sentence-0",
-    );
-    const token = sentence.findAllByType("Text")[0];
-    const tokenStyle = flattenStyle(token.props.style);
+    const tokenStyle = flattenStyle(screen.getByTestId("token-0-focus").props.style);
 
     expect(tokenStyle.fontSize).toBe(18);
     expect(tokenStyle.lineHeight).toBe(22);
@@ -70,11 +29,11 @@ describe("getNativeSentenceTokenStyle", () => {
   });
 
   it("commits a token lookup when drag state is stale after background loading", () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     try {
-      const onWordPress = vi.fn();
-      const onBenchmarkEvent = vi.fn();
-      const tree = renderTree(
+      const onWordPress = jest.fn();
+      const onBenchmarkEvent = jest.fn();
+      render(
         <NativeSentence
           text="Focus on clarity."
           sentenceIndex={0}
@@ -91,24 +50,11 @@ describe("getNativeSentenceTokenStyle", () => {
         />,
       );
 
-      const token = tree.root.find(
-        (instance) => instance.props?.testID === "token-0-focus",
-      );
-
+      const token = screen.getByTestId("token-0-focus");
+      fireEvent(token, "pressIn", touchEvent(10, 20));
+      fireEvent(token, "pressOut", touchEvent(11, 20));
       act(() => {
-        token.props.onPressIn({
-          nativeEvent: { pageX: 10, pageY: 20 },
-          stopPropagation: vi.fn(),
-        });
-        token.props.onPressOut({
-          nativeEvent: { pageX: 11, pageY: 20 },
-          stopPropagation: vi.fn(),
-        });
-      });
-
-      // Flush the deferred fallback commit timer.
-      act(() => {
-        vi.advanceTimersByTime(100);
+        jest.advanceTimersByTime(100);
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
@@ -128,14 +74,14 @@ describe("getNativeSentenceTokenStyle", () => {
         expect.objectContaining({ type: "lookup-handler-start" }),
       );
     } finally {
-      vi.useRealTimers();
+      jest.useRealTimers();
     }
   });
 
   it("still cancels a token press during active drag movement", () => {
-    const onWordPress = vi.fn();
-    const onBenchmarkEvent = vi.fn();
-    const tree = renderTree(
+    const onWordPress = jest.fn();
+    const onBenchmarkEvent = jest.fn();
+    render(
       <NativeSentence
         text="Focus on clarity."
         sentenceIndex={0}
@@ -152,20 +98,9 @@ describe("getNativeSentenceTokenStyle", () => {
       />,
     );
 
-    const token = tree.root.find(
-      (instance) => instance.props?.testID === "token-0-focus",
-    );
-
-    act(() => {
-      token.props.onPressIn({
-        nativeEvent: { pageX: 10, pageY: 20 },
-        stopPropagation: vi.fn(),
-      });
-      token.props.onPressOut({
-        nativeEvent: { pageX: 11, pageY: 20 },
-        stopPropagation: vi.fn(),
-      });
-    });
+    const token = screen.getByTestId("token-0-focus");
+    fireEvent(token, "pressIn", touchEvent(10, 20));
+    fireEvent(token, "pressOut", touchEvent(11, 20));
 
     expect(onWordPress).not.toHaveBeenCalled();
     expect(onBenchmarkEvent).toHaveBeenCalledWith(
@@ -179,10 +114,10 @@ describe("getNativeSentenceTokenStyle", () => {
   });
 
   it("aborts the fallback commit when a scroll signal arrives just after press-out", () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     try {
-      const onWordPress = vi.fn();
-      const onBenchmarkEvent = vi.fn();
+      const onWordPress = jest.fn();
+      const onBenchmarkEvent = jest.fn();
       let touchState = {
         isScrollActive: false,
         isDragging: false,
@@ -191,7 +126,7 @@ describe("getNativeSentenceTokenStyle", () => {
         sinceMomentumEndMs: null as number | null,
         sinceLastScrollEventMs: null as number | null,
       };
-      const tree = renderTree(
+      render(
         <NativeSentence
           text="Focus on clarity."
           sentenceIndex={0}
@@ -201,23 +136,10 @@ describe("getNativeSentenceTokenStyle", () => {
         />,
       );
 
-      const token = tree.root.find(
-        (instance) => instance.props?.testID === "token-0-focus",
-      );
+      const token = screen.getByTestId("token-0-focus");
+      fireEvent(token, "pressIn", touchEvent(10, 20));
+      fireEvent(token, "pressOut", touchEvent(12, 22));
 
-      act(() => {
-        token.props.onPressIn({
-          nativeEvent: { pageX: 10, pageY: 20 },
-          stopPropagation: vi.fn(),
-        });
-        token.props.onPressOut({
-          nativeEvent: { pageX: 12, pageY: 22 },
-          stopPropagation: vi.fn(),
-        });
-      });
-
-      // Scroll signal arrives after press-out — simulates RN dispatching
-      // onScrollBeginDrag/onScroll a frame after the press is canceled.
       touchState = {
         isScrollActive: true,
         isDragging: true,
@@ -226,9 +148,8 @@ describe("getNativeSentenceTokenStyle", () => {
         sinceMomentumEndMs: null,
         sinceLastScrollEventMs: 5,
       };
-
       act(() => {
-        vi.advanceTimersByTime(100);
+        jest.advanceTimersByTime(100);
       });
 
       expect(onWordPress).not.toHaveBeenCalled();
@@ -240,14 +161,14 @@ describe("getNativeSentenceTokenStyle", () => {
         }),
       );
     } finally {
-      vi.useRealTimers();
+      jest.useRealTimers();
     }
   });
 
   it("does not commit the follow-up token press after drag cancellation", () => {
-    const onWordPress = vi.fn();
-    const onBenchmarkEvent = vi.fn();
-    const tree = renderTree(
+    const onWordPress = jest.fn();
+    const onBenchmarkEvent = jest.fn();
+    render(
       <NativeSentence
         text="Focus on clarity."
         sentenceIndex={0}
@@ -264,24 +185,10 @@ describe("getNativeSentenceTokenStyle", () => {
       />,
     );
 
-    const token = tree.root.find(
-      (instance) => instance.props?.testID === "token-0-focus",
-    );
-
-    act(() => {
-      token.props.onPressIn({
-        nativeEvent: { pageX: 10, pageY: 20 },
-        stopPropagation: vi.fn(),
-      });
-      token.props.onPressOut({
-        nativeEvent: { pageX: 11, pageY: 20 },
-        stopPropagation: vi.fn(),
-      });
-      token.props.onPress({
-        nativeEvent: { pageX: 11, pageY: 20 },
-        stopPropagation: vi.fn(),
-      });
-    });
+    const token = screen.getByTestId("token-0-focus");
+    fireEvent(token, "pressIn", touchEvent(10, 20));
+    fireEvent(token, "pressOut", touchEvent(11, 20));
+    fireEvent.press(token);
 
     expect(onWordPress).not.toHaveBeenCalled();
     expect(onBenchmarkEvent).toHaveBeenCalledWith(

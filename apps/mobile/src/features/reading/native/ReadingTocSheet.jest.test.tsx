@@ -1,0 +1,74 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+
+import { ReadingTocSheet, resolveReadingTocItemAction } from "./ReadingTocSheet";
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
+}));
+
+const toc = [
+  {
+    id: "part-1",
+    title: "Part 1",
+    children: [
+      { id: "chapter-1", title: "Chapter 1", source_id: "epub:book:0" },
+      { id: "chapter-2", title: "Chapter 2", source_id: "epub:book:1" },
+    ],
+  },
+  { id: "appendix", title: "Appendix" },
+];
+
+describe("ReadingTocSheet", () => {
+  it("renders nested TOC rows with current and unavailable states", () => {
+    render(
+      <ReadingTocSheet
+        visible={true}
+        toc={toc}
+        currentSourceId="epub:book:1"
+        onClose={jest.fn()}
+        onSelectSourceId={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("toc-row-part-1")).toBeTruthy();
+    expect(screen.getByTestId("toc-row-chapter-1")).toBeTruthy();
+    expect(screen.getByTestId("toc-current-chapter-2")).toBeTruthy();
+    expect(screen.getByTestId("toc-unavailable-appendix")).toBeTruthy();
+  });
+
+  it("emits selected source id for mapped rows", () => {
+    const onSelectSourceId = jest.fn();
+    render(
+      <ReadingTocSheet
+        visible={true}
+        toc={toc}
+        currentSourceId="epub:book:1"
+        onClose={jest.fn()}
+        onSelectSourceId={onSelectSourceId}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("toc-press-chapter-1"));
+
+    expect(onSelectSourceId).toHaveBeenCalledWith("epub:book:0", "navigate");
+  });
+
+  it("resolves mapped, current, and unmapped actions", () => {
+    expect(
+      resolveReadingTocItemAction(
+        { id: "a", title: "A", source_id: "epub:book:2" },
+        "epub:book:1",
+      ),
+    ).toEqual({ type: "navigate", sourceId: "epub:book:2" });
+    expect(
+      resolveReadingTocItemAction(
+        { id: "b", title: "B", source_id: "epub:book:1" },
+        "epub:book:1",
+      ),
+    ).toEqual({ type: "current", sourceId: "epub:book:1" });
+    expect(
+      resolveReadingTocItemAction({ id: "c", title: "C" }, "epub:book:1"),
+    ).toBeNull();
+  });
+});

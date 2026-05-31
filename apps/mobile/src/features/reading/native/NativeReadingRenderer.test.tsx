@@ -1,16 +1,37 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { Text } from "react-native";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react-native/pure";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-let latestLegendListProps: any;
-const positionAtIndex = vi.fn((index: number) => index * 240);
-const legendListApi = {
-  scrollToIndex: vi.fn(),
-  scrollToOffset: vi.fn(),
-  getState: vi.fn(() => ({
+const flatListHarness = vi.hoisted(() => {
+  let latestProps: any;
+  const positionAtIndex = vi.fn((index: number) => index * 240);
+  const api = {
+    scrollToIndex: vi.fn(),
+    scrollToOffset: vi.fn(),
+    getState: vi.fn(() => ({
+      positionAtIndex,
+    })),
+  };
+
+  return {
+    api,
     positionAtIndex,
-  })),
-};
+    getLatestProps: () => latestProps,
+    setLatestProps: (props: any) => {
+      latestProps = props;
+    },
+  };
+});
+
+const { api: legendListApi, positionAtIndex } = flatListHarness;
+const latestFlatListProps = () => flatListHarness.getLatestProps();
 
 const performanceMarkMocks = vi.hoisted(() => ({
   markMobilePerformance: vi.fn(),
@@ -20,22 +41,17 @@ const performanceMarkMocks = vi.hoisted(() => ({
 vi.mock("../../../utils/mobilePerformanceMarks", () => performanceMarkMocks);
 
 vi.mock("react-native", async () => {
+  const actual = await vi.importActual<typeof import("react-native")>(
+    "react-native",
+  );
   const React = await import("react");
 
-  const createHostComponent = (name: string) => {
-    const Component = React.forwardRef<any, any>((props, ref) =>
-      React.createElement(name, { ...props, ref }, props.children),
-    );
-    Component.displayName = name;
-    return Component;
-  };
-
   const FlatList = React.forwardRef<any, any>((props, ref) => {
-    latestLegendListProps = props;
+    flatListHarness.setLatestProps(props);
     React.useImperativeHandle(ref, () => legendListApi);
 
     return React.createElement(
-      "FlatList",
+      actual.View,
       { testID: "reading-list" },
       (props.data || []).map((item: any, index: number) => {
         const child = props.renderItem({ item, index });
@@ -49,71 +65,19 @@ vi.mock("react-native", async () => {
   });
 
   return {
-    View: createHostComponent("View"),
-    Text: createHostComponent("Text"),
-    Pressable: createHostComponent("Pressable"),
+    ...actual,
     FlatList,
-    Image: createHostComponent("Image"),
-    Platform: { OS: "ios" },
-    InteractionManager: {
-      runAfterInteractions: (callback: () => void) => {
-        const timer = setTimeout(callback, 0);
-        return { cancel: () => clearTimeout(timer) };
-      },
-    },
-    StyleSheet: {
-      create: (styles: any) => styles,
-      flatten: (style: any) => style,
-    },
+    Platform: { ...actual.Platform, OS: "ios" },
   };
-});
-
-vi.mock("./LegendListAdapter", async () => {
-  const React = await import("react");
-
-  const LegendList = React.forwardRef<any, any>((props, ref) => {
-    latestLegendListProps = props;
-    React.useImperativeHandle(ref, () => legendListApi);
-
-    return React.createElement(
-      "LegendList",
-      { testID: "legend-list" },
-      (props.data || []).map((item: any, index: number) => {
-        const child = props.renderItem({ item, index });
-        return React.createElement(
-          React.Fragment,
-          { key: item.nodeId || index },
-          child,
-        );
-      }),
-    );
-  });
-
-  return { LegendList };
 });
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const originalConsoleError = console.error;
-const consoleErrorSpy = vi
-  .spyOn(console, "error")
-  .mockImplementation((...args: unknown[]) => {
-    if (
-      typeof args[0] === "string" &&
-      args[0].includes("react-test-renderer is deprecated")
-    ) {
-      return;
-    }
-
-    originalConsoleError(...(args as any[]));
-  });
-
-afterAll(() => {
-  consoleErrorSpy.mockRestore();
-});
-
 afterEach(() => {
+  cleanup();
   vi.clearAllMocks();
+  positionAtIndex.mockReset();
+  positionAtIndex.mockImplementation((index: number) => index * 240);
 });
 
 import {
@@ -124,11 +88,16 @@ import {
 import type { NativeReadingNode } from "./types";
 
 const renderTree = (element: React.ReactElement) => {
-  let tree!: any;
-  act(() => {
-    tree = create(element);
+  return render(element);
+};
+
+const fireSentenceLayout = (
+  testID: string,
+  layout: { y: number; height?: number },
+) => {
+  fireEvent(screen.getByTestId(testID), "layout", {
+    nativeEvent: { layout },
   });
-  return tree;
 };
 
 const nodes: NativeReadingNode[] = [
@@ -175,7 +144,7 @@ describe("NativeReadingRenderer", () => {
   });
 
   it("renders article headers as part of the scrollable list", () => {
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={[
           {
@@ -192,24 +161,12 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.data[0]).toMatchObject({
+    expect(latestFlatListProps().data[0]).toMatchObject({
       kind: "article-header",
       title: "Reading Title",
     });
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" &&
-          instance.props.children === "Reading Title",
-      ),
-    ).toHaveLength(1);
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" &&
-          instance.props.children === "demo.epub · 3 sentences",
-      ),
-    ).toHaveLength(1);
+    expect(screen.getAllByText("Reading Title")).toHaveLength(1);
+    expect(screen.getAllByText("demo.epub · 3 sentences")).toHaveLength(1);
   });
 
   it("renders normalized nodes through LegendList and exposes visible sentence changes", () => {
@@ -224,10 +181,10 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.data).toEqual(nodes);
+    expect(latestFlatListProps().data).toEqual(nodes);
 
     act(() => {
-      latestLegendListProps.onViewableItemsChanged?.({
+      latestFlatListProps().onViewableItemsChanged?.({
         viewableItems: [{ index: 1, item: nodes[1] }],
       });
     });
@@ -245,8 +202,8 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestLegendListProps.onScrollBeginDrag?.();
-      latestLegendListProps.onMomentumScrollEnd?.();
+      latestFlatListProps().onScrollBeginDrag?.();
+      latestFlatListProps().onMomentumScrollEnd?.();
     });
 
     expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
@@ -265,7 +222,7 @@ describe("NativeReadingRenderer", () => {
   it("emits performance marks around committed lookup taps", async () => {
     vi.useFakeTimers();
     try {
-      const tree = renderTree(
+      renderTree(
         <NativeReadingRenderer
           nodes={nodes}
           sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -273,17 +230,15 @@ describe("NativeReadingRenderer", () => {
           onWordPress={vi.fn()}
         />,
       );
-      const token = tree.root.find(
-        (instance) => instance.props.testID === "token-0-focus",
-      );
+      const token = screen.getByTestId("token-0-focus");
       const pressEvent = {
         stopPropagation: vi.fn(),
         nativeEvent: { pageX: 10, pageY: 20 },
       };
 
       await act(async () => {
-        token.props.onPressIn(pressEvent);
-        token.props.onPressOut(pressEvent);
+        fireEvent(token, "pressIn", pressEvent);
+        fireEvent(token, "pressOut", pressEvent);
         vi.runOnlyPendingTimers();
       });
 
@@ -334,7 +289,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestLegendListProps.onViewableItemsChanged?.({
+      latestFlatListProps().onViewableItemsChanged?.({
         viewableItems: [{ index: 10, item: manyNodes[10] }],
       });
     });
@@ -345,7 +300,7 @@ describe("NativeReadingRenderer", () => {
   });
 
   it("hydrates a paragraph item offset once for multiple sentence layouts", () => {
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -355,12 +310,8 @@ describe("NativeReadingRenderer", () => {
 
     positionAtIndex.mockClear();
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+      fireSentenceLayout("sentence-0", { y: 0 });
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
     expect(positionAtIndex).toHaveBeenCalledTimes(1);
@@ -368,7 +319,7 @@ describe("NativeReadingRenderer", () => {
   });
 
   it("refreshes viewable item offsets after rich sentence layout changes", () => {
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -377,15 +328,13 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      fireSentenceLayout("sentence-0", { y: 0 });
     });
     expect(positionAtIndex).toHaveBeenCalledWith(1);
 
     positionAtIndex.mockClear();
     act(() => {
-      latestLegendListProps.onViewableItemsChanged?.({
+      latestFlatListProps().onViewableItemsChanged?.({
         viewableItems: [{ index: 1, item: nodes[1] }],
       });
     });
@@ -403,12 +352,12 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.removeClippedSubviews).toBe(false);
-    expect(latestLegendListProps.initialNumToRender).toBe(1);
-    expect(latestLegendListProps.maxToRenderPerBatch).toBe(1);
-    expect(latestLegendListProps.updateCellsBatchingPeriod).toBe(100);
-    expect(latestLegendListProps.windowSize).toBe(5);
-    expect(latestLegendListProps.getItemLayout).toBeUndefined();
+    expect(latestFlatListProps().removeClippedSubviews).toBe(false);
+    expect(latestFlatListProps().initialNumToRender).toBe(1);
+    expect(latestFlatListProps().maxToRenderPerBatch).toBe(1);
+    expect(latestFlatListProps().updateCellsBatchingPeriod).toBe(100);
+    expect(latestFlatListProps().windowSize).toBe(5);
+    expect(latestFlatListProps().getItemLayout).toBeUndefined();
   });
 
   it("keys heterogeneous reading cells by stable node id", () => {
@@ -420,8 +369,8 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.keyExtractor(nodes[0])).toBe("heading:0");
-    expect(latestLegendListProps.keyExtractor(nodes[1])).toBe("paragraph:1");
+    expect(latestFlatListProps().keyExtractor(nodes[0])).toBe("heading:0");
+    expect(latestFlatListProps().keyExtractor(nodes[1])).toBe("paragraph:1");
   });
 
   it("keeps legacy getCollocations in extraData only when no collocation store is provided", () => {
@@ -435,7 +384,7 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.extraData.legacyGetCollocations).toBe(
+    expect(latestFlatListProps().extraData.legacyGetCollocations).toBe(
       getCollocations,
     );
   });
@@ -458,9 +407,9 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.extraData.collocationStore).toBe(collocationStore);
-    expect(latestLegendListProps.extraData.legacyGetCollocations).toBeUndefined();
-    expect(latestLegendListProps.extraData.legacyCollocationVersion).toBeUndefined();
+    expect(latestFlatListProps().extraData.collocationStore).toBe(collocationStore);
+    expect(latestFlatListProps().extraData.legacyGetCollocations).toBeUndefined();
+    expect(latestFlatListProps().extraData.legacyCollocationVersion).toBeUndefined();
   });
 
   it("defers mounted paragraph collocation updates while scroll is active", () => {
@@ -485,7 +434,7 @@ describe("NativeReadingRenderer", () => {
       },
     };
 
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -493,10 +442,10 @@ describe("NativeReadingRenderer", () => {
       />,
     );
     const getFocusTextStyles = () =>
-      tree.root
-        .findAll(
+      screen
+        .UNSAFE_getAllByType(Text)
+        .filter(
           (instance) =>
-            instance.type === "Text" &&
             typeof instance.props.children === "string" &&
             instance.props.children.toLowerCase().includes("focus"),
         )
@@ -506,7 +455,7 @@ describe("NativeReadingRenderer", () => {
 
     try {
       act(() => {
-        latestLegendListProps.onScrollBeginDrag?.();
+        latestFlatListProps().onScrollBeginDrag?.();
         published = true;
         listeners.forEach((listener) => listener());
       });
@@ -516,7 +465,7 @@ describe("NativeReadingRenderer", () => {
       );
 
       act(() => {
-        latestLegendListProps.onMomentumScrollEnd?.();
+        latestFlatListProps().onMomentumScrollEnd?.();
       });
 
       expect(getFocusTextStyles().join("|")).not.toContain(
@@ -545,14 +494,14 @@ describe("NativeReadingRenderer", () => {
     );
 
     expect(
-      tree.root.findAll((instance) => instance.props.testID === "token-0-focus"),
+      screen.queryAllByTestId("token-0-focus"),
     ).not.toHaveLength(0);
 
     act(() => {
-      latestLegendListProps.onScrollBeginDrag?.();
+      latestFlatListProps().onScrollBeginDrag?.();
     });
     act(() => {
-      tree.update(
+      tree.rerender(
         <NativeReadingRenderer
           nodes={nodes}
           sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -562,7 +511,7 @@ describe("NativeReadingRenderer", () => {
     });
 
     expect(
-      tree.root.findAll((instance) => instance.props.testID === "token-0-focus"),
+      screen.queryAllByTestId("token-0-focus"),
     ).not.toHaveLength(0);
   });
 
@@ -591,7 +540,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     const measureCell = (index: number) => {
-      const cell = latestLegendListProps.CellRendererComponent({
+      const cell = latestFlatListProps().CellRendererComponent({
         children: null,
         index,
         onLayout: vi.fn(),
@@ -603,10 +552,10 @@ describe("NativeReadingRenderer", () => {
     };
 
     act(() => {
-      latestLegendListProps.onLayout?.({
+      latestFlatListProps().onLayout?.({
         nativeEvent: { layout: { height: 300 } },
       });
-      latestLegendListProps.onScroll?.({
+      latestFlatListProps().onScroll?.({
         nativeEvent: {
           contentOffset: { y: 1000 },
           contentSize: { height: 7000 },
@@ -615,14 +564,14 @@ describe("NativeReadingRenderer", () => {
       });
       measureCell(0);
       measureCell(24);
-      latestLegendListProps.onViewableItemsChanged?.({
+      latestFlatListProps().onViewableItemsChanged?.({
         viewableItems: [{ index: 12, item: manyNodes[12] }],
       });
-      latestLegendListProps.onScrollBeginDrag?.();
+      latestFlatListProps().onScrollBeginDrag?.();
     });
 
     act(() => {
-      tree.update(
+      tree.rerender(
         <NativeReadingRenderer
           nodes={manyNodes}
           sentenceToNodeIndex={sentenceToNodeIndex}
@@ -632,10 +581,10 @@ describe("NativeReadingRenderer", () => {
     });
 
     expect(
-      tree.root.findAll((instance) => instance.props.testID === "token-0-focus"),
+      screen.queryAllByTestId("token-0-focus"),
     ).not.toHaveLength(0);
     expect(
-      tree.root.findAll((instance) => instance.props.testID === "token-24-focus"),
+      screen.queryAllByTestId("token-24-focus"),
     ).toHaveLength(0);
   });
 
@@ -648,7 +597,7 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.removeClippedSubviews).toBe(false);
+    expect(latestFlatListProps().removeClippedSubviews).toBe(false);
   });
 
   it("keeps every mounted paragraph tokenized and tappable", async () => {
@@ -682,7 +631,7 @@ describe("NativeReadingRenderer", () => {
         },
       ];
 
-      const tree = renderTree(
+      renderTree(
         <NativeReadingRenderer
           nodes={paragraphNodes}
           sentenceToNodeIndex={{ 0: 0, 1: 1, 8: 2 }}
@@ -693,19 +642,12 @@ describe("NativeReadingRenderer", () => {
         />,
       );
 
-      const nearbyToken = tree.root.find(
-        (instance) => instance.props.testID === "token-0-focus",
-      );
-      const distantToken = tree.root.find(
-        (instance) => instance.props.testID === "token-8-focus",
-      );
-
-      const activeToken = tree.root.find(
-        (instance) => instance.props.testID === "token-1-focus",
-      );
+      const nearbyToken = screen.getByTestId("token-0-focus");
+      const distantToken = screen.getByTestId("token-8-focus");
+      const activeToken = screen.getByTestId("token-1-focus");
 
       act(() => {
-        activeToken.props.onPress({ stopPropagation: vi.fn() });
+        fireEvent.press(activeToken, { stopPropagation: vi.fn() });
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
@@ -715,7 +657,7 @@ describe("NativeReadingRenderer", () => {
       );
 
       act(() => {
-        nearbyToken.props.onPress({ stopPropagation: vi.fn() });
+        fireEvent.press(nearbyToken, { stopPropagation: vi.fn() });
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
@@ -725,7 +667,7 @@ describe("NativeReadingRenderer", () => {
       );
 
       act(() => {
-        distantToken.props.onPress({ stopPropagation: vi.fn() });
+        fireEvent.press(distantToken, { stopPropagation: vi.fn() });
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
@@ -764,10 +706,10 @@ describe("NativeReadingRenderer", () => {
         getCollocations={getCollocations}
       />,
     );
-    const firstExtraData = latestLegendListProps.extraData;
+    const firstExtraData = latestFlatListProps().extraData;
 
     act(() => {
-      tree.update(
+      tree.rerender(
         <NativeReadingRenderer
           nodes={paragraphNodes}
           sentenceToNodeIndex={sentenceToNodeIndex}
@@ -777,12 +719,12 @@ describe("NativeReadingRenderer", () => {
       );
     });
 
-    expect(latestLegendListProps.extraData).toBe(firstExtraData);
+    expect(latestFlatListProps().extraData).toBe(firstExtraData);
   });
 
   it("updates visible sentence from measured sentence anchors during scroll", () => {
     const onVisibleSentenceChange = vi.fn();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -792,16 +734,12 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+      fireSentenceLayout("sentence-0", { y: 0 });
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
     act(() => {
-      latestLegendListProps.onScroll?.({
+      latestFlatListProps().onScroll?.({
         nativeEvent: { contentOffset: { y: 295 } },
       });
     });
@@ -811,7 +749,7 @@ describe("NativeReadingRenderer", () => {
 
   it("uses the sentence near the viewport center as the saved anchor", () => {
     const onVisibleSentenceChange = vi.fn();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -821,17 +759,13 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+      fireSentenceLayout("sentence-0", { y: 0 });
+      fireSentenceLayout("sentence-1", { y: 88 });
     });
     onVisibleSentenceChange.mockClear();
 
     act(() => {
-      latestLegendListProps.onScroll?.({
+      latestFlatListProps().onScroll?.({
         nativeEvent: {
           contentOffset: { y: 240 },
           layoutMeasurement: { height: 300 },
@@ -844,7 +778,7 @@ describe("NativeReadingRenderer", () => {
 
   it("uses the sentence containing the viewport center before the next sentence top", () => {
     const onVisibleSentenceChange = vi.fn();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -854,17 +788,13 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0, height: 140 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 160, height: 40 } } });
+      fireSentenceLayout("sentence-0", { y: 0, height: 140 });
+      fireSentenceLayout("sentence-1", { y: 160, height: 40 });
     });
     onVisibleSentenceChange.mockClear();
 
     act(() => {
-      latestLegendListProps.onScroll?.({
+      latestFlatListProps().onScroll?.({
         nativeEvent: {
           contentOffset: { y: 100 },
           layoutMeasurement: { height: 300 },
@@ -877,7 +807,7 @@ describe("NativeReadingRenderer", () => {
 
   it("throttles repeated active sentence reports during rapid scroll", () => {
     const onVisibleSentenceChange = vi.fn();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -887,20 +817,16 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+      fireSentenceLayout("sentence-0", { y: 0 });
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
     onVisibleSentenceChange.mockClear();
 
     act(() => {
-      latestLegendListProps.onScroll?.({
+      latestFlatListProps().onScroll?.({
         nativeEvent: { contentOffset: { y: 295 } },
       });
-      latestLegendListProps.onScroll?.({
+      latestFlatListProps().onScroll?.({
         nativeEvent: { contentOffset: { y: 296 } },
       });
     });
@@ -911,7 +837,7 @@ describe("NativeReadingRenderer", () => {
 
   it("does not let viewability overwrite measured sentence progress with paragraph start", () => {
     const onVisibleSentenceChange = vi.fn();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -921,13 +847,9 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
-      latestLegendListProps.onScroll?.({
+      fireSentenceLayout("sentence-0", { y: 0 });
+      fireSentenceLayout("sentence-1", { y: 88 });
+      latestFlatListProps().onScroll?.({
         nativeEvent: { contentOffset: { y: 295 } },
       });
     });
@@ -936,7 +858,7 @@ describe("NativeReadingRenderer", () => {
     onVisibleSentenceChange.mockClear();
 
     act(() => {
-      latestLegendListProps.onViewableItemsChanged?.({
+      latestFlatListProps().onViewableItemsChanged?.({
         viewableItems: [{ index: 1, item: nodes[1] }],
       });
     });
@@ -957,7 +879,7 @@ describe("NativeReadingRenderer", () => {
       },
     ];
     const onVisibleSentenceChange = vi.fn();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={bottomNodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1, 2: 1 }}
@@ -967,16 +889,10 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-2")
-        .props.onLayout({ nativeEvent: { layout: { y: 176 } } });
-      latestLegendListProps.onScroll?.({
+      fireSentenceLayout("sentence-0", { y: 0 });
+      fireSentenceLayout("sentence-1", { y: 88 });
+      fireSentenceLayout("sentence-2", { y: 176 });
+      latestFlatListProps().onScroll?.({
         nativeEvent: {
           contentOffset: { y: 250 },
           contentSize: { height: 550 },
@@ -1001,7 +917,7 @@ describe("NativeReadingRenderer", () => {
       },
     ];
     const onVisibleSentenceChange = vi.fn();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={noScrollNodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1, 2: 1 }}
@@ -1011,19 +927,13 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestLegendListProps.onLayout?.({
+      latestFlatListProps().onLayout?.({
         nativeEvent: { layout: { height: 600 } },
       });
-      latestLegendListProps.onContentSizeChange?.(0, 200);
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0, height: 40 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 50, height: 40 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-2")
-        .props.onLayout({ nativeEvent: { layout: { y: 100, height: 40 } } });
+      latestFlatListProps().onContentSizeChange?.(0, 200);
+      fireSentenceLayout("sentence-0", { y: 0, height: 40 });
+      fireSentenceLayout("sentence-1", { y: 50, height: 40 });
+      fireSentenceLayout("sentence-2", { y: 100, height: 40 });
     });
 
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
@@ -1031,7 +941,7 @@ describe("NativeReadingRenderer", () => {
 
   it("does not regress the bottom case after the no-scroll fix", () => {
     const onVisibleSentenceChange = vi.fn();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         nodes={[
           nodes[0],
@@ -1051,16 +961,10 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-0")
-        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-2")
-        .props.onLayout({ nativeEvent: { layout: { y: 176 } } });
-      latestLegendListProps.onScroll?.({
+      fireSentenceLayout("sentence-0", { y: 0 });
+      fireSentenceLayout("sentence-1", { y: 88 });
+      fireSentenceLayout("sentence-2", { y: 176 });
+      latestFlatListProps().onScroll?.({
         nativeEvent: {
           contentOffset: { y: 250 },
           contentSize: { height: 550 },
@@ -1084,10 +988,10 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestLegendListProps.onViewableItemsChanged?.({
+      latestFlatListProps().onViewableItemsChanged?.({
         viewableItems: [{ index: 1, item: nodes[1] }],
       });
-      latestLegendListProps.onViewableItemsChanged?.({
+      latestFlatListProps().onViewableItemsChanged?.({
         viewableItems: [{ index: 1, item: nodes[1] }],
       });
     });
@@ -1101,7 +1005,7 @@ describe("NativeReadingRenderer", () => {
     legendListApi.scrollToOffset.mockClear();
 
     const rendererRef = React.createRef<NativeReadingRendererHandle>();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         ref={rendererRef}
         nodes={nodes}
@@ -1120,12 +1024,8 @@ describe("NativeReadingRenderer", () => {
       offset: 240,
     });
 
-    const sentence = tree.root.find(
-      (instance) => instance.props.testID === "sentence-1",
-    );
-
     act(() => {
-      sentence.props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+      fireSentenceLayout("sentence-1", { y: 88 });
     });
 
     expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
@@ -1175,8 +1075,8 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.initialScrollIndex).toBe(1);
-    expect(latestLegendListProps.getItemLayout(null, 1)).toEqual({
+    expect(latestFlatListProps().initialScrollIndex).toBe(1);
+    expect(latestFlatListProps().getItemLayout(null, 1)).toEqual({
       length: 176,
       offset: 92,
       index: 1,
@@ -1189,7 +1089,7 @@ describe("NativeReadingRenderer", () => {
     const onSettled = vi.fn();
 
     const rendererRef = React.createRef<NativeReadingRendererHandle>();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         ref={rendererRef}
         nodes={nodes}
@@ -1210,15 +1110,13 @@ describe("NativeReadingRenderer", () => {
     expect(onSettled).not.toHaveBeenCalled();
 
     act(() => {
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
     expect(onSettled).toHaveBeenCalledTimes(1);
 
     act(() => {
-      latestLegendListProps.onContentSizeChange?.(360, 1400);
+      latestFlatListProps().onContentSizeChange?.(360, 1400);
     });
 
     expect(onSettled).toHaveBeenCalledTimes(1);
@@ -1243,7 +1141,7 @@ describe("NativeReadingRenderer", () => {
     });
 
     act(() => {
-      latestLegendListProps.onContentSizeChange?.(360, 1400);
+      latestFlatListProps().onContentSizeChange?.(360, 1400);
     });
 
     expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
@@ -1262,7 +1160,7 @@ describe("NativeReadingRenderer", () => {
     legendListApi.scrollToOffset.mockClear();
 
     const rendererRef = React.createRef<NativeReadingRendererHandle>();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         ref={rendererRef}
         nodes={nodes}
@@ -1271,12 +1169,8 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    const sentence = tree.root.find(
-      (instance) => instance.props.testID === "sentence-1",
-    );
-
     act(() => {
-      sentence.props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+      fireSentenceLayout("sentence-1", { y: 88 });
     });
 
     act(() => {
@@ -1295,7 +1189,7 @@ describe("NativeReadingRenderer", () => {
     legendListApi.scrollToOffset.mockClear();
 
     const rendererRef = React.createRef<NativeReadingRendererHandle>();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         ref={rendererRef}
         nodes={nodes}
@@ -1305,12 +1199,10 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestLegendListProps.onLayout?.({
+      latestFlatListProps().onLayout?.({
         nativeEvent: { layout: { height: 300 } },
       });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
     act(() => {
@@ -1335,7 +1227,7 @@ describe("NativeReadingRenderer", () => {
       .mockImplementationOnce((index: number) => index * 260);
 
     const rendererRef = React.createRef<NativeReadingRendererHandle>();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         ref={rendererRef}
         nodes={nodes}
@@ -1345,12 +1237,10 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestLegendListProps.onLayout?.({
+      latestFlatListProps().onLayout?.({
         nativeEvent: { layout: { height: 300 } },
       });
-      tree.root
-        .find((instance) => instance.props.testID === "sentence-1")
-        .props.onLayout({ nativeEvent: { layout: { y: 88, height: 34 } } });
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
     act(() => {
@@ -1361,7 +1251,7 @@ describe("NativeReadingRenderer", () => {
     });
 
     act(() => {
-      latestLegendListProps.onContentSizeChange?.(360, 1400);
+      latestFlatListProps().onContentSizeChange?.(360, 1400);
     });
 
     expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
@@ -1383,7 +1273,7 @@ describe("NativeReadingRenderer", () => {
       .mockImplementationOnce((index: number) => index * 260);
 
     const rendererRef = React.createRef<NativeReadingRendererHandle>();
-    const tree = renderTree(
+    renderTree(
       <NativeReadingRenderer
         ref={rendererRef}
         nodes={nodes}
@@ -1392,12 +1282,8 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    const sentence = tree.root.find(
-      (instance) => instance.props.testID === "sentence-1",
-    );
-
     act(() => {
-      sentence.props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+      fireSentenceLayout("sentence-1", { y: 88 });
     });
 
     act(() => {
@@ -1405,7 +1291,7 @@ describe("NativeReadingRenderer", () => {
     });
 
     act(() => {
-      sentence.props.onLayout({ nativeEvent: { layout: { y: 104 } } });
+      fireSentenceLayout("sentence-1", { y: 104 });
     });
 
     expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();

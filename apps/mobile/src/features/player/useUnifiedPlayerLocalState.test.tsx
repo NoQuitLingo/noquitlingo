@@ -1,5 +1,5 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
+import { act, render, waitFor } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const asyncStorage = vi.hoisted(() => ({
@@ -80,12 +80,15 @@ describe("useUnifiedPlayerLocalState", () => {
         sourceType: "podcast",
         contentId: "42",
       });
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    await act(async () => {
-      create(<Harness />);
-      await flushPromises();
+    render(<Harness />);
+
+    await waitFor(() => {
+      expect(localState.unclearMarks).toEqual([
+        { id: "unclear-1", text: "Hard sentence", markTime: 12.5 },
+      ]);
     });
 
     expect(localState.unclearMarks).toEqual([
@@ -165,13 +168,14 @@ describe("useUnifiedPlayerLocalState", () => {
         sourceType: "podcast",
         contentId,
       });
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    let tree!: ReturnType<typeof create>;
-    await act(async () => {
-      tree = create(<Harness contentId="42" />);
-      await flushPromises();
+    let tree!: ReturnType<typeof render>;
+    tree = render(<Harness contentId="42" />);
+
+    await waitFor(() => {
+      expect(localState.unclearMarks).toHaveLength(1);
     });
     expect(localState.unclearMarks).toHaveLength(1);
     expect(localState.studyBasket).toHaveLength(1);
@@ -180,7 +184,7 @@ describe("useUnifiedPlayerLocalState", () => {
     asyncStorage.setItem.mockClear();
 
     await act(async () => {
-      tree.update(<Harness contentId="43" />);
+      tree.rerender(<Harness contentId="43" />);
       await Promise.resolve();
     });
 

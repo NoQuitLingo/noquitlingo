@@ -1,6 +1,6 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, waitFor } from "@testing-library/react-native/pure";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { contentProgressApi } = vi.hoisted(() => ({
   contentProgressApi: {
@@ -13,28 +13,9 @@ vi.mock("@lumoralingo/api", () => ({
   contentProgressApi,
 }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-const originalConsoleError = console.error;
-const originalConsoleLog = console.log;
-const consoleErrorSpy = vi
-  .spyOn(console, "error")
-  .mockImplementation((...args: Parameters<typeof console.error>) => {
-    if (
-      typeof args[0] === "string" &&
-      args[0].includes("react-test-renderer is deprecated")
-    ) {
-      return;
-    }
-
-    originalConsoleError(...args);
-  });
-const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-
-afterAll(() => {
-  consoleErrorSpy.mockRestore();
-  consoleLogSpy.mockImplementation(originalConsoleLog);
-  consoleLogSpy.mockRestore();
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
 });
 
 import {
@@ -46,9 +27,15 @@ import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../../../../../packages/shared/src
 import { subscribeContentProgressChanged } from "../../../../../packages/shared/src/utils/contentProgressEvents";
 
 const flushPromises = async () => {
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let index = 0; index < 10; index += 1) {
+    await Promise.resolve();
+  }
 };
+
+function renderHookHarness(Harness: React.ComponentType) {
+  const result = render(React.createElement(Harness));
+  return result;
+}
 
 describe("useReadingTracker", () => {
   const storageData = new Map<string, string>();
@@ -121,14 +108,11 @@ describe("useReadingTracker", () => {
         sentences: ["A.", "B.", "C.", "D.", "E.", "F.", "G.", "H."],
       });
 
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    let tree!: ReturnType<typeof create>;
-    await act(async () => {
-      tree = create(<Harness />);
-      await flushPromises();
-    });
+    const view = renderHookHarness(Harness);
+    await flushPromises();
 
     act(() => {
       trackerApi.onSentenceView(7);
@@ -140,7 +124,7 @@ describe("useReadingTracker", () => {
     });
 
     await act(async () => {
-      tree.unmount();
+      view.unmount();
       await flushPromises();
     });
 
@@ -165,14 +149,12 @@ describe("useReadingTracker", () => {
         sentences: ["A.", "B.", "C.", "D."],
       });
 
-      return null;
+      return React.createElement("TestHarness");
     }
 
     try {
-      await act(async () => {
-        create(<Harness />);
-        await flushPromises();
-      });
+      renderHookHarness(Harness);
+      await flushPromises();
 
       act(() => {
         trackerApi.onSentenceView(3);
@@ -204,11 +186,11 @@ describe("useReadingTracker", () => {
         sentences: ["A."],
       });
 
-      return null;
+      return React.createElement("TestHarness");
     }
 
+    renderHookHarness(Harness);
     await act(async () => {
-      create(<Harness />);
       await flushPromises();
     });
 
@@ -247,13 +229,11 @@ describe("useReadingTracker", () => {
         sentences: ["A.", "B.", "C.", "D."],
       });
 
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    await act(async () => {
-      create(<Harness />);
-      await flushPromises();
-    });
+    renderHookHarness(Harness);
+    await flushPromises();
 
     act(() => {
       trackerApi.onSentenceView(3);
@@ -299,18 +279,18 @@ describe("useReadingTracker", () => {
         sentences: ["A.", "B.", "C."],
       });
 
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    await act(async () => {
-      create(<Harness />);
-      await flushPromises();
-    });
+    renderHookHarness(Harness);
+    await flushPromises();
 
-    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
-      source_type: "epub",
-      source_id: "epub:book:1",
-      anchor: { kind: "sentence", index: 2 },
+    await waitFor(() => {
+      expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+        source_type: "epub",
+        source_id: "epub:book:1",
+        anchor: { kind: "sentence", index: 2 },
+      });
     });
     expect(storageAdapter.removeItem).toHaveBeenCalledWith(pendingKey);
   });
@@ -333,13 +313,11 @@ describe("useReadingTracker", () => {
         sentences: ["A.", "B.", "C.", "D."],
       });
 
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    await act(async () => {
-      create(<Harness />);
-      await flushPromises();
-    });
+    renderHookHarness(Harness);
+    await flushPromises();
 
     act(() => {
       trackerApi.onSentenceView(3);
@@ -370,13 +348,11 @@ describe("useReadingTracker", () => {
         sentences: ["A."],
       });
 
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    await act(async () => {
-      create(<Harness />);
-      await flushPromises();
-    });
+    renderHookHarness(Harness);
+    await flushPromises();
 
     act(() => {
       trackerApi.onPageView(2);

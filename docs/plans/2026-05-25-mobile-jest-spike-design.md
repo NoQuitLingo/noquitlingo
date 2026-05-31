@@ -85,4 +85,11 @@ pnpm --filter @lumoralingo/mobile run test:jest
 - Current mobile Vitest gate: 118 files and 625 tests after deleting duplicate route/helper and RNTL coverage now owned by Jest.
 - Retired duplicate Vitest files: `src/navigation/routes.test.ts`, `src/navigation/routeFiles.test.ts`, `src/utils/mobileRouteMapper.test.ts`, `src/components/nav/NavCards.test.tsx`, `src/components/PlayerBar.test.tsx`, and `src/features/reading/native/ReadingLookupSheet.test.tsx`.
 - Migrated legacy renderer coverage: `src/features/podcast/PodcastSeekBar.jest.test.tsx` replaced `src/features/podcast/PodcastSeekBar.test.tsx`.
-- `test:jest-spike` remains opt-in and passes separately with 4 suites and 4 tests; the real-route spike stays out of required CI.
+- At this checkpoint, `test:jest-spike` remained opt-in and passed separately with 4 suites and 4 tests; the real-route spike still stayed out of required CI. See the 2026-05-31 completion result below for the later formal promotion.
+
+## Completion Result 2026-05-31
+
+- The stable real-route spike for `app/books/[filename].tsx` was promoted into the formal Jest runner as `apps/mobile/src/navigation/appRoutes.jest.test.tsx`.
+- The duplicate `apps/mobile/jest-spike/app-routes.jest-spike.test.tsx` file was removed after promotion.
+- `test:jest-spike` remains opt-in for the remaining experimental route/runtime spike coverage and is still separate from required `test:jest`.
+- Formal mobile Jest now covers 29 source test files; mobile source tests no longer import `react-test-renderer`, `renderWithAct`, or renderer-warning suppression helpers.

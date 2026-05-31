@@ -1,8 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native/pure";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { suppressReactTestRendererDeprecationWarning } from "../../test/render";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const routerMocks = vi.hoisted(() => ({
   params: { tab: "downloads" } as Record<string, string | undefined>,
@@ -228,18 +226,10 @@ vi.mock("lucide-react-native", async () => {
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 
 describe("PodcastHomeScreen FlatList layout", () => {
-  let restoreConsoleError: (() => void) | null = null;
-
   beforeEach(() => {
-    restoreConsoleError = suppressReactTestRendererDeprecationWarning();
     routerMocks.params = { tab: "downloads" };
     routerMocks.push.mockClear();
     routerMocks.setParams.mockClear();
-  });
-
-  afterEach(() => {
-    restoreConsoleError?.();
-    restoreConsoleError = null;
   });
 
   it("remounts the list when switching from downloads to the library grid", async () => {

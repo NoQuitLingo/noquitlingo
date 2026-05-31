@@ -1,0 +1,272 @@
+import React, { act } from "react";
+import { Image } from "react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+
+import { NativeImageBlock } from "./NativeImageBlock";
+import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import type { NativeImageNode, NativeParagraphNode } from "./types";
+
+const flattenStyle = (style: unknown): Record<string, unknown> => {
+  if (Array.isArray(style)) {
+    return Object.assign({}, ...style.filter(Boolean).map(flattenStyle));
+  }
+  return (style || {}) as Record<string, unknown>;
+};
+
+const paragraphNode: NativeParagraphNode = {
+  kind: "paragraph",
+  nodeId: "paragraph:1",
+  blockIndex: 1,
+  sentenceStartIndex: 4,
+  sentenceEndIndex: 5,
+  sentences: ["Focus on clarity.", "Big deal thinking matters."],
+};
+
+const imageNode: NativeImageNode = {
+  kind: "image",
+  nodeId: "image:2",
+  blockIndex: 2,
+  imagePath: "images/cover.jpg",
+  alt: "Cover",
+  caption: "Caption",
+};
+
+describe("NativeParagraphBlock", () => {
+  it("renders sentences in order and reports layout by sentence index", () => {
+    const onSentenceLayout = jest.fn();
+
+    render(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={onSentenceLayout}
+        onWordPress={jest.fn()}
+      />,
+    );
+
+    expect(screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID)).toEqual([
+      "sentence-4",
+      "sentence-5",
+    ]);
+
+    fireEvent(screen.getByTestId("sentence-4"), "layout", {
+      nativeEvent: { layout: { y: 32, height: 48 } },
+    });
+
+    expect(onSentenceLayout).toHaveBeenCalledWith(4, 32, 48);
+  });
+
+  it("emits the selected word together with its source sentence", () => {
+    const onWordPress = jest.fn();
+    render(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={jest.fn()}
+        onWordPress={onWordPress}
+        studyWordSet={new Set(["focus"])}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("token-4-focus"));
+
+    expect(onWordPress).toHaveBeenCalledWith("focus", "Focus on clarity.", 4);
+  });
+
+  it("keeps highlighted token decoration attached to the text span", () => {
+    render(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={jest.fn()}
+        onWordPress={jest.fn()}
+        studyWordSet={new Set(["focus"])}
+      />,
+    );
+
+    expect(flattenStyle(screen.getByTestId("token-4-focus").props.style)).toMatchObject({
+      backgroundColor: "rgba(255, 192, 0, 0.1)",
+    });
+  });
+
+  it("expands token touch targets so marker taps are reliable", () => {
+    render(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={jest.fn()}
+        onWordPress={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("token-4-focus").props.pressRetentionOffset).toMatchObject({
+      bottom: 8,
+      left: 4,
+      right: 4,
+      top: 8,
+    });
+  });
+
+  it("keeps the tapped marker highlight synchronous while deferring cross-sentence highlights", () => {
+    jest.useFakeTimers();
+    try {
+      render(
+        <NativeParagraphBlock
+          node={{
+            ...paragraphNode,
+            sentences: ["Focus on clarity.", "Focus helps memory."],
+          }}
+          showHighlights={true}
+          getCollocations={() => []}
+          onSentenceLayout={jest.fn()}
+          onWordPress={jest.fn()}
+        />,
+      );
+
+      fireEvent.press(screen.getByTestId("token-4-focus"));
+
+      expect(flattenStyle(screen.getByTestId("token-4-focus").props.style)).toMatchObject({
+        backgroundColor: "rgba(255, 192, 0, 0.1)",
+      });
+      expect(flattenStyle(screen.getByTestId("token-5-focus").props.style)).not.toMatchObject({
+        backgroundColor: "rgba(255, 192, 0, 0.1)",
+      });
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(flattenStyle(screen.getByTestId("token-5-focus").props.style)).toMatchObject({
+        backgroundColor: "rgba(255, 192, 0, 0.1)",
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("does not wire sentence-level taps unless the sentence is marked unclear", () => {
+    render(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={jest.fn()}
+        onWordPress={jest.fn()}
+        onSentencePress={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("sentence-4").props.onPress).toBeUndefined();
+  });
+
+  it("passes unclear sentence info through sentence-level taps", () => {
+    const onSentencePress = jest.fn();
+    const unclearInfo = { unclear_choice: "grammar", sentence_index: 4 };
+
+    render(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={jest.fn()}
+        onWordPress={jest.fn()}
+        onSentencePress={onSentencePress}
+        unclearSentenceMap={{ 4: unclearInfo }}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("sentence-4"));
+
+    expect(onSentencePress).toHaveBeenCalledWith(
+      "Focus on clarity.",
+      4,
+      unclearInfo,
+    );
+  });
+});
+
+describe("NativeImageBlock", () => {
+  beforeEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("renders the provided mobile image asset url", () => {
+    render(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/cover.jpg"
+        resolveMissingDimensions={false}
+      />,
+    );
+
+    expect(screen.getByLabelText("Cover").props.source).toEqual({
+      uri: "https://cdn.example.com/cover.jpg",
+    });
+  });
+
+  it("passes image alt and caption into lightbox presses", () => {
+    const onPressImage = jest.fn();
+    render(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/cover.jpg"
+        resolveMissingDimensions={false}
+        onPressImage={onPressImage}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("image-2"));
+
+    expect(onPressImage).toHaveBeenCalledWith(
+      "https://cdn.example.com/cover.jpg",
+      "Cover",
+      "Caption",
+    );
+  });
+
+  it("uses remote image dimensions when backend metadata is missing", () => {
+    const getSizeSpy = jest.spyOn(Image, "getSize").mockImplementation(
+      (_uri, onSuccess) => {
+        onSuccess(900, 1600);
+      },
+    );
+
+    render(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/page.jpg"
+      />,
+    );
+
+    expect(getSizeSpy).toHaveBeenCalledWith(
+      "https://cdn.example.com/page.jpg",
+      expect.any(Function),
+      expect.any(Function),
+    );
+    expect(screen.getByLabelText("Cover").props.style).toMatchObject({
+      aspectRatio: 900 / 1600,
+    });
+  });
+
+  it("keeps fallback dimensions when remote size resolution is disabled", () => {
+    const getSizeSpy = jest.spyOn(Image, "getSize");
+
+    render(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/page.jpg"
+        fallbackAspectRatio={1.4}
+        resolveMissingDimensions={false}
+      />,
+    );
+
+    expect(getSizeSpy).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Cover").props.style).toMatchObject({
+      aspectRatio: 1.4,
+    });
+  });
+});

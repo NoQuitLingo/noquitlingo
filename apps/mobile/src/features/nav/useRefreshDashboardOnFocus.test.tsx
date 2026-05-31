@@ -1,5 +1,5 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
+import { act, render } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const focusEffects = vi.hoisted(() => ({
@@ -29,12 +29,10 @@ describe("useRefreshDashboardOnFocus", () => {
         enabled: true,
         refetch,
       });
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    act(() => {
-      create(<Harness />);
-    });
+    render(<Harness />);
 
     expect(focusEffects.callbacks).toHaveLength(1);
 
@@ -57,12 +55,10 @@ describe("useRefreshDashboardOnFocus", () => {
         enabled: false,
         refetch,
       });
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    act(() => {
-      create(<Harness />);
-    });
+    render(<Harness />);
 
     act(() => {
       focusEffects.callbacks[0]?.();
@@ -82,12 +78,10 @@ describe("useRefreshDashboardOnFocus", () => {
         refetch,
         onFocus,
       });
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    act(() => {
-      create(<Harness />);
-    });
+    render(<Harness />);
 
     act(() => {
       focusEffects.callbacks[0]?.();

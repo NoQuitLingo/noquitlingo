@@ -1,0 +1,234 @@
+import React from "react";
+import { Alert, Dimensions } from "react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { apiGet } from "@lumoralingo/api";
+
+const mockUsePerformanceStats = jest.fn();
+const mockRefetch = jest.fn();
+const mockAlert = jest.fn();
+const mockWriteAsStringAsync = jest.fn(
+  (_fileUri: string, _contents: string, _options: { encoding: string }) =>
+    Promise.resolve(),
+);
+const mockSharingIsAvailableAsync = jest.fn(() => Promise.resolve(true));
+const mockShareAsync = jest.fn(
+  (_fileUri: string, _options: { dialogTitle: string; mimeType: string }) =>
+    Promise.resolve(),
+);
+
+jest.spyOn(Alert, "alert").mockImplementation(mockAlert);
+jest.spyOn(Dimensions, "get").mockReturnValue({
+  width: 390,
+  height: 844,
+  scale: 3,
+  fontScale: 1,
+});
+
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: "SafeAreaView",
+}));
+
+jest.mock("react-native-svg", () => ({
+  Circle: "Circle",
+  Path: "Path",
+  Svg: "Svg",
+}));
+
+jest.mock("lucide-react-native", () => ({
+  AlertTriangle: () => null,
+  BarChart2: () => null,
+  BookOpen: () => null,
+  Brain: () => null,
+  Clock: () => null,
+  Download: () => null,
+  FileText: () => null,
+  Lightbulb: () => null,
+  Radio: () => null,
+  RefreshCw: () => null,
+  Target: () => null,
+}));
+
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
+jest.mock("@lumoralingo/api", () => ({
+  apiGet: jest.fn(() => new Promise(() => undefined)),
+}));
+
+jest.mock("expo-file-system/legacy", () => ({
+  cacheDirectory: "file:///cache/",
+  EncodingType: { UTF8: "utf8" },
+  writeAsStringAsync: (...args: [string, string, { encoding: string }]) =>
+    mockWriteAsStringAsync(...args),
+}));
+
+jest.mock("expo-sharing", () => ({
+  isAvailableAsync: () => mockSharingIsAvailableAsync(),
+  shareAsync: (...args: [string, { dialogTitle: string; mimeType: string }]) =>
+    mockShareAsync(...args),
+}));
+
+jest.mock("@lumoralingo/shared", () => ({
+  formatDuration: (minutes: number) => `${minutes}m`,
+  formatWordCount: (count: number) => String(count),
+  getPerformanceWindowDays: (granularity: "day" | "week" | "month") =>
+    granularity === "day" ? 30 : granularity === "week" ? 84 : 365,
+  getPerformanceWindowLabel: (granularity: "day" | "week" | "month") =>
+    granularity === "day"
+      ? "30 days"
+      : granularity === "week"
+        ? "12 weeks"
+        : "12 months",
+  PERFORMANCE_GRANULARITY_OPTIONS: [
+    { value: "day", label: "Day", windowDays: 30, windowLabel: "30 days" },
+    { value: "week", label: "Week", windowDays: 84, windowLabel: "12 weeks" },
+    {
+      value: "month",
+      label: "Month",
+      windowDays: 365,
+      windowLabel: "12 months",
+    },
+  ],
+  usePerformanceStats: (...args: unknown[]) => mockUsePerformanceStats(...args),
+}));
+
+jest.mock("../../../src/utils/analyticsTracker", () => ({
+  trackScreenView: jest.fn(),
+}));
+
+import StatsScreen from "../../../app/(tabs)/stats";
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockUsePerformanceStats.mockReturnValue({
+    stats: undefined,
+    profile: null,
+    isLoading: true,
+    refetch: mockRefetch,
+  });
+});
+
+const loadedStats = {
+  stats: {
+    study_time: { total_minutes: 42 },
+    reading_stats: { total_words: 1200, articles_count: 3 },
+    memory_curve: { actual: [], ebbinghaus: [], total_words_analyzed: 0 },
+  },
+  profile: {
+    clear_rate: 0.8,
+    unclear_count: 0,
+    vocab_gap_count: 0,
+    grammar_gap_count: 0,
+    meaning_gap_count: 0,
+    collocation_gap_count: 0,
+  },
+  isLoading: false,
+  refetch: mockRefetch,
+};
+
+describe("StatsScreen", () => {
+  it("keeps the loading state inside the tab safe-area shell", () => {
+    const view = render(<StatsScreen />);
+
+    expect(view.toJSON()?.type).toBe("SafeAreaView");
+    expect(view.UNSAFE_getByType("SafeAreaView" as any).props.edges).toEqual([
+      "top",
+      "left",
+      "right",
+    ]);
+  });
+
+  it("renders day week month granularity controls in the loaded state", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    render(<StatsScreen />);
+
+    expect(screen.getByText("Day")).toBeTruthy();
+    expect(screen.getByText("Week")).toBeTruthy();
+    expect(screen.getByText("Month")).toBeTruthy();
+    expect(screen.queryByText("7D")).toBeNull();
+    expect(screen.queryByText("30D")).toBeNull();
+    expect(screen.queryByText("90D")).toBeNull();
+  });
+
+  it("matches the web KPI strip with four compact cards in one row", () => {
+    mockUsePerformanceStats.mockReturnValue({
+      ...loadedStats,
+      stats: {
+        ...loadedStats.stats,
+        reading_stats: {
+          total_words: 1200,
+          articles_count: 3,
+          breakdown: { visual_reading_pages: 9, visual_reading_seconds: 360 },
+        },
+      },
+    });
+
+    const view = render(<StatsScreen />);
+
+    expect(screen.getByText("Total Time")).toBeTruthy();
+    expect(screen.getByText("Words Read")).toBeTruthy();
+    expect(screen.getByText("Articles")).toBeTruthy();
+    expect(screen.getByText("Clear Rate")).toBeTruthy();
+    expect(screen.queryByText("Visual Pages")).toBeNull();
+
+    const strip = view.UNSAFE_getByProps({ testID: "stats-kpi-strip" });
+    expect(strip.props.className).toContain("flex-row");
+    expect(strip.props.className).not.toContain("flex-wrap");
+
+    const cards = view
+      .UNSAFE_getAllByProps({ testID: "stats-kpi-card" })
+      .filter((card) => card.children.length > 1);
+    expect(cards).toHaveLength(4);
+    cards.forEach((card) => {
+      expect(card.props.className).toContain("flex-1");
+      expect(card.props.className).not.toContain("w-[48%]");
+    });
+  });
+
+  it("exports Learning Trends data as a Web-compatible CSV", async () => {
+    jest.mocked(apiGet).mockResolvedValue({
+      daily: [
+        {
+          date: "2026-05-20",
+          label: "Today",
+          total: 720,
+          reading: 300,
+          visual_reading: 120,
+          sentence_study: 180,
+          voice: 60,
+          review: 60,
+          podcast: 0,
+        },
+      ],
+      podcast_channels: [],
+    } as never);
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    const view = render(<StatsScreen />);
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    fireEvent.press(view.UNSAFE_getByProps({ testID: "stats-learning-trends-export" }));
+
+    await waitFor(() => expect(mockWriteAsStringAsync).toHaveBeenCalledTimes(1));
+    const [fileUri, csv, options] = mockWriteAsStringAsync.mock.calls[0] as [
+      string,
+      string,
+      { encoding: string },
+    ];
+    expect(fileUri).toMatch(
+      /^file:\/\/\/cache\/learning-trends-day-\d{4}-\d{2}-\d{2}\.csv$/,
+    );
+    expect(csv).toBe(
+      [
+        "Period,Total (min),Reading (min),Visual Reading (min),Sentence (min),Voice (min),Review (min),Podcast (min)",
+        "Today,12,5,2,3,1,1,0",
+      ].join("\n"),
+    );
+    expect(options).toEqual({ encoding: "utf8" });
+    expect(mockShareAsync).toHaveBeenCalledWith(fileUri, {
+      mimeType: "text/csv",
+      dialogTitle: "Export Learning Trends",
+    });
+  });
+});

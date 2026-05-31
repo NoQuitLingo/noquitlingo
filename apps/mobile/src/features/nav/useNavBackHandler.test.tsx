@@ -1,5 +1,5 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
+import { act, render } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const navBackState = vi.hoisted(() => ({
@@ -46,12 +46,10 @@ describe("useNavBackHandler", () => {
         enabled: true,
         onBack,
       });
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    act(() => {
-      create(<Harness />);
-    });
+    render(<Harness />);
 
     expect(navBackState.focusCallbacks).toHaveLength(1);
 
@@ -89,12 +87,10 @@ describe("useNavBackHandler", () => {
         enabled: false,
         onBack,
       });
-      return null;
+      return React.createElement("TestHarness");
     }
 
-    act(() => {
-      create(<Harness />);
-    });
+    render(<Harness />);
 
     act(() => {
       navBackState.focusCallbacks[0]?.();

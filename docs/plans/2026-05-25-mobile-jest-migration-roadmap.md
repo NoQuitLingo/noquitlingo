@@ -24,6 +24,14 @@
 - Existing policy is in `docs/playbooks/frontend-mobile-testing.md`.
 - Do not use git worktrees unless the user explicitly asks. This plan should be executed in the current workspace under the repo's `AGENTS.md` constraint.
 
+## Completion Result 2026-05-31
+
+- Formal mobile Jest now owns migrated user-facing React Native UI and route behavior with 29 source test files under `apps/mobile/src/**/*.jest.test.{ts,tsx}`.
+- Mobile Vitest remains required for pure logic, scripts, guardrails, and explicit adapter-contract tests; the latest full mobile Vitest run passed 101 files and 530 tests.
+- Legacy mobile source usage of `react-test-renderer`, `renderWithAct`, and renderer-warning suppression helpers was removed from `apps/mobile/src`; `apps/mobile/src/test/render.tsx` was deleted.
+- The direct `react-test-renderer` dependency is deliberately retained for `@testing-library/react-native` peer resolution and `jest-expo` tooling, not for app source-test imports.
+- The stable legacy `books/[filename]` redirect spike was promoted to `apps/mobile/src/navigation/appRoutes.jest.test.tsx`; `test:jest-spike` remains opt-in for remaining experimental route/runtime coverage.
+
 ## Guardrails
 
 - Keep `apps/mobile/package.json` `test` mapped to `vitest run src scripts` until a later explicit cutover.

@@ -2,10 +2,10 @@ import React from "react";
 import { Text } from "react-native";
 import { renderRouter, screen, waitFor } from "expo-router/testing-library";
 
-import LegacyBookArticlesRoute from "../app/books/[filename]";
+import LegacyBookArticlesRoute from "../../app/books/[filename]";
 
-describe("Jest spike real app routes", () => {
-  it("follows the legacy dynamic book route redirect without mounting root layout", async () => {
+describe("mobile app routes under Jest", () => {
+  it("redirects legacy book article links to sentence study", async () => {
     renderRouter(
       {
         "books/[filename]": LegacyBookArticlesRoute,

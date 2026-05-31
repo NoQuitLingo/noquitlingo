@@ -1,0 +1,122 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { vocabularyApi } from "@lumoralingo/api";
+
+import {
+  DictionaryModal,
+  DictionaryActionFooter,
+  DictionaryBodySection,
+  DictionaryExplanationSection,
+  DictionaryModalHeader,
+  DictionaryTabBar,
+} from "./DictionaryModal";
+
+jest.mock("lucide-react-native", () => ({
+  BookOpen: () => null,
+  Bookmark: () => null,
+  Brain: () => null,
+  Calendar: () => null,
+  Loader2: () => null,
+  Mic: () => null,
+  Sparkles: () => null,
+  Volume2: () => null,
+  X: () => null,
+}));
+
+jest.mock("@lumoralingo/api", () => ({
+  vocabularyApi: {
+    getContexts: jest.fn(),
+    getUsages: jest.fn(),
+  },
+}));
+
+const expectMemoComponent = (component: unknown) => {
+  expect((component as { $$typeof?: symbol }).$$typeof).toBe(
+    Symbol.for("react.memo"),
+  );
+};
+
+describe("DictionaryModal memo sections", () => {
+  it("keeps heavy modal sections memoized", () => {
+    expectMemoComponent(DictionaryModalHeader);
+    expectMemoComponent(DictionaryExplanationSection);
+    expectMemoComponent(DictionaryTabBar);
+    expectMemoComponent(DictionaryBodySection);
+    expectMemoComponent(DictionaryActionFooter);
+  });
+});
+
+describe("DictionaryBodySection fallback states", () => {
+  it("does not show direct phrase misses before fallback content settles", () => {
+    render(
+      <DictionaryBodySection
+        hasInspectorData={true}
+        inspectorFound={false}
+        ldoceFound={false}
+        collinsFound={false}
+        effectiveTab="LDOCE"
+        selectedWord="proved to be"
+        ldoceEntries={[]}
+        collinsEntries={[]}
+        history={[]}
+        groupedUsages={[]}
+        isHistoryLoading={false}
+        isUsagesLoading={false}
+        isInspecting={false}
+      />,
+    );
+
+    expect(screen.queryByText("Word not found")).toBeNull();
+    expect(screen.queryByText("Failed to load definition")).toBeNull();
+  });
+});
+
+describe("DictionaryModal usages", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+  });
+
+  it("loads usages only after opening the usages tab with current-book scope", async () => {
+    render(
+      <DictionaryModal
+        visible={true}
+        onClose={jest.fn()}
+        inspectorData={{ found: true, ldoce: { found: true, entries: [] } }}
+        contextExplanation={null}
+        isInspecting={false}
+        isExplaining={false}
+        selectedWord="tenacious"
+        isPhrase={false}
+        explainStyle="default"
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onMarkAsKnown={jest.fn()}
+        onPlayAudio={jest.fn()}
+        currentSentenceContext="She remained tenacious during practice."
+        lookupSourceMeta={{
+          sourceType: "epub",
+          sourceId: "epub:book-a@u2:3",
+        }}
+      />,
+    );
+
+    expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByText("Usages (0)"));
+
+    await waitFor(() => {
+      expect(vocabularyApi.getUsages).toHaveBeenCalledWith("tenacious", {
+        limit: 10,
+        excludeSentence: "She remained tenacious during practice.",
+        sourceType: "epub",
+        sourceId: "epub:book-a@u2:3",
+        scope: "current_book",
+      });
+    });
+  });
+});

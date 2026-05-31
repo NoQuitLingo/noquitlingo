@@ -1,6 +1,6 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render } from "@testing-library/react-native/pure";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let latestLegendListProps: any;
 const legendListApi = {
@@ -66,26 +66,6 @@ vi.mock("./LegendListAdapter", async () => {
   return { LegendList };
 });
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-const originalConsoleError = console.error;
-const consoleErrorSpy = vi
-  .spyOn(console, "error")
-  .mockImplementation((...args: unknown[]) => {
-    if (
-      typeof args[0] === "string" &&
-      args[0].includes("react-test-renderer is deprecated")
-    ) {
-      return;
-    }
-
-    originalConsoleError(...(args as any[]));
-  });
-
-afterAll(() => {
-  consoleErrorSpy.mockRestore();
-});
-
 beforeEach(() => {
   mockImageGetSize.mockReset();
   mockImagePrefetch.mockReset();
@@ -99,11 +79,7 @@ import {
 import type { NativeReadingNode } from "./types";
 
 const renderTree = (element: React.ReactElement) => {
-  let tree!: any;
-  act(() => {
-    tree = create(element);
-  });
-  return tree;
+  return render(element);
 };
 
 const pageNodes: NativeReadingNode[] = [
@@ -163,7 +139,7 @@ describe("NativePageReadingRenderer", () => {
       },
     ];
 
-    const tree = renderTree(
+    const screen = renderTree(
       <NativePageReadingRenderer
         nodes={nodes}
         sourceId="epub:book:0"
@@ -181,14 +157,9 @@ describe("NativePageReadingRenderer", () => {
       imageHeight: 1800,
     });
 
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" && instance.props.children === "Image pages",
-      ),
-    ).toHaveLength(1);
+    expect(screen.getByText("Image pages")).toBeTruthy();
 
-    const image = tree.root.find((instance) => instance.type === "Image");
+    const image = screen.UNSAFE_getByType("Image" as any);
     const imageUrl = new URL(image.props.source.uri);
     expect(imageUrl.searchParams.get("source_id")).toBe("epub:book:0");
     expect(imageUrl.searchParams.get("path")).toBe("images/page 4.png");
@@ -206,7 +177,7 @@ describe("NativePageReadingRenderer", () => {
       },
     ];
 
-    const tree = renderTree(
+    const screen = renderTree(
       <NativePageReadingRenderer
         nodes={nodes}
         sourceId="epub:book:0"
@@ -214,13 +185,13 @@ describe("NativePageReadingRenderer", () => {
       />,
     );
 
-    const image = tree.root.find((instance) => instance.type === "Image");
+    const image = screen.UNSAFE_getByType("Image" as any);
     expect(image.props.style).toMatchObject({ aspectRatio: 2 / 3 });
     expect(mockImageGetSize).toHaveBeenCalledOnce();
   });
 
   it("shows a clear empty state when no image pages are available", () => {
-    const tree = renderTree(
+    const screen = renderTree(
       <NativePageReadingRenderer
         nodes={[
           {
@@ -235,13 +206,7 @@ describe("NativePageReadingRenderer", () => {
       />,
     );
 
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" &&
-          instance.props.children === "No image pages available.",
-      ),
-    ).toHaveLength(1);
+    expect(screen.getByText("No image pages available.")).toBeTruthy();
   });
 
   it("opens near the saved dense page index without counting header rows", () => {
@@ -295,7 +260,7 @@ describe("NativePageReadingRenderer", () => {
   });
 
   it("does not render the old top page controls", () => {
-    const tree = renderTree(
+    const screen = renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
         sourceId="epub:book:0"
@@ -304,17 +269,18 @@ describe("NativePageReadingRenderer", () => {
       />,
     );
 
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Pressable" &&
-          ["Previous page", "Next page"].includes(instance.props.accessibilityLabel),
-      ),
-    ).toHaveLength(0);
+    const pageControls = screen
+      .UNSAFE_queryAllByType("Pressable" as any)
+      .filter((instance) =>
+        ["Previous page", "Next page"].includes(
+          instance.props.accessibilityLabel,
+        ),
+      );
+    expect(pageControls).toHaveLength(0);
   });
 
   it("renders bottom continuation links for adjacent TOC sections", () => {
-    const tree = renderTree(
+    const screen = renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
         sourceId="epub:book:1"
@@ -325,31 +291,10 @@ describe("NativePageReadingRenderer", () => {
       />,
     );
 
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" && instance.props.children === "Previous section",
-      ),
-    ).toHaveLength(1);
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" && instance.props.children === "Previous Chapter",
-      ),
-    ).toHaveLength(1);
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" &&
-          instance.props.children === "Keep scrolling to continue",
-      ),
-    ).toHaveLength(1);
-    expect(
-      tree.root.findAll(
-        (instance) =>
-          instance.type === "Text" && instance.props.children === "Next Chapter",
-      ),
-    ).toHaveLength(1);
+    expect(screen.getByText("Previous section")).toBeTruthy();
+    expect(screen.getByText("Previous Chapter")).toBeTruthy();
+    expect(screen.getByText("Keep scrolling to continue")).toBeTruthy();
+    expect(screen.getByText("Next Chapter")).toBeTruthy();
   });
 
   it("renders multiple loaded image sections in one LegendList surface", () => {

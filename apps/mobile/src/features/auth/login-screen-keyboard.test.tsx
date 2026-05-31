@@ -1,10 +1,6 @@
 import React from "react";
-import { afterAll, describe, expect, it, vi } from "vitest";
-
-import {
-  renderWithAct,
-  suppressReactTestRendererDeprecationWarning,
-} from "../../test/render";
+import { render } from "@testing-library/react-native/pure";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -91,24 +87,18 @@ vi.mock("../../navigation/authGuard", () => ({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const restoreConsoleError = suppressReactTestRendererDeprecationWarning();
-
-afterAll(() => {
-  restoreConsoleError();
-});
-
 (globalThis as any).React = React;
 
 describe("LoginScreen keyboard handling", () => {
   it("keeps the form in keyboard-aware scrollable content", async () => {
     const { LoginScreen } = await import("../../../app/auth/login");
 
-    const tree = renderWithAct(<LoginScreen />);
+    const screen = render(<LoginScreen />);
 
-    const keyboardAvoider = tree.root.findByType("KeyboardAvoidingView");
+    const keyboardAvoider = screen.UNSAFE_getByType("KeyboardAvoidingView" as any);
     expect(keyboardAvoider.props.behavior).toBe("padding");
 
-    const scrollView = tree.root.findByType("ScrollView");
+    const scrollView = screen.UNSAFE_getByType("ScrollView" as any);
     expect(scrollView.props.contentInsetAdjustmentBehavior).toBe("automatic");
     expect(scrollView.props.keyboardShouldPersistTaps).toBe("handled");
     expect(scrollView.props.contentContainerStyle).toMatchObject({
