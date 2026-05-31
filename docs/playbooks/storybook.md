@@ -9,7 +9,7 @@ Storybook is a development-only design review surface. Stories should import rea
 | Surface | Location | Runtime |
 | --- | --- | --- |
 | Web Storybook | `apps/web/.storybook`, `apps/web/src/stories` | Independent Storybook web server on port `6006` |
-| Mobile Storybook | `apps/mobile/.rnstorybook`, `apps/mobile/src/storybook` | React Native Storybook inside the Expo dev client |
+| Mobile Storybook | `apps/mobile/.rnstorybook`, `apps/mobile/src/storybook` | React Native Storybook inside the Expo dev client, without on-device controls/actions |
 
 ## Root Commands
 
@@ -134,6 +134,58 @@ pnpm --filter @lumoralingo/mobile dev
 
 That normal command should not show the `Design System` entry and should not load Storybook.
 
+## Mobile Package-Size Boundary
+
+Mobile Storybook intentionally does not use `@storybook/addon-ondevice-controls` or `@storybook/addon-ondevice-actions`.
+
+Reason: the full React Native Storybook UI has native peer dependencies, and the controls/actions add-ons add more native UI dependencies such as `@react-native-community/datetimepicker` and `@react-native-community/slider`. Expo autolinking can include direct app native dependencies in release builds even when Storybook is hidden behind development flags. Keeping Mobile Storybook as a visual review surface avoids adding those native packages to production Android/iOS binaries.
+
+Guardrails:
+
+- `apps/mobile/src/utils/noExpoAvDependency.test.ts` checks that the Mobile package does not keep the on-device Storybook add-ons or their native UI packages as direct app dependencies.
+- `@gorhom/bottom-sheet` can still appear in `pnpm-lock.yaml` as a dev-only peer of `@storybook/react-native` / `@storybook/react-native-ui`; that is acceptable only if Android/iOS autolinking does not include it in the app dependency graph.
+- Verify autolinking when changing Mobile Storybook dependencies:
+
+```powershell
+pnpm --filter @lumoralingo/mobile exec expo-modules-autolinking react-native-config --platform android --json
+pnpm --filter @lumoralingo/mobile exec expo-modules-autolinking react-native-config --platform ios --json
+```
+
+The output must not include `@gorhom/bottom-sheet`, `@react-native-community/datetimepicker`, or `@react-native-community/slider` unless the release binary impact has been explicitly accepted.
+
+Current Mobile Storybook trade-off:
+
+- Supported: story browsing, visual design review, generated token review, component state examples rendered as explicit stories.
+- Not supported: on-device Controls panel and Actions panel.
+
+To restore on-device controls/actions later, make it an explicit production-size decision:
+
+1. Add the packages back:
+
+```powershell
+pnpm --filter @lumoralingo/mobile add -D @storybook/addon-ondevice-controls @storybook/addon-ondevice-actions
+pnpm --filter @lumoralingo/mobile add @gorhom/bottom-sheet @react-native-community/datetimepicker @react-native-community/slider
+```
+
+2. Re-add `deviceAddons` in `apps/mobile/.rnstorybook/main.ts`:
+
+```ts
+deviceAddons: [
+  "@storybook/addon-ondevice-controls",
+  "@storybook/addon-ondevice-actions",
+],
+```
+
+3. Run:
+
+```powershell
+pnpm --filter @lumoralingo/mobile storybook-generate
+```
+
+4. Update or remove the package-size guard in `apps/mobile/src/utils/noExpoAvDependency.test.ts` only after accepting the release binary impact or adding a proven production autolinking exclusion.
+
+5. Verify release package size before and after the change.
+
 ## Mobile Story Generation
 
 React Native Storybook uses a generated requires file:
@@ -162,6 +214,7 @@ pnpm --filter @lumoralingo/web lint
 pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile lint:routes
 pnpm --filter @lumoralingo/mobile lint:styles
+pnpm --filter @lumoralingo/mobile exec vitest run src/utils/noExpoAvDependency.test.ts
 pnpm --filter @lumoralingo/mobile exec jest --config jest.config.cjs --runInBand src/navigation/routes.jest.test.ts src/navigation/routeFiles.jest.test.ts
 pnpm --filter @lumoralingo/mobile exec vitest run src/features/settings/DesignSystemSettingsRow.test.ts
 git diff --check

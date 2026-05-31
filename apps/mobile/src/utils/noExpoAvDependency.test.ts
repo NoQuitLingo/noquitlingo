@@ -83,3 +83,33 @@ describe("mobile WebView dependency boundary", () => {
     );
   });
 });
+
+describe("mobile Storybook production dependency boundary", () => {
+  it("does not keep on-device controls or their native UI packages in mobile dependencies", () => {
+    const packageJson = JSON.parse(
+      readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),
+    ) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+
+    const runtimeDependencies = packageJson.dependencies || {};
+    const developmentDependencies = packageJson.devDependencies || {};
+
+    // Storybook dev peers may appear in the lockfile, but native UI packages
+    // must not be direct app dependencies that production autolinking includes.
+    expect(runtimeDependencies).not.toHaveProperty("@gorhom/bottom-sheet");
+    expect(runtimeDependencies).not.toHaveProperty(
+      "@react-native-community/datetimepicker",
+    );
+    expect(runtimeDependencies).not.toHaveProperty(
+      "@react-native-community/slider",
+    );
+    expect(developmentDependencies).not.toHaveProperty(
+      "@storybook/addon-ondevice-actions",
+    );
+    expect(developmentDependencies).not.toHaveProperty(
+      "@storybook/addon-ondevice-controls",
+    );
+  });
+});
