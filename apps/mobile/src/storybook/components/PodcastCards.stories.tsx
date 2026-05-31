@@ -14,6 +14,9 @@ const meta = {
 
 export default meta;
 
+const localArtworkDataUri =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l7T7NwAAAABJRU5ErkJggg==";
+
 const searchResult: ItunesSearchResult = {
   itunes_id: 1001,
   title: "Slow English Lab",
@@ -21,7 +24,7 @@ const searchResult: ItunesSearchResult = {
   genre: "Education",
   episode_count: 88,
   is_subscribed: false,
-  artwork_url: "https://picsum.photos/seed/lumora-podcast-a/240/240",
+  artwork_url: localArtworkDataUri,
 };
 
 const feed: PodcastFeed & { is_subscribed?: boolean } = {
@@ -29,7 +32,7 @@ const feed: PodcastFeed & { is_subscribed?: boolean } = {
   title: "Learning English Conversations",
   description: "Short conversations for intensive listening.",
   author: "Lumora Radio",
-  image_url: "https://picsum.photos/seed/lumora-podcast-b/240/240",
+  image_url: localArtworkDataUri,
   rss_url: "https://example.com/feed.xml",
   episode_count: 128,
   category: "Learning",

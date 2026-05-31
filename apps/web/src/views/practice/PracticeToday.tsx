@@ -5,6 +5,7 @@ import type {
   PracticeRecommendResponse,
   PracticeSession,
   PracticeTodayResponse,
+  PracticeTurnResponse,
 } from "./types";
 import PracticeStepper from "./PracticeStepper";
 
@@ -15,6 +16,10 @@ interface PracticeTodayProps {
   restoredSessionId?: number | null;
   onSessionStarted?: (response: PracticeRecommendResponse) => void;
   onSessionUpdated?: (session: PracticeSession) => void;
+  submitTurn?: (
+    sessionId: number,
+    payload: { message: string },
+  ) => Promise<PracticeTurnResponse>;
 }
 
 const resolveTimezone = () =>
@@ -27,6 +32,7 @@ export default function PracticeToday({
   restoredSessionId,
   onSessionStarted,
   onSessionUpdated,
+  submitTurn,
 }: PracticeTodayProps) {
   const [recommendation, setRecommendation] =
     useState<PracticeRecommendResponse | null>(null);
@@ -111,6 +117,7 @@ export default function PracticeToday({
             session={activeSession}
             recommendation={activeRecommendation}
             onSessionUpdated={onSessionUpdated}
+            submitTurn={submitTurn}
           />
         ) : null}
       </div>

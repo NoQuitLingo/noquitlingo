@@ -1,4 +1,5 @@
 import { Keyboard, SlidersHorizontal } from "lucide-react";
+import type { ReactNode } from "react";
 import CollocationDifficultySwitch from "../../components/content/shared/CollocationDifficultySwitch";
 
 type KeymapMode = "vim" | "standard";
@@ -18,6 +19,7 @@ interface PlayerToolbarProps {
   keymapMode: KeymapMode;
   onSetKeymapMode: (mode: KeymapMode) => void;
   focusReplayNotice: string | null;
+  collocationDifficultySwitch?: ReactNode;
 }
 
 const toolbarControlCardClass =
@@ -52,6 +54,7 @@ export default function PlayerToolbar({
   keymapMode,
   onSetKeymapMode,
   focusReplayNotice,
+  collocationDifficultySwitch,
 }: PlayerToolbarProps) {
   return (
     <section className="relative z-10 shrink-0 border-b border-border-default/70 bg-bg-base/70 backdrop-blur-sm">
@@ -280,7 +283,9 @@ export default function PlayerToolbar({
 
               <div className="inline-flex items-center gap-2">
                 <span className={toolbarLabelClass}>Collocations</span>
-                <CollocationDifficultySwitch compact toolbar />
+                {collocationDifficultySwitch ?? (
+                  <CollocationDifficultySwitch compact toolbar />
+                )}
               </div>
             </div>
           )}

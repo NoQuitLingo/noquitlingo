@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { postPracticeTurn } from "../../api/practice";
-import type { PracticeRecommendation, PracticeSession, PracticeStep } from "./types";
+import type {
+  PracticeRecommendation,
+  PracticeSession,
+  PracticeStep,
+  PracticeTurnResponse,
+} from "./types";
 
 interface PracticeStepperProps {
   session: PracticeSession;
   recommendation?: PracticeRecommendation | null;
   onSessionUpdated?: (session: PracticeSession) => void;
+  submitTurn?: (
+    sessionId: number,
+    payload: { message: string },
+  ) => Promise<PracticeTurnResponse>;
 }
 
 interface ConversationMessage {
@@ -123,6 +132,7 @@ export default function PracticeStepper({
   session,
   recommendation,
   onSessionUpdated,
+  submitTurn = postPracticeTurn,
 }: PracticeStepperProps) {
   const [currentSession, setCurrentSession] = useState(session);
   const [message, setMessage] = useState("");
@@ -150,7 +160,7 @@ export default function PracticeStepper({
     setBusy(true);
     setError(null);
     try {
-      const response = await postPracticeTurn(currentSession.id, {
+      const response = await submitTurn(currentSession.id, {
         message: trimmed,
       });
       setCurrentSession(response.session);

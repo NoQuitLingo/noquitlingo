@@ -23,28 +23,25 @@ interface SentenceInspectorModalProps {
   unclearType?: string;
 }
 
-export const SentenceInspectorModal = ({
+interface SentenceInspectorModalContentProps extends SentenceInspectorModalProps {
+  currentStage: number;
+  setCurrentStage: React.Dispatch<React.SetStateAction<number>>;
+  explanations: Record<number, string>;
+  isLoading: boolean;
+  error: string | null;
+}
+
+export const SentenceInspectorModalContent = ({
   visible,
   onClose,
   sentence,
   unclearType,
-}: SentenceInspectorModalProps) => {
-  const {
-    currentStage,
-    setCurrentStage,
-    explanations,
-    isLoading,
-    error,
-    fetchExplanation,
-  } = useSentenceExplainer(sentence, getSentenceInspectorType(unclearType));
-
-  // Fetch when visible
-  useEffect(() => {
-    if (visible && sentence) {
-      fetchExplanation(currentStage);
-    }
-  }, [visible, sentence, currentStage]);
-
+  currentStage,
+  setCurrentStage,
+  explanations,
+  isLoading,
+  error,
+}: SentenceInspectorModalContentProps) => {
   if (!sentence) return null;
 
   return (
@@ -179,5 +176,42 @@ export const SentenceInspectorModal = ({
         </View>
       </View>
     </Modal>
+  );
+};
+
+export const SentenceInspectorModal = ({
+  visible,
+  onClose,
+  sentence,
+  unclearType,
+}: SentenceInspectorModalProps) => {
+  const {
+    currentStage,
+    setCurrentStage,
+    explanations,
+    isLoading,
+    error,
+    fetchExplanation,
+  } = useSentenceExplainer(sentence, getSentenceInspectorType(unclearType));
+
+  // Fetch when visible
+  useEffect(() => {
+    if (visible && sentence) {
+      fetchExplanation(currentStage);
+    }
+  }, [visible, sentence, currentStage]);
+
+  return (
+    <SentenceInspectorModalContent
+      visible={visible}
+      onClose={onClose}
+      sentence={sentence}
+      unclearType={unclearType}
+      currentStage={currentStage}
+      setCurrentStage={setCurrentStage}
+      explanations={explanations}
+      isLoading={isLoading}
+      error={error}
+    />
   );
 };

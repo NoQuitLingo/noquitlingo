@@ -4,7 +4,7 @@ import path from "node:path";
 import process from "node:process";
 
 const projectRoot = process.cwd();
-const rootDir = path.resolve(projectRoot, "src");
+const sourceDirs = ["src", ".storybook"];
 const extraProjectFiles = ["vite.config.js", "tailwind.config.js"];
 const includeExt = new Set([".ts", ".tsx", ".js", ".jsx", ".css"]);
 
@@ -78,7 +78,12 @@ function collectMatches(lines, regex, filePath, rule, options = {}) {
 
 async function main() {
   const files = [
-    ...(await listFiles(rootDir)),
+    ...(await Promise.all(
+      sourceDirs
+        .map((dir) => path.resolve(projectRoot, dir))
+        .filter((dir) => existsSync(dir))
+        .map((dir) => listFiles(dir)),
+    )).flat(),
     ...extraProjectFiles
       .map((file) => path.resolve(projectRoot, file))
       .filter((file) => existsSync(file)),

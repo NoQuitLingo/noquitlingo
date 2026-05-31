@@ -281,7 +281,7 @@ function EpisodeCoverPlayButton({
   );
 }
 
-const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
+export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   item,
   feedImageUrl,
   transcriptStatus,

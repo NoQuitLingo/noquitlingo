@@ -32,6 +32,71 @@ interface AppTopNavProps {
   onTabClick?: (tabId: TopNavTabId, path: string | null) => void;
 }
 
+export function AppTopNavTabList({
+  activeTab,
+  variant,
+  onTabClick,
+}: {
+  activeTab: TopNavTabId;
+  variant: "desktop" | "mobile";
+  onTabClick: (tabId: TopNavTabId, path: string | null) => void;
+}) {
+  if (variant === "mobile") {
+    return (
+      <div
+        className="mx-auto grid w-full max-w-2xl gap-1"
+        style={{
+          gridTemplateColumns: `repeat(${APP_TOP_NAV_TABS.length}, minmax(0, 1fr))`,
+        }}
+      >
+        {APP_TOP_NAV_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={`mobile-${tab.id}`}
+              type="button"
+              onClick={() => onTabClick(tab.id, tab.path)}
+              className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold ${
+                active
+                  ? "bg-accent-primary text-text-inverse"
+                  : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-elevated/90 p-1 shadow-sm lg:flex">
+      {APP_TOP_NAV_TABS.map((tab) => {
+        const Icon = tab.icon;
+        const active = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onTabClick(tab.id, tab.path)}
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+              active
+                ? "bg-accent-primary text-text-inverse"
+                : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
+            }`}
+          >
+            <Icon className="h-4 w-4" />
+            <span>{tab.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function AppTopNav({
   activeTab,
   onHomeClick,
@@ -461,27 +526,11 @@ export default function AppTopNav({
             </div>
           </div>
 
-          <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-elevated/90 p-1 shadow-sm lg:flex">
-            {APP_TOP_NAV_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleTabClick(tab.id, tab.path)}
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
-                    active
-                      ? "bg-accent-primary text-text-inverse"
-                      : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <AppTopNavTabList
+            activeTab={activeTab}
+            onTabClick={handleTabClick}
+            variant="desktop"
+          />
 
           <div className="hidden items-center gap-3 lg:flex">
             <button
@@ -567,32 +616,11 @@ export default function AppTopNav({
       </nav>
 
       <nav className="fixed inset-x-0 bottom-0 z-[70] border-t border-border-default/80 bg-bg-base/95 px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md lg:hidden">
-        <div
-          className="mx-auto grid w-full max-w-2xl gap-1"
-          style={{
-            gridTemplateColumns: `repeat(${APP_TOP_NAV_TABS.length}, minmax(0, 1fr))`,
-          }}
-        >
-          {APP_TOP_NAV_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={`mobile-${tab.id}`}
-                type="button"
-                onClick={() => handleTabClick(tab.id, tab.path)}
-                className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold ${
-                  active
-                    ? "bg-accent-primary text-text-inverse"
-                    : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="truncate">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <AppTopNavTabList
+          activeTab={activeTab}
+          onTabClick={handleTabClick}
+          variant="mobile"
+        />
       </nav>
 
       <ConfirmDialog

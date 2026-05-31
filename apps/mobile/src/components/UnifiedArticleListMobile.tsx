@@ -284,9 +284,22 @@ interface UnifiedArticleListMobileProps {
   showMarkRead?: boolean;
   metricType: MetricType;
   initialBookId?: string | null;
+  dataSource?: UnifiedArticleListMobileDataSource;
   onBackPress?: () => void;
   onSettingsPress?: () => void;
   onArticlePress: (sourceId: string) => void;
+}
+
+export interface UnifiedArticleListMobileDataSource {
+  getBooks: (
+    ...args: Parameters<typeof sentenceStudyApi.getBooks>
+  ) => ReturnType<typeof sentenceStudyApi.getBooks>;
+  getArticles: (
+    ...args: Parameters<typeof sentenceStudyApi.getArticles>
+  ) => ReturnType<typeof sentenceStudyApi.getArticles>;
+  putProgress: (
+    ...args: Parameters<typeof contentProgressApi.putProgress>
+  ) => ReturnType<typeof contentProgressApi.putProgress>;
 }
 
 type ArticleListRow =
@@ -312,6 +325,7 @@ export default function UnifiedArticleListMobile({
   showMarkRead = false,
   metricType,
   initialBookId,
+  dataSource,
   onBackPress,
   onSettingsPress,
   onArticlePress,
@@ -336,6 +350,15 @@ export default function UnifiedArticleListMobile({
   const hasFocusedOnceRef = useRef(false);
   const booksRef = useRef<BookItem[]>([]);
   const selectedBookIdRef = useRef(selectedBookId);
+  const articleDataSource = useMemo<UnifiedArticleListMobileDataSource>(
+    () =>
+      dataSource ?? {
+        getBooks: (...args) => sentenceStudyApi.getBooks(...args),
+        getArticles: (...args) => sentenceStudyApi.getArticles(...args),
+        putProgress: (...args) => contentProgressApi.putProgress(...args),
+      },
+    [dataSource],
+  );
 
   useEffect(() => {
     selectedBookIdRef.current = selectedBookId;
@@ -348,7 +371,7 @@ export default function UnifiedArticleListMobile({
   useEffect(() => {
     const loadBooks = async () => {
       try {
-        const data = await sentenceStudyApi.getBooks();
+        const data = await articleDataSource.getBooks();
         const items = (data.items || data.books || []) as BookItem[];
         booksRef.current = items;
         setBooks(items);
@@ -372,7 +395,7 @@ export default function UnifiedArticleListMobile({
       }
     };
     void loadBooks();
-  }, [initialBookId]);
+  }, [articleDataSource, initialBookId]);
 
   useEffect(() => {
     if (!initialBookId || books.length === 0) return;
@@ -398,7 +421,7 @@ export default function UnifiedArticleListMobile({
           const bookKey = getMobileBookKey(book);
           if (!bookKey) return null;
           try {
-            const data = (await sentenceStudyApi.getArticles(
+            const data = (await articleDataSource.getArticles(
               bookKey,
             )) as Record<string, unknown>;
             const count = resolveArticleCountFromResponse(data);
@@ -433,7 +456,7 @@ export default function UnifiedArticleListMobile({
     return () => {
       cancelled = true;
     };
-  }, [articleCountsByBookKey, books, isBookModalVisible]);
+  }, [articleCountsByBookKey, articleDataSource, books, isBookModalVisible]);
 
   const loadArticles = useCallback(
     async ({ showLoading = true }: { showLoading?: boolean } = {}) => {
@@ -462,7 +485,7 @@ export default function UnifiedArticleListMobile({
       }
       setArticleLoadError(null);
       try {
-        const data = await sentenceStudyApi.getArticles(requestBookId);
+        const data = await articleDataSource.getArticles(requestBookId);
         if (selectedBookIdRef.current !== requestBookId) return;
         const loadedArticles = (data.units ||
           data.articles ||
@@ -493,7 +516,7 @@ export default function UnifiedArticleListMobile({
         }
       }
     },
-    [metricType, selectedBookId],
+    [articleDataSource, metricType, selectedBookId],
   );
 
   useEffect(() => {
@@ -578,7 +601,7 @@ export default function UnifiedArticleListMobile({
       });
 
       try {
-        await contentProgressApi.putProgress({
+        await articleDataSource.putProgress({
           source_type: "epub",
           source_id: sourceId,
           anchor: { kind: anchorKind, index: Math.max(0, total - 1) },
@@ -610,7 +633,7 @@ export default function UnifiedArticleListMobile({
         });
       }
     },
-    [resolveSourceId],
+    [articleDataSource, resolveSourceId],
   );
 
   const articleListRows = useMemo<ArticleListRow[]>(() => {

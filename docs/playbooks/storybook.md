@@ -18,20 +18,20 @@ Storybook is intentionally biased toward standalone, presentational, and fixture
 Current Web coverage includes:
 
 - Foundations: generated token matrix and typography.
-- Components: UI controls, surfaces, podcast cover/swipe controls, AUI learning cards.
-- Patterns: source cards, reading source/detail panels, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states.
+- Components: UI controls, surfaces, podcast cover/swipe controls, podcast episode list states, AUI learning cards.
+- Patterns: source cards, nav/source subscription chrome, reading source/detail panels, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, and performance widgets.
 
 Current Mobile coverage includes:
 
 - Foundations: generated RN colors, spacing, radius, surfaces, status, and shadows.
-- Components: mobile surfaces/controls, collocation level switch, podcast artwork/cards, podcast player controls, unified player panels.
-- Patterns: learning cards, native reading sentence highlights, native reading renderer, reading lookup/TOC sheets.
+- Components: mobile surfaces/controls, collocation level switch, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
+- Patterns: learning cards, source subscription/discovery/shelf states, native reading sentence highlights, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC sheets, and review hub cards.
 
 Known intentional gaps:
 
-- Web `AppTopNav` is still not directly storied because it depends on private Auth context and router state. Prefer extracting a presentational nav shell before adding direct Storybook coverage.
-- Web full podcast layout/player and playlist dialogs need provider/API mocking or presentational extraction.
-- Mobile `ReviewHubScreen` and global `PlayerBar` are store/router/API coupled. Prefer extracting presentational cards/panels before adding direct Storybook coverage.
+- Web full `AppTopNav` is still not directly storied because it depends on private Auth context and router state. The extracted tab chrome is covered.
+- Web full podcast layout/player, playlist dialogs, audiobook/comic route players, and weak-points full route still need provider/API mocking or presentational extraction.
+- Mobile full `ReviewHubScreen`, `PodcastHomeScreen`, hooked dictionary/sentence inspector modals, and global `PlayerBar` are store/router/API coupled. Extracted child cards/panels are covered first.
 - Mobile on-device Controls and Actions panels are disabled to avoid native package-size impact.
 
 ## Root Commands
@@ -234,6 +234,7 @@ pnpm lint:design-system
 pnpm --filter @lumoralingo/web build-storybook
 pnpm --filter @lumoralingo/web typecheck
 pnpm --filter @lumoralingo/web lint
+pnpm --filter @lumoralingo/mobile storybook-generate
 pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile lint:routes
 pnpm --filter @lumoralingo/mobile lint:styles

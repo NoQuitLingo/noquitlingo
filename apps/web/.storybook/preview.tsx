@@ -38,8 +38,14 @@ const preview: Preview = {
     viewport: { value: "lumoraDesktop", isRotated: false },
   },
   decorators: [
-    (Story) => (
-      <div className="min-h-screen bg-bg-base p-4 text-text-primary md:p-8">
+    (Story, context) => (
+      <div
+        className={
+          context.parameters.layout === "fullscreen"
+            ? "min-h-screen bg-bg-base text-text-primary"
+            : "min-h-screen bg-bg-base p-4 text-text-primary md:p-8"
+        }
+      >
         <Story />
       </div>
     ),

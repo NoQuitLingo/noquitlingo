@@ -1,0 +1,512 @@
+import { useState } from "react";
+import type { ComponentProps } from "react";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Activity, BarChart2, Brain, Clock, Headphones } from "lucide-react";
+import { MemoryRouter } from "react-router-dom";
+
+import Card from "../../components/performance/cards/Card";
+import MemoryCurveChart from "../../components/performance/widgets/MemoryCurveChart";
+import PodcastChannelRanking from "../../components/performance/widgets/PodcastChannelRanking";
+import StudyContributionGraph from "../../components/performance/widgets/StudyContributionGraph";
+import StudyTimeChart from "../../components/performance/widgets/StudyTimeChart";
+import { HotkeyHelpModal, QuickJumpOverlay, StudyBasketPanel } from "../../views/player/PlayerPanels";
+import PlayerToolbar from "../../views/player/PlayerToolbar";
+import PracticeStepper from "../../views/practice/PracticeStepper";
+import PracticeToday from "../../views/practice/PracticeToday";
+import type {
+  PracticeDay,
+  PracticeRecommendResponse,
+  PracticeRecommendation,
+  PracticeSession,
+  PracticeSettings,
+  PracticeStep,
+  PracticeTurnResponse,
+} from "../../views/practice/types";
+import ReviewHub from "../../views/ReviewHub";
+import { StoryGrid, StorySection } from "../storybook-layout";
+
+const meta = {
+  title: "Patterns/Web/Player Review Practice Performance",
+  parameters: { layout: "fullscreen" },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const noop = () => {};
+
+function PlayerToolbarFixture() {
+  const [focusListening, setFocusListening] = useState(true);
+  const [showSessionSettings, setShowSessionSettings] = useState(false);
+  const [showHotkeyHelp, setShowHotkeyHelp] = useState(false);
+  const [keymapMode, setKeymapMode] = useState<"vim" | "standard">("vim");
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-bg-base shadow-soft">
+      <PlayerToolbar
+        sourceType="podcast"
+        focusListening={focusListening}
+        onSetFocusListening={setFocusListening}
+        subtitleOffsetLabel="+0.25s"
+        subtitleOffsetStepSeconds={0.25}
+        onAdjustSubtitleOffset={noop}
+        onResetSubtitleOffset={noop}
+        showSessionSettings={showSessionSettings}
+        onToggleSessionSettings={() => setShowSessionSettings((value) => !value)}
+        showHotkeyHelp={showHotkeyHelp}
+        onToggleHotkeyHelp={() => setShowHotkeyHelp((value) => !value)}
+        keymapMode={keymapMode}
+        onSetKeymapMode={setKeymapMode}
+        focusReplayNotice="Replay window armed: next unclear mark will rewind 4s."
+        collocationDifficultySwitch={
+          <div className="inline-flex h-7 items-center rounded-md border border-border bg-bg-surface p-0.5">
+            {([
+              ["B", false],
+              ["C", true],
+              ["F", false],
+            ] as const).map(([label, active]) => (
+              <span
+                key={String(label)}
+                className={`rounded px-2 text-[10px] ${active ? "border border-accent-primary/40 bg-accent-primary/20 text-accent-primary" : "border border-transparent text-text-muted"}`}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
+const studyBasketItems: Pick<
+  ComponentProps<typeof StudyBasketPanel>,
+  "lookupItems" | "bookmarkedSentences" | "sortedUnclearMarks"
+> = {
+  lookupItems: [
+    {
+      key: "look-1",
+      kind: "word",
+      text: "stumble",
+      sentence:
+        "I still stumble when the speaker links words across the sentence boundary.",
+      sentenceIndex: 8,
+      sourceId: "storybook:podcast:episode-1",
+      count: 3,
+    },
+    {
+      key: "look-2",
+      kind: "phrase",
+      text: "pick up on",
+      sentence: "Native listeners pick up on the stress pattern before every word is clear.",
+      sentenceIndex: 13,
+      sourceId: "storybook:podcast:episode-1",
+      count: 1,
+    },
+  ],
+  bookmarkedSentences: [
+    {
+      key: "sent-1",
+      sentence:
+        "If you cannot catch every word, anchor yourself with the verb phrase and rebuild the meaning from there.",
+      sentenceIndex: 21,
+      sourceId: "storybook:podcast:episode-1",
+    },
+  ],
+  sortedUnclearMarks: [
+    {
+      key: "unclear-1",
+      sentence: "The reduced forms are small, but the rhythm gives you the clue.",
+      sentenceIndex: 18,
+      sourceId: "storybook:podcast:episode-1",
+      markedAtTime: 183,
+      startTime: 179,
+      endTime: 191,
+      markCount: 2,
+      jumpCount: 4,
+      lastMarkedAt: "2026-05-31T08:15:00Z",
+      autoReplayCountUsed: 2,
+    },
+  ],
+};
+
+function StudyBasketFixture() {
+  return (
+    <div className="relative h-[620px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+      <div className="mx-auto max-w-xl p-8 text-center text-sm leading-6 text-text-secondary">
+        Player content stays behind the fixed study basket drawers. The story pins
+        both desktop and mobile controls so density, selection, and review CTA
+        states can be inspected without loading an audio route.
+      </div>
+      <StudyBasketPanel
+        showStudySidebarDesktop
+        showStudySidebarMobile={false}
+        openStudySidebarMobile={noop}
+        setShowStudySidebarDesktop={noop}
+        closeStudySidebarMobile={noop}
+        lastJumpPosition={{ time: 172, segmentIndex: 17 }}
+        returnToLastJumpPosition={noop}
+        {...studyBasketItems}
+        removeLookupItem={noop}
+        removeBookmarkedSentence={noop}
+        focusTranscriptRevealOnDemand
+        revealedUnclearKeys={new Set(["unclear-1"])}
+        playUnclearMark={noop}
+        incrementUnclearMarkJump={noop}
+        removeUnclearMark={noop}
+        toggleRevealUnclearSentence={noop}
+        jumpToSentence={noop}
+        defaultUnclearMarkRewindSeconds={4}
+        showPodcastReviewAction
+        canEnqueuePodcastReview
+        isEnqueueingPodcastReview={false}
+        onEnqueuePodcastReview={noop}
+        selectedStudyBasketItemKey="unclear:unclear-1"
+        selectStudyBasketItem={noop}
+        activeSegmentIndex={18}
+        currentTime={185}
+      />
+    </div>
+  );
+}
+
+export const PlayerControlsAndPanels: Story = {
+  render: () => (
+    <div className="space-y-5">
+      <StorySection
+        title="Player toolbar"
+        description="Podcast focus/intensive mode toggle and subtitle offset controls without route or provider setup."
+      >
+        <PlayerToolbarFixture />
+      </StorySection>
+      <StorySection
+        title="Study basket panel"
+        description="Lookups, saved sentences, unclear marks, selected item, replay actions, and podcast review enrollment CTA."
+      >
+        <StudyBasketFixture />
+      </StorySection>
+      <StorySection title="Overlays">
+        <div className="relative h-64 overflow-hidden rounded-2xl border border-border bg-bg-elevated">
+          <QuickJumpOverlay
+            quickJumpActive
+            quickJumpInput="st"
+            selectedWord={null}
+            quickJumpBadges={[
+              { id: "a", label: "A", x: 90, y: 64, isSelected: true, isCollocation: false },
+              { id: "b", label: "B", x: 230, y: 120, isSelected: false, isCollocation: true },
+              { id: "c", label: "C", x: 420, y: 88, isSelected: false, isCollocation: false },
+            ]}
+          />
+          <HotkeyHelpModal showHotkeyHelp setShowHotkeyHelp={noop} keymapMode="vim" />
+        </div>
+      </StorySection>
+    </div>
+  ),
+};
+
+const reviewFixture = {
+  sentence: {
+    dueCount: 18,
+    items: [
+      {
+        id: 1,
+        sentence_text: "I can follow the topic, but I miss the small linking words.",
+        source_id: "storybook:sentence-review",
+      },
+    ],
+  },
+  reading: {
+    dueCount: 3,
+    totalCount: 11,
+    items: [
+      {
+        id: 21,
+        title: "How attention changes when reading slowly",
+        subtitle: "Article review",
+        content_scope_id: "storybook:reading:attention",
+        current_stage: 2,
+        next_due_at: "2026-05-31T10:00:00Z",
+      },
+    ],
+  },
+  podcast: {
+    dueCount: 2,
+    totalCount: 6,
+    items: [
+      {
+        id: 31,
+        title: "Fast speech and reduced forms",
+        subtitle: "Podcast review",
+        content_scope_id: "storybook:podcast:fast-speech",
+        current_stage: 1,
+        next_due_at: "2026-05-31T10:30:00Z",
+      },
+    ],
+  },
+};
+
+export const ReviewHubStates: Story = {
+  render: () => (
+    <MemoryRouter>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <StorySection title="Mixed due queues">
+          <ReviewHub initialData={reviewFixture} showTopNav={false} />
+        </StorySection>
+        <StorySection title="Empty review queues">
+          <ReviewHub
+            initialData={{
+              sentence: { dueCount: 0, items: [] },
+              reading: { dueCount: 0, totalCount: 4, items: [] },
+              podcast: { dueCount: 0, totalCount: 2, items: [] },
+            }}
+            showTopNav={false}
+          />
+        </StorySection>
+      </div>
+    </MemoryRouter>
+  ),
+};
+
+const now = "2026-05-31T08:30:00Z";
+
+const makeStep = (
+  id: number,
+  step_type: string,
+  overrides: Partial<PracticeStep>,
+): PracticeStep => ({
+  id,
+  step_order: id,
+  step_type,
+  prompt: null,
+  user_input: null,
+  ai_response: {},
+  metadata: {},
+  created_at: now,
+  ...overrides,
+});
+
+const recommendation: PracticeRecommendation = {
+  goal: "Explain a small work decision clearly",
+  why_this_task:
+    "Recent practice shows you can describe events, but your reason-result links need more natural phrasing.",
+  starter_prompt:
+    "Tell a teammate why you changed the meeting plan. Keep it to three sentences.",
+  expected_user_action: "write_short_response",
+  difficulty: "core",
+  feedback_style: "one priority fix plus natural version",
+  next_step_policy: "continue until the learner can produce a cleaner revision",
+};
+
+const activeSession: PracticeSession = {
+  id: 7001,
+  day_id: 501,
+  origin: "storybook",
+  status: "active",
+  title: "Workplace explanation loop",
+  ai_recommended_goal: recommendation.goal,
+  difficulty: "core",
+  context_snapshot: {},
+  summary: null,
+  suggested_review_points: [],
+  user_feedback: { labels: ["reason links", "workplace"] },
+  started_at: now,
+  completed_at: null,
+  steps: [
+    makeStep(1, "task", {
+      prompt: recommendation.starter_prompt,
+      ai_response: {
+        why_this_task: recommendation.why_this_task,
+        starter_prompt: recommendation.starter_prompt,
+      },
+    }),
+    makeStep(2, "user_message", {
+      user_input:
+        "I changed the meeting because the report was not ready, so we can use tomorrow to check the numbers first.",
+    }),
+    makeStep(3, "ai_feedback", {
+      ai_response: {
+        positive_note: "Clear reason and next step.",
+        one_priority_fix: "Use 'so that' when the second clause explains the purpose.",
+        natural_version:
+          "I moved the meeting to tomorrow so that we can check the numbers once the report is ready.",
+        revision_prompt: "Try one cleaner version using 'so that'.",
+      },
+    }),
+  ],
+};
+
+const practiceDay: PracticeDay = {
+  id: 501,
+  local_date: "2026-05-31",
+  timezone: "Asia/Shanghai",
+  status: "active",
+  daily_summary: "Focused workplace explanation practice",
+  daily_memory_summary: "Reason-result connectors were the recurring pattern.",
+  session_count: 1,
+  total_minutes: 9,
+  sessions: [activeSession],
+};
+
+const settings: PracticeSettings = {
+  user_id: "storybook-user",
+  feedback_language: "mixed",
+  difficulty_preference: "auto",
+  reflection_prompt_enabled: true,
+  skeleton_hints_enabled: true,
+};
+
+const activePractice: PracticeRecommendResponse = {
+  day: practiceDay,
+  session: activeSession,
+  recommendation,
+};
+
+const fakeSubmitTurn = async (
+  sessionId: number,
+  payload: { message: string },
+): Promise<PracticeTurnResponse> => {
+  const userStep = makeStep(50, "user_message", {
+    user_input: payload.message,
+  });
+  const assistantStep = makeStep(51, "assistant_message", {
+    ai_response: {
+      assistant_message:
+        "Nice. For a more natural tone, connect the reason and purpose with 'so that' and keep the final clause short.",
+    },
+  });
+  return {
+    session: {
+      ...activeSession,
+      id: sessionId,
+      steps: [...activeSession.steps, userStep, assistantStep],
+    },
+    assistant_step: assistantStep,
+    context: {
+      session_id: sessionId,
+      summary: "Storybook local practice response.",
+      sections: [],
+    },
+    turn: {
+      assistant_message: String(assistantStep.ai_response.assistant_message),
+      next_action: "continue",
+      context_used: ["storybook-fixture"],
+      loop_state: {},
+      suggested_memory_candidates: [],
+    },
+  };
+};
+
+export const PracticeConversationStates: Story = {
+  render: () => (
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <StorySection
+        title="PracticeToday active session"
+        description="Uses an active session fixture so no recommendation request is made on mount."
+      >
+        <PracticeToday
+          today={{ day: practiceDay, settings, active_session: activeSession }}
+          activePractice={activePractice}
+          onSessionStarted={noop}
+          onSessionUpdated={noop}
+          submitTurn={fakeSubmitTurn}
+        />
+      </StorySection>
+      <StorySection title="PracticeStepper compact fixture">
+        <PracticeStepper
+          session={{
+            ...activeSession,
+            id: 7002,
+            steps: activeSession.steps.slice(0, 2),
+          }}
+          recommendation={recommendation}
+          onSessionUpdated={noop}
+          submitTurn={fakeSubmitTurn}
+        />
+      </StorySection>
+    </div>
+  ),
+};
+
+const studyTimeData = Array.from({ length: 18 }, (_, index) => {
+  const day = index + 1;
+  const reading = (index % 4) * 420;
+  const sentence = (index % 5) * 300;
+  const podcast = index % 3 === 0 ? 900 : 240;
+  const review = index % 2 === 0 ? 180 : 60;
+  const voice = index % 6 === 0 ? 600 : 120;
+  const visual = index % 7 === 0 ? 360 : 0;
+  return {
+    date: `2026-05-${String(day).padStart(2, "0")}`,
+    label: `May ${day}`,
+    total: reading + sentence + podcast + review + voice + visual,
+    reading,
+    visual_reading: visual,
+    sentence_study: sentence,
+    voice,
+    review,
+    podcast,
+  };
+});
+
+const contributionData = Array.from({ length: 42 }, (_, index) => {
+  const date = new Date(Date.UTC(2026, 3, 20 + index));
+  return {
+    date: date.toISOString().slice(0, 10),
+    total: ((index * 7) % 43) * 60,
+    reading: ((index * 3) % 18) * 60,
+    sentence_study: ((index * 5) % 14) * 60,
+    voice: ((index * 2) % 8) * 60,
+    review: ((index * 4) % 9) * 60,
+    podcast: ((index * 6) % 20) * 60,
+  };
+});
+
+export const PerformanceWidgets: Story = {
+  render: () => (
+    <StoryGrid>
+      <Card title="Study Time" icon={Clock}>
+        <StudyTimeChart dailyData={studyTimeData} />
+      </Card>
+      <Card title="Memory Curve" icon={Brain}>
+        <MemoryCurveChart
+          data={{
+            total_words_analyzed: 128,
+            actual: [
+              { day: 0, retention: 0.96 },
+              { day: 1, retention: 0.82 },
+              { day: 3, retention: 0.74 },
+              { day: 7, retention: 0.69 },
+              { day: 14, retention: 0.63 },
+            ],
+            ebbinghaus: [
+              { day: 0, retention: 1 },
+              { day: 1, retention: 0.7 },
+              { day: 3, retention: 0.52 },
+              { day: 7, retention: 0.42 },
+              { day: 14, retention: 0.34 },
+            ],
+          }}
+        />
+      </Card>
+      <Card title="Podcast Channels" icon={Headphones}>
+        <PodcastChannelRanking
+          channels={[
+            { feed_id: 1, title: "Plain English", total_seconds: 8640, total_minutes: 144 },
+            { feed_id: 2, title: "WorkLife English", total_seconds: 5520, total_minutes: 92 },
+            { feed_id: 3, title: "Slow News Lab", total_seconds: 3180, total_minutes: 53 },
+          ]}
+        />
+      </Card>
+      <Card title="Contribution Heatmap" icon={Activity}>
+        <StudyContributionGraph dailyData={contributionData} />
+      </Card>
+      <Card title="Empty States" icon={BarChart2}>
+        <div className="space-y-5">
+          <StudyTimeChart dailyData={[]} />
+          <PodcastChannelRanking channels={[]} />
+          <MemoryCurveChart />
+        </div>
+      </Card>
+    </StoryGrid>
+  ),
+};
