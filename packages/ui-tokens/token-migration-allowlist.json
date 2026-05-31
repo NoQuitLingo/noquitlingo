@@ -1,0 +1,564 @@
+{
+  "version": 1,
+  "expiresAfter": "2026-08-31",
+  "entries": [
+    {
+      "path": "src/features/player/UnifiedPlayerPanels.tsx",
+      "pattern": "alpha-utility",
+      "reason": "Existing high-risk NativeWind alpha utilities before design-token strict guard; migrate to nativeWindFallbacks.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/player/unifiedPlayerUtils.tsx",
+      "pattern": "alpha-utility",
+      "reason": "Existing high-risk NativeWind alpha utilities before design-token strict guard; migrate to nativeWindFallbacks.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/_layout.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 1,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/(tabs)/dictionary.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 3,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/(tabs)/stats.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 41,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/audiobook/[bookId].tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 8,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/auth/login.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 2,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/auth/register.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 5,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/lab/calibration.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 10,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/performance/analytics-debug.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 7,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/performance/debug.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 2,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/performance/memory-debug.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 2,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/player/[sourceType]/[contentId].tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 17,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/podcast/[id].tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 4,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/podcast/opml.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 7,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/podcast/player.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 25,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/podcast/playlist/[playlistId].tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 8,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/podcast/playlists.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 6,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/podcast/preview.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 2,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/reading/[id].tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 3,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/settings.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 38,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/study/[id].tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 18,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/voice-lab.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 19,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "app/weak-points.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 10,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/DictionaryModal.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 15,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/DictionaryResultView.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 1,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/nav/NavCards.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 3,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/PlayerBar.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 3,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/podcast/PodcastDetailView.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 38,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/podcast/podcastStyles.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 24,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/SentenceInspectorModal.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 5,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/SimpleMarkdown.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 1,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/components/UnifiedArticleListMobile.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 10,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/audiobook/screens/AudiobookLibraryScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 3,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/nav/components/DiscoverRailSection.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 2,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/nav/screens/NavScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 3,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/player/UnifiedPlayerPanels.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 11,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/podcast/downloadsCoverOverlay.test.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 1,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/podcast/downloadsCoverOverlay.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 1,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/podcast/PodcastPlayerAdjustmentModal.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 7,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/podcast/PodcastPlaylistModal.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 10,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/podcast/screens/PodcastHomeScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 6,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/benchmark/ReadingBenchmarkResumeHarness.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 2,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/MobileReadingToolbar.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 10,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/NativeImageBlock.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 4,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/NativePageReadingRenderer.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 19,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/NativeParagraphBlock.jest.test.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 4,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/NativePinnedReadingRenderer.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 12,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/NativeReadingRenderer.test.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 3,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/NativeReadingRenderer.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 11,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/NativeSentence.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 6,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/NativeSentenceStyle.test.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 7,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/ReadingLookupSheet.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 15,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/reading/native/ReadingTocSheet.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 20,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/review/screens/PodcastReviewScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 9,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/review/screens/ReviewHubScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 5,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/review/screens/ReviewScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 27,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/sources/PodcastSourceLibraryPanel.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 26,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/sources/screens/DiscoverSourceCard.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 4,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/sources/screens/SourceSelectorCard.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 2,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/sources/screens/SourceShelfGrid.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 10,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/sources/screens/SourcesScreen.helpers.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 15,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/sources/screens/SourcesScreen.styles.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 82,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/sources/screens/SourcesScreenParts.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 5,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/visual-reading/ComicLibraryScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 2,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/visual-reading/ComicReaderScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 5,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/features/voice/screens/VoiceScreen.tsx",
+      "pattern": "hardcoded-color",
+      "allowedCount": 10,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/navigation/podcastDetailPerformance.test.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 1,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/services/NotificationService.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 1,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    },
+    {
+      "path": "src/utils/navHelpers.ts",
+      "pattern": "hardcoded-color",
+      "allowedCount": 10,
+      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
+      "owner": "design-system",
+      "removeBy": "2026-08-31"
+    }
+  ]
+}

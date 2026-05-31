@@ -57,7 +57,7 @@ const ProgressBar = ({
   const learningPercent = total > 0 ? (learning / total) * 100 : 0;
 
   return (
-    <div className="w-full h-2 bg-ink/10 rounded-full overflow-hidden">
+    <div className="w-full h-2 bg-bg-elevated rounded-full overflow-hidden">
       <div className="h-full flex">
         <div
           className="bg-semantic-success transition-all duration-300"
@@ -134,7 +134,7 @@ const ContextList = ({
 
   if (!word) {
     return (
-      <div className="text-center py-8 text-ink/50">
+      <div className="text-center py-8 text-text-muted">
         <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-50" />
         <p>Select a word to view contexts</p>
       </div>
@@ -143,7 +143,7 @@ const ContextList = ({
 
   if (contexts.length === 0) {
     return (
-      <div className="text-center py-8 text-ink/50 border border-dashed border-ink/20 rounded-lg">
+      <div className="text-center py-8 text-text-muted border border-dashed border-border/60 rounded-lg">
         <BookOpen className="w-10 h-10 mx-auto mb-2 opacity-50" />
         <p>No contexts available for "{word}"</p>
       </div>
@@ -154,10 +154,10 @@ const ContextList = ({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h3 className="text-lg font-semibold text-ink">
+          <h3 className="text-lg font-semibold text-text-primary">
             Contexts for <span className="text-neon-purple">"{word}"</span>
           </h3>
-          <span className="text-sm text-ink/50">{progress.total} total</span>
+          <span className="text-sm text-text-muted">{progress.total} total</span>
         </div>
       </div>
 
@@ -169,7 +169,7 @@ const ContextList = ({
             mastered={progress.mastered}
             learning={progress.learning}
           />
-          <div className="flex items-center gap-4 text-xs text-ink/50">
+          <div className="flex items-center gap-4 text-xs text-text-muted">
             <span className="flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3 text-semantic-success" />
               {progress.mastered} mastered

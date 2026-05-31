@@ -25,7 +25,7 @@ const MarkdownMessage = ({ content }: MarkdownMessageProps) => {
 
   return (
     <div
-      className="p-4 bg-bg-elevated border border-border rounded-lg font-serif text-ink leading-relaxed shadow-sm max-w-xl"
+      className="p-4 bg-bg-elevated border border-border rounded-lg font-serif text-text-primary leading-relaxed shadow-sm max-w-xl"
       dangerouslySetInnerHTML={{ __html: processText(content) }}
     />
   );

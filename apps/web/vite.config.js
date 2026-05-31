@@ -2,6 +2,18 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import { VitePWA } from "vite-plugin-pwa";
+import { tokens } from "@lumoralingo/ui-tokens/generated/ts";
+
+function resolveTokenColor(tokenPath) {
+  const token = tokens.find((entry) => entry.path.join(".") === tokenPath);
+  if (!token || typeof token.resolvedValue !== "string") {
+    throw new Error(`Missing generated color token: ${tokenPath}`);
+  }
+  return token.resolvedValue;
+}
+
+const pwaThemeColor = resolveTokenColor("color.accent.primary");
+const pwaBackgroundColor = resolveTokenColor("color.bg.base");
 
 // https://vitejs.dev/config/
 const plugins = [react()];
@@ -22,8 +34,8 @@ plugins.push(
       short_name: "LumoraLingo",
       description:
         "English learning platform with podcast, reading, and vocabulary",
-      theme_color: "#0f0f0f",
-      background_color: "#0f0f0f",
+      theme_color: pwaThemeColor,
+      background_color: pwaBackgroundColor,
       display: "standalone",
       icons: [
         {

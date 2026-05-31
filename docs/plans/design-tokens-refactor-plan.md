@@ -2,6 +2,8 @@
 
 > 本文档指导将 `@lumoralingo/ui-tokens` 从当前实现重构为符合 DTCG 标准的多平台设计 tokens 系统。
 
+> 当前实现以 `2026-05-31-design-tokens-single-source-of-truth-design.md` 和 `2026-05-31-design-tokens-strict-docs-completion.md` 为准；本早期草案中的示例路径已按最终 generated output contract 更新。
+
 ## 一、当前状态分析
 
 ### 1.1 项目结构
@@ -61,23 +63,23 @@ bg: { base: "#050505" }  // 纯黑
 ```
 packages/ui-tokens/
 ├── tokens/                    # 源 tokens (DTCG 标准 JSON)
-│   ├── colors.json           # 颜色 tokens
-│   ├── typography.json       # 排版 tokens
-│   ├── spacing.json          # 间距 tokens
-│   ├── shadows.json          # 阴影 tokens
-│   ├── animation.json        # 动画 tokens
-│   └── themes.json           # 主题定义
-├── src/
-│   ├── index.ts              # 主导出
-│   ├── primitives.ts         # 原始 token 类型定义
-│   ├── semantic.ts           # 语义 token 类型定义
-│   └── utils.ts              # 工具函数
+│   ├── primitive/            # primitive tokens
+│   ├── semantic/             # semantic tokens
+│   ├── component/            # component tokens
+│   └── legacy/cyber-noir/    # legacy-only tokens, excluded from defaults
 ├── config/                   # Style Dictionary 配置
-│   └── style-dictionary.config.js
+│   └── style-dictionary.config.mjs
 ├── generated/                # 自动生成的文件
 │   ├── css/variables.css
-│   ├── js/tokens.ts
-│   ├── rn/tokens.ts
+│   ├── css/variables.rgb.css
+│   ├── js/index.js
+│   ├── ts/tokens.js
+│   ├── rn/index.js
+│   ├── rn/surfaces.js
+│   ├── rn/shadows.js
+│   ├── rn/status.js
+│   ├── nativewind/preset.cjs
+│   ├── nativewind/fallbacks.js
 │   └── ...
 ├── tailwind.config.js        # Tailwind preset (引用 generated)
 ├── package.json
@@ -497,7 +499,7 @@ body {
 #### 3.6.3 改造 `apps/mobile/tailwind.config.js`
 
 ```javascript
-const tokens = require("@lumoralingo/ui-tokens/generated/rn/tokens");
+const { colorTokens, spacingTokens, radiusTokens } = require("@lumoralingo/ui-tokens/generated/rn");
 
 module.exports = {
   content: ["./app/**/*.{js,jsx,ts,tsx}", "./src/**/*.{js,jsx,ts,tsx}"],
@@ -621,23 +623,24 @@ export function Button({ variant = "primary", children }) {
 ```
 packages/ui-tokens/
 ├── tokens/
-│   ├── colors.json
-│   ├── typography.json
-│   ├── spacing.json
-│   ├── shadows.json
-│   └── themes.json
+│   ├── primitive/
+│   ├── semantic/
+│   ├── component/
+│   └── legacy/cyber-noir/
 ├── config/
-│   └── style-dictionary.config.js
+│   └── style-dictionary.config.mjs
 ├── generated/
 │   ├── css/variables.css
-│   ├── js/tokens.ts
-│   ├── rn/tokens.ts
-│   └── tailwind/colors.js
-├── src/
-│   ├── primitives.ts
-│   ├── semantic.ts
-│   └── utils.ts
-└── tailwind.preset.js (新增)
+│   ├── css/variables.rgb.css
+│   ├── js/index.js
+│   ├── ts/tokens.js
+│   ├── tailwind/preset.cjs
+│   ├── rn/index.js
+│   ├── rn/surfaces.js
+│   ├── rn/shadows.js
+│   ├── rn/status.js
+│   └── nativewind/fallbacks.js
+└── tailwind.config.js
 ```
 
 ### 6.2 修改文件

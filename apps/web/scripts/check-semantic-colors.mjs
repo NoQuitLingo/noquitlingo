@@ -1,12 +1,17 @@
 import { readdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-const rootDir = path.resolve(process.cwd(), "src");
+const projectRoot = process.cwd();
+const rootDir = path.resolve(projectRoot, "src");
+const extraProjectFiles = ["vite.config.js", "tailwind.config.js"];
 const includeExt = new Set([".ts", ".tsx", ".js", ".jsx", ".css"]);
 
 const legacyColorClassPattern =
   /\b(?:text|bg|border|ring|from|via|to|shadow|fill|stroke)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/\d{1,3})?\b/g;
+const legacyUndefinedClassPattern =
+  /\b(?:bg-canvas-dark|text-ink(?:-muted)?|border-ink|bg-ink|text-muted-foreground|category-green)(?:\/\d{1,3})?\b/g;
 const numericRgbPattern = /rgba?\(\s*\d/gi;
 const hexColorPattern = /(?<!&)#[0-9a-f]{3,8}\b/gi;
 
@@ -72,7 +77,12 @@ function collectMatches(lines, regex, filePath, rule, options = {}) {
 }
 
 async function main() {
-  const files = await listFiles(rootDir);
+  const files = [
+    ...(await listFiles(rootDir)),
+    ...extraProjectFiles
+      .map((file) => path.resolve(projectRoot, file))
+      .filter((file) => existsSync(file)),
+  ];
   const issues = [];
 
   for (const absolutePath of files) {
@@ -90,6 +100,12 @@ async function main() {
         legacyColorClassPattern,
         relPath,
         "legacy-color-class",
+      ),
+      ...collectMatches(
+        lines,
+        legacyUndefinedClassPattern,
+        relPath,
+        "legacy-undefined-class",
       ),
       ...collectMatches(lines, numericRgbPattern, relPath, "numeric-rgb", {
         allowInRoot: isCss && allowRoot,

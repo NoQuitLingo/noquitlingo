@@ -24,6 +24,7 @@ import {
 } from "@lumoralingo/shared";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../styles/surfaces";
+import { colorTokens, rgbaToken } from "../styles/tokens";
 
 type ArticleStatus = "completed" | "in_progress" | "not_started";
 
@@ -172,7 +173,8 @@ const setBookArticleCountAliases = (
 
 const resolveArticleCountFromResponse = (data: Record<string, unknown>) => {
   const explicitCount = Number(data.total_units ?? data.total_articles ?? NaN);
-  if (Number.isFinite(explicitCount) && explicitCount >= 0) return explicitCount;
+  if (Number.isFinite(explicitCount) && explicitCount >= 0)
+    return explicitCount;
 
   const units = data.units;
   if (Array.isArray(units)) return units.length;
@@ -316,9 +318,9 @@ export default function UnifiedArticleListMobile({
 }: UnifiedArticleListMobileProps) {
   const [books, setBooks] = useState<BookItem[]>([]);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
-  const [loadedArticlesBookId, setLoadedArticlesBookId] = useState<string | null>(
-    null,
-  );
+  const [loadedArticlesBookId, setLoadedArticlesBookId] = useState<
+    string | null
+  >(null);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(
     initialBookId ?? null,
   );
@@ -396,10 +398,9 @@ export default function UnifiedArticleListMobile({
           const bookKey = getMobileBookKey(book);
           if (!bookKey) return null;
           try {
-            const data = (await sentenceStudyApi.getArticles(bookKey)) as Record<
-              string,
-              unknown
-            >;
+            const data = (await sentenceStudyApi.getArticles(
+              bookKey,
+            )) as Record<string, unknown>;
             const count = resolveArticleCountFromResponse(data);
             return count === null ? null : { book, count };
           } catch (error) {
@@ -757,8 +758,8 @@ export default function UnifiedArticleListMobile({
               style={{
                 backgroundColor:
                   (item.difficulty || 0) > 3
-                    ? "rgb(var(--color-accent-danger))"
-                    : "rgb(var(--color-accent-primary))",
+                    ? colorTokens.semantic.danger
+                    : colorTokens.accent.primaryHex,
                 opacity: 0.2,
               }}
             />
@@ -880,18 +881,18 @@ export default function UnifiedArticleListMobile({
           style={{
             flex: 1,
             justifyContent: "flex-end",
-            backgroundColor: "rgba(0, 0, 0, 0.5)",
+            backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.5),
           }}
         >
           <View
             style={{
-              backgroundColor: "#0a0f0d",
+              backgroundColor: colorTokens.bg.elevated,
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
               padding: 24,
               width: "100%",
               borderTopWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.08)",
+              borderColor: colorTokens.border.subtle,
             }}
           >
             <View
@@ -904,7 +905,7 @@ export default function UnifiedArticleListMobile({
             >
               <Text
                 style={{
-                  color: "#e8f5e9",
+                  color: colorTokens.text.primary,
                   fontSize: 20,
                   fontWeight: "bold",
                   fontFamily: "sans-serif",
@@ -913,7 +914,7 @@ export default function UnifiedArticleListMobile({
                 Select Book
               </Text>
               <TouchableOpacity onPress={() => setIsBookModalVisible(false)}>
-                <X size={24} color="#5c6b60" />
+                <X size={24} color={colorTokens.text.muted} />
               </TouchableOpacity>
             </View>
 
@@ -925,7 +926,7 @@ export default function UnifiedArticleListMobile({
                 const isUnavailable = isMobileBookUnavailable(item);
                 const isSelected = Boolean(
                   selectedBookId &&
-                    getMobileBookAliases(item).includes(selectedBookId),
+                  getMobileBookAliases(item).includes(selectedBookId),
                 );
                 return (
                   <TouchableOpacity
@@ -936,12 +937,12 @@ export default function UnifiedArticleListMobile({
                       marginBottom: 8,
                       borderWidth: 1,
                       borderColor: isSelected
-                        ? "rgba(111, 227, 177, 1)"
-                        : "rgba(255, 255, 255, 0.08)",
+                        ? colorTokens.accent.primaryHex
+                        : colorTokens.border.subtle,
                       backgroundColor: isSelected
-                        ? "rgba(111, 227, 177, 0.1)"
+                        ? rgbaToken(colorTokens.accent.primaryRgb, 0.1)
                         : isUnavailable
-                          ? "rgba(255, 255, 255, 0.03)"
+                          ? rgbaToken(colorTokens.accent.primaryRgb, 0.03)
                           : "transparent",
                       opacity: isUnavailable ? 0.65 : 1,
                     }}
@@ -957,16 +958,20 @@ export default function UnifiedArticleListMobile({
                         fontFamily: "serif",
                         fontWeight: "bold",
                         color: isUnavailable
-                          ? "#77837c"
+                          ? colorTokens.text.muted
                           : isSelected
-                            ? "#6fe3b1"
-                            : "#e8f5e9",
+                            ? colorTokens.accent.primaryHex
+                            : colorTokens.text.primary,
                       }}
                     >
                       {item.title}
                     </Text>
                     <Text
-                      style={{ color: "#5c6b60", fontSize: 12, marginTop: 4 }}
+                      style={{
+                        color: colorTokens.text.muted,
+                        fontSize: 12,
+                        marginTop: 4,
+                      }}
                     >
                       {getMobileBookArticleCountLabel(
                         item,

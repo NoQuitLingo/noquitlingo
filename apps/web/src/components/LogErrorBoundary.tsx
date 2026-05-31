@@ -37,7 +37,7 @@ class LogErrorBoundary extends React.Component<
           <h2 className="text-xl font-bold text-neon-pink mb-4">
             Application Error
           </h2>
-          <p className="text-ink-muted font-mono text-sm max-w-lg mb-8">
+          <p className="text-text-muted font-mono text-sm max-w-lg mb-8">
             The agent has encountered a critical system failure. Logs have been
             transmitted to headquarters.
           </p>

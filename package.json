@@ -10,7 +10,7 @@
     "dev:desktop": "pnpm --filter @lumoralingo/desktop dev:full",
     "desktop": "pnpm --filter @lumoralingo/desktop dev",
     "build:desktop": "pnpm --filter @lumoralingo/desktop build",
-    "test:ci": "pnpm --filter @lumoralingo/web test && pnpm --filter @lumoralingo/web test:ui && pnpm --filter @lumoralingo/mobile test && pnpm --filter @lumoralingo/mobile run test:jest && pnpm --filter @lumoralingo/web typecheck && pnpm --filter @lumoralingo/mobile typecheck && pnpm --filter @lumoralingo/web lint && pnpm --filter @lumoralingo/mobile lint",
+    "test:ci": "pnpm lint:design-system && pnpm --filter @lumoralingo/web test && pnpm --filter @lumoralingo/web test:ui && pnpm --filter @lumoralingo/mobile test && pnpm --filter @lumoralingo/mobile run test:jest && pnpm --filter @lumoralingo/web typecheck && pnpm --filter @lumoralingo/mobile typecheck && pnpm --filter @lumoralingo/web lint && pnpm --filter @lumoralingo/mobile lint",
     "test:desktop:smoke": "pnpm --filter @lumoralingo/desktop test:smoke",
     "test:desktop:e2e": "pnpm --filter @lumoralingo/desktop test:e2e",
     "dist:desktop": "pnpm --filter @lumoralingo/desktop dist",
@@ -18,6 +18,10 @@
     "dist:desktop:win:signed": "pnpm --filter @lumoralingo/desktop dist:win:signed",
     "publish:desktop:win": "pnpm --filter @lumoralingo/desktop publish:win",
     "lint": "turbo lint",
+    "tokens:validate": "pnpm --filter @lumoralingo/ui-tokens tokens:validate",
+    "tokens:build": "pnpm --filter @lumoralingo/ui-tokens tokens:build",
+    "tokens:check-generated": "pnpm --filter @lumoralingo/ui-tokens tokens:check-generated",
+    "lint:design-system": "pnpm tokens:validate && pnpm --filter @lumoralingo/ui-tokens test:tokens && pnpm tokens:check-generated && pnpm --filter @lumoralingo/web lint:colors && pnpm --filter @lumoralingo/mobile lint:styles",
     "typecheck": "turbo typecheck",
     "clean": "turbo clean",
     "gen:types": "turbo gen:types"
@@ -28,7 +32,7 @@
     "turbo": "^2.3.3"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "pnpm": {
     "overrides": {

@@ -3,23 +3,82 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "main": "./tailwind.config.js",
-  "types": "./src/index.ts",
+  "main": "./generated/js/index.js",
+  "types": "./generated/js/index.d.ts",
   "exports": {
     ".": {
-      "import": "./src/index.ts",
-      "require": "./tailwind.config.js"
+      "types": "./generated/js/index.d.ts",
+      "import": "./generated/js/index.js"
     },
     "./tailwind.config": "./tailwind.config.js",
-    "./generated": "./generated",
-    "./generated/js": "./generated/js/tokens.js",
-    "./generated/css": "./generated/css/variables.css"
+    "./generated/css": "./generated/css/variables.css",
+    "./generated/css/variables.css": "./generated/css/variables.css",
+    "./generated/css/variables.rgb.css": "./generated/css/variables.rgb.css",
+    "./generated/tailwind/preset": {
+      "types": "./generated/tailwind/preset.d.ts",
+      "import": "./generated/tailwind/preset.mjs",
+      "require": "./generated/tailwind/preset.cjs"
+    },
+    "./generated/tailwind/preset.mjs": {
+      "types": "./generated/tailwind/preset.d.ts",
+      "import": "./generated/tailwind/preset.mjs"
+    },
+    "./generated/ts": {
+      "types": "./generated/ts/tokens.d.ts",
+      "import": "./generated/ts/tokens.js"
+    },
+    "./generated/ts/token-paths": {
+      "types": "./generated/ts/token-paths.d.ts",
+      "import": "./generated/ts/token-paths.js"
+    },
+    "./generated/js": {
+      "types": "./generated/js/index.d.ts",
+      "import": "./generated/js/index.js"
+    },
+    "./generated/rn": {
+      "types": "./generated/rn/index.d.ts",
+      "import": "./generated/rn/index.js"
+    },
+    "./generated/rn/shadows": {
+      "types": "./generated/rn/shadows.d.ts",
+      "import": "./generated/rn/shadows.js"
+    },
+    "./generated/rn/surfaces": {
+      "types": "./generated/rn/surfaces.d.ts",
+      "import": "./generated/rn/surfaces.js"
+    },
+    "./generated/rn/status": {
+      "types": "./generated/rn/status.d.ts",
+      "import": "./generated/rn/status.js"
+    },
+    "./generated/nativewind": {
+      "types": "./generated/nativewind/index.d.ts",
+      "import": "./generated/nativewind/index.js"
+    },
+    "./generated/nativewind/preset": {
+      "types": "./generated/nativewind/preset.d.ts",
+      "import": "./generated/nativewind/preset.mjs",
+      "require": "./generated/nativewind/preset.cjs"
+    },
+    "./generated/nativewind/preset.mjs": {
+      "types": "./generated/nativewind/preset.d.ts",
+      "import": "./generated/nativewind/preset.mjs"
+    },
+    "./generated/nativewind/fallbacks": {
+      "types": "./generated/nativewind/fallbacks.d.ts",
+      "import": "./generated/nativewind/fallbacks.js"
+    },
+    "./generated/docs/tokens.table.json": "./generated/docs/tokens.table.json",
+    "./generated/docs/tokens.manifest.json": "./generated/docs/tokens.manifest.json"
   },
   "scripts": {
-    "build": "node ../../node_modules/style-dictionary/bin/style-dictionary.js build --config config.json",
-    "watch": "node ../../node_modules/style-dictionary/bin/style-dictionary.js build --config config.json --watch",
-    "clean": "rm -rf generated",
-    "lint": "tsc --noEmit"
+    "test:tokens": "node --test scripts/__tests__/*.test.mjs",
+    "tokens:validate": "node ./scripts/validate.mjs",
+    "tokens:build": "node ./scripts/build.mjs",
+    "tokens:check-generated": "node ./scripts/check-generated.mjs",
+    "build": "pnpm run tokens:build",
+    "watch": "node --watch ./scripts/build.mjs",
+    "lint": "pnpm run tokens:validate && pnpm run tokens:check-generated"
   },
   "devDependencies": {
     "style-dictionary": "^5.2.0",

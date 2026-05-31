@@ -88,6 +88,7 @@ function top(items, n = 10) {
 
 export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {}) {
   const files = [];
+  const allowlist = readMigrationAllowlist(root);
   for (const rel of scanDirs) {
     const abs = path.join(root, rel);
     if (fs.existsSync(abs)) {
@@ -133,9 +134,32 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
     }
 
     if (alphaCount > 0 && isHighRiskAlphaWarning(relPath)) {
-      warnings.push(
-        `${relPath}: found ${alphaCount} bg/border alpha utility classes in high-risk surface; prefer StyleSheet or nativeWindFallbacks`,
+      if (isAllowlisted(allowlist, relPath, "alpha-utility")) {
+        warnings.push(
+          `${relPath}: found ${alphaCount} allowlisted bg/border alpha utility classes in high-risk surface`,
+        );
+      } else {
+        errors.push(
+          `${relPath}: found ${alphaCount} bg/border alpha utility classes in high-risk surface; add nativeWindFallbacks or allowlist existing debt`,
+        );
+      }
+    }
+
+    if (hardColorCount > 0) {
+      const allowedCount = getAllowlistedCount(
+        allowlist,
+        relPath,
+        "hardcoded-color",
       );
+      if (allowedCount === null) {
+        errors.push(
+          `${relPath}: found ${hardColorCount} hardcoded color literal(s); use generated ui-tokens or add time-boxed migration allowlist`,
+        );
+      } else if (hardColorCount > allowedCount) {
+        errors.push(
+          `${relPath}: found ${hardColorCount} hardcoded color literal(s), allowlist permits ${allowedCount}; migrate new literals to generated ui-tokens`,
+        );
+      }
     }
   }
 
@@ -147,6 +171,43 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
     warnings,
     errors,
   };
+}
+
+function readMigrationAllowlist(root) {
+  const candidates = [
+    path.join(root, "token-migration-allowlist.json"),
+    path.resolve(root, "../../packages/ui-tokens/token-migration-allowlist.json"),
+  ];
+  const allowlistPath = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!allowlistPath) return { entries: [] };
+  return JSON.parse(fs.readFileSync(allowlistPath, "utf8"));
+}
+
+function isAllowlisted(allowlist, relPath, pattern) {
+  return (allowlist.entries ?? []).some(
+    (entry) =>
+      entry.pattern === pattern && pathMatches(entry.path, relPath),
+  );
+}
+
+function getAllowlistedCount(allowlist, relPath, pattern) {
+  const entry = (allowlist.entries ?? []).find(
+    (candidate) =>
+      candidate.pattern === pattern && pathMatches(candidate.path, relPath),
+  );
+  if (!entry || !Number.isInteger(entry.allowedCount)) return null;
+  return entry.allowedCount;
+}
+
+function pathMatches(pattern, relPath) {
+  if (pattern === relPath) return true;
+  const regex = new RegExp(
+    `^${pattern
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\\\*\\\*/g, ".*")
+      .replace(/\\\*/g, "[^/]*")}$`,
+  );
+  return regex.test(relPath);
 }
 
 function runCli() {

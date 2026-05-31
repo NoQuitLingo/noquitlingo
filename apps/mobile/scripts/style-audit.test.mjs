@@ -41,7 +41,7 @@ describe("style-audit", () => {
     );
   });
 
-  it("warns about high-risk player alpha utilities without failing", () => {
+  it("rejects high-risk player alpha utilities unless allowlisted", () => {
     const root = createFixture({
       "src/features/player/Panel.tsx":
         'export const cls = "bg-accent-primary/10 border-accent-primary/30";',
@@ -49,9 +49,95 @@ describe("style-audit", () => {
 
     const result = auditStyles({ root });
 
+    expect(result.errors).toContain(
+      "src/features/player/Panel.tsx: found 2 bg/border alpha utility classes in high-risk surface; add nativeWindFallbacks or allowlist existing debt",
+    );
+  });
+
+  it("allows existing high-risk alpha utilities when migration allowlisted", () => {
+    const root = createFixture({
+      "token-migration-allowlist.json": JSON.stringify({
+        version: 1,
+        expiresAfter: "2099-01-01",
+        entries: [
+          {
+            path: "src/features/player/Panel.tsx",
+            pattern: "alpha-utility",
+            reason: "existing fixture debt",
+            owner: "test",
+            removeBy: "2099-01-01",
+          },
+        ],
+      }),
+      "src/features/player/Panel.tsx":
+        'export const cls = "bg-accent-primary/10 border-accent-primary/30";',
+    });
+
+    const result = auditStyles({ root });
+
     expect(result.errors).toEqual([]);
-    expect(result.warnings).toContain(
-      "src/features/player/Panel.tsx: found 2 bg/border alpha utility classes in high-risk surface; prefer StyleSheet or nativeWindFallbacks",
+  });
+
+  it("rejects hardcoded color literals unless allowlisted", () => {
+    const root = createFixture({
+      "src/features/nav/NewCard.tsx": 'export const color = "#123456";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toContain(
+      "src/features/nav/NewCard.tsx: found 1 hardcoded color literal(s); use generated ui-tokens or add time-boxed migration allowlist",
+    );
+  });
+
+  it("allows hardcoded color literals up to the migration allowlist count", () => {
+    const root = createFixture({
+      "token-migration-allowlist.json": JSON.stringify({
+        version: 1,
+        expiresAfter: "2099-01-01",
+        entries: [
+          {
+            path: "src/features/nav/LegacyCard.tsx",
+            pattern: "hardcoded-color",
+            allowedCount: 1,
+            reason: "existing fixture debt",
+            owner: "test",
+            removeBy: "2099-01-01",
+          },
+        ],
+      }),
+      "src/features/nav/LegacyCard.tsx": 'export const color = "#123456";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toEqual([]);
+  });
+
+  it("rejects hardcoded color literals above the migration allowlist count", () => {
+    const root = createFixture({
+      "token-migration-allowlist.json": JSON.stringify({
+        version: 1,
+        expiresAfter: "2099-01-01",
+        entries: [
+          {
+            path: "src/features/nav/LegacyCard.tsx",
+            pattern: "hardcoded-color",
+            allowedCount: 1,
+            reason: "existing fixture debt",
+            owner: "test",
+            removeBy: "2099-01-01",
+          },
+        ],
+      }),
+      "src/features/nav/LegacyCard.tsx":
+        'export const color = "#123456"; export const other = "rgba(1, 2, 3, 0.4)";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toContain(
+      "src/features/nav/LegacyCard.tsx: found 2 hardcoded color literal(s), allowlist permits 1; migrate new literals to generated ui-tokens",
     );
   });
 });

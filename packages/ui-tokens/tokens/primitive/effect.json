@@ -1,0 +1,77 @@
+{
+  "effect": {
+    "shadow": {
+      "soft": {
+        "$value": {
+          "color": "{color.palette.accent.primary}",
+          "x": "0px",
+          "y": "6px",
+          "blur": "24px",
+          "spread": "0px",
+          "opacity": 0.08,
+          "elevation": 2
+        },
+        "$type": "shadow"
+      },
+      "accent": {
+        "$value": {
+          "color": "{color.palette.accent.primary}",
+          "x": "0px",
+          "y": "6px",
+          "blur": "18px",
+          "spread": "0px",
+          "opacity": 0.14,
+          "elevation": 2
+        },
+        "$type": "shadow"
+      },
+      "glow": {
+        "$value": {
+          "color": "{color.palette.accent.primary}",
+          "x": "0px",
+          "y": "0px",
+          "blur": "36px",
+          "spread": "0px",
+          "opacity": 0.08,
+          "elevation": 0
+        },
+        "$type": "shadow"
+      },
+      "card": {
+        "$value": {
+          "color": "{color.palette.accent.primary}",
+          "x": "0px",
+          "y": "12px",
+          "blur": "36px",
+          "spread": "0px",
+          "opacity": 0.12,
+          "elevation": 3
+        },
+        "$type": "shadow"
+      },
+      "float": {
+        "$value": {
+          "color": "{color.palette.accent.primary}",
+          "x": "0px",
+          "y": "18px",
+          "blur": "48px",
+          "spread": "0px",
+          "opacity": 0.16,
+          "elevation": 4
+        },
+        "$type": "shadow"
+      }
+    },
+    "background": {
+      "image": {
+        "grid": {
+          "$value": "linear-gradient(rgba(28, 28, 30, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(28, 28, 30, 0.03) 1px, transparent 1px)",
+          "$type": "string"
+        }
+      },
+      "size": {
+        "grid": { "$value": "60px 60px", "$type": "dimension" }
+      }
+    }
+  }
+}

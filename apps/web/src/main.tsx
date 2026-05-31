@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@lumoralingo/ui-tokens/generated/css";
 import "./index.css";
 import App from "./App";
 import { initLogBridge } from "./utils/logBridge";

@@ -216,7 +216,7 @@ const ContextCard = ({
       {/* Header Row: Source/Grammar + Status */}
       <div className="flex items-center justify-between mb-2 gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-mono text-ink/50 uppercase tracking-wider">
+          <span className="text-xs font-mono text-text-muted uppercase tracking-wider">
             {source.replace(".mdx", "")}
           </span>
           {grammar_pattern && (

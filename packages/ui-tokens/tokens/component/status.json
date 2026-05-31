@@ -1,0 +1,63 @@
+{
+  "component": {
+    "status": {
+      "neutral": {
+        "border": { "$value": "{color.border.default}", "$type": "color" },
+        "background": { "$value": "{color.bg.elevated}", "$type": "color" },
+        "text": { "$value": "{color.text.muted}", "$type": "color" }
+      },
+      "primary": {
+        "border": {
+          "$value": "{color.accent.primary}",
+          "$type": "color",
+          "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+        },
+        "background": {
+          "$value": "{color.accent.primary}",
+          "$type": "color",
+          "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+        },
+        "text": { "$value": "{color.accent.primary}", "$type": "color" }
+      },
+      "success": {
+        "border": {
+          "$value": "{color.semantic.success}",
+          "$type": "color",
+          "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+        },
+        "background": {
+          "$value": "{color.semantic.success}",
+          "$type": "color",
+          "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+        },
+        "text": { "$value": "{color.semantic.success}", "$type": "color" }
+      },
+      "danger": {
+        "border": {
+          "$value": "{color.semantic.danger}",
+          "$type": "color",
+          "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+        },
+        "background": {
+          "$value": "{color.semantic.danger}",
+          "$type": "color",
+          "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+        },
+        "text": { "$value": "{color.semantic.danger}", "$type": "color" }
+      },
+      "dangerSoft": {
+        "border": {
+          "$value": "{color.semantic.danger}",
+          "$type": "color",
+          "$extensions": { "lumoralingo": { "opacity": 0.2 } }
+        },
+        "background": {
+          "$value": "{color.semantic.danger}",
+          "$type": "color",
+          "$extensions": { "lumoralingo": { "opacity": 0.05 } }
+        },
+        "text": { "$value": "{color.semantic.danger}", "$type": "color" }
+      }
+    }
+  }
+}

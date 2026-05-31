@@ -1,0 +1,42 @@
+{
+  "font": {
+    "family": {
+      "sans": {
+        "$value": ["Avenir Next", "Segoe UI", "Noto Sans", "sans-serif"],
+        "$type": "fontFamily",
+        "$extensions": {
+          "lumoralingo": {
+            "targets": {
+              "web": ["Avenir Next", "Segoe UI", "Noto Sans", "sans-serif"],
+              "rn": ["Inter", "system-ui", "sans-serif"]
+            }
+          }
+        }
+      },
+      "serif": {
+        "$value": ["DM Serif Display", "Iowan Old Style", "Georgia", "serif"],
+        "$type": "fontFamily",
+        "$extensions": {
+          "lumoralingo": {
+            "targets": {
+              "web": ["DM Serif Display", "Iowan Old Style", "Georgia", "serif"],
+              "rn": ["Merriweather", "Georgia", "serif"]
+            }
+          }
+        }
+      },
+      "mono": {
+        "$value": ["JetBrains Mono", "SF Mono", "monospace"],
+        "$type": "fontFamily",
+        "$extensions": {
+          "lumoralingo": {
+            "targets": {
+              "web": ["JetBrains Mono", "SF Mono", "monospace"],
+              "rn": ["JetBrains Mono", "monospace"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

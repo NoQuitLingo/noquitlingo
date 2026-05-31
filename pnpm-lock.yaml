@@ -216,6 +216,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@lumoralingo/ui-tokens':
+        specifier: workspace:^
+        version: link:../../packages/ui-tokens
       chart.js:
         specifier: ^4.5.1
         version: 4.5.1

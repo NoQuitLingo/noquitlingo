@@ -1,0 +1,50 @@
+{
+  "generatedAt": "1970-01-01T00:00:00.000Z",
+  "tokenCount": 270,
+  "sources": [
+    "tokens/component/nativewind.json",
+    "tokens/component/status.json",
+    "tokens/component/surface.json",
+    "tokens/primitive/color.json",
+    "tokens/primitive/dimension.json",
+    "tokens/primitive/effect.json",
+    "tokens/primitive/typography.json",
+    "tokens/semantic/color.json",
+    "tokens/semantic/effect.json"
+  ],
+  "outputs": [
+    "css/variables.css",
+    "css/variables.rgb.css",
+    "docs/tokens.table.json",
+    "js/index.d.ts",
+    "js/index.js",
+    "nativewind/fallbacks.d.ts",
+    "nativewind/fallbacks.js",
+    "nativewind/index.d.ts",
+    "nativewind/index.js",
+    "nativewind/preset.cjs",
+    "nativewind/preset.d.ts",
+    "nativewind/preset.mjs",
+    "rn/index.d.ts",
+    "rn/index.js",
+    "rn/shadows.d.ts",
+    "rn/shadows.js",
+    "rn/status.d.ts",
+    "rn/status.js",
+    "rn/surfaces.d.ts",
+    "rn/surfaces.js",
+    "tailwind/preset.cjs",
+    "tailwind/preset.d.ts",
+    "tailwind/preset.mjs",
+    "ts/token-paths.d.ts",
+    "ts/token-paths.js",
+    "ts/tokens.d.ts",
+    "ts/tokens.js"
+  ],
+  "legacyExcluded": true,
+  "editableRoots": [
+    "primitive",
+    "semantic",
+    "component"
+  ]
+}

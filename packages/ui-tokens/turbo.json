@@ -1,0 +1,22 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "tokens:validate": {
+      "outputs": []
+    },
+    "tokens:build": {
+      "outputs": ["generated/**"]
+    },
+    "tokens:check-generated": {
+      "outputs": []
+    },
+    "lint": {
+      "dependsOn": ["tokens:validate", "tokens:check-generated"],
+      "outputs": []
+    },
+    "test:tokens": {
+      "outputs": []
+    }
+  }
+}

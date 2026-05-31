@@ -142,7 +142,7 @@ const InteractiveDemo = ({
         <div className="space-y-2">
           <p className="font-medium text-lg">{message}</p>
           {status === "processing" && (
-            <p className="text-xs text-muted-foreground animate-pulse">
+            <p className="text-xs text-text-muted animate-pulse">
               Waiting for agent...
             </p>
           )}

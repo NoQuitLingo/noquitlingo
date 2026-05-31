@@ -612,19 +612,19 @@ const MessageList = ({ messages }: MessageListProps) => (
     {messages.map((msg) => (
       <div
         key={msg.id}
-        className="bg-canvas-dark border border-neon-green/30 rounded-lg p-6 md:p-4 font-mono"
+        className="bg-bg-base border border-neon-green/30 rounded-lg p-6 md:p-4 font-mono"
       >
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
           <span className="text-neon-green text-sm sm:text-xs font-semibold uppercase tracking-wider">
             {msg.metadata?.type || msg.role}
           </span>
           {msg.metadata?.title && (
-            <span className="text-ink/60 text-sm sm:text-xs">
+            <span className="text-text-secondary text-sm sm:text-xs">
               - {msg.metadata.title}
             </span>
           )}
           {msg.metadata?.word && (
-            <span className="text-ink/60 text-sm sm:text-xs">
+            <span className="text-text-secondary text-sm sm:text-xs">
               - {msg.metadata.word}
             </span>
           )}
@@ -639,9 +639,9 @@ const MessageList = ({ messages }: MessageListProps) => (
             </span>
           )}
         </div>
-        <div className="text-ink text-base sm:text-sm whitespace-pre-wrap leading-relaxed">
+        <div className="text-text-primary text-base sm:text-sm whitespace-pre-wrap leading-relaxed">
           {msg.content || (
-            <span className="text-ink/40 italic">waiting for content...</span>
+            <span className="text-text-muted/80 italic">waiting for content...</span>
           )}
         </div>
       </div>
@@ -650,9 +650,9 @@ const MessageList = ({ messages }: MessageListProps) => (
 );
 
 const ActivityProgressBar = ({ activity }: ActivityProgressBarProps) => (
-  <div className="bg-canvas-dark border border-ink/20 rounded-lg p-4 sm:p-3 font-mono">
+  <div className="bg-bg-base border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
-      <span className="text-ink font-medium text-base sm:text-sm">
+      <span className="text-text-primary font-medium text-base sm:text-sm">
         {activity.name}
       </span>
       <span
@@ -671,14 +671,14 @@ const ActivityProgressBar = ({ activity }: ActivityProgressBarProps) => (
     </div>
 
     {/* Progress bar */}
-    <div className="relative h-3 sm:h-2 bg-ink/10 rounded-full overflow-hidden mb-2">
+    <div className="relative h-3 sm:h-2 bg-bg-elevated rounded-full overflow-hidden mb-2">
       <div
         className="absolute h-full bg-neon-cyan transition-all duration-300"
         style={{ width: `${((activity.progress ?? 0) * 100).toFixed(0)}%` }}
       />
     </div>
 
-    <div className="flex items-center justify-between text-sm sm:text-xs text-ink/60">
+    <div className="flex items-center justify-between text-sm sm:text-xs text-text-secondary">
       <span>{activity.current_step || "Waiting..."}</span>
       <span className="font-semibold">
         {((activity.progress ?? 0) * 100).toFixed(0)}%
@@ -700,8 +700,8 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
   );
 
   return (
-    <div className="bg-canvas-dark border border-ink/20 rounded-lg p-4 sm:p-3 font-mono">
-      <div className="text-ink font-medium mb-3 text-base sm:text-sm">
+    <div className="bg-bg-base border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
+      <div className="text-text-primary font-medium mb-3 text-base sm:text-sm">
         Tool Calls
       </div>
       <div className="space-y-3">
@@ -721,11 +721,11 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
               key={id}
               className="border-l-2 border-neon-cyan/50 pl-3 sm:pl-2"
             >
-              <div className="text-ink text-base sm:text-sm">
+              <div className="text-text-primary text-base sm:text-sm">
                 🔧 {startEvent?.tool_name || "Tool"}
               </div>
               {endEvent && (
-                <div className="text-sm sm:text-xs text-ink/60 mt-1">
+                <div className="text-sm sm:text-xs text-text-secondary mt-1">
                   Status: {endEvent.status} ({endEvent.duration_ms?.toFixed(0)}
                   ms)
                 </div>
@@ -745,15 +745,15 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
 };
 
 const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
-  <div className="bg-canvas-dark border border-ink/20 rounded-lg p-4 sm:p-3 font-mono">
+  <div className="bg-bg-base border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
     <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-      <span className="text-ink/60 text-sm">Agent Run:</span>
+      <span className="text-text-secondary text-sm">Agent Run:</span>
       {runState.type === "aui_run_started" && (
         <>
           <span className="text-category-blue text-base sm:text-sm">
             🔄 Running
           </span>
-          <span className="text-sm sm:text-xs text-ink/60">
+          <span className="text-sm sm:text-xs text-text-secondary">
             {runState.task_description}
           </span>
         </>
@@ -763,7 +763,7 @@ const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
           <span className="text-semantic-success text-base sm:text-sm">
             ✅ Finished
           </span>
-          <span className="text-sm sm:text-xs text-ink/60">
+          <span className="text-sm sm:text-xs text-text-secondary">
             {runState.duration_ms?.toFixed(0)}ms
           </span>
         </>
@@ -851,21 +851,21 @@ const InterruptBanner = ({
             {submitted ? "Response Submitted" : "Confirmation Required"}
           </span>
         </div>
-        <span className="text-xs text-ink/50 sm:ml-auto">
+        <span className="text-xs text-text-muted sm:ml-auto">
           ID: {interrupt.id?.slice(0, 12)}...
         </span>
       </div>
 
       {!submitted && (
         <>
-          <div className="text-ink mb-3 text-base sm:text-sm">
-            <span className="text-ink/60">Reason: </span>
+          <div className="text-text-primary mb-3 text-base sm:text-sm">
+            <span className="text-text-secondary">Reason: </span>
             <span className="text-semantic-warning">{interrupt.reason}</span>
           </div>
 
           {interrupt.requiredAction && (
-            <div className="text-ink mb-4 text-base sm:text-sm">
-              <span className="text-ink/60">Action: </span>
+            <div className="text-text-primary mb-4 text-base sm:text-sm">
+              <span className="text-text-secondary">Action: </span>
               <span className="text-semantic-warning/80">
                 {interrupt.requiredAction}
               </span>
@@ -874,10 +874,10 @@ const InterruptBanner = ({
 
           {/* Structured payload display (excluding options) */}
           {interrupt.payload && (
-            <div className="mb-4 p-4 sm:p-3 bg-canvas-dark/50 rounded text-sm sm:text-xs space-y-2 max-h-60 overflow-y-auto">
+            <div className="mb-4 p-4 sm:p-3 bg-bg-base/50 rounded text-sm sm:text-xs space-y-2 max-h-60 overflow-y-auto">
               {interrupt.payload.plan_type && (
                 <div>
-                  <span className="text-ink/60">Plan: </span>
+                  <span className="text-text-secondary">Plan: </span>
                   <span className="text-neon-cyan">
                     {interrupt.payload.plan_type}
                   </span>
@@ -885,31 +885,31 @@ const InterruptBanner = ({
               )}
               {interrupt.payload.duration_days && (
                 <div>
-                  <span className="text-ink/60">Duration: </span>
-                  <span className="text-ink">
+                  <span className="text-text-secondary">Duration: </span>
+                  <span className="text-text-primary">
                     {interrupt.payload.duration_days} days
                   </span>
                 </div>
               )}
               {interrupt.payload.daily_commitment_minutes && (
                 <div>
-                  <span className="text-ink/60">Daily Time: </span>
-                  <span className="text-ink">
+                  <span className="text-text-secondary">Daily Time: </span>
+                  <span className="text-text-primary">
                     {interrupt.payload.daily_commitment_minutes} minutes
                   </span>
                 </div>
               )}
               {interrupt.payload.focus_areas && (
                 <div>
-                  <span className="text-ink/60">Focus Areas:</span>
+                  <span className="text-text-secondary">Focus Areas:</span>
                   <ul className="mt-1 ml-4 space-y-1">
                     {interrupt.payload.focus_areas.map((area, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <span
                           className={`w-2 h-2 rounded-full ${area.priority === "high" ? "bg-semantic-danger" : "bg-category-yellow"}`}
                         />
-                        <span className="text-ink">{area.skill}</span>
-                        <span className="text-ink/50">
+                        <span className="text-text-primary">{area.skill}</span>
+                        <span className="text-text-muted">
                           ({area.estimated_sessions} sessions)
                         </span>
                       </li>
@@ -919,7 +919,7 @@ const InterruptBanner = ({
               )}
               {interrupt.payload.expected_improvement && (
                 <div>
-                  <span className="text-ink/60">Expected Improvement: </span>
+                  <span className="text-text-secondary">Expected Improvement: </span>
                   <span className="text-semantic-success">
                     {interrupt.payload.expected_improvement}
                   </span>
@@ -943,7 +943,7 @@ const InterruptBanner = ({
                         ? "bg-semantic-success/20 border-semantic-success/50 text-semantic-success hover:bg-semantic-success/30"
                         : option.action === "cancel"
                           ? "bg-semantic-danger/20 border-semantic-danger/50 text-semantic-danger hover:bg-semantic-danger/30"
-                          : "bg-ink/10 border-ink/30 text-ink hover:bg-ink/20"
+                          : "bg-bg-elevated border-border text-text-primary hover:bg-bg-surface"
                   } ${isSubmitting ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
                 >
                   {option.label}
