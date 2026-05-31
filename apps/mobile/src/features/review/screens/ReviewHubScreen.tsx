@@ -58,7 +58,7 @@ type ReviewHubData = {
   };
 };
 
-type ReviewModeCardData = {
+export type ReviewModeCardData = {
   id: ReviewModeId;
   title: string;
   shortTitle: string;
@@ -372,7 +372,7 @@ export default function ReviewHubScreen() {
   );
 }
 
-function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
+export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
   const Icon = mode.icon;
 
   return (

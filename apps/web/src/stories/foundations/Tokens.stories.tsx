@@ -13,8 +13,21 @@ type TokenRow = {
 };
 
 const rows = tokenRows as TokenRow[];
-const colorRows = rows.filter((row) => row.type === "color").slice(0, 80);
-const spacingRows = rows.filter((row) => row.type === "dimension").slice(0, 24);
+const colorRows = rows.filter((row) => row.type === "color");
+const dimensionRows = rows.filter((row) => row.type === "dimension");
+const otherRows = rows.filter(
+  (row) => row.type !== "color" && row.type !== "dimension",
+);
+
+const groupByLayer = (items: TokenRow[]) =>
+  items.reduce<Record<string, TokenRow[]>>((groups, row) => {
+    const key = row.layer || "unknown";
+    groups[key] = groups[key] || [];
+    groups[key].push(row);
+    return groups;
+  }, {});
+
+const colorGroups = groupByLayer(colorRows);
 
 const meta = {
   title: "Foundations/Tokens",
@@ -28,23 +41,34 @@ export const Colors: Story = {
   render: () => (
     <StorySection
       title="Color Tokens"
-      description="Generated token documentation; edit source tokens, never generated output."
+      description={`${colorRows.length} generated color tokens grouped by source layer. Edit source tokens, never generated output.`}
     >
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {colorRows.map((row) => (
-          <div
-            key={row.path}
-            className="rounded-xl border border-border bg-bg-elevated p-3"
-          >
-            <div
-              className="mb-3 h-12 rounded-lg border border-border"
-              style={{ background: row.resolvedValue }}
-            />
-            <p className="font-mono text-xs text-text-primary">{row.path}</p>
-            <p className="mt-1 font-mono text-[11px] text-text-muted">
-              {row.webCssVar ?? row.resolvedValue}
-            </p>
-          </div>
+      <div className="space-y-6">
+        {Object.entries(colorGroups).map(([layer, layerRows]) => (
+          <section key={layer} className="space-y-3">
+            <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-text-muted">
+              {layer} ({layerRows.length})
+            </h3>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              {layerRows.map((row) => (
+                <div
+                  key={row.path}
+                  className="rounded-xl border border-border bg-bg-elevated p-3"
+                >
+                  <div
+                    className="mb-3 h-12 rounded-lg border border-border"
+                    style={{ background: row.resolvedValue }}
+                  />
+                  <p className="font-mono text-xs text-text-primary">
+                    {row.path}
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] text-text-muted">
+                    {row.webCssVar ?? row.resolvedValue}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
     </StorySection>
@@ -55,10 +79,10 @@ export const Dimensions: Story = {
   render: () => (
     <StorySection
       title="Dimension Tokens"
-      description="Spacing and radius values from generated token docs."
+      description={`${dimensionRows.length} generated spacing, radius, and dimension values.`}
     >
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {spacingRows.map((row) => (
+        {dimensionRows.map((row) => (
           <div
             key={row.path}
             className="rounded-xl border border-border bg-bg-elevated p-3"
@@ -73,6 +97,32 @@ export const Dimensions: Story = {
                 {row.resolvedValue}
               </span>
             </div>
+          </div>
+        ))}
+      </div>
+    </StorySection>
+  ),
+};
+
+export const OtherGeneratedTokens: Story = {
+  render: () => (
+    <StorySection
+      title="Other Generated Tokens"
+      description="Generated non-color/non-dimension rows such as font families, shadows, strings, and numeric values."
+    >
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {otherRows.map((row) => (
+          <div
+            key={row.path}
+            className="rounded-xl border border-border bg-bg-elevated p-3"
+          >
+            <div className="mb-2 inline-flex rounded-full border border-border bg-bg-base px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+              {row.type}
+            </div>
+            <p className="font-mono text-xs text-text-primary">{row.path}</p>
+            <p className="mt-1 break-words font-mono text-[11px] text-text-muted">
+              {row.resolvedValue}
+            </p>
           </div>
         ))}
       </div>

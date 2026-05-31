@@ -1,5 +1,7 @@
 # Storybook Design System Dashboard Design
 
+> Historical plan note: the maintained runtime and usage source is now [Storybook Playbook](../playbooks/storybook.md). After implementation, Mobile on-device controls/actions were intentionally removed to avoid native production package impact. Treat dependency/add-on instructions in this plan as historical context, not current setup.
+
 ## Goal
 
 Build a development-only design system review surface for LumoraLingo across Web desktop, Web mobile viewport, and native Mobile. The review surface must render real product components and generated design tokens so that changes made for review are the same changes users see in the app.

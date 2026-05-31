@@ -1,4 +1,5 @@
 import { Text, View } from "react-native";
+import { shadowTokens } from "@lumoralingo/ui-tokens/generated/rn/shadows";
 
 import { colorTokens, radiusTokens, spacingTokens } from "../../styles/tokens";
 import { surfaceStyles } from "../../styles/surfaces";
@@ -12,8 +13,10 @@ const meta = {
 export default meta;
 
 const colorGroups = [
+  ["Core", colorTokens.core],
   ["Background", colorTokens.bg],
   ["Text", colorTokens.text],
+  ["Border", colorTokens.border],
   ["Accent", colorTokens.accent],
   ["Semantic", colorTokens.semantic],
 ] as const;
@@ -50,7 +53,7 @@ export const DimensionsAndStatus = {
         <Text className="text-text-primary text-base font-bold">
           Spacing Tokens
         </Text>
-        {Object.entries(spacingTokens).slice(0, 10).map(([name, value]) => (
+        {Object.entries(spacingTokens).map(([name, value]) => (
           <View key={name} className="flex-row items-center gap-3">
             <Text className="w-20 text-text-muted text-[10px] font-mono">
               {name}
@@ -70,7 +73,7 @@ export const DimensionsAndStatus = {
           Radius And Status
         </Text>
         <View className="flex-row flex-wrap gap-3">
-          {Object.entries(radiusTokens).slice(0, 8).map(([name, value]) => (
+          {Object.entries(radiusTokens).map(([name, value]) => (
             <View key={name} className="items-center gap-1">
               <View
                 className="h-14 w-14 bg-bg-elevated"
@@ -92,6 +95,41 @@ export const DimensionsAndStatus = {
               <Text className="font-mono text-xs" style={{ color: style.textColor }}>
                 {name}
               </Text>
+            </View>
+          ))}
+        </View>
+      </SurfaceCard>
+    </View>
+  ),
+};
+
+export const SurfacesAndShadows = {
+  render: () => (
+    <View className="gap-4">
+      <SurfaceCard variant="default" className="gap-3">
+        <Text className="text-text-primary text-base font-bold">
+          Generated Surface Styles
+        </Text>
+        <View className="gap-3">
+          {Object.entries(surfaceStyles).map(([name, style]) => (
+            <View key={name} className="rounded-xl p-3" style={style}>
+              <Text className="text-text-primary text-xs font-mono">{name}</Text>
+            </View>
+          ))}
+        </View>
+      </SurfaceCard>
+      <SurfaceCard variant="elevated" className="gap-3">
+        <Text className="text-text-primary text-base font-bold">
+          Generated Shadow Tokens
+        </Text>
+        <View className="gap-3">
+          {Object.entries(shadowTokens).map(([name, value]) => (
+            <View
+              key={name}
+              className="rounded-xl bg-bg-elevated p-3"
+              style={value as object}
+            >
+              <Text className="text-text-primary text-xs font-mono">{name}</Text>
             </View>
           ))}
         </View>

@@ -1,5 +1,7 @@
 # Storybook Design System Implementation Plan
 
+> Historical plan note: the maintained runtime and usage source is now [Storybook Playbook](../playbooks/storybook.md). After implementation, Mobile on-device controls/actions were intentionally removed to avoid native production package impact. Treat dependency/add-on instructions in this plan as historical context, not current setup.
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** Add development-only Storybook review surfaces for Web desktop, Web mobile viewport, and native Mobile that render real LumoraLingo components and generated design tokens.

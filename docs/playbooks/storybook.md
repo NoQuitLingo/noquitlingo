@@ -11,6 +11,29 @@ Storybook is a development-only design review surface. Stories should import rea
 | Web Storybook | `apps/web/.storybook`, `apps/web/src/stories` | Independent Storybook web server on port `6006` |
 | Mobile Storybook | `apps/mobile/.rnstorybook`, `apps/mobile/src/storybook` | React Native Storybook inside the Expo dev client, without on-device controls/actions |
 
+## Current Coverage
+
+Storybook is intentionally biased toward standalone, presentational, and fixture-friendly components. Full route views that require Auth, live API calls, router loaders, media stores, or native playback services should be represented through extracted child surfaces first.
+
+Current Web coverage includes:
+
+- Foundations: generated token matrix and typography.
+- Components: UI controls, surfaces, podcast cover/swipe controls, AUI learning cards.
+- Patterns: source cards, reading source/detail panels, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states.
+
+Current Mobile coverage includes:
+
+- Foundations: generated RN colors, spacing, radius, surfaces, status, and shadows.
+- Components: mobile surfaces/controls, collocation level switch, podcast artwork/cards, podcast player controls, unified player panels.
+- Patterns: learning cards, native reading sentence highlights, native reading renderer, reading lookup/TOC sheets.
+
+Known intentional gaps:
+
+- Web `AppTopNav` is still not directly storied because it depends on private Auth context and router state. Prefer extracting a presentational nav shell before adding direct Storybook coverage.
+- Web full podcast layout/player and playlist dialogs need provider/API mocking or presentational extraction.
+- Mobile `ReviewHubScreen` and global `PlayerBar` are store/router/API coupled. Prefer extracting presentational cards/panels before adding direct Storybook coverage.
+- Mobile on-device Controls and Actions panels are disabled to avoid native package-size impact.
+
 ## Root Commands
 
 ```powershell
