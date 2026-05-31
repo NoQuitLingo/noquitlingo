@@ -213,98 +213,38 @@ export const useAuthStore = create<AuthState>()(
 
 ---
 
-### 1.2 Create `packages/ui-tokens` - Shared Design System
+### 1.2 `packages/ui-tokens` - Shared Design System
 
-**Why**: Currently, Tailwind config exists separately in `apps/web/tailwind.config.js` and `apps/mobile/tailwind.config.ts`. Color tokens should be defined once.
+**Current contract**: `packages/ui-tokens/tokens/{primitive,semantic,component}` is the only editable design-token source. Web and Mobile consume committed generated outputs from `packages/ui-tokens/generated/**`.
 
-**Structure**:
+Detailed rules live in [Design Tokens Single Source Playbook](playbooks/design-tokens-best-practices.md). Do not use old handwritten TypeScript token modules, historical theme presets, app-local token registries, or platform-specific token trees.
 
-```
-packages/ui-tokens/
-├── src/
-│   ├── index.ts
-│   ├── colors.ts          # Semantic color tokens
-│   ├── typography.ts      # Font families, sizes
-│   ├── spacing.ts         # Consistent spacing scale
-│   └── tailwind-preset.ts # Shared Tailwind preset
-├── package.json
-└── tsconfig.json
+**Usage in apps**:
+
+```ts
+// apps/web/src/main.tsx
+import "@lumoralingo/ui-tokens/generated/css";
+import "./index.css";
 ```
 
-**Example - Colors**:
-
-```typescript
-// packages/ui-tokens/src/colors.ts
-export const colors = {
-  // Base (OLED-optimized)
-  bg: {
-    base: "#050505",
-    surface: "#0A0A0A",
-    elevated: "#121212",
-  },
-
-  // Text
-  text: {
-    primary: "#E0E0E0",
-    secondary: "#888888",
-    muted: "#555555",
-  },
-
-  // Accent (Matrix Green)
-  accent: {
-    primary: "#00FF94",
-    success: "#00FF94",
-    danger: "#FF4444",
-    warning: "#FFB800",
-  },
-
-  // Border
-  border: {
-    DEFAULT: "#1A1A1A",
-    focus: "#00FF94",
-  },
-} as const;
-
-// packages/ui-tokens/src/tailwind-preset.ts
-import { colors } from "./colors";
-
-export const cyberNoirPreset = {
-  theme: {
-    extend: {
-      colors: {
-        "bg-base": colors.bg.base,
-        "bg-surface": colors.bg.surface,
-        "text-primary": colors.text.primary,
-        "accent-primary": colors.accent.primary,
-        // ... etc
-      },
-      fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        serif: ["Merriweather", "Georgia", "serif"],
-        mono: ["JetBrains Mono", "monospace"],
-      },
-    },
-  },
-};
-```
-
-**Usage in Apps**:
-
-```javascript
+```js
 // apps/web/tailwind.config.js
-const { cyberNoirPreset } = require("@lumoralingo/ui-tokens");
+const generatedPreset = require("@lumoralingo/ui-tokens/generated/tailwind/preset");
 
 module.exports = {
-  presets: [cyberNoirPreset],
-  content: ["./src/**/*.{js,jsx,ts,tsx}"],
+  presets: [generatedPreset],
+  content: ["./index.html", "./src/**/*.{js,jsx,ts,tsx}"],
 };
+```
 
-// apps/mobile/tailwind.config.ts
-import { cyberNoirPreset } from "@lumoralingo/ui-tokens";
+```js
+// apps/mobile/tailwind.config.js
+const nativeWindPreset = require("nativewind/preset");
+const generatedNativeWindPreset = require("@lumoralingo/ui-tokens/generated/nativewind/preset");
 
-export default {
-  presets: [cyberNoirPreset],
-  content: ["./src/**/*.{js,jsx,ts,tsx}", "./app/**/*.{js,jsx,ts,tsx}"],
+module.exports = {
+  presets: [nativeWindPreset, generatedNativeWindPreset],
+  content: ["./app/**/*.{js,jsx,ts,tsx}", "./src/**/*.{js,jsx,ts,tsx}"],
 };
 ```
 
@@ -803,7 +743,7 @@ lumoralingo-practices/
 │   │   │   ├── components/           # Web-specific UI components
 │   │   │   ├── views/                # Page views (use shared hooks)
 │   │   │   └── main.jsx              # Entry (sets platform adapter)
-│   │   └── tailwind.config.js        # Extends @lumoralingo/ui-tokens preset
+│   │   └── tailwind.config.js        # Consumes generated Tailwind preset
 │   │
 │   └── mobile/                       # Expo + React Native
 │       ├── app/                      # Expo Router screens
@@ -811,7 +751,7 @@ lumoralingo-practices/
 │       │   ├── components/           # RN-specific UI components
 │       │   └── lib/                  # Platform adapters
 │       ├── metro.config.js           # Module aliasing
-│       └── tailwind.config.ts        # Extends @lumoralingo/ui-tokens preset
+│       └── tailwind.config.js        # Composes NativeWind + generated preset
 │
 ├── packages/
 │   ├── api/                          # Unified API layer
@@ -829,11 +769,16 @@ lumoralingo-practices/
 │   │   └── src/
 │   │       └── modules/              # auth, reading, podcast, settings
 │   │
-│   └── ui-tokens/                    # Design system tokens
-│       └── src/
-│           ├── colors.ts
-│           ├── typography.ts
-│           └── tailwind-preset.ts
+│   └── ui-tokens/                    # Design-token source + generated outputs
+│       ├── tokens/
+│       │   ├── primitive/
+│       │   ├── semantic/
+│       │   └── component/
+│       └── generated/
+│           ├── css/
+│           ├── tailwind/
+│           ├── rn/
+│           └── nativewind/
 │
 ├── backend/                          # Python FastAPI
 ├── turbo.json

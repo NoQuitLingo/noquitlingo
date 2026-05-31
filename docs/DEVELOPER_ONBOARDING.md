@@ -55,11 +55,15 @@ packages/
 │               └── types.ts
 │
 └── ui-tokens/     # 设计系统
-    ├── tailwind.config.js    # Tailwind 预设
-    └── src/
-        ├── colors.ts         # 颜色定义
-        ├── typography.ts     # 字体定义
-        └── css-variables.ts  # CSS 变量生成
+    ├── tokens/               # 唯一可编辑 token source
+    │   ├── primitive/
+    │   ├── semantic/
+    │   └── component/
+    └── generated/            # 已提交的 Web/RN/NativeWind 输出
+        ├── css/
+        ├── tailwind/
+        ├── rn/
+        └── nativewind/
 ```
 
 ---

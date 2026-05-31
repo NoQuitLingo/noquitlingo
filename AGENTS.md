@@ -71,8 +71,10 @@ The project follows a **Monorepo** structure using `pnpm workspaces` and `Turbor
 │   │   └── platform/       # 平台兼容性处理
 │   ├── store/              # 全局状态管理 (Zustand stores)
 │   │   └── src/
-│   └── ui-tokens/          # 共享设计令牌 (颜色、字体、间距)
-│       └── src/
+│   └── ui-tokens/          # 共享设计令牌 source/generator/generated outputs
+│       ├── tokens/         # DTCG-style primitive/semantic/component token sources
+│       ├── scripts/        # validation/build/freshness guardrails
+│       └── generated/      # committed generated outputs
 ├── app/                    # Python 后端 (FastAPI)
 │   └── AGENTS.md           # 后端所有文件的结构和功能说明文档
 ├── scripts/                # 工具脚本
@@ -128,6 +130,19 @@ uv run python scripts/clear_collocation_cache.py --yes
 ```
 
 This clears DB cache table `sentence_collocation_cache`; restart backend to clear in-memory cache too.
+
+### 5. Design Tokens Single Source Of Truth
+
+Detailed project contract: [Design Tokens Single Source Playbook](docs/playbooks/design-tokens-best-practices.md)
+
+- `packages/ui-tokens/tokens/{primitive,semantic,component}` is the only editable design-token source of truth.
+- `packages/ui-tokens/generated/**` is committed generated output; never hand-edit it.
+- `tokens/platform/**` and root `tokens/*.json` are forbidden. Platform differences belong in token metadata, transforms, or formats.
+- Legacy Cyber-Noir material may exist only under `packages/ui-tokens/tokens/legacy/cyber-noir/**` and must not enter default outputs.
+- Web must import generated CSS before app CSS and consume the generated Tailwind preset; PWA manifest colors derive from generated tokens.
+- Mobile must keep `nativewind/preset`, consume generated NativeWind/RN outputs through thin wrappers, and keep NativeWind fallback generated output as a plain object while app wrappers call `StyleSheet.create`.
+- New hardcoded colors and high-risk NativeWind alpha utilities are blocked by guards; existing Mobile debt is time-boxed/count-based in `packages/ui-tokens/token-migration-allowlist.json` and should only shrink.
+- After token changes run `pnpm tokens:build`, `pnpm tokens:check-generated`, and `pnpm lint:design-system`.
 
 ## Shortcuts (Windows)
 
@@ -566,7 +581,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
   - `CollocationLevelSwitch.tsx` remains the shared UI for `collocationDisplayLevel` across reading/sentence-study/podcast/audiobook mobile flows.
   - Settings parity with web is strict (`podcastSpeed`, `transcriptionRemote*` key semantics and provider-specific parameter mapping).
   - Mobile audio playback and recording should use `expo-audio`; `expo-av` has been removed and `apps/mobile/src/utils/noExpoAvDependency.test.ts` guards against reintroducing it.
-  - Mobile parity card shells must keep critical visuals in RN `StyleSheet`; foundation alpha backgrounds (`bg-bg-base/xx`, etc.) are banned, use explicit `rgba(...)`.
+  - Mobile parity card shells must keep critical visuals in RN `StyleSheet`; foundation alpha backgrounds (`bg-bg-base/xx`, etc.) are banned. Use generated `colorTokens` / `rgbaToken` / `nativeWindFallbacks` instead of raw hardcoded colors.
   - Mobile style guardrail: `pnpm --filter @lumoralingo/mobile run lint:styles`.
   - Mobile podcast Live CC belongs only to normal playback; Intensive Listening remains transcript-backed.
 
@@ -619,4 +634,4 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Review Debugging               | [docs/playbooks/review-debugging.md](docs/playbooks/review-debugging.md)                               | **复习调试** - SM-2 schedule、memory curve、debug endpoint 与 undo 契约                                                                                                        |
 | SDK Debugging                  | [docs/playbooks/sdk-debugging.md](docs/playbooks/sdk-debugging.md)                                     | 第三方 SDK 调用失败的诊断方法                                                                                                                                                  |
 | API Docs Query                 | [docs/playbooks/api-docs-query.md](docs/playbooks/api-docs-query.md)                                   | 查询 ElevenLabs/Deepgram 离线 API 文档                                                                                                                                         |
-| Design Tokens Best Practices   | [docs/playbooks/design-tokens-best-practices.md](docs/playbooks/design-tokens-best-practices.md)       | **设计系统开发** - DTCG 标准、Style Dictionary、多平台输出                                                                                                                     |
+| Design Tokens Single Source    | [docs/playbooks/design-tokens-best-practices.md](docs/playbooks/design-tokens-best-practices.md)       | **设计系统开发** - 当前工程 design-token 单一来源、generated outputs、Web/Mobile 消费方式与 guardrails                                                                         |
