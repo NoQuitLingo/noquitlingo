@@ -164,14 +164,14 @@
     },
     "data": {
       "series": {
-        "1": { "$value": "{color.hue.blue.600}", "$type": "color" },
-        "2": { "$value": "{color.hue.orange.500}", "$type": "color" },
-        "3": { "$value": "{color.hue.green.600}", "$type": "color" },
-        "4": { "$value": "{color.hue.pink.500}", "$type": "color" },
-        "5": { "$value": "{color.hue.red.600}", "$type": "color" },
-        "6": { "$value": "{color.hue.cyan.500}", "$type": "color" },
-        "7": { "$value": "{color.hue.purple.500}", "$type": "color" },
-        "8": { "$value": "{color.hue.yellow.500}", "$type": "color" }
+        "1": { "$value": "{color.hue.okabeIto.blue}", "$type": "color" },
+        "2": { "$value": "{color.hue.okabeIto.orange}", "$type": "color" },
+        "3": { "$value": "{color.hue.okabeIto.green}", "$type": "color" },
+        "4": { "$value": "{color.hue.okabeIto.purple}", "$type": "color" },
+        "5": { "$value": "{color.hue.okabeIto.vermillion}", "$type": "color" },
+        "6": { "$value": "{color.hue.okabeIto.skyBlue}", "$type": "color" },
+        "7": { "$value": "{color.hue.okabeIto.yellow}", "$type": "color" },
+        "8": { "$value": "{color.hue.okabeIto.black}", "$type": "color" }
       },
       "positive": { "$value": "{color.hue.green.600}", "$type": "color" },
       "negative": { "$value": "{color.hue.red.600}", "$type": "color" },

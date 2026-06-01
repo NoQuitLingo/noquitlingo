@@ -5139,6 +5139,118 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "color-hue-okabeIto-blue",
+    path: [
+      "color",
+      "hue",
+      "okabeIto",
+      "blue"
+    ],
+    type: "color",
+    value: "#0072b2",
+    resolvedValue: "#0072b2",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-okabeIto-orange",
+    path: [
+      "color",
+      "hue",
+      "okabeIto",
+      "orange"
+    ],
+    type: "color",
+    value: "#e69f00",
+    resolvedValue: "#e69f00",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-okabeIto-green",
+    path: [
+      "color",
+      "hue",
+      "okabeIto",
+      "green"
+    ],
+    type: "color",
+    value: "#009e73",
+    resolvedValue: "#009e73",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-okabeIto-purple",
+    path: [
+      "color",
+      "hue",
+      "okabeIto",
+      "purple"
+    ],
+    type: "color",
+    value: "#cc79a7",
+    resolvedValue: "#cc79a7",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-okabeIto-vermillion",
+    path: [
+      "color",
+      "hue",
+      "okabeIto",
+      "vermillion"
+    ],
+    type: "color",
+    value: "#d55e00",
+    resolvedValue: "#d55e00",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-okabeIto-skyBlue",
+    path: [
+      "color",
+      "hue",
+      "okabeIto",
+      "skyBlue"
+    ],
+    type: "color",
+    value: "#56b4e9",
+    resolvedValue: "#56b4e9",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-okabeIto-yellow",
+    path: [
+      "color",
+      "hue",
+      "okabeIto",
+      "yellow"
+    ],
+    type: "color",
+    value: "#f0e442",
+    resolvedValue: "#f0e442",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-okabeIto-black",
+    path: [
+      "color",
+      "hue",
+      "okabeIto",
+      "black"
+    ],
+    type: "color",
+    value: "#000000",
+    resolvedValue: "#000000",
+    description: "",
+    extensions: {}
+  },
+  {
     name: "color-alpha-white-10",
     path: [
       "color",
@@ -7154,8 +7266,8 @@ export const tokens = [
       "1"
     ],
     type: "color",
-    value: "{color.hue.blue.600}",
-    resolvedValue: "#2563eb",
+    value: "{color.hue.okabeIto.blue}",
+    resolvedValue: "#0072b2",
     description: "",
     extensions: {}
   },
@@ -7168,8 +7280,8 @@ export const tokens = [
       "2"
     ],
     type: "color",
-    value: "{color.hue.orange.500}",
-    resolvedValue: "#f97316",
+    value: "{color.hue.okabeIto.orange}",
+    resolvedValue: "#e69f00",
     description: "",
     extensions: {}
   },
@@ -7182,8 +7294,8 @@ export const tokens = [
       "3"
     ],
     type: "color",
-    value: "{color.hue.green.600}",
-    resolvedValue: "#16a34a",
+    value: "{color.hue.okabeIto.green}",
+    resolvedValue: "#009e73",
     description: "",
     extensions: {}
   },
@@ -7196,8 +7308,8 @@ export const tokens = [
       "4"
     ],
     type: "color",
-    value: "{color.hue.pink.500}",
-    resolvedValue: "#ec4899",
+    value: "{color.hue.okabeIto.purple}",
+    resolvedValue: "#cc79a7",
     description: "",
     extensions: {}
   },
@@ -7210,8 +7322,8 @@ export const tokens = [
       "5"
     ],
     type: "color",
-    value: "{color.hue.red.600}",
-    resolvedValue: "#dc2626",
+    value: "{color.hue.okabeIto.vermillion}",
+    resolvedValue: "#d55e00",
     description: "",
     extensions: {}
   },
@@ -7224,8 +7336,8 @@ export const tokens = [
       "6"
     ],
     type: "color",
-    value: "{color.hue.cyan.500}",
-    resolvedValue: "#06b6d4",
+    value: "{color.hue.okabeIto.skyBlue}",
+    resolvedValue: "#56b4e9",
     description: "",
     extensions: {}
   },
@@ -7238,8 +7350,8 @@ export const tokens = [
       "7"
     ],
     type: "color",
-    value: "{color.hue.purple.500}",
-    resolvedValue: "#a855f7",
+    value: "{color.hue.okabeIto.yellow}",
+    resolvedValue: "#f0e442",
     description: "",
     extensions: {}
   },
@@ -7252,8 +7364,8 @@ export const tokens = [
       "8"
     ],
     type: "color",
-    value: "{color.hue.yellow.500}",
-    resolvedValue: "#eab308",
+    value: "{color.hue.okabeIto.black}",
+    resolvedValue: "#000000",
     description: "",
     extensions: {}
   },

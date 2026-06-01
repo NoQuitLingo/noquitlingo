@@ -153,6 +153,16 @@
         "800": { "$value": "#9d174d", "$type": "color" },
         "900": { "$value": "#831843", "$type": "color" },
         "950": { "$value": "#500724", "$type": "color" }
+      },
+      "okabeIto": {
+        "blue": { "$value": "#0072b2", "$type": "color" },
+        "orange": { "$value": "#e69f00", "$type": "color" },
+        "green": { "$value": "#009e73", "$type": "color" },
+        "purple": { "$value": "#cc79a7", "$type": "color" },
+        "vermillion": { "$value": "#d55e00", "$type": "color" },
+        "skyBlue": { "$value": "#56b4e9", "$type": "color" },
+        "yellow": { "$value": "#f0e442", "$type": "color" },
+        "black": { "$value": "#000000", "$type": "color" }
       }
     },
     "alpha": {
