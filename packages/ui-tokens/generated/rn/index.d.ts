@@ -5,6 +5,7 @@ export declare const colorTokens: {
   readonly border: Record<string, string>;
   readonly accent: Record<string, string>;
   readonly semantic: Record<string, string>;
+  readonly study: { readonly highlightBg: string; readonly highlightBgRgb: string; readonly highlightBorder: string };
 };
 export declare const spacingTokens: Record<string, number>;
 export declare const radiusTokens: Record<string, number>;

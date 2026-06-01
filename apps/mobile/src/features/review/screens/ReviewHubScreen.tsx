@@ -24,6 +24,7 @@ import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { colorTokens } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 
 type ReviewModeId = "sentence" | "reading" | "podcast";
@@ -81,7 +82,7 @@ const EMPTY_DATA: ReviewHubData = {
   podcast: { dueCount: 0, totalCount: 0, items: [] },
 };
 
-const ICON_COLOR = "#4b5563";
+const ICON_COLOR = colorTokens.text.secondary;
 
 const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
   `${count} ${count === 1 ? singular : plural}`;
@@ -348,14 +349,14 @@ export default function ReviewHubScreen() {
             className="mt-4 rounded-3xl border border-border-default bg-bg-surface p-4 flex-row gap-3"
             style={nativeWindFallbacks.borderDefault}
           >
-            <AlertTriangle size={18} color="#b26a00" />
+            <AlertTriangle size={18} color={colorTokens.semantic.warning} />
             <Text className="flex-1 text-sm text-text-secondary">{error}</Text>
           </View>
         ) : null}
 
         {loading ? (
           <View className="items-center justify-center py-12">
-            <ActivityIndicator size="large" color="#1b1f24" />
+            <ActivityIndicator size="large" color={colorTokens.text.primary} />
             <Text className="text-text-muted text-xs uppercase tracking-widest mt-3">
               Loading queues
             </Text>
@@ -427,7 +428,7 @@ export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
           <Text className="text-sm font-bold text-text-primary">
             {mode.startLabel}
           </Text>
-          <ArrowRight size={15} color="#1b1f24" style={reviewHubStyles.buttonIcon} />
+          <ArrowRight size={15} color={colorTokens.text.primary} style={reviewHubStyles.buttonIcon} />
         </View>
       </Pressable>
 
@@ -451,7 +452,7 @@ const reviewHubStyles = StyleSheet.create({
     marginLeft: 6,
   },
   queueDivider: {
-    borderRightColor: "#d7dde5",
+    borderRightColor: colorTokens.border.default,
     borderRightWidth: StyleSheet.hairlineWidth,
   },
   scrollContent: {

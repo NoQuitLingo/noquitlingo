@@ -6,6 +6,7 @@ import {
   FlatList,
   TextInput,
   Modal,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -23,6 +24,11 @@ import {
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens, rgbaToken } from "../../src/styles/tokens";
+
+const ICON_DANGER = colorTokens.semantic.danger;
+const ICON_MUTED = colorTokens.text.muted;
+const ICON_PRIMARY = colorTokens.text.primary;
 
 export default function PodcastPlaylistsScreen() {
   const router = useRouter();
@@ -66,7 +72,7 @@ export default function PodcastPlaylistsScreen() {
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#1b1f24" />
+          <ChevronLeft size={24} color={ICON_PRIMARY} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 flex-1">
           Playlists
@@ -77,7 +83,7 @@ export default function PodcastPlaylistsScreen() {
           style={STYLE_TINT_PRIMARY}
         >
           <View className="flex-row items-center">
-            <Plus size={14} color="#1b1f24" />
+            <Plus size={14} color={ICON_PRIMARY} />
             <Text className="text-accent-primary text-xs font-bold ml-1">
               New
             </Text>
@@ -91,7 +97,7 @@ export default function PodcastPlaylistsScreen() {
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         ListEmptyComponent={
           <View className="items-center py-20">
-            <ListMusic size={40} color="#6b7280" />
+            <ListMusic size={40} color={ICON_MUTED} />
             <Text className="text-text-muted mt-3">No playlists yet</Text>
           </View>
         }
@@ -116,14 +122,17 @@ export default function PodcastPlaylistsScreen() {
               className="p-2"
               onPress={() => setDeleteTarget(item)}
             >
-              <Trash2 size={16} color="#FF5A7A" />
+              <Trash2 size={16} color={ICON_DANGER} />
             </TouchableOpacity>
           </View>
         )}
       />
 
       <Modal visible={createOpen} transparent animationType="fade">
-        <View className="flex-1 bg-black/60 items-center justify-center px-6">
+        <View
+          className="flex-1 items-center justify-center px-6"
+          style={styles.modalBackdrop}
+        >
           <View
             className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
             style={STYLE_BORDER_DEFAULT}
@@ -133,7 +142,7 @@ export default function PodcastPlaylistsScreen() {
                 Create Playlist
               </Text>
               <TouchableOpacity onPress={() => setCreateOpen(false)}>
-                <X size={18} color="#999" />
+                <X size={18} color={ICON_MUTED} />
               </TouchableOpacity>
             </View>
             <TextInput
@@ -142,7 +151,7 @@ export default function PodcastPlaylistsScreen() {
               className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
               style={STYLE_BORDER_DEFAULT}
               placeholder="Playlist name"
-              placeholderTextColor="#6b7280"
+              placeholderTextColor={ICON_MUTED}
             />
             <TouchableOpacity
               onPress={handleCreate}
@@ -158,7 +167,10 @@ export default function PodcastPlaylistsScreen() {
       </Modal>
 
       <Modal visible={!!deleteTarget} transparent animationType="fade">
-        <View className="flex-1 bg-black/60 items-center justify-center px-6">
+        <View
+          className="flex-1 items-center justify-center px-6"
+          style={styles.modalBackdrop}
+        >
           <View
             className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
             style={STYLE_BORDER_DEFAULT}
@@ -195,3 +207,9 @@ export default function PodcastPlaylistsScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  modalBackdrop: {
+    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.6),
+  },
+});

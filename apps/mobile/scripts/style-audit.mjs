@@ -17,6 +17,9 @@ const BG_ALPHA_CLASS_RE = /\bbg-[a-z0-9-]+\/\d+\b/g;
 const ALPHA_CLASS_RE = /\b(?:bg|border)-[a-z0-9-]+\/\d+\b/g;
 const HARD_COLOR_RE =
   /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\([^)]*\)/g;
+const NAMED_PALETTE_COLOR_CLASS_RE =
+  /\b(?:bg|text|border)-(?:black|white|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/\d+)?\b/g;
+const TEST_FILE_RE = /\.(?:test|spec)\.[tj]sx?$/;
 
 const STRICT_NO_BORDER_ALPHA = [
   /app\/podcast\/.*\.tsx$/,
@@ -82,6 +85,10 @@ function isHighRiskAlphaWarning(relPath) {
   return HIGH_RISK_ALPHA_WARNING.some((re) => re.test(relPath));
 }
 
+function isTestFile(relPath) {
+  return TEST_FILE_RE.test(relPath);
+}
+
 function top(items, n = 10) {
   return [...items].sort((a, b) => b.count - a.count).slice(0, n);
 }
@@ -99,6 +106,7 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
   const borderAlphaReport = [];
   const bgAlphaReport = [];
   const hardColorReport = [];
+  const namedPaletteColorReport = [];
   const warnings = [];
   const errors = [];
 
@@ -110,6 +118,9 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
     const bgAlphaCount = countMatches(text, BG_ALPHA_CLASS_RE);
     const alphaCount = countMatches(text, ALPHA_CLASS_RE);
     const hardColorCount = countMatches(text, HARD_COLOR_RE);
+    const namedPaletteColorCount = isTestFile(relPath)
+      ? 0
+      : countMatches(text, NAMED_PALETTE_COLOR_CLASS_RE);
 
     if (borderAlphaCount > 0) {
       borderAlphaReport.push({ file: relPath, count: borderAlphaCount });
@@ -119,6 +130,12 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
     }
     if (hardColorCount > 0) {
       hardColorReport.push({ file: relPath, count: hardColorCount });
+    }
+    if (namedPaletteColorCount > 0) {
+      namedPaletteColorReport.push({
+        file: relPath,
+        count: namedPaletteColorCount,
+      });
     }
 
     if (borderAlphaCount > 0 && isStrictNoBorderAlpha(relPath)) {
@@ -161,6 +178,12 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
         );
       }
     }
+
+    if (namedPaletteColorCount > 0) {
+      errors.push(
+        `${relPath}: found ${namedPaletteColorCount} named palette color utility class(es); use generated ui-tokens, colorTokens, or nativeWindFallbacks`,
+      );
+    }
   }
 
   return {
@@ -168,6 +191,7 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
     borderAlphaReport,
     bgAlphaReport,
     hardColorReport,
+    namedPaletteColorReport,
     warnings,
     errors,
   };
@@ -226,6 +250,9 @@ function runCli() {
   console.log(
     `[style-audit] files with hardcoded color literals: ${result.hardColorReport.length}`,
   );
+  console.log(
+    `[style-audit] files with named palette color utilities: ${result.namedPaletteColorReport.length}`,
+  );
 
   const topBorder = top(result.borderAlphaReport, 8);
   if (topBorder.length > 0) {
@@ -239,6 +266,14 @@ function runCli() {
   if (topHardColors.length > 0) {
     console.log("[style-audit] top hardcoded color hotspots:");
     for (const item of topHardColors) {
+      console.log(`  - ${item.file} (${item.count})`);
+    }
+  }
+
+  const topNamedPaletteColors = top(result.namedPaletteColorReport, 8);
+  if (topNamedPaletteColors.length > 0) {
+    console.log("[style-audit] top named palette color hotspots:");
+    for (const item of topNamedPaletteColors) {
       console.log(`  - ${item.file} (${item.count})`);
     }
   }

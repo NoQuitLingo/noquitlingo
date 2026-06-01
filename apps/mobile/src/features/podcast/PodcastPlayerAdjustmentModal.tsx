@@ -15,6 +15,7 @@ import {
   STYLE_TINT_PRIMARY,
 } from "../../components/podcast/podcastStyles";
 import type { PodcastPlayerAdjustmentMode } from "./playerControls";
+import { colorTokens } from "../../styles/tokens";
 
 type AdjustmentMode = Exclude<PodcastPlayerAdjustmentMode, null>;
 
@@ -70,7 +71,7 @@ function AdjustmentStepper({
         className="h-10 w-10 items-center justify-center rounded-full border"
         style={canDecrease ? STYLE_PLAYER_SPEED_OPTION : STYLE_BORDER_DEFAULT}
       >
-        <Minus size={17} color={canDecrease ? "#1b1f24" : "#9ca3af"} />
+        <Minus size={17} color={canDecrease ? colorTokens.text.primary : colorTokens.text.muted} />
       </TouchableOpacity>
       <Text className="font-mono text-lg font-bold text-text-primary">
         {label}
@@ -84,7 +85,7 @@ function AdjustmentStepper({
         className="h-10 w-10 items-center justify-center rounded-full border"
         style={canIncrease ? STYLE_PLAYER_SPEED_OPTION : STYLE_BORDER_DEFAULT}
       >
-        <Plus size={17} color={canIncrease ? "#1b1f24" : "#9ca3af"} />
+        <Plus size={17} color={canIncrease ? colorTokens.text.primary : colorTokens.text.muted} />
       </TouchableOpacity>
     </View>
   );
@@ -148,9 +149,9 @@ export function PodcastPlayerAdjustmentModal({
             <View className="flex-1">
               <View className="mb-2 flex-row items-center gap-2">
                 {isSpeedMode ? (
-                  <Gauge size={17} color="#1b1f24" />
+                  <Gauge size={17} color={colorTokens.text.primary} />
                 ) : (
-                  <Radio size={17} color="#1b1f24" />
+                  <Radio size={17} color={colorTokens.text.primary} />
                 )}
                 <Text className="text-lg font-bold text-text-primary">
                   {title}
@@ -166,7 +167,7 @@ export function PodcastPlayerAdjustmentModal({
               onPress={onClose}
               className="h-9 w-9 items-center justify-center rounded-full bg-bg-base"
             >
-              <X size={18} color="#6b7280" />
+              <X size={18} color={colorTokens.text.muted} />
             </TouchableOpacity>
           </View>
 

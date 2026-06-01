@@ -11,6 +11,7 @@ import CollocationLevelSwitch, {
   type CollocationDisplayLevel,
 } from "../../../components/content/CollocationLevelSwitch";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import type { MobileReaderChromeState } from "./readerMode";
 
 type MobileReadingToolbarProps = {
@@ -59,7 +60,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
           className="-ml-1 flex-row items-center rounded-lg border border-border-default bg-bg-surface px-2 py-1.5"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ChevronLeft color="#4b5563" size={16} />
+          <ChevronLeft color={colorTokens.text.secondary} size={16} />
           <Text className="text-text-secondary font-bold uppercase tracking-wider text-[10px]">
             Back
           </Text>
@@ -89,19 +90,36 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 className="rounded-lg p-1.5"
                 style={
                   showHighlights
-                    ? { backgroundColor: "rgba(181, 118, 20, 0.14)" }
+                    ? {
+                        backgroundColor: rgbaToken(
+                          colorTokens.semantic.warningRgb,
+                          0.14,
+                        ),
+                      }
                     : undefined
                 }
                 onPress={onToggleHighlights}
               >
-                <Zap color={showHighlights ? "#b57614" : "#6b7280"} size={15} />
+                <Zap
+                  color={
+                    showHighlights
+                      ? colorTokens.semantic.warning
+                      : colorTokens.text.muted
+                  }
+                  size={15}
+                />
               </TouchableOpacity>
 
               <TouchableOpacity
                 className="rounded-lg p-1.5"
                 style={
                   effectiveMarkerModeEnabled
-                    ? { backgroundColor: "rgba(181, 118, 20, 0.12)" }
+                    ? {
+                        backgroundColor: rgbaToken(
+                          colorTokens.semantic.warningRgb,
+                          0.12,
+                        ),
+                      }
                     : undefined
                 }
                 disabled={isContentReviewMode}
@@ -110,10 +128,10 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 <Highlighter
                   color={
                     effectiveMarkerModeEnabled
-                      ? "#b57614"
+                      ? colorTokens.semantic.warning
                       : isContentReviewMode
-                        ? "#9ca3af"
-                        : "#6b7280"
+                        ? colorTokens.accent.secondaryHex
+                        : colorTokens.text.muted
                   }
                   size={15}
                 />
@@ -138,7 +156,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               style={nativeWindFallbacks.borderDefault}
               onPress={onOpenToc}
             >
-              <List color="#4b5563" size={15} />
+              <List color={colorTokens.text.secondary} size={15} />
               <Text className="ml-1 text-text-secondary font-bold uppercase tracking-wider text-[10px]">
                 {tocNavigableCount || "TOC"}
               </Text>
@@ -151,7 +169,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
               onPress={onOpenSentenceStudy}
             >
-              <GraduationCap color="#ffffff" size={15} />
+              <GraduationCap color={colorTokens.text.inverse} size={15} />
               <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
                 Study
               </Text>

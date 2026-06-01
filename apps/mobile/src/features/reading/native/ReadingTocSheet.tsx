@@ -14,6 +14,7 @@ import {
   flattenEpubToc,
   type EpubTocItem,
 } from "@lumoralingo/shared";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 
 export type ReadingTocItemAction =
   | { type: "current"; sourceId: string }
@@ -157,15 +158,15 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(15, 23, 42, 0.28)",
+    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.28),
   },
   sheet: {
     maxHeight: "76%",
     overflow: "hidden",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    backgroundColor: "#ffffff",
-    shadowColor: "#000000",
+    backgroundColor: colorTokens.bg.elevated,
+    shadowColor: colorTokens.core.black,
     shadowOpacity: 0.12,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: -4 },
@@ -180,7 +181,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 4,
     borderRadius: 999,
-    backgroundColor: "#9ca3af",
+    backgroundColor: colorTokens.accent.secondaryHex,
   },
   header: {
     flexDirection: "row",
@@ -188,7 +189,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#dde1e7",
+    borderBottomColor: colorTokens.border.default,
     paddingHorizontal: 20,
     paddingBottom: 16,
   },
@@ -196,7 +197,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   eyebrow: {
-    color: "#6b7280",
+    color: colorTokens.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.8,
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 4,
-    color: "#1b1f24",
+    color: colorTokens.text.primary,
     fontSize: 18,
     fontWeight: "700",
   },
@@ -215,11 +216,11 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#dde1e7",
-    backgroundColor: "#f8fafc",
+    borderColor: colorTokens.border.default,
+    backgroundColor: colorTokens.bg.surface,
   },
   closeText: {
-    color: "#4b5563",
+    color: colorTokens.text.secondary,
     fontSize: 16,
     lineHeight: 18,
   },
@@ -242,34 +243,34 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   currentRow: {
-    borderColor: "rgba(181, 118, 20, 0.42)",
-    backgroundColor: "rgba(181, 118, 20, 0.12)",
+    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.42),
+    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.12),
   },
   disabledRow: {
     opacity: 0.62,
   },
   rowTitle: {
     flex: 1,
-    color: "#374151",
+    color: colorTokens.text.secondary,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "600",
   },
   currentText: {
-    color: "#b57614",
+    color: colorTokens.semantic.warning,
   },
   disabledText: {
-    color: "#9ca3af",
+    color: colorTokens.accent.secondaryHex,
   },
   badge: {
-    color: "#b57614",
+    color: colorTokens.semantic.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
   mutedBadge: {
-    color: "#9ca3af",
+    color: colorTokens.accent.secondaryHex,
     fontSize: 10,
     letterSpacing: 0.7,
     textTransform: "uppercase",
@@ -277,13 +278,13 @@ const styles = StyleSheet.create({
   emptyState: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#dde1e7",
-    backgroundColor: "#f8fafc",
+    borderColor: colorTokens.border.default,
+    backgroundColor: colorTokens.bg.surface,
     paddingHorizontal: 16,
     paddingVertical: 18,
   },
   emptyText: {
-    color: "#4b5563",
+    color: colorTokens.text.secondary,
     fontSize: 14,
     lineHeight: 20,
     textAlign: "center",

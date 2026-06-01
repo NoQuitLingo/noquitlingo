@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   TextInput,
   Modal,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -32,6 +33,11 @@ import {
   STYLE_TINT_PRIMARY,
 } from "../../../src/components/podcast/podcastStyles";
 import { surfaceStyles } from "../../../src/styles/surfaces";
+import { colorTokens, rgbaToken } from "../../../src/styles/tokens";
+
+const ICON_DANGER = colorTokens.semantic.danger;
+const ICON_MUTED = colorTokens.text.muted;
+const ICON_PRIMARY = colorTokens.text.primary;
 
 interface EpisodeBatchItem {
   episode: {
@@ -150,7 +156,7 @@ export default function PodcastPlaylistDetailScreen() {
           onPress={() => router.back()}
           className="p-2 -ml-2 mr-2"
         >
-          <ChevronLeft size={24} color="#1b1f24" />
+          <ChevronLeft size={24} color={ICON_PRIMARY} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold flex-1" numberOfLines={1}>
           {playlist.name}
@@ -162,13 +168,13 @@ export default function PodcastPlaylistDetailScreen() {
           }}
           className="p-2"
         >
-          <Pencil size={16} color="#6b7280" />
+          <Pencil size={16} color={ICON_MUTED} />
         </TouchableOpacity>
       </View>
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#1b1f24" />
+          <ActivityIndicator size="large" color={ICON_PRIMARY} />
         </View>
       ) : (
         <FlatList
@@ -212,19 +218,19 @@ export default function PodcastPlaylistDetailScreen() {
                 onPress={() => handleMove(item.episode.id, "up")}
                 className="p-2"
               >
-                <ArrowUp size={16} color="#6b7280" />
+                <ArrowUp size={16} color={ICON_MUTED} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => handleMove(item.episode.id, "down")}
                 className="p-2"
               >
-                <ArrowDown size={16} color="#6b7280" />
+                <ArrowDown size={16} color={ICON_MUTED} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => handleRemove(item.episode.id)}
                 className="p-2"
               >
-                <Trash2 size={16} color="#FF5A7A" />
+                <Trash2 size={16} color={ICON_DANGER} />
               </TouchableOpacity>
             </View>
           )}
@@ -232,7 +238,10 @@ export default function PodcastPlaylistDetailScreen() {
       )}
 
       <Modal visible={renameOpen} transparent animationType="fade">
-        <View className="flex-1 bg-black/60 items-center justify-center px-6">
+        <View
+          className="flex-1 items-center justify-center px-6"
+          style={styles.modalBackdrop}
+        >
           <View
             className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
             style={STYLE_BORDER_DEFAULT}
@@ -246,7 +255,7 @@ export default function PodcastPlaylistDetailScreen() {
               className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
               style={STYLE_BORDER_DEFAULT}
               placeholder="Playlist name"
-              placeholderTextColor="#6b7280"
+              placeholderTextColor={ICON_MUTED}
             />
             <View className="flex-row gap-2 mt-3">
               <TouchableOpacity
@@ -264,7 +273,7 @@ export default function PodcastPlaylistDetailScreen() {
                 style={STYLE_TINT_PRIMARY}
               >
                 <View className="flex-row items-center">
-                  <Check size={14} color="#1b1f24" />
+                  <Check size={14} color={ICON_PRIMARY} />
                   <Text className="text-accent-primary text-xs font-bold uppercase ml-1">
                     Save
                   </Text>
@@ -277,3 +286,9 @@ export default function PodcastPlaylistDetailScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  modalBackdrop: {
+    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.6),
+  },
+});

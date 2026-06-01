@@ -19,7 +19,7 @@ import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverI
 
 const navCardStyles = StyleSheet.create({
   fallbackTitleOverlay: {
-    backgroundColor: rgbaToken("249, 250, 251", 0.8),
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.8),
   },
   imageFill: {
     ...StyleSheet.absoluteFillObject,
@@ -27,17 +27,17 @@ const navCardStyles = StyleSheet.create({
     width: "100%",
   },
   pillSurfaceStrong: {
-    backgroundColor: rgbaToken("249, 250, 251", 0.9),
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.9),
   },
   pillSurface: {
-    backgroundColor: rgbaToken("249, 250, 251", 0.85),
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.85),
   },
   problemBadge: {
     backgroundColor: colorTokens.semantic.warning,
     borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.65),
   },
   progressTrack: {
-    backgroundColor: rgbaToken("255, 255, 255", 0.7),
+    backgroundColor: rgbaToken(colorTokens.core.whiteRgb, 0.7),
   },
 });
 
@@ -318,7 +318,7 @@ export function NoHistoryTaskHero({
           <Text className="text-text-inverse text-sm font-semibold mr-1.5">
             Start Reading
           </Text>
-          <ArrowRight size={14} color="#F5F5F7" />
+          <ArrowRight size={14} color={colorTokens.text.inverse} />
         </TouchableOpacity>
 
         <View className="flex-row gap-2">
@@ -356,11 +356,15 @@ export function NoHistoryTaskHero({
           onPress={onOpenDiscover}
         >
           <View className="flex-row items-center">
-            <Compass size={14} color="#4b5563" />
+            <Compass size={14} color={colorTokens.text.secondary} />
             <Text className="text-text-primary text-sm font-semibold ml-1.5">
               Find something to learn
             </Text>
-            <ArrowRight size={13} color="#4b5563" style={{ marginLeft: 6 }} />
+            <ArrowRight
+              size={13}
+              color={colorTokens.text.secondary}
+              style={{ marginLeft: 6 }}
+            />
           </View>
           <Text className="text-text-muted text-xs mt-1">
             Explore reading, podcasts, and audiobooks

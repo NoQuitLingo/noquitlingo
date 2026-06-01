@@ -17,6 +17,7 @@ import {
   STYLE_CURRENT_EPISODE_CARD,
   STYLE_TINT_ACCENT_CARD,
 } from "./podcastStyles";
+import { colorTokens } from "../../styles/tokens";
 
 describe("PodcastDetailView episode card presentation", () => {
   it("uses a light current-episode highlight instead of the dark accent tint", () => {
@@ -29,8 +30,8 @@ describe("PodcastDetailView episode card presentation", () => {
   it("uses an opaque light background for the current episode card", () => {
     const backgroundColor = String(STYLE_CURRENT_EPISODE_CARD.backgroundColor);
 
-    expect(backgroundColor).toMatch(/^rgb\(/);
-    expect(backgroundColor).not.toContain("28, 28, 30");
+    expect(backgroundColor).toBe(colorTokens.semantic.infoContainer);
+    expect(backgroundColor).not.toBe(colorTokens.accent.primaryHex);
   });
 
   it("passes feed cover as episode image fallback for playback metadata", () => {

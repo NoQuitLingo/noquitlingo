@@ -54,7 +54,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           {
             label: "Effect Continues",
             time: 0,
-            color: "rgb(var(--color-accent-primary))",
+            color: "rgb(var(--color-accent-primary-rgb) / 1)",
             type: "range",
             start: -3,
             end: 1,
@@ -96,7 +96,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           {
             label: "Completion",
             time: 2,
-            color: "rgb(var(--color-accent-primary))",
+            color: "rgb(var(--color-accent-primary-rgb) / 1)",
             type: "point",
             tooltip: "Action completes before reference time",
           },

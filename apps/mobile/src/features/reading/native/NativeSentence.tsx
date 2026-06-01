@@ -7,6 +7,7 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import type { Collocation } from "@lumoralingo/shared";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 import type {
   NativeReadingBenchmarkEvent,
@@ -66,15 +67,15 @@ const baseInteractiveTokenStyle = {
 };
 
 const studyHighlightStyle = {
-  backgroundColor: "rgba(255, 192, 0, 0.1)",
-  borderBottomColor: "#e6a817",
+  backgroundColor: rgbaToken(colorTokens.study.highlightBgRgb, 0.1),
+  borderBottomColor: colorTokens.study.highlightBorder,
   borderBottomWidth: 1.5,
   borderRadius: 4,
   borderStyle: "solid",
 };
 
 const sentenceTextStyle = {
-  color: "#1b1f24",
+  color: colorTokens.text.primary,
   fontSize: 18,
   lineHeight: 34,
   fontFamily: "Merriweather",
@@ -267,15 +268,15 @@ export const getNativeSentenceTokenStyle = (
     case "vocab":
       return {
         ...baseInteractiveTokenStyle,
-        backgroundColor: "rgba(28, 28, 30, 0.05)",
-        borderBottomColor: "rgba(28, 28, 30, 0.7)",
+        backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.05),
+        borderBottomColor: rgbaToken(colorTokens.accent.primaryRgb, 0.7),
         borderBottomWidth: 1.5,
         borderStyle: "dotted",
       };
     case "collocation":
       return {
         ...baseInteractiveTokenStyle,
-        borderBottomColor: "rgba(0, 0, 0, 0.7)",
+        borderBottomColor: rgbaToken(colorTokens.core.blackRgb, 0.7),
         borderBottomWidth: 1.5,
         borderStyle: "solid",
       };

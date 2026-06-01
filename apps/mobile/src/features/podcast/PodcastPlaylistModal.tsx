@@ -19,9 +19,10 @@ import {
   STYLE_TINT_SUCCESS,
 } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
 
 const STYLE_MODAL_BACKDROP: ViewStyle = {
-  backgroundColor: "rgba(0, 0, 0, 0.55)",
+  backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.55),
 };
 
 interface PodcastPlaylistModalProps {
@@ -97,7 +98,7 @@ export function PodcastPlaylistModal({
               onPress={onClose}
               className="h-9 w-9 items-center justify-center rounded-full bg-bg-base"
             >
-              <X size={18} color="#6b7280" />
+              <X size={18} color={colorTokens.text.muted} />
             </TouchableOpacity>
           </View>
 
@@ -113,11 +114,11 @@ export function PodcastPlaylistModal({
               }
             >
               {feedbackTone === "error" ? (
-                <X size={15} color="#dc2626" />
+                <X size={15} color={colorTokens.semantic.danger} />
               ) : feedbackTone === "info" ? (
-                <ListMusic size={15} color="#2563eb" />
+                <ListMusic size={15} color={colorTokens.semantic.info} />
               ) : (
-                <Check size={15} color="#16a34a" />
+                <Check size={15} color={colorTokens.semantic.success} />
               )}
               <Text className="text-text-primary flex-1 text-sm font-semibold">
                 {feedbackMessage}
@@ -147,7 +148,7 @@ export function PodcastPlaylistModal({
                     className="flex-row items-center rounded-2xl border bg-bg-base px-3 py-3"
                     style={STYLE_BORDER_DEFAULT}
                   >
-                    <ListMusic size={17} color="#6b7280" />
+                    <ListMusic size={17} color={colorTokens.text.muted} />
                     <View className="ml-3 flex-1">
                       <Text
                         className="text-text-primary text-sm font-semibold"
@@ -161,13 +162,13 @@ export function PodcastPlaylistModal({
                     </View>
                     {alreadyAdded ? (
                       <View className="flex-row items-center gap-1">
-                        <Check size={15} color="#16a34a" />
+                        <Check size={15} color={colorTokens.semantic.success} />
                         <Text className="text-xs font-bold text-semantic-success">
                           Added
                         </Text>
                       </View>
                     ) : (
-                      <Plus size={16} color="#1b1f24" />
+                      <Plus size={16} color={colorTokens.text.primary} />
                     )}
                   </TouchableOpacity>
                 );
@@ -179,7 +180,7 @@ export function PodcastPlaylistModal({
               className="mb-4 items-center rounded-2xl border bg-bg-base px-4 py-5"
               style={STYLE_BORDER_DEFAULT}
             >
-              <ListMusic size={34} color="#6b7280" />
+              <ListMusic size={34} color={colorTokens.text.muted} />
               <Text className="mt-3 text-text-primary text-sm font-bold">
                 Start with this episode
               </Text>
@@ -203,7 +204,7 @@ export function PodcastPlaylistModal({
               className="rounded-2xl border bg-bg-base px-4 py-3 text-text-primary"
               style={STYLE_BORDER_DEFAULT}
               placeholder="Playlist name"
-              placeholderTextColor="#6b7280"
+              placeholderTextColor={colorTokens.text.muted}
               returnKeyType="done"
               onSubmitEditing={handleCreate}
             />

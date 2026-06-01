@@ -1,54 +1,45 @@
 import type { ViewStyle } from "react-native";
 
+import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { statusToViewStyle } from "../../styles/status";
+
 // Keep mobile podcast detail aligned with web theme tokens.
-export const ACCENT_PRIMARY_RGB = "28, 28, 30";
-export const ACCENT_PRIMARY_HEX = "#1c1c1e";
+export const ACCENT_PRIMARY_RGB = colorTokens.accent.primaryRgb;
+export const ACCENT_PRIMARY_HEX = colorTokens.accent.primaryHex;
 
-export const STYLE_TINT_PRIMARY: ViewStyle = {
-  borderColor: `rgba(${ACCENT_PRIMARY_RGB}, 0.25)`,
-  backgroundColor: `rgba(${ACCENT_PRIMARY_RGB}, 0.10)`,
-};
+export const STYLE_TINT_PRIMARY: ViewStyle = statusToViewStyle("primary");
 
-export const STYLE_TINT_SUCCESS: ViewStyle = {
-  borderColor: "rgba(22, 163, 74, 0.25)",
-  backgroundColor: "rgba(22, 163, 74, 0.10)",
-};
+export const STYLE_TINT_SUCCESS: ViewStyle = statusToViewStyle("success");
 
-export const STYLE_TINT_DANGER: ViewStyle = {
-  borderColor: "rgba(220, 38, 38, 0.25)",
-  backgroundColor: "rgba(220, 38, 38, 0.10)",
-};
+export const STYLE_TINT_DANGER: ViewStyle = statusToViewStyle("danger");
 
 export const STYLE_TINT_INFO: ViewStyle = {
-  borderColor: "rgba(37, 99, 235, 0.25)",
-  backgroundColor: "rgba(37, 99, 235, 0.10)",
+  borderColor: rgbaToken(colorTokens.semantic.infoRgb, 0.25),
+  backgroundColor: rgbaToken(colorTokens.semantic.infoRgb, 0.1),
 };
 
-export const STYLE_TINT_DANGER_SOFT: ViewStyle = {
-  borderColor: "rgba(220, 38, 38, 0.20)",
-  backgroundColor: "rgba(220, 38, 38, 0.05)",
-};
+export const STYLE_TINT_DANGER_SOFT: ViewStyle = statusToViewStyle("dangerSoft");
 
 export const STYLE_TINT_ACCENT_CARD: ViewStyle = {
-  borderColor: `rgba(${ACCENT_PRIMARY_RGB}, 0.20)`,
-  backgroundColor: `rgba(${ACCENT_PRIMARY_RGB}, 0.10)`,
+  borderColor: rgbaToken(ACCENT_PRIMARY_RGB, 0.2),
+  backgroundColor: rgbaToken(ACCENT_PRIMARY_RGB, 0.1),
 };
 
 export const STYLE_CURRENT_EPISODE_CARD: ViewStyle = {
-  borderColor: "rgb(199, 210, 254)",
-  backgroundColor: "rgb(248, 250, 255)",
+  borderColor: rgbaToken(colorTokens.accent.infoRgb, 0.35),
+  backgroundColor: colorTokens.semantic.infoContainer,
 };
 
 export const STYLE_BORDER_DEFAULT: ViewStyle = {
-  borderColor: "rgb(232, 235, 240)",
+  borderColor: colorTokens.border.subtle,
 };
 
 export const STYLE_BORDER_BOTTOM_DEFAULT: ViewStyle = {
-  borderBottomColor: "rgb(232, 235, 240)",
+  borderBottomColor: colorTokens.border.subtle,
 };
 
 export const STYLE_BORDER_SUBTLE: ViewStyle = {
-  borderColor: "rgb(238, 241, 245)",
+  borderColor: colorTokens.bg.subtle,
 };
 
 export const STYLE_BORDER_PRIMARY: ViewStyle = {
@@ -56,9 +47,9 @@ export const STYLE_BORDER_PRIMARY: ViewStyle = {
 };
 
 export const STYLE_PLAYER_FLOATING_SURFACE: ViewStyle = {
-  backgroundColor: "rgba(249, 250, 251, 0.98)",
-  borderColor: "rgb(221, 225, 231)",
-  shadowColor: "#111827",
+  backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.98),
+  borderColor: colorTokens.border.default,
+  shadowColor: colorTokens.text.primary,
   shadowOpacity: 0.14,
   shadowRadius: 18,
   shadowOffset: { width: 0, height: 10 },
@@ -75,12 +66,12 @@ export const STYLE_PLAYER_PRIMARY_BUTTON: ViewStyle = {
 };
 
 export const STYLE_PLAYER_COVER_FALLBACK: ViewStyle = {
-  backgroundColor: "rgb(238, 241, 245)",
+  backgroundColor: colorTokens.bg.subtle,
 };
 
 export const STYLE_PLAYER_SPEED_OPTION: ViewStyle = {
-  backgroundColor: "rgba(244, 245, 247, 0.82)",
-  borderColor: "rgb(221, 225, 231)",
+  backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.82),
+  borderColor: colorTokens.border.default,
 };
 
 export const STYLE_PLAYER_SPEED_ACTIVE: ViewStyle = {

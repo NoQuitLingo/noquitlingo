@@ -44,6 +44,7 @@ import CollocationLevelSwitch from "../../src/components/content/CollocationLeve
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 import {
   buildAudiobookProgressAnchor,
   getAudiobookResumeSeconds,
@@ -500,7 +501,7 @@ export default function AudiobookPlayerScreen() {
         className="flex-1 justify-center items-center bg-bg-base"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator color="#1b1f24" size="large" />
+        <ActivityIndicator color={colorTokens.text.primary} size="large" />
       </View>
     );
   }
@@ -532,7 +533,7 @@ export default function AudiobookPlayerScreen() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#4b5563" />
+          <ChevronLeft size={24} color={colorTokens.text.secondary} />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 flex-1"
@@ -625,7 +626,7 @@ export default function AudiobookPlayerScreen() {
             onPress={() => seekTo(currentTime - 10)}
             className="p-2"
           >
-            <SkipBack size={24} color="#4b5563" />
+            <SkipBack size={24} color={colorTokens.text.secondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -634,11 +635,11 @@ export default function AudiobookPlayerScreen() {
             disabled={isBuffering}
           >
             {isBuffering ? (
-              <ActivityIndicator size="small" color="#ffffff" />
+              <ActivityIndicator size="small" color={colorTokens.text.inverse} />
             ) : isPlaying ? (
-              <Pause size={28} color="#ffffff" />
+              <Pause size={28} color={colorTokens.text.inverse} />
             ) : (
-              <Play size={28} color="#ffffff" />
+              <Play size={28} color={colorTokens.text.inverse} />
             )}
           </TouchableOpacity>
 
@@ -646,7 +647,7 @@ export default function AudiobookPlayerScreen() {
             onPress={() => seekTo(currentTime + 15)}
             className="p-2"
           >
-            <SkipForward size={24} color="#4b5563" />
+            <SkipForward size={24} color={colorTokens.text.secondary} />
           </TouchableOpacity>
         </View>
       </View>
@@ -718,6 +719,6 @@ export default function AudiobookPlayerScreen() {
 
 const styles = StyleSheet.create({
   warningTextSoft: {
-    color: "rgba(245, 158, 11, 0.9)",
+    color: rgbaToken(colorTokens.semantic.warningRgb, 0.9),
   },
 });

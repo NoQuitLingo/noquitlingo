@@ -18,7 +18,10 @@ import {
   getPlaylists,
 } from "../../src/utils/podcastPlaylists";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
+
+const ICON_PRIMARY = colorTokens.text.primary;
 
 export default function PodcastPreviewScreen() {
   const { rss_url } = useLocalSearchParams<{ rss_url: string }>();
@@ -54,7 +57,7 @@ export default function PodcastPreviewScreen() {
         className="flex-1 justify-center items-center bg-bg-base"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator color="#1b1f24" size="large" />
+        <ActivityIndicator color={ICON_PRIMARY} size="large" />
       </View>
     );
   }
@@ -105,7 +108,7 @@ export default function PodcastPreviewScreen() {
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#1b1f24" size={24} />
+          <ChevronLeft color={ICON_PRIMARY} size={24} />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 text-sm"

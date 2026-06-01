@@ -1,16 +1,36 @@
 import { getApiBaseUrl } from "../lib/platform-init";
 import { mobileRoutes } from "../navigation/routes";
+import { colorTokens, rgbaToken } from "../styles/tokens";
 
-export type NavCollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
+export type NavCollectionId =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading";
 
 export const PODCAST_SOURCE_ENTRY_PATH = mobileRoutes.podcastFromNavSource();
 
 export const COLOR_TONES = [
-  { base: "rgba(184, 198, 214, 0.16)", orb: "rgba(184, 198, 214, 0.24)" },
-  { base: "rgba(113, 170, 224, 0.14)", orb: "rgba(113, 170, 224, 0.22)" },
-  { base: "rgba(110, 196, 196, 0.13)", orb: "rgba(110, 196, 196, 0.2)" },
-  { base: "rgba(206, 174, 116, 0.14)", orb: "rgba(206, 174, 116, 0.22)" },
-  { base: "rgba(156, 172, 196, 0.15)", orb: "rgba(156, 172, 196, 0.23)" },
+  {
+    base: rgbaToken(colorTokens.bg.subtleRgb, 0.16),
+    orb: rgbaToken(colorTokens.bg.subtleRgb, 0.24),
+  },
+  {
+    base: rgbaToken(colorTokens.semantic.infoRgb, 0.14),
+    orb: rgbaToken(colorTokens.semantic.infoRgb, 0.22),
+  },
+  {
+    base: rgbaToken(colorTokens.semantic.successRgb, 0.13),
+    orb: rgbaToken(colorTokens.semantic.successRgb, 0.2),
+  },
+  {
+    base: rgbaToken(colorTokens.semantic.warningRgb, 0.14),
+    orb: rgbaToken(colorTokens.semantic.warningRgb, 0.22),
+  },
+  {
+    base: rgbaToken(colorTokens.accent.secondaryRgb, 0.15),
+    orb: rgbaToken(colorTokens.accent.secondaryRgb, 0.23),
+  },
 ];
 
 export const safeDate = (value?: string) => {

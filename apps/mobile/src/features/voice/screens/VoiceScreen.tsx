@@ -18,6 +18,7 @@ import { apiGet } from "@lumoralingo/api";
 import { trackEvent } from "../../../utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
+import { colorTokens } from "../../../styles/tokens";
 
 interface TranscriptItem {
   id: string;
@@ -37,6 +38,12 @@ type VoiceClientEvent = {
 };
 
 type VoicePracticeMode = "scenario" | "reading";
+type VoiceStatus =
+  | "disconnected"
+  | "connecting"
+  | "ready"
+  | "listening"
+  | "speaking";
 
 type ContinueApiItem = {
   id: string;
@@ -48,6 +55,14 @@ type ContinueApiItem = {
 
 const GEMINI_VOICES = new Set(["Puck", "Charon", "Kore", "Fenrir", "Aoede"]);
 
+const statusDotStyles: Record<VoiceStatus, { backgroundColor: string }> = {
+  disconnected: { backgroundColor: colorTokens.semantic.danger },
+  connecting: { backgroundColor: colorTokens.semantic.warning },
+  ready: { backgroundColor: colorTokens.semantic.success },
+  listening: { backgroundColor: colorTokens.semantic.success },
+  speaking: { backgroundColor: colorTokens.semantic.success },
+};
+
 function getGeminiVoiceName(voiceId: string) {
   if (GEMINI_VOICES.has(voiceId)) {
     return voiceId;
@@ -56,9 +71,7 @@ function getGeminiVoiceName(voiceId: string) {
 }
 
 export default function VoiceLabScreen() {
-  const [status, setStatus] = useState<
-    "disconnected" | "connecting" | "ready" | "listening" | "speaking"
-  >("disconnected");
+  const [status, setStatus] = useState<VoiceStatus>("disconnected");
   const [transcripts, setTranscripts] = useState<TranscriptItem[]>([]);
   const [practiceMode, setPracticeMode] =
     useState<VoicePracticeMode>("scenario");
@@ -203,8 +216,8 @@ export default function VoiceLabScreen() {
         <View className="flex-row items-center">
           <Zap
             size={20}
-            color="#1b1f24"
-            fill={status === "disconnected" ? "none" : "#1b1f24"}
+            color={colorTokens.text.primary}
+            fill={status === "disconnected" ? "none" : colorTokens.text.primary}
           />
           <Text className="text-text-primary font-bold ml-2 font-mono">
             NEURAL LINK
@@ -216,16 +229,11 @@ export default function VoiceLabScreen() {
             className="w-9 h-9 rounded-full items-center justify-center bg-bg-base border border-border-default mr-3"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Beaker size={16} color="#1b1f24" />
+            <Beaker size={16} color={colorTokens.text.primary} />
           </TouchableOpacity>
           <View
-            className={`w-2 h-2 rounded-full mr-2 ${
-              status === "disconnected"
-                ? "bg-red-500"
-                : status === "connecting"
-                  ? "bg-yellow-500"
-                  : "bg-green-500"
-            }`}
+            className="w-2 h-2 rounded-full mr-2"
+            style={statusDotStyles[status]}
           />
           <Text className="text-text-muted text-xs uppercase font-bold">
             {status}
@@ -241,7 +249,7 @@ export default function VoiceLabScreen() {
       >
         {transcripts.length === 0 && (
           <View className="items-center justify-center mt-20 opacity-30">
-            <MessageSquare size={48} color="#fff" />
+            <MessageSquare size={48} color={colorTokens.text.inverse} />
             <Text className="text-text-muted mt-4 text-center">
               Start the session to practice speaking.
             </Text>
@@ -355,7 +363,7 @@ export default function VoiceLabScreen() {
                       onPress={() => router.push("/reading")}
                     >
                       <View className="flex-row items-center">
-                        <BookOpen size={14} color="#1b1f24" />
+                        <BookOpen size={14} color={colorTokens.text.primary} />
                         <Text className="text-text-primary text-xs font-bold uppercase ml-2">
                           Open Reading
                         </Text>
@@ -488,7 +496,7 @@ export default function VoiceLabScreen() {
             onPress={toggleSession}
             disabled={practiceMode === "reading" && !selectedReadingItem}
           >
-            <Mic size={24} color="#ffffff" />
+            <Mic size={24} color={colorTokens.text.inverse} />
             <Text className="text-bg-base font-bold text-lg ml-2">
               {practiceMode === "reading" ? "START READING MODE" : "CONNECT"}
             </Text>
@@ -503,7 +511,7 @@ export default function VoiceLabScreen() {
                 setStatus("disconnected");
               }}
             >
-              <X size={20} color="#FF0055" />
+              <X size={20} color={colorTokens.semantic.danger} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -526,11 +534,11 @@ export default function VoiceLabScreen() {
               activeOpacity={0.8}
             >
               {status === "listening" ? (
-                <Mic size={40} color="#FF0055" />
+                <Mic size={40} color={colorTokens.semantic.danger} />
               ) : status === "speaking" ? (
-                <Volume2 size={40} color="#2563eb" />
+                <Volume2 size={40} color={colorTokens.semantic.info} />
               ) : (
-                <Mic size={40} color="#1b1f24" />
+                <Mic size={40} color={colorTokens.text.primary} />
               )}
             </TouchableOpacity>
 

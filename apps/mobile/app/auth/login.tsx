@@ -713,7 +713,7 @@ const loginStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   panelCard: {
-    backgroundColor: rgbaToken("255, 255, 255", 0.54),
+    backgroundColor: rgbaToken(colorTokens.core.whiteRgb, 0.54),
     borderRadius: 20,
     borderWidth: 1,
     overflow: "hidden",
@@ -883,7 +883,7 @@ const loginStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   footerStatus: {
-    color: rgbaToken("107, 114, 128", 0.8),
+    color: colorTokens.text.muted,
     fontSize: 10,
     fontWeight: "700",
   },
@@ -894,13 +894,13 @@ const loginStyles = StyleSheet.create({
     paddingVertical: 7,
   },
   savedAccountButtonArrow: {
-    color: "rgba(249, 250, 251, 0.72)",
+    color: rgbaToken(colorTokens.bg.surfaceRgb, 0.72),
     fontSize: 11,
     fontWeight: "700",
     lineHeight: 12,
   },
   savedAccountButtonText: {
-    color: "#ffffff",
+    color: colorTokens.text.inverse,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.8,

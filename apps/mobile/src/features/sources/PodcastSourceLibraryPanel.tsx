@@ -13,6 +13,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Loader2, Plus, Search } from "lucide-react-native";
 
 import { PodcastArtworkImage } from "../podcast/PodcastArtworkImage";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
 
 type PodcastCategory = {
   id: string;
@@ -39,49 +40,49 @@ const styles = StyleSheet.create({
   shell: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: "#e8ebf0",
-    backgroundColor: "rgba(249, 250, 251, 0.97)",
+    borderColor: colorTokens.border.subtle,
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.97),
   },
   searchInputShell: {
-    backgroundColor: "rgba(245, 247, 250, 0.96)",
+    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.96),
     borderRadius: 16,
-    borderColor: "#dde1e7",
+    borderColor: colorTokens.border.default,
     borderWidth: 1,
   },
   subtleBadge: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#dde1e7",
-    backgroundColor: "rgba(249, 250, 251, 0.9)",
+    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.9),
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   categoryChipActive: {
-    borderColor: "#1c1c1e",
-    backgroundColor: "#1c1c1e",
+    borderColor: colorTokens.accent.primaryHex,
+    backgroundColor: colorTokens.accent.primaryHex,
   },
   categoryChipInactive: {
-    borderColor: "#dde1e7",
-    backgroundColor: "#f9fafb",
+    borderColor: colorTokens.border.default,
+    backgroundColor: colorTokens.bg.surface,
   },
   actionPrimary: {
     borderRadius: 999,
-    backgroundColor: "#1b1f24",
-    borderColor: "rgba(28, 28, 30, 0.35)",
+    backgroundColor: colorTokens.text.primary,
+    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.35),
     borderWidth: 1,
   },
   actionSecondary: {
     borderRadius: 999,
-    borderColor: "#dde1e7",
-    backgroundColor: "#ffffff",
+    borderColor: colorTokens.border.default,
+    backgroundColor: colorTokens.bg.elevated,
     borderWidth: 1,
   },
   resultCard: {
     width: "48.2%",
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#e8ebf0",
-    backgroundColor: "rgba(252, 252, 253, 0.98)",
+    borderColor: colorTokens.border.subtle,
+    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.98),
     padding: 12,
     marginBottom: 12,
   },
@@ -90,14 +91,14 @@ const styles = StyleSheet.create({
     height: 84,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#dde1e7",
+    borderColor: colorTokens.border.default,
   },
   emptyCard: {
     borderRadius: 24,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: "#d7dee7",
-    backgroundColor: "rgba(249, 250, 251, 0.84)",
+    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.84),
   },
 });
 
@@ -261,11 +262,11 @@ export default function PodcastSourceLibraryPanel({
           className="flex-1 flex-row items-center px-3 h-11"
           style={styles.searchInputShell}
         >
-          <Search size={16} color="#6b7280" />
+          <Search size={16} color={colorTokens.text.muted} />
           <TextInput
             className="flex-1 ml-2 text-text-primary h-10"
             placeholder="Search podcasts..."
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             value={queryInput}
             onChangeText={setQueryInput}
             onSubmitEditing={() => setQuery(queryInput.trim())}
@@ -335,7 +336,7 @@ export default function PodcastSourceLibraryPanel({
 
         {discoveryQuery.isLoading ? (
           <View className="items-center justify-center py-10">
-            <ActivityIndicator size="small" color="#1b1f24" />
+            <ActivityIndicator size="small" color={colorTokens.text.primary} />
             <Text className="mt-3 text-sm text-text-muted">
               Searching podcast channels...
             </Text>
@@ -409,12 +410,12 @@ export default function PodcastSourceLibraryPanel({
                     {isSubscribing ? (
                       <Loader2
                         size={12}
-                        color={subscribed ? "#6b7280" : "#ffffff"}
+                        color={subscribed ? colorTokens.text.muted : colorTokens.text.inverse}
                       />
                     ) : subscribed ? (
-                      <Check size={12} color="#6b7280" />
+                      <Check size={12} color={colorTokens.text.muted} />
                     ) : (
-                      <Plus size={12} color="#ffffff" />
+                      <Plus size={12} color={colorTokens.text.inverse} />
                     )}
                     <Text
                       className={`ml-1.5 text-[10px] font-semibold uppercase ${subscribed ? "text-text-secondary" : "text-text-inverse"}`}

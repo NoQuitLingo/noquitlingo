@@ -679,7 +679,7 @@ export default function UnifiedArticleListMobile({
             <View className="flex-row items-center">
               <CheckCircle
                 size={14}
-                color="#1b1f24"
+                color={colorTokens.text.primary}
                 style={{ display: row.isCompleted ? "flex" : "none" }}
               />
               <Text className="text-sm font-bold font-mono uppercase tracking-wider ml-2 text-text-muted">
@@ -728,7 +728,7 @@ export default function UnifiedArticleListMobile({
                 </View>
                 {statusLabel === "COMPLETED" && (
                   <View className="flex-row items-center">
-                    <CheckCircle size={12} color="#1b1f24" />
+                    <CheckCircle size={12} color={colorTokens.text.primary} />
                     <Text className="text-accent-primary text-[10px] ml-1 font-mono">
                       {statusLabel}
                     </Text>
@@ -761,9 +761,12 @@ export default function UnifiedArticleListMobile({
                     }}
                   >
                     {isMarkingRead ? (
-                      <ActivityIndicator color="#1b1f24" size="small" />
+                      <ActivityIndicator
+                        color={colorTokens.text.primary}
+                        size="small"
+                      />
                     ) : (
-                      <CheckCircle size={12} color="#1b1f24" />
+                      <CheckCircle size={12} color={colorTokens.text.primary} />
                     )}
                     <Text className="ml-1 text-[10px] font-mono uppercase text-text-secondary">
                       {isCompleted
@@ -809,7 +812,7 @@ export default function UnifiedArticleListMobile({
         className="flex-1 justify-center items-center bg-bg-base"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator color="#1b1f24" size="large" />
+        <ActivityIndicator color={colorTokens.text.primary} size="large" />
       </View>
     );
   }
@@ -824,7 +827,7 @@ export default function UnifiedArticleListMobile({
               style={nativeWindFallbacks.borderDefault}
               onPress={onBackPress}
             >
-              <ChevronLeft color="#4b5563" size={16} />
+              <ChevronLeft color={colorTokens.text.secondary} size={16} />
               <Text className="ml-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
                 Back
               </Text>
@@ -849,7 +852,7 @@ export default function UnifiedArticleListMobile({
               </Text>
               <ChevronDown
                 size={16}
-                color="#6b7280"
+                color={colorTokens.text.muted}
                 style={mobileBookDropdownStyles.icon}
               />
             </TouchableOpacity>
@@ -860,14 +863,14 @@ export default function UnifiedArticleListMobile({
               style={nativeWindFallbacks.borderDefault}
               onPress={onSettingsPress}
             >
-              <Settings size={20} color="#4b5563" />
+              <Settings size={20} color={colorTokens.text.secondary} />
             </TouchableOpacity>
           )}
         </View>
 
         {articleLoadError ? (
           <View className="items-center py-20 px-6">
-            <BookOpen size={48} color="#444444" />
+            <BookOpen size={48} color={colorTokens.text.secondary} />
             <Text className="text-text-primary mt-4 text-center text-lg font-semibold">
               Unable to open this book
             </Text>
@@ -877,7 +880,7 @@ export default function UnifiedArticleListMobile({
           </View>
         ) : articles.length === 0 ? (
           <View className="items-center py-20">
-            <BookOpen size={48} color="#444444" />
+            <BookOpen size={48} color={colorTokens.text.secondary} />
             <Text className="text-text-muted mt-4">{emptyText}</Text>
           </View>
         ) : (

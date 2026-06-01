@@ -22,6 +22,7 @@ import { useState } from "react";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
 
 // --- Sub-Views ---
 
@@ -34,7 +35,7 @@ const IntroView = ({ onStart }: { onStart: () => void }) => (
       className="w-24 h-24 bg-accent-primary/10 rounded-full items-center justify-center mb-8 border border-accent-primary/20"
       style={nativeWindFallbacks.primarySubtle}
     >
-      <Brain size={48} color="#1b1f24" />
+      <Brain size={48} color={colorTokens.text.primary} />
     </View>
     <Text className="text-3xl font-serif font-bold text-text-primary mb-4 text-center">
       Calibration Mission
@@ -51,7 +52,7 @@ const IntroView = ({ onStart }: { onStart: () => void }) => (
       <Text className="text-bg-base font-bold text-lg mr-2">
         START SEQUENCE
       </Text>
-      <ArrowRight size={20} color="#ffffff" />
+      <ArrowRight size={20} color={colorTokens.core.white} />
     </TouchableOpacity>
   </View>
 );
@@ -99,7 +100,7 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("confused")}
         >
-          <X size={24} color="#FF4444" className="mb-2" />
+          <X size={24} color={colorTokens.semantic.danger} className="mb-2" />
           <Text className="text-accent-danger text-xs font-bold uppercase">
             Confusing
           </Text>
@@ -110,7 +111,11 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("partial")}
         >
-          <HelpCircle size={24} color="#FFB800" className="mb-2" />
+          <HelpCircle
+            size={24}
+            color={colorTokens.semantic.warning}
+            className="mb-2"
+          />
           <Text className="text-accent-warning text-xs font-bold uppercase">
             Somewhat
           </Text>
@@ -121,7 +126,7 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("clear")}
         >
-          <Check size={24} color="#1b1f24" className="mb-2" />
+          <Check size={24} color={colorTokens.text.primary} className="mb-2" />
           <Text className="text-accent-primary text-xs font-bold uppercase">
             Clear
           </Text>
@@ -141,7 +146,7 @@ const LevelingView = ({ level }: { level: number }) => (
         className="w-24 h-24 border-4 border-accent-primary/30 rounded-full absolute animate-ping"
         style={nativeWindFallbacks.primarySoft}
       />
-      <Zap size={48} color="#1b1f24" />
+      <Zap size={48} color={colorTokens.text.primary} />
     </View>
     <Text className="text-2xl font-serif font-bold text-text-primary mb-2">
       Adjusting Difficulty
@@ -157,7 +162,11 @@ const ProcessingView = () => (
     className="flex-1 items-center justify-center bg-bg-base"
     style={surfaceStyles.page}
   >
-    <ActivityIndicator size="large" color="#1b1f24" className="mb-6" />
+    <ActivityIndicator
+      size="large"
+      color={colorTokens.text.primary}
+      className="mb-6"
+    />
     <Text className="font-mono text-xs uppercase tracking-widest text-text-muted">
       Analyzing Neural Patterns...
     </Text>
@@ -267,7 +276,7 @@ const CompleteView = ({
             </View>
           ) : (
             <View className="flex-row items-center">
-              <Check size={16} color="#1b1f24" />
+              <Check size={16} color={colorTokens.text.primary} />
               <Text className="text-text-secondary text-sm ml-2">
                 No significant syntax gaps detected.
               </Text>
@@ -280,7 +289,7 @@ const CompleteView = ({
         className="bg-accent-primary w-full py-4 rounded-full flex-row items-center justify-center mb-4"
         onPress={onApply}
       >
-        <BookOpen size={20} color="#ffffff" />
+        <BookOpen size={20} color={colorTokens.core.white} />
         <Text className="text-bg-base font-bold text-lg ml-2">
           APPLY TO READING
         </Text>
@@ -319,7 +328,7 @@ export default function CalibrationScreen() {
             className="p-2 rounded-full"
             style={nativeWindFallbacks.bgBase50}
           >
-            <ChevronLeft size={24} color="#1b1f24" />
+            <ChevronLeft size={24} color={colorTokens.text.primary} />
           </TouchableOpacity>
         </View>
       )}

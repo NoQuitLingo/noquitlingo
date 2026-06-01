@@ -369,7 +369,7 @@ function buildRnIndex(model) {
 }
 
 function buildRnTypes() {
-  return `export declare const colorTokens: {\n  readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string };\n  readonly text: Record<string, string>;\n  readonly bg: Record<string, string>;\n  readonly border: Record<string, string>;\n  readonly accent: Record<string, string>;\n  readonly semantic: Record<string, string>;\n};\nexport declare const spacingTokens: Record<string, number>;\nexport declare const radiusTokens: Record<string, number>;\nexport declare const rgbaToken: (rgb: string, opacity: number) => string;\ndeclare const _default: { colorTokens: typeof colorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; rgbaToken: typeof rgbaToken };\nexport default _default;\n`;
+  return `export declare const colorTokens: {\n  readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string };\n  readonly text: Record<string, string>;\n  readonly bg: Record<string, string>;\n  readonly border: Record<string, string>;\n  readonly accent: Record<string, string>;\n  readonly semantic: Record<string, string>;\n  readonly study: { readonly highlightBg: string; readonly highlightBgRgb: string; readonly highlightBorder: string };\n};\nexport declare const spacingTokens: Record<string, number>;\nexport declare const radiusTokens: Record<string, number>;\nexport declare const rgbaToken: (rgb: string, opacity: number) => string;\ndeclare const _default: { colorTokens: typeof colorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; rgbaToken: typeof rgbaToken };\nexport default _default;\n`;
 }
 
 function buildRnShadows(model) {
@@ -529,10 +529,19 @@ function buildRnTokenObject(model) {
         danger: get("color.semantic.danger"),
         warning: get("color.semantic.warning"),
         info: get("color.semantic.info"),
+        successContainer: get("color.semantic.success.container"),
+        dangerContainer: get("color.semantic.danger.container"),
+        warningContainer: get("color.semantic.warning.container"),
+        infoContainer: get("color.semantic.info.container"),
         successRgb: rgbComma("color.semantic.success"),
         dangerRgb: rgbComma("color.semantic.danger"),
         warningRgb: rgbComma("color.semantic.warning"),
         infoRgb: rgbComma("color.semantic.info"),
+      },
+      study: {
+        highlightBg: get("color.study.highlight.bg"),
+        highlightBgRgb: rgbComma("color.study.highlight.bg"),
+        highlightBorder: get("color.study.highlight.border"),
       },
     },
     spacingTokens: {

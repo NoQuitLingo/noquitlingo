@@ -107,7 +107,7 @@ import {
   type PodcastTopTab,
   type RecentlyPlayedItem,
 } from "../podcastHomeHelpers";
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { statusToViewStyle } from "../../../styles/status";
 
@@ -179,6 +179,33 @@ const styles = StyleSheet.create({
   sortChipInactive: {
     backgroundColor: colorTokens.bg.surface,
     borderColor: colorTokens.border.default,
+  },
+  recentlyPlayedOverlay: {
+    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.16),
+  },
+  recentlyPlayedProgressTrack: {
+    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.82),
+  },
+  emptyIconSurface: {
+    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.1),
+  },
+  mediaPlayOverlay: {
+    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.34),
+  },
+  activeDownloadOverlay: {
+    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.64),
+  },
+  downloadCoverOverlay: {
+    backgroundColor: DOWNLOAD_COVER_OVERLAY_COLOR,
+  },
+  modalScrim: {
+    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.6),
+  },
+  modalScrimMuted: {
+    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.4),
+  },
+  modalScrimStrong: {
+    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.5),
   },
 });
 
@@ -886,11 +913,11 @@ export function PodcastHomeScreen() {
                               />
                               <View
                                 className="absolute inset-0"
-                                style={{ backgroundColor: "rgba(28, 28, 30, 0.16)" }}
+                                style={styles.recentlyPlayedOverlay}
                               />
                               <View
                                 className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"
-                                style={{ backgroundColor: "rgba(244, 245, 247, 0.82)" }}
+                                style={styles.recentlyPlayedProgressTrack}
                               >
                                 <View
                                   className="h-full bg-accent-primary"
@@ -925,7 +952,7 @@ export function PodcastHomeScreen() {
                 </View>
               ) : (
                 <SurfaceCard className="items-center px-5 py-10">
-                  <View className="rounded-2xl p-4" style={{ backgroundColor: "rgba(28, 28, 30, 0.10)" }}>
+                  <View className="rounded-2xl p-4" style={styles.emptyIconSurface}>
                     <Rss size={34} color={colorTokens.text.primary} />
                   </View>
                   <Text className="mt-4 text-text-primary text-xl font-bold">No podcasts yet</Text>
@@ -1174,11 +1201,11 @@ export function PodcastHomeScreen() {
                     />
                     <View
                       className="absolute inset-0 items-center justify-center"
-                      style={{
-                        backgroundColor: isDownloadEpisodeActive
-                          ? `rgba(${colorTokens.accent.primaryRgb}, 0.64)`
-                          : DOWNLOAD_COVER_OVERLAY_COLOR,
-                      }}
+                      style={
+                        isDownloadEpisodeActive
+                          ? styles.activeDownloadOverlay
+                          : styles.downloadCoverOverlay
+                      }
                     >
                       {isCurrentDownloadEpisode && isCurrentPodcastBuffering ? (
                         <ActivityIndicator
@@ -1330,7 +1357,7 @@ export function PodcastHomeScreen() {
                       />
                       <View
                         className="absolute inset-0 items-center justify-center"
-                        style={{ backgroundColor: "rgba(28, 28, 30, 0.34)" }}
+                        style={styles.mediaPlayOverlay}
                       >
                         <PlayCircle size={16} color={colorTokens.text.inverse} />
                       </View>
@@ -1450,7 +1477,7 @@ export function PodcastHomeScreen() {
                     />
                     <View
                       className="absolute inset-0 items-center justify-center"
-                      style={{ backgroundColor: "rgba(28, 28, 30, 0.34)" }}
+                      style={styles.mediaPlayOverlay}
                     >
                       <PlayCircle size={16} color={colorTokens.text.inverse} />
                     </View>
@@ -1585,7 +1612,7 @@ export function PodcastHomeScreen() {
 
       <Modal visible={importing} transparent animationType="fade">
         <TouchableWithoutFeedback>
-          <View className="flex-1 items-center justify-center bg-black/40 px-6">
+          <View className="flex-1 items-center justify-center px-6" style={styles.modalScrimMuted}>
             <View
               className="w-full rounded-2xl border border-border-default bg-bg-surface p-5"
               style={styles.neutralBorder}
@@ -1602,7 +1629,7 @@ export function PodcastHomeScreen() {
       </Modal>
 
       <Modal visible={!!importReport} transparent animationType="fade">
-        <View className="flex-1 items-center justify-center bg-black/50 px-5 py-10">
+        <View className="flex-1 items-center justify-center px-5 py-10" style={styles.modalScrimStrong}>
           <View
             className="w-full max-h-full rounded-2xl border border-border-default bg-bg-surface"
             style={styles.neutralBorder}
@@ -1662,7 +1689,7 @@ export function PodcastHomeScreen() {
       </Modal>
 
       <Modal visible={createOpen} transparent animationType="fade">
-        <View className="flex-1 items-center justify-center bg-black/60 px-6">
+        <View className="flex-1 items-center justify-center px-6" style={styles.modalScrim}>
           <View
             className="w-full rounded-2xl border border-border-default bg-bg-surface p-4"
             style={styles.neutralBorder}
@@ -1693,7 +1720,7 @@ export function PodcastHomeScreen() {
       </Modal>
 
       <Modal visible={!!deleteTarget} transparent animationType="fade">
-        <View className="flex-1 items-center justify-center bg-black/60 px-6">
+        <View className="flex-1 items-center justify-center px-6" style={styles.modalScrim}>
           <View
             className="w-full rounded-2xl border border-border-default bg-bg-surface p-4"
             style={styles.neutralBorder}

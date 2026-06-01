@@ -17,6 +17,7 @@ import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { colorTokens } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 import { PodcastReviewBody } from "../components/PodcastReviewParts";
 
@@ -407,7 +408,7 @@ export default function PodcastReviewScreen() {
   if (loading) {
     return (
       <SafeScreen className="items-center justify-center">
-        <ActivityIndicator size="large" color="#1b1f24" />
+        <ActivityIndicator size="large" color={colorTokens.text.primary} />
         <Text className="mt-3 text-xs uppercase tracking-widest text-text-muted">
           Loading Podcast Review
         </Text>
@@ -419,11 +420,11 @@ export default function PodcastReviewScreen() {
     return (
       <SafeScreen className="p-5">
         <TouchableOpacity className="flex-row items-center gap-2 py-3" onPress={backToPodcastReview}>
-          <ArrowLeft size={16} color="#6b7280" />
+          <ArrowLeft size={16} color={colorTokens.text.muted} />
           <Text className="text-text-muted text-xs uppercase tracking-widest">Back</Text>
         </TouchableOpacity>
         <SurfaceCard variant="glass" className="rounded-3xl p-5 mt-6">
-          <AlertTriangle size={24} color="#b26a00" />
+          <AlertTriangle size={24} color={colorTokens.semantic.warning} />
           <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
             Podcast review unavailable
           </Text>
@@ -447,7 +448,7 @@ export default function PodcastReviewScreen() {
             style={nativeWindFallbacks.borderDefault}
             onPress={backToPodcastReview}
           >
-            <ArrowLeft size={16} color="#4b5563" />
+            <ArrowLeft size={16} color={colorTokens.text.secondary} />
           </TouchableOpacity>
           <View className="flex-1">
             <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">

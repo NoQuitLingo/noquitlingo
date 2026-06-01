@@ -6,8 +6,25 @@ import {
   TouchableOpacity,
   Dimensions,
   Text,
+  StyleSheet,
 } from "react-native";
 import { X } from "lucide-react-native";
+import { colorTokens, rgbaToken } from "../styles/tokens";
+
+const styles = StyleSheet.create({
+  scrim: {
+    backgroundColor: colorTokens.core.black,
+  },
+  closeButton: {
+    backgroundColor: rgbaToken(colorTokens.core.whiteRgb, 0.2),
+  },
+  captionShell: {
+    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.7),
+  },
+  captionText: {
+    color: colorTokens.text.inverse,
+  },
+});
 
 interface Props {
   visible: boolean;
@@ -33,12 +50,13 @@ export default function ImageLightbox({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View className="flex-1 bg-black justify-center items-center">
+      <View className="flex-1 justify-center items-center" style={styles.scrim}>
         <TouchableOpacity
           onPress={onClose}
-          className="absolute top-12 right-6 z-50 p-2 bg-white/20 rounded-full"
+          className="absolute top-12 right-6 z-50 p-2 rounded-full"
+          style={styles.closeButton}
         >
-          <X size={24} color="white" />
+          <X size={24} color={colorTokens.text.inverse} />
         </TouchableOpacity>
 
         <Image
@@ -51,8 +69,14 @@ export default function ImageLightbox({
           resizeMode="contain"
         />
         {caption ? (
-          <View className="absolute bottom-10 left-6 right-6 rounded-xl bg-black/70 p-3">
-            <Text className="text-white text-center text-sm leading-5">
+          <View
+            className="absolute bottom-10 left-6 right-6 rounded-xl p-3"
+            style={styles.captionShell}
+          >
+            <Text
+              className="text-center text-sm leading-5"
+              style={styles.captionText}
+            >
               {caption}
             </Text>
           </View>

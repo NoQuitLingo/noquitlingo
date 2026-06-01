@@ -126,7 +126,7 @@ export function StudyBasketDrawerContent({
                 style={nativeWindFallbacks.borderDefault}
                 onPress={() => onRemoveLookup(item.key)}
               >
-                <Trash2 size={12} color="#B8B8B8" />
+                <Trash2 size={12} color={colorTokens.text.muted} />
               </TouchableOpacity>
             </View>
             <TouchableOpacity
@@ -166,7 +166,7 @@ export function StudyBasketDrawerContent({
                 style={nativeWindFallbacks.borderDefault}
                 onPress={() => onRemoveBookmark(item.id)}
               >
-                <Trash2 size={12} color="#B8B8B8" />
+                <Trash2 size={12} color={colorTokens.text.muted} />
               </TouchableOpacity>
             </View>
             <TouchableOpacity
@@ -206,7 +206,7 @@ export function StudyBasketDrawerContent({
                 style={nativeWindFallbacks.borderDefault}
                 onPress={() => onRemoveUnclearMark(mark.id)}
               >
-                <Trash2 size={12} color="#B8B8B8" />
+                <Trash2 size={12} color={colorTokens.text.muted} />
               </TouchableOpacity>
             </View>
             <Text className="mt-1 text-text-secondary text-sm leading-5">
@@ -295,7 +295,7 @@ export function FocusUnclearPanel({
           onPress={() => void onFocusReplay()}
         >
           <View className="flex-row items-center">
-            <Repeat size={12} color="#3B82F6" />
+            <Repeat size={12} color={colorTokens.semantic.info} />
             <Text className="text-accent-info text-xs font-bold uppercase ml-1">
               Focus Replay
             </Text>
@@ -521,7 +521,7 @@ function CollectedSentenceCard({
           onPress={onRemove}
         >
           <View className="flex-row items-center">
-            <Trash2 size={11} color="#B8B8B8" />
+            <Trash2 size={11} color={colorTokens.text.muted} />
             <Text className="text-text-secondary text-[10px] font-bold uppercase ml-1">
               Remove
             </Text>
@@ -577,7 +577,7 @@ export function StudyBasketPanel({
           onPress={onAddSelectionToBasket}
         >
           <View className="flex-row items-center">
-            <Plus size={12} color="#1b1f24" />
+            <Plus size={12} color={colorTokens.text.primary} />
             <Text className="text-accent-primary text-xs font-bold uppercase ml-1">
               Add Selection
             </Text>
@@ -599,7 +599,11 @@ export function StudyBasketPanel({
           <View className="flex-row items-center">
             <Bookmark
               size={12}
-              color={selectedSegmentBookmarked ? "#3B82F6" : "#4b5563"}
+              color={
+                selectedSegmentBookmarked
+                  ? colorTokens.semantic.info
+                  : colorTokens.text.secondary
+              }
             />
             <Text
               className={`text-xs font-bold uppercase ml-1 ${
@@ -767,8 +771,8 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
             >
               <Bookmark
                 size={13}
-                color={isBookmarked ? "#1b1f24" : "#6b7280"}
-                fill={isBookmarked ? "#1b1f24" : "none"}
+                color={isBookmarked ? colorTokens.text.primary : colorTokens.text.muted}
+                fill={isBookmarked ? colorTokens.text.primary : "none"}
               />
             </TouchableOpacity>
           ) : null}

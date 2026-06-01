@@ -60,6 +60,7 @@ import {
   STYLE_TINT_PRIMARY,
   STYLE_TINT_SUCCESS,
 } from "./podcastStyles";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { getEpisodeCardPresentation } from "./episodeCardPresentation";
 import {
   getPodcastTranscriptAction,
@@ -138,6 +139,12 @@ interface PodcastEpisodeRowProps {
 }
 
 const stripHtml = (value?: string) => (value || "").replace(/<[^>]*>/g, "");
+const ICON_DANGER = colorTokens.semantic.danger;
+const ICON_INVERSE = colorTokens.text.inverse;
+const ICON_MUTED = colorTokens.text.muted;
+const ICON_PRIMARY = colorTokens.text.primary;
+const ICON_SUBSCRIBE = colorTokens.core.black;
+const ICON_SUCCESS = colorTokens.semantic.success;
 
 const formatDurationLabel = (seconds?: number) => {
   if (!seconds || seconds <= 0) return "";
@@ -162,8 +169,8 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
     return {
       label: "Transcript Ready",
       icon: CheckCircle2,
-      iconColor: "#16a34a",
-      labelColor: "#16a34a",
+      iconColor: ICON_SUCCESS,
+      labelColor: ICON_SUCCESS,
       badgeStyle: STYLE_TINT_SUCCESS,
       actionStyle: STYLE_TINT_SUCCESS,
     };
@@ -182,8 +189,8 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
     return {
       label: "Transcript Failed",
       icon: AlertCircle,
-      iconColor: "#dc2626",
-      labelColor: "#dc2626",
+      iconColor: ICON_DANGER,
+      labelColor: ICON_DANGER,
       badgeStyle: STYLE_TINT_DANGER,
       actionStyle: STYLE_TINT_DANGER,
     };
@@ -191,8 +198,8 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
   return {
     label: "No Transcript",
     icon: MinusCircle,
-    iconColor: "#6b7280",
-    labelColor: "#6b7280",
+    iconColor: ICON_MUTED,
+    labelColor: ICON_MUTED,
     badgeStyle: {},
     actionStyle: {},
   };
@@ -200,7 +207,7 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
 
 const styles = StyleSheet.create({
   episodeCardShadow: {
-    shadowColor: "#111827",
+    shadowColor: colorTokens.text.primary,
     shadowOpacity: 0.05,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
@@ -245,7 +252,7 @@ function EpisodeCoverPlayButton({
       className="relative h-10 w-10 overflow-hidden rounded-xl border"
       style={
         isCurrent
-          ? { borderColor: `rgba(${ACCENT_PRIMARY_RGB}, 0.5)` }
+          ? { borderColor: rgbaToken(ACCENT_PRIMARY_RGB, 0.5) }
           : STYLE_BORDER_DEFAULT
       }
     >
@@ -253,7 +260,7 @@ function EpisodeCoverPlayButton({
         <Image source={{ uri: imageUrl }} className="h-full w-full" />
       ) : (
         <View className="h-full w-full items-center justify-center bg-bg-elevated">
-          <Music size={14} color="#6b7280" />
+          <Music size={14} color={ICON_MUTED} />
         </View>
       )}
 
@@ -261,20 +268,20 @@ function EpisodeCoverPlayButton({
         className="absolute inset-0 items-center justify-center"
         style={{
           backgroundColor: isCurrent
-            ? `rgba(${ACCENT_PRIMARY_RGB}, 0.35)`
-            : `rgba(${ACCENT_PRIMARY_RGB}, 0.55)`,
+            ? rgbaToken(ACCENT_PRIMARY_RGB, 0.35)
+            : rgbaToken(ACCENT_PRIMARY_RGB, 0.55),
         }}
       >
         {isDownloading ? (
-          <ActivityIndicator size="small" color="#ffffff" />
+          <ActivityIndicator size="small" color={ICON_INVERSE} />
         ) : isBuffering ? (
-          <ActivityIndicator size="small" color="#ffffff" />
+          <ActivityIndicator size="small" color={ICON_INVERSE} />
         ) : isPlaying ? (
-          <Pause size={14} color="#ffffff" fill="#ffffff" />
+          <Pause size={14} color={ICON_INVERSE} fill={ICON_INVERSE} />
         ) : isFinished ? (
-          <Check size={14} color="#16a34a" strokeWidth={3} />
+          <Check size={14} color={ICON_SUCCESS} strokeWidth={3} />
         ) : (
-          <Play size={14} color="#ffffff" fill="#ffffff" />
+          <Play size={14} color={ICON_INVERSE} fill={ICON_INVERSE} />
         )}
       </View>
     </TouchableOpacity>
@@ -341,11 +348,11 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     actions.push({
       key: "favorite",
       icon: (
-        <Heart
-          size={16}
-          color={isFavorite ? "#FF5A7A" : "#6b7280"}
-          fill={isFavorite ? "#FF5A7A" : "none"}
-        />
+          <Heart
+            size={16}
+            color={isFavorite ? ICON_DANGER : ICON_MUTED}
+            fill={isFavorite ? ICON_DANGER : "none"}
+          />
       ),
       onPress: () => {
         onToggleFavorite(item.id, !isFavorite);
@@ -358,7 +365,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (onAddToPlaylist) {
     actions.push({
       key: "playlist",
-      icon: <ListPlus size={16} color="#6b7280" />,
+      icon: <ListPlus size={16} color={ICON_MUTED} />,
       onPress: () => {
         onAddToPlaylist(item.id);
       },
@@ -386,7 +393,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (isOffline) {
     actions.push({
       key: "remove-download",
-      icon: <CloudOff size={16} color="#16a34a" />,
+      icon: <CloudOff size={16} color={ICON_SUCCESS} />,
       onPress: () => {
         void downloadService.deleteDownload(item.id);
       },
@@ -404,7 +411,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   } else if (activeDownload?.status === "error" || activeDownload?.status === "paused") {
     actions.push({
       key: "retry-download",
-      icon: <RotateCcw size={16} color="#dc2626" />,
+      icon: <RotateCcw size={16} color={ICON_DANGER} />,
       onPress: () => {
         void downloadService.retryDownload(item.id);
       },
@@ -413,7 +420,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   } else {
     actions.push({
       key: "download",
-      icon: <Download size={16} color="#6b7280" />,
+      icon: <Download size={16} color={ICON_MUTED} />,
       onPress: () => {
         void downloadService.downloadEpisode(playableEpisode);
       },
@@ -472,7 +479,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
                   className="flex-row items-center rounded-md border bg-bg-elevated px-2 py-0.5"
                   style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
                 >
-                  <CloudOff size={10} color="#16a34a" />
+                  <CloudOff size={10} color={ICON_SUCCESS} />
                   <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
                     Offline
                   </Text>
@@ -672,7 +679,7 @@ export const PodcastDetailView = ({
                   className="flex-row items-center rounded-md border bg-bg-elevated px-2 py-1"
                   style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
                 >
-                  <CloudOff size={11} color="#16a34a" />
+                  <CloudOff size={11} color={ICON_SUCCESS} />
                   <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
                     {offlineEpisodeIds.size} offline
                   </Text>
@@ -690,9 +697,9 @@ export const PodcastDetailView = ({
             style={STYLE_BORDER_DEFAULT}
           >
             {isRefreshing ? (
-              <ActivityIndicator size="small" color="#6b7280" />
+              <ActivityIndicator size="small" color={ICON_MUTED} />
             ) : (
-              <RefreshCw size={13} color="#6b7280" />
+              <RefreshCw size={13} color={ICON_MUTED} />
             )}
             <Text className="ml-1.5 text-text-secondary text-[10px] font-bold uppercase">
               {isRefreshing ? "Refreshing" : "Refresh"}
@@ -715,18 +722,18 @@ export const PodcastDetailView = ({
               {isSubscribing ? (
                 <ActivityIndicator
                   size="small"
-                  color={is_subscribed ? "#dc2626" : "#000"}
+                  color={is_subscribed ? ICON_DANGER : ICON_SUBSCRIBE}
                 />
               ) : is_subscribed ? (
                 <>
-                  <Trash2 size={13} color="#dc2626" />
+                  <Trash2 size={13} color={ICON_DANGER} />
                   <Text className="ml-1.5 text-semantic-danger text-[10px] font-bold uppercase">
                     Unsubscribe
                   </Text>
                 </>
               ) : (
                 <>
-                  <Plus size={13} color="#000" />
+                  <Plus size={13} color={ICON_SUBSCRIBE} />
                   <Text className="ml-1.5 text-bg-base text-[10px] font-bold uppercase">
                     Subscribe
                   </Text>
@@ -741,7 +748,7 @@ export const PodcastDetailView = ({
               style={STYLE_BORDER_DEFAULT}
               onPress={() => Linking.openURL(feed.website_url || "")}
             >
-              <ExternalLink size={13} color="#6b7280" />
+              <ExternalLink size={13} color={ICON_MUTED} />
               <Text className="ml-1.5 text-text-secondary text-[10px] font-bold uppercase">
                 Website
               </Text>
@@ -773,7 +780,7 @@ export const PodcastDetailView = ({
           Episodes ({visibleEpisodes.length}/{totalCount})
         </Text>
         <View className="flex-row items-center">
-          <Info size={12} color="#6b7280" />
+          <Info size={12} color={ICON_MUTED} />
           <Text className="ml-1 text-text-muted text-[10px] font-mono uppercase">
             RSS limit
           </Text>
@@ -784,7 +791,7 @@ export const PodcastDetailView = ({
         className="mb-2 flex-row items-center rounded-xl border bg-bg-surface px-3 py-2.5"
         style={STYLE_BORDER_DEFAULT}
       >
-        <Search size={14} color="#6b7280" />
+        <Search size={14} color={ICON_MUTED} />
         <TextInput
           value={searchInput}
           underlineColorAndroid="transparent"
@@ -797,7 +804,7 @@ export const PodcastDetailView = ({
             setLocalSearchInput(next);
           }}
           placeholder="Search episodes by keyword"
-          placeholderTextColor="#6b7280"
+          placeholderTextColor={ICON_MUTED}
           className="ml-2 flex-1 text-text-primary text-sm"
         />
       </View>
@@ -920,7 +927,7 @@ export const PodcastDetailView = ({
               style={STYLE_BORDER_DEFAULT}
             >
               {loadingMore ? (
-                <ActivityIndicator size="small" color="#6b7280" />
+                <ActivityIndicator size="small" color={ICON_MUTED} />
               ) : null}
               <Text className="ml-2 text-text-primary text-xs font-mono uppercase">
                 {loadingMore ? "Loading..." : "Load more episodes"}

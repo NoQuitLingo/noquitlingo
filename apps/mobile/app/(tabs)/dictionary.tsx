@@ -6,6 +6,7 @@ import { DictionaryResultView } from "../../src/components/DictionaryResultView"
 import { Search, X } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
 
 export default function DictionaryScreen() {
   const [query, setQuery] = useState("");
@@ -36,11 +37,11 @@ export default function DictionaryScreen() {
           className="flex-row items-center bg-bg-surface border border-border-default rounded-xl px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
         >
-          <Search size={20} color="#6b7280" />
+          <Search size={20} color={colorTokens.text.muted} />
           <TextInput
             className="flex-1 ml-2 text-text-primary font-sans text-base h-10"
             placeholder="Type a word..."
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={handleSearch}
@@ -49,7 +50,7 @@ export default function DictionaryScreen() {
           />
           {query.length > 0 && (
             <TouchableOpacity onPress={() => setQuery("")}>
-              <X size={18} color="#6b7280" />
+              <X size={18} color={colorTokens.text.muted} />
             </TouchableOpacity>
           )}
         </View>

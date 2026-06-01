@@ -65,8 +65,9 @@ const SCROLL_IMAGE_LOAD_AFTER = 28;
 const SCROLL_IMAGE_RETAIN_BEFORE = 10;
 const SCROLL_IMAGE_RETAIN_AFTER = 44;
 
-const ICON_PRIMARY = "#1b1f24";
-const ICON_MUTED = "#4b5563";
+const ICON_PRIMARY = colorTokens.text.primary;
+const ICON_MUTED = colorTokens.text.secondary;
+const ICON_DISABLED = colorTokens.text.muted;
 
 type ComicPage = {
   index: number;
@@ -78,7 +79,7 @@ type ComicPage = {
 
 const styles = StyleSheet.create({
   canvas: {
-    backgroundColor: rgbaToken("249, 250, 251", 0.94),
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.94),
     borderColor: colorTokens.border.default,
     shadowColor: colorTokens.text.primary,
     shadowOpacity: 0.08,
@@ -772,7 +773,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
               recordInteraction();
             }}
           >
-            <RotateCcw size={15} color="#F5F5F7" />
+            <RotateCcw size={15} color={colorTokens.text.inverse} />
             <Text className="text-text-inverse ml-1.5 text-sm font-semibold">
               Retry page
             </Text>
@@ -971,7 +972,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
               disabled={currentPage <= 0}
               onPress={() => goToPage(currentPage - 1)}
             >
-              <ChevronLeft size={20} color={currentPage <= 0 ? "#9ca3af" : ICON_PRIMARY} />
+              <ChevronLeft size={20} color={currentPage <= 0 ? ICON_DISABLED : ICON_PRIMARY} />
             </TouchableOpacity>
 
             <View className="items-center">
@@ -1012,7 +1013,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
             >
               <ChevronRight
                 size={20}
-                color={currentPage >= pageCount - 1 ? "#9ca3af" : ICON_PRIMARY}
+                color={currentPage >= pageCount - 1 ? ICON_DISABLED : ICON_PRIMARY}
               />
             </TouchableOpacity>
           </View>

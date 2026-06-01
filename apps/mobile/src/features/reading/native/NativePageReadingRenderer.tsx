@@ -10,6 +10,7 @@ import React, {
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { buildReadingAssetUrl } from "../readingAssetUrl";
+import { colorTokens, rgbaToken } from "../../../styles";
 import { LegendList } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
 import type {
@@ -681,8 +682,8 @@ const styles = StyleSheet.create({
     paddingTop: 14,
   },
   continuationButton: {
-    backgroundColor: "rgba(255, 255, 255, 0.9)",
-    borderColor: "rgba(28, 28, 30, 0.14)",
+    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.9),
+    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.14),
     borderRadius: 18,
     borderWidth: 1,
     paddingHorizontal: 16,
@@ -690,8 +691,8 @@ const styles = StyleSheet.create({
   },
   continuationTrigger: {
     alignItems: "center",
-    backgroundColor: "rgba(181, 118, 20, 0.1)",
-    borderColor: "rgba(181, 118, 20, 0.35)",
+    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.35),
     borderRadius: 24,
     borderStyle: "dashed",
     borderWidth: 1,
@@ -701,24 +702,24 @@ const styles = StyleSheet.create({
     paddingVertical: 26,
   },
   continuationEyebrow: {
-    color: "#6b7280",
+    color: colorTokens.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.4,
     textTransform: "uppercase",
   },
   continuationEyebrowPrimary: {
-    color: "#b57614",
+    color: colorTokens.semantic.warning,
   },
   continuationTitle: {
-    color: "#1b1f24",
+    color: colorTokens.text.primary,
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 21,
     marginTop: 5,
   },
   continuationHint: {
-    color: "#6b7280",
+    color: colorTokens.text.muted,
     fontSize: 12,
     lineHeight: 18,
     marginTop: 8,
@@ -726,20 +727,20 @@ const styles = StyleSheet.create({
   },
   continuationTrack: {
     alignSelf: "stretch",
-    backgroundColor: "rgba(255, 255, 255, 0.88)",
+    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.88),
     borderRadius: 999,
     height: 6,
     marginTop: 18,
     overflow: "hidden",
   },
   continuationFill: {
-    backgroundColor: "#b57614",
+    backgroundColor: colorTokens.semantic.warning,
     borderRadius: 999,
     height: "100%",
   },
   emptyState: {
     alignItems: "center",
-    borderColor: "#dde1e7",
+    borderColor: colorTokens.border.default,
     borderRadius: 18,
     borderStyle: "dashed",
     borderWidth: 1,
@@ -749,7 +750,7 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyText: {
-    color: "#6b7280",
+    color: colorTokens.text.muted,
     fontSize: 14,
     lineHeight: 20,
   },
@@ -765,14 +766,14 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   headerRule: {
-    backgroundColor: "rgba(181, 118, 20, 0.25)",
+    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.25),
     flex: 1,
     height: 1,
   },
   metaLine: {
-    borderTopColor: "rgba(28, 28, 30, 0.12)",
+    borderTopColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12),
     borderTopWidth: 1,
-    color: "#6b7280",
+    color: colorTokens.text.muted,
     fontFamily: "monospace",
     fontSize: 11,
     letterSpacing: 0.8,
@@ -782,11 +783,11 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   modeBadge: {
-    backgroundColor: "rgba(181, 118, 20, 0.12)",
-    borderColor: "rgba(181, 118, 20, 0.28)",
+    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.12),
+    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.28),
     borderRadius: 4,
     borderWidth: 1,
-    color: "#b57614",
+    color: colorTokens.semantic.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.2,
@@ -795,7 +796,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   title: {
-    color: "#1b1f24",
+    color: colorTokens.text.primary,
     fontFamily: "Merriweather",
     fontSize: 24,
     fontWeight: "700",

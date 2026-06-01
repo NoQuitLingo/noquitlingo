@@ -14,6 +14,7 @@ import {
   markMobilePerformance,
   measureMobilePerformance,
 } from "../../../utils/mobilePerformanceMarks";
+import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
@@ -1244,16 +1245,16 @@ export const NativePinnedReadingRenderer = forwardRef<
 
 const styles = StyleSheet.create({
   scrollView: {
-    backgroundColor: "#f4f5f7",
+    ...surfaceStyles.pageBackground,
   },
   contentContainer: {
-    backgroundColor: "#f4f5f7",
+    ...surfaceStyles.pageBackground,
     paddingBottom: 72,
   },
   summaryPill: {
     alignSelf: "center",
-    backgroundColor: "rgba(181, 118, 20, 0.1)",
-    borderColor: "rgba(181, 118, 20, 0.24)",
+    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.24),
     borderRadius: 999,
     borderWidth: 1,
     marginTop: 14,
@@ -1261,12 +1262,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   summaryText: {
-    color: "#8a5a12",
+    color: colorTokens.semantic.warning,
     fontSize: 11,
     fontWeight: "700",
   },
   chunkMarker: {
-    color: "#8a5a12",
+    color: colorTokens.semantic.warning,
     fontFamily: "monospace",
     fontSize: 10,
     letterSpacing: 0.6,
@@ -1280,7 +1281,7 @@ const styles = StyleSheet.create({
     paddingTop: 34,
   },
   eyebrow: {
-    color: "#b57614",
+    color: colorTokens.semantic.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.2,
@@ -1288,7 +1289,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   title: {
-    color: "#1b1f24",
+    color: colorTokens.text.primary,
     fontFamily: "Merriweather",
     fontSize: 32,
     fontWeight: "700",
@@ -1296,9 +1297,9 @@ const styles = StyleSheet.create({
     lineHeight: 38,
   },
   meta: {
-    borderTopColor: "rgba(28, 28, 30, 0.12)",
+    borderTopColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12),
     borderTopWidth: 1,
-    color: "#6b7280",
+    color: colorTokens.text.muted,
     fontFamily: "monospace",
     fontSize: 11,
     letterSpacing: 0.8,
@@ -1313,13 +1314,13 @@ const styles = StyleSheet.create({
     paddingTop: 18,
   },
   headingText: {
-    color: "#1b1f24",
+    color: colorTokens.text.primary,
     fontSize: 26,
     fontWeight: "700",
     lineHeight: 34,
   },
   subtitleText: {
-    color: "#4b5563",
+    color: colorTokens.text.secondary,
     fontSize: 18,
     fontStyle: "italic",
     lineHeight: 28,

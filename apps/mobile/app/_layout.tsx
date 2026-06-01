@@ -38,6 +38,7 @@ import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
 import { getMobileAuthGuardRedirect } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { surfaceStyles } from "../src/styles/surfaces";
+import { colorTokens } from "../src/styles/tokens";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -158,7 +159,7 @@ function RootContent() {
         className="flex-1 justify-center items-center bg-bg-base"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator size="large" color="#1b1f24" />
+        <ActivityIndicator size="large" color={colorTokens.text.primary} />
       </View>
     );
   }

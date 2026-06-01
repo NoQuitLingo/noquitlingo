@@ -11,6 +11,7 @@ import {
   createReadingBenchmarkCollocationStore,
   type ReadingBenchmarkData,
 } from "./readingBenchmarkData";
+import { colorTokens } from "../../../styles/tokens";
 
 interface ReadingBenchmarkResumeHarnessProps {
   captureId: string;
@@ -147,10 +148,10 @@ export function ReadingBenchmarkResumeHarness({
   if (!articleReady) {
     return (
       <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
-        <Text style={{ color: "#1b1f24", fontSize: 18, fontWeight: "700" }}>
+        <Text style={{ color: colorTokens.text.primary, fontSize: 18, fontWeight: "700" }}>
           Real Resume Harness
         </Text>
-        <Text style={{ color: "#6b7280", marginTop: 8 }}>
+        <Text style={{ color: colorTokens.text.muted, marginTop: 8 }}>
           Bootstrapping fixture article...
         </Text>
       </View>

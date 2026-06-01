@@ -14,6 +14,7 @@ import {
   markMobilePerformance,
   measureMobilePerformance,
 } from "../../../utils/mobilePerformanceMarks";
+import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
@@ -1416,11 +1417,14 @@ export const NativeReadingRenderer = forwardRef<
             >
               <Text
                 style={{
-                  backgroundColor: "rgba(181, 118, 20, 0.12)",
-                  borderColor: "rgba(181, 118, 20, 0.28)",
+                  backgroundColor: rgbaToken(
+                    colorTokens.semantic.warningRgb,
+                    0.12,
+                  ),
+                  borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.28),
                   borderRadius: 4,
                   borderWidth: 1,
-                  color: "#b57614",
+                  color: colorTokens.semantic.warning,
                   fontSize: 10,
                   fontWeight: "700",
                   letterSpacing: 1.2,
@@ -1433,7 +1437,10 @@ export const NativeReadingRenderer = forwardRef<
               </Text>
               <View
                 style={{
-                  backgroundColor: "rgba(181, 118, 20, 0.25)",
+                  backgroundColor: rgbaToken(
+                    colorTokens.semantic.warningRgb,
+                    0.25,
+                  ),
                   flex: 1,
                   height: 1,
                 }}
@@ -1442,7 +1449,7 @@ export const NativeReadingRenderer = forwardRef<
 
             <Text
               style={{
-                color: "#1b1f24",
+                color: colorTokens.text.primary,
                 fontFamily: "Merriweather",
                 fontSize: 32,
                 fontWeight: "700",
@@ -1457,9 +1464,9 @@ export const NativeReadingRenderer = forwardRef<
             {item.metaLine ? (
               <Text
                 style={{
-                  borderTopColor: "rgba(28, 28, 30, 0.12)",
+                  borderTopColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12),
                   borderTopWidth: 1,
-                  color: "#6b7280",
+                  color: colorTokens.text.muted,
                   fontFamily: "monospace",
                   fontSize: 11,
                   letterSpacing: 0.8,
@@ -1541,7 +1548,10 @@ export const NativeReadingRenderer = forwardRef<
         >
           <Text
             style={{
-              color: item.kind === "subtitle" ? "#4b5563" : "#1b1f24",
+              color:
+                item.kind === "subtitle"
+                  ? colorTokens.text.secondary
+                  : colorTokens.text.primary,
               fontSize: item.kind === "subtitle" ? 18 : 26,
               lineHeight: item.kind === "subtitle" ? 28 : 34,
               fontWeight: item.kind === "subtitle" ? "400" : "700",
@@ -1701,10 +1711,10 @@ export const NativeReadingRenderer = forwardRef<
 
 const styles = StyleSheet.create({
   list: {
-    backgroundColor: "#f4f5f7",
+    ...surfaceStyles.pageBackground,
   },
   contentContainer: {
-    backgroundColor: "#f4f5f7",
+    ...surfaceStyles.pageBackground,
     paddingBottom: 72,
   },
 });

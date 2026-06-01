@@ -140,4 +140,28 @@ describe("style-audit", () => {
       "src/features/nav/LegacyCard.tsx: found 2 hardcoded color literal(s), allowlist permits 1; migrate new literals to generated ui-tokens",
     );
   });
+
+  it("rejects named NativeWind palette color utilities in product UI", () => {
+    const root = createFixture({
+      "src/components/ImageLightbox.tsx":
+        'export const cls = "bg-black text-white border-white/10 bg-red-500";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toContain(
+      "src/components/ImageLightbox.tsx: found 4 named palette color utility class(es); use generated ui-tokens, colorTokens, or nativeWindFallbacks",
+    );
+  });
+
+  it("allows semantic design-token utility classes", () => {
+    const root = createFixture({
+      "src/components/SemanticCard.tsx":
+        'export const cls = "bg-bg-surface text-text-primary border-border-default bg-accent-primary text-category-blue";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toEqual([]);
+  });
 });

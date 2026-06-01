@@ -39,6 +39,7 @@ import { buildAuthenticatedSseOptions } from "../../src/lib/authenticatedSse";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 
 const OverviewView = ({ data, isLoading, onStart }: any) => {
   // data.overview can be:
@@ -58,7 +59,7 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
       >
         {isLoading && !hasOverview ? (
           <View className="items-center py-8">
-            <ActivityIndicator color="#1b1f24" size="large" />
+            <ActivityIndicator color={colorTokens.text.primary} size="large" />
             <Text className="text-text-muted mt-4 text-sm">
               Generating overview...
             </Text>
@@ -103,7 +104,7 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
         disabled={isLoading}
         style={{ opacity: isLoading ? 0.5 : 1 }}
       >
-        <Play size={20} color="#ffffff" fill="#ffffff" />
+        <Play size={20} color={colorTokens.text.inverse} fill={colorTokens.text.inverse} />
         <Text className="text-bg-base font-bold ml-2 text-lg">
           START STUDYING
         </Text>
@@ -160,12 +161,12 @@ const MobileExplanationCard = ({
 
   return (
     <View
-      className="mt-6 rounded-xl overflow-hidden border border-white/10"
+      className="mt-6 rounded-xl overflow-hidden border"
       style={[nativeWindFallbacks.whiteBorder10, nativeWindFallbacks.bgSurface80]}
     >
       {/* Header */}
       <View
-        className="p-4 border-b border-white/5 flex-row justify-between items-center"
+        className="p-4 border-b flex-row justify-between items-center"
         style={[
           nativeWindFallbacks.whiteBottomBorder05,
           nativeWindFallbacks.bgElevated30,
@@ -173,8 +174,11 @@ const MobileExplanationCard = ({
       >
         <View className="flex-row items-center gap-3">
           <View
-            className={`p-2 rounded-lg border border-white/5 ${config.bgColor}`}
-            style={{ backgroundColor: "rgba(255,255,255,0.05)" }}
+            className={`p-2 rounded-lg border ${config.bgColor}`}
+            style={[
+              nativeWindFallbacks.whiteBorder05,
+              { backgroundColor: rgbaToken(colorTokens.core.whiteRgb, 0.05) },
+            ]}
           >
             <Icon size={16} color={getColorHex(config.color)} />
           </View>
@@ -200,7 +204,7 @@ const MobileExplanationCard = ({
       {/* Content */}
       <View className="p-4 min-h-[100px]">
         {simplifiedText ? (
-          <SimpleMarkdown style={{ color: "#1b1f24", fontSize: 16 }}>
+          <SimpleMarkdown style={{ color: colorTokens.text.primary, fontSize: 16 }}>
             {simplifiedText}
           </SimpleMarkdown>
         ) : (
@@ -217,7 +221,7 @@ const MobileExplanationCard = ({
       {/* Actions (Integrated) */}
       {!isSimplifying && simplifiedText && (
         <View
-          className="p-4 border-t border-white/5 flex-row gap-3 justify-center"
+          className="p-4 border-t flex-row gap-3 justify-center"
           style={nativeWindFallbacks.whiteTopBorder05}
         >
           <TouchableOpacity
@@ -225,8 +229,8 @@ const MobileExplanationCard = ({
             disabled={simplifyStage >= 4}
             className={`flex-1 py-3 px-4 rounded-lg border flex-row justify-center items-center ${
               simplifyStage < 4
-                ? "border-white/10"
-                : "border-white/5 bg-transparent opacity-50"
+                ? ""
+                : "bg-transparent opacity-50"
             }`}
             style={
               simplifyStage < 4
@@ -236,7 +240,11 @@ const MobileExplanationCard = ({
           >
             <HelpCircle
               size={16}
-              color={simplifyStage < 4 ? "#9CA3AF" : "#4B5563"}
+              color={
+                simplifyStage < 4
+                  ? colorTokens.accent.secondaryHex
+                  : colorTokens.text.secondary
+              }
               style={{ marginRight: 8 }}
             />
             <Text
@@ -252,7 +260,7 @@ const MobileExplanationCard = ({
             onPress={() => onSimplifiedResponse(true)}
             className={`flex-1 py-3 px-4 rounded-lg flex-row justify-center items-center ${config.bgColor}`}
           >
-            <CheckCircle size={16} color="#121212" style={{ marginRight: 8 }} />
+            <CheckCircle size={16} color={colorTokens.text.primary} style={{ marginRight: 8 }} />
             <Text className="font-bold uppercase text-xs text-bg-base">
               {simplifyStage === 4 ? "Understood" : "Got it"}
             </Text>
@@ -265,11 +273,11 @@ const MobileExplanationCard = ({
 
 // Helper to extract hex color from tailwind class (approximate)
 const getColorHex = (className: string) => {
-  if (className.includes("accent-success")) return "#1b1f24";
-  if (className.includes("category-blue")) return "#60A5FA";
-  if (className.includes("category-indigo")) return "#818CF8";
-  if (className.includes("category-red")) return "#F87171";
-  return "#1b1f24";
+  if (className.includes("accent-success")) return colorTokens.semantic.success;
+  if (className.includes("category-blue")) return colorTokens.semantic.info;
+  if (className.includes("category-indigo")) return colorTokens.accent.infoHex;
+  if (className.includes("category-red")) return colorTokens.semantic.danger;
+  return colorTokens.text.primary;
 };
 
 const RenderedSentence = ({ text, collocations, onWordClick }: any) => {
@@ -355,7 +363,7 @@ const StudyingView = ({
     <View className="flex-1">
       {/* Progress Info Header */}
       <View
-        className="px-6 py-3 flex-row justify-between items-center border-b border-white/5"
+        className="px-6 py-3 flex-row justify-between items-center border-b"
         style={nativeWindFallbacks.whiteBottomBorder05}
       >
         <Text className="text-xs font-bold text-text-muted uppercase tracking-wider">
@@ -370,7 +378,7 @@ const StudyingView = ({
       </View>
 
       <View
-        className="px-6 py-2 border-b border-white/5"
+        className="px-6 py-2 border-b"
         style={nativeWindFallbacks.whiteBottomBorder05}
       >
         <CollocationLevelSwitch
@@ -423,7 +431,7 @@ const StudyingView = ({
               style={nativeWindFallbacks.borderDefault}
               onPress={onUnclear}
             >
-              <HelpCircle size={20} color="#1b1f24" className="mr-2" />
+              <HelpCircle size={20} color={colorTokens.text.primary} className="mr-2" />
               <Text className="text-text-primary font-bold uppercase text-sm">
                 Unclear
               </Text>
@@ -432,7 +440,7 @@ const StudyingView = ({
               className="flex-1 bg-accent-primary py-4 rounded-xl items-center flex-row justify-center"
               onPress={onClear}
             >
-              <CheckCircle size={20} color="#121212" className="mr-2" />
+              <CheckCircle size={20} color={colorTokens.text.primary} className="mr-2" />
               <Text className="text-bg-base font-bold uppercase text-sm">
                 Clear
               </Text>
@@ -446,7 +454,7 @@ const StudyingView = ({
 
 const CompletedView = ({ stats, onFinish }: any) => (
   <View className="flex-1 p-6 items-center justify-center">
-    <CheckCircle size={64} color="#1b1f24" />
+    <CheckCircle size={64} color={colorTokens.text.primary} />
     <Text className="text-2xl font-serif font-bold text-text-primary mt-6 mb-2">
       Session Complete!
     </Text>
@@ -924,7 +932,7 @@ export default function StudyScreen() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#4b5563" size={24} />
+          <ChevronLeft color={colorTokens.text.secondary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-sm">
           Sentence Study
@@ -934,7 +942,7 @@ export default function StudyScreen() {
       <View className="flex-1">
         {view === "LOADING" && (
           <View className="flex-1 justify-center items-center">
-            <ActivityIndicator color="#1b1f24" size="large" />
+            <ActivityIndicator color={colorTokens.text.primary} size="large" />
           </View>
         )}
 

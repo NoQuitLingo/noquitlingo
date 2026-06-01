@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
 
 export default function PerformanceDebugScreen() {
   const router = useRouter();
@@ -27,14 +28,14 @@ export default function PerformanceDebugScreen() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#4b5563" size={24} />
+          <ChevronLeft color={colorTokens.text.secondary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2">Review Debug</Text>
       </View>
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#1b1f24" />
+          <ActivityIndicator size="large" color={colorTokens.text.primary} />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">

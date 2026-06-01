@@ -13,6 +13,7 @@ import {
   type MemoryCurveData,
   type PodcastChannelEntry,
 } from "../../features/performance/components/PerformanceWidgets";
+import { surfaceStyles } from "../../styles/surfaces";
 
 const meta = {
   title: "Patterns/Performance/Widgets",
@@ -134,7 +135,7 @@ const weakMemoryCurve: MemoryCurveData = {
 };
 
 const StoryScroll = ({ children }: { children: React.ReactNode }) => (
-  <ScrollView className="flex-1 bg-bg-base p-4">
+  <ScrollView className="flex-1 bg-bg-base p-4" style={surfaceStyles.page}>
     <View className="pb-8">{children}</View>
   </ScrollView>
 );

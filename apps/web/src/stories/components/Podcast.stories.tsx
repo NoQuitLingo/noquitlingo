@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { tokens as generatedTokens } from "@lumoralingo/ui-tokens/generated/ts";
 import { Download, Heart, ListPlus } from "lucide-react";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
@@ -23,8 +24,24 @@ type Story = StoryObj<typeof meta>;
 const noop = () => {};
 const asyncNoop = async () => {};
 
-const podcastArtwork =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 160'%3E%3Crect width='160' height='160' rx='28' fill='%23141a2b'/%3E%3Ccircle cx='80' cy='78' r='42' fill='%235eead4' opacity='.2'/%3E%3Cpath d='M54 111V62a26 26 0 0 1 52 0v49' fill='none' stroke='%235eead4' stroke-width='10' stroke-linecap='round'/%3E%3Crect x='43' y='76' width='22' height='40' rx='10' fill='%23a78bfa'/%3E%3Crect x='95' y='76' width='22' height='40' rx='10' fill='%23a78bfa'/%3E%3C/svg%3E";
+const getColorToken = (path: string) => {
+  const row = generatedTokens.find((token) => token.path.join(".") === path);
+  if (!row || typeof row.resolvedValue !== "string") {
+    throw new Error(`Missing generated color token: ${path}`);
+  }
+
+  return row.resolvedValue;
+};
+
+const artworkColors = {
+  base: getColorToken("color.bg.base"),
+  primary: getColorToken("color.accent.primary"),
+  secondary: getColorToken("color.accent.secondary"),
+};
+
+const podcastArtwork = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><rect width="160" height="160" rx="28" fill="${artworkColors.base}"/><circle cx="80" cy="78" r="42" fill="${artworkColors.primary}" opacity=".2"/><path d="M54 111V62a26 26 0 0 1 52 0v49" fill="none" stroke="${artworkColors.primary}" stroke-width="10" stroke-linecap="round"/><rect x="43" y="76" width="22" height="40" rx="10" fill="${artworkColors.secondary}"/><rect x="95" y="76" width="22" height="40" rx="10" fill="${artworkColors.secondary}"/></svg>`,
+)}`;
 
 const fixtureEpisode = {
   id: 501,

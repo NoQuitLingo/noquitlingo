@@ -51,6 +51,7 @@ import {
 } from "../src/utils/mobileAudio";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
+import { colorTokens } from "../src/styles/tokens";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";
 type VoiceOption = string | { id: string; name: string };
@@ -85,10 +86,10 @@ function getVoiceLabel(voice: VoiceOption | undefined): string {
 }
 
 function getProviderAccent(provider: Provider): string {
-  if (provider === "deepgram") return "#7c3aed";
-  if (provider === "google") return "#2563eb";
-  if (provider === "elevenlabs") return "#ea580c";
-  return "#0891b2";
+  if (provider === "deepgram") return colorTokens.accent.infoHex;
+  if (provider === "google") return colorTokens.semantic.info;
+  if (provider === "elevenlabs") return colorTokens.semantic.warning;
+  return colorTokens.semantic.success;
 }
 
 export default function VoiceLabRoute() {
@@ -485,10 +486,10 @@ export default function VoiceLabRoute() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#1b1f24" size={24} />
+          <ChevronLeft color={colorTokens.text.primary} size={24} />
         </TouchableOpacity>
         <View className="flex-row items-center">
-          <Beaker size={16} color="#1b1f24" />
+          <Beaker size={16} color={colorTokens.text.primary} />
           <Text className="text-text-primary font-bold ml-2 text-base">
             Voice Lab
           </Text>
@@ -500,9 +501,9 @@ export default function VoiceLabRoute() {
           style={nativeWindFallbacks.borderDefault}
         >
           {isFetching ? (
-            <ActivityIndicator size="small" color="#1b1f24" />
+            <ActivityIndicator size="small" color={colorTokens.text.primary} />
           ) : (
-            <RefreshCw color="#1b1f24" size={16} />
+            <RefreshCw color={colorTokens.text.primary} size={16} />
           )}
         </TouchableOpacity>
       </View>
@@ -589,7 +590,7 @@ export default function VoiceLabRoute() {
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center mb-3">
-            <Volume2 size={16} color="#1b1f24" />
+            <Volume2 size={16} color={colorTokens.text.primary} />
             <Text className="text-text-primary font-bold ml-2">TTS Check</Text>
           </View>
           <TextInput
@@ -598,7 +599,7 @@ export default function VoiceLabRoute() {
             className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary mb-3"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Enter text"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             multiline
           />
           <View className="flex-row flex-wrap gap-2 mb-3">
@@ -674,7 +675,7 @@ export default function VoiceLabRoute() {
             style={nativeWindFallbacks.primarySoft}
           >
             {loadingTts ? (
-              <ActivityIndicator size="small" color="#1b1f24" />
+              <ActivityIndicator size="small" color={colorTokens.text.primary} />
             ) : (
               <Text className="text-accent-primary text-xs font-bold uppercase">
                 Generate And Play Audio
@@ -688,7 +689,7 @@ export default function VoiceLabRoute() {
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center mb-3">
-            <Mic size={16} color="#1b1f24" />
+            <Mic size={16} color={colorTokens.text.primary} />
             <Text className="text-text-primary font-bold ml-2">STT Check</Text>
           </View>
           <Text className="text-text-muted text-xs leading-5 mb-3">
@@ -740,7 +741,7 @@ export default function VoiceLabRoute() {
               }
             >
               {loadingStt ? (
-                <ActivityIndicator size="small" color="#2563eb" />
+                <ActivityIndicator size="small" color={colorTokens.semantic.info} />
               ) : (
                 <Text className="text-accent-info text-xs font-bold uppercase">
                   Transcribe Capture
@@ -767,7 +768,7 @@ export default function VoiceLabRoute() {
         >
           <View className="flex-row items-center justify-between mb-3">
             <View className="flex-row items-center">
-              <Radio size={16} color="#1b1f24" />
+              <Radio size={16} color={colorTokens.text.primary} />
               <Text className="text-text-primary font-bold ml-2">
                 Live Probe
               </Text>
@@ -818,7 +819,7 @@ export default function VoiceLabRoute() {
               style={nativeWindFallbacks.borderDefault}
             >
               <View className="flex-row items-center">
-                <Send size={14} color="#1b1f24" />
+                <Send size={14} color={colorTokens.text.primary} />
                 <Text className="text-text-primary text-xs font-bold uppercase ml-2">
                   Send Ping
                 </Text>
@@ -852,7 +853,7 @@ export default function VoiceLabRoute() {
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center mb-3">
-            <Bot size={16} color="#2563eb" />
+            <Bot size={16} color={colorTokens.semantic.info} />
             <Text className="text-text-primary font-bold ml-2">
               LLM Loop Test
             </Text>
@@ -863,7 +864,7 @@ export default function VoiceLabRoute() {
             className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Ask something"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             multiline
           />
           <TouchableOpacity
@@ -873,7 +874,7 @@ export default function VoiceLabRoute() {
             style={nativeWindFallbacks.infoSoft}
           >
             {loadingLlm ? (
-              <ActivityIndicator size="small" color="#2563eb" />
+              <ActivityIndicator size="small" color={colorTokens.semantic.info} />
             ) : (
               <Text className="text-accent-info text-xs font-bold uppercase">
                 Run LLM Test
@@ -897,7 +898,7 @@ export default function VoiceLabRoute() {
           className="bg-bg-surface border border-border-default rounded-xl p-4 flex-row items-center justify-center"
           style={nativeWindFallbacks.borderDefault}
         >
-          <Mic size={16} color="#1b1f24" />
+          <Mic size={16} color={colorTokens.text.primary} />
           <Text className="text-text-primary font-bold ml-2">
             Open Voice Mode Conversation
           </Text>

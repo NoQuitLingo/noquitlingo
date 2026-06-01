@@ -49,52 +49,56 @@ import { mobileRoutes } from "../src/navigation/routes";
 import { DesignSystemSettingsRow } from "../src/features/settings/DesignSystemSettingsRow";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
+import { colorTokens, rgbaToken } from "../src/styles/tokens";
 
 const styles = StyleSheet.create({
   sectionShell: {
-    backgroundColor: "rgba(249, 250, 251, 0.96)",
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.96),
     borderRadius: 24,
     padding: 6,
     borderWidth: 1,
-    borderColor: "#e8ebf0",
-    shadowColor: "#1b1f24",
+    borderColor: colorTokens.border.subtle,
+    shadowColor: colorTokens.text.primary,
     shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
   rowShell: {
-    backgroundColor: "rgba(244, 245, 247, 0.6)",
+    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.6),
     borderRadius: 12,
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: "#eef1f5",
+    borderColor: colorTokens.bg.subtle,
   },
   textInputShell: {
-    backgroundColor: "rgba(244, 245, 247, 0.8)",
+    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.8),
     borderWidth: 1,
-    borderColor: "#eef1f5",
+    borderColor: colorTokens.bg.subtle,
   },
   strongSurface: {
-    backgroundColor: "rgba(249, 250, 251, 0.96)",
+    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.96),
     borderWidth: 1,
-    borderColor: "#e8ebf0",
-    shadowColor: "#1b1f24",
+    borderColor: colorTokens.border.subtle,
+    shadowColor: colorTokens.text.primary,
     shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
   cacheProgressFill: {
-    backgroundColor: "#1b1f24",
+    backgroundColor: colorTokens.text.primary,
     borderRadius: 999,
     height: "100%",
   },
   cacheProgressTrack: {
-    backgroundColor: "#e8ebf0",
+    backgroundColor: colorTokens.border.subtle,
     borderRadius: 999,
     height: 8,
     overflow: "hidden",
+  },
+  modalScrim: {
+    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.8),
   },
   disabledControl: {
     opacity: 0.5,
@@ -603,14 +607,14 @@ export default function SettingsScreen() {
       style={styles.rowShell}
     >
       <View className="flex-row items-center">
-        <Icon size={20} color="#6b7280" />
+        <Icon size={20} color={colorTokens.text.muted} />
         <Text className="text-text-primary ml-3 font-medium">{label}</Text>
       </View>
       <View className="flex-row items-center">
         {isSwitch ? (
           <Switch
-            trackColor={{ false: "#333", true: "#1b1f24" }}
-            thumbColor={switchValue ? "#ffffff" : "#f4f3f4"}
+            trackColor={{ false: colorTokens.text.secondary, true: colorTokens.text.primary }}
+            thumbColor={switchValue ? colorTokens.bg.elevated : colorTokens.bg.base}
             onValueChange={onSwitch}
             value={switchValue}
           />
@@ -619,7 +623,7 @@ export default function SettingsScreen() {
             {value && (
               <Text className="text-text-secondary text-sm mr-2">{value}</Text>
             )}
-            <ChevronRight size={16} color="#6b7280" />
+            <ChevronRight size={16} color={colorTokens.text.muted} />
           </>
         )}
       </View>
@@ -669,12 +673,12 @@ export default function SettingsScreen() {
             style={styles.rowShell}
           >
             <View className="flex-row items-center">
-              <Plus size={20} color="#6b7280" />
+              <Plus size={20} color={colorTokens.text.muted} />
               <Text className="text-text-primary ml-3 font-medium">
                 Add Account
               </Text>
             </View>
-            <ChevronRight size={16} color="#6b7280" />
+            <ChevronRight size={16} color={colorTokens.text.muted} />
           </TouchableOpacity>
 
           {accounts.length > 0 ? (
@@ -720,7 +724,7 @@ export default function SettingsScreen() {
                           style={nativeWindFallbacks.borderDefault}
                         >
                           <View className="flex-row items-center">
-                            <ArrowLeftRight size={12} color="#1b1f24" />
+                            <ArrowLeftRight size={12} color={colorTokens.text.primary} />
                             <Text className="text-text-primary text-[10px] font-bold uppercase ml-1">
                               {isSwitching ? "Switching" : "Switch"}
                             </Text>
@@ -737,7 +741,7 @@ export default function SettingsScreen() {
                         style={nativeWindFallbacks.borderDefault}
                       >
                         <View className="flex-row items-center">
-                          <Trash2 size={12} color="#FF0055" />
+                          <Trash2 size={12} color={colorTokens.semantic.danger} />
                           <Text className="text-accent-danger text-[10px] font-bold uppercase ml-1">
                             {isRemoving ? "Deleting" : "Delete"}
                           </Text>
@@ -838,9 +842,9 @@ export default function SettingsScreen() {
               >
                 <View className="flex-row items-center justify-center">
                   {wordbookBusy ? (
-                    <ActivityIndicator size="small" color="#1b1f24" />
+                    <ActivityIndicator size="small" color={colorTokens.text.primary} />
                   ) : (
-                    <Upload size={14} color="#1b1f24" />
+                    <Upload size={14} color={colorTokens.text.primary} />
                   )}
                   <Text className="ml-2 text-accent-primary text-xs font-bold uppercase">
                     {wordbookBusy ? "Working..." : "Import File"}
@@ -855,7 +859,7 @@ export default function SettingsScreen() {
                 className="rounded-xl border border-border-subtle bg-bg-base px-3 py-3"
                 style={nativeWindFallbacks.borderSubtle}
               >
-                <RefreshCw size={14} color="#6b7280" />
+                <RefreshCw size={14} color={colorTokens.text.muted} />
               </TouchableOpacity>
             </View>
 
@@ -904,7 +908,7 @@ export default function SettingsScreen() {
                         <View className="flex-row items-center">
                           <BookOpen
                             size={14}
-                            color={book.is_active ? "#1b1f24" : "#6b7280"}
+                            color={book.is_active ? colorTokens.text.primary : colorTokens.text.muted}
                           />
                           <Text className="ml-2 text-text-primary font-medium">
                             {book.name}
@@ -950,7 +954,7 @@ export default function SettingsScreen() {
                           className="rounded-lg border border-border-subtle bg-bg-surface px-2.5 py-1.5"
                           style={nativeWindFallbacks.borderSubtle}
                         >
-                          <Trash2 size={12} color="#6b7280" />
+                          <Trash2 size={12} color={colorTokens.text.muted} />
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -992,7 +996,7 @@ export default function SettingsScreen() {
                   className={formInputClass}
                   style={styles.textInputShell}
                   placeholder="https://your-domain.com"
-                  placeholderTextColor="#6b7280"
+                  placeholderTextColor={colorTokens.text.muted}
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
@@ -1031,7 +1035,7 @@ export default function SettingsScreen() {
             <View className="flex-row items-start justify-between gap-3">
               <View className="flex-1">
                 <View className="flex-row items-center">
-                  <Cloud size={20} color="#6b7280" />
+                  <Cloud size={20} color={colorTokens.text.muted} />
                   <Text className="text-text-primary ml-3 font-semibold">
                     Playback Cache
                   </Text>
@@ -1071,9 +1075,9 @@ export default function SettingsScreen() {
               >
                 <View className="flex-row items-center justify-center">
                   {playbackCacheBusy ? (
-                    <ActivityIndicator size="small" color="#1b1f24" />
+                    <ActivityIndicator size="small" color={colorTokens.text.primary} />
                   ) : (
-                    <RefreshCw size={14} color="#1b1f24" />
+                    <RefreshCw size={14} color={colorTokens.text.primary} />
                   )}
                   <Text className="ml-2 text-text-primary text-xs font-bold uppercase">
                     Refresh
@@ -1095,7 +1099,7 @@ export default function SettingsScreen() {
                 <View className="flex-row items-center justify-center">
                   <Trash2
                     size={14}
-                    color={playbackCacheAvailable ? "#FF0055" : "#6b7280"}
+                    color={playbackCacheAvailable ? colorTokens.semantic.danger : colorTokens.text.muted}
                   />
                   <Text
                     className={`ml-2 text-xs font-bold uppercase ${
@@ -1123,7 +1127,7 @@ export default function SettingsScreen() {
           className="bg-bg-surface p-4 rounded-2xl flex-row items-center justify-center mb-10"
           style={styles.strongSurface}
         >
-          <LogOut size={20} color="#FF0055" />
+          <LogOut size={20} color={colorTokens.semantic.danger} />
           <Text className="text-accent-danger font-bold ml-2">Log Out</Text>
         </TouchableOpacity>
 
@@ -1139,7 +1143,10 @@ export default function SettingsScreen() {
         visible={passwordModalVisible}
         onRequestClose={() => setPasswordModalVisible(false)}
       >
-        <View className="flex-1 justify-center items-center bg-black/80 p-4">
+        <View
+          className="flex-1 justify-center items-center p-4"
+          style={styles.modalScrim}
+        >
           <View
             className="bg-bg-surface w-full max-w-sm rounded-2xl p-6"
             style={styles.strongSurface}
@@ -1149,7 +1156,7 @@ export default function SettingsScreen() {
                 Change Password
               </Text>
               <TouchableOpacity onPress={() => setPasswordModalVisible(false)}>
-                <X size={24} color="#6b7280" />
+                <X size={24} color={colorTokens.text.muted} />
               </TouchableOpacity>
             </View>
 
@@ -1164,7 +1171,7 @@ export default function SettingsScreen() {
                   onChangeText={setOldPassword}
                   className="rounded-xl p-4 text-text-primary"
                   style={styles.textInputShell}
-                  placeholderTextColor="#6b7280"
+                  placeholderTextColor={colorTokens.text.muted}
                 />
               </View>
               <View>
@@ -1177,7 +1184,7 @@ export default function SettingsScreen() {
                   onChangeText={setNewPassword}
                   className="rounded-xl p-4 text-text-primary"
                   style={styles.textInputShell}
-                  placeholderTextColor="#6b7280"
+                  placeholderTextColor={colorTokens.text.muted}
                 />
               </View>
             </View>

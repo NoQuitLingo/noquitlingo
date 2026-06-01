@@ -1,6 +1,7 @@
 import React from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import type { NativeImageNode } from "./types";
+import { colorTokens } from "../../../styles/tokens";
 
 const DEFAULT_IMAGE_ASPECT_RATIO = 1.6;
 
@@ -95,8 +96,8 @@ export function NativeImageBlock({
           overflow: "hidden",
           borderRadius: 16,
           borderWidth: 1,
-          borderColor: "#dde1e7",
-          backgroundColor: "#ffffff",
+          borderColor: colorTokens.border.default,
+          backgroundColor: colorTokens.bg.elevated,
         }}
       >
         <Image
@@ -105,7 +106,7 @@ export function NativeImageBlock({
           style={{
             width: "100%",
             aspectRatio,
-            backgroundColor: "#e5e7eb",
+            backgroundColor: colorTokens.border.subtle,
           }}
         />
         {node.caption ? (
@@ -115,7 +116,7 @@ export function NativeImageBlock({
               paddingVertical: 10,
               fontSize: 12,
               lineHeight: 18,
-              color: "#4b5563",
+              color: colorTokens.text.secondary,
               fontStyle: "italic",
             }}
           >

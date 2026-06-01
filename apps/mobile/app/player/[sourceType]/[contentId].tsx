@@ -47,6 +47,7 @@ import {
 } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../src/styles/surfaces";
+import { colorTokens, rgbaToken } from "../../../src/styles/tokens";
 import { audioService } from "../../../src/services/AudioService";
 import { useWordExplainer } from "../../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../../src/components/DictionaryModal";
@@ -1119,7 +1120,7 @@ export default function UnifiedPlayerRoute() {
         className="flex-1 items-center justify-center bg-bg-base"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator size="large" color="#1b1f24" />
+        <ActivityIndicator size="large" color={colorTokens.text.primary} />
       </View>
     );
   }
@@ -1130,7 +1131,7 @@ export default function UnifiedPlayerRoute() {
         className="flex-1 bg-bg-base items-center justify-center px-6"
         style={surfaceStyles.page}
       >
-        <CircleAlert size={28} color="#ff4d4f" />
+        <CircleAlert size={28} color={colorTokens.semantic.danger} />
         <Text className="text-accent-danger font-bold mt-3 mb-2">
           Failed to load player
         </Text>
@@ -1152,7 +1153,7 @@ export default function UnifiedPlayerRoute() {
           className="w-10 h-10 rounded-full bg-bg-surface border border-border-default items-center justify-center -ml-1"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ChevronLeft size={24} color="#4b5563" />
+          <ChevronLeft size={24} color={colorTokens.text.secondary} />
         </TouchableOpacity>
         <View className="ml-3 flex-1">
           <Text className="text-text-muted text-[10px] uppercase">
@@ -1226,7 +1227,7 @@ export default function UnifiedPlayerRoute() {
               className="h-9 px-3 rounded-lg bg-bg-elevated border border-border-default flex-row items-center"
               style={nativeWindFallbacks.borderDefault}
             >
-              <Settings2 size={14} color="#4b5563" />
+              <Settings2 size={14} color={colorTokens.text.secondary} />
               <Text className="ml-1.5 text-text-secondary text-[10px] uppercase font-bold">
                 Tools
               </Text>
@@ -1329,7 +1330,12 @@ export default function UnifiedPlayerRoute() {
               disabled={!isAudioReady}
               onPress={() => void seekAudio(currentAudioSeconds - 15)}
             >
-              <SkipBack size={18} color={isAudioReady ? "#4b5563" : "#9ca3af"} />
+              <SkipBack
+                size={18}
+                color={
+                  isAudioReady ? colorTokens.text.secondary : colorTokens.text.muted
+                }
+              />
             </TouchableOpacity>
             <TouchableOpacity
               className="w-14 h-14 rounded-full bg-accent-primary items-center justify-center"
@@ -1337,11 +1343,11 @@ export default function UnifiedPlayerRoute() {
               disabled={!isAudioReady || isAudioControlBusy}
             >
               {isAudioControlBusy ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={colorTokens.core.white} />
               ) : isAudioPlaying ? (
-                <Pause size={22} color="#ffffff" />
+                <Pause size={22} color={colorTokens.core.white} />
               ) : (
-                <Play size={22} color="#ffffff" />
+                <Play size={22} color={colorTokens.core.white} />
               )}
             </TouchableOpacity>
             <TouchableOpacity
@@ -1350,7 +1356,12 @@ export default function UnifiedPlayerRoute() {
               disabled={!isAudioReady}
               onPress={() => void seekAudio(currentAudioSeconds + 15)}
             >
-              <SkipForward size={18} color={isAudioReady ? "#4b5563" : "#9ca3af"} />
+              <SkipForward
+                size={18}
+                color={
+                  isAudioReady ? colorTokens.text.secondary : colorTokens.text.muted
+                }
+              />
             </TouchableOpacity>
           </View>
         ) : (
@@ -1378,8 +1389,8 @@ export default function UnifiedPlayerRoute() {
           ]}
         >
           <View className="items-center gap-1">
-            <ListChecks size={16} color="#4b5563" />
-            <ArrowLeft size={16} color="#4b5563" />
+            <ListChecks size={16} color={colorTokens.text.secondary} />
+            <ArrowLeft size={16} color={colorTokens.text.secondary} />
           </View>
         </TouchableOpacity>
       ) : null}
@@ -1392,7 +1403,7 @@ export default function UnifiedPlayerRoute() {
       >
         <View
           className="flex-1 justify-end"
-          style={{ backgroundColor: "rgba(27, 31, 36, 0.28)" }}
+          style={{ backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.28) }}
         >
           <Pressable
             accessibilityRole="button"
@@ -1423,7 +1434,7 @@ export default function UnifiedPlayerRoute() {
                 className="h-9 w-9 rounded-full bg-bg-surface border border-border-default items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
               >
-                <ArrowLeft size={16} color="#4b5563" />
+                <ArrowLeft size={16} color={colorTokens.text.secondary} />
               </TouchableOpacity>
             </View>
 
@@ -1481,7 +1492,7 @@ export default function UnifiedPlayerRoute() {
       >
         <View
           className="flex-1 items-center justify-center px-4"
-          style={{ backgroundColor: "rgba(27, 31, 36, 0.28)" }}
+          style={{ backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.28) }}
         >
           <Pressable
             accessibilityRole="button"
@@ -1511,7 +1522,7 @@ export default function UnifiedPlayerRoute() {
                 className="h-9 w-9 rounded-full bg-bg-surface border border-border-default items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
               >
-                <ArrowRight size={16} color="#4b5563" />
+                <ArrowRight size={16} color={colorTokens.text.secondary} />
               </TouchableOpacity>
             </View>
 

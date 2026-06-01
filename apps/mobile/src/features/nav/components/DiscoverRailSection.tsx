@@ -11,6 +11,7 @@ import {
 } from "@lumoralingo/api";
 
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { colorTokens } from "../../../styles/tokens";
 import {
   buildImageSource,
   PODCAST_SOURCE_ENTRY_PATH,
@@ -18,8 +19,8 @@ import {
 } from "../../../utils/navHelpers";
 import { type DiscoverMarqueeItem } from "../navTypes";
 
-const COLOR_ICON_PRIMARY = "#1b1f24";
-const COLOR_ICON_MUTED = "#4b5563";
+const COLOR_ICON_PRIMARY = colorTokens.text.primary;
+const COLOR_ICON_MUTED = colorTokens.text.secondary;
 
 export function DiscoverRailSection({
   isNoHistoryDiscoverRailActive,
@@ -88,7 +89,7 @@ export function DiscoverRailSection({
 
       {subscribeError || discoverErrorMessage ? (
         <View
-          className="mb-3 rounded-2xl border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2"
+          className="mb-3 rounded-2xl border px-3 py-2"
           style={nativeWindFallbacks.warningSubtle}
         >
           <Text className="text-semantic-warning text-xs">
@@ -233,7 +234,7 @@ export function DiscoverRailSection({
                               {item.supports.slice(0, 2).map((mode) => (
                                 <View
                                   key={`${item.key}-${mode}`}
-                                  className="mr-1 rounded-full border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5"
+                                  className="mr-1 rounded-full border px-2 py-0.5"
                                   style={nativeWindFallbacks.primarySubtle}
                                 >
                                   <Text className="text-accent-primary text-[9px] font-bold uppercase">

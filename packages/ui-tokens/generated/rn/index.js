@@ -39,10 +39,19 @@ export const colorTokens = {
     danger: "#c62828",
     warning: "#b26a00",
     info: "#2563eb",
+    successContainer: "#e8f5e9",
+    dangerContainer: "#fdecea",
+    warningContainer: "#fff3e0",
+    infoContainer: "#e8f0ff",
     successRgb: "46, 125, 50",
     dangerRgb: "198, 40, 40",
     warningRgb: "178, 106, 0",
     infoRgb: "37, 99, 235"
+  },
+  study: {
+    highlightBg: "#ffc000",
+    highlightBgRgb: "255, 192, 0",
+    highlightBorder: "#e6a817"
   }
 };
 export const spacingTokens = {

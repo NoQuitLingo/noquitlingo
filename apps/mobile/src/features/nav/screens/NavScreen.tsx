@@ -68,6 +68,7 @@ import {
 import { NavHomeEntrance } from "../components/NavHomeEntrance";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
+import { colorTokens } from "../../../styles/tokens";
 import { cacheProtectedCovers } from "../navCoverCache";
 import {
   COLLECTION_META,
@@ -94,9 +95,9 @@ import {
   ArrowRight,
 } from "lucide-react-native";
 
-const COLOR_ICON_PRIMARY = "#1b1f24";
-const COLOR_ICON_MUTED = "#4b5563";
-const COLOR_ICON_SUBTLE = "#6b7280";
+const COLOR_ICON_PRIMARY = colorTokens.text.primary;
+const COLOR_ICON_MUTED = colorTokens.text.secondary;
+const COLOR_ICON_SUBTLE = colorTokens.text.muted;
 
 const navScreenStyles = StyleSheet.create({
   collectionListContent: {

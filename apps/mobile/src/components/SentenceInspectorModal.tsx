@@ -10,6 +10,7 @@ import {
 import { useSentenceExplainer } from "@lumoralingo/shared";
 import { X, HelpCircle, ChevronRight, Sparkles } from "lucide-react-native";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
+import { colorTokens, rgbaToken } from "../styles/tokens";
 import {
   getSentenceInspectorType,
   SENTENCE_INSPECTOR_STAGE_LABELS,
@@ -51,7 +52,10 @@ export const SentenceInspectorModalContent = ({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-end bg-black/50">
+      <View
+        className="flex-1 justify-end"
+        style={{ backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.5) }}
+      >
         <View
           className="bg-bg-surface h-[85%] rounded-t-2xl overflow-hidden border-t border-border-default"
           style={nativeWindFallbacks.borderTopDefault}
@@ -63,7 +67,7 @@ export const SentenceInspectorModalContent = ({
           >
             <View className="flex-1 pr-4">
               <View className="flex-row items-center mb-2">
-                <HelpCircle size={14} color="#F59E0B" />
+                <HelpCircle size={14} color={colorTokens.semantic.warning} />
                 <Text className="text-accent-warning text-xs font-mono font-bold ml-2 uppercase">
                   {unclearType || "SENTENCE"} ANALYSIS
                 </Text>
@@ -76,7 +80,7 @@ export const SentenceInspectorModalContent = ({
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} className="p-2">
-              <X size={24} color="#6b7280" />
+              <X size={24} color={colorTokens.text.muted} />
             </TouchableOpacity>
           </View>
 
@@ -116,14 +120,14 @@ export const SentenceInspectorModalContent = ({
           {/* Content */}
           <View className="flex-1 p-4">
             <View className="flex-row items-center mb-4">
-              <Sparkles size={14} color="#1b1f24" />
+              <Sparkles size={14} color={colorTokens.text.primary} />
               <Text className="text-accent-primary text-xs font-bold uppercase ml-2">
                 {SENTENCE_INSPECTOR_STAGE_LABELS[currentStage]}
               </Text>
               {isLoading && (
                 <ActivityIndicator
                   size="small"
-                  color="#1b1f24"
+                  color={colorTokens.text.primary}
                   className="ml-auto"
                 />
               )}
@@ -165,7 +169,7 @@ export const SentenceInspectorModalContent = ({
                 <Text className="text-text-secondary font-bold text-xs uppercase mr-2">
                   Still Unclear? Go Deeper
                 </Text>
-                <ChevronRight size={16} color="#6b7280" />
+                <ChevronRight size={16} color={colorTokens.text.muted} />
               </TouchableOpacity>
             ) : (
               <Text className="text-center text-text-muted text-xs">

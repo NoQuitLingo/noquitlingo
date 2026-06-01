@@ -20,6 +20,7 @@ import {
 } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
 
 const PAGE_SIZE = 40;
 
@@ -68,7 +69,7 @@ export default function AnalyticsDebugScreen() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#4b5563" size={24} />
+          <ChevronLeft color={colorTokens.text.secondary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2">
           Analytics Debug
@@ -85,7 +86,7 @@ export default function AnalyticsDebugScreen() {
             className="px-3 py-2 rounded-lg border border-accent-primary/30 bg-accent-primary/10 flex-row items-center"
             style={nativeWindFallbacks.primarySoft}
           >
-            <Send size={14} color="#1b1f24" />
+            <Send size={14} color={colorTokens.text.primary} />
             <Text className="text-accent-primary text-[11px] font-bold uppercase ml-1">
               Sample
             </Text>
@@ -99,7 +100,7 @@ export default function AnalyticsDebugScreen() {
             className="px-3 py-2 rounded-lg border border-border-default bg-bg-surface flex-row items-center"
             style={nativeWindFallbacks.borderDefault}
           >
-            <RefreshCw size={14} color="#A8A8A8" />
+            <RefreshCw size={14} color={colorTokens.accent.secondaryHex} />
             <Text className="text-text-secondary text-[11px] font-bold uppercase ml-1">
               Flush
             </Text>
@@ -112,7 +113,7 @@ export default function AnalyticsDebugScreen() {
             className="px-3 py-2 rounded-lg border border-border-default bg-bg-surface flex-row items-center"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Trash2 size={14} color="#A8A8A8" />
+            <Trash2 size={14} color={colorTokens.accent.secondaryHex} />
             <Text className="text-text-secondary text-[11px] font-bold uppercase ml-1">
               Clear
             </Text>
@@ -210,7 +211,7 @@ export default function AnalyticsDebugScreen() {
               value={moduleFilter}
               onChangeText={setModuleFilter}
               placeholder="Module"
-              placeholderTextColor="#777"
+              placeholderTextColor={colorTokens.text.muted}
             />
             <TextInput
               className="flex-1 h-10 px-3 rounded-lg border border-border-default bg-bg-base text-text-primary"
@@ -218,7 +219,7 @@ export default function AnalyticsDebugScreen() {
               value={eventNameFilter}
               onChangeText={setEventNameFilter}
               placeholder="Event name"
-              placeholderTextColor="#777"
+              placeholderTextColor={colorTokens.text.muted}
             />
           </View>
 
@@ -265,7 +266,7 @@ export default function AnalyticsDebugScreen() {
 
           {eventsLoading ? (
             <View className="py-8 items-center">
-              <ActivityIndicator size="small" color="#1b1f24" />
+              <ActivityIndicator size="small" color={colorTokens.text.primary} />
             </View>
           ) : serverEvents.length === 0 ? (
             <Text className="text-text-muted text-xs">

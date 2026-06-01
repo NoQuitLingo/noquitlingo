@@ -12,6 +12,7 @@ import {
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
+import { colorTokens } from "../../../styles/tokens";
 import { DictionaryModal } from "../../../components/DictionaryModal";
 import { useWordExplainer } from "../../../hooks/useWordExplainer";
 import { useMobileReviewQueue } from "../hooks/useMobileReviewQueue";
@@ -99,7 +100,7 @@ export default function ReviewScreen() {
         className="flex-1 justify-center items-center bg-bg-base"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator color="#1b1f24" size="large" />
+        <ActivityIndicator color={colorTokens.text.primary} size="large" />
         <Text className="text-text-muted text-xs font-mono uppercase tracking-widest mt-3">
           Loading Queue...
         </Text>
@@ -144,10 +145,10 @@ export default function ReviewScreen() {
             accessibilityRole="button"
             accessibilityLabel="Back to review hub"
           >
-            <ArrowLeft size={16} color="#4b5563" />
+            <ArrowLeft size={16} color={colorTokens.text.secondary} />
           </TouchableOpacity>
           <View className="flex-row items-center gap-2">
-            <Brain size={14} color="#1b1f24" />
+            <Brain size={14} color={colorTokens.text.primary} />
             <View>
               <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">Review Queue</Text>
               <Text className="text-text-muted text-[10px] uppercase tracking-wide">

@@ -4,6 +4,7 @@ import {
   type SourceSubscriptionItem,
 } from "@lumoralingo/api";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import {
@@ -94,10 +95,10 @@ export function DiscoverSourceCard({
           : [];
   const glowStyle =
     item.source_type === "podcast"
-      ? { backgroundColor: "rgba(79, 70, 229, 0.16)" }
+      ? { backgroundColor: rgbaToken(colorTokens.accent.infoRgb, 0.16) }
       : item.source_type === "audiobook"
-        ? { backgroundColor: "rgba(180, 125, 38, 0.14)" }
-        : { backgroundColor: "rgba(28, 28, 30, 0.08)" };
+        ? { backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.14) }
+        : { backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08) };
 
   return (
     <View style={styles.discoverDeckCard} className="p-5">
@@ -144,7 +145,7 @@ export function DiscoverSourceCard({
               className="items-center"
               style={{ width: 78 }}
             >
-              <ModeIcon size={18} color="#4b5563" />
+              <ModeIcon size={18} color={colorTokens.text.secondary} />
               <Text className="mt-1 text-[11px] text-text-secondary text-center font-medium">
                 {formatModeLabel(mode)}
               </Text>
@@ -213,7 +214,7 @@ export function DiscoverSourceCard({
                     }}
                   />
                   <View
-                    className="absolute left-3 right-2 top-3 rounded-md border border-white/35 bg-white/15 px-2 py-2"
+                    className="absolute left-3 right-2 top-3 rounded-md border px-2 py-2"
                     style={nativeWindFallbacks.whiteOverlay}
                   >
                     <Text

@@ -1,6 +1,7 @@
 import { Text, TouchableOpacity, View } from "react-native";
 import { type SourceSubscriptionItem } from "@lumoralingo/api";
 import { ChevronDown, RefreshCw } from "lucide-react-native";
+import { colorTokens } from "../../../styles/tokens";
 import {
   formatSourceTypeLabel,
   getSubscriptionLabel,
@@ -58,7 +59,7 @@ export function SourceSelectorCard({
         </View>
         <ChevronDown
           size={16}
-          color="#6b7280"
+          color={colorTokens.text.muted}
           style={{
             position: "absolute",
             right: 12,
@@ -130,7 +131,7 @@ export function SourceSelectorCard({
             }
           }}
         >
-          <RefreshCw size={14} color="#ffffff" />
+          <RefreshCw size={14} color={colorTokens.text.inverse} />
           <Text className="ml-2 text-sm font-semibold text-text-inverse">
             Refresh Shelf
           </Text>

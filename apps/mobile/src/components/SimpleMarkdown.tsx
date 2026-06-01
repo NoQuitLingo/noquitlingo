@@ -1,5 +1,6 @@
 import React from "react";
 import { Text, View, StyleSheet } from "react-native";
+import { colorTokens } from "../styles/tokens";
 
 interface SimpleMarkdownProps {
   children: string;
@@ -149,7 +150,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     marginBottom: 8,
     marginTop: 12,
-    color: "#1b1f24",
+    color: colorTokens.text.primary,
   },
   compactHeader: {
     marginBottom: 4,

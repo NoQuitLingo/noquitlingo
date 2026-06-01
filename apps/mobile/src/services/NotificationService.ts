@@ -2,6 +2,7 @@ import * as Device from "expo-device";
 import type * as ExpoNotifications from "expo-notifications";
 import { Platform } from "react-native";
 import { mobileRoutes } from "../navigation/routes";
+import { colorTokens } from "../styles/tokens";
 
 type NotificationsModule = typeof ExpoNotifications;
 
@@ -70,7 +71,7 @@ class NotificationService {
           name: "Daily Reminder",
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: "#FF231F7C",
+          lightColor: colorTokens.accent.infoHex,
         });
       }
 

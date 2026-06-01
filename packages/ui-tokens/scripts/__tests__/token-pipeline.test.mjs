@@ -415,6 +415,8 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /colorTokens/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /blackRgb/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /whiteRgb/);
+  assert.match(generatedFiles.get("rn/index.js"), /highlightBg/);
+  assert.match(generatedFiles.get("rn/index.js"), /infoContainer/);
   assert.match(generatedFiles.get("rn/status.js"), /statusStyles/);
   assert.match(generatedFiles.get("rn/surfaces.js"), /surfaceStyles/);
   assert.match(generatedFiles.get("rn/shadows.js"), /shadowTokens/);

@@ -11,6 +11,7 @@ import { useAuthStore } from "@lumoralingo/store";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
 
 export default function RegisterScreen() {
   const [email, setEmail] = useState("");
@@ -82,7 +83,7 @@ export default function RegisterScreen() {
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
             placeholder="user@example.com"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             autoCapitalize="none"
             keyboardType="email-address"
             value={email}
@@ -98,7 +99,7 @@ export default function RegisterScreen() {
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Display Name"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             autoCapitalize="none"
             value={username}
             onChangeText={setUsername}
@@ -113,7 +114,7 @@ export default function RegisterScreen() {
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Minimum 8 characters"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             secureTextEntry
             value={password}
             onChangeText={setPassword}
@@ -128,7 +129,7 @@ export default function RegisterScreen() {
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Re-enter password"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             secureTextEntry
             value={confirmPassword}
             onChangeText={setConfirmPassword}
@@ -147,7 +148,7 @@ export default function RegisterScreen() {
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator color="#ffffff" />
+            <ActivityIndicator color={colorTokens.text.inverse} />
           ) : (
             <Text className="text-text-inverse font-bold uppercase tracking-wider">
               Create Account

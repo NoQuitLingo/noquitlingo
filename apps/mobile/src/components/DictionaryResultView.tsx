@@ -1,5 +1,6 @@
 import { View, Text, ScrollView, ActivityIndicator } from "react-native";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
+import { colorTokens } from "../styles/tokens";
 
 interface Props {
   inspectorData: any;
@@ -15,7 +16,7 @@ export function DictionaryResultView({
   if (isLoading && !inspectorData) {
     return (
       <View className="flex-1 justify-center items-center p-8">
-        <ActivityIndicator size="large" color="#1b1f24" />
+        <ActivityIndicator size="large" color={colorTokens.text.primary} />
         <Text className="text-text-muted mt-4 font-mono text-xs">
           SEARCHING...
         </Text>

@@ -126,6 +126,7 @@ import { ReadingTocSheet } from "../../src/features/reading/native/ReadingTocShe
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
 
 type InteractionHandle = {
   cancel?: () => void;
@@ -1927,7 +1928,7 @@ function ReadingScreen() {
         className="flex-1 justify-center items-center bg-bg-base"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator size="large" color="#1b1f24" />
+        <ActivityIndicator size="large" color={colorTokens.text.primary} />
       </View>
     );
   }
@@ -2127,11 +2128,11 @@ function ReadingScreen() {
           ]}
           onPress={() => setLookupVisible(true)}
         >
-          <ListChecks color="#4b5563" size={17} />
+          <ListChecks color={colorTokens.text.secondary} size={17} />
           <Text className="text-text-muted font-bold text-[10px]">
             {isLookupItemsLoading ? "..." : lookupItems.length}
           </Text>
-          <ChevronLeft color="#4b5563" size={15} />
+          <ChevronLeft color={colorTokens.text.secondary} size={15} />
         </TouchableOpacity>
       ) : null}
 

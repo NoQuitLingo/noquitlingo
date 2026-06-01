@@ -34,11 +34,11 @@ import {
 } from "./comicApi";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 
-const ICON_COLOR = "#4b5563";
+const ICON_COLOR = colorTokens.text.secondary;
 
 const styles = StyleSheet.create({
   coverFallback: {
-    backgroundColor: rgbaToken("184, 198, 214", 0.16),
+    backgroundColor: rgbaToken(colorTokens.accent.secondaryRgb, 0.16),
   },
   problemBadge: {
     backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.1),
@@ -285,7 +285,7 @@ export default function ComicLibraryScreen() {
             className="rounded-2xl border border-border-default bg-bg-surface p-5"
             style={nativeWindFallbacks.borderDefault}
           >
-            <ActivityIndicator size="small" color="#1b1f24" />
+            <ActivityIndicator size="small" color={colorTokens.text.primary} />
             <Text className="text-text-muted mt-3 text-center text-xs">
               Loading local comics...
             </Text>

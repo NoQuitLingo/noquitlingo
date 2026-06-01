@@ -26,6 +26,7 @@ import {
 } from "lucide-react-native";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceShelfCoverUrl } from "../sourceCoverUrl";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import {
   formatModeLabel,
   formatShelfItemTime,
@@ -104,7 +105,7 @@ export function SourceShelfGrid({
     () =>
       isLoading ? (
         <View style={styles.glassCard} className="items-center px-4 py-6">
-          <ActivityIndicator size="small" color="#1b1f24" />
+          <ActivityIndicator size="small" color={colorTokens.text.primary} />
           <Text className="mt-3 text-sm text-text-muted">
             Loading shelf items...
           </Text>
@@ -125,7 +126,7 @@ export function SourceShelfGrid({
         {ListHeaderComponent}
         {isLoading && items.length > 0 ? (
           <View style={styles.libraryBackgroundBadge} className="mb-3">
-            <ActivityIndicator size="small" color="#6b7280" />
+            <ActivityIndicator size="small" color={colorTokens.text.muted} />
             <Text className="ml-2 text-xs font-medium text-text-muted">
               Updating shelf in background...
             </Text>
@@ -283,7 +284,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
             <View
               style={{
                 ...StyleSheet.absoluteFillObject,
-                backgroundColor: "rgba(27, 31, 36, 0.14)",
+                backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.14),
               }}
             />
 
@@ -326,11 +327,14 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                 }}
               >
                 {isDownloading ? (
-                  <ActivityIndicator size="small" color="#4f46e5" />
+                  <ActivityIndicator
+                    size="small"
+                    color={colorTokens.accent.infoHex}
+                  />
                 ) : download?.status === "completed" ? (
-                  <Check size={16} color="#16a34a" />
+                  <Check size={16} color={colorTokens.semantic.success} />
                 ) : (
-                  <Download size={15} color="#ffffff" />
+                  <Download size={15} color={colorTokens.text.inverse} />
                 )}
               </TouchableOpacity>
 
@@ -338,7 +342,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                 style={styles.libraryMenuButton}
                 onPress={() => onToggleDownloadMenu(item.item_db_id)}
               >
-                <MoreHorizontal size={15} color="#ffffff" />
+                <MoreHorizontal size={15} color={colorTokens.text.inverse} />
               </TouchableOpacity>
             </View>
 
@@ -381,7 +385,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                         ? "Retry download"
                         : "Download"}
                   </Text>
-                  <Download size={14} color="#1b1f24" />
+                  <Download size={14} color={colorTokens.text.primary} />
                 </TouchableOpacity>
               ) : null}
 
@@ -395,7 +399,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                     <Text className="text-sm text-text-secondary">
                       Check file
                     </Text>
-                    <ShieldCheck size={14} color="#6b7280" />
+                    <ShieldCheck size={14} color={colorTokens.text.muted} />
                   </TouchableOpacity>
                   <TouchableOpacity
                     className="flex-row items-center justify-between"
@@ -405,7 +409,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                     <Text className="text-sm text-text-secondary">
                       Delete local file
                     </Text>
-                    <Trash2 size={14} color="#6b7280" />
+                    <Trash2 size={14} color={colorTokens.text.muted} />
                   </TouchableOpacity>
                 </>
               ) : null}

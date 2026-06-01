@@ -39,6 +39,7 @@ import {
   type VocabularyUsageGroup,
 } from "./dictionaryContextItems";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
+import { colorTokens, rgbaToken } from "../styles/tokens";
 
 type ActiveTab = "LDOCE" | "Collins" | "USAGES" | "HISTORY";
 
@@ -99,14 +100,14 @@ function VocabularyContextCard({
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center flex-1 mr-3">
           <View className="rounded bg-bg-surface p-1 mr-2">
-            <SourceIcon size={12} color="#0284c7" />
+            <SourceIcon size={12} color={colorTokens.semantic.info} />
           </View>
           <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
             {(item.source_type || "source").replace(/_/g, " ")}
           </Text>
         </View>
         <View className="flex-row items-center">
-          <Calendar size={11} color="#6b7280" />
+          <Calendar size={11} color={colorTokens.text.muted} />
           <Text className="text-[10px] text-text-muted font-mono ml-1">
             {formatContextDate(item.created_at)}
           </Text>
@@ -151,7 +152,7 @@ function VocabularyContextSection({
     <View className="mx-4 mt-4">
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center">
-          <Brain size={14} color="#0284c7" />
+          <Brain size={14} color={colorTokens.semantic.info} />
           <Text className="text-accent-info text-xs font-bold uppercase tracking-wider font-mono ml-2">
             {isUsages ? "Other Usages" : "Lookup History"}
           </Text>
@@ -166,7 +167,7 @@ function VocabularyContextSection({
           className="rounded-xl border border-border bg-bg-elevated p-4 flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ActivityIndicator size="small" color="#0284c7" />
+          <ActivityIndicator size="small" color={colorTokens.semantic.info} />
           <Text className="text-text-muted text-xs ml-2 font-mono">
             {isUsages ? "Loading other usages..." : "Loading lookup history..."}
           </Text>
@@ -245,7 +246,10 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
             className="p-2 bg-bg-surface rounded-full border border-border"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Volume2 size={18} color={isPlaying ? "#1b1f24" : "#6b7280"} />
+            <Volume2
+              size={18}
+              color={isPlaying ? colorTokens.text.primary : colorTokens.text.muted}
+            />
           </TouchableOpacity>
         )}
       </View>
@@ -254,7 +258,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
         className="p-2 bg-bg-surface rounded-full border border-border"
         style={nativeWindFallbacks.borderDefault}
       >
-        <X size={20} color="#6b7280" />
+        <X size={20} color={colorTokens.text.muted} />
       </TouchableOpacity>
     </View>
   );
@@ -296,14 +300,14 @@ export const DictionaryExplanationSection = memo(
         style={nativeWindFallbacks.primarySoft}
       >
         <View className="flex-row items-center gap-2 mb-3">
-          <Sparkles size={14} color="#1b1f24" />
+          <Sparkles size={14} color={colorTokens.text.primary} />
           <Text className="text-accent-primary font-bold text-xs uppercase tracking-wider font-mono">
             {isPhrase ? "Phrase Explanation" : "In This Context"}
           </Text>
           {isExplaining && (
             <ActivityIndicator
               size="small"
-              color="#1b1f24"
+              color={colorTokens.text.primary}
               className="ml-auto"
             />
           )}
@@ -311,7 +315,7 @@ export const DictionaryExplanationSection = memo(
         {contextExplanation ? (
           <SimpleMarkdown
             style={{
-              color: "#1b1f24",
+              color: colorTokens.text.primary,
               lineHeight: 28,
               fontSize: 16,
             }}
@@ -330,7 +334,7 @@ export const DictionaryExplanationSection = memo(
             style={nativeWindFallbacks.primaryTopBorder20}
           >
             <View className="flex-row items-center gap-2 mb-2">
-              <Sparkles size={12} color="#F59E0B" />
+              <Sparkles size={12} color={colorTokens.semantic.warning} />
               <Text className="text-accent-warning font-bold text-xs uppercase tracking-wider font-mono">
                 AI Visualization
               </Text>
@@ -340,7 +344,11 @@ export const DictionaryExplanationSection = memo(
                 className="flex-row items-center justify-center py-4 rounded"
                 style={nativeWindFallbacks.bgBase20}
               >
-                <Loader2 size={20} color="#F59E0B" className="animate-spin" />
+                <Loader2
+                  size={20}
+                  color={colorTokens.semantic.warning}
+                  className="animate-spin"
+                />
                 <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
                   Generating...
                 </Text>
@@ -361,7 +369,7 @@ export const DictionaryExplanationSection = memo(
                 className="py-2 bg-accent-warning/10 border border-accent-warning/30 rounded flex-row items-center justify-center gap-2"
                 style={nativeWindFallbacks.warningSoft}
               >
-                <Sparkles size={12} color="#F59E0B" />
+                <Sparkles size={12} color={colorTokens.semantic.warning} />
                 <Text className="text-accent-warning text-xs font-bold uppercase tracking-wider font-mono">
                   Generate Visualization
                 </Text>
@@ -419,7 +427,7 @@ const DictionaryLoadingState = memo(function DictionaryLoadingState({
 
   return (
     <View className="flex-row items-center justify-center py-8 space-x-2">
-      <ActivityIndicator size="large" color="#1b1f24" />
+      <ActivityIndicator size="large" color={colorTokens.text.primary} />
       <Text className="text-text-muted text-sm ml-2 uppercase tracking-widest font-mono">
         Consulting Dictionary...
       </Text>
@@ -674,7 +682,7 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
         }}
         className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2"
       >
-        <Bookmark size={16} color="#000" />
+        <Bookmark size={16} color={colorTokens.text.inverse} />
         <Text className="text-text-inverse text-center text-xs font-bold uppercase tracking-wider">
           Add to Review
         </Text>
@@ -900,8 +908,10 @@ export function DictionaryModal({
           accessibilityRole="button"
           accessibilityLabel="Close dictionary popup"
           onPress={onClose}
-          style={StyleSheet.absoluteFillObject}
-          className="bg-black/70"
+          style={[
+            StyleSheet.absoluteFillObject,
+            { backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.7) },
+          ]}
         />
         <View
           className="bg-bg-elevated h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"

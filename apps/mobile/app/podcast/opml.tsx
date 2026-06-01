@@ -24,6 +24,11 @@ import {
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
+
+const ICON_INFO = colorTokens.semantic.info;
+const ICON_MUTED = colorTokens.text.muted;
+const ICON_PRIMARY = colorTokens.text.primary;
 
 export default function PodcastOpmlScreen() {
   const router = useRouter();
@@ -76,7 +81,7 @@ export default function PodcastOpmlScreen() {
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#1b1f24" />
+          <ChevronLeft size={24} color={ICON_PRIMARY} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2">
           OPML Import/Export
@@ -92,7 +97,7 @@ export default function PodcastOpmlScreen() {
           style={STYLE_BORDER_DEFAULT}
         >
           <View className="flex-row items-center mb-2">
-            <Upload size={16} color="#1b1f24" />
+            <Upload size={16} color={ICON_PRIMARY} />
             <Text className="text-text-primary font-bold ml-2">
               Import OPML
             </Text>
@@ -107,7 +112,7 @@ export default function PodcastOpmlScreen() {
             className="bg-bg-base border border-border-default rounded-lg p-3 text-text-primary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
             placeholder={'<?xml version="1.0" ...>'}
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={ICON_MUTED}
           />
           <TouchableOpacity
             onPress={handleImport}
@@ -116,7 +121,7 @@ export default function PodcastOpmlScreen() {
             style={STYLE_TINT_PRIMARY}
           >
             {importing ? (
-              <ActivityIndicator size="small" color="#1b1f24" />
+              <ActivityIndicator size="small" color={ICON_PRIMARY} />
             ) : (
               <Text className="text-accent-primary text-xs font-bold uppercase">
                 Import
@@ -130,7 +135,7 @@ export default function PodcastOpmlScreen() {
           style={STYLE_BORDER_DEFAULT}
         >
           <View className="flex-row items-center mb-2">
-            <Download size={16} color="#2563eb" />
+            <Download size={16} color={ICON_INFO} />
             <Text className="text-text-primary font-bold ml-2">
               Export OPML
             </Text>
@@ -142,7 +147,7 @@ export default function PodcastOpmlScreen() {
             style={STYLE_TINT_INFO}
           >
             {exporting ? (
-              <ActivityIndicator size="small" color="#2563eb" />
+              <ActivityIndicator size="small" color={ICON_INFO} />
             ) : (
               <Text className="text-accent-info text-xs font-bold uppercase">
                 Generate Export
@@ -157,7 +162,7 @@ export default function PodcastOpmlScreen() {
             className="bg-bg-base border border-border-default rounded-lg p-3 text-text-secondary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
             placeholder="Exported XML will appear here"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={ICON_MUTED}
           />
         </View>
       </ScrollView>

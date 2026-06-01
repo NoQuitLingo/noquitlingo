@@ -33,10 +33,12 @@ import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/u
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 
 type RefreshSource = "auto" | "manual";
+const ICON_PRIMARY = colorTokens.text.primary;
 
 export default function PodcastDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -211,7 +213,7 @@ export default function PodcastDetailScreen() {
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
           <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
-            <ChevronLeft color="#1b1f24" size={24} />
+            <ChevronLeft color={ICON_PRIMARY} size={24} />
           </TouchableOpacity>
           <Text className="text-text-primary font-bold ml-2 text-sm flex-1">
             Podcast
@@ -238,14 +240,14 @@ export default function PodcastDetailScreen() {
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
           <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
-            <ChevronLeft color="#1b1f24" size={24} />
+            <ChevronLeft color={ICON_PRIMARY} size={24} />
           </TouchableOpacity>
           <Text className="text-text-primary font-bold ml-2 text-sm flex-1">
             Podcast
           </Text>
         </View>
         <View className="flex-1 justify-center items-center">
-          <ActivityIndicator color="#1b1f24" size="large" />
+          <ActivityIndicator color={ICON_PRIMARY} size="large" />
           <Text className="text-text-muted mt-4">Loading feed {feedId}...</Text>
         </View>
       </SafeAreaView>
@@ -339,7 +341,7 @@ export default function PodcastDetailScreen() {
         style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
       >
         <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
-          <ChevronLeft color="#1b1f24" size={24} />
+          <ChevronLeft color={ICON_PRIMARY} size={24} />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 text-sm flex-1"

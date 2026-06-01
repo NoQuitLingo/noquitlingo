@@ -7,6 +7,7 @@ import {
   type SourceTab,
 } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
+import { colorTokens } from "../../../styles/tokens";
 
 export function LoadingSourcesCard() {
   return (
@@ -15,7 +16,7 @@ export function LoadingSourcesCard() {
       className="items-center justify-center px-4"
     >
       <View style={styles.glassCard} className="w-full px-6 py-8 items-center">
-        <ActivityIndicator size="large" color="#1b1f24" />
+        <ActivityIndicator size="large" color={colorTokens.text.primary} />
         <Text className="mt-4 text-text-primary text-base font-semibold">
           Loading sources...
         </Text>
@@ -34,7 +35,7 @@ export function SourcesBackButton({ onPress }: { onPress: () => void }) {
       className="self-start mb-4 rounded-full border px-3 py-2 flex-row items-center"
       style={styles.neutralBorderSurface}
     >
-      <ChevronLeft color="#4b5563" size={16} />
+      <ChevronLeft color={colorTokens.text.secondary} size={16} />
       <Text className="ml-1.5 text-text-secondary text-xs font-semibold uppercase tracking-wide">
         Back
       </Text>
@@ -135,11 +136,11 @@ export function DiscoverControls({
           className="flex-1 px-3 h-11 flex-row items-center"
           style={styles.searchInputShell}
         >
-          <Search size={16} color="#6b7280" />
+          <Search size={16} color={colorTokens.text.muted} />
           <TextInput
             className="flex-1 ml-2 text-text-primary h-10"
             placeholder="Search source providers..."
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             value={discoverInput}
             onChangeText={setDiscoverInput}
             onSubmitEditing={() => setDiscoverQuery(discoverInput.trim())}
@@ -153,7 +154,7 @@ export function DiscoverControls({
                 setDiscoverQuery("");
               }}
             >
-              <X size={14} color="#6b7280" />
+              <X size={14} color={colorTokens.text.muted} />
             </TouchableOpacity>
           ) : null}
         </View>

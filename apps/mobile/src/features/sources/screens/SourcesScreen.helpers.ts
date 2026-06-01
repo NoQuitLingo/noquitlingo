@@ -10,6 +10,7 @@ import {
   type SourceSubscriptionItem,
 } from "@lumoralingo/api";
 
+import { colorTokens } from "../../../styles/tokens";
 import { isBuiltinLocalSource } from "../sourceLibraryVisibility";
 
 export type SourceTab = "discover" | "library";
@@ -161,11 +162,31 @@ export const getPreferredDownloadMode = (
 export const getBookTone = (seed: string) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const tones = [
-    { cover: "#8B5E34", spine: "#5A3D22", text: "#F7F3EB" },
-    { cover: "#3A678D", spine: "#274660", text: "#F2F7FC" },
-    { cover: "#2E7468", spine: "#1E4D44", text: "#EEF8F6" },
-    { cover: "#7B4C8A", spine: "#54335E", text: "#F6F0FA" },
-    { cover: "#6D4E3D", spine: "#473227", text: "#F9F2EB" },
+    {
+      cover: colorTokens.semantic.warning,
+      spine: colorTokens.text.primary,
+      text: colorTokens.text.inverse,
+    },
+    {
+      cover: colorTokens.semantic.info,
+      spine: colorTokens.accent.infoHex,
+      text: colorTokens.text.inverse,
+    },
+    {
+      cover: colorTokens.semantic.success,
+      spine: colorTokens.text.primary,
+      text: colorTokens.text.inverse,
+    },
+    {
+      cover: colorTokens.accent.infoHex,
+      spine: colorTokens.accent.primaryHex,
+      text: colorTokens.text.inverse,
+    },
+    {
+      cover: colorTokens.text.secondary,
+      spine: colorTokens.text.primary,
+      text: colorTokens.text.inverse,
+    },
   ];
   return tones[n % tones.length];
 };
