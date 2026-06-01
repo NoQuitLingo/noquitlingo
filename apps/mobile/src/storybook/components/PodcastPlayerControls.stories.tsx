@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { Text, TouchableOpacity, View } from "react-native";
 
 import { PodcastPlayerAdjustmentModal } from "../../features/podcast/PodcastPlayerAdjustmentModal";
 import { PodcastPlaylistModal } from "../../features/podcast/PodcastPlaylistModal";
@@ -28,6 +29,39 @@ const playlists: PodcastPlaylist[] = [
     items: [],
   },
 ];
+
+function PlaylistModalStateStory() {
+  const [visible, setVisible] = useState(true);
+
+  return (
+    <View className="gap-3">
+      <SurfaceCard variant="default" className="gap-2">
+        <Text className="text-text-primary text-base font-bold">
+          Add to playlist modal
+        </Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={() => setVisible(true)}
+          className="items-center rounded-2xl border border-action-primary-bg px-4 py-3"
+        >
+          <Text className="text-action-primary-bg text-xs font-bold uppercase tracking-widest">
+            Open modal
+          </Text>
+        </TouchableOpacity>
+      </SurfaceCard>
+      <PodcastPlaylistModal
+        visible={visible}
+        episodeId={42}
+        playlists={playlists}
+        feedbackMessage="Episode already exists in Daily Shadowing."
+        feedbackTone="info"
+        onClose={() => setVisible(false)}
+        onCreatePlaylist={() => {}}
+        onSelectPlaylist={() => {}}
+      />
+    </View>
+  );
+}
 
 export const SeekBarStates = {
   render: () => (
@@ -95,16 +129,5 @@ export const AdjustmentModalCaptions = {
 };
 
 export const PlaylistModalStates = {
-  render: () => (
-    <PodcastPlaylistModal
-      visible
-      episodeId={42}
-      playlists={playlists}
-      feedbackMessage="Episode already exists in Daily Shadowing."
-      feedbackTone="info"
-      onClose={() => {}}
-      onCreatePlaylist={() => {}}
-      onSelectPlaylist={() => {}}
-    />
-  ),
+  render: () => <PlaylistModalStateStory />,
 };
