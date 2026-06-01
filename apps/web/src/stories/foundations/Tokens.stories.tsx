@@ -54,6 +54,23 @@ const groupByLayer = (items: TokenRow[]) =>
   }, {});
 
 const colorGroups = groupByLayer(colorRows);
+const colorLayerOrder = ["primitive", "semantic", "component"];
+const orderedColorGroups = Object.entries(colorGroups).sort(
+  ([layerA], [layerB]) => {
+    const indexA = colorLayerOrder.indexOf(layerA);
+    const indexB = colorLayerOrder.indexOf(layerB);
+    const rankA = indexA === -1 ? colorLayerOrder.length : indexA;
+    const rankB = indexB === -1 ? colorLayerOrder.length : indexB;
+    return rankA - rankB || layerA.localeCompare(layerB);
+  },
+);
+
+const colorLayerDescriptions: Record<string, string> = {
+  primitive: "Base palette values used only as token inputs.",
+  semantic: "Product-facing color roles consumed by Web and Mobile UI.",
+  component:
+    "Generated component and NativeWind fallback aliases. Kept collapsed because these are implementation plumbing, not the primary palette.",
+};
 
 const meta = {
   title: "Foundations/Tokens",
@@ -70,11 +87,16 @@ export const Colors: Story = {
       description={`${colorRows.length} generated color tokens grouped by source layer. Edit source tokens, never generated output.`}
     >
       <div className="space-y-6">
-        {Object.entries(colorGroups).map(([layer, layerRows]) => (
-          <section key={layer} className="space-y-3">
-            <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-text-muted">
-              {layer} ({layerRows.length})
-            </h3>
+        {orderedColorGroups.map(([layer, layerRows]) => (
+          <details key={layer} className="space-y-3" open={layer !== "component"}>
+            <summary className="cursor-pointer list-none space-y-1">
+              <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-text-muted">
+                {layer} ({layerRows.length})
+              </h3>
+              <p className="text-xs text-text-muted">
+                {colorLayerDescriptions[layer] ?? "Generated tokens for this source layer."}
+              </p>
+            </summary>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               {layerRows.map((row) => (
                 <div
@@ -85,16 +107,16 @@ export const Colors: Story = {
                     className="mb-3 h-12 rounded-lg border border-border"
                     style={{ background: toCssValue(row.resolvedValue) }}
                   />
-                  <p className="font-mono text-xs text-text-primary">
+                  <p className="font-mono text-xs text-text-primary break-all">
                     {row.path}
                   </p>
-                  <p className="mt-1 font-mono text-[11px] text-text-muted">
+                  <p className="mt-1 font-mono text-[11px] text-text-muted break-all">
                     {row.webCssVar ?? formatTokenValue(row.resolvedValue)}
                   </p>
                 </div>
               ))}
             </div>
-          </section>
+          </details>
         ))}
       </div>
     </StorySection>
