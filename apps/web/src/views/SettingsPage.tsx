@@ -28,6 +28,7 @@ import {
   openDesktopLogDirectory,
 } from "../utils/desktopBridge";
 import AppTopNav from "../components/layout/AppTopNav";
+import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 // --- Reusable Components for Scalability ---
 
@@ -417,8 +418,7 @@ const SettingsPage = () => {
       : `${effectiveContentRoot.replace(/[\\/]$/, "")}/library/audiobooks`;
 
   const openDesignSystemStorybook = () => {
-    const host = window.location.hostname || "localhost";
-    window.open(`http://${host}:6006`, "_blank", "noopener,noreferrer");
+    window.open("http://localhost:6006", "_blank", "noopener,noreferrer");
   };
 
   const syncActiveWordsToGlobal = async () => {
@@ -765,7 +765,7 @@ const SettingsPage = () => {
                 />
               </SettingsRow>
 
-              {import.meta.env.DEV ? (
+              {shouldShowStorybookOpener(import.meta.env) ? (
                 <SettingsRow
                   title="Design System"
                   description="Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first."

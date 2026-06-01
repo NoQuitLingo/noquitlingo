@@ -1,0 +1,111 @@
+import { View } from "react-native";
+
+import {
+  SentenceReviewActions,
+  SentenceReviewCard,
+  SentenceReviewEmptyState,
+} from "../../features/review/components/SentenceReviewParts";
+
+const meta = {
+  title: "Patterns/Mobile/Sentence Review",
+};
+
+export default meta;
+
+const noop = () => {};
+
+const reviewItem = {
+  sentence_text: "The proposal gained traction after the team clarified its practical benefits.",
+  highlighted_items: ["gained traction", "clarified"],
+  repetition: 2,
+  interval_days: 5,
+};
+
+const contextData = {
+  previous_sentence: "At first, several members were skeptical about changing the workflow.",
+  target_sentence: reviewItem.sentence_text,
+  next_sentence: "By the end of the meeting, everyone agreed to test it for two weeks.",
+};
+
+export const HighlightedSentenceCard = {
+  render: () => (
+    <View className="h-[560px] bg-bg-base">
+      <SentenceReviewCard
+        currentItem={reviewItem}
+        currentIndex={2}
+        queueLength={12}
+        showContext={false}
+        contextData={null}
+        showHelpPanel={false}
+        helpContent=""
+        helpStage={1}
+        isLoadingHelp={false}
+        undoMode="undo"
+        onWordClick={noop}
+        onPlayAudio={noop}
+        onToggleContext={noop}
+        onUndoRedo={noop}
+        onRefresh={noop}
+      />
+    </View>
+  ),
+};
+
+export const ContextAndHelpPanel = {
+  render: () => (
+    <View className="h-[680px] bg-bg-base">
+      <SentenceReviewCard
+        currentItem={reviewItem}
+        currentIndex={2}
+        queueLength={12}
+        showContext
+        contextData={contextData}
+        showHelpPanel
+        helpContent="**Clue:** _gained traction_ means the idea started receiving support or attention."
+        helpStage={2}
+        isLoadingHelp={false}
+        undoMode="redo"
+        onWordClick={noop}
+        onPlayAudio={noop}
+        onToggleContext={noop}
+        onUndoRedo={noop}
+        onRefresh={noop}
+      />
+    </View>
+  ),
+};
+
+export const RatingActionBar = {
+  render: () => (
+    <View className="gap-4 bg-bg-base">
+      <SentenceReviewActions
+        showHelpPanel={false}
+        onForgot={noop}
+        onRemembered={noop}
+        onEasy={noop}
+        onHelpResponse={noop}
+        onSkipHelp={noop}
+      />
+      <SentenceReviewActions
+        showHelpPanel
+        onForgot={noop}
+        onRemembered={noop}
+        onEasy={noop}
+        onHelpResponse={noop}
+        onSkipHelp={noop}
+      />
+    </View>
+  ),
+};
+
+export const EmptyQueue = {
+  render: () => (
+    <View className="h-[560px] bg-bg-base">
+      <SentenceReviewEmptyState
+        onBack={noop}
+        onRandomReview={noop}
+        onRefresh={noop}
+      />
+    </View>
+  ),
+};

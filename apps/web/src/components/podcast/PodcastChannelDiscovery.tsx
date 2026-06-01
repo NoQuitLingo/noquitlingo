@@ -21,6 +21,27 @@ interface PodcastSearchItem {
   artwork_url?: string;
 }
 
+interface PodcastChannelDiscoveryApi {
+  getCategories: () => Promise<PodcastCategory[]>;
+  getTrendingPodcasts: (options?: {
+    category?: string;
+  }) => Promise<PodcastSearchItem[]>;
+  searchPodcasts: (
+    query: string,
+    options?: { category?: string },
+  ) => Promise<PodcastSearchItem[]>;
+  subscribeToPodcast: (rssUrl: string) => Promise<unknown>;
+}
+
+const defaultPodcastDiscoveryApi: PodcastChannelDiscoveryApi = {
+  getCategories: podcastApi.getCategories as PodcastChannelDiscoveryApi["getCategories"],
+  getTrendingPodcasts:
+    podcastApi.getTrendingPodcasts as PodcastChannelDiscoveryApi["getTrendingPodcasts"],
+  searchPodcasts: podcastApi.searchPodcasts as PodcastChannelDiscoveryApi["searchPodcasts"],
+  subscribeToPodcast:
+    podcastApi.subscribeToPodcast as PodcastChannelDiscoveryApi["subscribeToPodcast"],
+};
+
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message;
   return "Unknown error";
@@ -29,6 +50,7 @@ const getErrorMessage = (error: unknown): string => {
 interface PodcastChannelDiscoveryProps {
   compact?: boolean;
   initialQuery?: string;
+  api?: PodcastChannelDiscoveryApi;
   onQuerySubmit?: (query: string) => void;
   onNotify?: (message: string, type: NotifyType) => void;
   onPreview?: (podcast: PodcastSearchItem) => Promise<void> | void;
@@ -37,6 +59,7 @@ interface PodcastChannelDiscoveryProps {
 export default function PodcastChannelDiscovery({
   compact = false,
   initialQuery = "",
+  api = defaultPodcastDiscoveryApi,
   onQuerySubmit,
   onNotify,
   onPreview,
@@ -57,7 +80,7 @@ export default function PodcastChannelDiscovery({
   }, [initialQuery]);
 
   useEffect(() => {
-    void podcastApi
+    void api
       .getCategories()
       .then((data) => {
         setCategories(Array.isArray(data) ? data : []);
@@ -68,7 +91,7 @@ export default function PodcastChannelDiscovery({
           "error",
         );
       });
-  }, [onNotify]);
+  }, [api, onNotify]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -83,7 +106,7 @@ export default function PodcastChannelDiscovery({
   async function loadTrending() {
     try {
       setLoading(true);
-      const data = (await podcastApi.getTrendingPodcasts({
+      const data = (await api.getTrendingPodcasts({
         category: selectedCategory?.id,
       })) as PodcastSearchItem[];
       setTrending(Array.isArray(data) ? data : []);
@@ -97,7 +120,7 @@ export default function PodcastChannelDiscovery({
   async function performSearch(searchQuery: string) {
     try {
       setLoading(true);
-      const data = (await podcastApi.searchPodcasts(searchQuery, {
+      const data = (await api.searchPodcasts(searchQuery, {
         category: selectedCategory?.id,
       })) as PodcastSearchItem[];
       setResults(Array.isArray(data) ? data : []);
@@ -128,7 +151,7 @@ export default function PodcastChannelDiscovery({
 
     try {
       setSubscribing((prev) => ({ ...prev, [podcast.itunes_id]: true }));
-      await podcastApi.subscribeToPodcast(podcast.rss_url);
+      await api.subscribeToPodcast(podcast.rss_url);
       setSubscribed((prev) => ({ ...prev, [podcast.itunes_id]: true }));
       onNotify?.(`Subscribed to ${podcast.title}`, "success");
     } catch (error) {

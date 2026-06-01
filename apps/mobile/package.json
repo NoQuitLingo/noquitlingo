@@ -27,6 +27,7 @@
     "storybook:android": "cross-env STORYBOOK_ENABLED=true EXPO_PUBLIC_STORYBOOK_ENABLED=true expo run:android",
     "storybook:ios": "cross-env STORYBOOK_ENABLED=true EXPO_PUBLIC_STORYBOOK_ENABLED=true expo run:ios",
     "storybook-generate": "sb-rn-get-stories",
+    "storybook:check-generated": "node ./scripts/check-storybook-requires.mjs",
     "benchmark:reading:logcat": "node ./scripts/reading-benchmark-logcat.mjs",
     "debug:mobile:cdp": "node ./scripts/mobile-cdp-collect.mjs"
   },

@@ -40,6 +40,7 @@ Known intentional gaps:
 pnpm storybook:web
 pnpm storybook:web:build
 pnpm storybook:mobile
+pnpm test:storybook
 ```
 
 `pnpm storybook:web` starts the Web Storybook dev server:
@@ -53,6 +54,8 @@ Use it for day-to-day Web component, token, desktop viewport, and mobile viewpor
 `pnpm storybook:web:build` builds the Web Storybook static output into `apps/web/storybook-static`. Use it before submitting Storybook changes to verify the production Storybook build.
 
 `pnpm storybook:mobile` starts the Expo/Metro dev server with Storybook enabled. It does not build or install the Android/iOS app. Use it after a Storybook-enabled dev client is already installed.
+
+`pnpm test:storybook` runs the explicit Storybook automation guardrail: Web `build-storybook` plus Mobile generated requires freshness checking. It is intentionally separate from `pnpm test:ci`.
 
 ## Web Workflow
 
@@ -225,16 +228,26 @@ pnpm --filter @lumoralingo/mobile storybook-generate
 
 Commit the generated file when it changes. Do not hand-edit it.
 
+Check that the committed generated file is fresh without leaving local modifications:
+
+```powershell
+pnpm --filter @lumoralingo/mobile storybook:check-generated
+```
+
+Mobile fonts are loaded through the normal Expo root in `app/_layout.tsx`. Do not duplicate font loading in `.rnstorybook/preview.tsx` unless Storybook is mounted outside the app root.
+
 ## Verification
 
 For Storybook-related changes, run the relevant checks:
 
 ```powershell
 pnpm lint:design-system
+pnpm test:storybook
 pnpm --filter @lumoralingo/web build-storybook
 pnpm --filter @lumoralingo/web typecheck
 pnpm --filter @lumoralingo/web lint
 pnpm --filter @lumoralingo/mobile storybook-generate
+pnpm --filter @lumoralingo/mobile storybook:check-generated
 pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile lint:routes
 pnpm --filter @lumoralingo/mobile lint:styles

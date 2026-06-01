@@ -36,6 +36,58 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 type MobileHubView = "menu" | "player";
 const HUB_ANIMATION_MS = 180;
 
+type PlayerBarEpisode = {
+  id: number;
+  title: string;
+  image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
+};
+
+type PlayerBarFeed = {
+  id: number;
+  title: string;
+  image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+    version?: string | null;
+  } | null;
+};
+
+export type PlayerBarLiveCaptions = {
+  status: string;
+  partialText: string;
+  recentSegments: string[];
+  error?: string;
+  isAvailable: boolean;
+};
+
+export interface PlayerBarSurfaceProps {
+  pathname: string;
+  navigate: (to: string) => void;
+  currentEpisode: PlayerBarEpisode | null;
+  currentFeed: PlayerBarFeed | null;
+  isPlaying: boolean;
+  isLoading: boolean;
+  currentTime: number;
+  duration: number;
+  playbackRate: number;
+  liveCaptions: PlayerBarLiveCaptions;
+  togglePlayPause: () => void;
+  skip: (seconds: number) => void;
+  seek: (seconds: number) => void;
+  stop: () => void | Promise<void>;
+  setPlaybackRate: (rate: number) => void;
+  startLiveCaptions: () => void | Promise<void>;
+  stopLiveCaptions: () => void | Promise<void>;
+  initialMobileHubOpen?: boolean;
+  initialMobileHubView?: MobileHubView;
+}
+
 function LiveCaptionPanel({
   status,
   partialText,
@@ -114,10 +166,59 @@ export default function PlayerBar() {
     stopLiveCaptions,
   } = usePodcast();
 
+  return (
+    <PlayerBarSurface
+      pathname={pathname}
+      navigate={navigate}
+      currentEpisode={currentEpisode}
+      currentFeed={currentFeed}
+      isPlaying={isPlaying}
+      isLoading={isLoading}
+      currentTime={currentTime}
+      duration={duration}
+      playbackRate={playbackRate}
+      liveCaptions={liveCaptions}
+      togglePlayPause={togglePlayPause}
+      skip={skip}
+      seek={seek}
+      stop={stop}
+      setPlaybackRate={setPlaybackRate}
+      startLiveCaptions={startLiveCaptions}
+      stopLiveCaptions={stopLiveCaptions}
+    />
+  );
+}
+
+export function PlayerBarSurface({
+  pathname,
+  navigate,
+  currentEpisode,
+  currentFeed,
+  isPlaying,
+  isLoading,
+  currentTime,
+  duration,
+  playbackRate,
+  liveCaptions,
+  togglePlayPause,
+  skip,
+  seek,
+  stop,
+  setPlaybackRate,
+  startLiveCaptions,
+  stopLiveCaptions,
+  initialMobileHubOpen = false,
+  initialMobileHubView = "menu",
+}: PlayerBarSurfaceProps) {
+
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
-  const [isMobileHubOpen, setIsMobileHubOpen] = useState(false);
-  const [isMobileHubVisible, setIsMobileHubVisible] = useState(false);
-  const [mobileHubView, setMobileHubView] = useState<MobileHubView>("menu");
+  const [isMobileHubOpen, setIsMobileHubOpen] = useState(initialMobileHubOpen);
+  const [isMobileHubVisible, setIsMobileHubVisible] = useState(
+    initialMobileHubOpen,
+  );
+  const [mobileHubView, setMobileHubView] = useState<MobileHubView>(
+    initialMobileHubView,
+  );
 
   const [isHoveringProgress, setIsHoveringProgress] = useState(false);
   const episode = currentEpisode;

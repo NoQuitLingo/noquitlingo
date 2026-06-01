@@ -1,0 +1,86 @@
+import type { AudiobookLibraryItem } from "@lumoralingo/api";
+
+import {
+  AudiobookLibraryContent,
+  AudiobookLibraryErrorState,
+  AudiobookLibraryLoadingState,
+} from "../../features/audiobook/screens/AudiobookLibraryParts";
+
+const meta = {
+  title: "Patterns/Mobile/Audiobook Library",
+};
+
+export default meta;
+
+const noop = () => {};
+
+const subtitleBook: AudiobookLibraryItem = {
+  id: "story-audio-subtitles",
+  title: "The Secret Garden",
+  author: "Frances Hodgson Burnett",
+  has_subtitles: true,
+  track_count: 1,
+};
+
+const multiTrackBook: AudiobookLibraryItem = {
+  id: "story-audio-multi-track",
+  title: "English Listening Field Notes",
+  author: "Lumora Studio",
+  has_subtitles: true,
+  track_count: 12,
+};
+
+const noSubtitleBook: AudiobookLibraryItem = {
+  id: "story-audio-no-subtitles",
+  title: "Short Stories For Evening Practice",
+  author: "M. R. James",
+  has_subtitles: false,
+  track_count: 1,
+};
+
+const longTitleBook: AudiobookLibraryItem = {
+  id: "story-audio-long-title",
+  title:
+    "A Very Long Audiobook Title That Should Wrap Cleanly Across Two Lines Without Breaking The Card Layout",
+  author:
+    "An Author With An Equally Long Name For Testing Metadata Overflow In Compact Mobile Cards",
+  has_subtitles: true,
+  track_count: 4,
+};
+
+export const EmptyLibrary = {
+  render: () => <AudiobookLibraryContent books={[]} onOpenBook={noop} />,
+};
+
+export const SingleBookWithSubtitles = {
+  render: () => (
+    <AudiobookLibraryContent books={[subtitleBook]} onOpenBook={noop} />
+  ),
+};
+
+export const MultiTrackBook = {
+  render: () => (
+    <AudiobookLibraryContent books={[multiTrackBook]} onOpenBook={noop} />
+  ),
+};
+
+export const LongTitleAndAuthor = {
+  render: () => <AudiobookLibraryContent books={[longTitleBook]} onOpenBook={noop} />,
+};
+
+export const MixedLibrary = {
+  render: () => (
+    <AudiobookLibraryContent
+      books={[subtitleBook, multiTrackBook, noSubtitleBook, longTitleBook]}
+      onOpenBook={noop}
+    />
+  ),
+};
+
+export const Loading = {
+  render: () => <AudiobookLibraryLoadingState />,
+};
+
+export const Error = {
+  render: () => <AudiobookLibraryErrorState />,
+};

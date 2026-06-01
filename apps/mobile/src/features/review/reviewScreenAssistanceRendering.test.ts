@@ -2,15 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const readReviewScreen = () =>
+const readSentenceReviewParts = () =>
   readFileSync(
-    join(process.cwd(), "src/features/review/screens/ReviewScreen.tsx"),
+    join(process.cwd(), "src/features/review/components/SentenceReviewParts.tsx"),
     "utf8",
   );
 
 describe("ReviewScreen assistance rendering", () => {
   it("renders AI assistance through SimpleMarkdown instead of raw text", () => {
-    const source = readReviewScreen();
+    const source = readSentenceReviewParts();
 
     expect(source).toContain("SimpleMarkdown");
     expect(source).toMatch(

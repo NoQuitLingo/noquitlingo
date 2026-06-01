@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ChevronLeft,
@@ -22,6 +22,47 @@ import {
   type UnfamiliarSortType,
 } from "../api/client";
 import { navigateBackOr } from "../utils/navigation";
+
+export type WeakPointsOpenMenu = "type" | "sort" | null;
+
+const typeOptions: { value: UnfamiliarItemType; label: string }[] = [
+  { value: "all", label: "All Types" },
+  { value: "word", label: "Words" },
+  { value: "phrase", label: "Phrases" },
+];
+
+const sortOptions: { value: UnfamiliarSortType; label: string }[] = [
+  { value: "recent", label: "Most Recent" },
+  { value: "count", label: "Most Seen" },
+  { value: "difficulty", label: "Most Difficult" },
+];
+
+const getItemKey = (item: UnfamiliarItem) => `${item.item_type}:${item.text}`;
+
+export interface WeakPointsSurfaceProps {
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  items: UnfamiliarItem[];
+  total: number;
+  hasMore: boolean;
+  typeFilter: UnfamiliarItemType;
+  sort: UnfamiliarSortType;
+  query: string;
+  openMenu: WeakPointsOpenMenu;
+  expandedItems: Set<string>;
+  expandedContexts: Set<string>;
+  filterMenuRef?: RefObject<HTMLDivElement | null>;
+  onBack: () => void;
+  onQueryChange: (next: string) => void;
+  onTypeFilterChange: (next: UnfamiliarItemType) => void;
+  onSortChange: (next: UnfamiliarSortType) => void;
+  onOpenMenuChange: (next: WeakPointsOpenMenu) => void;
+  onToggleItemExpanded: (itemKey: string) => void;
+  onToggleContextExpanded: (contextKey: string) => void;
+  onToggleExpandAll: () => void;
+  onLoadMore: () => void;
+}
 
 const WeakPointsView = () => {
   const PAGE_SIZE = 40;
@@ -118,10 +159,6 @@ const WeakPointsView = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeFilter, sort, debouncedQuery]);
 
-  const filteredItems = items;
-
-  const getItemKey = (item: UnfamiliarItem) => `${item.item_type}:${item.text}`;
-
   const toggleItemExpanded = (itemKey: string) => {
     setExpandedItems((prev) => {
       const next = new Set(prev);
@@ -134,30 +171,85 @@ const WeakPointsView = () => {
     });
   };
 
-  const allExpanded = useMemo(() => {
-    if (filteredItems.length === 0) return false;
-    return filteredItems.every((item) => expandedItems.has(getItemKey(item)));
-  }, [filteredItems, expandedItems]);
-
   const toggleExpandAll = () => {
+    const allExpanded =
+      items.length > 0 &&
+      items.every((item) => expandedItems.has(getItemKey(item)));
     if (allExpanded) {
       setExpandedItems(new Set());
       return;
     }
-    setExpandedItems(new Set(filteredItems.map((item) => getItemKey(item))));
+    setExpandedItems(new Set(items.map((item) => getItemKey(item))));
   };
 
-  const typeOptions: { value: UnfamiliarItemType; label: string }[] = [
-    { value: "all", label: "All Types" },
-    { value: "word", label: "Words" },
-    { value: "phrase", label: "Phrases" },
-  ];
+  return (
+    <WeakPointsSurface
+      loading={loading}
+      loadingMore={loadingMore}
+      error={error}
+      items={items}
+      total={total}
+      hasMore={hasMore}
+      typeFilter={typeFilter}
+      sort={sort}
+      query={query}
+      openMenu={openMenu}
+      expandedItems={expandedItems}
+      expandedContexts={expandedContexts}
+      filterMenuRef={filterMenuRef}
+      onBack={() => navigateBackOr(navigate)}
+      onQueryChange={setQuery}
+      onTypeFilterChange={setTypeFilter}
+      onSortChange={setSort}
+      onOpenMenuChange={setOpenMenu}
+      onToggleItemExpanded={toggleItemExpanded}
+      onToggleContextExpanded={(contextKey) => {
+        setExpandedContexts((prev) => {
+          const next = new Set(prev);
+          if (next.has(contextKey)) {
+            next.delete(contextKey);
+          } else {
+            next.add(contextKey);
+          }
+          return next;
+        });
+      }}
+      onToggleExpandAll={toggleExpandAll}
+      onLoadMore={() => loadItems({ append: true })}
+    />
+  );
+};
 
-  const sortOptions: { value: UnfamiliarSortType; label: string }[] = [
-    { value: "recent", label: "Most Recent" },
-    { value: "count", label: "Most Seen" },
-    { value: "difficulty", label: "Most Difficult" },
-  ];
+export const WeakPointsSurface = ({
+  loading,
+  loadingMore,
+  error,
+  items,
+  total,
+  hasMore,
+  typeFilter,
+  sort,
+  query,
+  openMenu,
+  expandedItems,
+  expandedContexts,
+  filterMenuRef,
+  onBack,
+  onQueryChange,
+  onTypeFilterChange,
+  onSortChange,
+  onOpenMenuChange,
+  onToggleItemExpanded,
+  onToggleContextExpanded,
+  onToggleExpandAll,
+  onLoadMore,
+}: WeakPointsSurfaceProps) => {
+  const filteredItems = items;
+
+  const allExpanded = useMemo(() => {
+    if (filteredItems.length === 0) return false;
+    return filteredItems.every((item) => expandedItems.has(getItemKey(item)));
+  }, [filteredItems, expandedItems]);
 
   const renderDropdown = <T extends string>({
     icon,
@@ -201,7 +293,7 @@ const WeakPointsView = () => {
                 type="button"
                 onClick={() => {
                   onSelect(option.value);
-                  setOpenMenu(null);
+                  onOpenMenuChange(null);
                 }}
                 className={`w-full text-left px-3 py-2.5 text-sm transition-colors ${
                   option.value === value
@@ -239,7 +331,7 @@ const WeakPointsView = () => {
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-4">
             <button
-              onClick={() => navigateBackOr(navigate)}
+              onClick={onBack}
               className="w-10 h-10 rounded-xl bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors flex items-center justify-center"
             >
               <ChevronLeft className="w-5 h-5" />
@@ -291,7 +383,7 @@ const WeakPointsView = () => {
               <Search className="w-4 h-4 text-text-muted" />
               <input
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => onQueryChange(e.target.value)}
                 placeholder="Search weak points"
                 className="w-full bg-transparent text-sm outline-none placeholder:text-text-muted"
               />
@@ -303,8 +395,8 @@ const WeakPointsView = () => {
               options: typeOptions,
               isOpen: openMenu === "type",
               onToggle: () =>
-                setOpenMenu((current) => (current === "type" ? null : "type")),
-              onSelect: setTypeFilter,
+                onOpenMenuChange(openMenu === "type" ? null : "type"),
+              onSelect: onTypeFilterChange,
               prefix: "Type",
             })}
 
@@ -314,8 +406,8 @@ const WeakPointsView = () => {
               options: sortOptions,
               isOpen: openMenu === "sort",
               onToggle: () =>
-                setOpenMenu((current) => (current === "sort" ? null : "sort")),
-              onSelect: setSort,
+                onOpenMenuChange(openMenu === "sort" ? null : "sort"),
+              onSelect: onSortChange,
               prefix: "Sort",
             })}
           </div>
@@ -330,7 +422,7 @@ const WeakPointsView = () => {
           {!loading && filteredItems.length > 0 && (
             <button
               type="button"
-              onClick={toggleExpandAll}
+              onClick={onToggleExpandAll}
               className="text-[11px] px-2.5 py-1 rounded-md bg-bg-surface border border-border text-text-secondary hover:bg-bg-elevated hover:text-text-primary transition-colors"
             >
               {allExpanded ? "Collapse All" : "Expand All"}
@@ -358,11 +450,11 @@ const WeakPointsView = () => {
                 key={getItemKey(item)}
                 role="button"
                 tabIndex={0}
-                onClick={() => toggleItemExpanded(getItemKey(item))}
+                onClick={() => onToggleItemExpanded(getItemKey(item))}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    toggleItemExpanded(getItemKey(item));
+                    onToggleItemExpanded(getItemKey(item));
                   }
                 }}
                 className="rounded-xl border border-border bg-bg-surface/90 p-3 md:p-4 backdrop-blur-sm cursor-pointer hover:border-border-hover transition-colors"
@@ -473,15 +565,7 @@ const WeakPointsView = () => {
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setExpandedContexts((prev) => {
-                                        const next = new Set(prev);
-                                        if (next.has(contextKey)) {
-                                          next.delete(contextKey);
-                                        } else {
-                                          next.add(contextKey);
-                                        }
-                                        return next;
-                                      });
+                                      onToggleContextExpanded(contextKey);
                                     }}
                                     className="ml-1 text-accent-primary hover:underline text-xs"
                                   >
@@ -502,7 +586,7 @@ const WeakPointsView = () => {
             {hasMore && (
               <div className="pt-3 flex justify-center">
                 <button
-                  onClick={() => loadItems({ append: true })}
+                  onClick={onLoadMore}
                   disabled={loadingMore}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-bg-surface border border-border text-text-primary hover:bg-bg-elevated hover:text-text-primary transition-colors disabled:opacity-60"
                 >

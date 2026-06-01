@@ -36,13 +36,13 @@ import {
   type TtsPlaybackHandle,
 } from "../../utils/ttsAudio";
 
-interface AudiobookTrack {
+export interface AudiobookTrack {
   index: number;
   title: string;
   start_time?: number;
 }
 
-interface AudiobookBundle {
+export interface AudiobookBundle {
   id?: string;
   title?: string;
   metadata?: {
@@ -62,6 +62,22 @@ interface RendererLike {
     onTranscribe: () => void;
     isTranscribing: boolean;
   }) => ReactNode;
+}
+
+export interface AudiobookPlayerShellProps {
+  title?: string;
+  tracks: AudiobookTrack[];
+  trackCount?: number;
+  currentTrack: number;
+  showTrackList: boolean;
+  isLoading: boolean;
+  error?: string | null;
+  content?: ReactNode;
+  inspector?: ReactNode;
+  onBack: () => void;
+  onToggleTrackList: () => void;
+  onCloseTrackList: () => void;
+  onTrackChange: (trackIndex: number) => void;
 }
 
 // Initialize renderers on load
@@ -338,12 +354,81 @@ export default function AudiobookPlayerView() {
     isCurrentBookBundle,
   );
 
+  const renderedContent = renderer
+    ? renderer.render({
+        bundle: bundle as AudiobookBundle,
+        showHighlights: true,
+        studyWordSet: globalStudyWordSet,
+        studyPhraseSet: globalStudyPhraseSet,
+        knownWords: sessionKnownWords,
+        onWordClick: handleWordClick,
+        onTranscribe: handleTranscribe,
+        isTranscribing: isTranscribing,
+      })
+    : null;
+
+  const inspectorContent = selectedWord ? (
+    <WordInspector
+      selectedWord={selectedWord}
+      isPhrase={isPhrase}
+      isInspecting={isInspecting}
+      inspectorData={inspectorData}
+      onPlayAudio={handlePlayInspectorAudio}
+      onMarkAsKnown={handleMarkWordAsKnown}
+      currentSentenceContext={currentSentenceContext}
+      contextExplanation={contextExplanation}
+      isExplaining={isExplaining}
+      currentStyle={explainStyle}
+      onExplainStyle={changeExplainStyle}
+      onClose={closeInspector}
+      generatedImage={generatedImage}
+      isGeneratingImage={isGeneratingImage}
+      onGenerateImage={generateImage}
+    />
+  ) : null;
+
+  return (
+    <AudiobookPlayerShell
+      title={bundle?.title}
+      tracks={tracks}
+      trackCount={trackCount}
+      currentTrack={currentTrack}
+      showTrackList={showTrackList}
+      isLoading={showLoader}
+      error={error}
+      content={renderedContent}
+      inspector={inspectorContent}
+      onBack={() => navigateToAudiobookLibrary(navigate)}
+      onToggleTrackList={() => setShowTrackList(!showTrackList)}
+      onCloseTrackList={() => setShowTrackList(false)}
+      onTrackChange={handleTrackChange}
+    />
+  );
+}
+
+export function AudiobookPlayerShell({
+  title,
+  tracks,
+  trackCount: trackCountProp,
+  currentTrack,
+  showTrackList,
+  isLoading,
+  error,
+  content,
+  inspector,
+  onBack,
+  onToggleTrackList,
+  onCloseTrackList,
+  onTrackChange,
+}: AudiobookPlayerShellProps) {
+  const trackCount = trackCountProp ?? tracks.length;
+
   return (
     <div className="h-safe-viewport-titlebar flex flex-col bg-bg-base text-text-primary">
       {/* Header */}
       <header className="z-50 flex h-14 shrink-0 items-center border-b border-border-subtle bg-bg-base/80 px-4 backdrop-blur-xl">
         <button
-          onClick={() => navigateToAudiobookLibrary(navigate)}
+          onClick={onBack}
           className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
@@ -352,16 +437,16 @@ export default function AudiobookPlayerView() {
           </span>
         </button>
 
-        {bundle && (
+        {title && (
           <h1 className="ml-4 text-sm font-semibold truncate flex-1">
-            {bundle.title}
+            {title}
           </h1>
         )}
 
         {/* Track List Toggle (Sidebar) */}
         {trackCount > 1 && (
           <button
-            onClick={() => setShowTrackList(!showTrackList)}
+            onClick={onToggleTrackList}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ml-4 ${
               showTrackList
                 ? "bg-accent-primary/10 border-accent-primary/20 text-accent-primary"
@@ -381,7 +466,7 @@ export default function AudiobookPlayerView() {
       <div className="flex-1 flex overflow-hidden relative">
         {/* Main content area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-          {showLoader ? (
+          {isLoading ? (
             <div className="flex-1 flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
             </div>
@@ -392,17 +477,8 @@ export default function AudiobookPlayerView() {
                 <p className="text-sm">{error}</p>
               </div>
             </div>
-          ) : renderer ? (
-            renderer.render({
-              bundle: bundle as AudiobookBundle,
-              showHighlights: true,
-              studyWordSet: globalStudyWordSet,
-              studyPhraseSet: globalStudyPhraseSet,
-              knownWords: sessionKnownWords,
-              onWordClick: handleWordClick,
-              onTranscribe: handleTranscribe,
-              isTranscribing: isTranscribing,
-            })
+          ) : content ? (
+            content
           ) : (
             <div className="flex-1 flex items-center justify-center text-text-muted">
               <p>No renderer available for this content type</p>
@@ -419,7 +495,7 @@ export default function AudiobookPlayerView() {
                 Chapters
               </h2>
               <button
-                onClick={() => setShowTrackList(false)}
+                onClick={onCloseTrackList}
                 className="rounded-md p-1 hover:bg-bg-elevated lg:hidden"
               >
                 <X className="w-4 h-4" />
@@ -429,7 +505,7 @@ export default function AudiobookPlayerView() {
               {tracks.map((track: AudiobookTrack) => (
                 <button
                   key={track.index}
-                  onClick={() => handleTrackChange(track.index)}
+                  onClick={() => onTrackChange(track.index)}
                   className={`w-full px-2.5 py-2 lg:px-3 lg:py-3 text-left rounded-lg mb-1 transition-all flex items-start gap-2 lg:gap-3 group ${
                     track.index === currentTrack
                       ? "bg-accent-primary/10 text-accent-primary ring-1 ring-accent-primary/20"
@@ -465,25 +541,9 @@ export default function AudiobookPlayerView() {
         )}
 
         {/* Word Inspector Sidebar */}
-        {selectedWord && (
+        {inspector && (
           <div className="absolute inset-y-0 right-0 z-20 w-96 shrink-0 overflow-y-auto border-l border-border-default bg-bg-surface shadow-2xl">
-            <WordInspector
-              selectedWord={selectedWord}
-              isPhrase={isPhrase}
-              isInspecting={isInspecting}
-              inspectorData={inspectorData}
-              onPlayAudio={handlePlayInspectorAudio}
-              onMarkAsKnown={handleMarkWordAsKnown}
-              currentSentenceContext={currentSentenceContext}
-              contextExplanation={contextExplanation}
-              isExplaining={isExplaining}
-              currentStyle={explainStyle}
-              onExplainStyle={changeExplainStyle}
-              onClose={closeInspector}
-              generatedImage={generatedImage}
-              isGeneratingImage={isGeneratingImage}
-              onGenerateImage={generateImage}
-            />
+            {inspector}
           </div>
         )}
       </div>

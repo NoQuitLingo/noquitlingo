@@ -1,0 +1,464 @@
+import { CheckCircle, RefreshCw, RotateCcw, SkipForward, Sparkles, Volume2, Zap } from "lucide-react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+
+import { SimpleMarkdown } from "../../../components/SimpleMarkdown";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
+
+export type SentenceReviewItemViewModel = {
+  sentence_text: string;
+  highlighted_items: string[];
+  repetition: number;
+  interval_days: number;
+};
+
+export type SentenceReviewContextViewModel = {
+  previous_sentence?: string | null;
+  target_sentence: string;
+  next_sentence?: string | null;
+};
+
+const styles = StyleSheet.create({
+  surfaceStrong: {
+    backgroundColor: rgbaToken(colorTokens.bg.subtleRgb, 0.96),
+    borderWidth: 1,
+    borderColor: colorTokens.border.subtle,
+  },
+  surfaceSoft: {
+    backgroundColor: rgbaToken(colorTokens.bg.subtleRgb, 0.92),
+    borderWidth: 1,
+    borderColor: colorTokens.border.subtle,
+  },
+  reviewCardRadius: {
+    borderRadius: 26,
+  },
+  cardShadow: {
+    shadowColor: colorTokens.text.primary,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  reviewScrollContent: {
+    flexGrow: 1,
+    paddingBottom: 12,
+  },
+  reviewCardFill: {
+    flexGrow: 1,
+  },
+  targetSentenceFrame: {
+    flexGrow: 1,
+    justifyContent: "center",
+    minHeight: 260,
+    paddingVertical: 32,
+  },
+  helpMarkdownText: {
+    color: colorTokens.text.secondary,
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  primarySoftText: {
+    color: colorTokens.accent.primaryHex,
+  },
+  primaryMutedText: {
+    color: rgbaToken(colorTokens.accent.primaryRgb, 0.7),
+  },
+});
+
+export const sentenceReviewStyles = styles;
+
+export function NativeHighlightedSentence({
+  text,
+  highlights = [],
+  clickable = false,
+  onWordClick,
+}: {
+  text: string;
+  highlights?: string[];
+  clickable?: boolean;
+  onWordClick?: (word: string, context: string) => void;
+}) {
+  if (!highlights || highlights.length === 0) {
+    return (
+      <Text className="text-2xl text-text-primary font-serif leading-relaxed text-center">
+        {text}
+      </Text>
+    );
+  }
+
+  const pattern = highlights
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  const regex = new RegExp(`(${pattern})`, "gi");
+  const parts = text.split(regex);
+
+  return (
+    <Text className="text-2xl text-text-primary font-serif leading-relaxed text-center">
+      {parts.map((part, index) => {
+        const isHighlight = highlights.some(
+          (highlight) => highlight.toLowerCase() === part.toLowerCase(),
+        );
+        if (isHighlight) {
+          return (
+            <Text
+              key={index}
+              className={`text-category-amber font-bold ${clickable ? "underline" : ""}`}
+              onPress={
+                clickable && onWordClick ? () => onWordClick(part, text) : undefined
+              }
+            >
+              {part}
+            </Text>
+          );
+        }
+        return <Text key={index}>{part}</Text>;
+      })}
+    </Text>
+  );
+}
+
+export function SentenceReviewCard({
+  currentItem,
+  currentIndex,
+  queueLength,
+  showContext,
+  contextData,
+  showHelpPanel,
+  helpContent,
+  helpStage,
+  isLoadingHelp,
+  onWordClick,
+  onPlayAudio,
+  onToggleContext,
+  onUndoRedo,
+  onRefresh,
+  loadingContext = false,
+  undoMode = null,
+  undoDisabled = false,
+}: {
+  currentItem: SentenceReviewItemViewModel;
+  currentIndex: number;
+  queueLength: number;
+  showContext: boolean;
+  contextData?: SentenceReviewContextViewModel | null;
+  showHelpPanel: boolean;
+  helpContent: string;
+  helpStage: number;
+  isLoadingHelp: boolean;
+  onWordClick?: (word: string, context: string) => void;
+  onPlayAudio: (text: string) => void;
+  onToggleContext: () => void;
+  onUndoRedo: () => void;
+  onRefresh: () => void;
+  loadingContext?: boolean;
+  undoMode?: "undo" | "redo" | null;
+  undoDisabled?: boolean;
+}) {
+  return (
+    <ScrollView
+      className="flex-1 px-4 pt-4"
+      contentContainerStyle={styles.reviewScrollContent}
+    >
+      <View
+        className="bg-bg-surface p-6 min-h-[300px]"
+        style={[
+          styles.surfaceStrong,
+          styles.reviewCardRadius,
+          styles.cardShadow,
+          !showHelpPanel && styles.reviewCardFill,
+        ]}
+      >
+        <View
+          className="flex-row items-center justify-between mb-4 pb-3 border-b border-border-subtle"
+          style={nativeWindFallbacks.borderBottomSubtle}
+        >
+          <View className="flex-1 mr-2 items-start">
+            <View
+              className="px-2 py-1 bg-bg-surface rounded-full border border-border-subtle flex-row items-center gap-1.5"
+              style={nativeWindFallbacks.borderSubtle}
+            >
+              <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
+                Card <Text className="text-text-primary">{currentIndex + 1}</Text> / {queueLength}
+              </Text>
+              <View className="w-px h-3 bg-border-subtle" />
+              <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
+                Pending <Text className="text-text-primary">{queueLength}</Text>
+              </Text>
+            </View>
+          </View>
+          <View className="shrink-0 flex-row items-center gap-1.5">
+            <TouchableOpacity
+              className="w-8 h-8 rounded-lg bg-bg-surface border border-border-subtle items-center justify-center"
+              style={nativeWindFallbacks.borderSubtle}
+              onPress={() => onPlayAudio(currentItem.sentence_text)}
+            >
+              <Volume2 size={15} color={colorTokens.text.muted} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="w-8 h-8 rounded-lg border items-center justify-center"
+              style={showContext ? nativeWindFallbacks.primarySoft : nativeWindFallbacks.borderSubtle}
+              onPress={onToggleContext}
+              disabled={loadingContext}
+            >
+              {loadingContext ? (
+                <ActivityIndicator size="small" color={colorTokens.semantic.info} />
+              ) : (
+                <Sparkles size={13} color={showContext ? colorTokens.semantic.info : colorTokens.text.muted} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              className={`w-8 h-8 rounded-lg border items-center justify-center ${undoDisabled ? "opacity-45" : ""}`}
+              style={undoMode === "redo" ? nativeWindFallbacks.primarySoft : nativeWindFallbacks.borderSubtle}
+              disabled={undoDisabled}
+              onPress={onUndoRedo}
+            >
+              <RotateCcw
+                size={15}
+                color={undoMode === "redo" ? colorTokens.text.primary : colorTokens.text.muted}
+                style={undoMode === "redo" ? { transform: [{ scaleX: -1 }] } : undefined}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="w-8 h-8 rounded-lg bg-bg-surface border border-border-subtle items-center justify-center"
+              style={nativeWindFallbacks.borderSubtle}
+              onPress={onRefresh}
+            >
+              <RefreshCw size={15} color={colorTokens.text.muted} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {showContext && contextData ? <SentenceReviewContextPanel contextData={contextData} /> : null}
+
+        <View style={styles.targetSentenceFrame}>
+          {currentItem.highlighted_items.length > 0 ? (
+            <View className="items-center mb-5">
+              <View
+                className="px-3 py-1 rounded-full border flex-row items-center gap-1.5"
+                style={nativeWindFallbacks.primarySubtle}
+              >
+                <Sparkles size={12} color={colorTokens.text.primary} />
+                <Text className="text-accent-primary text-[10px] font-mono uppercase tracking-widest">
+                  Tap highlights for definition
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          <NativeHighlightedSentence
+            text={currentItem.sentence_text}
+            highlights={currentItem.highlighted_items}
+            clickable
+            onWordClick={onWordClick}
+          />
+        </View>
+
+        <View className="pt-4 items-center">
+          <Text className="text-text-muted text-[10px] font-mono uppercase tracking-widest">
+            {currentItem.repetition > 0
+              ? `Rep: ${currentItem.repetition} • Int: ${Math.round(currentItem.interval_days)}d`
+              : "First Review"}
+          </Text>
+        </View>
+      </View>
+
+      {showHelpPanel ? (
+        <SentenceReviewHelpPanel
+          helpContent={helpContent}
+          helpStage={helpStage}
+          isLoadingHelp={isLoadingHelp}
+        />
+      ) : null}
+    </ScrollView>
+  );
+}
+
+export function SentenceReviewContextPanel({
+  contextData,
+}: {
+  contextData: SentenceReviewContextViewModel;
+}) {
+  return (
+    <View
+      className="mb-6 p-4 bg-bg-elevated rounded-2xl border-b border-border-subtle"
+      style={nativeWindFallbacks.borderBottomSubtle}
+    >
+      {contextData.previous_sentence ? (
+        <Text className="text-text-muted text-sm mb-2 opacity-60">
+          {contextData.previous_sentence}
+        </Text>
+      ) : null}
+      <View
+        className="border-l-2 border-accent-info pl-3 my-2"
+        style={nativeWindFallbacks.infoLeftBorder}
+      >
+        <Text className="text-text-primary font-medium leading-6">
+          {contextData.target_sentence}
+        </Text>
+      </View>
+      {contextData.next_sentence ? (
+        <Text className="text-text-muted text-sm mt-2 opacity-60">
+          {contextData.next_sentence}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+export function SentenceReviewHelpPanel({
+  helpContent,
+  helpStage,
+  isLoadingHelp,
+}: {
+  helpContent: string;
+  helpStage: number;
+  isLoadingHelp: boolean;
+}) {
+  return (
+    <View className="mt-6 bg-bg-elevated p-4 rounded-2xl" style={[styles.surfaceStrong, styles.cardShadow]}>
+      <View className="flex-row items-center mb-2">
+        <Zap size={16} color={colorTokens.semantic.warning} />
+        <Text className="text-accent-warning font-bold ml-2 uppercase text-xs">
+          AI Assistance (Stage {helpStage}/4)
+        </Text>
+      </View>
+      {isLoadingHelp && !helpContent ? (
+        <View className="py-4 items-center">
+          <ActivityIndicator size="small" color={colorTokens.semantic.warning} />
+        </View>
+      ) : (
+        <SimpleMarkdown compact style={styles.helpMarkdownText}>
+          {helpContent}
+        </SimpleMarkdown>
+      )}
+    </View>
+  );
+}
+
+export function SentenceReviewActions({
+  showHelpPanel,
+  onForgot,
+  onRemembered,
+  onEasy,
+  onHelpResponse,
+  onSkipHelp,
+}: {
+  showHelpPanel: boolean;
+  onForgot: () => void;
+  onRemembered: () => void;
+  onEasy: () => void;
+  onHelpResponse: (remembered: boolean) => void;
+  onSkipHelp: () => void;
+}) {
+  return (
+    <View className="px-4 pt-2 pb-4">
+      {showHelpPanel ? (
+        <View className="rounded-2xl bg-bg-surface p-2" style={styles.surfaceSoft}>
+          <View className="flex-row space-x-4 mb-3">
+            <TouchableOpacity
+              className="flex-1 bg-bg-surface py-4 rounded-xl items-center"
+              onPress={() => onHelpResponse(false)}
+            >
+              <Text className="text-text-primary font-bold">Still Unclear</Text>
+              <Text className="text-text-muted text-[10px] uppercase">Next Stage</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="flex-1 border py-4 rounded-xl items-center"
+              style={nativeWindFallbacks.primarySoft}
+              onPress={() => onHelpResponse(true)}
+            >
+              <Text className="font-bold" style={styles.primarySoftText}>Remembered</Text>
+              <Text className="text-[10px] uppercase" style={styles.primaryMutedText}>Mark as Hard</Text>
+            </TouchableOpacity>
+          </View>
+          <TouchableOpacity onPress={onSkipHelp} className="items-center flex-row gap-1">
+            <SkipForward size={12} color={colorTokens.text.muted} />
+            <Text className="text-text-muted text-xs uppercase tracking-wider">Skip for now</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View
+          className="flex-row justify-between space-x-4 rounded-2xl bg-bg-surface p-2"
+          style={styles.surfaceSoft}
+        >
+          <TouchableOpacity
+            className="flex-1 py-4 rounded-2xl items-center justify-center border"
+            style={nativeWindFallbacks.dangerSoft}
+            onPress={onForgot}
+          >
+            <RotateCcw color={colorTokens.semantic.danger} size={24} />
+            <Text className="text-accent-danger text-xs mt-2 font-bold uppercase">Forgot</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            className="flex-1 py-4 rounded-2xl items-center justify-center border"
+            style={nativeWindFallbacks.primarySoft}
+            onPress={onRemembered}
+          >
+            <CheckCircle color={colorTokens.text.primary} size={24} />
+            <Text className="text-accent-primary text-xs mt-2 font-bold uppercase">Remembered</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            className="flex-1 py-4 rounded-2xl items-center justify-center border"
+            style={nativeWindFallbacks.warningSoft}
+            onPress={onEasy}
+          >
+            <Zap color={colorTokens.semantic.warning} size={24} />
+            <Text className="text-accent-warning text-xs mt-2 font-bold uppercase">Easy</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function SentenceReviewEmptyState({
+  onBack,
+  onRandomReview,
+  onRefresh,
+}: {
+  onBack: () => void;
+  onRandomReview: () => void;
+  onRefresh: () => void;
+}) {
+  return (
+    <View className="flex-1 items-center justify-center p-6">
+      <TouchableOpacity
+        className="absolute left-5 top-4 flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-2"
+        style={nativeWindFallbacks.borderDefault}
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel="Back to review hub"
+      >
+        <Text className="text-text-secondary text-xs font-bold uppercase tracking-wide">Back</Text>
+      </TouchableOpacity>
+      <View
+        className="w-24 h-24 rounded-full border items-center justify-center mb-6"
+        style={nativeWindFallbacks.primarySubtle}
+      >
+        <CheckCircle size={48} color={colorTokens.text.primary} />
+      </View>
+      <Text className="text-text-primary text-3xl font-serif mt-2">All Caught Up</Text>
+      <Text className="text-text-secondary text-center mt-2 mb-8">
+        You've completed your review queue for now. Outstanding effort!
+      </Text>
+      <View className="w-full gap-3">
+        <TouchableOpacity
+          className="flex-row items-center justify-center bg-accent-primary px-6 py-4 rounded-xl"
+          onPress={onRandomReview}
+        >
+          <Zap size={16} color={colorTokens.text.inverse} />
+          <Text className="text-text-inverse font-bold uppercase tracking-wide ml-2">Random Review</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          className="flex-row items-center justify-center bg-bg-surface px-6 py-4 rounded-xl border border-border-default"
+          style={nativeWindFallbacks.borderDefault}
+          onPress={onRefresh}
+        >
+          <RefreshCw size={16} color={colorTokens.text.muted} />
+          <Text className="text-text-primary font-bold uppercase tracking-wide ml-2">Refresh Queue</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}

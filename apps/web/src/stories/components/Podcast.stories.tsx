@@ -4,6 +4,11 @@ import { Download, Heart, ListPlus } from "lucide-react";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
+import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
+import {
+  PlayerBarSurface,
+  type PlayerBarSurfaceProps,
+} from "../../components/podcast/PlayerBar";
 import PodcastEpisodeListItem from "../../views/podcast/PodcastEpisodeListItem";
 import { StorySection } from "../storybook-layout";
 
@@ -16,6 +21,98 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const noop = () => {};
+const asyncNoop = async () => {};
+
+const podcastArtwork =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 160'%3E%3Crect width='160' height='160' rx='28' fill='%23141a2b'/%3E%3Ccircle cx='80' cy='78' r='42' fill='%235eead4' opacity='.2'/%3E%3Cpath d='M54 111V62a26 26 0 0 1 52 0v49' fill='none' stroke='%235eead4' stroke-width='10' stroke-linecap='round'/%3E%3Crect x='43' y='76' width='22' height='40' rx='10' fill='%23a78bfa'/%3E%3Crect x='95' y='76' width='22' height='40' rx='10' fill='%23a78bfa'/%3E%3C/svg%3E";
+
+const fixtureEpisode = {
+  id: 501,
+  title: "How native speakers reduce words without losing meaning",
+  audio_url: "blob:fixture-episode",
+  image_url: podcastArtwork,
+  duration_seconds: 1980,
+};
+
+const fixtureFeed = {
+  id: 50,
+  title: "Clear Speech Lab",
+  image_url: podcastArtwork,
+};
+
+const basePlayerBarProps: PlayerBarSurfaceProps = {
+  pathname: "/podcast/feed/50",
+  navigate: noop,
+  currentEpisode: fixtureEpisode,
+  currentFeed: fixtureFeed,
+  isPlaying: true,
+  isLoading: false,
+  currentTime: 742,
+  duration: 1980,
+  playbackRate: 1.25,
+  liveCaptions: {
+    status: "idle",
+    partialText: "",
+    recentSegments: [],
+    isAvailable: true,
+  },
+  togglePlayPause: noop,
+  skip: noop,
+  seek: noop,
+  stop: asyncNoop,
+  setPlaybackRate: noop,
+  startLiveCaptions: asyncNoop,
+  stopLiveCaptions: asyncNoop,
+};
+
+const channelFixtures = [
+  {
+    itunes_id: 1001,
+    title: "Clear Speech Daily",
+    author: "Lumora Studio",
+    genre: "Education",
+    episode_count: 214,
+    rss_url: "https://example.test/clear-speech.xml",
+    artwork_url: podcastArtwork,
+  },
+  {
+    itunes_id: 1002,
+    title: "Workplace English Signals",
+    author: "Maya Chen",
+    genre: "Language Learning",
+    episode_count: 88,
+    rss_url: "https://example.test/workplace.xml",
+    artwork_url: podcastArtwork,
+  },
+  {
+    itunes_id: 1003,
+    title: "Slow News, Real Phrases",
+    author: "Northstar Audio",
+    genre: "News",
+    episode_count: 146,
+    rss_url: "https://example.test/slow-news.xml",
+    is_subscribed: true,
+  },
+  {
+    itunes_id: 1004,
+    title: "Tiny Grammar Fixes",
+    author: "Ava Brooks",
+    genre: "Education",
+    episode_count: 52,
+    rss_url: "https://example.test/grammar.xml",
+  },
+];
+
+const discoveryApi = {
+  getCategories: async () => [
+    { id: "education", name: "Education" },
+    { id: "news", name: "News" },
+    { id: "language", name: "Language" },
+  ],
+  getTrendingPodcasts: async () => channelFixtures,
+  searchPodcasts: async () => channelFixtures.slice(0, 2),
+  subscribeToPodcast: async () => ({ ok: true }),
+};
 
 export const CoverPlayButtonStates: Story = {
   render: () => (
@@ -281,5 +378,146 @@ export const EpisodeListItemStates: Story = {
     >
       <EpisodeListFixtures />
     </StorySection>
+  ),
+};
+
+export const PlayerBarDesktopPlaying: Story = {
+  render: () => (
+    <div className="min-h-[360px] bg-bg-base p-6">
+      <StorySection
+        title="Persistent Player Bar"
+        description="Desktop footer playback surface rendered without PodcastContext or router providers."
+      >
+        <PlayerBarSurface {...basePlayerBarProps} />
+      </StorySection>
+    </div>
+  ),
+};
+
+export const PlayerBarLiveCaptions: Story = {
+  render: () => (
+    <div className="min-h-[460px] bg-bg-base p-6">
+      <StorySection
+        title="Player Bar Live Captions"
+        description="Realtime caption panel, active CC state, and recent transcript context."
+      >
+        <PlayerBarSurface
+          {...basePlayerBarProps}
+          liveCaptions={{
+            status: "listening",
+            partialText: "you can hear the reduced vowel when the phrase is unstressed",
+            recentSegments: [
+              "listen for the rhythm before the keyword",
+              "the speaker links it with the next sound",
+            ],
+            isAvailable: true,
+          }}
+        />
+      </StorySection>
+    </div>
+  ),
+};
+
+export const PlayerBarMobileHubNoEpisode: Story = {
+  globals: {
+    viewport: { value: "lumoraMobileWeb", isRotated: false },
+  },
+  parameters: {
+    docs: { story: { inline: false, height: "420px" } },
+  },
+  render: () => (
+    <div className="min-h-[420px] bg-bg-base p-6">
+      <StorySection
+        title="Mobile Podcast Hub"
+        description="Quick-action bubble when there is no active podcast episode."
+      >
+        <PlayerBarSurface
+          {...basePlayerBarProps}
+          pathname="/nav"
+          currentEpisode={null}
+          currentFeed={null}
+        />
+      </StorySection>
+    </div>
+  ),
+};
+
+export const PlayerBarMobileNowPlaying: Story = {
+  globals: {
+    viewport: { value: "lumoraMobileWeb", isRotated: false },
+  },
+  parameters: {
+    docs: { story: { inline: false, height: "520px" } },
+  },
+  render: () => (
+    <div className="min-h-[520px] bg-bg-base p-6">
+      <StorySection
+        title="Mobile Now Playing Hub"
+        description="Expanded mobile player controls with captions and playback speed affordance."
+      >
+        <PlayerBarSurface
+          {...basePlayerBarProps}
+          pathname="/podcast/feed/50"
+          initialMobileHubOpen
+          initialMobileHubView="player"
+          liveCaptions={{
+            status: "transcribing",
+            partialText: "notice how the stress moves to the content word",
+            recentSegments: ["the function words get shorter"],
+            isAvailable: true,
+          }}
+        />
+      </StorySection>
+    </div>
+  ),
+};
+
+export const ChannelDiscoveryTrending: Story = {
+  render: () => (
+    <StorySection
+      title="PodcastChannelDiscovery"
+      description="Trending channel discovery with local fixture API responses."
+    >
+      <PodcastChannelDiscovery api={discoveryApi} onPreview={asyncNoop} />
+    </StorySection>
+  ),
+};
+
+export const ChannelDiscoverySearchResults: Story = {
+  render: () => (
+    <StorySection
+      title="Podcast Search Results"
+      description="Search mode uses deterministic fixture results and avoids network calls."
+    >
+      <PodcastChannelDiscovery
+        api={discoveryApi}
+        initialQuery="speech"
+        onPreview={asyncNoop}
+      />
+    </StorySection>
+  ),
+};
+
+export const ChannelDiscoverySubscribed: Story = {
+  render: () => (
+    <StorySection
+      title="Subscribed Channel State"
+      description="Subscribed items render with the disabled Added state."
+    >
+      <PodcastChannelDiscovery api={discoveryApi} initialQuery="news" />
+    </StorySection>
+  ),
+};
+
+export const ChannelDiscoveryCompactSourceMode: Story = {
+  render: () => (
+    <div className="max-w-2xl rounded-3xl border border-border bg-bg-base p-5">
+      <PodcastChannelDiscovery
+        compact
+        api={discoveryApi}
+        initialQuery="workplace"
+        onPreview={asyncNoop}
+      />
+    </div>
   ),
 };

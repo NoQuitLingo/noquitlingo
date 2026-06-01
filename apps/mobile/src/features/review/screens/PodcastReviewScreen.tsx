@@ -3,16 +3,11 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   AlertTriangle,
   ArrowLeft,
-  CheckCircle2,
-  Eye,
-  HelpCircle,
-  RotateCcw,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  ScrollView,
   Text,
   TouchableOpacity,
   View,
@@ -23,6 +18,7 @@ import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { trackScreenView } from "../../../utils/analyticsTracker";
+import { PodcastReviewBody } from "../components/PodcastReviewParts";
 
 type PodcastReviewItem = {
   id: number;
@@ -469,133 +465,26 @@ export default function PodcastReviewScreen() {
         </View>
       </View>
 
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ padding: 16, paddingBottom: 36 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View className="flex-row gap-3 mb-4">
-          <View
-            className="flex-1 rounded-2xl bg-bg-surface border border-border-default p-3"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-              Progress
-            </Text>
-            <Text className="text-2xl font-serif font-bold text-text-primary mt-1">
-              {Math.min(completedSignalKeys.length + (reviewComplete ? 0 : 1), signals.length)} / {signals.length}
-            </Text>
-          </View>
-          <View
-            className="flex-1 rounded-2xl bg-bg-surface border border-border-default p-3"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-              Hard Again
-            </Text>
-            <Text className="text-2xl font-serif font-bold text-text-primary mt-1">
-              {highDifficultyCount}
-            </Text>
-          </View>
-        </View>
-
-        {reviewComplete ? (
-          <SurfaceCard variant="glass" className="rounded-3xl p-5">
-            <CheckCircle2 size={32} color="#166534" />
-            <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
-              Review pass complete
-            </Text>
-            <Text className="text-text-secondary mt-2 leading-5">
-              Save the session to update this episode's next review schedule.
-            </Text>
-            <TouchableOpacity
-              className="mt-5 rounded-2xl bg-accent-primary px-4 py-4 items-center"
-              onPress={() => void completeReview()}
-              disabled={submitting}
-            >
-              <Text className="text-text-inverse text-xs font-bold uppercase tracking-widest">
-                Save Schedule
-              </Text>
-            </TouchableOpacity>
-          </SurfaceCard>
-        ) : (
-          <SurfaceCard variant="glass" className="rounded-3xl p-5">
-            <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
-              Sentence {currentIndex + 1}
-            </Text>
-            <Text className="text-2xl font-serif font-bold text-text-primary leading-9 mt-4">
-              {activeRevealed ? activeSignal?.sentence_text : "Tap Reveal when you are ready."}
-            </Text>
-            {!activeRevealed ? (
-              <Text className="text-text-secondary mt-3 leading-5">
-                Try to recall why this podcast sentence was marked unclear before
-                revealing the transcript.
-              </Text>
-            ) : null}
-
-            {activeContextVisible ? (
-              <View
-                className="mt-5 rounded-2xl bg-bg-elevated border border-border-default p-4"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <Text className="text-[10px] uppercase tracking-widest text-text-muted mb-2">
-                  Context
-                </Text>
-                <Text className="text-text-secondary text-sm leading-5">
-                  Start {Math.max(0, Math.floor(activeSignal?.start_time_seconds || 0))}s
-                  {activeSignal?.end_time_seconds != null
-                    ? ` · End ${Math.floor(activeSignal.end_time_seconds)}s`
-                    : ""}
-                </Text>
-              </View>
-            ) : null}
-
-            <View className="flex-row flex-wrap gap-2 mt-6">
-              <TouchableOpacity
-                className="px-4 py-3 rounded-2xl bg-bg-elevated border border-border-default flex-row items-center"
-                style={nativeWindFallbacks.borderDefault}
-                onPress={revealCurrent}
-              >
-                <Eye size={14} color="#4b5563" />
-                <Text className="ml-2 text-text-secondary text-xs font-bold uppercase">
-                  Reveal
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                className="px-4 py-3 rounded-2xl bg-accent-warning/10 border border-accent-warning/30 flex-row items-center"
-                style={nativeWindFallbacks.warningSoft}
-                onPress={markStillUnclear}
-              >
-                <HelpCircle size={14} color="#b26a00" />
-                <Text className="ml-2 text-accent-warning text-xs font-bold uppercase">
-                  Still Unclear
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                className="px-4 py-3 rounded-2xl bg-accent-primary flex-row items-center"
-                onPress={moveNext}
-              >
-                <CheckCircle2 size={14} color="#ffffff" />
-                <Text className="ml-2 text-text-inverse text-xs font-bold uppercase">
-                  Got It
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </SurfaceCard>
+      <PodcastReviewBody
+        currentCount={Math.min(
+          completedSignalKeys.length + (reviewComplete ? 0 : 1),
+          signals.length,
         )}
-
-        <TouchableOpacity
-          className="mt-4 rounded-2xl bg-bg-surface border border-border-default px-4 py-4 flex-row items-center justify-center"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={abandonReview}
-          disabled={submitting || sessionId == null}
-        >
-          <RotateCcw size={14} color="#6b7280" />
-          <Text className="ml-2 text-text-secondary text-xs font-bold uppercase tracking-widest">
-            Abandon Review
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
+        totalCount={signals.length}
+        hardAgainCount={highDifficultyCount}
+        reviewComplete={reviewComplete}
+        sentenceNumber={currentIndex + 1}
+        signal={activeSignal}
+        revealed={activeRevealed}
+        contextVisible={activeContextVisible}
+        submitting={submitting}
+        sessionReady={sessionId != null}
+        onReveal={revealCurrent}
+        onStillUnclear={markStillUnclear}
+        onGotIt={moveNext}
+        onSaveSchedule={() => void completeReview()}
+        onAbandon={abandonReview}
+      />
     </SafeScreen>
   );
 }

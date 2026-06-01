@@ -11,38 +11,19 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
+import { ChevronLeft, Search } from "lucide-react-native";
 import {
-  ChevronLeft,
-  Search,
-  BookOpen,
-  Link2,
-  ChevronDown,
-  Clock3,
-  Brain,
-} from "lucide-react-native";
+  getWeakPointItemKey,
+  WeakPointItemCard,
+  WeakPointsEmptyState,
+  type WeakPointItem,
+} from "../src/features/weak-points/WeakPointsCards";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
+import { colorTokens } from "../src/styles/tokens";
 
 type ItemType = "all" | "word" | "phrase";
 type SortType = "recent" | "count" | "difficulty";
-
-interface WeakPointItem {
-  text: string;
-  item_type: "word" | "phrase";
-  encounter_count: number;
-  last_seen_at?: string | null;
-  difficulty_score?: number | null;
-  in_review_queue: boolean;
-  source_types: string[];
-  next_review_at?: string | null;
-  review_repetition: number;
-  sample_contexts: Array<{
-    source_type: string;
-    source_id?: string | null;
-    context_sentence: string;
-    seen_at: string;
-  }>;
-}
 
 interface WeakPointResponse {
   items: WeakPointItem[];
@@ -52,8 +33,6 @@ interface WeakPointResponse {
 }
 
 const PAGE_SIZE = 20;
-
-const getItemKey = (item: WeakPointItem) => `${item.item_type}:${item.text}`;
 
 export default function WeakPointsRoute() {
   const router = useRouter();
@@ -139,7 +118,7 @@ export default function WeakPointsRoute() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#1b1f24" size={24} />
+          <ChevronLeft color={colorTokens.text.primary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-base">
           Weak Points
@@ -154,11 +133,11 @@ export default function WeakPointsRoute() {
           className="bg-bg-surface border border-border-default rounded-xl flex-row items-center px-3 mb-3"
           style={nativeWindFallbacks.borderDefault}
         >
-          <Search size={16} color="#6b7280" />
+          <Search size={16} color={colorTokens.text.muted} />
           <TextInput
             className="flex-1 ml-2 text-text-primary h-10"
             placeholder="Search weak points..."
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colorTokens.text.muted}
             value={query}
             onChangeText={setQuery}
           />
@@ -229,7 +208,7 @@ export default function WeakPointsRoute() {
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#1b1f24" />
+          <ActivityIndicator size="large" color={colorTokens.text.primary} />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">
@@ -247,16 +226,11 @@ export default function WeakPointsRoute() {
       ) : (
         <FlatList
           data={items}
-          keyExtractor={getItemKey}
+          keyExtractor={getWeakPointItemKey}
           contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
           refreshing={isFetching}
           onRefresh={() => refetch()}
-          ListEmptyComponent={
-            <View className="items-center py-20">
-              <BookOpen size={44} color="#555" />
-              <Text className="text-text-muted mt-4">No weak points found</Text>
-            </View>
-          }
+          ListEmptyComponent={<WeakPointsEmptyState />}
           ListFooterComponent={
             hasNextPage ? (
               <TouchableOpacity
@@ -278,186 +252,15 @@ export default function WeakPointsRoute() {
             ) : null
           }
           renderItem={({ item }) => {
-            const itemKey = getItemKey(item);
-            const isExpanded = expandedItems.has(itemKey);
+            const itemKey = getWeakPointItemKey(item);
             return (
-              <TouchableOpacity
-                activeOpacity={0.9}
-                onPress={() => toggleItemExpanded(itemKey)}
-                className="bg-bg-surface border border-border-default rounded-xl p-4 mb-3"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <View className="flex-row items-center justify-between mb-2">
-                  <View className="flex-row items-center gap-2">
-                    <View
-                      className={`px-2 py-0.5 rounded ${
-                        item.item_type === "phrase"
-                          ? "bg-accent-info/20"
-                          : "bg-accent-primary/20"
-                      }`}
-                    >
-                      <Text
-                        className={`text-[10px] font-bold uppercase ${
-                          item.item_type === "phrase"
-                            ? "text-accent-info"
-                            : "text-accent-primary"
-                        }`}
-                      >
-                        {item.item_type}
-                      </Text>
-                    </View>
-                    {item.in_review_queue && (
-                      <View className="px-2 py-0.5 rounded bg-accent-warning/20">
-                        <Text className="text-accent-warning text-[10px] font-bold uppercase">
-                          In queue
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <View className="items-end">
-                    <Text className="text-text-muted text-[11px] font-mono">
-                      {item.encounter_count}x
-                    </Text>
-                    <View className="flex-row items-center mt-1">
-                      <Text className="text-text-muted text-[10px] mr-1">
-                        Details
-                      </Text>
-                      <ChevronDown
-                        size={12}
-                        color="#6b7280"
-                        style={{
-                          transform: [
-                            { rotate: isExpanded ? "180deg" : "0deg" },
-                          ],
-                        }}
-                      />
-                    </View>
-                  </View>
-                </View>
-
-                <Text className="text-text-primary text-lg font-serif mb-1">
-                  {item.text}
-                </Text>
-
-                <View className="flex-row items-center justify-between flex-wrap gap-2">
-                  <Text className="text-text-muted text-xs flex-row items-center">
-                    {item.last_seen_at
-                      ? new Date(item.last_seen_at).toLocaleDateString()
-                      : "No date"}
-                  </Text>
-                  {item.difficulty_score != null && (
-                    <View className="flex-row items-center gap-1">
-                      <Link2 size={12} color="#2563eb" />
-                      <Text className="text-accent-info text-xs font-mono">
-                        {item.difficulty_score.toFixed(2)}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                {isExpanded ? (
-                  <View
-                    className="mt-3 border-t border-border-default pt-3"
-                    style={nativeWindFallbacks.borderTopDefault}
-                  >
-                    <View className="flex-row flex-wrap gap-2 mb-3">
-                      {item.source_types.map((source) => (
-                        <View
-                          key={`${itemKey}:${source}`}
-                          className="rounded-full border border-border-default bg-bg-base px-2 py-1"
-                          style={nativeWindFallbacks.borderDefault}
-                        >
-                          <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                            {source}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-
-                    <View className="flex-row flex-wrap gap-3 mb-3">
-                      <View className="flex-row items-center">
-                        <Brain size={12} color="#6b7280" />
-                        <Text className="text-text-muted text-xs ml-1">
-                          Repetition {item.review_repetition}
-                        </Text>
-                      </View>
-                      {item.next_review_at ? (
-                        <View className="flex-row items-center">
-                          <Clock3 size={12} color="#6b7280" />
-                          <Text className="text-text-muted text-xs ml-1">
-                            Next{" "}
-                            {new Date(item.next_review_at).toLocaleDateString()}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    {item.sample_contexts.length > 0 ? (
-                      <View>
-                        {item.sample_contexts.map((context, index) => {
-                          const contextKey = `${itemKey}:ctx:${index}`;
-                          const contextExpanded =
-                            expandedContexts.has(contextKey);
-                          const needsTruncation =
-                            context.context_sentence.length > 180;
-                          return (
-                            <View
-                              key={contextKey}
-                              className="rounded-lg border border-border-default bg-bg-base p-3 mb-2"
-                              style={nativeWindFallbacks.borderDefault}
-                            >
-                              <View className="flex-row items-center justify-between mb-2">
-                                <Text className="text-text-muted text-[10px] font-bold uppercase">
-                                  {context.source_type}
-                                </Text>
-                                <Text className="text-text-muted text-[10px]">
-                                  {new Date(
-                                    context.seen_at,
-                                  ).toLocaleDateString()}
-                                </Text>
-                              </View>
-                              {context.source_id ? (
-                                <View className="flex-row items-center mb-2">
-                                  <Link2 size={12} color="#6b7280" />
-                                  <Text
-                                    className="text-text-muted text-[11px] ml-1 flex-1"
-                                    numberOfLines={1}
-                                  >
-                                    {context.source_id}
-                                  </Text>
-                                </View>
-                              ) : null}
-                              <Text className="text-text-secondary text-sm leading-6">
-                                {!contextExpanded && needsTruncation
-                                  ? `${context.context_sentence.slice(0, 180)}...`
-                                  : context.context_sentence}
-                              </Text>
-                              {needsTruncation ? (
-                                <TouchableOpacity
-                                  className="mt-2 self-start"
-                                  onPress={() =>
-                                    toggleContextExpanded(contextKey)
-                                  }
-                                >
-                                  <Text className="text-accent-primary text-xs font-semibold">
-                                    {contextExpanded
-                                      ? "Show less"
-                                      : "Show more"}
-                                  </Text>
-                                </TouchableOpacity>
-                              ) : null}
-                            </View>
-                          );
-                        })}
-                      </View>
-                    ) : (
-                      <Text className="text-text-muted text-xs">
-                        No sample contexts available yet.
-                      </Text>
-                    )}
-                  </View>
-                ) : null}
-              </TouchableOpacity>
+              <WeakPointItemCard
+                item={item}
+                expanded={expandedItems.has(itemKey)}
+                expandedContextKeys={expandedContexts}
+                onToggleExpanded={toggleItemExpanded}
+                onToggleContextExpanded={toggleContextExpanded}
+              />
             );
           }}
         />

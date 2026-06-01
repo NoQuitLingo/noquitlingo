@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type RefObject,
   type PointerEvent,
   type SyntheticEvent,
 } from "react";
@@ -54,15 +55,18 @@ const SCROLL_IMAGE_RETAIN_AFTER = 22;
 const SCROLL_IMAGE_REFRESH_BEFORE = 3;
 const SCROLL_IMAGE_REFRESH_AFTER = 7;
 
-type FitMode = "page" | "width";
+export type FitMode = "page" | "width";
 
-interface ComicPage {
+export interface ComicPage {
   index: number;
   assetPath: string;
+  imageUrl?: string;
   width?: number | null;
   height?: number | null;
   alt?: string | null;
 }
+
+type ComicPageImageUrlResolver = (page: ComicPage) => string;
 
 const addRetryParam = (url: string, retryKey: number) => {
   if (retryKey <= 0) return url;
@@ -112,7 +116,7 @@ const normalizeComicPages = (bundle: ComicBundle): ComicPage[] => {
 interface ComicScrollPagesProps {
   pages: ComicPage[];
   pageCount: number;
-  sourceId: string;
+  getPageImageUrl: ComicPageImageUrlResolver;
   loadedPageIndexes: Set<number>;
   onPageElement: (index: number, element: HTMLDivElement | null) => void;
   onImageLoad: (
@@ -126,7 +130,7 @@ interface ComicScrollPageProps {
   page: ComicPage;
   index: number;
   pageCount: number;
-  sourceId: string;
+  getPageImageUrl: ComicPageImageUrlResolver;
   isLoaded: boolean;
   onPageElement: (index: number, element: HTMLDivElement | null) => void;
   onImageLoad: (
@@ -140,6 +144,37 @@ interface ComicProgressSeekPillProps {
   label: string;
   percent: number;
   onSeekRatio: (ratio: number) => void;
+}
+
+export interface ComicReaderShellProps {
+  title?: string;
+  pages: ComicPage[];
+  sourceId: string;
+  currentPage: number;
+  readerMode: ComicReaderMode;
+  fitMode: FitMode;
+  loading: boolean;
+  error?: string | null;
+  imageError: boolean;
+  imageRetryKey?: number;
+  scrollLoadedPageIndexes?: Set<number>;
+  getPageImageUrl?: ComicPageImageUrlResolver;
+  onBack: () => void;
+  onBackToLibrary: () => void;
+  onChangeReaderMode: (mode: ComicReaderMode) => void;
+  onChangeFitMode: (mode: FitMode) => void;
+  onGoToPage: (pageIndex: number) => void;
+  onSeekRatio: (ratio: number) => void;
+  onRetryImage: () => void;
+  onImageError: (pageIndex: number) => void;
+  scrollContainerRef?: RefObject<HTMLDivElement | null>;
+  onScroll?: () => void;
+  onPageElement?: (index: number, element: HTMLDivElement | null) => void;
+  onScrollImageLoad?: (
+    page: ComicPage,
+    index: number,
+    event: SyntheticEvent<HTMLImageElement>,
+  ) => void;
 }
 
 function ComicProgressSeekPill({
@@ -178,7 +213,7 @@ const ComicScrollPage = memo(function ComicScrollPage({
   page,
   index,
   pageCount,
-  sourceId,
+  getPageImageUrl,
   isLoaded,
   onPageElement,
   onImageLoad,
@@ -205,8 +240,8 @@ const ComicScrollPage = memo(function ComicScrollPage({
               className={COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS}
             />
           ) : null}
-          <img
-            src={buildContentAssetUrl(sourceId, page.assetPath)}
+            <img
+            src={getPageImageUrl(page)}
             alt={page.alt || formatComicPageLabel(index, pageCount)}
             width={page.width || undefined}
             height={page.height || undefined}
@@ -237,7 +272,7 @@ const ComicScrollPage = memo(function ComicScrollPage({
 const ComicScrollPages = memo(function ComicScrollPages({
   pages,
   pageCount,
-  sourceId,
+  getPageImageUrl,
   loadedPageIndexes,
   onPageElement,
   onImageLoad,
@@ -250,7 +285,7 @@ const ComicScrollPages = memo(function ComicScrollPages({
           page={page}
           index={index}
           pageCount={pageCount}
-          sourceId={sourceId}
+          getPageImageUrl={getPageImageUrl}
           isLoaded={loadedPageIndexes.has(index)}
           onPageElement={onPageElement}
           onImageLoad={onImageLoad}
@@ -853,9 +888,75 @@ export default function ComicReaderView() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [goToPage]);
 
+  return (
+    <ComicReaderShell
+      title={bundle?.title}
+      pages={pages}
+      sourceId={sourceId}
+      currentPage={currentPage}
+      readerMode={readerMode}
+      fitMode={fitMode}
+      loading={loading}
+      error={error}
+      imageError={imageError}
+      imageRetryKey={imageRetryKey}
+      scrollLoadedPageIndexes={scrollLoadedPageIndexes}
+      onBack={() => navigateBackOr(navigate, "/nav?collection=visual-reading")}
+      onBackToLibrary={() => navigate("/comic")}
+      onChangeReaderMode={changeReaderMode}
+      onChangeFitMode={changeFitMode}
+      onGoToPage={goToPage}
+      onSeekRatio={jumpToProgressRatio}
+      onRetryImage={() => {
+        setImageError(false);
+        setImageRetryKey((value) => value + 1);
+        recordInteraction();
+      }}
+      onImageError={(pageIndex) => {
+        setImageError(true);
+        trackImageLoadFailure(pageIndex);
+      }}
+      scrollContainerRef={scrollContainerRef}
+      onScroll={handleScroll}
+      onPageElement={setScrollPageElement}
+      onScrollImageLoad={handleScrollImageLoad}
+    />
+  );
+}
+
+export function ComicReaderShell({
+  title,
+  pages,
+  sourceId,
+  currentPage,
+  readerMode,
+  fitMode,
+  loading,
+  error,
+  imageError,
+  imageRetryKey = 0,
+  scrollLoadedPageIndexes = new Set<number>(),
+  getPageImageUrl,
+  onBack,
+  onBackToLibrary,
+  onChangeReaderMode,
+  onChangeFitMode,
+  onGoToPage,
+  onSeekRatio,
+  onRetryImage,
+  onImageError,
+  scrollContainerRef,
+  onScroll,
+  onPageElement = () => {},
+  onScrollImageLoad = () => {},
+}: ComicReaderShellProps) {
+  const pageCount = pages.length;
   const currentPageData = pages[currentPage];
+  const resolvePageImageUrl: ComicPageImageUrlResolver =
+    getPageImageUrl ??
+    ((page) => page.imageUrl ?? buildContentAssetUrl(sourceId, page.assetPath));
   const currentImageUrl = currentPageData
-    ? addRetryParam(buildContentAssetUrl(sourceId, currentPageData.assetPath), imageRetryKey)
+    ? addRetryParam(resolvePageImageUrl(currentPageData), imageRetryKey)
     : "";
   const adjacentPages = getAdjacentComicPageIndexes(currentPage, pageCount)
     .filter((index) => index !== currentPage)
@@ -869,7 +970,7 @@ export default function ComicReaderView() {
       <header className="z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border-default bg-bg-base/90 px-3 backdrop-blur-xl sm:h-16 sm:px-5">
         <button
           type="button"
-          onClick={() => navigateBackOr(navigate, "/nav?collection=visual-reading")}
+          onClick={onBack}
           className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-surface px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-bg-elevated hover:text-text-primary sm:px-4"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -878,7 +979,7 @@ export default function ComicReaderView() {
 
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate text-sm font-bold text-text-primary sm:text-base">
-            {bundle?.title || "Visual Reading"}
+            {title || "Visual Reading"}
           </p>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
             {loading ? "Loading" : pageLabel}
@@ -888,7 +989,7 @@ export default function ComicReaderView() {
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => changeReaderMode(readerMode === "scroll" ? "paged" : "scroll")}
+            onClick={() => onChangeReaderMode(readerMode === "scroll" ? "paged" : "scroll")}
             className="rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-bg-elevated hover:text-text-primary sm:hidden"
           >
             {readerMode === "scroll" ? "Scroll" : "Page"}
@@ -897,7 +998,7 @@ export default function ComicReaderView() {
           <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-surface p-1 sm:flex">
             <button
               type="button"
-              onClick={() => changeReaderMode("paged")}
+              onClick={() => onChangeReaderMode("paged")}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                 readerMode === "paged"
                   ? "bg-accent-primary text-text-inverse"
@@ -908,7 +1009,7 @@ export default function ComicReaderView() {
             </button>
             <button
               type="button"
-              onClick={() => changeReaderMode("scroll")}
+              onClick={() => onChangeReaderMode("scroll")}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                 readerMode === "scroll"
                   ? "bg-accent-primary text-text-inverse"
@@ -923,7 +1024,7 @@ export default function ComicReaderView() {
             <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-surface p-1 lg:flex">
               <button
                 type="button"
-                onClick={() => changeFitMode("page")}
+                onClick={() => onChangeFitMode("page")}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   fitMode === "page"
                     ? "bg-accent-primary text-text-inverse"
@@ -934,7 +1035,7 @@ export default function ComicReaderView() {
               </button>
               <button
                 type="button"
-                onClick={() => changeFitMode("width")}
+                onClick={() => onChangeFitMode("width")}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   fitMode === "width"
                     ? "bg-accent-primary text-text-inverse"
@@ -967,7 +1068,7 @@ export default function ComicReaderView() {
                 <p className="mt-2 text-sm text-text-muted">{error}</p>
                 <button
                   type="button"
-                  onClick={() => navigate("/comic")}
+                  onClick={onBackToLibrary}
                   className="mt-5 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
                 >
                   Back to Visual Reading
@@ -989,23 +1090,23 @@ export default function ComicReaderView() {
             <div className="relative h-full w-full bg-bg-base">
               <div
                 ref={scrollContainerRef}
-                onScroll={handleScroll}
+                onScroll={onScroll}
                 className="h-full w-full overflow-y-auto overflow-x-hidden overscroll-y-contain"
               >
                 <ComicScrollPages
                   pages={pages}
                   pageCount={pageCount}
-                  sourceId={sourceId}
+                  getPageImageUrl={resolvePageImageUrl}
                   loadedPageIndexes={scrollLoadedPageIndexes}
-                  onPageElement={setScrollPageElement}
-                  onImageLoad={handleScrollImageLoad}
+                  onPageElement={onPageElement}
+                  onImageLoad={onScrollImageLoad}
                 />
               </div>
 
               <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => goToPage(currentPage - 1)}
+                  onClick={() => onGoToPage(currentPage - 1)}
                   disabled={currentPage <= 0}
                   className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated disabled:opacity-35"
                 >
@@ -1014,11 +1115,11 @@ export default function ComicReaderView() {
                 <ComicProgressSeekPill
                   label={pageLabel}
                   percent={progressPercent}
-                  onSeekRatio={jumpToProgressRatio}
+                  onSeekRatio={onSeekRatio}
                 />
                 <button
                   type="button"
-                  onClick={() => goToPage(currentPage + 1)}
+                  onClick={() => onGoToPage(currentPage + 1)}
                   disabled={currentPage >= pageCount - 1}
                   className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated disabled:opacity-35"
                 >
@@ -1031,14 +1132,14 @@ export default function ComicReaderView() {
               <button
                 type="button"
                 aria-label="Previous page"
-                onClick={() => goToPage(currentPage - 1)}
+                onClick={() => onGoToPage(currentPage - 1)}
                 disabled={currentPage <= 0}
                 className="absolute left-0 top-0 z-20 h-full w-1/3 cursor-w-resize disabled:cursor-default"
               />
               <button
                 type="button"
                 aria-label="Next page"
-                onClick={() => goToPage(currentPage + 1)}
+                onClick={() => onGoToPage(currentPage + 1)}
                 disabled={currentPage >= pageCount - 1}
                 className="absolute right-0 top-0 z-20 h-full w-1/3 cursor-e-resize disabled:cursor-default"
               />
@@ -1052,11 +1153,7 @@ export default function ComicReaderView() {
                     <p className="mt-1 text-xs text-text-muted">{pageLabel}</p>
                     <button
                       type="button"
-                      onClick={() => {
-                        setImageError(false);
-                        setImageRetryKey((value) => value + 1);
-                        recordInteraction();
-                      }}
+                      onClick={onRetryImage}
                       className="mt-4 inline-flex items-center gap-2 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
                     >
                       <RotateCcw className="h-4 w-4" />
@@ -1070,10 +1167,7 @@ export default function ComicReaderView() {
                     alt={currentPageData.alt || pageLabel}
                     draggable={false}
                     decoding="async"
-                    onError={() => {
-                      setImageError(true);
-                      trackImageLoadFailure(currentPage);
-                    }}
+                    onError={() => onImageError(currentPage)}
                     className={
                       fitMode === "width"
                         ? "mx-auto h-auto w-full max-w-5xl rounded-lg bg-bg-base object-contain shadow-2xl"
@@ -1086,7 +1180,7 @@ export default function ComicReaderView() {
               <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => goToPage(currentPage - 1)}
+                  onClick={() => onGoToPage(currentPage - 1)}
                   disabled={currentPage <= 0}
                   className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated disabled:opacity-35"
                 >
@@ -1095,11 +1189,11 @@ export default function ComicReaderView() {
                 <ComicProgressSeekPill
                   label={pageLabel}
                   percent={progressPercent}
-                  onSeekRatio={jumpToProgressRatio}
+                  onSeekRatio={onSeekRatio}
                 />
                 <button
                   type="button"
-                  onClick={() => goToPage(currentPage + 1)}
+                  onClick={() => onGoToPage(currentPage + 1)}
                   disabled={currentPage >= pageCount - 1}
                   className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated disabled:opacity-35"
                 >
@@ -1111,7 +1205,7 @@ export default function ComicReaderView() {
                 {adjacentPages.map((page) => (
                   <img
                     key={page.assetPath}
-                    src={buildContentAssetUrl(sourceId, page.assetPath)}
+                    src={resolvePageImageUrl(page)}
                     alt=""
                     decoding="async"
                   />

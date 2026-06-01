@@ -23,6 +23,12 @@ import type {
   PracticeTurnResponse,
 } from "../../views/practice/types";
 import ReviewHub from "../../views/ReviewHub";
+import {
+  ReviewQueueSurface,
+  type ReviewContextData,
+  type ReviewQueueCollocation,
+  type ReviewQueueItem,
+} from "../../views/ReviewQueueSurface";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
 const meta = {
@@ -264,6 +270,145 @@ export const ReviewHubStates: Story = {
         </StorySection>
       </div>
     </MemoryRouter>
+  ),
+};
+
+const reviewQueueItem: ReviewQueueItem = {
+  id: 901,
+  source_id: "storybook:review-queue:card",
+  difficulty_type: "sentence",
+  sentence_text:
+    "Although the proposal sounded straightforward, the team hesitated because the timeline depended on several uncertain approvals.",
+  highlighted_items: ["straightforward", "hesitated", "depended on"],
+  repetition: 3,
+  interval_days: 6.4,
+};
+
+const reviewQueueContext: ReviewContextData = {
+  previous_sentence:
+    "The manager asked everyone to compare the safest option with the fastest one.",
+  target_sentence: reviewQueueItem.sentence_text,
+  next_sentence:
+    "By the end of the meeting, they agreed to confirm the dates before promising anything publicly.",
+};
+
+const reviewQueueCallbacks = {
+  onBack: noop,
+  onPlayAudio: noop,
+  onToggleContext: noop,
+  onUndoRedo: noop,
+  onRefreshQueue: noop,
+  onStartRandomReview: noop,
+  onWordClick: noop,
+  onForgot: noop,
+  onRate: noop,
+  onHelpResponse: noop,
+  onRetryHelp: noop,
+  onSkipHelp: noop,
+};
+
+const reviewQueueCollocations: ReviewQueueCollocation[] = [
+  {
+    text: "depended on",
+    key_word: "depended",
+    start_word_idx: 12,
+    end_word_idx: 13,
+    reasoning: "Common verb-preposition pairing used to show reliance.",
+    difficulty: 2,
+    confidence: 0.91,
+  },
+];
+
+export const ReviewQueueSurfaces: Story = {
+  render: () => (
+    <div className="space-y-5">
+      <StorySection
+        title="Sentence review card"
+        description="Pure ReviewQueue card surface with highlighted vocabulary, collocation styling, and rating actions. No API, TTS, WordInspector, or route providers are mounted."
+      >
+        <div className="h-[760px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+          <ReviewQueueSurface
+            {...reviewQueueCallbacks}
+            currentItem={reviewQueueItem}
+            currentIndex={1}
+            queueLength={7}
+            showTopNavSlot={false}
+            collocations={reviewQueueCollocations}
+            undoMode="undo"
+          />
+        </div>
+      </StorySection>
+
+      <StorySection title="Context panel open">
+        <div className="h-[760px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+          <ReviewQueueSurface
+            {...reviewQueueCallbacks}
+            currentItem={reviewQueueItem}
+            currentIndex={1}
+            queueLength={7}
+            showTopNavSlot={false}
+            collocations={reviewQueueCollocations}
+            contextData={reviewQueueContext}
+            showContext
+            undoMode="redo"
+          />
+        </div>
+      </StorySection>
+
+      <StorySection title="Help panel stage with text">
+        <div className="h-[820px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+          <ReviewQueueSurface
+            {...reviewQueueCallbacks}
+            currentItem={reviewQueueItem}
+            currentIndex={1}
+            queueLength={7}
+            showTopNavSlot={false}
+            collocations={reviewQueueCollocations}
+            showHelpPanel
+            helpStage={2}
+            helpContent={
+              "**Structure:** The main contrast is between a simple-sounding proposal and the team's hesitation.\n\nFocus on **because**: it explains the real reason the team did not agree immediately."
+            }
+          />
+        </div>
+      </StorySection>
+
+      <StorySection title="Submitting controls and empty queue">
+        <div className="grid gap-5 xl:grid-cols-2">
+          <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+            <ReviewQueueSurface
+              {...reviewQueueCallbacks}
+              currentItem={{ ...reviewQueueItem, id: 902, repetition: 0, interval_days: 0 }}
+              currentIndex={0}
+              queueLength={3}
+              showTopNavSlot={false}
+              isSubmitting
+            />
+          </div>
+          <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+            <ReviewQueueSurface
+              {...reviewQueueCallbacks}
+              currentIndex={0}
+              queueLength={0}
+              showTopNavSlot={false}
+            />
+          </div>
+        </div>
+      </StorySection>
+
+      <StorySection title="Mobile action density">
+        <div className="mx-auto h-[720px] max-w-[390px] overflow-hidden rounded-[2rem] border border-border bg-bg-base shadow-2xl">
+          <ReviewQueueSurface
+            {...reviewQueueCallbacks}
+            currentItem={reviewQueueItem}
+            currentIndex={2}
+            queueLength={12}
+            showTopNavSlot={false}
+            collocations={reviewQueueCollocations}
+          />
+        </div>
+      </StorySection>
+    </div>
   ),
 };
 

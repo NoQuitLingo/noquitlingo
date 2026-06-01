@@ -1,0 +1,157 @@
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { BookOpen, Headphones } from "lucide-react-native";
+import type { AudiobookLibraryItem } from "@lumoralingo/api";
+
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../../styles/surfaces";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
+
+type AudiobookLibraryContentProps = {
+  books: AudiobookLibraryItem[];
+  onOpenBook: (bookId: string) => void;
+};
+
+export function AudiobookLibraryLoadingState() {
+  return (
+    <View
+      className="flex-1 justify-center items-center bg-bg-base"
+      style={surfaceStyles.page}
+    >
+      <ActivityIndicator color={colorTokens.text.primary} size="large" />
+    </View>
+  );
+}
+
+export function AudiobookLibraryErrorState() {
+  return (
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+      <View className="flex-1 justify-center items-center px-6">
+        <Text className="text-accent-danger text-center font-bold mb-2">
+          Failed to load audiobooks
+        </Text>
+        <Text className="text-text-muted text-center text-sm">
+          Please check server connection and try again.
+        </Text>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+export function AudiobookLibraryContent({
+  books,
+  onOpenBook,
+}: AudiobookLibraryContentProps) {
+  return (
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+      <View className="flex-1 px-4 pt-4">
+        <Text className="text-text-primary text-2xl font-bold font-serif mb-6">
+          Audiobooks
+        </Text>
+
+        <FlatList
+          data={books}
+          keyExtractor={(item) => item.id}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={audiobookLibraryStyles.listContent}
+          renderItem={({ item }: { item: AudiobookLibraryItem }) => (
+            <AudiobookLibraryCard item={item} onPress={() => onOpenBook(item.id)} />
+          )}
+          ListEmptyComponent={<AudiobookLibraryEmptyState />}
+        />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+export function AudiobookLibraryCard({
+  item,
+  onPress,
+}: {
+  item: AudiobookLibraryItem;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      className="bg-bg-surface p-4 rounded-xl border border-border-default mb-3"
+      style={[nativeWindFallbacks.borderDefault, audiobookLibraryStyles.card]}
+      onPress={onPress}
+    >
+      <View className="flex-row items-start">
+        <View
+          className="w-12 h-12 rounded-xl items-center justify-center mr-3"
+          style={audiobookLibraryStyles.iconTile}
+        >
+          <Headphones size={20} color={colorTokens.text.primary} />
+        </View>
+        <View className="flex-1">
+          <Text
+            className="text-text-primary text-base font-bold"
+            numberOfLines={2}
+          >
+            {item.title}
+          </Text>
+          {!!item.author && (
+            <Text className="text-text-muted text-xs mt-1">by {item.author}</Text>
+          )}
+          <View className="flex-row mt-2">
+            {!!item.has_subtitles && (
+              <View
+                className="px-2 py-1 rounded-full mr-2"
+                style={audiobookLibraryStyles.subtitleBadge}
+              >
+                <Text className="text-accent-info text-[10px] font-bold">
+                  SUBTITLES
+                </Text>
+              </View>
+            )}
+            {(item.track_count || 0) > 1 && (
+              <View
+                className="px-2 py-1 rounded-full"
+                style={audiobookLibraryStyles.trackBadge}
+              >
+                <Text className="text-accent-primary text-[10px] font-bold">
+                  {item.track_count} TRACKS
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+export function AudiobookLibraryEmptyState() {
+  return (
+    <View className="items-center py-20">
+      <BookOpen size={48} color={colorTokens.text.muted} />
+      <Text className="text-text-muted mt-4">No audiobooks found</Text>
+    </View>
+  );
+}
+
+const audiobookLibraryStyles = StyleSheet.create({
+  card: {
+    backgroundColor: colorTokens.bg.surface,
+  },
+  iconTile: {
+    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.15),
+  },
+  listContent: {
+    paddingBottom: 110,
+  },
+  subtitleBadge: {
+    backgroundColor: rgbaToken(colorTokens.accent.infoRgb, 0.2),
+  },
+  trackBadge: {
+    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.2),
+  },
+});

@@ -6,6 +6,8 @@ const sourcePaths = [
   "src/features/review/screens/ReviewHubScreen.tsx",
   "src/features/review/screens/ReviewScreen.tsx",
   "src/features/review/screens/PodcastReviewScreen.tsx",
+  "src/features/review/components/SentenceReviewParts.tsx",
+  "src/features/review/components/PodcastReviewParts.tsx",
 ];
 
 const borderUtilityPattern = /(^|\s)border(?:$|\s|-)/;

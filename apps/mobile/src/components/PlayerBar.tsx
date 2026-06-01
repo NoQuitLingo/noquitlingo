@@ -1,11 +1,3 @@
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  Image,
-  Pressable,
-  ActivityIndicator,
-} from "react-native";
 import { useRouter, usePathname } from "expo-router";
 import {
   usePodcastStore,
@@ -13,7 +5,6 @@ import {
   selectIsPlaying,
   useDownloadStore,
 } from "@lumoralingo/store";
-import { Music, Play, Pause, X } from "lucide-react-native";
 import { audioService } from "../services/AudioService";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {
@@ -25,13 +16,7 @@ import {
   getPodcastPlayerStatusLabel,
   shouldPausePodcastPlayerOnToggle,
 } from "../features/podcast/playerControls";
-import {
-  STYLE_PLAYER_COVER_FALLBACK,
-  STYLE_PLAYER_FLOATING_SURFACE,
-  STYLE_PLAYER_PRIMARY_BUTTON,
-} from "./podcast/podcastStyles";
-
-const PLAYER_ICON_COLOR = "#ffffff";
+import { PlayerBarView } from "./PlayerBarView";
 
 function persistCurrentDownloadedEpisodeCover(
   episodeId: number,
@@ -125,95 +110,21 @@ export default function PlayerBar() {
     isPlaying,
   });
   const isLoading = playerStatusLabel === "LOADING";
-  const playbackLabel = isLoading
-    ? "Loading"
-    : isPlaying
-      ? "Playing"
-      : "Paused";
 
   return (
-    <View className={`absolute ${bottomClass} left-0 right-0 px-3 z-50`}>
-      <View
-        className="border rounded-2xl p-2 flex-row items-center"
-        style={STYLE_PLAYER_FLOATING_SURFACE}
-      >
-        <Pressable
-          onPress={handlePress}
-          className="flex-1 flex-row items-center mr-2"
-          accessibilityRole="button"
-          accessibilityLabel="Open podcast player"
-        >
-          {currentEpisode.image_url ? (
-            <Image
-              source={{ uri: currentEpisode.image_url }}
-              resizeMode="cover"
-              className="w-10 h-10 rounded-md mr-3"
-            />
-          ) : (
-            <View
-              className="w-10 h-10 rounded-md mr-3 items-center justify-center"
-              style={STYLE_PLAYER_COVER_FALLBACK}
-            >
-              <Music size={16} color="#6b7280" />
-            </View>
-          )}
-
-          <View className="flex-1">
-            <Text
-              className="text-text-primary text-xs font-bold font-sans"
-              numberOfLines={1}
-            >
-              {currentEpisode.title}
-            </Text>
-            <Text
-              className="text-accent-primary text-[10px] font-mono"
-              numberOfLines={1}
-            >
-              {playbackLabel} •{" "}
-              {Math.floor(
-                currentEpisode.duration_seconds
-                  ? currentEpisode.duration_seconds / 60
-                  : 0,
-              )}
-              m
-            </Text>
-          </View>
-        </Pressable>
-
-        <TouchableOpacity
-          onPress={togglePlay}
-          accessibilityRole="button"
-          accessibilityLabel={
-            shouldPauseOnToggle ? "Pause podcast" : "Resume podcast"
-          }
-          accessibilityState={{ busy: isLoading }}
-          className="w-8 h-8 rounded-full items-center justify-center mr-2"
-          style={STYLE_PLAYER_PRIMARY_BUTTON}
-        >
-          {isLoading ? (
-            <ActivityIndicator size="small" color={PLAYER_ICON_COLOR} />
-          ) : isPlaying ? (
-            <Pause size={16} color={PLAYER_ICON_COLOR} fill={PLAYER_ICON_COLOR} />
-          ) : (
-            <Play
-              size={16}
-              color={PLAYER_ICON_COLOR}
-              fill={PLAYER_ICON_COLOR}
-              className="ml-0.5"
-            />
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={closePlayer}
-          accessibilityRole="button"
-          accessibilityLabel="Close podcast mini player"
-          hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
-          className="p-1"
-        >
-          <X size={16} color="#6b7280" />
-        </TouchableOpacity>
-      </View>
-    </View>
+    <PlayerBarView
+      title={currentEpisode.title}
+      artworkSource={
+        currentEpisode.image_url ? { uri: currentEpisode.image_url } : undefined
+      }
+      durationSeconds={currentEpisode.duration_seconds}
+      isPlaying={isPlaying}
+      isLoading={isLoading}
+      shouldPauseOnToggle={shouldPauseOnToggle}
+      bottomClassName={bottomClass}
+      onPress={handlePress}
+      onTogglePlay={togglePlay}
+      onClose={closePlayer}
+    />
   );
 }
