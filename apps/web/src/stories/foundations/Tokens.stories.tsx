@@ -8,8 +8,34 @@ type TokenRow = {
   path: string;
   layer: string;
   type: string;
-  resolvedValue: string;
+  resolvedValue: TokenValue;
   webCssVar?: string | null;
+};
+
+type TokenValue =
+  | string
+  | number
+  | boolean
+  | null
+  | TokenValue[]
+  | { [key: string]: TokenValue };
+
+const formatTokenValue = (value: TokenValue): string => {
+  if (value === null) return "null";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+
+  return JSON.stringify(value, null, 2);
+};
+
+const toCssValue = (value: TokenValue): string | undefined => {
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+
+  return undefined;
 };
 
 const rows = tokenRows as TokenRow[];
@@ -57,13 +83,13 @@ export const Colors: Story = {
                 >
                   <div
                     className="mb-3 h-12 rounded-lg border border-border"
-                    style={{ background: row.resolvedValue }}
+                    style={{ background: toCssValue(row.resolvedValue) }}
                   />
                   <p className="font-mono text-xs text-text-primary">
                     {row.path}
                   </p>
                   <p className="mt-1 font-mono text-[11px] text-text-muted">
-                    {row.webCssVar ?? row.resolvedValue}
+                    {row.webCssVar ?? formatTokenValue(row.resolvedValue)}
                   </p>
                 </div>
               ))}
@@ -91,10 +117,10 @@ export const Dimensions: Story = {
             <div className="mt-3 flex items-center gap-3">
               <div
                 className="h-3 rounded-full bg-accent-primary"
-                style={{ width: row.resolvedValue }}
+                style={{ width: toCssValue(row.resolvedValue) }}
               />
               <span className="font-mono text-[11px] text-text-muted">
-                {row.resolvedValue}
+                {formatTokenValue(row.resolvedValue)}
               </span>
             </div>
           </div>
@@ -120,8 +146,8 @@ export const OtherGeneratedTokens: Story = {
               {row.type}
             </div>
             <p className="font-mono text-xs text-text-primary">{row.path}</p>
-            <p className="mt-1 break-words font-mono text-[11px] text-text-muted">
-              {row.resolvedValue}
+            <p className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px] text-text-muted">
+              {formatTokenValue(row.resolvedValue)}
             </p>
           </div>
         ))}
