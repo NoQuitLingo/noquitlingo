@@ -66,9 +66,17 @@ const baseInteractiveTokenStyle = {
   maxWidth: "100%" as const,
 };
 
-const studyHighlightStyle = {
-  backgroundColor: rgbaToken(colorTokens.study.highlightBgRgb, 0.1),
-  borderBottomColor: colorTokens.study.highlightBorder,
+const studyWordHighlightStyle = {
+  backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.1),
+  borderBottomColor: colorTokens.learning.wordHighlightBorder,
+  borderBottomWidth: 1.5,
+  borderRadius: 4,
+  borderStyle: "solid",
+};
+
+const studyPhraseHighlightStyle = {
+  backgroundColor: rgbaToken(colorTokens.learning.phraseHighlightBgRgb, 0.1),
+  borderBottomColor: colorTokens.learning.phraseHighlightBorder,
   borderBottomWidth: 1.5,
   borderRadius: 4,
   borderStyle: "solid",
@@ -258,25 +266,25 @@ export const getNativeSentenceTokenStyle = (
     case "study-word":
       return {
         ...baseInteractiveTokenStyle,
-        ...studyHighlightStyle,
+        ...studyWordHighlightStyle,
       };
     case "study-phrase":
       return {
         ...baseInteractiveTokenStyle,
-        ...studyHighlightStyle,
+        ...studyPhraseHighlightStyle,
       };
     case "vocab":
       return {
         ...baseInteractiveTokenStyle,
-        backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.05),
-        borderBottomColor: rgbaToken(colorTokens.accent.primaryRgb, 0.7),
+        backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.05),
+        borderBottomColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.7),
         borderBottomWidth: 1.5,
         borderStyle: "dotted",
       };
     case "collocation":
       return {
         ...baseInteractiveTokenStyle,
-        borderBottomColor: rgbaToken(colorTokens.core.blackRgb, 0.7),
+        borderBottomColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7),
         borderBottomWidth: 1.5,
         borderStyle: "solid",
       };

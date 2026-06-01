@@ -157,14 +157,14 @@ export default function PodcastLayout({
   }, [location.pathname, activeTabRef]);
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="sources" />
       <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         <div
           className="fixed inset-0 pointer-events-none"
           style={{
             backgroundImage:
-              "radial-gradient(circle at 10% 10%, rgb(var(--color-accent-secondary-rgb) / 0.08), transparent 40%), radial-gradient(circle at 90% 0%, rgb(var(--color-accent-primary-rgb) / 0.08), transparent 35%)",
+              "radial-gradient(circle at 10% 10%, rgb(var(--color-action-secondary-bg-rgb) / 0.08), transparent 40%), radial-gradient(circle at 90% 0%, rgb(var(--color-action-primary-bg-rgb) / 0.08), transparent 35%)",
           }}
         />
         <div
@@ -176,7 +176,7 @@ export default function PodcastLayout({
         />
 
         {/* Header */}
-        <header className="sticky top-0 z-40 border-b border-border-default bg-bg-base/95 backdrop-blur-xl">
+        <header className="sticky top-0 z-40 border-b border-border-default bg-surface-canvas/95 backdrop-blur-xl">
           <div className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 pb-0">
             {showHeaderDetails && (
               <div className="flex items-center justify-between mb-2 sm:mb-4">
@@ -184,14 +184,14 @@ export default function PodcastLayout({
                   {showBackButton && (
                     <button
                       onClick={() => navigateBackOr(navigate)}
-                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-all group"
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
                     >
                       <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
                     </button>
                   )}
 
                   <div className="flex items-center gap-3">
-                    <div className="rounded-xl border border-accent-primary/25 bg-accent-primary p-2 shadow-sm">
+                    <div className="rounded-xl border border-action-primary-bg/25 bg-action-primary-bg p-2 shadow-sm">
                       <Headphones className="w-5 h-5 text-text-inverse" />
                     </div>
                     <div>
@@ -207,7 +207,7 @@ export default function PodcastLayout({
 
                 {/* Storage indicator */}
                 {storageInfo && (
-                  <div className="hidden md:flex items-center gap-2 text-[10px] text-text-muted px-3 py-1.5 bg-bg-surface rounded-lg border border-border font-mono uppercase tracking-wider">
+                  <div className="hidden md:flex items-center gap-2 text-[10px] text-text-muted px-3 py-1.5 bg-surface-card rounded-lg border border-border font-mono uppercase tracking-wider">
                     <HardDrive className="w-3 h-3" />
                     <span>{storageInfo.usedMB} MB</span>
                     <span className="opacity-30">/</span>
@@ -223,7 +223,7 @@ export default function PodcastLayout({
                 <button
                   type="button"
                   onClick={() => navigate("/nav")}
-                  className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:text-text-primary hover:bg-bg-elevated"
+                  className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:text-text-primary hover:bg-surface-raised"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span>Back to Podcast Source</span>
@@ -238,8 +238,8 @@ export default function PodcastLayout({
                   onClick={() => navigate(`/podcast${navOriginQuery}`)}
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isLibrary
-                      ? "border-accent-primary text-accent-primary"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                      ? "border-action-primary-bg text-action-primary-bg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
                   }`}
                 >
                   <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -251,8 +251,8 @@ export default function PodcastLayout({
                   onClick={() => navigate(`/podcast/search${navOriginQuery}`)}
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isSearch
-                      ? "border-accent-primary text-accent-primary"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                      ? "border-action-primary-bg text-action-primary-bg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
                   }`}
                 >
                   <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -266,15 +266,15 @@ export default function PodcastLayout({
                   }
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isDownloads
-                      ? "border-accent-primary text-accent-primary"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                      ? "border-action-primary-bg text-action-primary-bg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
                   }`}
                 >
                   <CloudOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span>Downloads</span>
                   {offlineEpisodes.size > 0 && (
                     <span
-                      className={`ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-mono ${isDownloads ? "border border-accent-primary/20 bg-accent-primary/15 text-accent-primary" : "border border-border-default bg-bg-base text-text-muted"}`}
+                      className={`ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-mono ${isDownloads ? "border border-action-primary-bg/20 bg-action-primary-bg/15 text-action-primary-bg" : "border border-border-default bg-surface-canvas text-text-muted"}`}
                     >
                       {offlineEpisodes.size}
                     </span>
@@ -288,8 +288,8 @@ export default function PodcastLayout({
                   }
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isFavorites
-                      ? "border-accent-primary text-accent-primary"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                      ? "border-action-primary-bg text-action-primary-bg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
                   }`}
                 >
                   <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -303,8 +303,8 @@ export default function PodcastLayout({
                   }
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isPlaylists
-                      ? "border-accent-primary text-accent-primary"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                      ? "border-action-primary-bg text-action-primary-bg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
                   }`}
                 >
                   <ListMusic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -313,10 +313,10 @@ export default function PodcastLayout({
               </nav>
 
               {canScrollLeft && (
-                <div className="pointer-events-none absolute left-0 top-0 h-full w-7 bg-gradient-to-r from-bg-base via-bg-base/85 to-transparent sm:hidden" />
+                <div className="pointer-events-none absolute left-0 top-0 h-full w-7 bg-gradient-to-r from-surface-canvas via-surface-canvas/85 to-transparent sm:hidden" />
               )}
               {canScrollRight && (
-                <div className="pointer-events-none absolute right-0 top-0 flex h-full w-10 items-center justify-end bg-gradient-to-l from-bg-base via-bg-base/90 to-transparent pr-1.5 sm:hidden">
+                <div className="pointer-events-none absolute right-0 top-0 flex h-full w-10 items-center justify-end bg-gradient-to-l from-surface-canvas via-surface-canvas/90 to-transparent pr-1.5 sm:hidden">
                   <div className="flex items-center gap-1 text-text-muted">
                     <span className="h-1 w-1 rounded-full bg-text-muted" />
                     <ChevronRight className="w-3.5 h-3.5" />

@@ -199,7 +199,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
                 disabled={isConnected}
-                className="w-full bg-bg-elevated border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-semantic-info focus:outline-none disabled:opacity-50"
+                className="w-full bg-surface-raised border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-status-info-fg focus:outline-none disabled:opacity-50"
               >
                 {config &&
                   Object.keys(config).map((p) => (
@@ -211,7 +211,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
             </div>
           )}
 
-          <div className="p-4 bg-bg-elevated rounded border border-border">
+          <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
                 Status
@@ -251,17 +251,17 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
         </div>
       </Card>
 
-      <Card className="min-h-[400px] bg-bg-base border-border font-mono text-xs p-0 overflow-hidden flex flex-col">
-        <div className="bg-bg-elevated px-4 py-2 border-b border-border flex items-center justify-between">
+      <Card className="min-h-[400px] bg-surface-canvas border-border font-mono text-xs p-0 overflow-hidden flex flex-col">
+        <div className="bg-surface-raised px-4 py-2 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Terminal size={12} className="text-semantic-info" />
+            <Terminal size={12} className="text-status-info-fg" />
             <span className="font-bold text-text-muted">LIVE LOGS</span>
           </div>
-          <span className="text-xs font-mono text-semantic-danger animate-pulse">
+          <span className="text-xs font-mono text-status-error-fg animate-pulse">
             {status}
           </span>
         </div>
-        <div className="p-4 h-32 overflow-y-auto space-y-1 text-accent-primary/80 border-b border-border">
+        <div className="p-4 h-32 overflow-y-auto space-y-1 text-action-primary-bg/80 border-b border-border">
           {logs.map((log, i) => (
             <div
               key={i}
@@ -274,9 +274,9 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
         </div>
 
         {/* Transcript Area */}
-        <div className="flex-1 flex flex-col min-h-0 bg-bg-surface">
-          <div className="bg-bg-elevated px-4 py-2 border-b border-border flex items-center gap-2">
-            <Radio size={12} className="text-semantic-danger" />
+        <div className="flex-1 flex flex-col min-h-0 bg-surface-card">
+          <div className="bg-surface-raised px-4 py-2 border-b border-border flex items-center gap-2">
+            <Radio size={12} className="text-status-error-fg" />
             <span className="font-bold text-text-muted">TRANSCRIPT STREAM</span>
           </div>
           <div className="p-4 overflow-y-auto space-y-4 flex-1">
@@ -291,7 +291,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
                 className={`flex ${msg.isUser ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[80%] p-3 rounded text-sm font-mono border ${msg.isUser ? "bg-bg-elevated border-semantic-info text-text-primary" : "bg-bg-base border-semantic-danger text-semantic-danger"}`}
+                  className={`max-w-[80%] p-3 rounded text-sm font-mono border ${msg.isUser ? "bg-surface-raised border-status-info-fg text-text-primary" : "bg-surface-canvas border-status-error-fg text-status-error-fg"}`}
                 >
                   {msg.text}
                 </div>

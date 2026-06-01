@@ -201,7 +201,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <KeyboardAvoidingView
         behavior={Platform.select({ ios: "padding", android: "height" })}
         style={loginStyles.keyboardAvoider}
@@ -275,7 +275,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
               )}
 
               <TouchableOpacity
-                className="bg-accent-primary"
+                className="bg-action-primary-bg"
                 style={[
                   loginStyles.submitButton,
                   loading ? loginStyles.disabled : null,
@@ -432,7 +432,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
               {savedAccounts.length > 0 ? (
                 <View
-                  className="mt-4 rounded-xl border border-border-default bg-bg-surface p-4"
+                  className="mt-4 rounded-xl border border-border-default bg-surface-card p-4"
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <TouchableOpacity
@@ -461,7 +461,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
                   </TouchableOpacity>
                   {savedAccountsOpen ? (
                     <View
-                      className="mt-4 rounded-lg border border-border-default bg-bg-base"
+                      className="mt-4 rounded-lg border border-border-default bg-surface-canvas"
                       style={[
                         nativeWindFallbacks.borderDefault,
                         loginStyles.savedAccountList,
@@ -495,7 +495,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
                                   className="rounded-full px-2.5 py-1"
                                   style={nativeWindFallbacks.primarySoft}
                                 >
-                                  <Text className="text-accent-primary text-[10px] font-bold uppercase">
+                                  <Text className="text-action-primary-bg text-[10px] font-bold uppercase">
                                     Active
                                   </Text>
                                 </View>
@@ -615,7 +615,7 @@ const loginStyles = StyleSheet.create({
     paddingVertical: 10,
   },
   brandText: {
-    color: colorTokens.accent.primaryHex,
+    color: colorTokens.action.primaryBg,
     fontSize: 22,
     fontWeight: "800",
     letterSpacing: -0.7,
@@ -648,7 +648,7 @@ const loginStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   input: {
-    backgroundColor: colorTokens.bg.surface,
+    backgroundColor: colorTokens.surface.card,
     borderRadius: 14,
     borderWidth: 1,
     color: colorTokens.text.primary,
@@ -663,7 +663,7 @@ const loginStyles = StyleSheet.create({
     justifyContent: "space-between",
   },
   forgotText: {
-    color: rgbaToken(colorTokens.accent.primaryRgb, 0.78),
+    color: rgbaToken(colorTokens.action.primaryBgRgb, 0.78),
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1,
@@ -679,13 +679,13 @@ const loginStyles = StyleSheet.create({
     paddingVertical: 12,
   },
   errorDot: {
-    backgroundColor: colorTokens.semantic.danger,
+    backgroundColor: colorTokens.status.error,
     borderRadius: 999,
     height: 7,
     width: 7,
   },
   errorText: {
-    color: colorTokens.semantic.danger,
+    color: colorTokens.status.error,
     flex: 1,
     fontSize: 11,
     fontWeight: "700",
@@ -697,7 +697,7 @@ const loginStyles = StyleSheet.create({
     borderRadius: 14,
     height: 52,
     justifyContent: "center",
-    shadowColor: colorTokens.accent.primaryHex,
+    shadowColor: colorTokens.action.primaryBg,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.18,
     shadowRadius: 18,
@@ -713,7 +713,7 @@ const loginStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   panelCard: {
-    backgroundColor: rgbaToken(colorTokens.core.whiteRgb, 0.54),
+    backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.54),
     borderRadius: 20,
     borderWidth: 1,
     overflow: "hidden",
@@ -756,9 +756,9 @@ const loginStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   statusBadgeActive: {
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.4),
-    color: colorTokens.accent.primaryHex,
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.4),
+    color: colorTokens.action.primaryBg,
   },
   panelSubtitle: {
     color: colorTokens.text.muted,
@@ -788,7 +788,7 @@ const loginStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   segmentedControl: {
-    backgroundColor: colorTokens.bg.base,
+    backgroundColor: colorTokens.surface.canvas,
     borderRadius: 14,
     borderWidth: 1,
     flexDirection: "row",
@@ -803,7 +803,7 @@ const loginStyles = StyleSheet.create({
     justifyContent: "center",
   },
   segmentButtonActive: {
-    backgroundColor: colorTokens.accent.primaryHex,
+    backgroundColor: colorTokens.action.primaryBg,
   },
   segmentButtonText: {
     color: colorTokens.text.muted,
@@ -827,7 +827,7 @@ const loginStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   connectionErrorText: {
-    color: colorTokens.semantic.danger,
+    color: colorTokens.status.error,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.6,
@@ -863,7 +863,7 @@ const loginStyles = StyleSheet.create({
     textAlign: "center",
   },
   registerAction: {
-    color: colorTokens.accent.primaryHex,
+    color: colorTokens.action.primaryBg,
     fontWeight: "700",
   },
   accountManagerLink: {
@@ -888,13 +888,13 @@ const loginStyles = StyleSheet.create({
     fontWeight: "700",
   },
   savedAccountButton: {
-    backgroundColor: colorTokens.accent.primaryHex,
+    backgroundColor: colorTokens.action.primaryBg,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   savedAccountButtonArrow: {
-    color: rgbaToken(colorTokens.bg.surfaceRgb, 0.72),
+    color: rgbaToken(colorTokens.surface.cardRgb, 0.72),
     fontSize: 11,
     fontWeight: "700",
     lineHeight: 12,

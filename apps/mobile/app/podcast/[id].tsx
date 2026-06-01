@@ -207,9 +207,9 @@ export default function PodcastDetailScreen() {
 
   if (error) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
         <View
-          className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
+          className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
           <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
@@ -220,10 +220,10 @@ export default function PodcastDetailScreen() {
           </Text>
         </View>
         <View className="flex-1 justify-center items-center px-4">
-          <Text className="text-accent-danger text-center mb-4">{error}</Text>
+          <Text className="text-action-destructive-bg text-center mb-4">{error}</Text>
           <TouchableOpacity
             onPress={handleBack}
-            className="bg-bg-surface px-6 py-3 rounded-lg"
+            className="bg-surface-card px-6 py-3 rounded-lg"
           >
             <Text className="text-text-primary">Go Back</Text>
           </TouchableOpacity>
@@ -234,9 +234,9 @@ export default function PodcastDetailScreen() {
 
   if (isLoading || !data) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
         <View
-          className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
+          className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
           <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
@@ -332,12 +332,12 @@ export default function PodcastDetailScreen() {
 
   const currentEpisodeId = currentEpisode?.id ?? null;
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
       <View
-        className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b bg-surface-card"
         style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
       >
         <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">

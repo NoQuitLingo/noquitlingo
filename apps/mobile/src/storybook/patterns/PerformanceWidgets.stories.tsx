@@ -135,7 +135,7 @@ const weakMemoryCurve: MemoryCurveData = {
 };
 
 const StoryScroll = ({ children }: { children: React.ReactNode }) => (
-  <ScrollView className="flex-1 bg-bg-base p-4" style={surfaceStyles.page}>
+  <ScrollView className="flex-1 bg-surface-canvas p-4" style={surfaceStyles.page}>
     <View className="pb-8">{children}</View>
   </ScrollView>
 );

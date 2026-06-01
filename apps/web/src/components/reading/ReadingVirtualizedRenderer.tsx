@@ -154,10 +154,10 @@ const ArticleHeader = ({
 }) => (
   <header className="mx-auto mb-12 max-w-2xl px-10 pt-12">
     <div className="flex items-center gap-3 mb-6">
-      <span className="px-2 py-0.5 rounded bg-accent-primary/20 text-accent-primary border border-accent-primary/30 text-[10px] font-bold uppercase tracking-widest">
+      <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
         Reading Mode
       </span>
-      <div className="h-px bg-gradient-to-r from-accent-primary/30 to-transparent flex-1" />
+      <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1" />
     </div>
     <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
       {title}

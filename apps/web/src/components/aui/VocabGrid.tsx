@@ -26,19 +26,19 @@ const VocabGrid = ({
   };
 
   return (
-    <div className="w-full max-w-2xl bg-bg-surface border border-border rounded-xl p-6">
+    <div className="w-full max-w-2xl bg-surface-card border border-border rounded-xl p-6">
       <div className="flex justify-between items-center mb-6">
         <h3 className="font-serif text-xl text-text-primary">
           Vocabulary Review
         </h3>
         <div className="flex gap-2">
           {challenge_mode && (
-            <span className="text-[10px] bg-semantic-danger/10 text-semantic-danger border border-semantic-danger/30 px-2 py-1 rounded font-mono uppercase tracking-widest animate-pulse">
+            <span className="text-[10px] bg-status-error-fg/10 text-status-error-fg border border-status-error-fg/30 px-2 py-1 rounded font-mono uppercase tracking-widest animate-pulse">
               Recall Challenge
             </span>
           )}
           {monolingual && (
-            <span className="text-[10px] bg-semantic-info/10 text-semantic-info border border-semantic-info/30 px-2 py-1 rounded font-mono uppercase tracking-widest">
+            <span className="text-[10px] bg-status-info-fg/10 text-status-info-fg border border-status-info-fg/30 px-2 py-1 rounded font-mono uppercase tracking-widest">
               English Only
             </span>
           )}
@@ -53,7 +53,7 @@ const VocabGrid = ({
           return (
             <div
               key={idx}
-              className="group relative aspect-square bg-bg-elevated border border-border rounded-lg hover:border-accent-primary transition-all cursor-pointer flex flex-col items-center justify-center p-4 text-center"
+              className="group relative aspect-square bg-surface-raised border border-border rounded-lg hover:border-action-primary-bg transition-all cursor-pointer flex flex-col items-center justify-center p-4 text-center"
             >
               {/* Word */}
               <span className="font-serif text-lg text-text-primary group-hover:scale-110 transition-transform">
@@ -61,7 +61,7 @@ const VocabGrid = ({
               </span>
 
               {/* Translation / Definition Overlay */}
-              <div className="absolute inset-0 bg-accent-primary/90 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-lg backdrop-blur-sm p-2">
+              <div className="absolute inset-0 bg-action-primary-bg/90 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-lg backdrop-blur-sm p-2">
                 <span className="text-text-primary font-bold text-sm">
                   {definition || getHoverText(word)}
                 </span>

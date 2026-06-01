@@ -17,7 +17,7 @@ const makeSource = (sourceType: SourceCard["sourceType"]): SourceCard => ({
   summary: "Ready",
   stat: "Ready",
   coverGlyph: "SO",
-  coverTone: "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
+  coverTone: "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
 });
 
 describe("collection renderers", () => {

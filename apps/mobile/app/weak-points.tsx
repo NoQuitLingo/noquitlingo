@@ -112,9 +112,9 @@ export default function WeakPointsRoute() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
@@ -130,7 +130,7 @@ export default function WeakPointsRoute() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <View
-          className="bg-bg-surface border border-border-default rounded-xl flex-row items-center px-3 mb-3"
+          className="bg-surface-card border border-border-default rounded-xl flex-row items-center px-3 mb-3"
           style={nativeWindFallbacks.borderDefault}
         >
           <Search size={16} color={colorTokens.text.muted} />
@@ -150,8 +150,8 @@ export default function WeakPointsRoute() {
               onPress={() => setItemType(type)}
               className={`px-3 py-2 rounded-lg border ${
                 itemType === type
-                  ? "bg-accent-primary/10 border-accent-primary"
-                  : "bg-bg-surface border-border-default"
+                  ? "bg-action-primary-bg/10 border-action-primary-bg"
+                  : "bg-surface-card border-border-default"
               }`}
               style={
                 itemType === type
@@ -162,7 +162,7 @@ export default function WeakPointsRoute() {
               <Text
                 className={`text-xs font-bold uppercase ${
                   itemType === type
-                    ? "text-accent-primary"
+                    ? "text-action-primary-bg"
                     : "text-text-secondary"
                 }`}
               >
@@ -185,8 +185,8 @@ export default function WeakPointsRoute() {
               onPress={() => setSort(opt.key)}
               className={`px-3 py-1.5 rounded-full border ${
                 sort === opt.key
-                  ? "bg-accent-info/10 border-accent-info"
-                  : "bg-bg-surface border-border-default"
+                  ? "bg-action-info-bg/10 border-action-info-bg"
+                  : "bg-surface-card border-border-default"
               }`}
               style={
                 sort === opt.key
@@ -196,7 +196,7 @@ export default function WeakPointsRoute() {
             >
               <Text
                 className={`text-[10px] font-bold uppercase ${
-                  sort === opt.key ? "text-accent-info" : "text-text-muted"
+                  sort === opt.key ? "text-action-info-bg" : "text-text-muted"
                 }`}
               >
                 {opt.label}
@@ -212,12 +212,12 @@ export default function WeakPointsRoute() {
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-accent-danger text-center mb-3">
+          <Text className="text-action-destructive-bg text-center mb-3">
             Failed to load weak points.
           </Text>
           <TouchableOpacity
             onPress={() => refetch()}
-            className="px-4 py-2 rounded-lg bg-bg-surface border border-border-default"
+            className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary text-sm">Retry</Text>
@@ -236,7 +236,7 @@ export default function WeakPointsRoute() {
               <TouchableOpacity
                 onPress={() => void fetchNextPage()}
                 disabled={isFetchingNextPage}
-                className="bg-bg-surface border border-border-default rounded-xl p-4 items-center mt-2"
+                className="bg-surface-card border border-border-default rounded-xl p-4 items-center mt-2"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary text-sm font-semibold">

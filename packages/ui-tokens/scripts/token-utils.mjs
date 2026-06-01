@@ -8,7 +8,7 @@ import { toRnShadow as transformToRnShadow } from "../config/transforms/rn-shado
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = dirname(SCRIPT_DIR);
-const EDITABLE_TOKEN_ROOTS = ["primitive", "semantic", "component"];
+const EDITABLE_TOKEN_ROOTS = ["primitive", "semantic", "component", "engineering"];
 const ALIAS_RE = /^\{([^}]+)\}$/;
 
 export const hexToRgbTriplet = transformHexToRgbTriplet;
@@ -30,7 +30,7 @@ export async function validateTokenRoot(root = PACKAGE_ROOT) {
     .map((entry) => entry.name);
   if (directTokenFiles.length > 0) {
     throw new Error(
-      `tokens root JSON files are not allowed: ${directTokenFiles.join(", ")}. Use tokens/{primitive,semantic,component}`,
+      `tokens root JSON files are not allowed: ${directTokenFiles.join(", ")}. Use tokens/{primitive,semantic,component,engineering}`,
     );
   }
 
@@ -44,7 +44,7 @@ export async function validateTokenRoot(root = PACKAGE_ROOT) {
       );
     }
     if (!isComponentColorToken(token)) continue;
-    if (!aliasPath || !isSemanticAlias(aliasPath)) {
+    if (!aliasPath || !isSemanticAlias(aliasPath, model.byName)) {
       throw new Error(
         `component color tokens must alias semantic tokens: ${token.path.join(".")}`,
       );
@@ -205,96 +205,197 @@ function buildTailwindPresetObject(model, target) {
     theme: {
       extend: {
         colors: {
-          bg: {
-            base: rgb("color.bg.base"),
-            subtle: rgb("color.bg.subtle"),
-            surface: rgb("color.bg.surface"),
-            elevated: rgb("color.bg.elevated"),
-            overlay: rgb("color.bg.overlay"),
+          surface: {
+            canvas: rgb("color.surface.canvas"),
+            subtle: rgb("color.surface.subtle"),
+            page: rgb("color.surface.page"),
+            card: rgb("color.surface.card"),
+            cardHover: rgb("color.surface.cardHover"),
+            raised: rgb("color.surface.raised"),
+            raisedHover: rgb("color.surface.raisedHover"),
+            glass: rgb("color.surface.glass"),
+            glassHover: rgb("color.surface.glassHover"),
+            inverse: rgb("color.surface.inverse"),
             gradient: {
-              start: raw("color.bg.gradient.start"),
-              end: raw("color.bg.gradient.end"),
+              start: raw("color.surface.gradient.start"),
+              end: raw("color.surface.gradient.end"),
             },
           },
           text: {
             primary: rgb("color.text.primary"),
             secondary: rgb("color.text.secondary"),
             muted: rgb("color.text.muted"),
+            disabled: rgb("color.text.disabled"),
             inverse: rgb("color.text.inverse"),
+            link: rgb("color.text.link"),
+            linkHover: rgb("color.text.linkHover"),
           },
           border: {
             DEFAULT: rgb("color.border.default"),
             default: rgb("color.border.default"),
             subtle: rgb("color.border.subtle"),
+            strong: rgb("color.border.strong"),
             hover: rgb("color.border.hover"),
+            focus: rgb("color.border.focus"),
           },
-          accent: mapColorGroup(get, "color.accent", [
-            "primary",
-            "secondary",
-            "danger",
-            "info",
-            "warning",
-            "success",
-          ]),
-          semantic: {
+          focus: mapColorGroup(get, "color.focus", ["ring", "ringOffset"]),
+          action: {
+            primary: mapColorGroup(get, "color.action.primary", [
+              "bg",
+              "bgHover",
+              "bgPressed",
+              "fg",
+              "border",
+            ]),
+            secondary: mapColorGroup(get, "color.action.secondary", [
+              "bg",
+              "bgHover",
+              "bgPressed",
+              "fg",
+              "border",
+            ]),
+            info: mapColorGroup(get, "color.action.info", ["bg", "fg", "border"]),
+            ghost: mapColorGroup(get, "color.action.ghost", [
+              "bg",
+              "bgHover",
+              "fg",
+              "border",
+            ]),
+            destructive: mapColorGroup(get, "color.action.destructive", [
+              "bg",
+              "bgHover",
+              "bgPressed",
+              "fg",
+              "border",
+            ]),
+          },
+          status: {
             info: {
-              DEFAULT: rgb("color.semantic.info"),
-              container: raw("color.semantic.info.container"),
+              DEFAULT: rgb("color.status.info.fg"),
+              fg: rgb("color.status.info.fg"),
+              bg: rgb("color.status.info.bg"),
+              border: rgb("color.status.info.border"),
+              container: raw("color.status.info.container"),
+              onContainer: rgb("color.status.info.onContainer"),
             },
             success: {
-              DEFAULT: rgb("color.semantic.success"),
-              container: raw("color.semantic.success.container"),
+              DEFAULT: rgb("color.status.success.fg"),
+              fg: rgb("color.status.success.fg"),
+              bg: rgb("color.status.success.bg"),
+              border: rgb("color.status.success.border"),
+              container: raw("color.status.success.container"),
+              onContainer: rgb("color.status.success.onContainer"),
             },
             warning: {
-              DEFAULT: rgb("color.semantic.warning"),
-              container: raw("color.semantic.warning.container"),
+              DEFAULT: rgb("color.status.warning.fg"),
+              fg: rgb("color.status.warning.fg"),
+              bg: rgb("color.status.warning.bg"),
+              border: rgb("color.status.warning.border"),
+              container: raw("color.status.warning.container"),
+              onContainer: rgb("color.status.warning.onContainer"),
             },
-            danger: {
-              DEFAULT: rgb("color.semantic.danger"),
-              container: raw("color.semantic.danger.container"),
+            error: {
+              DEFAULT: rgb("color.status.error.fg"),
+              fg: rgb("color.status.error.fg"),
+              bg: rgb("color.status.error.bg"),
+              border: rgb("color.status.error.border"),
+              container: raw("color.status.error.container"),
+              onContainer: rgb("color.status.error.onContainer"),
             },
           },
-          chart: mapColorGroup(get, "color.chart", [
-            "1",
-            "2",
-            "3",
-            "4",
-            "5",
-            "6",
-          ]),
-          neon: mapColorGroup(get, "color.neon", [
-            "green",
-            "cyan",
-            "purple",
-            "pink",
-            "lime",
-            "magenta",
-            "yellow",
-            "gold",
-          ]),
-          category: mapColorGroup(get, "color.category", [
-            "orange",
-            "blue",
-            "amber",
-            "red",
-            "gray",
-            "indigo",
-            "yellow",
-          ]),
-          light: {
-            surface: rgb("color.light.surface"),
-            border: rgb("color.light.border"),
-            text: rgb("color.light.text"),
-            muted: rgb("color.light.text.muted"),
+          data: {
+            series: mapColorGroup(get, "color.data.series", [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+            ]),
+            positive: rgb("color.data.positive"),
+            negative: rgb("color.data.negative"),
+            neutral: rgb("color.data.neutral"),
+            warning: rgb("color.data.warning"),
+            heatmap: mapColorGroup(get, "color.data.heatmap", [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+            ]),
           },
-          glass: {
-            bg: raw("glass.bg"),
-            border: raw("glass.border"),
-            hover: raw("glass.hover"),
-          },
-          surface: {
-            1: raw("surface.1"),
-            2: raw("surface.2"),
+          category: Object.fromEntries(
+            [
+              "reading",
+              "sentenceStudy",
+              "dictionary",
+              "podcast",
+              "audiobook",
+              "review",
+              "voice",
+              "analytics",
+            ].map((key) => [
+              key,
+              mapColorGroup(get, `color.category.${key}`, ["bg", "fg", "border"]),
+            ]),
+          ),
+          learning: {
+            lookup: mapColorGroup(get, "color.learning.lookup", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            wordHighlight: mapColorGroup(get, "color.learning.wordHighlight", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            phraseHighlight: mapColorGroup(get, "color.learning.phraseHighlight", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            collocation: mapColorGroup(get, "color.learning.collocation", [
+              "underline",
+            ]),
+            dictionaryMatch: mapColorGroup(get, "color.learning.dictionaryMatch", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            mastered: mapColorGroup(get, "color.learning.mastered", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            reviewDue: mapColorGroup(get, "color.learning.reviewDue", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            reviewOverdue: mapColorGroup(get, "color.learning.reviewOverdue", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            transcriptCurrent: mapColorGroup(get, "color.learning.transcriptCurrent", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            audioActiveLine: mapColorGroup(get, "color.learning.audioActiveLine", [
+              "bg",
+              "fg",
+              "border",
+            ]),
+            grammar: mapColorGroup(get, "color.learning.grammar", [
+              "past",
+              "present",
+              "future",
+            ]),
           },
         },
         fontFamily: {
@@ -365,11 +466,11 @@ function buildTokenPathTypes() {
 
 function buildRnIndex(model) {
   const rn = buildRnTokenObject(model);
-  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const colorTokens = ${stringifyForJs(rn.colorTokens)};\nexport const spacingTokens = ${stringifyForJs(rn.spacingTokens)};\nexport const radiusTokens = ${stringifyForJs(rn.radiusTokens)};\nexport const rgbaToken = (rgb, opacity) => \`rgba(${"${rgb}"}, ${"${opacity}"})\`;\nexport default { colorTokens, spacingTokens, radiusTokens, rgbaToken };\n`;
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const colorTokens = ${stringifyForJs(rn.colorTokens)};\nexport const primitiveColorTokens = ${stringifyForJs(rn.primitiveColorTokens)};\nexport const spacingTokens = ${stringifyForJs(rn.spacingTokens)};\nexport const radiusTokens = ${stringifyForJs(rn.radiusTokens)};\nexport const rgbaToken = (rgb, opacity) => \`rgba(${"${rgb}"}, ${"${opacity}"})\`;\nexport default { colorTokens, primitiveColorTokens, spacingTokens, radiusTokens, rgbaToken };\n`;
 }
 
 function buildRnTypes() {
-  return `export declare const colorTokens: {\n  readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string };\n  readonly text: Record<string, string>;\n  readonly bg: Record<string, string>;\n  readonly border: Record<string, string>;\n  readonly accent: Record<string, string>;\n  readonly semantic: Record<string, string>;\n  readonly study: { readonly highlightBg: string; readonly highlightBgRgb: string; readonly highlightBorder: string };\n};\nexport declare const spacingTokens: Record<string, number>;\nexport declare const radiusTokens: Record<string, number>;\nexport declare const rgbaToken: (rgb: string, opacity: number) => string;\ndeclare const _default: { colorTokens: typeof colorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; rgbaToken: typeof rgbaToken };\nexport default _default;\n`;
+  return `export declare const colorTokens: {\n  readonly text: Record<string, string>;\n  readonly surface: Record<string, string>;\n  readonly border: Record<string, string>;\n  readonly action: Record<string, string>;\n  readonly status: Record<string, string>;\n  readonly learning: Record<string, string>;\n  readonly overlay: Record<string, string>;\n  readonly focus: Record<string, string>;\n  readonly data: Record<string, string>;\n  readonly category: Record<string, string>;\n};\nexport declare const primitiveColorTokens: {\n  readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string; readonly transparent: string };\n  readonly neutral: Record<string, string>;\n  readonly brand: Record<string, Record<string, string>>;\n  readonly hue: Record<string, Record<string, string>>;\n  readonly alpha: Record<string, Record<string, string>>;\n};\nexport declare const spacingTokens: Record<string, number>;\nexport declare const radiusTokens: Record<string, number>;\nexport declare const rgbaToken: (rgb: string, opacity: number) => string;\ndeclare const _default: { colorTokens: typeof colorTokens; primitiveColorTokens: typeof primitiveColorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; rgbaToken: typeof rgbaToken };\nexport default _default;\n`;
 }
 
 function buildRnShadows(model) {
@@ -386,7 +487,7 @@ function buildRnShadowTypes() {
 }
 
 function buildRnSurfaces(model) {
-  const surfaceStyles = buildComponentStyleObject(model, "component.surfaceStyles");
+  const surfaceStyles = buildComponentStyleObject(model, "engineering.rn.surfaceStyles");
   normalizeShadowOffsets(surfaceStyles);
   return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const surfaceStyles = ${stringifyForJs(surfaceStyles)};\nexport default surfaceStyles;\n`;
 }
@@ -396,7 +497,7 @@ function buildRnSurfacesTypes() {
 }
 
 function buildRnStatus(model) {
-  const statusStyles = buildComponentStyleObject(model, "component.status");
+  const statusStyles = buildComponentStyleObject(model, "engineering.rn.statusStyles");
   return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const statusStyles = ${stringifyForJs(statusStyles)};\nexport const statusToViewStyle = (key) => {\n  const style = statusStyles[key];\n  return { borderColor: style.borderColor, backgroundColor: style.backgroundColor };\n};\nexport const statusToTextStyle = (key) => ({ color: statusStyles[key].textColor });\nexport default { statusStyles, statusToViewStyle, statusToTextStyle };\n`;
 }
 
@@ -458,6 +559,7 @@ function getTokenLayer(token) {
   if (token.source.includes("/primitive/")) return "primitive";
   if (token.source.includes("/semantic/")) return "semantic";
   if (token.source.includes("/component/")) return "component";
+  if (token.source.includes("/engineering/")) return "engineering";
   return token.path[0];
 }
 
@@ -465,7 +567,15 @@ function getGeneratedOutputsForToken(token) {
   const outputs = ["css", "tailwind", "ts", "docs"];
   if (["color", "dimension", "number"].includes(token.type)) outputs.push("rn");
   if (token.type === "shadow") outputs.push("rn/shadows");
-  if (token.path[0] === "component") outputs.push("nativewind");
+  if (startsWithPath(token.path, ["engineering", "nativeWindFallbacks"])) {
+    outputs.push("nativewind");
+  }
+  if (startsWithPath(token.path, ["engineering", "rn", "surfaceStyles"])) {
+    outputs.push("rn/surfaces");
+  }
+  if (startsWithPath(token.path, ["engineering", "rn", "statusStyles"])) {
+    outputs.push("rn/status");
+  }
   return outputs;
 }
 
@@ -490,58 +600,178 @@ function buildRnTokenObject(model) {
 
   return {
     colorTokens: {
+      text: {
+        primary: get("color.text.primary"),
+        secondary: get("color.text.secondary"),
+        muted: get("color.text.muted"),
+        disabled: get("color.text.disabled"),
+        inverse: get("color.text.inverse"),
+        link: get("color.text.link"),
+        linkHover: get("color.text.linkHover"),
+      },
+      surface: {
+        canvas: get("color.surface.canvas"),
+        canvasRgb: rgbComma("color.surface.canvas"),
+        subtle: get("color.surface.subtle"),
+        subtleRgb: rgbComma("color.surface.subtle"),
+        page: get("color.surface.page"),
+        pageRgb: rgbComma("color.surface.page"),
+        card: get("color.surface.card"),
+        cardRgb: rgbComma("color.surface.card"),
+        raised: get("color.surface.raised"),
+        raisedRgb: rgbComma("color.surface.raised"),
+        glass: get("color.surface.glass"),
+        glassHover: get("color.surface.glassHover"),
+        inverse: get("color.surface.inverse"),
+        inverseRgb: rgbComma("color.surface.inverse"),
+      },
+      border: {
+        default: get("color.border.default"),
+        subtle: get("color.border.subtle"),
+        strong: get("color.border.strong"),
+        hover: get("color.border.hover"),
+        focus: get("color.border.focus"),
+      },
+      action: {
+        primaryBg: get("color.action.primary.bg"),
+        primaryBgRgb: rgbComma("color.action.primary.bg"),
+        primaryFg: get("color.action.primary.fg"),
+        primaryBorder: get("color.action.primary.border"),
+        secondaryBg: get("color.action.secondary.bg"),
+        secondaryBgRgb: rgbComma("color.action.secondary.bg"),
+        infoBg: get("color.action.info.bg"),
+        infoBgRgb: rgbComma("color.action.info.bg"),
+        destructiveBg: get("color.action.destructive.bg"),
+        destructiveBgRgb: rgbComma("color.action.destructive.bg"),
+      },
+      status: {
+        success: get("color.status.success.fg"),
+        error: get("color.status.error.fg"),
+        warning: get("color.status.warning.fg"),
+        info: get("color.status.info.fg"),
+        successContainer: get("color.status.success.container"),
+        errorContainer: get("color.status.error.container"),
+        warningContainer: get("color.status.warning.container"),
+        infoContainer: get("color.status.info.container"),
+        successRgb: rgbComma("color.status.success.fg"),
+        errorRgb: rgbComma("color.status.error.fg"),
+        warningRgb: rgbComma("color.status.warning.fg"),
+        infoRgb: rgbComma("color.status.info.fg"),
+      },
+      learning: {
+        lookupBg: get("color.learning.lookup.bg"),
+        lookupFg: get("color.learning.lookup.fg"),
+        lookupBorder: get("color.learning.lookup.border"),
+        wordHighlightBg: get("color.learning.wordHighlight.bg"),
+        wordHighlightBgRgb: rgbComma("color.learning.wordHighlight.bg"),
+        wordHighlightBorder: get("color.learning.wordHighlight.border"),
+        phraseHighlightBg: get("color.learning.phraseHighlight.bg"),
+        phraseHighlightBgRgb: rgbComma("color.learning.phraseHighlight.bg"),
+        phraseHighlightBorder: get("color.learning.phraseHighlight.border"),
+        collocationUnderline: get("color.learning.collocation.underline"),
+        dictionaryMatchBg: get("color.learning.dictionaryMatch.bg"),
+        masteredBg: get("color.learning.mastered.bg"),
+        reviewDueBg: get("color.learning.reviewDue.bg"),
+        reviewOverdueBg: get("color.learning.reviewOverdue.bg"),
+        transcriptCurrentBg: get("color.learning.transcriptCurrent.bg"),
+        audioActiveLineBg: get("color.learning.audioActiveLine.bg"),
+        grammarPast: get("color.learning.grammar.past"),
+        grammarPresent: get("color.learning.grammar.present"),
+        grammarFuture: get("color.learning.grammar.future"),
+      },
+      overlay: {
+        white: get("color.overlay.white"),
+        whiteRgb: rgbComma("color.overlay.white"),
+        scrim: get("color.overlay.scrim"),
+        scrimRgb: rgbComma("color.overlay.scrim"),
+        subtle: get("color.overlay.subtle"),
+        strong: get("color.overlay.strong"),
+      },
+      focus: {
+        ring: get("color.focus.ring"),
+        ringRgb: rgbComma("color.focus.ring"),
+        ringOffset: get("color.focus.ringOffset"),
+      },
+      data: {
+        series1: get("color.data.series.1"),
+        series2: get("color.data.series.2"),
+        series3: get("color.data.series.3"),
+        series4: get("color.data.series.4"),
+        series5: get("color.data.series.5"),
+        series6: get("color.data.series.6"),
+        series7: get("color.data.series.7"),
+        series8: get("color.data.series.8"),
+        series1Rgb: rgbComma("color.data.series.1"),
+        series6Rgb: rgbComma("color.data.series.6"),
+        positive: get("color.data.positive"),
+        negative: get("color.data.negative"),
+        neutral: get("color.data.neutral"),
+        warning: get("color.data.warning"),
+        heatmap0: get("color.data.heatmap.0"),
+        heatmap5: get("color.data.heatmap.5"),
+      },
+      category: {
+        readingBg: get("color.category.reading.bg"),
+        sentenceStudyBg: get("color.category.sentenceStudy.bg"),
+        dictionaryBg: get("color.category.dictionary.bg"),
+        podcastBg: get("color.category.podcast.bg"),
+        audiobookBg: get("color.category.audiobook.bg"),
+        reviewBg: get("color.category.review.bg"),
+        voiceBg: get("color.category.voice.bg"),
+      },
+    },
+    primitiveColorTokens: {
       core: {
         black: get("color.core.black"),
         blackRgb: rgbComma("color.core.black"),
         white: get("color.core.white"),
         whiteRgb: rgbComma("color.core.white"),
+        transparent: get("color.core.transparent"),
       },
-      text: {
-        primary: get("color.text.primary"),
-        secondary: get("color.text.secondary"),
-        muted: get("color.text.muted"),
-        inverse: get("color.text.inverse"),
+      neutral: {
+        50: get("color.neutral.50"),
+        100: get("color.neutral.100"),
+        900: get("color.neutral.900"),
+        950: get("color.neutral.950"),
       },
-      bg: {
-        base: get("color.bg.base"),
-        baseRgb: rgbComma("color.bg.base"),
-        subtle: get("color.bg.subtle"),
-        subtleRgb: rgbComma("color.bg.subtle"),
-        surface: get("color.bg.surface"),
-        surfaceRgb: rgbComma("color.bg.surface"),
-        elevated: get("color.bg.elevated"),
-        elevatedRgb: rgbComma("color.bg.elevated"),
+      brand: {
+        primary: {
+          50: get("color.brand.primary.50"),
+          500: get("color.brand.primary.500"),
+          900: get("color.brand.primary.900"),
+          950: get("color.brand.primary.950"),
+        },
+        secondary: {
+          50: get("color.brand.secondary.50"),
+          500: get("color.brand.secondary.500"),
+          900: get("color.brand.secondary.900"),
+          950: get("color.brand.secondary.950"),
+        },
       },
-      border: {
-        default: get("color.border.default"),
-        subtle: get("color.border.subtle"),
+      hue: {
+        blue: { 50: get("color.hue.blue.50"), 500: get("color.hue.blue.500"), 700: get("color.hue.blue.700") },
+        cyan: { 50: get("color.hue.cyan.50"), 500: get("color.hue.cyan.500"), 700: get("color.hue.cyan.700") },
+        green: { 50: get("color.hue.green.50"), 500: get("color.hue.green.500"), 700: get("color.hue.green.700") },
+        yellow: { 50: get("color.hue.yellow.50"), 500: get("color.hue.yellow.500"), 700: get("color.hue.yellow.700") },
+        orange: { 50: get("color.hue.orange.50"), 500: get("color.hue.orange.500"), 700: get("color.hue.orange.700") },
+        red: { 50: get("color.hue.red.50"), 500: get("color.hue.red.500"), 700: get("color.hue.red.700") },
+        purple: { 50: get("color.hue.purple.50"), 500: get("color.hue.purple.500"), 700: get("color.hue.purple.700") },
+        pink: { 50: get("color.hue.pink.50"), 500: get("color.hue.pink.500"), 700: get("color.hue.pink.700") },
       },
-      accent: {
-        primaryHex: get("color.accent.primary"),
-        primaryRgb: rgbComma("color.accent.primary"),
-        secondaryHex: get("color.accent.secondary"),
-        secondaryRgb: rgbComma("color.accent.secondary"),
-        infoHex: get("color.accent.info"),
-        infoRgb: rgbComma("color.accent.info"),
-      },
-      semantic: {
-        success: get("color.semantic.success"),
-        danger: get("color.semantic.danger"),
-        warning: get("color.semantic.warning"),
-        info: get("color.semantic.info"),
-        successContainer: get("color.semantic.success.container"),
-        dangerContainer: get("color.semantic.danger.container"),
-        warningContainer: get("color.semantic.warning.container"),
-        infoContainer: get("color.semantic.info.container"),
-        successRgb: rgbComma("color.semantic.success"),
-        dangerRgb: rgbComma("color.semantic.danger"),
-        warningRgb: rgbComma("color.semantic.warning"),
-        infoRgb: rgbComma("color.semantic.info"),
-      },
-      study: {
-        highlightBg: get("color.study.highlight.bg"),
-        highlightBgRgb: rgbComma("color.study.highlight.bg"),
-        highlightBorder: get("color.study.highlight.border"),
+      alpha: {
+        white: {
+          "05": get("color.alpha.white.05"),
+          "10": get("color.alpha.white.10"),
+          "20": get("color.alpha.white.20"),
+          "40": get("color.alpha.white.40"),
+          "80": get("color.alpha.white.80"),
+        },
+        black: {
+          "20": get("color.alpha.black.20"),
+          "40": get("color.alpha.black.40"),
+          "60": get("color.alpha.black.60"),
+          "80": get("color.alpha.black.80"),
+        },
       },
     },
     spacingTokens: {
@@ -564,7 +794,7 @@ function buildRnTokenObject(model) {
 }
 
 function buildNativeWindFallbackObject(model) {
-  return buildComponentStyleObject(model, "component.nativeWindFallbacks");
+  return buildComponentStyleObject(model, "engineering.nativeWindFallbacks");
 }
 
 function mapColorGroup(get, prefix, keys) {
@@ -637,7 +867,7 @@ function createTokenGetter(model, target = null) {
 
 function getResolvedValueForTarget(token, target) {
   if (!target) return token.resolvedValue;
-  const targets = token.extensions?.lumoralingo?.targets;
+  const targets = getLumoralingoExtensions(token.extensions)?.targets;
   if (targets && Object.hasOwn(targets, target)) return targets[target];
   return token.resolvedValue;
 }
@@ -669,7 +899,7 @@ function buildComponentStyleObject(model, prefix) {
 }
 
 function formatStyleToken(token) {
-  const opacity = token.extensions?.lumoralingo?.opacity;
+  const opacity = getLumoralingoExtensions(token.extensions)?.opacity;
   if (token.type === "color" && typeof opacity === "number") {
     const rgb = hexToRgbTriplet(token.resolvedValue)?.replaceAll(" ", ", ");
     if (!rgb) return formatCssValue(token.resolvedValue);
@@ -776,10 +1006,10 @@ function isPrimitiveAlias(aliasPath, byName) {
   return Boolean(target?.source?.startsWith("tokens/primitive/"));
 }
 
-function isSemanticAlias(aliasPath) {
-  const [namespace, group] = aliasPath.split(".");
-  if (namespace !== "color") return true;
-  return !["core", "neutral", "palette"].includes(group);
+function isSemanticAlias(aliasPath, byName) {
+  if (!aliasPath) return false;
+  const target = byName.get(aliasPath);
+  return Boolean(target?.source?.startsWith("tokens/semantic/"));
 }
 
 async function validateMigrationAllowlist(root) {
@@ -837,7 +1067,7 @@ async function validateTokenDirectories(tokensRoot) {
     .map((entry) => entry.name);
   if (unexpected.length > 0) {
     throw new Error(
-      `unexpected token directories: ${unexpected.join(", ")}. Use tokens/{primitive,semantic,component} or tokens/legacy/cyber-noir`,
+      `unexpected token directories: ${unexpected.join(", ")}. Use tokens/{primitive,semantic,component,engineering} or tokens/legacy/cyber-noir`,
     );
   }
 
@@ -864,8 +1094,9 @@ async function validateTokenDirectories(tokensRoot) {
   }
 }
 
-function collectTokenLeaves(node, pathParts, source, tokens) {
+function collectTokenLeaves(node, pathParts, source, tokens, inheritedExtensions = {}) {
   if (!node || typeof node !== "object" || Array.isArray(node)) return;
+  const extensions = mergeExtensions(inheritedExtensions, node.$extensions ?? {});
   if (Object.hasOwn(node, "$value")) {
     tokens.push({
       path: pathParts,
@@ -873,13 +1104,40 @@ function collectTokenLeaves(node, pathParts, source, tokens) {
       type: node.$type ?? "unknown",
       description: node.$description,
       source,
-      extensions: node.$extensions ?? {},
+      extensions,
     });
   }
   for (const [key, value] of Object.entries(node)) {
     if (key.startsWith("$")) continue;
-    collectTokenLeaves(value, [...pathParts, key], source, tokens);
+    collectTokenLeaves(value, [...pathParts, key], source, tokens, extensions);
   }
+}
+
+function getLumoralingoExtensions(extensions = {}) {
+  const legacy = extensions.lumoralingo ?? {};
+  const scoped = extensions["com.lumoralingo"] ?? {};
+  const merged = mergeExtensions(legacy, scoped);
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
+function mergeExtensions(base, override) {
+  const result = { ...base };
+  for (const [key, value] of Object.entries(override ?? {})) {
+    if (isPlainObject(result[key]) && isPlainObject(value)) {
+      result[key] = mergeExtensions(result[key], value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+function isPlainObject(value) {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value),
+  );
 }
 
 async function collectJsonFiles(directory, files) {

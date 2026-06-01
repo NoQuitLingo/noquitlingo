@@ -17,7 +17,7 @@ export function MobileTopHeader({
 }: MobileTopHeaderProps) {
   return (
     <View
-      className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
+      className="h-14 flex-row items-center px-4 border-b bg-surface-card"
       style={surfaceStyles.headerBorder}
     >
       {onBack ? (

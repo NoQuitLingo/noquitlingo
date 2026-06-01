@@ -159,13 +159,13 @@ const PerformanceReport = () => {
   const memory_curve = data?.memory_curve;
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="stats" />
-      <section className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-bg-base">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+      <section className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-surface-canvas">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
           className="fixed inset-0 opacity-[0.02] pointer-events-none"
@@ -181,7 +181,7 @@ const PerformanceReport = () => {
           <header className="mb-3 flex flex-col justify-between gap-4 sm:mb-4 sm:gap-6">
             {/* Date Range Selector */}
             <div className="flex flex-col items-end gap-4">
-              <div className="flex rounded-xl border border-border-default bg-bg-elevated p-1 backdrop-blur-sm">
+              <div className="flex rounded-xl border border-border-default bg-surface-raised p-1 backdrop-blur-sm">
                 {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -191,8 +191,8 @@ const PerformanceReport = () => {
                     }}
                     className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
                       granularity === option.value
-                        ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
-                        : "text-text-muted hover:bg-bg-surface hover:text-text-primary"
+                        ? "bg-action-primary-bg text-text-inverse shadow-lg shadow-action-primary-bg/20"
+                        : "text-text-muted hover:bg-surface-card hover:text-text-primary"
                     }`}
                   >
                     {option.label}
@@ -204,14 +204,14 @@ const PerformanceReport = () => {
                 <div className="flex gap-3">
                   <button
                     onClick={() => navigate("/debug/review-schedule")}
-                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-accent-primary"
+                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-action-primary-bg"
                   >
                     <RefreshCw className="w-3 h-3" />
                     Algo
                   </button>
                   <button
                     onClick={() => navigate("/debug/memory-curve")}
-                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-semantic-info"
+                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-status-info-fg"
                   >
                     <Brain className="w-3 h-3" />
                     Curve
@@ -222,14 +222,14 @@ const PerformanceReport = () => {
           </header>
           {loading ? (
             <div className="flex min-h-[45vh] flex-col items-center justify-center gap-4">
-              <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-accent-primary" />
-              <div className="text-accent-primary text-xs font-bold tracking-[0.3em] animate-pulse">
+              <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-action-primary-bg" />
+              <div className="text-action-primary-bg text-xs font-bold tracking-[0.3em] animate-pulse">
                 ANALYZING METRICS...
               </div>
             </div>
           ) : !data ? (
-            <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-semantic-danger">
-              <div className="rounded-2xl border border-semantic-danger/30 bg-semantic-danger/5 p-6 shadow-xl backdrop-blur-xl">
+            <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-status-error-fg">
+              <div className="rounded-2xl border border-status-error-fg/30 bg-status-error-fg/5 p-6 shadow-xl backdrop-blur-xl">
                 <AlertTriangle className="mx-auto mb-4 h-12 w-12 opacity-50" />
                 <div className="mb-2 text-lg font-bold">DATA_FETCH_ERROR</div>
                 <div className="text-xs opacity-70">
@@ -242,9 +242,9 @@ const PerformanceReport = () => {
               {/* KPI Cards Row */}
               <div className="mb-8 grid grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6">
                 {/* Study Time Card */}
-                <div className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-accent-primary/50 sm:rounded-2xl sm:p-5 md:p-6">
+                <div className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-action-primary-bg/50 sm:rounded-2xl sm:p-5 md:p-6">
                   <Clock
-                    className="text-accent-primary mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
+                    className="text-action-primary-bg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
@@ -253,18 +253,18 @@ const PerformanceReport = () => {
                   <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                     Total Time
                   </div>
-                  <div className="mt-1 hidden text-[9px] font-mono uppercase tracking-wide text-accent-primary/70 sm:mt-2 sm:block sm:text-[10px] sm:tracking-wider">
+                  <div className="mt-1 hidden text-[9px] font-mono uppercase tracking-wide text-action-primary-bg/70 sm:mt-2 sm:block sm:text-[10px] sm:tracking-wider">
                     Last {windowLabel}
                   </div>
 
                   {/* Background Glow */}
-                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-primary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-action-primary-bg/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
 
                 {/* Reading Words Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-accent-secondary/50 sm:rounded-2xl sm:p-5 md:p-6">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-action-secondary-bg/50 sm:rounded-2xl sm:p-5 md:p-6">
                   <BookOpen
-                    className="text-accent-secondary mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
+                    className="text-action-secondary-bg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
@@ -273,13 +273,13 @@ const PerformanceReport = () => {
                   <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                     Words Read
                   </div>
-                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-secondary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-action-secondary-bg/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
 
                 {/* Articles Count Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-info/50 sm:rounded-2xl sm:p-5 md:p-6">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-status-info-fg/50 sm:rounded-2xl sm:p-5 md:p-6">
                   <FileText
-                    className="text-semantic-info mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
+                    className="text-status-info-fg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
@@ -288,13 +288,13 @@ const PerformanceReport = () => {
                   <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                     Articles
                   </div>
-                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-info/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-status-info-fg/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
 
                 {/* Clear Rate Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-warning/50 sm:rounded-2xl sm:p-5 md:p-6">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-status-warning-fg/50 sm:rounded-2xl sm:p-5 md:p-6">
                   <Target
-                    className="text-semantic-warning mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
+                    className="text-status-warning-fg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
@@ -303,7 +303,7 @@ const PerformanceReport = () => {
                   <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                     Clear Rate
                   </div>
-                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-warning/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-status-warning-fg/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
               </div>
 
@@ -347,7 +347,7 @@ const PerformanceReport = () => {
                         a.click();
                         URL.revokeObjectURL(url);
                       }}
-                      className="flex items-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-3 py-1.5 text-xs font-mono text-text-muted transition-all hover:border-border-hover hover:bg-bg-surface hover:text-text-primary"
+                      className="flex items-center gap-2 rounded-lg border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-mono text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Export
@@ -387,15 +387,15 @@ const PerformanceReport = () => {
                       <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                         Vocabulary
                       </span>
-                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-surface-raised">
                         <div
-                          className="absolute inset-y-0 left-0 bg-chart-1 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-1-rgb),0.45)]"
+                          className="absolute inset-y-0 left-0 bg-data-series-1 rounded-full shadow-[0_0_10px_rgba(var(--color-data-series-1-rgb),0.45)]"
                           style={{
                             width: `${Math.min((profile.vocab_gap_count / profile.unclear_count) * 100, 100)}%`,
                           }}
                         />
                       </div>
-                      <span className="text-xs text-chart-1 font-mono font-bold w-8 text-right">
+                      <span className="text-xs text-data-series-1 font-mono font-bold w-8 text-right">
                         {profile.vocab_gap_count}
                       </span>
                     </div>
@@ -403,15 +403,15 @@ const PerformanceReport = () => {
                       <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                         Grammar
                       </span>
-                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-surface-raised">
                         <div
-                          className="absolute inset-y-0 left-0 bg-chart-4 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-4-rgb),0.45)]"
+                          className="absolute inset-y-0 left-0 bg-data-series-4 rounded-full shadow-[0_0_10px_rgba(var(--color-data-series-4-rgb),0.45)]"
                           style={{
                             width: `${Math.min((profile.grammar_gap_count / profile.unclear_count) * 100, 100)}%`,
                           }}
                         />
                       </div>
-                      <span className="text-xs text-chart-4 font-mono font-bold w-8 text-right">
+                      <span className="text-xs text-data-series-4 font-mono font-bold w-8 text-right">
                         {profile.grammar_gap_count}
                       </span>
                     </div>
@@ -419,15 +419,15 @@ const PerformanceReport = () => {
                       <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                         Meaning
                       </span>
-                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-surface-raised">
                         <div
-                          className="absolute inset-y-0 left-0 bg-chart-2 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-2-rgb),0.45)]"
+                          className="absolute inset-y-0 left-0 bg-data-series-2 rounded-full shadow-[0_0_10px_rgba(var(--color-data-series-2-rgb),0.45)]"
                           style={{
                             width: `${Math.min(((profile.meaning_gap_count || 0) / profile.unclear_count) * 100, 100)}%`,
                           }}
                         />
                       </div>
-                      <span className="text-xs text-chart-2 font-mono font-bold w-8 text-right">
+                      <span className="text-xs text-data-series-2 font-mono font-bold w-8 text-right">
                         {profile.meaning_gap_count || 0}
                       </span>
                     </div>
@@ -435,15 +435,15 @@ const PerformanceReport = () => {
                       <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                         Collocation
                       </span>
-                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-surface-raised">
                         <div
-                          className="absolute inset-y-0 left-0 bg-chart-6 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-6-rgb),0.45)]"
+                          className="absolute inset-y-0 left-0 bg-data-series-6 rounded-full shadow-[0_0_10px_rgba(var(--color-data-series-6-rgb),0.45)]"
                           style={{
                             width: `${Math.min((profile.collocation_gap_count / profile.unclear_count) * 100, 100)}%`,
                           }}
                         />
                       </div>
-                      <span className="text-xs text-chart-6 font-mono font-bold w-8 text-right">
+                      <span className="text-xs text-data-series-6 font-mono font-bold w-8 text-right">
                         {profile.collocation_gap_count}
                       </span>
                     </div>

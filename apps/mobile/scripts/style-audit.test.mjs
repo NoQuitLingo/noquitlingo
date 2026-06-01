@@ -31,7 +31,7 @@ describe("style-audit", () => {
   it("rejects alpha utilities in strict native reading files", () => {
     const root = createFixture({
       "src/features/reading/native/NativeSentence.tsx":
-        'export const cls = "bg-accent-primary/10";',
+        'export const cls = "bg-action-primary-bg/10";',
     });
 
     const result = auditStyles({ root });
@@ -44,7 +44,7 @@ describe("style-audit", () => {
   it("rejects high-risk player alpha utilities unless allowlisted", () => {
     const root = createFixture({
       "src/features/player/Panel.tsx":
-        'export const cls = "bg-accent-primary/10 border-accent-primary/30";',
+        'export const cls = "bg-action-primary-bg/10 border-action-primary-bg/30";',
     });
 
     const result = auditStyles({ root });
@@ -70,7 +70,7 @@ describe("style-audit", () => {
         ],
       }),
       "src/features/player/Panel.tsx":
-        'export const cls = "bg-accent-primary/10 border-accent-primary/30";',
+        'export const cls = "bg-action-primary-bg/10 border-action-primary-bg/30";',
     });
 
     const result = auditStyles({ root });
@@ -157,11 +157,53 @@ describe("style-audit", () => {
   it("allows semantic design-token utility classes", () => {
     const root = createFixture({
       "src/components/SemanticCard.tsx":
-        'export const cls = "bg-bg-surface text-text-primary border-border-default bg-accent-primary text-category-blue";',
+        'export const cls = "bg-surface-card text-text-primary border-border-default bg-action-primary-bg text-category-sentenceStudy-fg";',
     });
 
     const result = auditStyles({ root });
 
     expect(result.errors).toEqual([]);
+  });
+
+  it("rejects direct generated token imports outside style wrappers", () => {
+    const root = createFixture({
+      "src/components/Card.tsx":
+        'import { colorTokens } from "@lumoralingo/ui-tokens/generated/rn";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toContain(
+      "src/components/Card.tsx: found 1 direct generated token import(s); use approved style wrappers instead",
+    );
+  });
+
+  it("allows direct generated token imports in approved style wrappers", () => {
+    const root = createFixture({
+      "src/styles/tokens.ts":
+        'export { colorTokens } from "@lumoralingo/ui-tokens/generated/rn";',
+      "src/storybook/foundations/Tokens.stories.tsx":
+        'import { shadowTokens } from "@lumoralingo/ui-tokens/generated/rn/shadows";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toEqual([]);
+  });
+
+  it("rejects direct primitive and engineering token references in product UI", () => {
+    const root = createFixture({
+      "src/components/Card.tsx":
+        'export const a = primitiveColorTokens.core.black; export const b = "--engineering-rn-surfaceStyles-card-background"; export const c = "--color-palette-accent-primary";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toContain(
+      "src/components/Card.tsx: found 2 direct primitive token reference(s); product UI must use semantic/component tokens",
+    );
+    expect(result.errors).toContain(
+      "src/components/Card.tsx: found 1 direct engineering token reference(s); use approved wrappers instead",
+    );
   });
 });

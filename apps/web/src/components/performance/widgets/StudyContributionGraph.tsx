@@ -14,18 +14,18 @@ interface StudyContributionGraphProps {
 
 const ACTIVITY_THEME = {
   light: [
-    "rgb(var(--color-bg-elevated-rgb))",
-    "rgb(var(--color-chart-3-rgb) / 0.25)",
-    "rgb(var(--color-chart-3-rgb) / 0.45)",
-    "rgb(var(--color-chart-3-rgb) / 0.7)",
-    "rgb(var(--color-chart-3-rgb))",
+    "rgb(var(--color-surface-raised-rgb))",
+    "rgb(var(--color-data-series-3-rgb) / 0.25)",
+    "rgb(var(--color-data-series-3-rgb) / 0.45)",
+    "rgb(var(--color-data-series-3-rgb) / 0.7)",
+    "rgb(var(--color-data-series-3-rgb))",
   ],
   dark: [
-    "rgb(var(--color-bg-overlay-rgb))",
-    "rgb(var(--color-chart-3-rgb) / 0.35)",
-    "rgb(var(--color-chart-3-rgb) / 0.55)",
-    "rgb(var(--color-chart-3-rgb) / 0.75)",
-    "rgb(var(--color-chart-3-rgb))",
+    "rgb(var(--color-surface-inverse-rgb))",
+    "rgb(var(--color-data-series-3-rgb) / 0.35)",
+    "rgb(var(--color-data-series-3-rgb) / 0.55)",
+    "rgb(var(--color-data-series-3-rgb) / 0.75)",
+    "rgb(var(--color-data-series-3-rgb))",
   ],
 };
 

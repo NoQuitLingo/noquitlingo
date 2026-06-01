@@ -57,14 +57,14 @@ const ProgressBar = ({
   const learningPercent = total > 0 ? (learning / total) * 100 : 0;
 
   return (
-    <div className="w-full h-2 bg-bg-elevated rounded-full overflow-hidden">
+    <div className="w-full h-2 bg-surface-raised rounded-full overflow-hidden">
       <div className="h-full flex">
         <div
-          className="bg-semantic-success transition-all duration-300"
+          className="bg-status-success-fg transition-all duration-300"
           style={{ width: `${masteredPercent}%` }}
         />
         <div
-          className="bg-semantic-warning transition-all duration-300"
+          className="bg-status-warning-fg transition-all duration-300"
           style={{ width: `${learningPercent}%` }}
         />
       </div>
@@ -155,7 +155,7 @@ const ContextList = ({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h3 className="text-lg font-semibold text-text-primary">
-            Contexts for <span className="text-neon-purple">"{word}"</span>
+            Contexts for <span className="text-category-review-bg">"{word}"</span>
           </h3>
           <span className="text-sm text-text-muted">{progress.total} total</span>
         </div>
@@ -171,11 +171,11 @@ const ContextList = ({
           />
           <div className="flex items-center gap-4 text-xs text-text-muted">
             <span className="flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-semantic-success" />
+              <CheckCircle2 className="w-3 h-3 text-status-success-fg" />
               {progress.mastered} mastered
             </span>
             <span className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-semantic-warning" />
+              <div className="w-2 h-2 rounded-full bg-status-warning-fg" />
               {progress.learning} learning
             </span>
             <span className="flex items-center gap-1">

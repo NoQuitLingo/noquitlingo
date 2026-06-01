@@ -69,8 +69,8 @@ const MemoryCurveDebug = () => {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base font-mono">
-        <div className="text-accent-primary animate-pulse flex items-center gap-2">
+      <div className="flex min-h-screen items-center justify-center bg-surface-canvas font-mono">
+        <div className="text-action-primary-bg animate-pulse flex items-center gap-2">
           <Activity className="w-5 h-5 animate-spin" />
           LOADING DEBUG DATA...
         </div>
@@ -80,19 +80,19 @@ const MemoryCurveDebug = () => {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base font-mono">
-        <div className="text-semantic-danger">Failed to load debug data.</div>
+      <div className="flex min-h-screen items-center justify-center bg-surface-canvas font-mono">
+        <div className="text-status-error-fg">Failed to load debug data.</div>
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base p-6 pb-20 font-sans text-text-primary">
+    <div className="relative min-h-screen overflow-hidden bg-surface-canvas p-6 pb-20 font-sans text-text-primary">
       {/* Background Ambience */}
-      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
       </div>
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
@@ -116,14 +116,14 @@ const MemoryCurveDebug = () => {
           <div className="flex gap-3">
             <button
               onClick={() => setShowHelp(!showHelp)}
-              className={`p-2.5 rounded-lg border transition-all ${showHelp ? "bg-accent-primary/10 border-accent-primary text-accent-primary" : "bg-bg-surface border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"}`}
+              className={`p-2.5 rounded-lg border transition-all ${showHelp ? "bg-action-primary-bg/10 border-action-primary-bg text-action-primary-bg" : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"}`}
               title="Toggle Help"
             >
               <HelpCircle className="w-5 h-5" />
             </button>
             <button
               onClick={fetchData}
-              className="p-2.5 rounded-lg bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-all hover:rotate-180 duration-500"
+              className="p-2.5 rounded-lg bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all hover:rotate-180 duration-500"
               title="Refresh Data"
             >
               <RotateCw className="w-5 h-5" />
@@ -135,19 +135,19 @@ const MemoryCurveDebug = () => {
         {showHelp && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in slide-in-from-top-4 duration-500">
             {/* What is Memory Curve */}
-            <div className="p-6 border border-semantic-info/20 bg-semantic-info/5 rounded-2xl relative overflow-hidden group">
+            <div className="p-6 border border-status-info-fg/20 bg-status-info-fg/5 rounded-2xl relative overflow-hidden group">
               <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                <BookOpen className="w-16 h-16 text-semantic-info" />
+                <BookOpen className="w-16 h-16 text-status-info-fg" />
               </div>
               <div className="flex items-start gap-4 relative z-10">
-                <div className="p-2 bg-semantic-info/10 rounded-lg">
-                  <BookOpen className="w-5 h-5 text-semantic-info" />
+                <div className="p-2 bg-status-info-fg/10 rounded-lg">
+                  <BookOpen className="w-5 h-5 text-status-info-fg" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="font-bold text-semantic-info">
+                  <h3 className="font-bold text-status-info-fg">
                     Memory Curve Theory
                   </h3>
-                  <p className="text-sm text-semantic-info/70 leading-relaxed">
+                  <p className="text-sm text-status-info-fg/70 leading-relaxed">
                     The <strong>Memory Curve</strong> visualizes retention rates
                     across different review intervals. Ideally, retention should
                     match the theoretical forgetting curve (Ebbinghaus), but
@@ -158,33 +158,33 @@ const MemoryCurveDebug = () => {
             </div>
 
             {/* SM-2 Algorithm */}
-            <div className="p-6 border border-semantic-info/20 bg-semantic-info/5 rounded-2xl relative overflow-hidden group">
+            <div className="p-6 border border-status-info-fg/20 bg-status-info-fg/5 rounded-2xl relative overflow-hidden group">
               <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                <Info className="w-16 h-16 text-semantic-info" />
+                <Info className="w-16 h-16 text-status-info-fg" />
               </div>
               <div className="flex items-start gap-4 relative z-10">
-                <div className="p-2 bg-semantic-info/10 rounded-lg">
-                  <Info className="w-5 h-5 text-semantic-info" />
+                <div className="p-2 bg-status-info-fg/10 rounded-lg">
+                  <Info className="w-5 h-5 text-status-info-fg" />
                 </div>
                 <div className="space-y-3">
-                  <h3 className="font-bold text-semantic-info">
+                  <h3 className="font-bold text-status-info-fg">
                     SM-2 Algorithm Intervals
                   </h3>
-                  <div className="grid grid-cols-2 gap-2 text-xs text-semantic-info/70 font-mono">
-                    <div className="bg-semantic-info/5 px-2 py-1 rounded border border-semantic-info/10">
+                  <div className="grid grid-cols-2 gap-2 text-xs text-status-info-fg/70 font-mono">
+                    <div className="bg-status-info-fg/5 px-2 py-1 rounded border border-status-info-fg/10">
                       1st: 1 day → Day 1
                     </div>
-                    <div className="bg-semantic-info/5 px-2 py-1 rounded border border-semantic-info/10">
+                    <div className="bg-status-info-fg/5 px-2 py-1 rounded border border-status-info-fg/10">
                       2nd: 6 days → Day 6
                     </div>
-                    <div className="bg-semantic-info/5 px-2 py-1 rounded border border-semantic-info/10">
+                    <div className="bg-status-info-fg/5 px-2 py-1 rounded border border-status-info-fg/10">
                       3rd: ~15 days → Day 15
                     </div>
-                    <div className="bg-semantic-info/5 px-2 py-1 rounded border border-semantic-info/10">
+                    <div className="bg-status-info-fg/5 px-2 py-1 rounded border border-status-info-fg/10">
                       4th: ~37+ days → Day 40
                     </div>
                   </div>
-                  <p className="text-xs text-semantic-info/50 mt-2 italic">
+                  <p className="text-xs text-status-info-fg/50 mt-2 italic">
                     * Buckets are optimized to capture data at these specific
                     intervals.
                   </p>
@@ -195,7 +195,7 @@ const MemoryCurveDebug = () => {
         )}
 
         {/* Summary Alert */}
-        <div className="p-4 border border-semantic-warning/20 bg-semantic-warning/5 rounded-xl flex items-start gap-3 text-sm text-semantic-warning/80">
+        <div className="p-4 border border-status-warning-fg/20 bg-status-warning-fg/5 rounded-xl flex items-start gap-3 text-sm text-status-warning-fg/80">
           <Info className="w-5 h-5 flex-shrink-0 mt-0.5" />
           <div className="font-mono leading-relaxed">
             {data.summary.explanation}
@@ -251,9 +251,9 @@ const MemoryCurveDebug = () => {
         </div>
 
         {/* Interval Distribution */}
-        <div className="bg-bg-surface border border-border rounded-2xl p-6 md:p-8 backdrop-blur-md">
+        <div className="bg-surface-card border border-border rounded-2xl p-6 md:p-8 backdrop-blur-md">
           <div className="flex items-center gap-3 mb-6 border-b border-border pb-4">
-            <BarChart2 className="w-5 h-5 text-semantic-info" />
+            <BarChart2 className="w-5 h-5 text-status-info-fg" />
             <h2 className="text-lg font-bold font-serif text-text-primary tracking-wide">
               Interval Distribution
             </h2>
@@ -264,9 +264,9 @@ const MemoryCurveDebug = () => {
               ([range, count]) => (
                 <div
                   key={range}
-                  className="bg-bg-elevated border border-border p-4 rounded-xl text-center relative group hover:border-semantic-info/30 transition-colors"
+                  className="bg-surface-raised border border-border p-4 rounded-xl text-center relative group hover:border-status-info-fg/30 transition-colors"
                 >
-                  <div className="text-3xl font-bold text-text-primary mb-1 group-hover:text-semantic-info transition-colors font-mono">
+                  <div className="text-3xl font-bold text-text-primary mb-1 group-hover:text-status-info-fg transition-colors font-mono">
                     {count}
                   </div>
                   <div className="text-[10px] text-text-muted font-mono uppercase tracking-widest">
@@ -284,10 +284,10 @@ const MemoryCurveDebug = () => {
         </div>
 
         {/* Bucket Statistics Table */}
-        <div className="bg-bg-surface border border-border rounded-2xl overflow-hidden backdrop-blur-md">
+        <div className="bg-surface-card border border-border rounded-2xl overflow-hidden backdrop-blur-md">
           <div className="p-6 md:p-8 border-b border-border">
             <div className="flex items-center gap-3 mb-2">
-              <Activity className="w-5 h-5 text-semantic-warning" />
+              <Activity className="w-5 h-5 text-status-warning-fg" />
               <h2 className="text-lg font-bold font-serif text-text-primary tracking-wide">
                 Bucket Statistics
               </h2>
@@ -301,7 +301,7 @@ const MemoryCurveDebug = () => {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="bg-bg-elevated border-b border-border text-left text-[10px] font-mono uppercase tracking-widest text-text-muted">
+                <tr className="bg-surface-raised border-b border-border text-left text-[10px] font-mono uppercase tracking-widest text-text-muted">
                   <th className="px-6 py-4 font-bold">Day Label</th>
                   <th className="px-6 py-4 font-normal">Interval Range</th>
                   <th className="px-6 py-4 font-normal">Sample Size</th>
@@ -313,12 +313,12 @@ const MemoryCurveDebug = () => {
                 {data.buckets.map((bucket: MemoryCurveBucket) => (
                   <tr
                     key={bucket.day}
-                    className="hover:bg-bg-elevated transition-colors group"
+                    className="hover:bg-surface-raised transition-colors group"
                   >
-                    <td className="px-6 py-4 font-mono text-sm text-text-primary font-bold group-hover:text-accent-primary transition-colors">
+                    <td className="px-6 py-4 font-mono text-sm text-text-primary font-bold group-hover:text-action-primary-bg transition-colors">
                       Day {bucket.day}
                       {bucket.day === 1 && (
-                        <span className="ml-2 text-[9px] text-semantic-info bg-semantic-info/10 px-1.5 py-0.5 rounded border border-semantic-info/20">
+                        <span className="ml-2 text-[9px] text-status-info-fg bg-status-info-fg/10 px-1.5 py-0.5 rounded border border-status-info-fg/20">
                           FIRST
                         </span>
                       )}
@@ -337,19 +337,19 @@ const MemoryCurveDebug = () => {
                         {bucket.sample_size}
                       </span>
                     </td>
-                    <td className="px-6 py-4 font-mono text-sm text-semantic-success/80">
+                    <td className="px-6 py-4 font-mono text-sm text-status-success-fg/80">
                       {bucket.success_count}
                     </td>
                     <td className="px-6 py-4 font-mono text-sm">
                       {bucket.retention_rate !== null ? (
                         <div className="flex items-center gap-2">
                           <span
-                            className={`font-bold ${bucket.retention_rate >= 0.7 ? "text-semantic-success" : bucket.retention_rate >= 0.5 ? "text-semantic-warning" : "text-semantic-danger"}`}
+                            className={`font-bold ${bucket.retention_rate >= 0.7 ? "text-status-success-fg" : bucket.retention_rate >= 0.5 ? "text-status-warning-fg" : "text-status-error-fg"}`}
                           >
                             {(bucket.retention_rate * 100).toFixed(0)}%
                           </span>
                           {bucket.retention_rate >= 0.8 && (
-                            <CheckCircle className="w-3 h-3 text-semantic-success" />
+                            <CheckCircle className="w-3 h-3 text-status-success-fg" />
                           )}
                         </div>
                       ) : (
@@ -364,13 +364,13 @@ const MemoryCurveDebug = () => {
         </div>
 
         {/* Recent Logs */}
-        <div className="bg-bg-surface border border-border rounded-2xl overflow-hidden backdrop-blur-md">
+        <div className="bg-surface-card border border-border rounded-2xl overflow-hidden backdrop-blur-md">
           <button
             onClick={() => setExpandedLogs(!expandedLogs)}
-            className="w-full flex items-center justify-between p-6 md:p-8 hover:bg-bg-elevated transition-colors text-left"
+            className="w-full flex items-center justify-between p-6 md:p-8 hover:bg-surface-raised transition-colors text-left"
           >
             <div className="flex items-center gap-3">
-              <List className="w-5 h-5 text-accent-primary" />
+              <List className="w-5 h-5 text-action-primary-bg" />
               <div>
                 <h2 className="text-lg font-bold font-serif text-text-primary tracking-wide">
                   Recent Logs
@@ -390,7 +390,7 @@ const MemoryCurveDebug = () => {
           {expandedLogs && (
             <div className="border-t border-border">
               {/* Legend */}
-              <div className="flex flex-wrap gap-4 p-4 bg-bg-elevated border-b border-border text-[10px] font-mono uppercase tracking-wider text-text-muted">
+              <div className="flex flex-wrap gap-4 p-4 bg-surface-raised border-b border-border text-[10px] font-mono uppercase tracking-wider text-text-muted">
                 <span>
                   <strong className="text-text-secondary">Q</strong> = Quality
                   (1-5)
@@ -399,25 +399,25 @@ const MemoryCurveDebug = () => {
                   <strong className="text-text-secondary">I</strong> = Interval
                   (Days)
                 </span>
-                <span className="text-semantic-success">Q≥3 (Success)</span>
-                <span className="text-semantic-danger">Q&lt;3 (Fail)</span>
+                <span className="text-status-success-fg">Q≥3 (Success)</span>
+                <span className="text-status-error-fg">Q&lt;3 (Fail)</span>
               </div>
 
               <div className="max-h-96 overflow-y-auto custom-scrollbar">
                 {data.recent_logs.map((log: MemoryCurveLog) => (
                   <div
                     key={log.id}
-                    className="p-4 border-b border-border flex items-center gap-4 text-sm font-mono hover:bg-bg-elevated transition-colors last:border-0"
+                    className="p-4 border-b border-border flex items-center gap-4 text-sm font-mono hover:bg-surface-raised transition-colors last:border-0"
                   >
                     <div className="flex-shrink-0 w-16">
                       <span
-                        className={`px-2 py-1 rounded text-xs font-bold ${log.quality >= 3 ? "bg-semantic-success/10 text-semantic-success border border-semantic-success/20" : "bg-semantic-danger/10 text-semantic-danger border border-semantic-danger/20"}`}
+                        className={`px-2 py-1 rounded text-xs font-bold ${log.quality >= 3 ? "bg-status-success-fg/10 text-status-success-fg border border-status-success-fg/20" : "bg-status-error-fg/10 text-status-error-fg border border-status-error-fg/20"}`}
                       >
                         Q:{log.quality}
                       </span>
                     </div>
                     <div
-                      className="flex-shrink-0 w-20 text-semantic-info/80 text-xs"
+                      className="flex-shrink-0 w-20 text-status-info-fg/80 text-xs"
                       title={`Interval: ${log.interval_at_review} days`}
                     >
                       I:{log.interval_at_review}d
@@ -469,13 +469,13 @@ const StatCard = ({
   tooltip,
 }: StatCardProps) => {
   const colors = {
-    cyan: "text-semantic-info bg-semantic-info/5 border-semantic-info/20",
-    pink: "text-semantic-danger bg-semantic-danger/5 border-semantic-danger/20",
+    cyan: "text-status-info-fg bg-status-info-fg/5 border-status-info-fg/20",
+    pink: "text-status-error-fg bg-status-error-fg/5 border-status-error-fg/20",
     amber:
-      "text-semantic-warning bg-semantic-warning/5 border-semantic-warning/20",
+      "text-status-warning-fg bg-status-warning-fg/5 border-status-warning-fg/20",
     green:
-      "text-semantic-success bg-semantic-success/5 border-semantic-success/20",
-    red: "text-semantic-danger bg-semantic-danger/5 border-semantic-danger/20",
+      "text-status-success-fg bg-status-success-fg/5 border-status-success-fg/20",
+    red: "text-status-error-fg bg-status-error-fg/5 border-status-error-fg/20",
   };
 
   const colorClass = colors[color] ?? colors.cyan;
@@ -496,9 +496,9 @@ const StatCard = ({
 
       {/* Tooltip */}
       {tooltip && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-48 p-3 bg-bg-surface border border-border rounded-xl text-[10px] text-text-secondary shadow-xl opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-20 text-center font-sans leading-relaxed backdrop-blur-xl">
+        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-48 p-3 bg-surface-card border border-border rounded-xl text-[10px] text-text-secondary shadow-xl opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-20 text-center font-sans leading-relaxed backdrop-blur-xl">
           {tooltip}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 w-2 h-2 bg-bg-surface border-r border-b border-border transform rotate-45"></div>
+          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 w-2 h-2 bg-surface-card border-r border-b border-border transform rotate-45"></div>
         </div>
       )}
     </div>

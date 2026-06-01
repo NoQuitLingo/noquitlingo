@@ -1,6 +1,6 @@
 # Design Token V2 Architecture And Migration Plan
 
-> Status: accepted direction, not yet implemented. The current source-of-truth contract remains `packages/ui-tokens/tokens/{primitive,semantic,component}/**` until this plan is executed.
+> Status: implemented. The current source-of-truth contract is `packages/ui-tokens/tokens/{primitive,semantic,component,engineering}/**`.
 
 ## Goal
 

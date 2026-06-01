@@ -38,9 +38,9 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
     desc: "Difficult words",
     color: "orange", // For border/text color
     cssClasses: {
-      border: "border-category-orange",
-      bg: "bg-category-orange/10",
-      text: "text-category-orange",
+      border: "border-category-reading-border",
+      bg: "bg-category-reading-bg/10",
+      text: "text-category-reading-fg",
     },
   },
   grammar: {
@@ -50,9 +50,9 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
     desc: "Sentence structure",
     color: "blue",
     cssClasses: {
-      border: "border-category-blue",
-      bg: "bg-category-blue/10",
-      text: "text-category-blue",
+      border: "border-category-sentenceStudy-border",
+      bg: "bg-category-sentenceStudy-bg/10",
+      text: "text-category-sentenceStudy-fg",
     },
   },
   meaning: {
@@ -62,9 +62,9 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
     desc: "Overall meaning",
     color: "amber",
     cssClasses: {
-      border: "border-category-amber",
-      bg: "bg-category-amber/10",
-      text: "text-category-amber",
+      border: "border-category-dictionary-border",
+      bg: "bg-category-dictionary-bg/10",
+      text: "text-category-dictionary-fg",
     },
   },
   both: {
@@ -74,9 +74,9 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
     desc: "I have no clue",
     color: "red",
     cssClasses: {
-      border: "border-category-red",
-      bg: "bg-category-red/10",
-      text: "text-category-red",
+      border: "border-category-podcast-border",
+      bg: "bg-category-podcast-bg/10",
+      text: "text-category-podcast-fg",
     },
   },
   // Backend-only types (mapped from user choices or other logic)
@@ -86,9 +86,9 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
     shortLabel: "Structure",
     color: "blue",
     cssClasses: {
-      border: "border-category-blue",
-      bg: "bg-category-blue/10",
-      text: "text-category-blue",
+      border: "border-category-sentenceStudy-border",
+      bg: "bg-category-sentenceStudy-bg/10",
+      text: "text-category-sentenceStudy-fg",
     },
   },
   fundamental: {
@@ -97,9 +97,9 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
     shortLabel: "Everything",
     color: "red",
     cssClasses: {
-      border: "border-category-red",
-      bg: "bg-category-red/10",
-      text: "text-category-red",
+      border: "border-category-podcast-border",
+      bg: "bg-category-podcast-bg/10",
+      text: "text-category-podcast-fg",
     },
   },
   collocation: {
@@ -108,9 +108,9 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
     shortLabel: "Collocation",
     color: "cyan",
     cssClasses: {
-      border: "border-accent-info",
-      bg: "bg-accent-info/10",
-      text: "text-accent-info",
+      border: "border-action-info-bg",
+      bg: "bg-action-info-bg/10",
+      text: "text-action-info-bg",
     },
   },
 };
@@ -128,9 +128,9 @@ export const getGapTypeInfo = (type: string) => {
       shortLabel: type,
       color: "yellow",
       cssClasses: {
-        border: "border-category-yellow",
-        bg: "bg-category-yellow/10",
-        text: "text-category-yellow",
+        border: "border-category-voice-border",
+        bg: "bg-category-voice-bg/10",
+        text: "text-category-voice-fg",
       },
     }
   );

@@ -55,7 +55,7 @@ export default function ActiveSourceSelector({
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="w-full rounded-xl border border-border bg-bg-elevated px-3 py-2.5 pr-10 text-left shadow-sm transition-colors hover:border-border-hover focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
+        className="w-full rounded-xl border border-border bg-surface-raised px-3 py-2.5 pr-10 text-left shadow-sm transition-colors hover:border-border-hover focus:border-action-primary-bg/50 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/20"
       >
         <p className="truncate text-sm font-semibold text-text-primary">
           {activeTitle}
@@ -71,7 +71,7 @@ export default function ActiveSourceSelector({
       />
 
       {isOpen ? (
-        <div className="absolute z-[120] mt-2 w-full overflow-hidden rounded-xl border border-border bg-bg-surface shadow-2xl">
+        <div className="absolute z-[120] mt-2 w-full overflow-hidden rounded-xl border border-border bg-surface-card shadow-2xl">
           <div className="max-h-72 overflow-y-auto p-1.5">
             {subscriptions.map((sub) => {
               const active = sub.subscription_id === activeSubId;
@@ -85,15 +85,15 @@ export default function ActiveSourceSelector({
                   }}
                   className={`mb-1 w-full rounded-lg border px-3 py-2 text-left last:mb-0 ${
                     active
-                      ? "border-accent-primary/40 bg-accent-primary/10"
-                      : "border-transparent hover:border-border hover:bg-bg-elevated"
+                      ? "border-action-primary-bg/40 bg-action-primary-bg/10"
+                      : "border-transparent hover:border-border hover:bg-surface-raised"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-sm font-semibold text-text-primary">
                       {sub.title}
                     </p>
-                    <span className="rounded-full border border-border-default bg-bg-base px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
+                    <span className="rounded-full border border-border-default bg-surface-canvas px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
                       {formatSourceTypeLabel(sub.source_type)}
                     </span>
                   </div>

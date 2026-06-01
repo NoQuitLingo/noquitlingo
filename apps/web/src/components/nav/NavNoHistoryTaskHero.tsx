@@ -16,12 +16,12 @@ export default function NavNoHistoryTaskHero({
   return (
     <div
       data-home-state="no-history"
-      className="rounded-[2rem] border border-border bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:p-7 lg:p-8"
+      className="rounded-[2rem] border border-border bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl sm:p-7 lg:p-8"
     >
       <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr] lg:gap-5">
         <section
           data-intent-group="start"
-          className="p-0 sm:rounded-3xl sm:border sm:border-border-default sm:bg-bg-surface/90 sm:p-6"
+          className="p-0 sm:rounded-3xl sm:border sm:border-border-default sm:bg-surface-card/90 sm:p-6"
         >
           <h3 className="mt-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
             Start your first 5-minute session
@@ -37,7 +37,7 @@ export default function NavNoHistoryTaskHero({
             <button
               type="button"
               onClick={onStartReading}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-accent-primary px-4 py-3.5 text-sm font-semibold text-text-inverse transition hover:opacity-90"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-action-primary-bg px-4 py-3.5 text-sm font-semibold text-text-inverse transition hover:opacity-90"
             >
               Start Reading
               <ArrowRight className="h-4 w-4" />
@@ -45,14 +45,14 @@ export default function NavNoHistoryTaskHero({
             <button
               type="button"
               onClick={onStartPodcast}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border-default bg-bg-elevated/75 px-4 py-2.5 text-sm font-medium text-text-secondary"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border-default bg-surface-raised/75 px-4 py-2.5 text-sm font-medium text-text-secondary"
             >
               Start Podcast
             </button>
             <button
               type="button"
               onClick={onStartAudiobook}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border-default bg-bg-elevated/75 px-4 py-2.5 text-sm font-medium text-text-secondary"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border-default bg-surface-raised/75 px-4 py-2.5 text-sm font-medium text-text-secondary"
             >
               Start Audiobook
             </button>
@@ -61,7 +61,7 @@ export default function NavNoHistoryTaskHero({
 
         <section
           data-intent-group="discover"
-          className="p-0 sm:rounded-3xl sm:border sm:border-border-default sm:bg-bg-surface/90 sm:p-5"
+          className="p-0 sm:rounded-3xl sm:border sm:border-border-default sm:bg-surface-card/90 sm:p-5"
         >
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-text-muted">
             Discover sources first
@@ -69,7 +69,7 @@ export default function NavNoHistoryTaskHero({
           <button
             type="button"
             onClick={onOpenDiscover}
-            className="group w-full rounded-2xl border border-border-default bg-bg-elevated/85 px-4 py-3 text-left transition hover:border-accent-primary/35"
+            className="group w-full rounded-2xl border border-border-default bg-surface-raised/85 px-4 py-3 text-left transition hover:border-action-primary-bg/35"
           >
             <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-text-primary">
               <Compass className="h-4 w-4" />

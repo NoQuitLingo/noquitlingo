@@ -424,12 +424,12 @@ export function AudiobookPlayerShell({
   const trackCount = trackCountProp ?? tracks.length;
 
   return (
-    <div className="h-safe-viewport-titlebar flex flex-col bg-bg-base text-text-primary">
+    <div className="h-safe-viewport-titlebar flex flex-col bg-surface-canvas text-text-primary">
       {/* Header */}
-      <header className="z-50 flex h-14 shrink-0 items-center border-b border-border-subtle bg-bg-base/80 px-4 backdrop-blur-xl">
+      <header className="z-50 flex h-14 shrink-0 items-center border-b border-border-subtle bg-surface-canvas/80 px-4 backdrop-blur-xl">
         <button
           onClick={onBack}
-          className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary"
+          className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
@@ -449,8 +449,8 @@ export function AudiobookPlayerShell({
             onClick={onToggleTrackList}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ml-4 ${
               showTrackList
-                ? "bg-accent-primary/10 border-accent-primary/20 text-accent-primary"
-                : "bg-bg-elevated border-border-default hover:bg-bg-surface text-text-secondary"
+                ? "bg-action-primary-bg/10 border-action-primary-bg/20 text-action-primary-bg"
+                : "bg-surface-raised border-border-default hover:bg-surface-card text-text-secondary"
             }`}
             title="Toggle Chapter List"
           >
@@ -468,7 +468,7 @@ export function AudiobookPlayerShell({
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
           {isLoading ? (
             <div className="flex-1 flex items-center justify-center">
-              <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
+              <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
             </div>
           ) : error ? (
             <div className="flex-1 flex items-center justify-center text-text-muted">
@@ -488,15 +488,15 @@ export function AudiobookPlayerShell({
 
         {/* Track List Sidebar */}
         {trackCount > 1 && showTrackList && (
-          <div className="absolute inset-y-0 right-0 z-10 flex w-72 shrink-0 flex-col border-l border-border-default bg-bg-surface shadow-2xl lg:static lg:inset-auto lg:w-80 lg:shadow-none">
+          <div className="absolute inset-y-0 right-0 z-10 flex w-72 shrink-0 flex-col border-l border-border-default bg-surface-card shadow-2xl lg:static lg:inset-auto lg:w-80 lg:shadow-none">
             <div className="flex shrink-0 items-center justify-between border-b border-border-subtle p-3 lg:p-4">
               <h2 className="text-xs lg:text-sm font-semibold flex items-center gap-2">
-                <List className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-accent-primary" />
+                <List className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-action-primary-bg" />
                 Chapters
               </h2>
               <button
                 onClick={onCloseTrackList}
-                className="rounded-md p-1 hover:bg-bg-elevated lg:hidden"
+                className="rounded-md p-1 hover:bg-surface-raised lg:hidden"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -508,14 +508,14 @@ export function AudiobookPlayerShell({
                   onClick={() => onTrackChange(track.index)}
                   className={`w-full px-2.5 py-2 lg:px-3 lg:py-3 text-left rounded-lg mb-1 transition-all flex items-start gap-2 lg:gap-3 group ${
                     track.index === currentTrack
-                      ? "bg-accent-primary/10 text-accent-primary ring-1 ring-accent-primary/20"
-                      : "text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
+                      ? "bg-action-primary-bg/10 text-action-primary-bg ring-1 ring-action-primary-bg/20"
+                      : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
                   }`}
                 >
                   <span
                     className={`text-[10px] lg:text-xs font-mono mt-0.5 shrink-0 ${
                       track.index === currentTrack
-                        ? "text-accent-primary/60"
+                        ? "text-action-primary-bg/60"
                         : "text-text-muted group-hover:text-text-secondary"
                     }`}
                   >
@@ -532,7 +532,7 @@ export function AudiobookPlayerShell({
                     )}
                   </div>
                   {track.index === currentTrack && (
-                    <div className="w-1.5 h-1.5 lg:w-2 lg:h-2 rounded-full bg-accent-primary mt-1 lg:mt-1.5 shrink-0 animate-pulse" />
+                    <div className="w-1.5 h-1.5 lg:w-2 lg:h-2 rounded-full bg-action-primary-bg mt-1 lg:mt-1.5 shrink-0 animate-pulse" />
                   )}
                 </button>
               ))}
@@ -542,7 +542,7 @@ export function AudiobookPlayerShell({
 
         {/* Word Inspector Sidebar */}
         {inspector && (
-          <div className="absolute inset-y-0 right-0 z-20 w-96 shrink-0 overflow-y-auto border-l border-border-default bg-bg-surface shadow-2xl">
+          <div className="absolute inset-y-0 right-0 z-20 w-96 shrink-0 overflow-y-auto border-l border-border-default bg-surface-card shadow-2xl">
             {inspector}
           </div>
         )}

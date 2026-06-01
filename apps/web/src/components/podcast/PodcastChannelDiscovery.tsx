@@ -192,9 +192,9 @@ export default function PodcastChannelDiscovery({
       <form onSubmit={handleSearch} className="flex gap-3 relative z-10">
         <div className="relative flex-1 group">
           {!compact ? (
-            <div className="absolute inset-0 bg-accent-primary/20 blur-xl opacity-0 group-hover:opacity-30 transition-opacity duration-500 rounded-2xl pointer-events-none" />
+            <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl opacity-0 group-hover:opacity-30 transition-opacity duration-500 rounded-2xl pointer-events-none" />
           ) : null}
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-accent-primary transition-colors" />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-action-primary-bg transition-colors" />
           <input
             type="text"
             value={query}
@@ -202,8 +202,8 @@ export default function PodcastChannelDiscovery({
             placeholder="Search podcasts..."
             className={
               compact
-                ? "w-full pl-12 pr-4 py-3 bg-bg-elevated border border-border rounded-xl text-text-primary placeholder:text-text-muted"
-                : "w-full pl-12 pr-4 py-3.5 bg-bg-surface hover:bg-bg-elevated backdrop-blur-md border border-border rounded-2xl focus:border-accent-primary/50 focus:outline-none focus:ring-1 focus:ring-accent-primary/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
+                ? "w-full pl-12 pr-4 py-3 bg-surface-raised border border-border rounded-xl text-text-primary placeholder:text-text-muted"
+                : "w-full pl-12 pr-4 py-3.5 bg-surface-card hover:bg-surface-raised backdrop-blur-md border border-border rounded-2xl focus:border-action-primary-bg/50 focus:outline-none focus:ring-1 focus:ring-action-primary-bg/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
             }
           />
         </div>
@@ -212,8 +212,8 @@ export default function PodcastChannelDiscovery({
           disabled={loading}
           className={
             compact
-              ? "px-4 py-3 flex items-center justify-center bg-accent-primary text-text-inverse rounded-xl disabled:opacity-50"
-              : "w-14 h-auto flex items-center justify-center bg-accent-primary text-text-inverse rounded-2xl hover:bg-accent-primary/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              ? "px-4 py-3 flex items-center justify-center bg-action-primary-bg text-text-inverse rounded-xl disabled:opacity-50"
+              : "w-14 h-auto flex items-center justify-center bg-action-primary-bg text-text-inverse rounded-2xl hover:bg-action-primary-bg/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           }
         >
           {loading ? (
@@ -230,8 +230,8 @@ export default function PodcastChannelDiscovery({
             onClick={() => setSelectedCategory(null)}
             className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${
               !selectedCategory
-                ? "bg-accent-primary text-text-inverse border-accent-primary"
-                : "bg-bg-surface border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                ? "bg-action-primary-bg text-text-inverse border-action-primary-bg"
+                : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
             }`}
           >
             All
@@ -242,8 +242,8 @@ export default function PodcastChannelDiscovery({
               onClick={() => setSelectedCategory(cat)}
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${
                 selectedCategory?.id === cat.id
-                  ? "bg-accent-primary text-text-inverse border-accent-primary"
-                  : "bg-bg-surface border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                  ? "bg-action-primary-bg text-text-inverse border-action-primary-bg"
+                  : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
               }`}
             >
               {cat.name}
@@ -255,7 +255,7 @@ export default function PodcastChannelDiscovery({
       <div className="space-y-4">
         {loading ? (
           <div className="py-12 text-center flex flex-col items-center gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
+            <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
               Searching iTunes...
             </span>
@@ -270,7 +270,7 @@ export default function PodcastChannelDiscovery({
               }
             >
               {!compact ? (
-                <span className="w-1.5 h-8 bg-accent-primary rounded-full" />
+                <span className="w-1.5 h-8 bg-action-primary-bg rounded-full" />
               ) : null}
               {isTrending
                 ? selectedCategory
@@ -289,9 +289,9 @@ export default function PodcastChannelDiscovery({
                 <div
                   key={podcast.itunes_id}
                   onClick={() => void handlePreview(podcast)}
-                  className={`group relative flex h-full w-full flex-col gap-2.5 p-3 bg-bg-surface/95 border border-border rounded-xl transition-all ${
+                  className={`group relative flex h-full w-full flex-col gap-2.5 p-3 bg-surface-card/95 border border-border rounded-xl transition-all ${
                     onPreview
-                      ? "hover:border-accent-primary/30 cursor-pointer"
+                      ? "hover:border-action-primary-bg/30 cursor-pointer"
                       : ""
                   }`}
                 >
@@ -304,7 +304,7 @@ export default function PodcastChannelDiscovery({
                         className="h-20 w-20 rounded-md object-cover border border-border shadow-sm"
                       />
                     ) : (
-                      <div className="h-20 w-20 rounded-md bg-bg-elevated flex items-center justify-center border border-border">
+                      <div className="h-20 w-20 rounded-md bg-surface-raised flex items-center justify-center border border-border">
                         <Headphones className="w-6 h-6 text-text-muted" />
                       </div>
                     )}
@@ -339,8 +339,8 @@ export default function PodcastChannelDiscovery({
                     }
                     className={`relative z-10 mt-auto inline-flex w-full items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border ${
                       subscribed[podcast.itunes_id] || podcast.is_subscribed
-                        ? "bg-semantic-success/10 text-semantic-success border-semantic-success/20 cursor-default"
-                        : "bg-bg-surface text-text-secondary border-border hover:bg-accent-primary hover:text-text-inverse hover:border-accent-primary"
+                        ? "bg-status-success-fg/10 text-status-success-fg border-status-success-fg/20 cursor-default"
+                        : "bg-surface-card text-text-secondary border-border hover:bg-action-primary-bg hover:text-text-inverse hover:border-action-primary-bg"
                     } disabled:opacity-50`}
                   >
                     {subscribing[podcast.itunes_id] ||

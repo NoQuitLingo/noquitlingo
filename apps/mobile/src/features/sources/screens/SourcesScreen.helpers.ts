@@ -79,9 +79,9 @@ export const statusRank = (status: string) => {
 };
 
 export const getDownloadTone = (status: string) => {
-  if (status === "completed") return "text-accent-primary";
-  if (status === "downloading" || status === "queued") return "text-accent-info";
-  if (status === "failed" || status === "missing") return "text-accent-danger";
+  if (status === "completed") return "text-action-primary-bg";
+  if (status === "downloading" || status === "queued") return "text-action-info-bg";
+  if (status === "failed" || status === "missing") return "text-action-destructive-bg";
   return "text-text-muted";
 };
 
@@ -163,23 +163,23 @@ export const getBookTone = (seed: string) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const tones = [
     {
-      cover: colorTokens.semantic.warning,
+      cover: colorTokens.status.warning,
       spine: colorTokens.text.primary,
       text: colorTokens.text.inverse,
     },
     {
-      cover: colorTokens.semantic.info,
-      spine: colorTokens.accent.infoHex,
+      cover: colorTokens.status.info,
+      spine: colorTokens.action.infoBg,
       text: colorTokens.text.inverse,
     },
     {
-      cover: colorTokens.semantic.success,
+      cover: colorTokens.status.success,
       spine: colorTokens.text.primary,
       text: colorTokens.text.inverse,
     },
     {
-      cover: colorTokens.accent.infoHex,
-      spine: colorTokens.accent.primaryHex,
+      cover: colorTokens.action.infoBg,
+      spine: colorTokens.action.primaryBg,
       text: colorTokens.text.inverse,
     },
     {

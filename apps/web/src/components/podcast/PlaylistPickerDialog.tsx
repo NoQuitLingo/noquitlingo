@@ -154,7 +154,7 @@ export default function PlaylistPickerDialog({
             Existing Playlists
           </p>
           {playlists.length === 0 ? (
-            <div className="rounded-xl border border-border-default bg-bg-surface p-4 text-sm text-text-muted">
+            <div className="rounded-xl border border-border-default bg-surface-card p-4 text-sm text-text-muted">
               No playlists yet. Create one above.
             </div>
           ) : (
@@ -165,7 +165,7 @@ export default function PlaylistPickerDialog({
                   <button
                     key={playlist.id}
                     onClick={() => void addToPlaylist(playlist)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-bg-surface px-3 py-2 text-left hover:bg-bg-elevated"
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-left hover:bg-surface-raised"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm text-text-primary">
@@ -176,11 +176,11 @@ export default function PlaylistPickerDialog({
                       </p>
                     </div>
                     {already ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-semantic-success">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-status-success-fg">
                         <Check className="w-3.5 h-3.5" /> Added
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-accent-primary">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-action-primary-bg">
                         <ListPlus className="w-3.5 h-3.5" /> Add
                       </span>
                     )}

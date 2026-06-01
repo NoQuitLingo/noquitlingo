@@ -1057,14 +1057,14 @@ export default function PodcastFeedDetailView() {
                 strokeWidth="3"
                 stroke="currentColor"
                 fill="none"
-                className="text-accent-primary"
+                className="text-action-primary-bg"
                 strokeDasharray={`${state.progress} 100`}
                 strokeLinecap="round"
               />
             </svg>
 
             {/* Progress Text (shown by default) */}
-            <span className="absolute inset-0 flex items-center justify-center text-[10px] font-mono text-accent-primary group-hover:opacity-0 transition-opacity">
+            <span className="absolute inset-0 flex items-center justify-center text-[10px] font-mono text-action-primary-bg group-hover:opacity-0 transition-opacity">
               {state.progress}%
             </span>
 
@@ -1077,7 +1077,7 @@ export default function PodcastFeedDetailView() {
               className="absolute inset-0 flex items-center justify-center bg-text-primary/75 rounded-full opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm"
               title="Cancel download"
             >
-              <span className="text-semantic-danger font-bold text-xs">✕</span>
+              <span className="text-status-error-fg font-bold text-xs">✕</span>
             </button>
           </div>
         </div>
@@ -1092,7 +1092,7 @@ export default function PodcastFeedDetailView() {
             // Retry download
             handleDownloadClick(episode);
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-semantic-danger hover:bg-semantic-danger/10 rounded-lg transition-colors border border-transparent hover:border-semantic-danger/30"
+          className="flex-shrink-0 p-2 sm:p-3 text-status-error-fg hover:bg-status-error-fg/10 rounded-lg transition-colors border border-transparent hover:border-status-error-fg/30"
           title={state.error || "Download failed. Click to retry."}
         >
           <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1107,7 +1107,7 @@ export default function PodcastFeedDetailView() {
             e.stopPropagation();
             handleDownloadClick(episode); // Will offer to remove
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-semantic-success hover:bg-semantic-success/10 rounded-lg transition-colors border border-transparent hover:border-semantic-success/30"
+          className="flex-shrink-0 p-2 sm:p-3 text-status-success-fg hover:bg-status-success-fg/10 rounded-lg transition-colors border border-transparent hover:border-status-success-fg/30"
           title="Downloaded. Click to remove."
         >
           <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1122,7 +1122,7 @@ export default function PodcastFeedDetailView() {
           e.stopPropagation();
           handleDownloadClick(episode);
         }}
-        className="flex-shrink-0 p-2 sm:p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-lg transition-colors border border-transparent hover:border-accent-primary/20"
+        className="flex-shrink-0 p-2 sm:p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-lg transition-colors border border-transparent hover:border-action-primary-bg/20"
         title="Download for offline"
       >
         <Download className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1132,22 +1132,22 @@ export default function PodcastFeedDetailView() {
 
   if (loading) {
     return (
-      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
-        <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
+      <div className="flex h-safe-viewport items-center justify-center bg-surface-canvas">
+        <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
       </div>
     );
   }
 
   if (error || !feed) {
     return (
-      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport items-center justify-center bg-surface-canvas">
         <div className="text-center space-y-4">
-          <p className="text-semantic-danger font-mono">
+          <p className="text-status-error-fg font-mono">
             {error || "Feed not found"}
           </p>
           <button
             onClick={() => navigate("/podcast")}
-            className="text-accent-primary hover:underline font-mono text-sm uppercase tracking-wider"
+            className="text-action-primary-bg hover:underline font-mono text-sm uppercase tracking-wider"
           >
             Back to Library
           </button>
@@ -1159,12 +1159,12 @@ export default function PodcastFeedDetailView() {
   const isRefreshing = refreshing || autoRefreshing;
 
   return (
-    <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-bg-base pb-32 font-sans text-text-primary">
+    <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas pb-32 font-sans text-text-primary">
       {/* Background Ambience */}
-      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
       </div>
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
@@ -1175,7 +1175,7 @@ export default function PodcastFeedDetailView() {
       />
 
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-border-default bg-bg-base/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-border-default bg-surface-canvas/90 backdrop-blur-xl">
         <div className="max-w-5xl mx-auto px-6 py-4">
           <div className="flex items-center gap-4">
             <button
@@ -1186,14 +1186,14 @@ export default function PodcastFeedDetailView() {
                   navigate("/podcast");
                 }
               }}
-              className="w-10 h-10 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-all group"
+              className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
             >
               <ArrowLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
             </button>
 
             <div className="flex items-center gap-3 flex-1 min-w-0">
-              <div className="p-1.5 rounded bg-accent-primary/10 border border-accent-primary/20">
-                <Rss className="w-4 h-4 text-accent-primary flex-shrink-0" />
+              <div className="p-1.5 rounded bg-action-primary-bg/10 border border-action-primary-bg/20">
+                <Rss className="w-4 h-4 text-action-primary-bg flex-shrink-0" />
               </div>
               <span className="text-sm font-mono text-text-secondary truncate uppercase tracking-wider">
                 {feed.title}
@@ -1202,7 +1202,7 @@ export default function PodcastFeedDetailView() {
 
             {/* Storage indicator */}
             {storageInfo && (
-              <div className="hidden sm:flex items-center gap-2 text-[10px] text-text-muted font-mono border border-border px-2 py-1 rounded bg-bg-elevated/70">
+              <div className="hidden sm:flex items-center gap-2 text-[10px] text-text-muted font-mono border border-border px-2 py-1 rounded bg-surface-raised/70">
                 <HardDrive className="w-3 h-3" />
                 <span>
                   {storageInfo.usedMB} MB / {storageInfo.quotaMB} MB
@@ -1215,12 +1215,12 @@ export default function PodcastFeedDetailView() {
 
       <main className="max-w-5xl mx-auto px-6 py-8 space-y-8 relative z-10">
         {/* Feed info card */}
-        <div className="flex flex-col sm:flex-row gap-8 p-8 bg-bg-surface/95 backdrop-blur-md border border-border rounded-3xl relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-r from-accent-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
+        <div className="flex flex-col sm:flex-row gap-8 p-8 bg-surface-card/95 backdrop-blur-md border border-border rounded-3xl relative overflow-hidden group">
+          <div className="absolute inset-0 bg-gradient-to-r from-action-primary-bg/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
 
           {feedArtworkUrl ? (
             <div className="relative group/image flex-shrink-0 mx-auto sm:mx-0">
-              <div className="absolute inset-0 bg-accent-primary/20 blur-xl opacity-0 group-hover/image:opacity-50 transition-opacity duration-500 rounded-full" />
+              <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl opacity-0 group-hover/image:opacity-50 transition-opacity duration-500 rounded-full" />
               <img
                 src={feedArtworkUrl}
                 alt={feed.title}
@@ -1229,7 +1229,7 @@ export default function PodcastFeedDetailView() {
               />
             </div>
           ) : (
-            <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl bg-gradient-to-br from-bg-elevated to-bg-surface flex items-center justify-center flex-shrink-0 mx-auto sm:mx-0 border border-border relative z-10">
+            <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center flex-shrink-0 mx-auto sm:mx-0 border border-border relative z-10">
               <Headphones className="w-16 h-16 text-text-muted" />
             </div>
           )}
@@ -1247,11 +1247,11 @@ export default function PodcastFeedDetailView() {
             </div>
 
             <div className="flex items-center gap-6 text-xs">
-              <span className="text-accent-primary font-mono bg-accent-primary/10 px-2 py-1 rounded border border-accent-primary/20">
+              <span className="text-action-primary-bg font-mono bg-action-primary-bg/10 px-2 py-1 rounded border border-action-primary-bg/20">
                 {totalEpisodes} EPISODES
               </span>
               {offlineEpisodes.size > 0 && (
-                <span className="flex items-center gap-1.5 text-semantic-success font-mono bg-semantic-success/10 px-2 py-1 rounded border border-semantic-success/20">
+                <span className="flex items-center gap-1.5 text-status-success-fg font-mono bg-status-success-fg/10 px-2 py-1 rounded border border-status-success-fg/20">
                   <CloudOff className="w-3 h-3" />
                   {offlineEpisodes.size} OFFLINE
                 </span>
@@ -1263,7 +1263,7 @@ export default function PodcastFeedDetailView() {
                 <button
                   onClick={() => handleRefresh(false)}
                   disabled={isRefreshing}
-                  className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border disabled:opacity-60 disabled:cursor-not-allowed sm:w-auto"
+                  className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raised transition-colors border border-border disabled:opacity-60 disabled:cursor-not-allowed sm:w-auto"
                 >
                   <RefreshCw
                     className={`w-3 h-3 ${isRefreshing ? "animate-spin" : ""}`}
@@ -1274,7 +1274,7 @@ export default function PodcastFeedDetailView() {
                 {isSubscribed ? (
                   <button
                     onClick={requestUnsubscribe}
-                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/10 rounded-xl transition-colors border border-semantic-danger/10 hover:border-semantic-danger/30 sm:w-auto"
+                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-status-error-fg bg-status-error-fg/5 hover:bg-status-error-fg/10 rounded-xl transition-colors border border-status-error-fg/10 hover:border-status-error-fg/30 sm:w-auto"
                   >
                     <Trash2 className="w-3 h-3" />
                     Unsubscribe
@@ -1283,7 +1283,7 @@ export default function PodcastFeedDetailView() {
                   <button
                     onClick={handleSubscribe}
                     disabled={subscribing}
-                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-6 py-2.5 text-xs font-bold uppercase tracking-wider bg-accent-primary text-text-inverse rounded-xl hover:bg-accent-primary/90 transition-colors shadow-lg shadow-accent-primary/20 disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
+                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-6 py-2.5 text-xs font-bold uppercase tracking-wider bg-action-primary-bg text-text-inverse rounded-xl hover:bg-action-primary-bg/90 transition-colors shadow-lg shadow-action-primary-bg/20 disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
                   >
                     {subscribing ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -1299,7 +1299,7 @@ export default function PodcastFeedDetailView() {
                     href={feed.website_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border sm:col-auto sm:w-auto"
+                    className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raised transition-colors border border-border sm:col-auto sm:w-auto"
                   >
                     <ExternalLink className="w-3 h-3" />
                     Website
@@ -1308,7 +1308,7 @@ export default function PodcastFeedDetailView() {
               </div>
 
               {autoRefreshing && (
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-accent-primary/90 bg-accent-primary/10 border border-accent-primary/20 rounded-lg px-2 py-1">
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-action-primary-bg/90 bg-action-primary-bg/10 border border-action-primary-bg/20 rounded-lg px-2 py-1">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   Auto refreshing
                 </div>
@@ -1319,7 +1319,7 @@ export default function PodcastFeedDetailView() {
 
         {/* Description */}
         {feed.description && (
-          <div className="bg-bg-surface/90 border border-border/60 p-6 rounded-2xl">
+          <div className="bg-surface-card/90 border border-border/60 p-6 rounded-2xl">
             <p className="text-text-secondary text-sm leading-relaxed font-serif">
               {feed.description}
             </p>
@@ -1330,7 +1330,7 @@ export default function PodcastFeedDetailView() {
         <div className="space-y-6">
           <div className="flex items-center justify-between gap-4 border-b border-border/60 pb-4">
             <h2 className="text-xl font-bold font-serif text-text-primary flex items-center gap-3">
-              <span className="w-1.5 h-6 bg-accent-primary rounded-full" />
+              <span className="w-1.5 h-6 bg-action-primary-bg rounded-full" />
               Episodes
             </h2>
             <div
@@ -1349,7 +1349,7 @@ export default function PodcastFeedDetailView() {
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search episodes by keyword"
-              className="w-full pl-10 pr-3 py-2.5 bg-bg-surface border border-border rounded-xl text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50"
+              className="w-full pl-10 pr-3 py-2.5 bg-surface-card border border-border rounded-xl text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50"
             />
           </div>
 
@@ -1370,8 +1370,8 @@ export default function PodcastFeedDetailView() {
                   }}
                   className={`rounded-full border px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${
                     isActive
-                      ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
-                      : "border-border bg-bg-surface text-text-muted hover:border-border-hover hover:text-text-primary"
+                      ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
+                      : "border-border bg-surface-card text-text-muted hover:border-border-hover hover:text-text-primary"
                   }`}
                 >
                   {label}
@@ -1389,7 +1389,7 @@ export default function PodcastFeedDetailView() {
 
           <div className="space-y-3">
             {visibleEpisodes.length === 0 && (
-              <div className="bg-bg-surface/90 border border-border/60 rounded-2xl p-8 text-center text-text-secondary text-sm">
+              <div className="bg-surface-card/90 border border-border/60 rounded-2xl p-8 text-center text-text-secondary text-sm">
                 {emptyEpisodeMessage}
               </div>
             )}
@@ -1449,8 +1449,8 @@ export default function PodcastFeedDetailView() {
                   disabled: favoriteLoading[episode.id],
                   className: `${
                     favoriteEpisodeIds.has(episode.id)
-                      ? "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25"
-                      : "text-text-secondary bg-bg-elevated border-border"
+                      ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
+                      : "text-text-secondary bg-surface-raised border-border"
                   } border`,
                   title: favoriteEpisodeIds.has(episode.id)
                     ? "Remove from favorites"
@@ -1460,7 +1460,7 @@ export default function PodcastFeedDetailView() {
                   icon: <ListPlus className="w-4 h-4" />,
                   onClick: () => setPlaylistDialogEpisode(episode),
                   className:
-                    "text-text-secondary bg-bg-elevated border-border border",
+                    "text-text-secondary bg-surface-raised border-border border",
                   title: "Add to playlist",
                 },
                 {
@@ -1479,7 +1479,7 @@ export default function PodcastFeedDetailView() {
                   disabled: isDownloading,
                   className: `${
                     isDownloading
-                      ? "text-text-muted/50 bg-bg-elevated border-border/70"
+                      ? "text-text-muted/50 bg-surface-raised border-border/70"
                       : transcriptActionMeta.className
                   } border`,
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
@@ -1498,10 +1498,10 @@ export default function PodcastFeedDetailView() {
                   disabled: isDownloading,
                   className: `${
                     isError
-                      ? "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25"
+                      ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
                       : isDownloading || isOffline
-                        ? "text-accent-primary bg-accent-primary/10 border-accent-primary/25"
-                        : "text-text-muted bg-bg-elevated border-border"
+                        ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
+                        : "text-text-muted bg-surface-raised border-border"
                   } border`,
                   title: isOffline
                     ? "Downloaded. Click to remove."
@@ -1565,7 +1565,7 @@ export default function PodcastFeedDetailView() {
               <button
                 onClick={loadMoreEpisodes}
                 disabled={loadingMore}
-                className="px-8 py-3 bg-bg-surface hover:bg-bg-elevated border border-border rounded-xl text-text-primary font-mono text-xs uppercase tracking-widest transition-colors flex items-center gap-3"
+                className="px-8 py-3 bg-surface-card hover:bg-surface-raised border border-border rounded-xl text-text-primary font-mono text-xs uppercase tracking-widest transition-colors flex items-center gap-3"
               >
                 {loadingMore ? (
                   <>

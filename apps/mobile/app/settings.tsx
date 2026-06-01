@@ -53,7 +53,7 @@ import { colorTokens, rgbaToken } from "../src/styles/tokens";
 
 const styles = StyleSheet.create({
   sectionShell: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.96),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
     borderRadius: 24,
     padding: 6,
     borderWidth: 1,
@@ -65,19 +65,19 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   rowShell: {
-    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.6),
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.6),
     borderRadius: 12,
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: colorTokens.bg.subtle,
+    borderColor: colorTokens.surface.subtle,
   },
   textInputShell: {
-    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.8),
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.8),
     borderWidth: 1,
-    borderColor: colorTokens.bg.subtle,
+    borderColor: colorTokens.surface.subtle,
   },
   strongSurface: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.96),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
     shadowColor: colorTokens.text.primary,
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   modalScrim: {
-    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.8),
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.8),
   },
   disabledControl: {
     opacity: 0.5,
@@ -584,7 +584,7 @@ export default function SettingsScreen() {
       <Text className="text-text-muted text-xs font-bold uppercase tracking-wider mb-2 ml-4">
         {title}
       </Text>
-      <View className="bg-bg-surface" style={styles.sectionShell}>
+      <View className="bg-surface-card" style={styles.sectionShell}>
         {children}
       </View>
     </View>
@@ -614,7 +614,7 @@ export default function SettingsScreen() {
         {isSwitch ? (
           <Switch
             trackColor={{ false: colorTokens.text.secondary, true: colorTokens.text.primary }}
-            thumbColor={switchValue ? colorTokens.bg.elevated : colorTokens.bg.base}
+            thumbColor={switchValue ? colorTokens.surface.raised : colorTokens.surface.canvas}
             onValueChange={onSwitch}
             value={switchValue}
           />
@@ -635,7 +635,7 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
-      className="flex-1 bg-bg-base"
+      className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
       <ScrollView className="flex-1 px-4 pt-4">
@@ -648,8 +648,8 @@ export default function SettingsScreen() {
             className="flex-row items-center p-4 rounded-xl"
             style={styles.rowShell}
           >
-            <View className="w-12 h-12 rounded-full bg-accent-primary/20 items-center justify-center">
-              <Text className="text-accent-primary font-bold text-lg">
+            <View className="w-12 h-12 rounded-full bg-action-primary-bg/20 items-center justify-center">
+              <Text className="text-action-primary-bg font-bold text-lg">
                 {user?.username?.[0]?.toUpperCase() || "U"}
               </Text>
             </View>
@@ -704,10 +704,10 @@ export default function SettingsScreen() {
                     <View className="flex-row items-center gap-2">
                       {isActive ? (
                         <View
-                          className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1"
+                          className="rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-2.5 py-1"
                           style={nativeWindFallbacks.primarySoft}
                         >
-                          <Text className="text-accent-primary text-[10px] font-bold uppercase">
+                          <Text className="text-action-primary-bg text-[10px] font-bold uppercase">
                             Active
                           </Text>
                         </View>
@@ -720,7 +720,7 @@ export default function SettingsScreen() {
                             Boolean(switchingAccountId) ||
                             Boolean(removingAccountId)
                           }
-                          className="rounded-full border border-border-default bg-bg-base px-2.5 py-1"
+                          className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1"
                           style={nativeWindFallbacks.borderDefault}
                         >
                           <View className="flex-row items-center">
@@ -737,12 +737,12 @@ export default function SettingsScreen() {
                           Boolean(switchingAccountId) ||
                           Boolean(removingAccountId)
                         }
-                        className="rounded-full border border-border-default bg-bg-base px-2.5 py-1"
+                        className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1"
                         style={nativeWindFallbacks.borderDefault}
                       >
                         <View className="flex-row items-center">
-                          <Trash2 size={12} color={colorTokens.semantic.danger} />
-                          <Text className="text-accent-danger text-[10px] font-bold uppercase ml-1">
+                          <Trash2 size={12} color={colorTokens.status.error} />
+                          <Text className="text-action-destructive-bg text-[10px] font-bold uppercase ml-1">
                             {isRemoving ? "Deleting" : "Delete"}
                           </Text>
                         </View>
@@ -837,7 +837,7 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 onPress={handleImportWordbook}
                 disabled={wordbookBusy}
-                className="flex-1 rounded-xl border border-accent-primary/30 bg-accent-primary/10 px-3 py-3"
+                className="flex-1 rounded-xl border border-action-primary-bg/30 bg-action-primary-bg/10 px-3 py-3"
                 style={nativeWindFallbacks.primarySoft}
               >
                 <View className="flex-row items-center justify-center">
@@ -846,7 +846,7 @@ export default function SettingsScreen() {
                   ) : (
                     <Upload size={14} color={colorTokens.text.primary} />
                   )}
-                  <Text className="ml-2 text-accent-primary text-xs font-bold uppercase">
+                  <Text className="ml-2 text-action-primary-bg text-xs font-bold uppercase">
                     {wordbookBusy ? "Working..." : "Import File"}
                   </Text>
                 </View>
@@ -856,7 +856,7 @@ export default function SettingsScreen() {
                   void handleRefreshWordbooks();
                 }}
                 disabled={wordbookBusy}
-                className="rounded-xl border border-border-subtle bg-bg-base px-3 py-3"
+                className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3"
                 style={nativeWindFallbacks.borderSubtle}
               >
                 <RefreshCw size={14} color={colorTokens.text.muted} />
@@ -871,7 +871,7 @@ export default function SettingsScreen() {
 
             {activeWordbooks.length > 0 ? (
               <View
-                className="rounded-xl border border-border-subtle bg-bg-base px-3 py-2"
+                className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-2"
                 style={nativeWindFallbacks.borderSubtle}
               >
                 <Text className="text-text-secondary text-xs leading-5">
@@ -883,7 +883,7 @@ export default function SettingsScreen() {
             ) : null}
 
             <View
-              className="rounded-xl border border-border-subtle bg-bg-base overflow-hidden"
+              className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
               style={nativeWindFallbacks.borderSubtle}
             >
               {wordbooks.length === 0 ? (
@@ -927,8 +927,8 @@ export default function SettingsScreen() {
                           disabled={wordbookBusy}
                           className={`rounded-lg border px-2.5 py-1.5 ${
                             book.is_active
-                              ? "border-accent-primary/30 bg-accent-primary/10"
-                              : "border-border-subtle bg-bg-surface"
+                              ? "border-action-primary-bg/30 bg-action-primary-bg/10"
+                              : "border-border-subtle bg-surface-card"
                           }`}
                           style={
                             book.is_active
@@ -939,7 +939,7 @@ export default function SettingsScreen() {
                           <Text
                             className={`text-[10px] font-bold uppercase ${
                               book.is_active
-                                ? "text-accent-primary"
+                                ? "text-action-primary-bg"
                                 : "text-text-secondary"
                             }`}
                           >
@@ -951,7 +951,7 @@ export default function SettingsScreen() {
                             void handleDeleteWordbook(book);
                           }}
                           disabled={wordbookBusy}
-                          className="rounded-lg border border-border-subtle bg-bg-surface px-2.5 py-1.5"
+                          className="rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5"
                           style={nativeWindFallbacks.borderSubtle}
                         >
                           <Trash2 size={12} color={colorTokens.text.muted} />
@@ -968,7 +968,7 @@ export default function SettingsScreen() {
             </Text>
 
             {wordbookMessage ? (
-              <Text className="text-accent-primary text-xs leading-5">
+              <Text className="text-action-primary-bg text-xs leading-5">
                 {wordbookMessage}
               </Text>
             ) : null}
@@ -1067,7 +1067,7 @@ export default function SettingsScreen() {
                   void refreshPlaybackCacheInfo();
                 }}
                 disabled={playbackCacheBusy}
-                className="flex-1 rounded-xl border border-border-subtle bg-bg-base px-3 py-3"
+                className="flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3"
                 style={[
                   nativeWindFallbacks.borderSubtle,
                   playbackCacheBusy ? styles.disabledControl : null,
@@ -1088,7 +1088,7 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 onPress={handleClearPlaybackCache}
                 disabled={playbackCacheBusy || !playbackCacheAvailable}
-                className="flex-1 rounded-xl border border-border-subtle bg-bg-base px-3 py-3"
+                className="flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3"
                 style={[
                   nativeWindFallbacks.borderSubtle,
                   playbackCacheBusy || !playbackCacheAvailable
@@ -1099,12 +1099,12 @@ export default function SettingsScreen() {
                 <View className="flex-row items-center justify-center">
                   <Trash2
                     size={14}
-                    color={playbackCacheAvailable ? colorTokens.semantic.danger : colorTokens.text.muted}
+                    color={playbackCacheAvailable ? colorTokens.status.error : colorTokens.text.muted}
                   />
                   <Text
                     className={`ml-2 text-xs font-bold uppercase ${
                       playbackCacheAvailable
-                        ? "text-accent-danger"
+                        ? "text-action-destructive-bg"
                         : "text-text-muted"
                     }`}
                   >
@@ -1124,11 +1124,11 @@ export default function SettingsScreen() {
 
         <TouchableOpacity
           onPress={handleLogout}
-          className="bg-bg-surface p-4 rounded-2xl flex-row items-center justify-center mb-10"
+          className="bg-surface-card p-4 rounded-2xl flex-row items-center justify-center mb-10"
           style={styles.strongSurface}
         >
-          <LogOut size={20} color={colorTokens.semantic.danger} />
-          <Text className="text-accent-danger font-bold ml-2">Log Out</Text>
+          <LogOut size={20} color={colorTokens.status.error} />
+          <Text className="text-action-destructive-bg font-bold ml-2">Log Out</Text>
         </TouchableOpacity>
 
         <Text className="text-text-muted text-xs text-center font-mono mb-8">
@@ -1148,7 +1148,7 @@ export default function SettingsScreen() {
           style={styles.modalScrim}
         >
           <View
-            className="bg-bg-surface w-full max-w-sm rounded-2xl p-6"
+            className="bg-surface-card w-full max-w-sm rounded-2xl p-6"
             style={styles.strongSurface}
           >
             <View className="flex-row justify-between items-center mb-6">
@@ -1192,9 +1192,9 @@ export default function SettingsScreen() {
             <TouchableOpacity
               onPress={handleChangePassword}
               disabled={isLoading}
-              className="bg-accent-primary py-4 rounded-xl items-center"
+              className="bg-action-primary-bg py-4 rounded-xl items-center"
             >
-              <Text className="text-bg-base font-bold">
+              <Text className="text-action-primary-fg font-bold">
                 {isLoading ? "Updating..." : "Update Password"}
               </Text>
             </TouchableOpacity>

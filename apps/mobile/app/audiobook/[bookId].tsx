@@ -240,7 +240,7 @@ export default function AudiobookPlayerScreen() {
               }
               className={
                 active
-                  ? "text-accent-warning underline"
+                  ? "text-status-warning-fg underline"
                   : "underline"
               }
               style={active ? undefined : styles.warningTextSoft}
@@ -265,7 +265,7 @@ export default function AudiobookPlayerScreen() {
               }
               className={
                 active
-                  ? "text-accent-primary underline"
+                  ? "text-action-primary-bg underline"
                   : "text-text-secondary underline"
               }
             >
@@ -498,7 +498,7 @@ export default function AudiobookPlayerScreen() {
   if (isLoading) {
     return (
       <View
-        className="flex-1 justify-center items-center bg-bg-base"
+        className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <ActivityIndicator color={colorTokens.text.primary} size="large" />
@@ -508,14 +508,14 @@ export default function AudiobookPlayerScreen() {
 
   if (error || !data) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
         <View className="flex-1 justify-center items-center px-6">
-          <Text className="text-accent-danger font-bold mb-2">
+          <Text className="text-action-destructive-bg font-bold mb-2">
             Failed to load audiobook
           </Text>
           <TouchableOpacity
             onPress={() => router.back()}
-            className="bg-bg-surface px-4 py-3 rounded-lg mt-3"
+            className="bg-surface-card px-4 py-3 rounded-lg mt-3"
           >
             <Text className="text-text-primary">Go Back</Text>
           </TouchableOpacity>
@@ -525,11 +525,11 @@ export default function AudiobookPlayerScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
@@ -567,8 +567,8 @@ export default function AudiobookPlayerScreen() {
               onPress={() => setTrack(item.index)}
               className={`mr-2 px-3 py-2 rounded-lg border ${
                 item.index === track
-                  ? "border-accent-primary"
-                  : "bg-bg-surface border-border-default"
+                  ? "border-action-primary-bg"
+                  : "bg-surface-card border-border-default"
               }`}
               style={
                 item.index === track
@@ -579,7 +579,7 @@ export default function AudiobookPlayerScreen() {
               <Text
                 className={`text-xs font-bold ${
                   item.index === track
-                    ? "text-accent-primary"
+                    ? "text-action-primary-bg"
                     : "text-text-secondary"
                 }`}
               >
@@ -596,7 +596,7 @@ export default function AudiobookPlayerScreen() {
       >
         <View className="flex-row justify-end mb-3">
           <TouchableOpacity
-            className="px-3 py-2 rounded-lg border border-border-default bg-bg-surface"
+            className="px-3 py-2 rounded-lg border border-border-default bg-surface-card"
             style={nativeWindFallbacks.borderDefault}
             onPress={handleTranscribe}
             disabled={isTranscribing}
@@ -606,9 +606,9 @@ export default function AudiobookPlayerScreen() {
             </Text>
           </TouchableOpacity>
         </View>
-        <View className="h-1 bg-bg-elevated rounded-full overflow-hidden mb-2">
+        <View className="h-1 bg-surface-raised rounded-full overflow-hidden mb-2">
           <View
-            className="h-full bg-accent-primary"
+            className="h-full bg-action-primary-bg"
             style={{ width: `${progress}%` }}
           />
         </View>
@@ -631,7 +631,7 @@ export default function AudiobookPlayerScreen() {
 
           <TouchableOpacity
             onPress={togglePlay}
-            className="mx-6 w-14 h-14 rounded-full bg-accent-primary items-center justify-center"
+            className="mx-6 w-14 h-14 rounded-full bg-action-primary-bg items-center justify-center"
             disabled={isBuffering}
           >
             {isBuffering ? (
@@ -670,8 +670,8 @@ export default function AudiobookPlayerScreen() {
           <TouchableOpacity
             className={`p-3 rounded-lg mb-2 border ${
               index === activeSegmentIndex
-                ? "border-accent-primary"
-                : "bg-bg-surface border-border-default"
+                ? "border-action-primary-bg"
+                : "bg-surface-card border-border-default"
             }`}
             style={
               index === activeSegmentIndex
@@ -683,7 +683,7 @@ export default function AudiobookPlayerScreen() {
             <Text
               className={
                 index === activeSegmentIndex
-                  ? "text-accent-primary"
+                  ? "text-action-primary-bg"
                   : "text-text-secondary"
               }
             >
@@ -719,6 +719,6 @@ export default function AudiobookPlayerScreen() {
 
 const styles = StyleSheet.create({
   warningTextSoft: {
-    color: rgbaToken(colorTokens.semantic.warningRgb, 0.9),
+    color: rgbaToken(colorTokens.status.warningRgb, 0.9),
   },
 });

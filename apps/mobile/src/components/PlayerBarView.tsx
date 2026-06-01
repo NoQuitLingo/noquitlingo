@@ -82,7 +82,7 @@ export function PlayerBarView({
               {title}
             </Text>
             <Text
-              className="text-accent-primary text-[10px] font-mono"
+              className="text-action-primary-bg text-[10px] font-mono"
               numberOfLines={1}
             >
               {playbackLabel} • {durationMinutes}m

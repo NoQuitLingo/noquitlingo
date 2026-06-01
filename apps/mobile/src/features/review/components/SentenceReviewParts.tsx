@@ -20,12 +20,12 @@ export type SentenceReviewContextViewModel = {
 
 const styles = StyleSheet.create({
   surfaceStrong: {
-    backgroundColor: rgbaToken(colorTokens.bg.subtleRgb, 0.96),
+    backgroundColor: rgbaToken(colorTokens.surface.subtleRgb, 0.96),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
   },
   surfaceSoft: {
-    backgroundColor: rgbaToken(colorTokens.bg.subtleRgb, 0.92),
+    backgroundColor: rgbaToken(colorTokens.surface.subtleRgb, 0.92),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
   },
@@ -58,10 +58,10 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   primarySoftText: {
-    color: colorTokens.accent.primaryHex,
+    color: colorTokens.action.primaryBg,
   },
   primaryMutedText: {
-    color: rgbaToken(colorTokens.accent.primaryRgb, 0.7),
+    color: rgbaToken(colorTokens.action.primaryBgRgb, 0.7),
   },
 });
 
@@ -102,7 +102,7 @@ export function NativeHighlightedSentence({
           return (
             <Text
               key={index}
-              className={`text-category-amber font-bold ${clickable ? "underline" : ""}`}
+              className={`text-category-dictionary-fg font-bold ${clickable ? "underline" : ""}`}
               onPress={
                 clickable && onWordClick ? () => onWordClick(part, text) : undefined
               }
@@ -160,7 +160,7 @@ export function SentenceReviewCard({
       contentContainerStyle={styles.reviewScrollContent}
     >
       <View
-        className="bg-bg-surface p-6 min-h-[300px]"
+        className="bg-surface-card p-6 min-h-[300px]"
         style={[
           styles.surfaceStrong,
           styles.reviewCardRadius,
@@ -174,7 +174,7 @@ export function SentenceReviewCard({
         >
           <View className="flex-1 mr-2 items-start">
             <View
-              className="px-2 py-1 bg-bg-surface rounded-full border border-border-subtle flex-row items-center gap-1.5"
+              className="px-2 py-1 bg-surface-card rounded-full border border-border-subtle flex-row items-center gap-1.5"
               style={nativeWindFallbacks.borderSubtle}
             >
               <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
@@ -188,7 +188,7 @@ export function SentenceReviewCard({
           </View>
           <View className="shrink-0 flex-row items-center gap-1.5">
             <TouchableOpacity
-              className="w-8 h-8 rounded-lg bg-bg-surface border border-border-subtle items-center justify-center"
+              className="w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
               style={nativeWindFallbacks.borderSubtle}
               onPress={() => onPlayAudio(currentItem.sentence_text)}
             >
@@ -201,9 +201,9 @@ export function SentenceReviewCard({
               disabled={loadingContext}
             >
               {loadingContext ? (
-                <ActivityIndicator size="small" color={colorTokens.semantic.info} />
+                <ActivityIndicator size="small" color={colorTokens.status.info} />
               ) : (
-                <Sparkles size={13} color={showContext ? colorTokens.semantic.info : colorTokens.text.muted} />
+                <Sparkles size={13} color={showContext ? colorTokens.status.info : colorTokens.text.muted} />
               )}
             </TouchableOpacity>
             <TouchableOpacity
@@ -219,7 +219,7 @@ export function SentenceReviewCard({
               />
             </TouchableOpacity>
             <TouchableOpacity
-              className="w-8 h-8 rounded-lg bg-bg-surface border border-border-subtle items-center justify-center"
+              className="w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
               style={nativeWindFallbacks.borderSubtle}
               onPress={onRefresh}
             >
@@ -238,7 +238,7 @@ export function SentenceReviewCard({
                 style={nativeWindFallbacks.primarySubtle}
               >
                 <Sparkles size={12} color={colorTokens.text.primary} />
-                <Text className="text-accent-primary text-[10px] font-mono uppercase tracking-widest">
+                <Text className="text-action-primary-bg text-[10px] font-mono uppercase tracking-widest">
                   Tap highlights for definition
                 </Text>
               </View>
@@ -279,7 +279,7 @@ export function SentenceReviewContextPanel({
 }) {
   return (
     <View
-      className="mb-6 p-4 bg-bg-elevated rounded-2xl border-b border-border-subtle"
+      className="mb-6 p-4 bg-surface-raised rounded-2xl border-b border-border-subtle"
       style={nativeWindFallbacks.borderBottomSubtle}
     >
       {contextData.previous_sentence ? (
@@ -288,7 +288,7 @@ export function SentenceReviewContextPanel({
         </Text>
       ) : null}
       <View
-        className="border-l-2 border-accent-info pl-3 my-2"
+        className="border-l-2 border-action-info-bg pl-3 my-2"
         style={nativeWindFallbacks.infoLeftBorder}
       >
         <Text className="text-text-primary font-medium leading-6">
@@ -314,16 +314,16 @@ export function SentenceReviewHelpPanel({
   isLoadingHelp: boolean;
 }) {
   return (
-    <View className="mt-6 bg-bg-elevated p-4 rounded-2xl" style={[styles.surfaceStrong, styles.cardShadow]}>
+    <View className="mt-6 bg-surface-raised p-4 rounded-2xl" style={[styles.surfaceStrong, styles.cardShadow]}>
       <View className="flex-row items-center mb-2">
-        <Zap size={16} color={colorTokens.semantic.warning} />
-        <Text className="text-accent-warning font-bold ml-2 uppercase text-xs">
+        <Zap size={16} color={colorTokens.status.warning} />
+        <Text className="text-status-warning-fg font-bold ml-2 uppercase text-xs">
           AI Assistance (Stage {helpStage}/4)
         </Text>
       </View>
       {isLoadingHelp && !helpContent ? (
         <View className="py-4 items-center">
-          <ActivityIndicator size="small" color={colorTokens.semantic.warning} />
+          <ActivityIndicator size="small" color={colorTokens.status.warning} />
         </View>
       ) : (
         <SimpleMarkdown compact style={styles.helpMarkdownText}>
@@ -352,10 +352,10 @@ export function SentenceReviewActions({
   return (
     <View className="px-4 pt-2 pb-4">
       {showHelpPanel ? (
-        <View className="rounded-2xl bg-bg-surface p-2" style={styles.surfaceSoft}>
+        <View className="rounded-2xl bg-surface-card p-2" style={styles.surfaceSoft}>
           <View className="flex-row space-x-4 mb-3">
             <TouchableOpacity
-              className="flex-1 bg-bg-surface py-4 rounded-xl items-center"
+              className="flex-1 bg-surface-card py-4 rounded-xl items-center"
               onPress={() => onHelpResponse(false)}
             >
               <Text className="text-text-primary font-bold">Still Unclear</Text>
@@ -377,7 +377,7 @@ export function SentenceReviewActions({
         </View>
       ) : (
         <View
-          className="flex-row justify-between space-x-4 rounded-2xl bg-bg-surface p-2"
+          className="flex-row justify-between space-x-4 rounded-2xl bg-surface-card p-2"
           style={styles.surfaceSoft}
         >
           <TouchableOpacity
@@ -385,8 +385,8 @@ export function SentenceReviewActions({
             style={nativeWindFallbacks.dangerSoft}
             onPress={onForgot}
           >
-            <RotateCcw color={colorTokens.semantic.danger} size={24} />
-            <Text className="text-accent-danger text-xs mt-2 font-bold uppercase">Forgot</Text>
+            <RotateCcw color={colorTokens.status.error} size={24} />
+            <Text className="text-action-destructive-bg text-xs mt-2 font-bold uppercase">Forgot</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -395,7 +395,7 @@ export function SentenceReviewActions({
             onPress={onRemembered}
           >
             <CheckCircle color={colorTokens.text.primary} size={24} />
-            <Text className="text-accent-primary text-xs mt-2 font-bold uppercase">Remembered</Text>
+            <Text className="text-action-primary-bg text-xs mt-2 font-bold uppercase">Remembered</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -403,8 +403,8 @@ export function SentenceReviewActions({
             style={nativeWindFallbacks.warningSoft}
             onPress={onEasy}
           >
-            <Zap color={colorTokens.semantic.warning} size={24} />
-            <Text className="text-accent-warning text-xs mt-2 font-bold uppercase">Easy</Text>
+            <Zap color={colorTokens.status.warning} size={24} />
+            <Text className="text-status-warning-fg text-xs mt-2 font-bold uppercase">Easy</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -424,7 +424,7 @@ export function SentenceReviewEmptyState({
   return (
     <View className="flex-1 items-center justify-center p-6">
       <TouchableOpacity
-        className="absolute left-5 top-4 flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-2"
+        className="absolute left-5 top-4 flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-2"
         style={nativeWindFallbacks.borderDefault}
         onPress={onBack}
         accessibilityRole="button"
@@ -444,14 +444,14 @@ export function SentenceReviewEmptyState({
       </Text>
       <View className="w-full gap-3">
         <TouchableOpacity
-          className="flex-row items-center justify-center bg-accent-primary px-6 py-4 rounded-xl"
+          className="flex-row items-center justify-center bg-action-primary-bg px-6 py-4 rounded-xl"
           onPress={onRandomReview}
         >
           <Zap size={16} color={colorTokens.text.inverse} />
           <Text className="text-text-inverse font-bold uppercase tracking-wide ml-2">Random Review</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          className="flex-row items-center justify-center bg-bg-surface px-6 py-4 rounded-xl border border-border-default"
+          className="flex-row items-center justify-center bg-surface-card px-6 py-4 rounded-xl border border-border-default"
           style={nativeWindFallbacks.borderDefault}
           onPress={onRefresh}
         >

@@ -66,7 +66,7 @@ export default function PodcastPlaylistsView() {
         <p className="text-sm text-text-muted">{playlists.length} playlists</p>
         <button
           onClick={() => setIsCreateOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-accent-primary px-4 py-2 font-semibold text-text-inverse"
+          className="inline-flex items-center gap-2 rounded-lg bg-action-primary-bg px-4 py-2 font-semibold text-text-inverse"
         >
           <Plus className="w-4 h-4" />
           New Playlist
@@ -88,7 +88,7 @@ export default function PodcastPlaylistsView() {
           {playlists.map((playlist) => (
             <div
               key={playlist.id}
-              className="flex items-center gap-4 rounded-xl border border-border-default bg-bg-surface p-4"
+              className="flex items-center gap-4 rounded-xl border border-border-default bg-surface-card p-4"
             >
               <button
                 onClick={() => navigate(`/podcast/playlist/${playlist.id}`)}
@@ -104,7 +104,7 @@ export default function PodcastPlaylistsView() {
 
               <button
                 onClick={() => setDeleteTarget(playlist)}
-                className="p-2 rounded-lg text-semantic-danger hover:bg-semantic-danger/10"
+                className="p-2 rounded-lg text-status-error-fg hover:bg-status-error-fg/10"
                 title="Delete playlist"
               >
                 <Trash2 className="w-4 h-4" />

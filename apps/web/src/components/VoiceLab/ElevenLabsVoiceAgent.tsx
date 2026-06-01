@@ -313,7 +313,7 @@ const ElevenLabsVoiceAgent = () => {
               </label>
               <input
                 type="text"
-                className="w-full text-xs p-2 bg-bg-base border border-border rounded font-mono"
+                className="w-full text-xs p-2 bg-surface-canvas border border-border rounded font-mono"
                 value={config.voice_id}
                 onChange={(e) =>
                   setConfig({ ...config, voice_id: e.target.value })
@@ -346,7 +346,7 @@ const ElevenLabsVoiceAgent = () => {
                 Prompt
               </label>
               <textarea
-                className="w-full text-xs p-2 bg-bg-base border border-border rounded"
+                className="w-full text-xs p-2 bg-surface-canvas border border-border rounded"
                 value={config.system_prompt}
                 onChange={(e) =>
                   setConfig({ ...config, system_prompt: e.target.value })
@@ -376,7 +376,7 @@ const ElevenLabsVoiceAgent = () => {
             </Button>
 
             {error && (
-              <div className="text-semantic-danger text-xs mt-2">{error}</div>
+              <div className="text-status-error-fg text-xs mt-2">{error}</div>
             )}
           </div>
         </Card>
@@ -384,11 +384,11 @@ const ElevenLabsVoiceAgent = () => {
 
       {/* Chat Column */}
       <div className="lg:col-span-2 h-full flex flex-col overflow-hidden">
-        <div className="h-full flex flex-col bg-bg-elevated/20 border border-border rounded-lg overflow-hidden">
+        <div className="h-full flex flex-col bg-surface-raised/20 border border-border rounded-lg overflow-hidden">
           {/* Header simulating Card title */}
-          <div className="p-4 border-b border-border bg-bg-elevated/30">
+          <div className="p-4 border-b border-border bg-surface-raised/30">
             <h3 className="text-xl font-serif font-bold text-text-primary flex items-center gap-2">
-              <Bot size={20} className="text-semantic-info" />
+              <Bot size={20} className="text-status-info-fg" />
               ElevenLabs Voice Agent
             </h3>
           </div>
@@ -413,8 +413,8 @@ const ElevenLabsVoiceAgent = () => {
                   <div
                     className={`max-w-[80%] rounded-lg p-3 ${
                       msg.role === "user"
-                        ? "bg-bg-elevated/50 border border-border text-text-primary"
-                        : "bg-semantic-info/5 border border-semantic-info/20 text-semantic-info"
+                        ? "bg-surface-raised/50 border border-border text-text-primary"
+                        : "bg-status-info-fg/5 border border-status-info-fg/20 text-status-info-fg"
                     }`}
                   >
                     <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">
@@ -435,7 +435,7 @@ const ElevenLabsVoiceAgent = () => {
               {/* Live pending transcript */}
               {pendingTranscript && (
                 <div className="flex justify-end">
-                  <div className="max-w-[80%] rounded-lg p-3 bg-bg-elevated/50 border border-border border-dashed text-text-primary/70 animate-pulse">
+                  <div className="max-w-[80%] rounded-lg p-3 bg-surface-raised/50 border border-border border-dashed text-text-primary/70 animate-pulse">
                     <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">
                       <User size={12} />
                       <span>SPEAKING...</span>

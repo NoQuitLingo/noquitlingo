@@ -196,12 +196,12 @@ function ComicProgressSeekPill({
       type="button"
       aria-label={`Jump to comic page. ${label}`}
       onPointerDown={handlePointerDown}
-      className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-bg-base/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated"
+      className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-surface-canvas/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl transition hover:bg-surface-raised"
     >
       <span className="block text-xs font-bold text-text-primary">{label}</span>
-      <div className="mt-1 h-1 overflow-hidden rounded-full bg-bg-elevated">
+      <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-raised">
         <div
-          className="h-full rounded-full bg-accent-primary"
+          className="h-full rounded-full bg-action-primary-bg"
           style={{ width: `${percent}%` }}
         />
       </div>
@@ -231,7 +231,7 @@ const ComicScrollPage = memo(function ComicScrollPage({
     >
       {isLoaded ? (
         <div
-          className="relative w-full overflow-hidden bg-bg-base"
+          className="relative w-full overflow-hidden bg-surface-canvas"
           style={{ aspectRatio: getComicPageAspectRatio(page) }}
         >
           {!imageReady ? (
@@ -259,10 +259,10 @@ const ComicScrollPage = memo(function ComicScrollPage({
         </div>
       ) : (
         <div
-          className="relative w-full bg-bg-base"
+          className="relative w-full bg-surface-canvas"
           style={{ aspectRatio: getComicPageAspectRatio(page) }}
         >
-          <div aria-hidden="true" className="absolute inset-0 bg-bg-base" />
+          <div aria-hidden="true" className="absolute inset-0 bg-surface-canvas" />
         </div>
       )}
     </div>
@@ -278,7 +278,7 @@ const ComicScrollPages = memo(function ComicScrollPages({
   onImageLoad,
 }: ComicScrollPagesProps) {
   return (
-    <div className="mx-auto w-full max-w-5xl bg-bg-base leading-none">
+    <div className="mx-auto w-full max-w-5xl bg-surface-canvas leading-none">
       {pages.map((page, index) => (
         <ComicScrollPage
           key={page.assetPath}
@@ -967,11 +967,11 @@ export function ComicReaderShell({
 
   return (
     <div className={COMIC_READER_ROOT_CLASS}>
-      <header className="z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border-default bg-bg-base/90 px-3 backdrop-blur-xl sm:h-16 sm:px-5">
+      <header className="z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border-default bg-surface-canvas/90 px-3 backdrop-blur-xl sm:h-16 sm:px-5">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-surface px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-bg-elevated hover:text-text-primary sm:px-4"
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-card px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary sm:px-4"
         >
           <ChevronLeft className="h-4 w-4" />
           Back
@@ -990,18 +990,18 @@ export function ComicReaderShell({
           <button
             type="button"
             onClick={() => onChangeReaderMode(readerMode === "scroll" ? "paged" : "scroll")}
-            className="rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-bg-elevated hover:text-text-primary sm:hidden"
+            className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary sm:hidden"
           >
             {readerMode === "scroll" ? "Scroll" : "Page"}
           </button>
 
-          <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-surface p-1 sm:flex">
+          <div className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-card p-1 sm:flex">
             <button
               type="button"
               onClick={() => onChangeReaderMode("paged")}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                 readerMode === "paged"
-                  ? "bg-accent-primary text-text-inverse"
+                  ? "bg-action-primary-bg text-text-inverse"
                   : "text-text-muted hover:text-text-primary"
               }`}
             >
@@ -1012,7 +1012,7 @@ export function ComicReaderShell({
               onClick={() => onChangeReaderMode("scroll")}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                 readerMode === "scroll"
-                  ? "bg-accent-primary text-text-inverse"
+                  ? "bg-action-primary-bg text-text-inverse"
                   : "text-text-muted hover:text-text-primary"
               }`}
             >
@@ -1021,13 +1021,13 @@ export function ComicReaderShell({
           </div>
 
           {readerMode === "paged" ? (
-            <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-surface p-1 lg:flex">
+            <div className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-card p-1 lg:flex">
               <button
                 type="button"
                 onClick={() => onChangeFitMode("page")}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   fitMode === "page"
-                    ? "bg-accent-primary text-text-inverse"
+                    ? "bg-action-primary-bg text-text-inverse"
                     : "text-text-muted hover:text-text-primary"
                 }`}
               >
@@ -1038,7 +1038,7 @@ export function ComicReaderShell({
                 onClick={() => onChangeFitMode("width")}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   fitMode === "width"
-                    ? "bg-accent-primary text-text-inverse"
+                    ? "bg-action-primary-bg text-text-inverse"
                     : "text-text-muted hover:text-text-primary"
                 }`}
               >
@@ -1050,13 +1050,13 @@ export function ComicReaderShell({
       </header>
 
       <main className="relative flex-1 min-h-0 overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-        <div className="absolute inset-x-4 top-4 bottom-4 overflow-hidden rounded-[1.75rem] border border-border-default bg-bg-surface/90 shadow-2xl backdrop-blur-xl sm:inset-x-6 sm:top-5 sm:bottom-5 sm:rounded-[2rem]">
+        <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
+        <div className="absolute inset-x-4 top-4 bottom-4 overflow-hidden rounded-[1.75rem] border border-border-default bg-surface-card/90 shadow-2xl backdrop-blur-xl sm:inset-x-6 sm:top-5 sm:bottom-5 sm:rounded-[2rem]">
           {loading ? (
             <div className="flex h-full items-center justify-center">
-              <div className="w-full max-w-sm animate-pulse rounded-[1.5rem] border border-border-default bg-bg-elevated p-6">
-                <div className="mx-auto aspect-[2/3] w-44 rounded-xl bg-bg-surface" />
-                <div className="mx-auto mt-4 h-3 w-36 rounded-full bg-bg-surface" />
+              <div className="w-full max-w-sm animate-pulse rounded-[1.5rem] border border-border-default bg-surface-raised p-6">
+                <div className="mx-auto aspect-[2/3] w-44 rounded-xl bg-surface-card" />
+                <div className="mx-auto mt-4 h-3 w-36 rounded-full bg-surface-card" />
               </div>
             </div>
           ) : error ? (
@@ -1069,7 +1069,7 @@ export function ComicReaderShell({
                 <button
                   type="button"
                   onClick={onBackToLibrary}
-                  className="mt-5 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
+                  className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                 >
                   Back to Visual Reading
                 </button>
@@ -1087,7 +1087,7 @@ export function ComicReaderShell({
               </div>
             </div>
           ) : readerMode === "scroll" ? (
-            <div className="relative h-full w-full bg-bg-base">
+            <div className="relative h-full w-full bg-surface-canvas">
               <div
                 ref={scrollContainerRef}
                 onScroll={onScroll}
@@ -1108,7 +1108,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage - 1)}
                   disabled={currentPage <= 0}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -1121,7 +1121,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage + 1)}
                   disabled={currentPage >= pageCount - 1}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>
@@ -1146,7 +1146,7 @@ export function ComicReaderShell({
 
               <div className="relative z-10 flex min-h-full items-center justify-center">
                 {imageError ? (
-                  <div className="rounded-2xl border border-border-default bg-bg-elevated p-6 text-center shadow-xl">
+                  <div className="rounded-2xl border border-border-default bg-surface-raised p-6 text-center shadow-xl">
                     <p className="text-sm font-bold text-text-primary">
                       Page image failed to load
                     </p>
@@ -1154,7 +1154,7 @@ export function ComicReaderShell({
                     <button
                       type="button"
                       onClick={onRetryImage}
-                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
+                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                     >
                       <RotateCcw className="h-4 w-4" />
                       Retry page
@@ -1170,8 +1170,8 @@ export function ComicReaderShell({
                     onError={() => onImageError(currentPage)}
                     className={
                       fitMode === "width"
-                        ? "mx-auto h-auto w-full max-w-5xl rounded-lg bg-bg-base object-contain shadow-2xl"
-                        : "mx-auto max-h-[calc(100dvh-9.5rem-var(--lumoralingo-titlebar-height,0px))] max-w-full rounded-lg bg-bg-base object-contain shadow-2xl"
+                        ? "mx-auto h-auto w-full max-w-5xl rounded-lg bg-surface-canvas object-contain shadow-2xl"
+                        : "mx-auto max-h-[calc(100dvh-9.5rem-var(--lumoralingo-titlebar-height,0px))] max-w-full rounded-lg bg-surface-canvas object-contain shadow-2xl"
                     }
                   />
                 )}
@@ -1182,7 +1182,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage - 1)}
                   disabled={currentPage <= 0}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -1195,7 +1195,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage + 1)}
                   disabled={currentPage >= pageCount - 1}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>

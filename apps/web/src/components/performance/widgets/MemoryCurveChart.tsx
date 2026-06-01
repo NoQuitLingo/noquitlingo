@@ -101,9 +101,9 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
     const asRgba = (rgb: string, alpha: number) =>
       `rgba(${rgb.trim().replace(/\s+/g, ", ")}, ${alpha})`;
 
-    const chartOneRgb = readRgb("--color-chart-1-rgb", "0 114 178");
-    const chartSixRgb = readRgb("--color-chart-6-rgb", "86 180 233");
-    const accentPrimaryRgb = readRgb("--color-accent-primary-rgb", "28 28 30");
+    const chartOneRgb = readRgb("--color-data-series-1-rgb", "0 114 178");
+    const chartSixRgb = readRgb("--color-data-series-6-rgb", "86 180 233");
+    const accentPrimaryRgb = readRgb("--color-action-primary-bg-rgb", "28 28 30");
     const borderSubtleRgb = readRgb("--color-border-subtle-rgb", "239 239 244");
     const borderDefaultRgb = readRgb(
       "--color-border-default-rgb",
@@ -302,14 +302,14 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
       case "better":
         return {
           icon: TrendingUp,
-          color: "text-semantic-success",
+          color: "text-status-success-fg",
           text: "优于理论",
           sign: "+",
         };
       case "worse":
         return {
           icon: TrendingDown,
-          color: "text-semantic-warning",
+          color: "text-status-warning-fg",
           text: "低于理论",
           sign: "",
         };
@@ -333,7 +333,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         <div className="flex items-baseline gap-3">
           <div>
             <span className="text-text-muted text-xs font-mono">记忆指数</span>
-            <div className="text-2xl font-bold text-chart-1 font-mono">
+            <div className="text-2xl font-bold text-data-series-1 font-mono">
               {Math.round(avgRetention * 100)}%
             </div>
           </div>

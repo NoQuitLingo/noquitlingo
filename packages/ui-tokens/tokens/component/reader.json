@@ -1,0 +1,21 @@
+{
+  "component": {
+    "reader": {
+      "selection": {
+        "bg": { "$value": "{color.learning.wordHighlight.bg}", "$type": "color" },
+        "fg": { "$value": "{color.learning.wordHighlight.fg}", "$type": "color" },
+        "border": { "$value": "{color.learning.wordHighlight.border}", "$type": "color" }
+      },
+      "phraseSelection": {
+        "bg": { "$value": "{color.learning.phraseHighlight.bg}", "$type": "color" },
+        "fg": { "$value": "{color.learning.phraseHighlight.fg}", "$type": "color" },
+        "border": { "$value": "{color.learning.phraseHighlight.border}", "$type": "color" }
+      },
+      "currentSentence": {
+        "bg": { "$value": "{color.learning.audioActiveLine.bg}", "$type": "color" },
+        "fg": { "$value": "{color.text.primary}", "$type": "color" },
+        "border": { "$value": "{color.learning.audioActiveLine.border}", "$type": "color" }
+      }
+    }
+  }
+}

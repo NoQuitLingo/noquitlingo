@@ -52,8 +52,8 @@ export function DictionaryResultView({
           {inspectorData.ldoce?.found && (
             <View className="mb-8">
               <View className="flex-row items-center mb-4">
-                <View className="h-4 w-1 bg-accent-info mr-2 rounded-full" />
-                <Text className="text-accent-info font-bold text-xs uppercase tracking-wider font-mono">
+                <View className="h-4 w-1 bg-action-info-bg mr-2 rounded-full" />
+                <Text className="text-action-info-bg font-bold text-xs uppercase tracking-wider font-mono">
                   Longman Dictionary
                 </Text>
               </View>
@@ -85,8 +85,8 @@ export function DictionaryResultView({
           {inspectorData.collins?.found && (
             <View className="mb-6">
               <View className="flex-row items-center mb-4">
-                <View className="h-4 w-1 bg-accent-warning mr-2 rounded-full" />
-                <Text className="text-accent-warning font-bold text-xs uppercase tracking-wider font-mono">
+                <View className="h-4 w-1 bg-status-warning-fg mr-2 rounded-full" />
+                <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
                   Collins COBUILD
                 </Text>
               </View>
@@ -111,10 +111,10 @@ export function DictionaryResultView({
       {/* AI Context */}
       {contextExplanation && (
         <View
-          className="bg-bg-surface p-5 rounded-xl border border-accent-success/30 mb-8"
+          className="bg-surface-card p-5 rounded-xl border border-status-success-fg/30 mb-8"
           style={nativeWindFallbacks.successSoft}
         >
-          <Text className="text-accent-success font-bold mb-3 text-xs uppercase tracking-wider font-mono">
+          <Text className="text-status-success-fg font-bold mb-3 text-xs uppercase tracking-wider font-mono">
             AI Context Analysis
           </Text>
           <Text className="text-text-primary leading-7 font-serif text-base">

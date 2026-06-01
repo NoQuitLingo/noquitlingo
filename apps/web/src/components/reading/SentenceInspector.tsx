@@ -39,16 +39,16 @@ const markdownComponents: Record<
     <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>
   ),
   li: ({ children }) => (
-    <li className="pl-1 marker:text-accent-primary">{children}</li>
+    <li className="pl-1 marker:text-action-primary-bg">{children}</li>
   ),
   strong: ({ children }) => (
-    <strong className="text-accent-primary font-bold">{children}</strong>
+    <strong className="text-action-primary-bg font-bold">{children}</strong>
   ),
   em: ({ children }) => (
-    <em className="text-semantic-warning not-italic">{children}</em>
+    <em className="text-status-warning-fg not-italic">{children}</em>
   ),
   code: ({ children }) => (
-    <code className="bg-bg-elevated px-1 rounded text-accent-primary font-mono text-xs">
+    <code className="bg-surface-raised px-1 rounded text-action-primary-bg font-mono text-xs">
       {children}
     </code>
   ),
@@ -189,14 +189,14 @@ const SentenceInspector = ({
     <div className="fixed inset-0 z-[60] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-bg-base/80 md:bg-bg-base/50 pointer-events-auto"
+        className="absolute inset-0 bg-surface-canvas/80 md:bg-surface-canvas/50 pointer-events-auto"
         onClick={onClose}
       ></div>
 
       {/* Panel */}
-      <div className="pointer-events-auto relative w-full md:w-[480px] bg-bg-surface border-t md:border border-border md:shadow-[4px_4px_0px_0px_rgb(var(--color-accent-primary-rgb)/0.2)] overflow-hidden flex flex-col h-[85dvh] lg:h-auto lg:max-h-[85vh]">
+      <div className="pointer-events-auto relative w-full md:w-[480px] bg-surface-card border-t md:border border-border md:shadow-[4px_4px_0px_0px_rgb(var(--color-action-primary-bg-rgb)/0.2)] overflow-hidden flex flex-col h-[85dvh] lg:h-auto lg:max-h-[85vh]">
         {/* Header */}
-        <div className="p-4 border-b border-border bg-bg-elevated shrink-0">
+        <div className="p-4 border-b border-border bg-surface-raised shrink-0">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <AlertCircle
@@ -210,7 +210,7 @@ const SentenceInspector = ({
             </div>
             <button
               onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center border border-border text-text-muted hover:border-semantic-danger hover:text-semantic-danger transition-colors"
+              className="w-8 h-8 flex items-center justify-center border border-border text-text-muted hover:border-status-error-fg hover:text-status-error-fg transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -222,14 +222,14 @@ const SentenceInspector = ({
         </div>
 
         {/* Stage Tabs */}
-        <div className="flex border-b border-border bg-bg-surface shrink-0">
+        <div className="flex border-b border-border bg-surface-card shrink-0">
           {[1, 2, 3].map((stage) => (
             <button
               key={stage}
               onClick={() => setCurrentStage(stage)}
               className={`flex-1 py-3 text-xs font-mono uppercase tracking-wider transition-colors ${
                 currentStage === stage
-                  ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
+                  ? "text-action-primary-bg border-b-2 border-action-primary-bg bg-action-primary-bg/5"
                   : "text-text-muted hover:text-text-secondary"
               }`}
             >
@@ -242,19 +242,19 @@ const SentenceInspector = ({
         <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
           {/* Stage Label */}
           <div className="flex items-center gap-2 mb-3">
-            <Sparkles className="w-4 h-4 text-accent-primary" />
-            <span className="text-xs text-accent-primary uppercase tracking-wider font-mono">
+            <Sparkles className="w-4 h-4 text-action-primary-bg" />
+            <span className="text-xs text-action-primary-bg uppercase tracking-wider font-mono">
               {stageLabels[currentStage]}
             </span>
             {isLoading && (
-              <Loader2 className="w-3 h-3 animate-spin text-accent-primary ml-auto" />
+              <Loader2 className="w-3 h-3 animate-spin text-action-primary-bg ml-auto" />
             )}
           </div>
 
           {/* Explanation Content */}
           <div className="text-sm text-text-primary leading-relaxed font-serif">
             {error ? (
-              <div className="text-semantic-danger text-center py-4">
+              <div className="text-status-error-fg text-center py-4">
                 {error}
               </div>
             ) : explanations[currentStage] ? (
@@ -277,11 +277,11 @@ const SentenceInspector = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-border bg-bg-elevated shrink-0">
+        <div className="p-4 border-t border-border bg-surface-raised shrink-0">
           {currentStage < 3 && (
             <button
               onClick={() => setCurrentStage((prev) => Math.min(prev + 1, 3))}
-              className="w-full py-3 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 border border-border text-text-secondary hover:text-accent-primary hover:border-accent-primary transition-colors"
+              className="w-full py-3 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg transition-colors"
             >
               <span>Still unclear? Go deeper</span>
               <ChevronRight className="w-4 h-4" />

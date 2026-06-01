@@ -16,7 +16,7 @@ const PAGE_SIZE = 50;
 
 function StatCard({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-2xl border border-border bg-bg-surface p-4">
+    <div className="rounded-2xl border border-border bg-surface-card p-4">
       <div className="text-[11px] font-mono uppercase tracking-[0.25em] text-text-muted">
         {label}
       </div>
@@ -68,13 +68,13 @@ export default function AnalyticsTrackerDebugView() {
   const compressedEvents = useMemo(() => serverEvents, [serverEvents]);
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary">
+    <div className="min-h-screen bg-surface-canvas text-text-primary">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-10 md:px-10">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <button
               onClick={() => navigate("/debug")}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-bg-surface text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
@@ -91,7 +91,7 @@ export default function AnalyticsTrackerDebugView() {
           <div className="flex flex-wrap gap-3">
             <button
               onClick={() => trackSampleAnalyticsEvent()}
-              className="inline-flex items-center gap-2 rounded-xl border border-accent-primary/30 bg-accent-primary/10 px-4 py-2 text-sm font-medium text-accent-primary transition hover:bg-accent-primary/15"
+              className="inline-flex items-center gap-2 rounded-xl border border-action-primary-bg/30 bg-action-primary-bg/10 px-4 py-2 text-sm font-medium text-action-primary-bg transition hover:bg-action-primary-bg/15"
             >
               <Send className="h-4 w-4" />
               Sample Event
@@ -101,7 +101,7 @@ export default function AnalyticsTrackerDebugView() {
                 void flushAnalyticsTrackerNow();
                 void loadServerEvents();
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-bg-surface px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-elevated"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
             >
               <RefreshCw className="h-4 w-4" />
               Flush Now
@@ -111,7 +111,7 @@ export default function AnalyticsTrackerDebugView() {
                 clearAnalyticsTrackerDebugState();
                 void loadServerEvents();
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-bg-surface px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-elevated"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
             >
               <Trash2 className="h-4 w-4" />
               Clear Debug State
@@ -132,20 +132,20 @@ export default function AnalyticsTrackerDebugView() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-border bg-bg-surface p-5">
+          <section className="rounded-2xl border border-border bg-surface-card p-5">
             <h2 className="text-lg font-semibold">Tracked Event History</h2>
             <div className="mt-3 grid gap-2 md:grid-cols-2">
               <input
                 value={moduleFilter}
                 onChange={(e) => setModuleFilter(e.target.value)}
                 placeholder="Filter module (e.g. reading)"
-                className="rounded-lg border border-border bg-bg-base px-3 py-2 text-sm text-text-primary"
+                className="rounded-lg border border-border bg-surface-canvas px-3 py-2 text-sm text-text-primary"
               />
               <input
                 value={eventNameFilter}
                 onChange={(e) => setEventNameFilter(e.target.value)}
                 placeholder="Filter event_name"
-                className="rounded-lg border border-border bg-bg-base px-3 py-2 text-sm text-text-primary"
+                className="rounded-lg border border-border bg-surface-canvas px-3 py-2 text-sm text-text-primary"
               />
             </div>
             <div className="mt-2 flex items-center justify-between gap-3">
@@ -156,14 +156,14 @@ export default function AnalyticsTrackerDebugView() {
                     setPage(0);
                     void loadServerEvents(0);
                   }}
-                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-bg-elevated"
+                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-surface-raised"
                 >
                   Apply
                 </button>
                 <button
                   disabled={page === 0}
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-bg-elevated"
+                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-surface-raised"
                 >
                   Prev
                 </button>
@@ -171,7 +171,7 @@ export default function AnalyticsTrackerDebugView() {
                 <button
                   disabled={(page + 1) * PAGE_SIZE >= total}
                   onClick={() => setPage((p) => p + 1)}
-                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-bg-elevated"
+                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-surface-raised"
                 >
                   Next
                 </button>
@@ -192,7 +192,7 @@ export default function AnalyticsTrackerDebugView() {
                   return (
                     <div
                       key={event.id}
-                      className="rounded-xl border border-border bg-bg-base"
+                      className="rounded-xl border border-border bg-surface-canvas"
                     >
                       <button
                         onClick={() =>
@@ -234,7 +234,7 @@ export default function AnalyticsTrackerDebugView() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-border bg-bg-surface p-5">
+          <section className="rounded-2xl border border-border bg-surface-card p-5">
             <h2 className="text-lg font-semibold">Flush History</h2>
             <div className="mt-4 space-y-3">
               {snapshot.flushHistory.length === 0 ? (
@@ -245,7 +245,7 @@ export default function AnalyticsTrackerDebugView() {
                 snapshot.flushHistory.map((entry, index) => (
                   <div
                     key={`${entry.startedAt}-${index}`}
-                    className="rounded-xl border border-border bg-bg-base p-4 text-sm"
+                    className="rounded-xl border border-border bg-surface-canvas p-4 text-sm"
                   >
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="font-medium text-text-primary">

@@ -94,13 +94,13 @@ function VocabularyContextCard({
 
   return (
     <View
-      className="mb-3 rounded-xl border border-border bg-bg-elevated p-4"
+      className="mb-3 rounded-xl border border-border bg-surface-raised p-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center flex-1 mr-3">
-          <View className="rounded bg-bg-surface p-1 mr-2">
-            <SourceIcon size={12} color={colorTokens.semantic.info} />
+          <View className="rounded bg-surface-card p-1 mr-2">
+            <SourceIcon size={12} color={colorTokens.status.info} />
           </View>
           <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
             {(item.source_type || "source").replace(/_/g, " ")}
@@ -152,8 +152,8 @@ function VocabularyContextSection({
     <View className="mx-4 mt-4">
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center">
-          <Brain size={14} color={colorTokens.semantic.info} />
-          <Text className="text-accent-info text-xs font-bold uppercase tracking-wider font-mono ml-2">
+          <Brain size={14} color={colorTokens.status.info} />
+          <Text className="text-action-info-bg text-xs font-bold uppercase tracking-wider font-mono ml-2">
             {isUsages ? "Other Usages" : "Lookup History"}
           </Text>
         </View>
@@ -164,10 +164,10 @@ function VocabularyContextSection({
 
       {isLoading ? (
         <View
-          className="rounded-xl border border-border bg-bg-elevated p-4 flex-row items-center"
+          className="rounded-xl border border-border bg-surface-raised p-4 flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ActivityIndicator size="small" color={colorTokens.semantic.info} />
+          <ActivityIndicator size="small" color={colorTokens.status.info} />
           <Text className="text-text-muted text-xs ml-2 font-mono">
             {isUsages ? "Loading other usages..." : "Loading lookup history..."}
           </Text>
@@ -175,7 +175,7 @@ function VocabularyContextSection({
       ) : isUsages ? (
         groupedUsages.length === 0 ? (
           <View
-            className="rounded-xl border border-border bg-bg-elevated p-4"
+            className="rounded-xl border border-border bg-surface-raised p-4"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-muted text-xs leading-5">
@@ -201,7 +201,7 @@ function VocabularyContextSection({
         )
       ) : history.length === 0 ? (
         <View
-          className="rounded-xl border border-border bg-bg-elevated p-4"
+          className="rounded-xl border border-border bg-surface-raised p-4"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-muted text-xs leading-5">
@@ -243,7 +243,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
         {selectedWord && (
           <TouchableOpacity
             onPress={() => onPlayAudio(selectedWord)}
-            className="p-2 bg-bg-surface rounded-full border border-border"
+            className="p-2 bg-surface-card rounded-full border border-border"
             style={nativeWindFallbacks.borderDefault}
           >
             <Volume2
@@ -255,7 +255,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
       </View>
       <TouchableOpacity
         onPress={onClose}
-        className="p-2 bg-bg-surface rounded-full border border-border"
+        className="p-2 bg-surface-card rounded-full border border-border"
         style={nativeWindFallbacks.borderDefault}
       >
         <X size={20} color={colorTokens.text.muted} />
@@ -296,12 +296,12 @@ export const DictionaryExplanationSection = memo(
 
     return (
       <View
-        className="m-4 p-4 bg-bg-surface rounded-xl border border-accent-primary/30"
+        className="m-4 p-4 bg-surface-card rounded-xl border border-action-primary-bg/30"
         style={nativeWindFallbacks.primarySoft}
       >
         <View className="flex-row items-center gap-2 mb-3">
           <Sparkles size={14} color={colorTokens.text.primary} />
-          <Text className="text-accent-primary font-bold text-xs uppercase tracking-wider font-mono">
+          <Text className="text-action-primary-bg font-bold text-xs uppercase tracking-wider font-mono">
             {isPhrase ? "Phrase Explanation" : "In This Context"}
           </Text>
           {isExplaining && (
@@ -330,12 +330,12 @@ export const DictionaryExplanationSection = memo(
 
         {(isGeneratingImage || generatedImage || imagePrompt) && (
           <View
-            className="mt-4 pt-3 border-t border-accent-primary/20"
+            className="mt-4 pt-3 border-t border-action-primary-bg/20"
             style={nativeWindFallbacks.primaryTopBorder20}
           >
             <View className="flex-row items-center gap-2 mb-2">
-              <Sparkles size={12} color={colorTokens.semantic.warning} />
-              <Text className="text-accent-warning font-bold text-xs uppercase tracking-wider font-mono">
+              <Sparkles size={12} color={colorTokens.status.warning} />
+              <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
                 AI Visualization
               </Text>
             </View>
@@ -346,7 +346,7 @@ export const DictionaryExplanationSection = memo(
               >
                 <Loader2
                   size={20}
-                  color={colorTokens.semantic.warning}
+                  color={colorTokens.status.warning}
                   className="animate-spin"
                 />
                 <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
@@ -366,11 +366,11 @@ export const DictionaryExplanationSection = memo(
             ) : imagePrompt ? (
               <TouchableOpacity
                 onPress={onGenerateImage}
-                className="py-2 bg-accent-warning/10 border border-accent-warning/30 rounded flex-row items-center justify-center gap-2"
+                className="py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-2"
                 style={nativeWindFallbacks.warningSoft}
               >
-                <Sparkles size={12} color={colorTokens.semantic.warning} />
-                <Text className="text-accent-warning text-xs font-bold uppercase tracking-wider font-mono">
+                <Sparkles size={12} color={colorTokens.status.warning} />
+                <Text className="text-status-warning-fg text-xs font-bold uppercase tracking-wider font-mono">
                   Generate Visualization
                 </Text>
               </TouchableOpacity>
@@ -380,7 +380,7 @@ export const DictionaryExplanationSection = memo(
 
         {!isExplaining && contextExplanation && (
           <View
-            className="mt-3 flex-row gap-2 border-t border-accent-primary/20 pt-2"
+            className="mt-3 flex-row gap-2 border-t border-action-primary-bg/20 pt-2"
             style={nativeWindFallbacks.primaryTopBorder20}
           >
             {explainStyle !== "simple" && (
@@ -389,10 +389,10 @@ export const DictionaryExplanationSection = memo(
                   onExplainStyle("simple");
                   onScrollToTop();
                 }}
-                className="flex-1 py-1.5 border border-accent-primary/30 rounded items-center"
+                className="flex-1 py-1.5 border border-action-primary-bg/30 rounded items-center"
                 style={nativeWindFallbacks.primarySoft}
               >
-                <Text className="text-accent-primary text-xs font-mono uppercase">
+                <Text className="text-action-primary-bg text-xs font-mono uppercase">
                   Simpler
                 </Text>
               </TouchableOpacity>
@@ -403,10 +403,10 @@ export const DictionaryExplanationSection = memo(
                   onExplainStyle("chinese_deep");
                   onScrollToTop();
                 }}
-                className="flex-1 py-1.5 border border-accent-warning/30 rounded items-center"
+                className="flex-1 py-1.5 border border-status-warning-fg/30 rounded items-center"
                 style={nativeWindFallbacks.warningSoft}
               >
-                <Text className="text-accent-warning text-xs font-mono uppercase">
+                <Text className="text-status-warning-fg text-xs font-mono uppercase">
                   Chinese Deep
                 </Text>
               </TouchableOpacity>
@@ -464,7 +464,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
           onPress={() => onTabChange("LDOCE")}
           className={`flex-1 py-3 ${
             effectiveTab === "LDOCE"
-              ? "border-b-2 border-accent-primary bg-accent-primary/5"
+              ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
               : ""
           }`}
           style={
@@ -475,7 +475,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
         >
           <Text
             className={`text-center text-xs font-bold uppercase tracking-wider ${
-              effectiveTab === "LDOCE" ? "text-accent-primary" : "text-text-muted"
+              effectiveTab === "LDOCE" ? "text-action-primary-bg" : "text-text-muted"
             }`}
           >
             LDOCE
@@ -487,7 +487,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
           onPress={() => onTabChange("Collins")}
           className={`flex-1 py-3 ${
             effectiveTab === "Collins"
-              ? "border-b-2 border-accent-warning bg-accent-warning/5"
+              ? "border-b-2 border-status-warning-fg bg-status-warning-fg/5"
               : ""
           }`}
           style={
@@ -499,7 +499,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
           <Text
             className={`text-center text-xs font-bold uppercase tracking-wider ${
               effectiveTab === "Collins"
-                ? "text-accent-warning"
+                ? "text-status-warning-fg"
                 : "text-text-muted"
             }`}
           >
@@ -511,7 +511,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
         onPress={() => onTabChange("USAGES")}
         className={`flex-1 py-3 ${
           effectiveTab === "USAGES"
-            ? "border-b-2 border-accent-info bg-accent-info/5"
+            ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
             : ""
         }`}
         style={
@@ -522,7 +522,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
       >
         <Text
           className={`text-center text-[10px] font-bold uppercase tracking-wider ${
-            effectiveTab === "USAGES" ? "text-accent-info" : "text-text-muted"
+            effectiveTab === "USAGES" ? "text-action-info-bg" : "text-text-muted"
           }`}
         >
           Usages ({usagesCount})
@@ -532,7 +532,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
         onPress={() => onTabChange("HISTORY")}
         className={`flex-1 py-3 ${
           effectiveTab === "HISTORY"
-            ? "border-b-2 border-accent-info bg-accent-info/5"
+            ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
             : ""
         }`}
         style={
@@ -543,7 +543,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
       >
         <Text
           className={`text-center text-[10px] font-bold uppercase tracking-wider ${
-            effectiveTab === "HISTORY" ? "text-accent-info" : "text-text-muted"
+            effectiveTab === "HISTORY" ? "text-action-info-bg" : "text-text-muted"
           }`}
         >
           History ({historyCount})
@@ -643,7 +643,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         !isPhraseLookup &&
         effectiveTab !== "USAGES" &&
         effectiveTab !== "HISTORY" && (
-          <Text className="text-accent-danger text-center text-sm py-8 font-mono mx-4">
+          <Text className="text-action-destructive-bg text-center text-sm py-8 font-mono mx-4">
             Failed to load definition
           </Text>
         )}
@@ -662,12 +662,12 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
 }) {
   return (
     <View
-      className="flex-row gap-2 p-4 border-t border-border bg-bg-elevated"
+      className="flex-row gap-2 p-4 border-t border-border bg-surface-raised"
       style={nativeWindFallbacks.borderTopDefault}
     >
       <TouchableOpacity
         onPress={() => selectedWord && onMarkAsKnown(selectedWord)}
-        className="flex-1 bg-bg-surface border border-border py-3 rounded-xl"
+        className="flex-1 bg-surface-card border border-border py-3 rounded-xl"
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-text-secondary text-center text-xs font-bold uppercase tracking-wider">
@@ -910,11 +910,11 @@ export function DictionaryModal({
           onPress={onClose}
           style={[
             StyleSheet.absoluteFillObject,
-            { backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.7) },
+            { backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7) },
           ]}
         />
         <View
-          className="bg-bg-elevated h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
+          className="bg-surface-raised h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
           style={[nativeWindFallbacks.borderTopDefault, { zIndex: 1 }]}
         >
           <DictionaryModalHeader

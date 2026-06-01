@@ -36,7 +36,7 @@ function podcastSourcesTransitionSkeleton() {
       role="status"
       aria-live="polite"
       aria-label="Opening podcast sources"
-      className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md"
+      className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md"
     >
       <span className="sr-only">Opening podcast sources</span>
       <p className="text-sm font-semibold text-text-primary">

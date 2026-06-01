@@ -15,11 +15,11 @@ import { resolveListCoverImageUrl } from "../../utils/coverResource";
 const getBookAccent = (seed: string) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const variants = [
-    "from-accent-primary/90 to-accent-secondary/75",
-    "from-accent-secondary/90 to-semantic-info/75",
-    "from-semantic-success/90 to-accent-primary/70",
-    "from-semantic-warning/90 to-accent-primary/70",
-    "from-semantic-info/85 to-accent-secondary/80",
+    "from-action-primary-bg/90 to-action-secondary-bg/75",
+    "from-action-secondary-bg/90 to-status-info-fg/75",
+    "from-status-success-fg/90 to-action-primary-bg/70",
+    "from-status-warning-fg/90 to-action-primary-bg/70",
+    "from-status-info-fg/85 to-action-secondary-bg/80",
   ];
   return variants[n % variants.length];
 };
@@ -103,7 +103,7 @@ export default function DiscoverDeck({
 }: DiscoverDeckProps) {
   if (filteredDiscoverItems.length <= 0) {
     return (
-      <div className="flex h-full min-h-0 items-center rounded-[1.2rem] border border-dashed border-border-default bg-bg-surface/75 p-4 text-sm text-text-muted">
+      <div className="flex h-full min-h-0 items-center rounded-[1.2rem] border border-dashed border-border-default bg-surface-card/75 p-4 text-sm text-text-muted">
         No sources in this category.
       </div>
     );
@@ -166,10 +166,10 @@ export default function DiscoverDeck({
           const SourceTypeIcon = getModeIcon(item.source_type);
           const sourceTypeTone =
             item.source_type === "podcast"
-              ? "from-accent-secondary/20 via-accent-primary/10 to-semantic-info/20"
+              ? "from-action-secondary-bg/20 via-action-primary-bg/10 to-status-info-fg/20"
               : item.source_type === "audiobook"
-                ? "from-semantic-warning/25 via-accent-primary/10 to-accent-secondary/20"
-                : "from-accent-primary/20 via-bg-surface/20 to-semantic-success/15";
+                ? "from-status-warning-fg/25 via-action-primary-bg/10 to-action-secondary-bg/20"
+                : "from-action-primary-bg/20 via-surface-card/20 to-status-success-fg/15";
 
           return (
             <article
@@ -181,17 +181,17 @@ export default function DiscoverDeck({
                   : "h-[min(100%,26.5rem)] w-[min(48vw,19.75rem)] max-w-[19.75rem]"
               }`}
             >
-              <div className="relative flex h-full flex-col overflow-hidden rounded-[1.35rem] border border-border-default/70 bg-bg-elevated/95 p-5 shadow-xl md:p-6">
+              <div className="relative flex h-full flex-col overflow-hidden rounded-[1.35rem] border border-border-default/70 bg-surface-raised/95 p-5 shadow-xl md:p-6">
                 <div
                   className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-br ${sourceTypeTone}`}
                 />
 
                 <div className="relative z-10 flex items-center justify-between text-[11px] font-semibold text-text-muted">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-bg-base/90 px-2.5 py-1">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-surface-canvas/90 px-2.5 py-1">
                     <SourceTypeIcon className="h-3.5 w-3.5" />
                     {formatSourceTypeLabel(item.source_type)}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-bg-base/92 px-2.5 py-1 tabular-nums text-text-secondary">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-surface-canvas/92 px-2.5 py-1 tabular-nums text-text-secondary">
                     <BookOpen className="h-3.5 w-3.5" />
                     {bookCountLabel}
                   </span>
@@ -241,8 +241,8 @@ export default function DiscoverDeck({
                     }}
                     className={`inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       subscribed
-                        ? "border border-border-default bg-bg-base/85 text-text-secondary hover:bg-bg-surface"
-                        : "bg-accent-primary text-text-inverse hover:bg-accent-primary/90"
+                        ? "border border-border-default bg-surface-canvas/85 text-text-secondary hover:bg-surface-card"
+                        : "bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90"
                     }`}
                     title={
                       subscribed && canUnsubscribe
@@ -253,7 +253,7 @@ export default function DiscoverDeck({
                     {isActionBusy ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : subscribed ? (
-                      <Check className="h-4 w-4 text-accent-primary" />
+                      <Check className="h-4 w-4 text-action-primary-bg" />
                     ) : null}
                     {subscribed ? "Subscribed" : "Subscribe"}
                   </button>
@@ -275,7 +275,7 @@ export default function DiscoverDeck({
                           key={`${item.source_id}-stack-${coverIndex}`}
                           className={`absolute left-1/2 overflow-hidden rounded-lg border border-bg-surface/70 shadow-md ${coverClass} ${
                             imageUrl
-                              ? "bg-bg-surface"
+                              ? "bg-surface-card"
                               : `bg-gradient-to-br ${tone}`
                           }`}
                           style={{
@@ -292,22 +292,22 @@ export default function DiscoverDeck({
                             />
                           ) : (
                             <>
-                              <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.5),transparent_48%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.28),transparent_45%)]" />
-                              <div className="absolute inset-x-1.5 top-1.5 rounded border border-border-default/60 bg-bg-surface/80 px-1 py-1">
+                              <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.5),transparent_48%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.28),transparent_45%)]" />
+                              <div className="absolute inset-x-1.5 top-1.5 rounded border border-border-default/60 bg-surface-card/80 px-1 py-1">
                                 <p className="line-clamp-2 text-[7px] font-bold leading-tight text-text-primary">
                                   {coverTitle}
                                 </p>
                               </div>
                             </>
                           )}
-                          <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/25 via-transparent to-transparent" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/25 via-transparent to-transparent" />
                           <span className="absolute bottom-1.5 left-1.5 text-[10px] font-bold uppercase tracking-wide text-text-inverse/95">
                             {getBookMonogram(coverTitle)}
                           </span>
                         </div>
                       );
                     })}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-bg-elevated/95 to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-surface-raised/95 to-transparent" />
                   </div>
                 </div>
               </div>

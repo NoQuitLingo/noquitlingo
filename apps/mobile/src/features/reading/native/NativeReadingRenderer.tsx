@@ -1418,13 +1418,13 @@ export const NativeReadingRenderer = forwardRef<
               <Text
                 style={{
                   backgroundColor: rgbaToken(
-                    colorTokens.semantic.warningRgb,
+                    colorTokens.status.warningRgb,
                     0.12,
                   ),
-                  borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.28),
+                  borderColor: rgbaToken(colorTokens.status.warningRgb, 0.28),
                   borderRadius: 4,
                   borderWidth: 1,
-                  color: colorTokens.semantic.warning,
+                  color: colorTokens.status.warning,
                   fontSize: 10,
                   fontWeight: "700",
                   letterSpacing: 1.2,
@@ -1438,7 +1438,7 @@ export const NativeReadingRenderer = forwardRef<
               <View
                 style={{
                   backgroundColor: rgbaToken(
-                    colorTokens.semantic.warningRgb,
+                    colorTokens.status.warningRgb,
                     0.25,
                   ),
                   flex: 1,
@@ -1464,7 +1464,7 @@ export const NativeReadingRenderer = forwardRef<
             {item.metaLine ? (
               <Text
                 style={{
-                  borderTopColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12),
+                  borderTopColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
                   borderTopWidth: 1,
                   color: colorTokens.text.muted,
                   fontFamily: "monospace",

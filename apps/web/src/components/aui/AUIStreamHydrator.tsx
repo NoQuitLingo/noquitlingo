@@ -465,7 +465,7 @@ const AUIStreamHydrator = ({
 
   if (error) {
     return (
-      <div className="bg-semantic-danger/20 border border-semantic-danger/50 rounded-lg p-4 text-semantic-danger">
+      <div className="bg-status-error-fg/20 border border-status-error-fg/50 rounded-lg p-4 text-status-error-fg">
         <strong>Stream Error:</strong> {error}
       </div>
     );
@@ -612,10 +612,10 @@ const MessageList = ({ messages }: MessageListProps) => (
     {messages.map((msg) => (
       <div
         key={msg.id}
-        className="bg-bg-base border border-neon-green/30 rounded-lg p-6 md:p-4 font-mono"
+        className="bg-surface-canvas border border-status-success-fg/30 rounded-lg p-6 md:p-4 font-mono"
       >
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
-          <span className="text-neon-green text-sm sm:text-xs font-semibold uppercase tracking-wider">
+          <span className="text-status-success-fg text-sm sm:text-xs font-semibold uppercase tracking-wider">
             {msg.metadata?.type || msg.role}
           </span>
           {msg.metadata?.title && (
@@ -629,12 +629,12 @@ const MessageList = ({ messages }: MessageListProps) => (
             </span>
           )}
           {msg.isStreaming && (
-            <span className="text-neon-pink text-sm sm:text-xs animate-pulse sm:ml-auto">
+            <span className="text-status-error-fg text-sm sm:text-xs animate-pulse sm:ml-auto">
               ● streaming...
             </span>
           )}
           {!msg.isStreaming && (
-            <span className="text-neon-cyan text-sm sm:text-xs sm:ml-auto">
+            <span className="text-action-info-bg text-sm sm:text-xs sm:ml-auto">
               ✓ complete
             </span>
           )}
@@ -650,7 +650,7 @@ const MessageList = ({ messages }: MessageListProps) => (
 );
 
 const ActivityProgressBar = ({ activity }: ActivityProgressBarProps) => (
-  <div className="bg-bg-base border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
+  <div className="bg-surface-canvas border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
       <span className="text-text-primary font-medium text-base sm:text-sm">
         {activity.name}
@@ -658,12 +658,12 @@ const ActivityProgressBar = ({ activity }: ActivityProgressBarProps) => (
       <span
         className={`text-sm sm:text-xs px-3 py-1.5 sm:px-2 sm:py-0.5 rounded self-start sm:self-auto ${
           activity.status === "completed"
-            ? "bg-semantic-success/20 text-semantic-success"
+            ? "bg-status-success-fg/20 text-status-success-fg"
             : activity.status === "running"
-              ? "bg-category-blue/20 text-category-blue"
+              ? "bg-category-sentenceStudy-bg/20 text-category-sentenceStudy-fg"
               : activity.status === "failed"
-                ? "bg-semantic-danger/20 text-semantic-danger"
-                : "bg-category-gray/20 text-category-gray"
+                ? "bg-status-error-fg/20 text-status-error-fg"
+                : "bg-category-audiobook-bg/20 text-category-audiobook-fg"
         }`}
       >
         {activity.status}
@@ -671,9 +671,9 @@ const ActivityProgressBar = ({ activity }: ActivityProgressBarProps) => (
     </div>
 
     {/* Progress bar */}
-    <div className="relative h-3 sm:h-2 bg-bg-elevated rounded-full overflow-hidden mb-2">
+    <div className="relative h-3 sm:h-2 bg-surface-raised rounded-full overflow-hidden mb-2">
       <div
-        className="absolute h-full bg-neon-cyan transition-all duration-300"
+        className="absolute h-full bg-action-info-bg transition-all duration-300"
         style={{ width: `${((activity.progress ?? 0) * 100).toFixed(0)}%` }}
       />
     </div>
@@ -700,7 +700,7 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
   );
 
   return (
-    <div className="bg-bg-base border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
+    <div className="bg-surface-canvas border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
       <div className="text-text-primary font-medium mb-3 text-base sm:text-sm">
         Tool Calls
       </div>
@@ -719,7 +719,7 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
           return (
             <div
               key={id}
-              className="border-l-2 border-neon-cyan/50 pl-3 sm:pl-2"
+              className="border-l-2 border-action-info-bg/50 pl-3 sm:pl-2"
             >
               <div className="text-text-primary text-base sm:text-sm">
                 🔧 {startEvent?.tool_name || "Tool"}
@@ -731,7 +731,7 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
                 </div>
               )}
               {resultEvent && Boolean(resultEvent.result) && (
-                <div className="text-sm sm:text-xs text-neon-cyan mt-1 truncate sm:whitespace-normal">
+                <div className="text-sm sm:text-xs text-action-info-bg mt-1 truncate sm:whitespace-normal">
                   Result: {JSON.stringify(resultEvent.result).substring(0, 50)}
                   ...
                 </div>
@@ -745,12 +745,12 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
 };
 
 const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
-  <div className="bg-bg-base border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
+  <div className="bg-surface-canvas border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
     <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
       <span className="text-text-secondary text-sm">Agent Run:</span>
       {runState.type === "aui_run_started" && (
         <>
-          <span className="text-category-blue text-base sm:text-sm">
+          <span className="text-category-sentenceStudy-fg text-base sm:text-sm">
             🔄 Running
           </span>
           <span className="text-sm sm:text-xs text-text-secondary">
@@ -760,7 +760,7 @@ const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
       )}
       {runState.type === "aui_run_finished" && (
         <>
-          <span className="text-semantic-success text-base sm:text-sm">
+          <span className="text-status-success-fg text-base sm:text-sm">
             ✅ Finished
           </span>
           <span className="text-sm sm:text-xs text-text-secondary">
@@ -770,10 +770,10 @@ const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
       )}
       {runState.type === "aui_run_error" && (
         <>
-          <span className="text-semantic-danger text-base sm:text-sm">
+          <span className="text-status-error-fg text-base sm:text-sm">
             ❌ Error
           </span>
-          <span className="text-sm sm:text-xs text-semantic-danger/80">
+          <span className="text-sm sm:text-xs text-status-error-fg/80">
             {runState.error_message}
           </span>
         </>
@@ -838,15 +838,15 @@ const InterruptBanner = ({
     <div
       className={`border rounded-lg p-5 sm:p-4 font-mono transition-all ${
         submitted
-          ? "bg-semantic-success/20 border-semantic-success/50"
-          : "bg-semantic-warning/20 border-semantic-warning/50"
+          ? "bg-status-success-fg/20 border-status-success-fg/50"
+          : "bg-status-warning-fg/20 border-status-warning-fg/50"
       }`}
     >
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-4">
         <div className="flex items-center gap-2">
           <span className="text-xl sm:text-lg">{submitted ? "✅" : "⚠️"}</span>
           <span
-            className={`font-semibold text-base sm:text-sm ${submitted ? "text-semantic-success" : "text-semantic-warning"}`}
+            className={`font-semibold text-base sm:text-sm ${submitted ? "text-status-success-fg" : "text-status-warning-fg"}`}
           >
             {submitted ? "Response Submitted" : "Confirmation Required"}
           </span>
@@ -860,13 +860,13 @@ const InterruptBanner = ({
         <>
           <div className="text-text-primary mb-3 text-base sm:text-sm">
             <span className="text-text-secondary">Reason: </span>
-            <span className="text-semantic-warning">{interrupt.reason}</span>
+            <span className="text-status-warning-fg">{interrupt.reason}</span>
           </div>
 
           {interrupt.requiredAction && (
             <div className="text-text-primary mb-4 text-base sm:text-sm">
               <span className="text-text-secondary">Action: </span>
-              <span className="text-semantic-warning/80">
+              <span className="text-status-warning-fg/80">
                 {interrupt.requiredAction}
               </span>
             </div>
@@ -874,11 +874,11 @@ const InterruptBanner = ({
 
           {/* Structured payload display (excluding options) */}
           {interrupt.payload && (
-            <div className="mb-4 p-4 sm:p-3 bg-bg-base/50 rounded text-sm sm:text-xs space-y-2 max-h-60 overflow-y-auto">
+            <div className="mb-4 p-4 sm:p-3 bg-surface-canvas/50 rounded text-sm sm:text-xs space-y-2 max-h-60 overflow-y-auto">
               {interrupt.payload.plan_type && (
                 <div>
                   <span className="text-text-secondary">Plan: </span>
-                  <span className="text-neon-cyan">
+                  <span className="text-action-info-bg">
                     {interrupt.payload.plan_type}
                   </span>
                 </div>
@@ -906,7 +906,7 @@ const InterruptBanner = ({
                     {interrupt.payload.focus_areas.map((area, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <span
-                          className={`w-2 h-2 rounded-full ${area.priority === "high" ? "bg-semantic-danger" : "bg-category-yellow"}`}
+                          className={`w-2 h-2 rounded-full ${area.priority === "high" ? "bg-status-error-fg" : "bg-category-voice-bg"}`}
                         />
                         <span className="text-text-primary">{area.skill}</span>
                         <span className="text-text-muted">
@@ -920,7 +920,7 @@ const InterruptBanner = ({
               {interrupt.payload.expected_improvement && (
                 <div>
                   <span className="text-text-secondary">Expected Improvement: </span>
-                  <span className="text-semantic-success">
+                  <span className="text-status-success-fg">
                     {interrupt.payload.expected_improvement}
                   </span>
                 </div>
@@ -938,12 +938,12 @@ const InterruptBanner = ({
                   disabled={isSubmitting}
                   className={`w-full sm:w-auto px-6 py-3 sm:px-4 sm:py-2 rounded border transition-all text-base sm:text-sm active:scale-95 ${
                     isSubmitting && selectedAction?.action === option.action
-                      ? "bg-semantic-warning/30 border-semantic-warning text-semantic-warning animate-pulse"
+                      ? "bg-status-warning-fg/30 border-status-warning-fg text-status-warning-fg animate-pulse"
                       : option.action === "confirm"
-                        ? "bg-semantic-success/20 border-semantic-success/50 text-semantic-success hover:bg-semantic-success/30"
+                        ? "bg-status-success-fg/20 border-status-success-fg/50 text-status-success-fg hover:bg-status-success-fg/30"
                         : option.action === "cancel"
-                          ? "bg-semantic-danger/20 border-semantic-danger/50 text-semantic-danger hover:bg-semantic-danger/30"
-                          : "bg-bg-elevated border-border text-text-primary hover:bg-bg-surface"
+                          ? "bg-status-error-fg/20 border-status-error-fg/50 text-status-error-fg hover:bg-status-error-fg/30"
+                          : "bg-surface-raised border-border text-text-primary hover:bg-surface-card"
                   } ${isSubmitting ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
                 >
                   {option.label}
@@ -955,7 +955,7 @@ const InterruptBanner = ({
       )}
 
       {submitted && (
-        <div className="text-semantic-success text-base sm:text-sm">
+        <div className="text-status-success-fg text-base sm:text-sm">
           Selected: <span className="font-bold">{selectedAction?.label}</span>
         </div>
       )}
@@ -999,7 +999,7 @@ const DynamicComponentRenderer = ({
 
   if (error) {
     return (
-      <div className="text-semantic-danger font-mono text-sm p-4 border border-semantic-danger/50 rounded">
+      <div className="text-status-error-fg font-mono text-sm p-4 border border-status-error-fg/50 rounded">
         Error: {error}
       </div>
     );

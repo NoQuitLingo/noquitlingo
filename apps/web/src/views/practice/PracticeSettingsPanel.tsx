@@ -32,8 +32,8 @@ const DIFFICULTY_OPTIONS: Array<{
 const optionClass = (active: boolean) =>
   `rounded-full border px-3 py-2 text-sm font-semibold transition-colors ${
     active
-      ? "border-accent-primary/50 bg-bg-elevated text-text-primary"
-      : "border-border bg-bg-base/70 text-text-secondary hover:border-accent-primary/40 hover:text-text-primary"
+      ? "border-action-primary-bg/50 bg-surface-raised text-text-primary"
+      : "border-border bg-surface-canvas/70 text-text-secondary hover:border-action-primary-bg/40 hover:text-text-primary"
   }`;
 
 export default function PracticeSettingsPanel({
@@ -41,7 +41,7 @@ export default function PracticeSettingsPanel({
   onChange,
 }: PracticeSettingsPanelProps) {
   return (
-    <section className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
+    <section className="rounded-[1.75rem] border border-border bg-surface-card/90 p-5 shadow-sm">
       <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
         Practice preferences
       </p>
@@ -102,7 +102,7 @@ export default function PracticeSettingsPanel({
                 reflection_prompt_enabled: !settings.reflection_prompt_enabled,
               })
             }
-            className="rounded-2xl border border-border bg-bg-base/70 p-4 text-left transition-colors hover:border-accent-primary/40"
+            className="rounded-2xl border border-border bg-surface-canvas/70 p-4 text-left transition-colors hover:border-action-primary-bg/40"
           >
             <span className="text-sm font-semibold text-text-primary">
               Reflection prompt
@@ -119,7 +119,7 @@ export default function PracticeSettingsPanel({
                 skeleton_hints_enabled: !settings.skeleton_hints_enabled,
               })
             }
-            className="rounded-2xl border border-border bg-bg-base/70 p-4 text-left transition-colors hover:border-accent-primary/40"
+            className="rounded-2xl border border-border bg-surface-canvas/70 p-4 text-left transition-colors hover:border-action-primary-bg/40"
           >
             <span className="text-sm font-semibold text-text-primary">
               Skeleton hints

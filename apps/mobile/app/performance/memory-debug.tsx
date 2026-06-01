@@ -22,9 +22,9 @@ export default function MemoryCurveDebugScreen() {
   });
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
@@ -41,12 +41,12 @@ export default function MemoryCurveDebugScreen() {
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-accent-danger mb-3">
+          <Text className="text-action-destructive-bg mb-3">
             Failed to load memory debug.
           </Text>
           <TouchableOpacity
             onPress={() => refetch()}
-            className="px-4 py-2 rounded-lg bg-bg-surface border border-border-default"
+            className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary">Retry</Text>
@@ -58,7 +58,7 @@ export default function MemoryCurveDebugScreen() {
             Raw Output
           </Text>
           <View
-            className="bg-bg-surface border border-border-default rounded-xl p-3"
+            className="bg-surface-card border border-border-default rounded-xl p-3"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-secondary text-xs font-mono leading-5">

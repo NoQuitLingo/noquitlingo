@@ -27,8 +27,8 @@ import { colorTokens, rgbaToken } from "../../../styles/tokens";
 describe("getNativeSentenceTokenStyle", () => {
   it("keeps queried study-word highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-word")).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.study.highlightBgRgb, 0.1),
-      borderBottomColor: colorTokens.study.highlightBorder,
+      backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.1),
+      borderBottomColor: colorTokens.learning.wordHighlightBorder,
       borderBottomWidth: 1.5,
       borderRadius: 4,
       borderStyle: "solid",
@@ -41,8 +41,8 @@ describe("getNativeSentenceTokenStyle", () => {
 
   it("keeps vocab and collocation emphasis distinct", () => {
     expect(getNativeSentenceTokenStyle("vocab")).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.05),
-      borderBottomColor: rgbaToken(colorTokens.accent.primaryRgb, 0.7),
+      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.05),
+      borderBottomColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.7),
       borderBottomWidth: 1.5,
       borderRadius: 2,
       borderStyle: "dotted",
@@ -52,7 +52,7 @@ describe("getNativeSentenceTokenStyle", () => {
     );
 
     expect(getNativeSentenceTokenStyle("collocation")).toMatchObject({
-      borderBottomColor: rgbaToken(colorTokens.core.blackRgb, 0.7),
+      borderBottomColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7),
       borderBottomWidth: 1.5,
       borderStyle: "solid",
       paddingHorizontal: 2,
@@ -79,8 +79,8 @@ describe("getNativeSentenceTokenStyle", () => {
   it("keeps queried phrase highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
       paddingHorizontal: 2,
-      backgroundColor: rgbaToken(colorTokens.study.highlightBgRgb, 0.1),
-      borderBottomColor: colorTokens.study.highlightBorder,
+      backgroundColor: rgbaToken(colorTokens.learning.phraseHighlightBgRgb, 0.1),
+      borderBottomColor: colorTokens.learning.phraseHighlightBorder,
       borderBottomWidth: 1.5,
       borderRadius: 4,
       borderStyle: "solid",

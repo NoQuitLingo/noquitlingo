@@ -54,7 +54,7 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
         Overview
       </Text>
       <ScrollView
-        className="flex-1 mb-6 bg-bg-surface p-4 rounded-xl border border-border-default"
+        className="flex-1 mb-6 bg-surface-card p-4 rounded-xl border border-border-default"
         style={nativeWindFallbacks.borderDefault}
       >
         {isLoading && !hasOverview ? (
@@ -79,9 +79,9 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
                 {overview.key_topics.map((topic: string, i: number) => (
                   <View
                     key={i}
-                    className="bg-accent-primary/10 px-3 py-1 rounded-full"
+                    className="bg-action-primary-bg/10 px-3 py-1 rounded-full"
                   >
-                    <Text className="text-accent-primary text-xs">{topic}</Text>
+                    <Text className="text-action-primary-bg text-xs">{topic}</Text>
                   </View>
                 ))}
               </View>
@@ -99,13 +99,13 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
         )}
       </ScrollView>
       <TouchableOpacity
-        className="bg-accent-primary py-4 rounded-full flex-row items-center justify-center"
+        className="bg-action-primary-bg py-4 rounded-full flex-row items-center justify-center"
         onPress={onStart}
         disabled={isLoading}
         style={{ opacity: isLoading ? 0.5 : 1 }}
       >
         <Play size={20} color={colorTokens.text.inverse} fill={colorTokens.text.inverse} />
-        <Text className="text-bg-base font-bold ml-2 text-lg">
+        <Text className="text-action-primary-fg font-bold ml-2 text-lg">
           START STUDYING
         </Text>
       </TouchableOpacity>
@@ -115,36 +115,36 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
 
 const STAGE_CONFIG: any = {
   1: {
-    color: "text-accent-success",
-    borderColor: "border-accent-success",
-    bgColor: "bg-accent-success",
+    color: "text-status-success-fg",
+    borderColor: "border-status-success-fg",
+    bgColor: "bg-status-success-fg",
     icon: Sparkles,
     label: "Vocabulary Check",
-    bgLight: "bg-accent-success/10",
+    bgLight: "bg-status-success-fg/10",
   },
   2: {
-    color: "text-category-blue",
-    borderColor: "border-category-blue",
-    bgColor: "bg-category-blue",
+    color: "text-category-sentenceStudy-fg",
+    borderColor: "border-category-sentenceStudy-border",
+    bgColor: "bg-category-sentenceStudy-bg",
     icon: Zap,
     label: "Structure Check",
-    bgLight: "bg-category-blue/10",
+    bgLight: "bg-category-sentenceStudy-bg/10",
   },
   3: {
-    color: "text-category-indigo",
-    borderColor: "border-category-indigo",
-    bgColor: "bg-category-indigo",
+    color: "text-category-review-fg",
+    borderColor: "border-category-review-border",
+    bgColor: "bg-category-review-bg",
     icon: BookOpen,
     label: "English Analysis",
-    bgLight: "bg-category-indigo/10",
+    bgLight: "bg-category-review-bg/10",
   },
   4: {
-    color: "text-category-red",
-    borderColor: "border-category-red",
-    bgColor: "bg-category-red",
+    color: "text-category-podcast-fg",
+    borderColor: "border-category-podcast-border",
+    bgColor: "bg-category-podcast-bg",
     icon: Brain,
     label: "Chinese Deep Dive",
-    bgLight: "bg-category-red/10",
+    bgLight: "bg-category-podcast-bg/10",
   },
 };
 
@@ -177,7 +177,7 @@ const MobileExplanationCard = ({
             className={`p-2 rounded-lg border ${config.bgColor}`}
             style={[
               nativeWindFallbacks.whiteBorder05,
-              { backgroundColor: rgbaToken(colorTokens.core.whiteRgb, 0.05) },
+              { backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.05) },
             ]}
           >
             <Icon size={16} color={getColorHex(config.color)} />
@@ -242,7 +242,7 @@ const MobileExplanationCard = ({
               size={16}
               color={
                 simplifyStage < 4
-                  ? colorTokens.accent.secondaryHex
+                  ? colorTokens.action.secondaryBg
                   : colorTokens.text.secondary
               }
               style={{ marginRight: 8 }}
@@ -261,7 +261,7 @@ const MobileExplanationCard = ({
             className={`flex-1 py-3 px-4 rounded-lg flex-row justify-center items-center ${config.bgColor}`}
           >
             <CheckCircle size={16} color={colorTokens.text.primary} style={{ marginRight: 8 }} />
-            <Text className="font-bold uppercase text-xs text-bg-base">
+            <Text className="font-bold uppercase text-xs text-action-primary-fg">
               {simplifyStage === 4 ? "Understood" : "Got it"}
             </Text>
           </TouchableOpacity>
@@ -273,10 +273,10 @@ const MobileExplanationCard = ({
 
 // Helper to extract hex color from tailwind class (approximate)
 const getColorHex = (className: string) => {
-  if (className.includes("accent-success")) return colorTokens.semantic.success;
-  if (className.includes("category-blue")) return colorTokens.semantic.info;
-  if (className.includes("category-indigo")) return colorTokens.accent.infoHex;
-  if (className.includes("category-red")) return colorTokens.semantic.danger;
+  if (className.includes("status-success-fg")) return colorTokens.status.success;
+  if (className.includes("category-sentenceStudy-bg")) return colorTokens.status.info;
+  if (className.includes("category-review-bg")) return colorTokens.action.infoBg;
+  if (className.includes("category-podcast-bg")) return colorTokens.status.error;
   return colorTokens.text.primary;
 };
 
@@ -324,8 +324,8 @@ const RenderedSentence = ({ text, collocations, onWordClick }: any) => {
             onPress={() => onWordClick(col ? col.text : word)}
             className={`${
               col
-                ? "text-accent-warning underline decoration-dashed decoration-accent-warning"
-                : "active:text-accent-primary active:bg-accent-primary/10"
+                ? "text-status-warning-fg underline decoration-dashed decoration-status-warning-fg"
+                : "active:text-action-primary-bg active:bg-action-primary-bg/10"
             }`}
           >
             {word}{" "}
@@ -369,9 +369,9 @@ const StudyingView = ({
         <Text className="text-xs font-bold text-text-muted uppercase tracking-wider">
           Sentence {index + 1} / {total}
         </Text>
-        <View className="h-1 flex-1 ml-4 bg-bg-elevated rounded-full overflow-hidden">
+        <View className="h-1 flex-1 ml-4 bg-surface-raised rounded-full overflow-hidden">
           <View
-            className="h-full bg-accent-primary"
+            className="h-full bg-action-primary-bg"
             style={{ width: `${(index / Math.max(total, 1)) * 100}%` }}
           />
         </View>
@@ -400,7 +400,7 @@ const StudyingView = ({
       >
         <View className="px-6 py-6">
           <View
-            className="bg-bg-surface p-6 rounded-2xl border border-border-default"
+            className="bg-surface-card p-6 rounded-2xl border border-border-default"
             style={nativeWindFallbacks.borderDefault}
           >
             <RenderedSentence
@@ -422,12 +422,12 @@ const StudyingView = ({
       {/* Bottom Actions - Hidden when explaining */}
       {!isSimplifying && !simplifiedText && (
         <View
-          className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-12 bg-bg-base border-t border-border-default"
+          className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-12 bg-surface-canvas border-t border-border-default"
           style={nativeWindFallbacks.borderTopDefault}
         >
           <View className="flex-row gap-3">
             <TouchableOpacity
-              className="flex-1 bg-bg-elevated py-4 rounded-xl items-center border border-border-default flex-row justify-center"
+              className="flex-1 bg-surface-raised py-4 rounded-xl items-center border border-border-default flex-row justify-center"
               style={nativeWindFallbacks.borderDefault}
               onPress={onUnclear}
             >
@@ -437,11 +437,11 @@ const StudyingView = ({
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              className="flex-1 bg-accent-primary py-4 rounded-xl items-center flex-row justify-center"
+              className="flex-1 bg-action-primary-bg py-4 rounded-xl items-center flex-row justify-center"
               onPress={onClear}
             >
               <CheckCircle size={20} color={colorTokens.text.primary} className="mr-2" />
-              <Text className="text-bg-base font-bold uppercase text-sm">
+              <Text className="text-action-primary-fg font-bold uppercase text-sm">
                 Clear
               </Text>
             </TouchableOpacity>
@@ -461,19 +461,19 @@ const CompletedView = ({ stats, onFinish }: any) => (
 
     <View className="flex-row gap-4 mt-8 w-full">
       <View
-        className="flex-1 bg-bg-surface p-4 rounded-xl items-center border border-border-default"
+        className="flex-1 bg-surface-card p-4 rounded-xl items-center border border-border-default"
         style={nativeWindFallbacks.borderDefault}
       >
-        <Text className="text-3xl font-mono font-bold text-accent-primary">
+        <Text className="text-3xl font-mono font-bold text-action-primary-bg">
           {stats?.clear_count || 0}
         </Text>
         <Text className="text-text-muted text-xs uppercase mt-1">Clear</Text>
       </View>
       <View
-        className="flex-1 bg-bg-surface p-4 rounded-xl items-center border border-border-default"
+        className="flex-1 bg-surface-card p-4 rounded-xl items-center border border-border-default"
         style={nativeWindFallbacks.borderDefault}
       >
-        <Text className="text-3xl font-mono font-bold text-accent-warning">
+        <Text className="text-3xl font-mono font-bold text-status-warning-fg">
           {stats?.unclear_count || 0}
         </Text>
         <Text className="text-text-muted text-xs uppercase mt-1">Unclear</Text>
@@ -481,7 +481,7 @@ const CompletedView = ({ stats, onFinish }: any) => (
     </View>
 
     <TouchableOpacity
-      className="bg-bg-elevated w-full py-4 rounded-full mt-12 items-center border border-border-default"
+      className="bg-surface-raised w-full py-4 rounded-full mt-12 items-center border border-border-default"
       style={nativeWindFallbacks.borderDefault}
       onPress={onFinish}
     >
@@ -727,22 +727,22 @@ export default function StudyScreen() {
 
   if (!sourceId) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
         <View className="flex-1 justify-center items-center p-6">
-          <Text className="text-accent-warning text-center mb-4">
+          <Text className="text-status-warning-fg text-center mb-4">
             Missing article ID
           </Text>
           <Text className="text-text-muted text-center mb-6">
             Could not load the article. Please try again from Sources.
           </Text>
           <TouchableOpacity
-            className="bg-accent-primary/10 px-6 py-3 rounded-full border border-accent-primary/30"
+            className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
             style={nativeWindFallbacks.primarySoft}
             onPress={() =>
               router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
             }
           >
-            <Text className="text-accent-primary font-bold">Go to Sources</Text>
+            <Text className="text-action-primary-bg font-bold">Go to Sources</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -924,11 +924,11 @@ export default function StudyScreen() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
@@ -948,7 +948,7 @@ export default function StudyScreen() {
 
         {view === "ERROR" && (
           <View className="flex-1 justify-center items-center p-6">
-            <Text className="text-accent-warning text-center mb-4 font-bold">
+            <Text className="text-status-warning-fg text-center mb-4 font-bold">
               Sentence Study unavailable
             </Text>
             <Text className="text-text-muted text-center mb-6">
@@ -956,13 +956,13 @@ export default function StudyScreen() {
                 "This content cannot be opened in Sentence Study."}
             </Text>
             <TouchableOpacity
-              className="bg-accent-primary/10 px-6 py-3 rounded-full border border-accent-primary/30"
+              className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
               style={nativeWindFallbacks.primarySoft}
               onPress={() =>
                 router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
               }
             >
-              <Text className="text-accent-primary font-bold">Go to Sources</Text>
+              <Text className="text-action-primary-bg font-bold">Go to Sources</Text>
             </TouchableOpacity>
           </View>
         )}

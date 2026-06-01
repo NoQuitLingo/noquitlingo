@@ -682,8 +682,8 @@ const styles = StyleSheet.create({
     paddingTop: 14,
   },
   continuationButton: {
-    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.9),
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.14),
+    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.9),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.14),
     borderRadius: 18,
     borderWidth: 1,
     paddingHorizontal: 16,
@@ -691,8 +691,8 @@ const styles = StyleSheet.create({
   },
   continuationTrigger: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.35),
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
     borderRadius: 24,
     borderStyle: "dashed",
     borderWidth: 1,
@@ -709,7 +709,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   continuationEyebrowPrimary: {
-    color: colorTokens.semantic.warning,
+    color: colorTokens.status.warning,
   },
   continuationTitle: {
     color: colorTokens.text.primary,
@@ -727,14 +727,14 @@ const styles = StyleSheet.create({
   },
   continuationTrack: {
     alignSelf: "stretch",
-    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.88),
+    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.88),
     borderRadius: 999,
     height: 6,
     marginTop: 18,
     overflow: "hidden",
   },
   continuationFill: {
-    backgroundColor: colorTokens.semantic.warning,
+    backgroundColor: colorTokens.status.warning,
     borderRadius: 999,
     height: "100%",
   },
@@ -766,12 +766,12 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   headerRule: {
-    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.25),
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.25),
     flex: 1,
     height: 1,
   },
   metaLine: {
-    borderTopColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12),
+    borderTopColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
     borderTopWidth: 1,
     color: colorTokens.text.muted,
     fontFamily: "monospace",
@@ -783,11 +783,11 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   modeBadge: {
-    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.12),
-    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.28),
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.12),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.28),
     borderRadius: 4,
     borderWidth: 1,
-    color: colorTokens.semantic.warning,
+    color: colorTokens.status.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.2,

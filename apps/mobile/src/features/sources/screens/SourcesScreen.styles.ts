@@ -5,11 +5,11 @@ import { colorTokens, rgbaToken } from "../../../styles/tokens";
 export const styles = StyleSheet.create({
   pageShell: {
     flex: 1,
-    backgroundColor: colorTokens.bg.base,
+    backgroundColor: colorTokens.surface.canvas,
   },
   backgroundGradientTop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: colorTokens.bg.surface,
+    backgroundColor: colorTokens.surface.card,
   },
   backgroundGradientMiddle: {
     position: "absolute",
@@ -17,13 +17,13 @@ export const styles = StyleSheet.create({
     right: 0,
     top: "25%",
     bottom: 0,
-    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.92),
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.92),
   },
   foregroundLayer: {
     flex: 1,
   },
   glassCard: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.96),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
     borderRadius: 24,
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
@@ -34,7 +34,7 @@ export const styles = StyleSheet.create({
     elevation: 5,
   },
   elevatedGlassCard: {
-    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.98),
+    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
     borderRadius: 28,
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
@@ -48,7 +48,7 @@ export const styles = StyleSheet.create({
     opacity: 0.5,
   },
   tabRail: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.9),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
     borderColor: colorTokens.border.default,
     borderRadius: 999,
     borderWidth: 1,
@@ -63,43 +63,43 @@ export const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   searchInputShell: {
-    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.96),
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.96),
     borderRadius: 16,
     borderColor: colorTokens.border.default,
     borderWidth: 1,
   },
   neutralBorderSurface: {
     borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.bg.elevated,
+    backgroundColor: colorTokens.surface.raised,
     borderWidth: 1,
   },
   statsPill: {
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.92),
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.92),
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   queryPill: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.16),
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.16),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   discoverFilterActive: {
-    borderColor: colorTokens.accent.primaryHex,
-    backgroundColor: colorTokens.accent.primaryHex,
+    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: colorTokens.action.primaryBg,
   },
   discoverFilterInactive: {
     borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.bg.surface,
+    backgroundColor: colorTokens.surface.card,
   },
   discoverDeckCard: {
-    borderColor: rgbaToken(colorTokens.bg.subtleRgb, 0.9),
-    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.98),
+    borderColor: rgbaToken(colorTokens.surface.subtleRgb, 0.9),
+    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
     borderRadius: 24,
     borderWidth: 1,
     shadowColor: colorTokens.text.primary,
@@ -118,7 +118,7 @@ export const styles = StyleSheet.create({
   },
   discoverSourceBadge: {
     borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.9),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
   },
   subtleBadge: {
     borderRadius: 999,
@@ -137,7 +137,7 @@ export const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.75),
+    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.75),
     shadowColor: colorTokens.text.primary,
     shadowOpacity: 0.12,
     shadowRadius: 10,
@@ -146,7 +146,7 @@ export const styles = StyleSheet.create({
   },
   coverStackOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
   },
   coverMediaFill: {
     width: "100%",
@@ -154,13 +154,13 @@ export const styles = StyleSheet.create({
   },
   selectorButton: {
     borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.96),
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.96),
     borderWidth: 1,
     borderRadius: 16,
   },
   selectorMenu: {
     borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.98),
+    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
     borderWidth: 1,
     borderRadius: 18,
     shadowColor: colorTokens.text.primary,
@@ -170,15 +170,15 @@ export const styles = StyleSheet.create({
     elevation: 6,
   },
   selectorMenuItemActive: {
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.18),
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.18),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
   },
   selectorMenuItemInactive: {
     borderColor: "transparent",
     backgroundColor: "transparent",
   },
   refreshButton: {
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.35),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.35),
     backgroundColor: colorTokens.text.primary,
   },
   libraryRefreshButton: {
@@ -192,7 +192,7 @@ export const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.9),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
@@ -211,7 +211,7 @@ export const styles = StyleSheet.create({
     elevation: 10,
   },
   libraryItemShell: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.97),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.97),
     borderColor: colorTokens.border.subtle,
     borderRadius: 24,
     borderWidth: 1,
@@ -223,18 +223,18 @@ export const styles = StyleSheet.create({
     overflow: "visible",
   },
   libraryItemCover: {
-    borderColor: rgbaToken(colorTokens.bg.subtleRgb, 0.86),
+    borderColor: rgbaToken(colorTokens.surface.subtleRgb, 0.86),
     width: "100%",
     aspectRatio: 2 / 3,
     position: "relative",
   },
   libraryCoverFallbackPanel: {
-    borderColor: rgbaToken(colorTokens.core.whiteRgb, 0.28),
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.78),
+    borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.28),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.78),
   },
   libraryStatusBadge: {
-    borderColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.8),
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.92),
+    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.8),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.92),
   },
   libraryCoverButtonRow: {
     position: "absolute",
@@ -251,8 +251,8 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.66),
-    borderColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.32),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
+    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
     marginLeft: 6,
   },
   libraryDownloadMenu: {
@@ -264,7 +264,7 @@ export const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
-    backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.98),
+    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
     shadowColor: colorTokens.text.primary,
     shadowOpacity: 0.14,
     shadowRadius: 14,
@@ -277,30 +277,30 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   modeChipNative: {
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.18),
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.18),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
   },
   modeChipFallback: {
     borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.9),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
   },
   subtlePrimaryChip: {
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.2),
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.2),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
   },
   subtleWarningChip: {
-    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.5),
-    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.12),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.5),
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.12),
   },
   subtleWarningText: {
-    color: colorTokens.semantic.warning,
+    color: colorTokens.status.warning,
   },
   subtleMutedText: {
     color: colorTokens.text.muted,
   },
   primaryGhostButton: {
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.5),
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.5),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
   },
   coverActionButton: {
     height: 34,
@@ -309,22 +309,22 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.66),
-    borderColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.32),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
+    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
   },
   coverActionButtonCompleted: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.9),
-    borderColor: rgbaToken(colorTokens.semantic.successRgb, 0.4),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
+    borderColor: rgbaToken(colorTokens.status.successRgb, 0.4),
   },
   coverActionButtonBusy: {
-    backgroundColor: rgbaToken(colorTokens.accent.infoRgb, 0.18),
-    borderColor: rgbaToken(colorTokens.accent.infoRgb, 0.38),
+    backgroundColor: rgbaToken(colorTokens.action.infoBgRgb, 0.18),
+    borderColor: rgbaToken(colorTokens.action.infoBgRgb, 0.38),
   },
   progressTrack: {
     height: 6,
     borderRadius: 999,
     overflow: "hidden",
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
   },
   progressFill: {
     height: 6,
@@ -336,15 +336,15 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: "dashed",
     borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.84),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.84),
   },
   emptyPrimaryButton: {
-    borderColor: rgbaToken(colorTokens.accent.primaryRgb, 0.28),
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.28),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
   },
   infoBanner: {
     borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.95),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.95),
     borderWidth: 1,
     borderRadius: 18,
   },

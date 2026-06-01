@@ -22,7 +22,7 @@ export function IconButton({
     <TouchableOpacity
       onPress={onPress}
       disabled={disabled}
-      className={`h-9 w-9 items-center justify-center rounded-lg border bg-bg-elevated ${
+      className={`h-9 w-9 items-center justify-center rounded-lg border bg-surface-raised ${
         disabled ? "opacity-50" : ""
       } ${className || ""}`.trim()}
       style={[surfaceStyles.elevatedCard, style].flat()}

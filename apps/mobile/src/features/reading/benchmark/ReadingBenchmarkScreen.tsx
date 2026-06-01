@@ -346,7 +346,7 @@ const shouldLogBenchmarkEvent = (
 function MetricPill({ label, value }: { label: string; value: string }) {
   return (
     <View
-      className="rounded-xl border border-border-default bg-bg-elevated px-3 py-2"
+      className="rounded-xl border border-border-default bg-surface-raised px-3 py-2"
       style={nativeWindFallbacks.borderDefault}
     >
       <Text className="text-text-muted text-[10px] font-bold uppercase">
@@ -1153,16 +1153,16 @@ export default function ReadingBenchmarkScreen() {
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
-      className="flex-1 bg-bg-base"
+      className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
       <View
-        className="border-b border-border-default bg-bg-surface px-4 pb-3 pt-3"
+        className="border-b border-border-default bg-surface-card px-4 pb-3 pt-3"
         style={nativeWindFallbacks.borderDefault}
       >
         <View className="flex-row items-center justify-between">
           <TouchableOpacity
-            className="rounded-full border border-border-default bg-bg-elevated px-3 py-2"
+            className="rounded-full border border-border-default bg-surface-raised px-3 py-2"
             style={nativeWindFallbacks.borderDefault}
             onPress={() => router.back()}
           >
@@ -1171,7 +1171,7 @@ export default function ReadingBenchmarkScreen() {
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            className="rounded-full border border-border-default bg-bg-elevated px-3 py-2"
+            className="rounded-full border border-border-default bg-surface-raised px-3 py-2"
             style={nativeWindFallbacks.borderDefault}
             onPress={resetBenchmark}
           >
@@ -1370,7 +1370,7 @@ export default function ReadingBenchmarkScreen() {
         </View>
       </View>
 
-      <View className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+      <View className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
         {stressMode === "real-resume" ? (
           <ReadingBenchmarkResumeHarness
             captureId={captureId}

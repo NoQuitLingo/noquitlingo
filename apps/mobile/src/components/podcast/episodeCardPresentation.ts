@@ -13,10 +13,10 @@ export const getEpisodeCardPresentation = (
 ) => ({
   className: `rounded-2xl border p-3 ${
     isCurrentEpisode
-      ? "bg-bg-surface"
+      ? "bg-surface-card"
       : isFinished
-        ? "bg-bg-elevated"
-        : "bg-bg-surface"
+        ? "bg-surface-raised"
+        : "bg-surface-card"
   }`,
   style: isCurrentEpisode
     ? [shadowStyle, STYLE_BORDER_DEFAULT, STYLE_CURRENT_EPISODE_CARD].filter(

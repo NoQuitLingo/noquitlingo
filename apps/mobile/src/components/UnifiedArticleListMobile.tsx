@@ -701,7 +701,7 @@ export default function UnifiedArticleListMobile({
 
       return (
         <TouchableOpacity
-          className="bg-bg-surface p-4 rounded-xl border border-border mb-3 active:bg-bg-elevated"
+          className="bg-surface-card p-4 rounded-xl border border-border mb-3 active:bg-surface-raised"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onArticlePress(sourceId)}
         >
@@ -719,7 +719,7 @@ export default function UnifiedArticleListMobile({
               </Text>
               <View className="flex-row items-center space-x-3">
                 <View
-                  className="bg-bg-base px-2 py-0.5 rounded border border-border"
+                  className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-muted text-[10px] font-mono">
@@ -729,15 +729,15 @@ export default function UnifiedArticleListMobile({
                 {statusLabel === "COMPLETED" && (
                   <View className="flex-row items-center">
                     <CheckCircle size={12} color={colorTokens.text.primary} />
-                    <Text className="text-accent-primary text-[10px] ml-1 font-mono">
+                    <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
                       {statusLabel}
                     </Text>
                   </View>
                 )}
                 {statusLabel === "IN PROGRESS" && (
                   <View className="flex-row items-center">
-                    <View className="w-2 h-2 rounded-full bg-accent-warning" />
-                    <Text className="text-accent-warning text-[10px] ml-1 font-mono">
+                    <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
+                    <Text className="text-status-warning-fg text-[10px] ml-1 font-mono">
                       {statusLabel}
                     </Text>
                   </View>
@@ -750,7 +750,7 @@ export default function UnifiedArticleListMobile({
                         ? `${item.title} already marked read`
                         : `Mark ${item.title} as read`
                     }
-                    className="flex-row items-center rounded-full border border-border bg-bg-base px-2 py-1"
+                    className="flex-row items-center rounded-full border border-border bg-surface-canvas px-2 py-1"
                     style={[
                       nativeWindFallbacks.borderDefault,
                       { opacity: isCompleted || !canMarkRead ? 0.6 : 1 },
@@ -784,8 +784,8 @@ export default function UnifiedArticleListMobile({
               style={{
                 backgroundColor:
                   (item.difficulty || 0) > 3
-                    ? colorTokens.semantic.danger
-                    : colorTokens.accent.primaryHex,
+                    ? colorTokens.status.error
+                    : colorTokens.action.primaryBg,
                 opacity: 0.2,
               }}
             />
@@ -809,7 +809,7 @@ export default function UnifiedArticleListMobile({
   if (isLoadingBooks || isLoadingArticles || isAwaitingSelectedBookArticles) {
     return (
       <View
-        className="flex-1 justify-center items-center bg-bg-base"
+        className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <ActivityIndicator color={colorTokens.text.primary} size="large" />
@@ -818,12 +818,12 @@ export default function UnifiedArticleListMobile({
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View className="flex-1 px-4 pt-4">
         <View className="flex-row items-center justify-between mb-6">
           {onBackPress ? (
             <TouchableOpacity
-              className="mr-3 flex-row items-center rounded-full border border-border bg-bg-surface px-3 py-2"
+              className="mr-3 flex-row items-center rounded-full border border-border bg-surface-card px-3 py-2"
               style={nativeWindFallbacks.borderDefault}
               onPress={onBackPress}
             >
@@ -859,7 +859,7 @@ export default function UnifiedArticleListMobile({
           </View>
           {showSettings && onSettingsPress && (
             <TouchableOpacity
-              className="bg-bg-surface p-2 rounded-full border border-border"
+              className="bg-surface-card p-2 rounded-full border border-border"
               style={nativeWindFallbacks.borderDefault}
               onPress={onSettingsPress}
             >
@@ -907,12 +907,12 @@ export default function UnifiedArticleListMobile({
           style={{
             flex: 1,
             justifyContent: "flex-end",
-            backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.5),
+            backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.5),
           }}
         >
           <View
             style={{
-              backgroundColor: colorTokens.bg.elevated,
+              backgroundColor: colorTokens.surface.raised,
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
               padding: 24,
@@ -963,12 +963,12 @@ export default function UnifiedArticleListMobile({
                       marginBottom: 8,
                       borderWidth: 1,
                       borderColor: isSelected
-                        ? colorTokens.accent.primaryHex
+                        ? colorTokens.action.primaryBg
                         : colorTokens.border.subtle,
                       backgroundColor: isSelected
-                        ? rgbaToken(colorTokens.accent.primaryRgb, 0.1)
+                        ? rgbaToken(colorTokens.action.primaryBgRgb, 0.1)
                         : isUnavailable
-                          ? rgbaToken(colorTokens.accent.primaryRgb, 0.03)
+                          ? rgbaToken(colorTokens.action.primaryBgRgb, 0.03)
                           : "transparent",
                       opacity: isUnavailable ? 0.65 : 1,
                     }}
@@ -986,7 +986,7 @@ export default function UnifiedArticleListMobile({
                         color: isUnavailable
                           ? colorTokens.text.muted
                           : isSelected
-                            ? colorTokens.accent.primaryHex
+                            ? colorTokens.action.primaryBg
                             : colorTokens.text.primary,
                       }}
                     >

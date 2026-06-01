@@ -76,11 +76,11 @@ const isContiguousSubsequence = (small: string[], large: string[]): boolean => {
 const getUnclearSentenceClass = (unclearChoice?: string): string => {
   switch (unclearChoice) {
     case "vocabulary":
-      return "border-l-4 border-category-orange bg-category-orange/5 pl-2 -ml-2";
+      return "border-l-4 border-category-reading-border bg-category-reading-bg/5 pl-2 -ml-2";
     case "grammar":
-      return "border-l-4 border-category-blue bg-category-blue/5 pl-2 -ml-2";
+      return "border-l-4 border-category-sentenceStudy-border bg-category-sentenceStudy-bg/5 pl-2 -ml-2";
     case "both":
-      return "border-l-4 border-category-red bg-category-red/5 pl-2 -ml-2";
+      return "border-l-4 border-category-podcast-border bg-category-podcast-bg/5 pl-2 -ml-2";
     default:
       return "";
   }
@@ -338,7 +338,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
           ? "reading-word study-highlight study-highlight-warm cursor-pointer px-1 py-0.5 rounded text-text-primary hover:text-text-primary"
-          : "reading-word cursor-pointer px-0.5 border-b-[1.5px] border-solid border-text-primary/70 hover:bg-accent-primary/5 hover:text-text-primary";
+          : "reading-word cursor-pointer px-0.5 border-b-[1.5px] border-solid border-text-primary/70 hover:bg-action-primary-bg/5 hover:text-text-primary";
 
         result.push(
           <span
@@ -395,9 +395,9 @@ export const SentenceBlock = memo(function SentenceBlock({
             "study-highlight study-highlight-warm text-text-primary rounded hover:text-text-primary";
         } else if (isVocabHighlighted) {
           className +=
-            "text-text-primary border-b-[1.5px] border-dotted border-accent-primary/70 bg-accent-primary/5 rounded-[2px]";
+            "text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5 rounded-[2px]";
         } else {
-          className += "hover:text-accent-primary hover:bg-accent-primary/10";
+          className += "hover:text-action-primary-bg hover:bg-action-primary-bg/10";
         }
 
         result.push(

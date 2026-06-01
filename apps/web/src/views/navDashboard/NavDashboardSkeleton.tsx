@@ -1,11 +1,11 @@
 const skeletonBaseClass =
-  "animate-pulse rounded-full bg-gradient-to-r from-bg-elevated via-bg-surface to-bg-elevated shadow-[inset_0_1px_0_rgb(var(--color-bg-elevated-rgb)/0.75)]";
+  "animate-pulse rounded-full bg-gradient-to-r from-surface-raised via-surface-card to-surface-raised shadow-[inset_0_1px_0_rgb(var(--color-surface-raised-rgb)/0.75)]";
 
 const coverToneClasses = [
-  "from-accent-primary/10 via-bg-surface to-accent-secondary/10",
-  "from-accent-secondary/10 via-bg-surface to-semantic-info/10",
-  "from-semantic-success/10 via-bg-surface to-accent-primary/10",
-  "from-semantic-warning/10 via-bg-surface to-accent-secondary/10",
+  "from-action-primary-bg/10 via-surface-card to-action-secondary-bg/10",
+  "from-action-secondary-bg/10 via-surface-card to-status-info-fg/10",
+  "from-status-success-fg/10 via-surface-card to-action-primary-bg/10",
+  "from-status-warning-fg/10 via-surface-card to-action-secondary-bg/10",
 ] as const;
 
 function SkeletonBlock({
@@ -22,15 +22,15 @@ function SkeletonSheen() {
       data-skeleton-sheen="true"
       data-skeleton-animation="shimmer"
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-bg-elevated/80 to-transparent opacity-60 animate-skeleton-shimmer"
+      className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-surface-raised/80 to-transparent opacity-60 animate-skeleton-shimmer"
     />
   );
 }
 
 function SectionKicker({ children }: { children: string }) {
   return (
-    <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-      <span className="h-1.5 w-1.5 rounded-full bg-accent-primary/60" />
+    <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+      <span className="h-1.5 w-1.5 rounded-full bg-action-primary-bg/60" />
       {children}
     </p>
   );
@@ -45,15 +45,15 @@ function ContinueCardSkeleton({ index }: { index: number }) {
         className={`relative aspect-[2/3] overflow-hidden rounded-2xl border border-border bg-gradient-to-br ${toneClass} shadow-xl shadow-text-primary/5 backdrop-blur-xl sm:rounded-[1.7rem]`}
       >
         <SkeletonSheen />
-        <div className="absolute -right-7 -top-7 h-24 w-24 rounded-full bg-bg-elevated/45" />
+        <div className="absolute -right-7 -top-7 h-24 w-24 rounded-full bg-surface-raised/45" />
         <SkeletonBlock className="absolute left-3 top-3 h-5 w-14 ring-1 ring-border-subtle/60" />
-        <div className="absolute inset-x-3 top-12 space-y-2 rounded-xl bg-bg-elevated/55 p-3 ring-1 ring-border-subtle/50">
+        <div className="absolute inset-x-3 top-12 space-y-2 rounded-xl bg-surface-raised/55 p-3 ring-1 ring-border-subtle/50">
           <SkeletonBlock className="h-3 w-4/5" />
           <SkeletonBlock className="h-2.5 w-3/5" />
         </div>
         <SkeletonBlock className="absolute bottom-4 left-3 h-7 w-10 rounded-xl" />
-        <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-bg-elevated/60">
-          <div className="h-full w-2/5 rounded-r-full bg-accent-primary/30" />
+        <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-surface-raised/60">
+          <div className="h-full w-2/5 rounded-r-full bg-action-primary-bg/30" />
         </div>
       </div>
       <div className="mt-3 space-y-2">
@@ -69,7 +69,7 @@ function CollectionCardSkeleton({ index }: { index: number }) {
   const toneClass = coverToneClasses[index % coverToneClasses.length];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl shadow-text-primary/5 backdrop-blur-xl sm:rounded-[2rem] sm:p-6">
+    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface-card/95 p-4 shadow-xl shadow-text-primary/5 backdrop-blur-xl sm:rounded-[2rem] sm:p-6">
       <SkeletonSheen />
       <div className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b ${toneClass}`} />
       <div className="relative flex items-center justify-between gap-3 sm:gap-5">
@@ -104,7 +104,7 @@ function SourceCardSkeleton({ index }: { index: number }) {
         className={`relative aspect-[2/3] overflow-hidden rounded-2xl border border-border bg-gradient-to-br ${toneClass} shadow-xl shadow-text-primary/5 backdrop-blur-xl sm:rounded-[1.7rem]`}
       >
         <SkeletonSheen />
-        <div className="absolute inset-x-[12%] top-[12%] space-y-2 rounded-xl bg-bg-elevated/45 p-3 ring-1 ring-border-subtle/45">
+        <div className="absolute inset-x-[12%] top-[12%] space-y-2 rounded-xl bg-surface-raised/45 p-3 ring-1 ring-border-subtle/45">
           <SkeletonBlock className="h-3 w-4/5" />
           <SkeletonBlock className="h-2.5 w-3/5" />
         </div>

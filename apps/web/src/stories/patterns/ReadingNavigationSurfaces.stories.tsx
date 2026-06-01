@@ -38,13 +38,13 @@ const toc: EpubTocItem[] = [
 
 export const TocAndConfirmation: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6">
+    <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="Reading TOC + confirmation"
         description="Navigation surfaces used by EPUB reading mode."
       >
         <StoryGrid>
-          <div className="relative h-[520px] overflow-hidden rounded-3xl border border-border bg-bg-elevated">
+          <div className="relative h-[520px] overflow-hidden rounded-3xl border border-border bg-surface-raised">
             <ReadingTocPanel
               toc={toc}
               currentSourceId="chapter-2"
@@ -52,7 +52,7 @@ export const TocAndConfirmation: Story = {
               onSelectSourceId={noop}
             />
           </div>
-          <div className="relative h-[520px] overflow-hidden rounded-3xl border border-border bg-bg-elevated p-6">
+          <div className="relative h-[520px] overflow-hidden rounded-3xl border border-border bg-surface-raised p-6">
             <ReadingConfirmDialog
               action={{
                 isOpen: true,
@@ -73,7 +73,7 @@ export const TocAndConfirmation: Story = {
 
 export const EmptyToc: Story = {
   render: () => (
-    <div className="relative min-h-[560px] bg-bg-base p-6">
+    <div className="relative min-h-[560px] bg-surface-canvas p-6">
       <ReadingTocPanel
         toc={[]}
         currentSourceId="chapter-0"

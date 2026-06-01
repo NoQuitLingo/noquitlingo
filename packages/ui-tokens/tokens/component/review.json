@@ -1,0 +1,16 @@
+{
+  "component": {
+    "review": {
+      "due": {
+        "bg": { "$value": "{color.learning.reviewDue.bg}", "$type": "color" },
+        "fg": { "$value": "{color.learning.reviewDue.fg}", "$type": "color" },
+        "border": { "$value": "{color.learning.reviewDue.border}", "$type": "color" }
+      },
+      "overdue": {
+        "bg": { "$value": "{color.learning.reviewOverdue.bg}", "$type": "color" },
+        "fg": { "$value": "{color.learning.reviewOverdue.fg}", "$type": "color" },
+        "border": { "$value": "{color.learning.reviewOverdue.border}", "$type": "color" }
+      }
+    }
+  }
+}

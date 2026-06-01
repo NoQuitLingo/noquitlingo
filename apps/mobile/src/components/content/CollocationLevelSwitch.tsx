@@ -20,7 +20,7 @@ export default function CollocationLevelSwitch({
 }: CollocationLevelSwitchProps) {
   return (
     <View
-      className="self-start flex-row rounded-lg border border-border-default bg-bg-surface overflow-hidden"
+      className="self-start flex-row rounded-lg border border-border-default bg-surface-card overflow-hidden"
       style={nativeWindFallbacks.borderDefault}
     >
       {OPTIONS.map((option) => {
@@ -29,10 +29,10 @@ export default function CollocationLevelSwitch({
           <TouchableOpacity
             key={option.key}
             onPress={() => onChange(option.key)}
-            className={`px-3 py-1.5 ${active ? "bg-accent-primary/20" : "bg-transparent"}`}
+            className={`px-3 py-1.5 ${active ? "bg-action-primary-bg/20" : "bg-transparent"}`}
           >
             <Text
-              className={`text-[10px] font-bold uppercase ${active ? "text-accent-primary" : "text-text-muted"}`}
+              className={`text-[10px] font-bold uppercase ${active ? "text-action-primary-bg" : "text-text-muted"}`}
             >
               {option.label}
             </Text>

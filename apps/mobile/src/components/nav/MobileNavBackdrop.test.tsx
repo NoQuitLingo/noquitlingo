@@ -27,7 +27,7 @@ import { colorTokens } from "../../styles/tokens";
 describe("MobileNavBackdrop", () => {
   it("uses the same neutral page foundation as the web nav dashboard", () => {
     expect(mobileNavBackdropStyles.container).toMatchObject({
-      backgroundColor: colorTokens.bg.base,
+      backgroundColor: colorTokens.surface.canvas,
     });
   });
 

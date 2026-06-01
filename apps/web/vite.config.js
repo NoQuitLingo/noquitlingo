@@ -12,8 +12,8 @@ function resolveTokenColor(tokenPath) {
   return token.resolvedValue;
 }
 
-const pwaThemeColor = resolveTokenColor("color.accent.primary");
-const pwaBackgroundColor = resolveTokenColor("color.bg.base");
+const pwaThemeColor = resolveTokenColor("color.action.primary.bg");
+const pwaBackgroundColor = resolveTokenColor("color.surface.canvas");
 
 // https://vitejs.dev/config/
 const plugins = [react()];

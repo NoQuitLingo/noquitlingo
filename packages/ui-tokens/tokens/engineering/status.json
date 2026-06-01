@@ -1,0 +1,73 @@
+{
+  "engineering": {
+    "rn": {
+      "statusStyles": {
+        "$extensions": {
+          "com.lumoralingo": {
+            "visibility": "engineering",
+            "role": "rn-status-style",
+            "generated": false,
+            "deprecated": false
+          }
+        },
+        "neutral": {
+          "border": { "$value": "{color.border.default}", "$type": "color" },
+          "background": { "$value": "{color.surface.raised}", "$type": "color" },
+          "text": { "$value": "{color.text.muted}", "$type": "color" }
+        },
+        "primary": {
+          "border": {
+            "$value": "{color.action.primary.bg}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+          },
+          "background": {
+            "$value": "{color.action.primary.bg}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+          },
+          "text": { "$value": "{color.action.primary.bg}", "$type": "color" }
+        },
+        "success": {
+          "border": {
+            "$value": "{color.status.success.fg}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+          },
+          "background": {
+            "$value": "{color.status.success.fg}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+          },
+          "text": { "$value": "{color.status.success.fg}", "$type": "color" }
+        },
+        "danger": {
+          "border": {
+            "$value": "{color.status.error.fg}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+          },
+          "background": {
+            "$value": "{color.status.error.fg}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+          },
+          "text": { "$value": "{color.status.error.fg}", "$type": "color" }
+        },
+        "dangerSoft": {
+          "border": {
+            "$value": "{color.status.error.fg}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.2 } }
+          },
+          "background": {
+            "$value": "{color.status.error.fg}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.05 } }
+          },
+          "text": { "$value": "{color.status.error.fg}", "$type": "color" }
+        }
+      }
+    }
+  }
+}

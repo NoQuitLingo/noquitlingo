@@ -424,7 +424,7 @@ export default function PodcastReviewScreen() {
           <Text className="text-text-muted text-xs uppercase tracking-widest">Back</Text>
         </TouchableOpacity>
         <SurfaceCard variant="glass" className="rounded-3xl p-5 mt-6">
-          <AlertTriangle size={24} color={colorTokens.semantic.warning} />
+          <AlertTriangle size={24} color={colorTokens.status.warning} />
           <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
             Podcast review unavailable
           </Text>
@@ -439,12 +439,12 @@ export default function PodcastReviewScreen() {
   return (
     <SafeScreen>
       <View
-        className="px-5 py-4 border-b border-border-default bg-bg-surface"
+        className="px-5 py-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <View className="flex-row items-center gap-3">
           <TouchableOpacity
-            className="h-10 w-10 rounded-2xl bg-bg-elevated border border-border-default items-center justify-center"
+            className="h-10 w-10 rounded-2xl bg-surface-raised border border-border-default items-center justify-center"
             style={nativeWindFallbacks.borderDefault}
             onPress={backToPodcastReview}
           >

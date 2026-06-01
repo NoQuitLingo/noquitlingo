@@ -294,14 +294,14 @@ function PodcastReviewAction({
   return (
     <div className="space-y-1.5">
       <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.18em] text-text-muted">
-        <CheckCircle2 className="h-3 w-3 text-accent-primary/80" />
+        <CheckCircle2 className="h-3 w-3 text-action-primary-bg/80" />
         Review Queue
       </div>
       <button
         type="button"
         onClick={() => onEnqueuePodcastReview?.()}
         disabled={!canEnqueuePodcastReview || isEnqueueingPodcastReview}
-        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent-primary transition-colors hover:border-accent-primary/45 hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-action-primary-bg/35 bg-action-primary-bg/10 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-action-primary-bg transition-colors hover:border-action-primary-bg/45 hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isEnqueueingPodcastReview ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -331,15 +331,15 @@ export function getStudyBasketItemCardClass(
   isSelected: boolean,
   _isScrolling = false,
 ) {
-  return `rounded-lg border bg-bg-surface p-2 cursor-pointer transition-colors ${
+  return `rounded-lg border bg-surface-card p-2 cursor-pointer transition-colors ${
     isSelected
-      ? "border-accent-primary/60 bg-accent-primary/10"
-      : "border-border hover:border-accent-primary/40"
+      ? "border-action-primary-bg/60 bg-action-primary-bg/10"
+      : "border-border hover:border-action-primary-bg/40"
   }`;
 }
 
 export function getStudyBasketActionButtonClass(_isScrolling = false) {
-  return "px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated";
+  return "px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-surface-raised";
 }
 
 const StudyBasketContent = memo(function StudyBasketContent({
@@ -370,8 +370,8 @@ const StudyBasketContent = memo(function StudyBasketContent({
       {lastJumpPosition && (
         <button
           onClick={returnToLastJumpPosition}
-          className={`w-full px-2 py-1.5 rounded border border-border bg-bg-surface text-xs text-text-secondary ${
-            isScrolling ? "" : "hover:bg-bg-elevated"
+          className={`w-full px-2 py-1.5 rounded border border-border bg-surface-card text-xs text-text-secondary ${
+            isScrolling ? "" : "hover:bg-surface-raised"
           }`}
         >
           Back to Previous Position
@@ -411,7 +411,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                     e.stopPropagation();
                     removeLookupItem(item.key);
                   }}
-                  className="text-text-muted hover:text-semantic-danger"
+                  className="text-text-muted hover:text-status-error-fg"
                   title="Remove lookup"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -463,7 +463,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                     e.stopPropagation();
                     removeBookmarkedSentence(item.key);
                   }}
-                  className="text-text-muted hover:text-semantic-danger mt-0.5"
+                  className="text-text-muted hover:text-status-error-fg mt-0.5"
                   title="Remove sentence"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -526,7 +526,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                       event.stopPropagation();
                       removeUnclearMark(item.key);
                     }}
-                    className="text-text-muted hover:text-semantic-danger"
+                    className="text-text-muted hover:text-status-error-fg"
                     title="Mark resolved"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -765,7 +765,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       {!showStudySidebarDesktop && (
         <button
           onClick={() => setShowStudySidebarDesktop(true)}
-          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-surface-raised transition-colors"
           title="Expand study basket"
         >
           <ListChecks className="w-4 h-4" />
@@ -775,7 +775,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 
       <aside
         data-study-basket-panel="desktop"
-        className={`hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-72 max-w-[90vw] rounded-l-2xl border border-r-0 border-border bg-bg-surface flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
+        className={`hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-72 max-w-[90vw] rounded-l-2xl border border-r-0 border-border bg-surface-card flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
           showStudySidebarDesktop
             ? "translate-x-0 opacity-100"
             : "translate-x-full opacity-0 pointer-events-none"
@@ -789,7 +789,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             </div>
             <button
               onClick={() => setShowStudySidebarDesktop(false)}
-              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
               title="Collapse study basket"
             >
               <ArrowRight className="w-3.5 h-3.5" />
@@ -843,7 +843,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 
       <button
         onClick={openStudySidebarMobile}
-        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 z-50 inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
+        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 z-50 inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
           showStudySidebarMobile
             ? "opacity-0 pointer-events-none"
             : "opacity-100"
@@ -855,7 +855,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       </button>
 
       <aside
-        className={`lg:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform duration-200 ${
+        className={`lg:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform duration-200 ${
           showStudySidebarMobile
             ? "translate-y-0"
             : "translate-y-[110%] pointer-events-none"
@@ -941,17 +941,17 @@ export function QuickJumpOverlay({
           key={badge.id}
           className={`absolute px-1.5 py-0.5 rounded border text-[10px] font-mono tracking-wide ${
             badge.isSelected
-              ? "border-category-amber text-category-amber bg-bg-surface"
+              ? "border-category-dictionary-border text-category-dictionary-fg bg-surface-card"
               : badge.isCollocation
-                ? "border-category-amber/70 text-category-amber/90 bg-bg-elevated"
-                : "border-border text-text-primary bg-bg-surface"
+                ? "border-category-dictionary-border/70 text-category-dictionary-fg/90 bg-surface-raised"
+                : "border-border text-text-primary bg-surface-card"
           }`}
           style={{ left: `${badge.x}px`, top: `${badge.y}px` }}
         >
           {badge.label}
         </div>
       ))}
-      <div className="absolute right-3 bottom-3 rounded-md border border-border bg-bg-surface px-3 py-1 text-[11px] text-text-secondary font-mono shadow-soft">
+      <div className="absolute right-3 bottom-3 rounded-md border border-border bg-surface-card px-3 py-1 text-[11px] text-text-secondary font-mono shadow-soft">
         Quick Jump {quickJumpInput ? `(${quickJumpInput})` : ""} | ; next , prev
         | K query | Esc close
       </div>
@@ -980,7 +980,7 @@ export function HotkeyHelpModal({
       onClick={() => setShowHotkeyHelp(false)}
     >
       <div
-        className="w-full max-w-md rounded-xl border border-border bg-bg-surface shadow-2xl"
+        className="w-full max-w-md rounded-xl border border-border bg-surface-card shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="px-4 py-3 border-b border-border flex items-center justify-between">

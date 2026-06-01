@@ -3,13 +3,13 @@ export const getComicSourceId = (itemId: string) => `comic:${itemId}:0`;
 export type ComicReaderMode = "paged" | "scroll";
 
 export const COMIC_READER_ROOT_CLASS =
-  "h-safe-viewport-titlebar overflow-hidden bg-bg-base text-text-primary flex flex-col";
+  "h-safe-viewport-titlebar overflow-hidden bg-surface-canvas text-text-primary flex flex-col";
 
 export const COMIC_SCROLL_IMAGE_FILL_CLASS =
-  "absolute inset-0 block h-full w-full select-none bg-bg-base object-fill align-top transition-opacity duration-200";
+  "absolute inset-0 block h-full w-full select-none bg-surface-canvas object-fill align-top transition-opacity duration-200";
 
 export const COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS =
-  "absolute inset-0 animate-pulse bg-bg-elevated transition-opacity duration-200";
+  "absolute inset-0 animate-pulse bg-surface-raised transition-opacity duration-200";
 
 export interface ComicPageShape {
   width?: number | null;

@@ -9,6 +9,8 @@ import {
 } from "@testing-library/react-native/pure";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
+
 const flatListHarness = vi.hoisted(() => {
   let latestProps: any;
   const positionAtIndex = vi.fn((index: number) => index * 240);
@@ -454,6 +456,8 @@ describe("NativeReadingRenderer", () => {
     expect(getFocusTextStyles().length).toBeGreaterThan(0);
 
     try {
+      const focusUnderlineColor = rgbaToken(colorTokens.overlay.scrimRgb, 0.7);
+
       act(() => {
         latestFlatListProps().onScrollBeginDrag?.();
         published = true;
@@ -461,7 +465,7 @@ describe("NativeReadingRenderer", () => {
       });
 
       expect(getFocusTextStyles().join("|")).not.toContain(
-        "rgba(0, 0, 0, 0.7)",
+        focusUnderlineColor,
       );
 
       act(() => {
@@ -469,16 +473,14 @@ describe("NativeReadingRenderer", () => {
       });
 
       expect(getFocusTextStyles().join("|")).not.toContain(
-        "rgba(0, 0, 0, 0.7)",
+        focusUnderlineColor,
       );
 
       act(() => {
         vi.runOnlyPendingTimers();
       });
 
-      expect(getFocusTextStyles().join("|")).toContain(
-        "rgba(0, 0, 0, 0.7)",
-      );
+      expect(getFocusTextStyles().join("|")).toContain(focusUnderlineColor);
     } finally {
       vi.useRealTimers();
     }

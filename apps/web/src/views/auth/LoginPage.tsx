@@ -283,25 +283,25 @@ export default function LoginPage() {
   );
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg-base p-4 font-sans">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-canvas p-4 font-sans">
       {/* Animated background elements */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-accent-primary/10 rounded-full blur-[120px] animate-pulse" />
-        <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-accent-secondary/10 rounded-full blur-[100px] animate-pulse delay-1000" />
+        <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-action-primary-bg/10 rounded-full blur-[120px] animate-pulse" />
+        <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-action-secondary-bg/10 rounded-full blur-[100px] animate-pulse delay-1000" />
         <div className="absolute inset-0 bg-[url('/noise.svg')] opacity-[0.03]" />
       </div>
 
       {/* Login Card */}
       <div className="relative w-full max-w-md z-10">
-        <div className="backdrop-blur-2xl bg-bg-surface/90 border border-border rounded-3xl shadow-2xl p-8 md:p-10 relative overflow-hidden group">
+        <div className="backdrop-blur-2xl bg-surface-card/90 border border-border rounded-3xl shadow-2xl p-8 md:p-10 relative overflow-hidden group">
           {/* Subtle gradient overlay */}
-          <div className="absolute inset-0 bg-gradient-to-br from-bg-surface/40 to-transparent pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-br from-surface-card/40 to-transparent pointer-events-none" />
 
           <div className="relative z-10">
             {/* Header */}
             <div className="text-center mb-10">
-              <div className="inline-flex p-3 rounded-2xl bg-accent-primary/10 border border-accent-primary/20 mb-6 shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.1)]">
-                <span className="text-2xl font-bold text-accent-primary tracking-tighter">
+              <div className="inline-flex p-3 rounded-2xl bg-action-primary-bg/10 border border-action-primary-bg/20 mb-6 shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.1)]">
+                <span className="text-2xl font-bold text-action-primary-bg tracking-tighter">
                   LumoraLingo
                 </span>
               </div>
@@ -316,7 +316,7 @@ export default function LoginPage() {
               {isAddAccountMode ? (
                 <Link
                   to="/nav"
-                  className="mt-4 inline-flex text-[10px] font-mono uppercase tracking-wider text-accent-primary transition-colors hover:text-text-primary"
+                  className="mt-4 inline-flex text-[10px] font-mono uppercase tracking-wider text-action-primary-bg transition-colors hover:text-text-primary"
                 >
                   Back to account manager
                 </Link>
@@ -325,8 +325,8 @@ export default function LoginPage() {
 
             {/* Error Message */}
             {error && (
-              <div className="mb-6 p-4 bg-semantic-danger/10 border border-semantic-danger/20 rounded-xl text-semantic-danger text-xs font-mono uppercase tracking-wide flex items-center gap-3">
-                <div className="w-1.5 h-1.5 rounded-full bg-semantic-danger animate-pulse" />
+              <div className="mb-6 p-4 bg-status-error-fg/10 border border-status-error-fg/20 rounded-xl text-status-error-fg text-xs font-mono uppercase tracking-wide flex items-center gap-3">
+                <div className="w-1.5 h-1.5 rounded-full bg-status-error-fg animate-pulse" />
                 {error}
               </div>
             )}
@@ -349,7 +349,7 @@ export default function LoginPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     placeholder="your@email.com"
-                    className="bg-bg-surface border-border focus:border-accent-primary/50 text-text-primary placeholder:text-text-muted h-12 rounded-xl transition-all hover:bg-bg-elevated"
+                    className="bg-surface-card border-border focus:border-action-primary-bg/50 text-text-primary placeholder:text-text-muted h-12 rounded-xl transition-all hover:bg-surface-raised"
                   />
                 </div>
 
@@ -363,7 +363,7 @@ export default function LoginPage() {
                     </label>
                     <button
                       type="button"
-                      className="text-[10px] text-accent-primary/80 hover:text-accent-primary transition-colors font-mono uppercase tracking-wider"
+                      className="text-[10px] text-action-primary-bg/80 hover:text-action-primary-bg transition-colors font-mono uppercase tracking-wider"
                     >
                       Forgot?
                     </button>
@@ -376,7 +376,7 @@ export default function LoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     placeholder="••••••••"
-                    className="bg-bg-surface border-border focus:border-accent-primary/50 text-text-primary placeholder:text-text-muted h-12 rounded-xl transition-all hover:bg-bg-elevated"
+                    className="bg-surface-card border-border focus:border-action-primary-bg/50 text-text-primary placeholder:text-text-muted h-12 rounded-xl transition-all hover:bg-surface-raised"
                   />
                 </div>
               </div>
@@ -386,13 +386,13 @@ export default function LoginPage() {
                 isLoading={loading}
                 fullWidth
                 size="lg"
-                className="h-12 bg-accent-primary text-text-inverse font-bold text-sm uppercase tracking-widest hover:bg-accent-primary/90 hover:scale-[1.02] active:scale-[0.98] transition-all rounded-xl shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.2)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.4)]"
+                className="h-12 bg-action-primary-bg text-text-inverse font-bold text-sm uppercase tracking-widest hover:bg-action-primary-bg/90 hover:scale-[1.02] active:scale-[0.98] transition-all rounded-xl shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.2)] hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.4)]"
               >
                 Sign In
               </Button>
             </form>
 
-            <div className="mt-6 rounded-2xl border border-border bg-bg-elevated/50 shadow-[inset_0_1px_0_rgb(var(--color-text-inverse-rgb)/0.04)]">
+            <div className="mt-6 rounded-2xl border border-border bg-surface-raised/50 shadow-[inset_0_1px_0_rgb(var(--color-text-inverse-rgb)/0.04)]">
               <button
                 type="button"
                 onClick={() => setConnectionPanelOpen((prev) => !prev)}
@@ -408,7 +408,7 @@ export default function LoginPage() {
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide ${
                           backendOverrideEnabled
-                            ? "border-accent-primary/40 text-accent-primary bg-accent-primary/10"
+                            ? "border-action-primary-bg/40 text-action-primary-bg bg-action-primary-bg/10"
                             : "border-border text-text-muted"
                         }`}
                       >
@@ -434,13 +434,13 @@ export default function LoginPage() {
                     <p className="mb-2 text-[10px] font-mono uppercase tracking-widest text-text-muted">
                       Connection Mode
                     </p>
-                    <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-bg-base p-1">
+                    <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-surface-canvas p-1">
                       <button
                         type="button"
                         onClick={handleSwitchToDefaultBackend}
                         className={`h-9 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-colors ${
                           !backendOverrideEnabled
-                            ? "bg-accent-primary text-text-inverse"
+                            ? "bg-action-primary-bg text-text-inverse"
                             : "text-text-muted hover:text-text-primary"
                         }`}
                       >
@@ -451,7 +451,7 @@ export default function LoginPage() {
                         onClick={handleEnableCustomBackend}
                         className={`h-9 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-colors ${
                           backendOverrideEnabled
-                            ? "bg-accent-primary text-text-inverse"
+                            ? "bg-action-primary-bg text-text-inverse"
                             : "text-text-muted hover:text-text-primary"
                         }`}
                       >
@@ -485,7 +485,7 @@ export default function LoginPage() {
                           }
                         }}
                         placeholder="https://your-domain.com"
-                        className="bg-bg-surface border-border focus:border-accent-primary/50 text-text-primary placeholder:text-text-muted h-10 rounded-xl"
+                        className="bg-surface-card border-border focus:border-action-primary-bg/50 text-text-primary placeholder:text-text-muted h-10 rounded-xl"
                       />
                       <p className="mt-2 text-[10px] text-text-muted font-mono uppercase tracking-wide">
                         Origin only. Do not include /api.
@@ -494,13 +494,13 @@ export default function LoginPage() {
                   ) : null}
 
                   {connectionError ? (
-                    <p className="text-[10px] font-mono uppercase tracking-wide text-semantic-danger">
+                    <p className="text-[10px] font-mono uppercase tracking-wide text-status-error-fg">
                       {connectionError}
                     </p>
                   ) : null}
 
                   {connectionMessage ? (
-                    <p className="text-[10px] font-mono uppercase tracking-wide text-semantic-success">
+                    <p className="text-[10px] font-mono uppercase tracking-wide text-status-success-fg">
                       {connectionMessage}
                     </p>
                   ) : null}
@@ -509,7 +509,7 @@ export default function LoginPage() {
             </div>
 
             {savedAccounts.length > 0 ? (
-              <div className="mt-6 rounded-2xl border border-border bg-bg-elevated/50 shadow-[inset_0_1px_0_rgb(var(--color-text-inverse-rgb)/0.04)]">
+              <div className="mt-6 rounded-2xl border border-border bg-surface-raised/50 shadow-[inset_0_1px_0_rgb(var(--color-text-inverse-rgb)/0.04)]">
                 <button
                   type="button"
                   aria-expanded={savedAccountsOpen}
@@ -542,7 +542,7 @@ export default function LoginPage() {
                 </button>
                 {savedAccountsOpen ? (
                   <div className="border-t border-border px-4 pb-4 pt-3">
-                    <div className="max-h-44 overflow-y-auto rounded-xl border border-border bg-bg-base divide-y divide-border/50">
+                    <div className="max-h-44 overflow-y-auto rounded-xl border border-border bg-surface-canvas divide-y divide-border/50">
                       {savedAccounts.map((account) => {
                         const isActive =
                           account.id === savedAccountRegistry.activeAccountId;
@@ -561,7 +561,7 @@ export default function LoginPage() {
                               </p>
                             </div>
                             {isActive ? (
-                              <span className="rounded-full bg-accent-primary/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-accent-primary">
+                              <span className="rounded-full bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-action-primary-bg">
                                 Active
                               </span>
                             ) : null}
@@ -603,7 +603,7 @@ export default function LoginPage() {
                   Don&apos;t have an account?{" "}
                   <Link
                     to="/register"
-                    className="text-accent-primary hover:text-text-primary transition-colors font-medium hover:underline decoration-accent-primary/50 underline-offset-4"
+                    className="text-action-primary-bg hover:text-text-primary transition-colors font-medium hover:underline decoration-action-primary-bg/50 underline-offset-4"
                   >
                     Create one now
                   </Link>

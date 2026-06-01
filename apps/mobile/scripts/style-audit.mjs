@@ -12,14 +12,36 @@ const EXCLUDE_DIRS = new Set([
   "build",
 ]);
 
-const BORDER_ALPHA_CLASS_RE = /\bborder-[a-z0-9-]+\/\d+\b/g;
-const BG_ALPHA_CLASS_RE = /\bbg-[a-z0-9-]+\/\d+\b/g;
-const ALPHA_CLASS_RE = /\b(?:bg|border)-[a-z0-9-]+\/\d+\b/g;
+const BORDER_ALPHA_CLASS_RE = /\bborder-[A-Za-z0-9-]+\/\d+\b/g;
+const BG_ALPHA_CLASS_RE = /\bbg-[A-Za-z0-9-]+\/\d+\b/g;
+const ALPHA_CLASS_RE = /\b(?:bg|border)-[A-Za-z0-9-]+\/\d+\b/g;
 const HARD_COLOR_RE =
   /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\([^)]*\)/g;
 const NAMED_PALETTE_COLOR_CLASS_RE =
   /\b(?:bg|text|border)-(?:black|white|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/\d+)?\b/g;
+const GENERATED_TOKEN_IMPORT_RE =
+  /@lumoralingo\/ui-tokens\/generated\/(?:rn|nativewind|docs|js|ts)(?:[\/'"]|\b)/g;
+const DIRECT_PRIMITIVE_TOKEN_RE =
+  /\bprimitiveColorTokens\b|--color-(?:core|neutral|brand|hue|alpha|palette)-/g;
+const DIRECT_ENGINEERING_TOKEN_RE =
+  /\bengineering\.[A-Za-z0-9_.-]+|--engineering-[A-Za-z0-9_-]+/g;
 const TEST_FILE_RE = /\.(?:test|spec)\.[tj]sx?$/;
+
+const APPROVED_GENERATED_TOKEN_CONSUMERS = [
+  /^\.rnstorybook\//,
+  /^src\/storybook\//,
+  /^src\/styles\/generatedTokenIntegration\.test\.ts$/,
+  /^src\/styles\/tokens\.ts$/,
+  /^src\/styles\/surfaces\.ts$/,
+  /^src\/styles\/status\.ts$/,
+  /^src\/styles\/nativeWindFallbacks\.ts$/,
+];
+
+const APPROVED_DIRECT_TOKEN_CONSUMERS = [
+  /^\.rnstorybook\//,
+  /^src\/storybook\//,
+  /^src\/styles\//,
+];
 
 const STRICT_NO_BORDER_ALPHA = [
   /app\/podcast\/.*\.tsx$/,
@@ -89,6 +111,14 @@ function isTestFile(relPath) {
   return TEST_FILE_RE.test(relPath);
 }
 
+function isApprovedGeneratedTokenConsumer(relPath) {
+  return APPROVED_GENERATED_TOKEN_CONSUMERS.some((re) => re.test(relPath));
+}
+
+function isApprovedDirectTokenConsumer(relPath) {
+  return isTestFile(relPath) || APPROVED_DIRECT_TOKEN_CONSUMERS.some((re) => re.test(relPath));
+}
+
 function top(items, n = 10) {
   return [...items].sort((a, b) => b.count - a.count).slice(0, n);
 }
@@ -118,6 +148,9 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
     const bgAlphaCount = countMatches(text, BG_ALPHA_CLASS_RE);
     const alphaCount = countMatches(text, ALPHA_CLASS_RE);
     const hardColorCount = countMatches(text, HARD_COLOR_RE);
+    const generatedTokenImportCount = countMatches(text, GENERATED_TOKEN_IMPORT_RE);
+    const directPrimitiveTokenCount = countMatches(text, DIRECT_PRIMITIVE_TOKEN_RE);
+    const directEngineeringTokenCount = countMatches(text, DIRECT_ENGINEERING_TOKEN_RE);
     const namedPaletteColorCount = isTestFile(relPath)
       ? 0
       : countMatches(text, NAMED_PALETTE_COLOR_CLASS_RE);
@@ -136,6 +169,24 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
         file: relPath,
         count: namedPaletteColorCount,
       });
+    }
+
+    if (generatedTokenImportCount > 0 && !isApprovedGeneratedTokenConsumer(relPath)) {
+      errors.push(
+        `${relPath}: found ${generatedTokenImportCount} direct generated token import(s); use approved style wrappers instead`,
+      );
+    }
+
+    if (directPrimitiveTokenCount > 0 && !isApprovedDirectTokenConsumer(relPath)) {
+      errors.push(
+        `${relPath}: found ${directPrimitiveTokenCount} direct primitive token reference(s); product UI must use semantic/component tokens`,
+      );
+    }
+
+    if (directEngineeringTokenCount > 0 && !isApprovedDirectTokenConsumer(relPath)) {
+      errors.push(
+        `${relPath}: found ${directEngineeringTokenCount} direct engineering token reference(s); use approved wrappers instead`,
+      );
     }
 
     if (borderAlphaCount > 0 && isStrictNoBorderAlpha(relPath)) {

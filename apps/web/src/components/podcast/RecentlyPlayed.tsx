@@ -96,7 +96,7 @@ export default function RecentlyPlayed() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <Clock className="w-4 h-4 text-accent-primary" />
+        <Clock className="w-4 h-4 text-action-primary-bg" />
         <h2 className="text-sm font-medium text-text-muted uppercase tracking-wider">
           Continue Listening
         </h2>
@@ -124,7 +124,7 @@ export default function RecentlyPlayed() {
             <button
               key={item.episode.id}
               onClick={() => handleResume(item)}
-              className={`flex-shrink-0 w-32 sm:w-48 bg-bg-surface border rounded-xl overflow-hidden hover:border-accent-primary/50 transition-all group ${isCurrentEp ? "border-accent-primary" : "border-border"}`}
+              className={`flex-shrink-0 w-32 sm:w-48 bg-surface-card border rounded-xl overflow-hidden hover:border-action-primary-bg/50 transition-all group ${isCurrentEp ? "border-action-primary-bg" : "border-border"}`}
             >
               <div className="relative aspect-square">
                 {coverImage ? (
@@ -135,20 +135,20 @@ export default function RecentlyPlayed() {
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full bg-bg-elevated flex items-center justify-center">
+                  <div className="w-full h-full bg-surface-raised flex items-center justify-center">
                     <Play className="w-8 h-8 text-text-muted" />
                   </div>
                 )}
 
-                <div className="absolute inset-0 flex items-center justify-center bg-accent-primary/60 opacity-0 transition-opacity group-hover:opacity-100">
-                  <div className="w-8 h-8 sm:w-12 sm:h-12 bg-accent-primary rounded-full flex items-center justify-center">
+                <div className="absolute inset-0 flex items-center justify-center bg-action-primary-bg/60 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="w-8 h-8 sm:w-12 sm:h-12 bg-action-primary-bg rounded-full flex items-center justify-center">
                     <Play className="ml-0.5 h-4 w-4 text-text-inverse sm:h-5 sm:w-5" />
                   </div>
                 </div>
 
-                <div className="absolute bottom-0 left-0 right-0 h-1 bg-bg-base/80">
+                <div className="absolute bottom-0 left-0 right-0 h-1 bg-surface-canvas/80">
                   <div
-                    className="h-full bg-accent-primary"
+                    className="h-full bg-action-primary-bg"
                     style={{ width: `${Math.min(100, progress)}%` }}
                   />
                 </div>
@@ -161,7 +161,7 @@ export default function RecentlyPlayed() {
                 <p className="text-[10px] sm:text-xs text-text-muted truncate">
                   {item.feed.title}
                 </p>
-                <p className="text-[10px] sm:text-xs text-accent-primary/70 font-mono mt-0.5 sm:mt-1">
+                <p className="text-[10px] sm:text-xs text-action-primary-bg/70 font-mono mt-0.5 sm:mt-1">
                   {remainingTime > 0
                     ? `${formatTime(remainingTime)} left`
                     : "✓ Completed"}

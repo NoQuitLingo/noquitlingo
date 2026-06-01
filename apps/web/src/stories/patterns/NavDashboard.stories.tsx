@@ -85,7 +85,7 @@ const sourceModes: LearningMode[] = [
 
 export const SourceGridStates: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base">
+    <div className="min-h-screen bg-surface-canvas">
       <CollectionSourceGrid
         collectionTitle="Reading Sources"
         collectionDescription="Choose a source before entering reading, sentence study, or review."
@@ -104,7 +104,7 @@ export const SourceGridStates: Story = {
 
 export const SourceGridLoadingAndError: Story = {
   render: () => (
-    <div className="grid min-h-screen gap-6 bg-bg-base lg:grid-cols-2">
+    <div className="grid min-h-screen gap-6 bg-surface-canvas lg:grid-cols-2">
       <CollectionSourceGrid
         collectionTitle="Loading Sources"
         collectionDescription="Skeleton state from the real collection renderer."
@@ -135,7 +135,7 @@ export const SourceGridLoadingAndError: Story = {
 
 export const SourceDetailStates: Story = {
   render: () => (
-    <div className="grid min-h-screen gap-6 bg-bg-base lg:grid-cols-2">
+    <div className="grid min-h-screen gap-6 bg-surface-canvas lg:grid-cols-2">
       <SourceDetailPanel
         activeSource={sources[0]}
         collectionTitle="Reading"

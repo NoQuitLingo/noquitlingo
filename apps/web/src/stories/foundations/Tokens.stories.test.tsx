@@ -2,34 +2,47 @@ import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import tokensMeta, { Colors, OtherGeneratedTokens } from "./Tokens.stories";
+import tokensMeta, {
+  ColorOverview,
+  ComponentColors,
+  PrimitivePalette,
+  SemanticColors,
+} from "./Tokens.stories";
 
 describe("Tokens stories", () => {
-  it("orders source color layers before generated component aliases", () => {
-    const renderStory = Colors.render;
+  it("matches the V2 Foundations/Tokens Storybook IA", () => {
+    expect(tokensMeta.title).toBe("Foundations/Tokens");
+    expect(ColorOverview).toBeDefined();
+    expect(PrimitivePalette).toBeDefined();
+    expect(SemanticColors).toBeDefined();
+    expect(ComponentColors).toBeDefined();
+  });
+
+  it("keeps engineering artifacts out of the foundations color overview", () => {
+    const renderStory = ColorOverview.render;
 
     if (!renderStory) {
-      throw new Error("Colors story is missing a render function");
+      throw new Error("ColorOverview story is missing a render function");
     }
 
     const html = renderToString(renderStory(tokensMeta, {} as never) as ReactElement);
 
     const primitiveIndex = html.indexOf("Base palette values");
     const semanticIndex = html.indexOf("Product-facing color roles");
-    const componentIndex = html.indexOf("Generated component and NativeWind");
+    const componentIndex = html.indexOf("Reusable component color decisions");
+    const engineeringIndex = html.indexOf("Platform implementation helper colors");
 
     expect(primitiveIndex).toBeGreaterThanOrEqual(0);
     expect(semanticIndex).toBeGreaterThanOrEqual(0);
     expect(componentIndex).toBeGreaterThanOrEqual(0);
-    expect(primitiveIndex).toBeLessThan(componentIndex);
-    expect(semanticIndex).toBeLessThan(componentIndex);
+    expect(engineeringIndex).toBe(-1);
   });
 
   it("wraps long color token labels to avoid overlapping cards", () => {
-    const renderStory = Colors.render;
+    const renderStory = ColorOverview.render;
 
     if (!renderStory) {
-      throw new Error("Colors story is missing a render function");
+      throw new Error("ColorOverview story is missing a render function");
     }
 
     const html = renderToString(renderStory(tokensMeta, {} as never) as ReactElement);
@@ -39,45 +52,87 @@ describe("Tokens stories", () => {
   });
 
   it("groups color tokens into readable subgroups and ramps", () => {
-    const renderStory = Colors.render;
+    const renderStory = ColorOverview.render;
 
     if (!renderStory) {
-      throw new Error("Colors story is missing a render function");
+      throw new Error("ColorOverview story is missing a render function");
     }
 
     const html = renderToString(renderStory(tokensMeta, {} as never) as ReactElement);
 
     expect(html).toContain("Core");
     expect(html).toContain("Neutral Ramp");
-    expect(html).toContain("Slate Ramp");
+    expect(html).not.toContain("Slate Ramp");
     expect(html).toContain("Text");
-    expect(html).toContain("Background");
-    expect(html).toContain("Semantic Status");
+    expect(html).toContain("Surface");
+    expect(html).toContain("Action");
+    expect(html).toContain("Status");
+    expect(html).toContain("Learning");
+    expect(html).toContain("Data");
+    expect(html).not.toMatch(/<h4[^>]*>Background<\/h4>/);
+    expect(html).not.toMatch(/<h4[^>]*>Semantic Status<\/h4>/);
     expect(html).toContain("aria-label=\"color.neutral ramp\"");
-    expect(html).toContain("aria-label=\"color.palette.slate ramp\"");
+    expect(html).not.toContain("aria-label=\"color.palette.slate ramp\"");
   });
 
-  it("shows an explicit affordance for the collapsed component alias group", () => {
-    const renderStory = Colors.render;
+  it("renders semantic and component colors as separate decision surfaces", () => {
+    const renderSemanticStory = SemanticColors.render;
+    const renderComponentStory = ComponentColors.render;
 
-    if (!renderStory) {
-      throw new Error("Colors story is missing a render function");
+    if (!renderSemanticStory || !renderComponentStory) {
+      throw new Error("V2 color decision stories are missing render functions");
     }
 
-    const html = renderToString(renderStory(tokensMeta, {} as never) as ReactElement);
+    const semanticHtml = renderToString(
+      renderSemanticStory(tokensMeta, {} as never) as ReactElement,
+    );
+    const componentHtml = renderToString(
+      renderComponentStory(tokensMeta, {} as never) as ReactElement,
+    );
 
-    expect(html).toContain("Click to expand generated fallback aliases");
+    expect(semanticHtml).toContain("Semantic Colors");
+    expect(componentHtml).toContain("Component Colors");
+    expect(componentHtml).toContain("component.button.primary.bg");
   });
 
-  it("renders non-primitive generated token values as readable text", () => {
-    const renderStory = OtherGeneratedTokens.render;
+  it("renders engineering token outputs under the Engineering IA", async () => {
+    const engineeringStories = await import("../engineering/TokenOutputs.stories");
+
+    expect(engineeringStories.default.title).toBe("Engineering/Token Outputs");
+    expect(engineeringStories.NativeWindFallbackAliases).toBeDefined();
+    expect(engineeringStories.RnSurfaceStyles).toBeDefined();
+    expect(engineeringStories.RnStatusStyles).toBeDefined();
+    expect(engineeringStories.AllGeneratedArtifacts).toBeDefined();
+  });
+
+  it("renders engineering token outputs as a separate documentation surface", async () => {
+    const engineeringStories = await import("../engineering/TokenOutputs.stories");
+    const renderStory = engineeringStories.NativeWindFallbackAliases.render;
 
     if (!renderStory) {
-      throw new Error("OtherGeneratedTokens story is missing a render function");
+      throw new Error("NativeWindFallbackAliases story is missing a render function");
+    }
+
+    const html = renderToString(
+      renderStory(engineeringStories.default, {} as never) as ReactElement,
+    );
+
+    expect(html).toContain("NativeWind Fallback Aliases");
+    expect(html).toContain("engineering.nativeWindFallbacks");
+  });
+
+  it("renders non-primitive generated token values as readable text", async () => {
+    const engineeringStories = await import("../engineering/TokenOutputs.stories");
+    const renderStory = engineeringStories.AllGeneratedArtifacts.render;
+
+    if (!renderStory) {
+      throw new Error("AllGeneratedArtifacts story is missing a render function");
     }
 
     expect(() => {
-      renderToString(renderStory(tokensMeta, {} as never) as ReactElement);
+      renderToString(
+        renderStory(engineeringStories.default, {} as never) as ReactElement,
+      );
     }).not.toThrow();
   });
 });

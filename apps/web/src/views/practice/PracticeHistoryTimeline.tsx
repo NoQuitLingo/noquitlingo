@@ -121,7 +121,7 @@ export default function PracticeHistoryTimeline({
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-4 shadow-sm">
+      <div className="rounded-[1.75rem] border border-border bg-surface-card/90 p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
               <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
@@ -139,17 +139,17 @@ export default function PracticeHistoryTimeline({
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+        <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
           Loading history...
         </div>
       ) : null}
       {error ? (
-        <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+        <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
           {error}
         </div>
       ) : null}
       {!loading && !error && visibleDays.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+        <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
           No practice history yet.
         </div>
       ) : null}
@@ -157,7 +157,7 @@ export default function PracticeHistoryTimeline({
       {visibleDays.map((day) => (
         <article
           key={day.id}
-          className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-4 shadow-sm"
+          className="rounded-[1.75rem] border border-border bg-surface-card/90 p-4 shadow-sm"
         >
           <div className="flex flex-col gap-1 border-b border-border pb-4 md:flex-row md:items-end md:justify-between">
             <div>
@@ -183,12 +183,12 @@ export default function PracticeHistoryTimeline({
               return (
                 <div
                   key={session.id}
-                  className="rounded-[1.5rem] border border-border bg-bg-base/70 p-4 transition-colors hover:border-accent-primary/40"
+                  className="rounded-[1.5rem] border border-border bg-surface-canvas/70 p-4 transition-colors hover:border-action-primary-bg/40"
                 >
                   <button
                     type="button"
                     onClick={() => onRestoreSession(session.id)}
-                    className="block w-full cursor-pointer rounded-[1.25rem] text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent-primary/40"
+                    className="block w-full cursor-pointer rounded-[1.25rem] text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-action-primary-bg/40"
                   >
                     <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
                       {formatSessionTime(session.started_at)} · {session.difficulty || "core"}
@@ -197,14 +197,14 @@ export default function PracticeHistoryTimeline({
                       {session.ai_recommended_goal || session.title || "Practice conversation"}
                     </h3>
                     {displaySentence ? (
-                      <p className="mt-3 line-clamp-3 rounded-2xl bg-bg-elevated px-4 py-3 text-base leading-7 text-text-primary">
+                      <p className="mt-3 line-clamp-3 rounded-2xl bg-surface-raised px-4 py-3 text-base leading-7 text-text-primary">
                         {displaySentence}
                       </p>
                     ) : null}
                     <p className="mt-2 line-clamp-2 text-sm leading-6 text-text-secondary">
                       {feedbackPreview}
                     </p>
-                    <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent-primary">
+                    <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-action-primary-bg">
                       {getRestoreLabel(session)}
                     </p>
                   </button>
@@ -213,7 +213,7 @@ export default function PracticeHistoryTimeline({
                       {feedbackLabels.map((label) => (
                         <span
                           key={label}
-                          className="rounded-full border border-border bg-bg-surface px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted"
+                          className="rounded-full border border-border bg-surface-card px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted"
                         >
                           {label}
                         </span>
@@ -225,7 +225,7 @@ export default function PracticeHistoryTimeline({
                       type="button"
                       onClick={() => void handleContinue(session.id)}
                       disabled={continuingSessionId === session.id}
-                      className="rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary disabled:opacity-60"
+                      className="rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary disabled:opacity-60"
                     >
                       {continuingSessionId === session.id
                         ? "Starting..."

@@ -15,17 +15,17 @@ const MarkdownMessage = ({ content }: MarkdownMessageProps) => {
 
     // Then apply markdown formatting to the safe text
     return safeText
-      .replace(/\*\*(.*?)\*\*/g, '<strong class="text-neon-green">$1</strong>')
+      .replace(/\*\*(.*?)\*\*/g, '<strong class="text-status-success-fg">$1</strong>')
       .replace(
         /`([^`]+)`/g,
-        '<code class="bg-bg-elevated border border-border px-1 rounded text-neon-pink font-mono text-xs">$1</code>',
+        '<code class="bg-surface-raised border border-border px-1 rounded text-status-error-fg font-mono text-xs">$1</code>',
       )
       .replace(/\n/g, "<br/>");
   };
 
   return (
     <div
-      className="p-4 bg-bg-elevated border border-border rounded-lg font-serif text-text-primary leading-relaxed shadow-sm max-w-xl"
+      className="p-4 bg-surface-raised border border-border rounded-lg font-serif text-text-primary leading-relaxed shadow-sm max-w-xl"
       dangerouslySetInnerHTML={{ __html: processText(content) }}
     />
   );

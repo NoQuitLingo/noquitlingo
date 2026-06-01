@@ -3,7 +3,7 @@
     "shadow": {
       "soft": {
         "$value": {
-          "color": "{color.palette.accent.primary}",
+          "color": "{color.brand.primary.900}",
           "x": "0px",
           "y": "6px",
           "blur": "24px",
@@ -15,7 +15,7 @@
       },
       "accent": {
         "$value": {
-          "color": "{color.palette.accent.primary}",
+          "color": "{color.brand.primary.900}",
           "x": "0px",
           "y": "6px",
           "blur": "18px",
@@ -27,7 +27,7 @@
       },
       "glow": {
         "$value": {
-          "color": "{color.palette.accent.primary}",
+          "color": "{color.brand.primary.900}",
           "x": "0px",
           "y": "0px",
           "blur": "36px",
@@ -39,7 +39,7 @@
       },
       "card": {
         "$value": {
-          "color": "{color.palette.accent.primary}",
+          "color": "{color.brand.primary.900}",
           "x": "0px",
           "y": "12px",
           "blur": "36px",
@@ -51,7 +51,7 @@
       },
       "float": {
         "$value": {
-          "color": "{color.palette.accent.primary}",
+          "color": "{color.brand.primary.900}",
           "x": "0px",
           "y": "18px",
           "blur": "48px",

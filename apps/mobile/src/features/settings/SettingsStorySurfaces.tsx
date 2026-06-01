@@ -80,7 +80,7 @@ export function SettingsAccountsSurface({ accounts }: { accounts: SettingsStoryA
               <View className="flex-row items-center gap-2">
                 {account.active ? (
                   <View className="rounded-full px-2.5 py-1" style={nativeWindFallbacks.primarySoft}>
-                    <Text className="text-accent-primary text-[10px] font-bold uppercase">Active</Text>
+                    <Text className="text-action-primary-bg text-[10px] font-bold uppercase">Active</Text>
                   </View>
                 ) : (
                   <ActionPill icon={ArrowLeftRight} label={account.switching ? "Switching" : "Switch"} />
@@ -167,11 +167,11 @@ export function SettingsWordbooksSurface({ wordbooks, activeWordCount = 143 }: {
           <View className="flex-row gap-2">
             <View className="flex-1 rounded-xl border px-3 py-3" style={nativeWindFallbacks.primarySoft}>
               <View className="flex-row items-center justify-center">
-                <Upload size={14} color={colorTokens.accent.primaryHex} />
-                <Text className="ml-2 text-accent-primary text-xs font-bold uppercase">Import File</Text>
+                <Upload size={14} color={colorTokens.action.primaryBg} />
+                <Text className="ml-2 text-action-primary-bg text-xs font-bold uppercase">Import File</Text>
               </View>
             </View>
-            <View className="rounded-xl border border-border-subtle bg-bg-base px-3 py-3" style={nativeWindFallbacks.borderSubtle}>
+            <View className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3" style={nativeWindFallbacks.borderSubtle}>
               <RefreshCw size={14} color={colorTokens.text.muted} />
             </View>
           </View>
@@ -179,19 +179,19 @@ export function SettingsWordbooksSurface({ wordbooks, activeWordCount = 143 }: {
             Import a txt/csv word list. Active books highlight matching words in mobile reading and intensive player.
           </Text>
           {activeWordbooks.length > 0 ? (
-            <View className="rounded-xl border border-border-subtle bg-bg-base px-3 py-2" style={nativeWindFallbacks.borderSubtle}>
+            <View className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-2" style={nativeWindFallbacks.borderSubtle}>
               <Text className="text-text-secondary text-xs leading-5">
                 {activeWordbooks.length} active wordbook{activeWordbooks.length > 1 ? "s" : ""}: {activeWordbooks.map((book) => book.name).join(", ")}
               </Text>
             </View>
           ) : null}
-          <View className="rounded-xl border border-border-subtle bg-bg-base overflow-hidden" style={nativeWindFallbacks.borderSubtle}>
+          <View className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden" style={nativeWindFallbacks.borderSubtle}>
             {wordbooks.map((book, index) => (
               <View key={book.id} className="px-3 py-3" style={index < wordbooks.length - 1 ? nativeWindFallbacks.borderBottomSubtle : undefined}>
                 <View className="flex-row items-start justify-between gap-3">
                   <View className="flex-1">
                     <View className="flex-row items-center">
-                      <BookOpen size={14} color={book.active ? colorTokens.accent.primaryHex : colorTokens.text.muted} />
+                      <BookOpen size={14} color={book.active ? colorTokens.action.primaryBg : colorTokens.text.muted} />
                       <Text className="ml-2 text-text-primary font-medium">{book.name}</Text>
                     </View>
                     <Text className="text-text-muted text-xs mt-1">
@@ -200,11 +200,11 @@ export function SettingsWordbooksSurface({ wordbooks, activeWordCount = 143 }: {
                   </View>
                   <View className="flex-row items-center gap-2">
                     <View className="rounded-lg border px-2.5 py-1.5" style={book.active ? nativeWindFallbacks.primarySoft : nativeWindFallbacks.borderSubtle}>
-                      <Text className={`text-[10px] font-bold uppercase ${book.active ? "text-accent-primary" : "text-text-secondary"}`}>
+                      <Text className={`text-[10px] font-bold uppercase ${book.active ? "text-action-primary-bg" : "text-text-secondary"}`}>
                         {book.active ? "Enabled" : "Enable"}
                       </Text>
                     </View>
-                    <View className="rounded-lg border border-border-subtle bg-bg-surface px-2.5 py-1.5" style={nativeWindFallbacks.borderSubtle}>
+                    <View className="rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5" style={nativeWindFallbacks.borderSubtle}>
                       <Trash2 size={12} color={colorTokens.text.muted} />
                     </View>
                   </View>
@@ -221,7 +221,7 @@ export function SettingsWordbooksSurface({ wordbooks, activeWordCount = 143 }: {
 
 function SettingsFrame({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <View className="bg-bg-base p-4" style={surfaceStyles.page}>
+    <View className="bg-surface-canvas p-4" style={surfaceStyles.page}>
       <Text className="text-text-primary text-3xl font-serif font-bold mb-8">{title}</Text>
       {children}
     </View>
@@ -232,7 +232,7 @@ function SettingsSection({ title, children }: { title: string; children: React.R
   return (
     <View className="mb-8">
       <Text className="text-text-muted text-xs font-bold uppercase tracking-wider mb-2 ml-4">{title}</Text>
-      <View className="bg-bg-surface" style={styles.sectionShell}>{children}</View>
+      <View className="bg-surface-card" style={styles.sectionShell}>{children}</View>
     </View>
   );
 }
@@ -245,7 +245,7 @@ function SettingsRow({ icon: Icon, label, value, switchValue }: { icon: IconComp
         <Text className="text-text-primary ml-3 font-medium">{label}</Text>
       </View>
       {typeof switchValue === "boolean" ? (
-        <Switch trackColor={{ false: colorTokens.border.default, true: colorTokens.text.primary }} thumbColor={switchValue ? colorTokens.text.inverse : colorTokens.bg.elevated} value={switchValue} disabled />
+        <Switch trackColor={{ false: colorTokens.border.default, true: colorTokens.text.primary }} thumbColor={switchValue ? colorTokens.text.inverse : colorTokens.surface.raised} value={switchValue} disabled />
       ) : (
         <View className="flex-row items-center">
           {value ? <Text className="text-text-secondary text-sm mr-2">{value}</Text> : null}
@@ -258,10 +258,10 @@ function SettingsRow({ icon: Icon, label, value, switchValue }: { icon: IconComp
 
 function ActionPill({ icon: Icon, label, danger = false }: { icon: IconComponent; label: string; danger?: boolean }) {
   return (
-    <View className="rounded-full border border-border-default bg-bg-base px-2.5 py-1" style={nativeWindFallbacks.borderDefault}>
+    <View className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1" style={nativeWindFallbacks.borderDefault}>
       <View className="flex-row items-center">
-        <Icon size={12} color={danger ? colorTokens.semantic.danger : colorTokens.text.primary} />
-        <Text className={`text-[10px] font-bold uppercase ml-1 ${danger ? "text-accent-danger" : "text-text-primary"}`}>{label}</Text>
+        <Icon size={12} color={danger ? colorTokens.status.error : colorTokens.text.primary} />
+        <Text className={`text-[10px] font-bold uppercase ml-1 ${danger ? "text-action-destructive-bg" : "text-text-primary"}`}>{label}</Text>
       </View>
     </View>
   );
@@ -269,10 +269,10 @@ function ActionPill({ icon: Icon, label, danger = false }: { icon: IconComponent
 
 function CacheButton({ icon: Icon, label, busy = false, disabled = false, danger = false }: { icon?: IconComponent; label: string; busy?: boolean; disabled?: boolean; danger?: boolean }) {
   return (
-    <Pressable className="flex-1 rounded-xl border border-border-subtle bg-bg-base px-3 py-3" style={[nativeWindFallbacks.borderSubtle, disabled ? styles.disabledControl : null]}>
+    <Pressable className="flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3" style={[nativeWindFallbacks.borderSubtle, disabled ? styles.disabledControl : null]}>
       <View className="flex-row items-center justify-center">
-        {busy ? <ActivityIndicator size="small" color={colorTokens.text.primary} /> : Icon ? <Icon size={14} color={danger ? colorTokens.semantic.danger : colorTokens.text.primary} /> : null}
-        <Text className={`ml-2 text-xs font-bold uppercase ${danger ? "text-accent-danger" : disabled ? "text-text-muted" : "text-text-primary"}`}>{label}</Text>
+        {busy ? <ActivityIndicator size="small" color={colorTokens.text.primary} /> : Icon ? <Icon size={14} color={danger ? colorTokens.status.error : colorTokens.text.primary} /> : null}
+        <Text className={`ml-2 text-xs font-bold uppercase ${danger ? "text-action-destructive-bg" : disabled ? "text-text-muted" : "text-text-primary"}`}>{label}</Text>
       </View>
     </Pressable>
   );
@@ -288,11 +288,11 @@ function formatCacheBytes(bytes: number) {
 }
 
 const styles = StyleSheet.create({
-  sectionShell: { backgroundColor: colorTokens.bg.surface, borderRadius: 24, padding: 6, borderWidth: 1, borderColor: colorTokens.border.default, shadowColor: colorTokens.text.primary, shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
-  rowShell: { backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.6), borderRadius: 12, marginBottom: 6, borderWidth: 1, borderColor: colorTokens.border.subtle },
-  textInputShell: { backgroundColor: rgbaToken(colorTokens.bg.elevatedRgb, 0.8), borderWidth: 1, borderColor: colorTokens.border.subtle },
-  avatarCircle: { alignItems: "center", backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.16), borderRadius: 999, height: 48, justifyContent: "center", width: 48 },
-  avatarText: { color: colorTokens.accent.primaryHex, fontSize: 18, fontWeight: "800" },
+  sectionShell: { backgroundColor: colorTokens.surface.card, borderRadius: 24, padding: 6, borderWidth: 1, borderColor: colorTokens.border.default, shadowColor: colorTokens.text.primary, shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
+  rowShell: { backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.6), borderRadius: 12, marginBottom: 6, borderWidth: 1, borderColor: colorTokens.border.subtle },
+  textInputShell: { backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.8), borderWidth: 1, borderColor: colorTokens.border.subtle },
+  avatarCircle: { alignItems: "center", backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.16), borderRadius: 999, height: 48, justifyContent: "center", width: 48 },
+  avatarText: { color: colorTokens.action.primaryBg, fontSize: 18, fontWeight: "800" },
   cacheProgressFill: { backgroundColor: colorTokens.text.primary, borderRadius: 999, height: "100%" },
   cacheProgressTrack: { backgroundColor: colorTokens.border.default, borderRadius: 999, height: 8, overflow: "hidden" },
   disabledControl: { opacity: 0.5 },

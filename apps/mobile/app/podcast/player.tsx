@@ -103,7 +103,7 @@ import {
 } from "../../src/utils/podcastPlaylists";
 
 const PLAYER_ICON_COLOR = colorTokens.text.inverse;
-const ICON_DANGER = colorTokens.semantic.danger;
+const ICON_DANGER = colorTokens.status.error;
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
 const SPEED_MIN = 0.5;
@@ -148,7 +148,7 @@ function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
   return (
     <>
       <View
-        className="w-64 h-64 rounded-2xl bg-bg-surface border border-border-default shadow-xl mb-8 overflow-hidden"
+        className="w-64 h-64 rounded-2xl bg-surface-card border border-border-default shadow-xl mb-8 overflow-hidden"
         style={STYLE_BORDER_DEFAULT}
       >
         {episode.image_url ? (
@@ -324,15 +324,15 @@ export default function PodcastPlayerScreen() {
   if (!episodeId || isNaN(id)) {
     return (
       <SafeAreaView
-        className="flex-1 bg-bg-base items-center justify-center px-4"
+        className="flex-1 bg-surface-canvas items-center justify-center px-4"
         style={surfaceStyles.page}
       >
-        <Text className="text-accent-danger text-center mb-4">
+        <Text className="text-action-destructive-bg text-center mb-4">
           Invalid episode ID
         </Text>
         <TouchableOpacity
           onPress={() => router.back()}
-          className="bg-bg-surface px-6 py-3 rounded-xl"
+          className="bg-surface-card px-6 py-3 rounded-xl"
         >
           <Text className="text-text-primary">Go Back</Text>
         </TouchableOpacity>
@@ -964,7 +964,7 @@ export default function PodcastPlayerScreen() {
   if (isLoading && !displayEpisode) {
     return (
       <View
-        className="flex-1 bg-bg-base justify-center items-center"
+        className="flex-1 bg-surface-canvas justify-center items-center"
         style={surfaceStyles.page}
       >
         <ActivityIndicator color={ICON_PRIMARY} size="large" />
@@ -997,7 +997,7 @@ export default function PodcastPlayerScreen() {
     !liveCaptionsOpen && !liveCaptionAvailability.canStartLiveCaptions;
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       {/* Header */}
       <View className="p-4 flex-row justify-between items-center">
         <TouchableOpacity onPress={handleCollapse} hitSlop={12}>
@@ -1315,16 +1315,16 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.text.primary,
   },
   liveCaptionStatusText: {
-    color: rgbaToken(colorTokens.core.whiteRgb, 0.7),
+    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.7),
   },
   liveCaptionContextText: {
-    color: rgbaToken(colorTokens.core.whiteRgb, 0.6),
+    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.6),
   },
   liveCaptionCurrentText: {
     color: colorTokens.text.inverse,
   },
   liveCaptionEpisodeText: {
-    color: rgbaToken(colorTokens.core.whiteRgb, 0.5),
+    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.5),
   },
   activeActionText: {
     color: colorTokens.text.inverse,

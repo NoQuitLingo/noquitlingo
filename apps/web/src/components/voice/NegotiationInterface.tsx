@@ -868,7 +868,7 @@ const NegotiationInterface = () => {
   if (!hasStarted) {
     return (
       <div className="flex flex-col h-full bg-transparent text-text-primary p-4 sm:p-6 max-w-md md:max-w-lg lg:max-w-xl mx-auto items-center justify-center">
-        <Volume2 className="w-24 h-24 mb-6 text-neon-green" />
+        <Volume2 className="w-24 h-24 mb-6 text-status-success-fg" />
         <h2 className="text-2xl font-serif mb-2">Voice Learning Mode</h2>
 
         {/* Book Selector */}
@@ -891,7 +891,7 @@ const NegotiationInterface = () => {
         </p>
         <button
           onClick={handleStart}
-          className="group flex items-center gap-3 px-10 py-5 rounded-full bg-accent-primary text-bg-base font-bold text-lg hover:bg-accent-primary/90 shadow-lg shadow-accent-primary/25 hover:shadow-accent-primary/40 hover:scale-105 active:scale-95 transition-all duration-300"
+          className="group flex items-center gap-3 px-10 py-5 rounded-full bg-action-primary-bg text-action-primary-fg font-bold text-lg hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/25 hover:shadow-action-primary-bg/40 hover:scale-105 active:scale-95 transition-all duration-300"
         >
           <Play className="w-6 h-6 fill-current" />
           START SESSION
@@ -909,7 +909,7 @@ const NegotiationInterface = () => {
             href={articleLink}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3 py-1 rounded-full bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-mono text-xs hover:bg-neon-cyan/20 transition-colors truncate max-w-[280px]"
+            className="px-3 py-1 rounded-full bg-action-info-bg/10 border border-action-info-bg/30 text-action-info-bg font-mono text-xs hover:bg-action-info-bg/20 transition-colors truncate max-w-[280px]"
             title={articleTitle}
           >
             📰 {articleTitle}
@@ -923,7 +923,7 @@ const NegotiationInterface = () => {
       ) : (
         sourceWord && (
           <div className="mb-3 flex justify-center">
-            <span className="px-3 py-1 rounded-full bg-neon-green/10 border border-neon-green/30 text-neon-green font-mono text-xs">
+            <span className="px-3 py-1 rounded-full bg-status-success-fg/10 border border-status-success-fg/30 text-status-success-fg font-mono text-xs">
               📖 {sourceWord.toUpperCase()}
             </span>
           </div>
@@ -934,8 +934,8 @@ const NegotiationInterface = () => {
         <div
           className={`relative p-8 rounded-3xl border transition-all duration-500 ${
             isSpeaking
-              ? "border-accent-primary/50 bg-accent-primary/5 shadow-accent"
-              : "border-border-subtle bg-bg-surface/70 hover:bg-bg-elevated shadow-card"
+              ? "border-action-primary-bg/50 bg-action-primary-bg/5 shadow-accent"
+              : "border-border-subtle bg-surface-card/70 hover:bg-surface-raised shadow-card"
           } backdrop-blur-xl`}
         >
           {/* Sentence Text */}
@@ -965,7 +965,7 @@ const NegotiationInterface = () => {
                     return (
                       <span
                         key={i}
-                        className="text-neon-yellow font-bold border-b border-neon-yellow/30 hover:bg-neon-yellow/20 cursor-pointer px-0.5 rounded transition-colors"
+                        className="text-status-warning-fg font-bold border-b border-status-warning-fg/30 hover:bg-status-warning-fg/20 cursor-pointer px-0.5 rounded transition-colors"
                         onClick={(e) => {
                           e.stopPropagation(); // Prevent toggling text blur
                           speak(part);
@@ -994,7 +994,7 @@ const NegotiationInterface = () => {
               <div className="mt-4 pt-4 border-t border-border/50 text-base text-text-secondary font-serif leading-relaxed animate-in fade-in slide-in-from-bottom-2">
                 {isContextLoading ? (
                   <span className="flex items-center gap-2 text-text-muted italic text-sm">
-                    <span className="w-2 h-2 bg-neon-cyan rounded-full animate-ping" />
+                    <span className="w-2 h-2 bg-action-info-bg rounded-full animate-ping" />
                     Thinking of a scenario...
                   </span>
                 ) : (
@@ -1005,7 +1005,7 @@ const NegotiationInterface = () => {
                           /[.*+?^${}()|[\]\\]/g,
                           "\\$&",
                         ), // Escape regex chars
-                        `<strong class="text-neon-cyan">${escapeHtml(currentText)}</strong>`,
+                        `<strong class="text-action-info-bg">${escapeHtml(currentText)}</strong>`,
                       ),
                     }}
                   />
@@ -1027,7 +1027,7 @@ const NegotiationInterface = () => {
               <button
                 onClick={handleGoBack}
                 disabled={historyIndex <= 0}
-                className="p-2 rounded-full bg-bg-surface text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all disabled:opacity-30"
+                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all disabled:opacity-30"
                 title="回看上一步"
                 aria-label="Previous step"
               >
@@ -1039,7 +1039,7 @@ const NegotiationInterface = () => {
             {canGoForward && (
               <button
                 onClick={handleGoForward}
-                className="p-2 rounded-full bg-bg-surface text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all"
+                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all"
                 title="前进到下一步"
                 aria-label="Next step"
               >
@@ -1053,8 +1053,8 @@ const NegotiationInterface = () => {
               disabled={isLoading}
               className={`flex items-center gap-2 px-5 py-2.5 rounded-full font-mono text-sm transition-all ${
                 isSpeaking
-                  ? "bg-neon-yellow text-text-inverse"
-                  : "bg-bg-surface text-text-secondary hover:bg-bg-elevated"
+                  ? "bg-status-warning-fg text-text-inverse"
+                  : "bg-surface-card text-text-secondary hover:bg-surface-raised"
               }`}
             >
               <Volume2
@@ -1068,8 +1068,8 @@ const NegotiationInterface = () => {
               onClick={toggleSpeed}
               className={`p-2 rounded-full transition-all ${
                 playbackSpeed < 1
-                  ? "bg-neon-cyan/20 text-neon-cyan"
-                  : "bg-bg-surface text-text-muted hover:text-text-primary"
+                  ? "bg-action-info-bg/20 text-action-info-bg"
+                  : "bg-surface-card text-text-muted hover:text-text-primary"
               }`}
               title={`Speed: ${playbackSpeed}x`}
               aria-label={`Playback speed: ${playbackSpeed}x`}
@@ -1079,7 +1079,7 @@ const NegotiationInterface = () => {
 
             {/* Speed Label */}
             {playbackSpeed < 1 && (
-              <span className="text-xs text-neon-cyan font-mono">
+              <span className="text-xs text-action-info-bg font-mono">
                 {playbackSpeed}x
               </span>
             )}
@@ -1128,8 +1128,8 @@ const NegotiationInterface = () => {
                         onClick={() => goToSense(flatIndex)}
                         className={`px-2 py-1 rounded text-xs font-mono transition-all ${
                           flatIndex === currentSenseIndex
-                            ? "bg-neon-green/20 text-neon-green border border-neon-green/50"
-                            : "bg-bg-surface text-text-muted hover:text-text-secondary"
+                            ? "bg-status-success-fg/20 text-status-success-fg border border-status-success-fg/50"
+                            : "bg-surface-card text-text-muted hover:text-text-secondary"
                         }`}
                       >
                         {s.index}
@@ -1145,11 +1145,11 @@ const NegotiationInterface = () => {
           )}
 
           {/* Example Navigator */}
-          <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-bg-surface/50 border border-border">
+          <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-surface-card/50 border border-border">
             <button
               onClick={prevExample}
               disabled={currentSenseIndex === 0 && currentExampleIndex === 0}
-              className="p-2 rounded-full bg-bg-elevated hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              className="p-2 rounded-full bg-surface-raised hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               aria-label="Previous example"
             >
               <ChevronLeft size={16} />
@@ -1174,7 +1174,7 @@ const NegotiationInterface = () => {
                   ]?.examples.length || 0) -
                     1
               }
-              className="p-2 rounded-full bg-bg-elevated hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              className="p-2 rounded-full bg-surface-raised hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               aria-label="Next example"
             >
               <ChevronRight size={16} />
@@ -1188,12 +1188,12 @@ const NegotiationInterface = () => {
           <button
             onClick={() => handleInteraction("huh")}
             disabled={isLoading}
-            className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-bg-surface/50 p-4 transition-all hover:border-semantic-danger/50 hover:bg-semantic-danger/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+            className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-surface-card/50 p-4 transition-all hover:border-status-error-fg/50 hover:bg-status-error-fg/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <div className="p-2 rounded-full bg-semantic-danger/10 text-semantic-danger group-hover:scale-110 transition-transform">
+            <div className="p-2 rounded-full bg-status-error-fg/10 text-status-error-fg group-hover:scale-110 transition-transform">
               <HelpCircle className="w-6 h-6" />
             </div>
-            <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-semantic-danger">
+            <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-status-error-fg">
               HUH?
             </span>
           </button>
@@ -1202,12 +1202,12 @@ const NegotiationInterface = () => {
             <button
               onClick={handleNextSentence}
               disabled={isLoading || !rssHasNext}
-              className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-bg-surface/50 p-4 transition-all hover:border-semantic-warning/50 hover:bg-semantic-warning/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-surface-card/50 p-4 transition-all hover:border-status-warning-fg/50 hover:bg-status-warning-fg/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <div className="p-2 rounded-full bg-semantic-warning/10 text-semantic-warning group-hover:scale-110 transition-transform">
+              <div className="p-2 rounded-full bg-status-warning-fg/10 text-status-warning-fg group-hover:scale-110 transition-transform">
                 <ArrowRight className="w-6 h-6" />
               </div>
-              <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-semantic-warning">
+              <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-status-warning-fg">
                 NEXT
               </span>
             </button>
@@ -1215,12 +1215,12 @@ const NegotiationInterface = () => {
             <button
               onClick={handleSkip}
               disabled={isLoading}
-              className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-bg-surface/50 p-4 transition-all hover:border-semantic-warning/50 hover:bg-semantic-warning/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-surface-card/50 p-4 transition-all hover:border-status-warning-fg/50 hover:bg-status-warning-fg/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <div className="p-2 rounded-full bg-semantic-warning/10 text-semantic-warning group-hover:scale-110 transition-transform">
+              <div className="p-2 rounded-full bg-status-warning-fg/10 text-status-warning-fg group-hover:scale-110 transition-transform">
                 <SkipForward className="w-6 h-6" />
               </div>
-              <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-semantic-warning">
+              <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-status-warning-fg">
                 SKIP
               </span>
             </button>
@@ -1229,12 +1229,12 @@ const NegotiationInterface = () => {
           <button
             onClick={() => handleInteraction("continue")}
             disabled={isLoading}
-            className="group flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-accent-primary/10 border border-accent-primary/30 hover:bg-accent-primary/20 hover:border-accent-primary/60 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-accent-primary/5 hover:shadow-accent-primary/20"
+            className="group flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-action-primary-bg/10 border border-action-primary-bg/30 hover:bg-action-primary-bg/20 hover:border-action-primary-bg/60 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-action-primary-bg/5 hover:shadow-action-primary-bg/20"
           >
-            <div className="p-2 rounded-full bg-accent-primary/20 text-accent-primary group-hover:scale-110 transition-transform">
+            <div className="p-2 rounded-full bg-action-primary-bg/20 text-action-primary-bg group-hover:scale-110 transition-transform">
               <ArrowRight className="w-6 h-6" />
             </div>
-            <span className="font-mono text-xs font-bold tracking-wider text-accent-primary group-hover:text-text-primary">
+            <span className="font-mono text-xs font-bold tracking-wider text-action-primary-bg group-hover:text-text-primary">
               GOT IT
             </span>
           </button>
@@ -1255,9 +1255,9 @@ const NegotiationInterface = () => {
       </div>
       {/* === DEBUG PANEL: Raw Article Content === */}
       {(isRssMode || isEpubMode) && (
-        <div className="mt-6 p-4 rounded-xl bg-bg-surface/50 border border-neon-yellow">
+        <div className="mt-6 p-4 rounded-xl bg-surface-card/50 border border-status-warning-fg">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-mono text-neon-yellow">
+            <span className="text-xs font-mono text-status-warning-fg">
               🐛 DEBUG: Raw Article Content
             </span>
             <span className="text-xs text-text-muted font-mono">

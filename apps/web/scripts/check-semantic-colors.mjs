@@ -14,6 +14,20 @@ const legacyUndefinedClassPattern =
   /\b(?:bg-canvas-dark|text-ink(?:-muted)?|border-ink|bg-ink|text-muted-foreground|category-green)(?:\/\d{1,3})?\b/g;
 const numericRgbPattern = /rgba?\(\s*\d/gi;
 const hexColorPattern = /(?<!&)#[0-9a-f]{3,8}\b/gi;
+const directPrimitiveTokenPattern =
+  /\bprimitiveColorTokens\b|--color-(?:core|neutral|brand|hue|alpha|palette)-/g;
+const directEngineeringTokenPattern =
+  /\bengineering\.[A-Za-z0-9_.-]+|--engineering-[A-Za-z0-9_-]+/g;
+const generatedTokenImportPattern =
+  /@lumoralingo\/ui-tokens\/generated\/(?:docs|rn|nativewind|js|ts)(?:[\/'"]|\b)/g;
+
+const directTokenConsumerAllowlist = [
+  /^src\/stories\//,
+  /^src\/styles\/generatedTokenIntegration\.test\.ts$/,
+  /^\.storybook\//,
+  /^vite\.config\.js$/,
+  /^tailwind\.config\.js$/,
+];
 
 async function listFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -76,6 +90,10 @@ function collectMatches(lines, regex, filePath, rule, options = {}) {
   return issues;
 }
 
+function isAllowlistedDirectTokenConsumer(relPath) {
+  return directTokenConsumerAllowlist.some((re) => re.test(relPath));
+}
+
 async function main() {
   const files = [
     ...(await Promise.all(
@@ -119,6 +137,29 @@ async function main() {
         allowInRoot: isCss && allowRoot,
       }),
     );
+
+    if (!isAllowlistedDirectTokenConsumer(relPath)) {
+      issues.push(
+        ...collectMatches(
+          lines,
+          directPrimitiveTokenPattern,
+          relPath,
+          "direct-primitive-token",
+        ),
+        ...collectMatches(
+          lines,
+          directEngineeringTokenPattern,
+          relPath,
+          "direct-engineering-token",
+        ),
+        ...collectMatches(
+          lines,
+          generatedTokenImportPattern,
+          relPath,
+          "direct-generated-token-import",
+        ),
+      );
+    }
   }
 
   if (issues.length === 0) {

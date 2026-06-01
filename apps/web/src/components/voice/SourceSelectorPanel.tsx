@@ -45,36 +45,36 @@ export function SourceSelectorPanel({
         </label>
 
         <div
-          className="flex rounded-lg bg-bg-surface p-1 mb-4"
+          className="flex rounded-lg bg-surface-card p-1 mb-4"
           role="group"
           aria-label="Content Source"
         >
           <button
             onClick={() => onModeChange("dictionary")}
             aria-pressed={!isRssMode && !isEpubMode}
-            className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${!isRssMode && !isEpubMode ? "bg-bg-elevated text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
+            className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${!isRssMode && !isEpubMode ? "bg-surface-raised text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
           >
             📖 Dictionary
           </button>
           <button
             onClick={() => onModeChange("epub")}
             aria-pressed={isEpubMode}
-            className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isEpubMode ? "bg-neon-cyan/20 text-neon-cyan shadow" : "text-text-muted hover:text-text-secondary"}`}
+            className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isEpubMode ? "bg-action-info-bg/20 text-action-info-bg shadow" : "text-text-muted hover:text-text-secondary"}`}
           >
             📰 EPUB
           </button>
           <button
             onClick={() => onModeChange("rss")}
             aria-pressed={isRssMode}
-            className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isRssMode ? "bg-bg-elevated text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
+            className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isRssMode ? "bg-surface-raised text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
           >
             🌐 RSS
           </button>
         </div>
 
         {isEpubMode ? (
-          <div className="animate-in fade-in slide-in-from-top-2 mb-4 p-3 rounded-lg bg-neon-cyan/5 border border-neon-cyan/20">
-            <div className="text-xs text-neon-cyan mb-1 font-mono">
+          <div className="animate-in fade-in slide-in-from-top-2 mb-4 p-3 rounded-lg bg-action-info-bg/5 border border-action-info-bg/20">
+            <div className="text-xs text-action-info-bg mb-1 font-mono">
               📰 Economist EPUB
             </div>
             <div className="text-xs text-text-muted">
@@ -100,7 +100,7 @@ export function SourceSelectorPanel({
               value={rssUrl}
               onChange={(event) => onRssUrlChange(event.target.value)}
               placeholder="https://example.com/feed.xml"
-              className="w-full bg-bg-surface border-border text-text-secondary p-2 rounded text-sm focus:ring-2 focus:ring-neon-green/50 outline-none font-mono"
+              className="w-full bg-surface-card border-border text-text-secondary p-2 rounded text-sm focus:ring-2 focus:ring-status-success-fg/50 outline-none font-mono"
             />
             <div className="flex flex-wrap gap-2 mt-2">
               <button
@@ -109,7 +109,7 @@ export function SourceSelectorPanel({
                     "https://rsshub.rssforever.com/economist/latest?mode=fulltext",
                   )
                 }
-                className="text-xs text-neon-cyan hover:underline"
+                className="text-xs text-action-info-bg hover:underline"
               >
                 📰 Economist (全文)
               </button>
@@ -119,7 +119,7 @@ export function SourceSelectorPanel({
                     "https://rsshub.rssforever.com/nytimes/en?mode=fulltext",
                   )
                 }
-                className="text-xs text-neon-cyan hover:underline"
+                className="text-xs text-action-info-bg hover:underline"
               >
                 🗽 NYT (全文)
               </button>
@@ -156,7 +156,7 @@ export function SourceSelectorPanel({
             onSelectedBookChange(event.target.value);
             onBookRangeChange({ start: null, end: null });
           }}
-          className="w-full bg-bg-surface border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-neon-green/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
+          className="w-full bg-surface-card border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-status-success-fg/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
         >
           <option value="">🔀 Random Mix</option>
           {books.map((book) => (
@@ -187,7 +187,7 @@ export function SourceSelectorPanel({
                 onBookRangeChange({ start: null, end: null });
               }
             }}
-            className="w-full bg-bg-surface border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-neon-cyan/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
+            className="w-full bg-surface-card border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-action-info-bg/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
           >
             <option value="">All Levels (1-20000)</option>
             <option value="1-1000">Top 1000 (Beginner)</option>

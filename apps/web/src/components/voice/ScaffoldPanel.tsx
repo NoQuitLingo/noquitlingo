@@ -24,8 +24,8 @@ export function ScaffoldPanel({
           onClick={onToggleDefinition}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-mono transition-all ${
             showDefinition
-              ? "bg-neon-cyan/15 border border-neon-cyan/50 text-neon-cyan"
-              : "bg-bg-surface/50 border border-border text-text-muted hover:text-text-secondary"
+              ? "bg-action-info-bg/15 border border-action-info-bg/50 text-action-info-bg"
+              : "bg-surface-card/50 border border-border text-text-muted hover:text-text-secondary"
           }`}
         >
           <BookOpen size={14} />
@@ -35,8 +35,8 @@ export function ScaffoldPanel({
           onClick={onToggleTranslation}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-mono transition-all ${
             showTranslation
-              ? "bg-neon-pink/15 border border-neon-pink/50 text-neon-pink"
-              : "bg-bg-surface/50 border border-border text-text-muted hover:text-text-secondary"
+              ? "bg-status-error-fg/15 border border-status-error-fg/50 text-status-error-fg"
+              : "bg-surface-card/50 border border-border text-text-muted hover:text-text-secondary"
           }`}
         >
           <Languages size={14} />
@@ -45,14 +45,14 @@ export function ScaffoldPanel({
       </div>
 
       {showDefinition && definition ? (
-        <div className="p-3 rounded-lg bg-neon-cyan/5 border border-neon-cyan/20 text-sm text-text-secondary">
-          <span className="text-neon-cyan text-xs font-mono">📖 </span>
+        <div className="p-3 rounded-lg bg-action-info-bg/5 border border-action-info-bg/20 text-sm text-text-secondary">
+          <span className="text-action-info-bg text-xs font-mono">📖 </span>
           {definition}
         </div>
       ) : null}
       {showTranslation && translation ? (
-        <div className="p-3 rounded-lg bg-neon-pink/5 border border-neon-pink/20 text-sm text-text-secondary">
-          <span className="text-neon-pink text-xs font-mono">🀄 </span>
+        <div className="p-3 rounded-lg bg-status-error-fg/5 border border-status-error-fg/20 text-sm text-text-secondary">
+          <span className="text-status-error-fg text-xs font-mono">🀄 </span>
           {translation}
         </div>
       ) : null}

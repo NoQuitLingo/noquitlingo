@@ -95,10 +95,10 @@ export function DiscoverSourceCard({
           : [];
   const glowStyle =
     item.source_type === "podcast"
-      ? { backgroundColor: rgbaToken(colorTokens.accent.infoRgb, 0.16) }
+      ? { backgroundColor: rgbaToken(colorTokens.action.infoBgRgb, 0.16) }
       : item.source_type === "audiobook"
-        ? { backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.14) }
-        : { backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08) };
+        ? { backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14) }
+        : { backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08) };
 
   return (
     <View style={styles.discoverDeckCard} className="p-5">

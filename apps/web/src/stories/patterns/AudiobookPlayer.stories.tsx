@@ -25,9 +25,9 @@ const tracks: AudiobookTrack[] = [
 
 function MockAudiobookRenderer() {
   return (
-    <div className="flex h-full flex-col bg-bg-base">
-      <div className="border-b border-border-subtle bg-bg-elevated/60 px-6 py-4">
-        <p className="text-xs font-bold uppercase tracking-[0.24em] text-accent-primary">
+    <div className="flex h-full flex-col bg-surface-canvas">
+      <div className="border-b border-border-subtle bg-surface-raised/60 px-6 py-4">
+        <p className="text-xs font-bold uppercase tracking-[0.24em] text-action-primary-bg">
           Casual listening
         </p>
         <h2 className="mt-2 text-2xl font-bold text-text-primary">
@@ -35,10 +35,10 @@ function MockAudiobookRenderer() {
         </h2>
       </div>
       <div className="flex-1 overflow-y-auto px-6 py-8">
-        <div className="mx-auto max-w-3xl rounded-3xl border border-border-default bg-bg-surface p-6 shadow-xl">
-          <div className="aspect-[16/6] rounded-2xl bg-gradient-to-br from-accent-primary/25 via-bg-elevated to-bg-base" />
-          <div className="mt-6 h-2 overflow-hidden rounded-full bg-bg-elevated">
-            <div className="h-full w-2/5 rounded-full bg-accent-primary" />
+        <div className="mx-auto max-w-3xl rounded-3xl border border-border-default bg-surface-card p-6 shadow-xl">
+          <div className="aspect-[16/6] rounded-2xl bg-gradient-to-br from-action-primary-bg/25 via-surface-raised to-surface-canvas" />
+          <div className="mt-6 h-2 overflow-hidden rounded-full bg-surface-raised">
+            <div className="h-full w-2/5 rounded-full bg-action-primary-bg" />
           </div>
           <div className="mt-5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-text-muted">
             <span>12:48</span>
@@ -74,7 +74,7 @@ export const MultitrackWithSidebar: Story = {
 
 export const MobileSidebarOpen: Story = {
   render: () => (
-    <div className="mx-auto h-screen max-w-[430px] overflow-hidden border-x border-border-default bg-bg-base">
+    <div className="mx-auto h-screen max-w-[430px] overflow-hidden border-x border-border-default bg-surface-canvas">
       <AudiobookPlayerShell
         title="Compact Audiobook Shell"
         tracks={tracks}

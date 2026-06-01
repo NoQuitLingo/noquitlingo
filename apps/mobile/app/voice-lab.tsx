@@ -86,10 +86,10 @@ function getVoiceLabel(voice: VoiceOption | undefined): string {
 }
 
 function getProviderAccent(provider: Provider): string {
-  if (provider === "deepgram") return colorTokens.accent.infoHex;
-  if (provider === "google") return colorTokens.semantic.info;
-  if (provider === "elevenlabs") return colorTokens.semantic.warning;
-  return colorTokens.semantic.success;
+  if (provider === "deepgram") return colorTokens.action.infoBg;
+  if (provider === "google") return colorTokens.status.info;
+  if (provider === "elevenlabs") return colorTokens.status.warning;
+  return colorTokens.status.success;
 }
 
 export default function VoiceLabRoute() {
@@ -480,9 +480,9 @@ export default function VoiceLabRoute() {
   const previewModels = availableModels.slice(0, 3);
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View
-        className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
@@ -497,7 +497,7 @@ export default function VoiceLabRoute() {
         <TouchableOpacity
           onPress={() => void refetch()}
           disabled={isFetching}
-          className="w-9 h-9 rounded-full items-center justify-center bg-bg-base border border-border-default"
+          className="w-9 h-9 rounded-full items-center justify-center bg-surface-canvas border border-border-default"
           style={nativeWindFallbacks.borderDefault}
         >
           {isFetching ? (
@@ -522,8 +522,8 @@ export default function VoiceLabRoute() {
               onPress={() => setProvider(p)}
               className={`px-3 py-2 rounded-lg border ${
                 provider === p
-                  ? "bg-accent-primary/10 border-accent-primary"
-                  : "bg-bg-surface border-border-default"
+                  ? "bg-action-primary-bg/10 border-action-primary-bg"
+                  : "bg-surface-card border-border-default"
               }`}
               style={
                 provider === p
@@ -533,7 +533,7 @@ export default function VoiceLabRoute() {
             >
               <Text
                 className={`text-xs font-bold uppercase ${
-                  provider === p ? "text-accent-primary" : "text-text-secondary"
+                  provider === p ? "text-action-primary-bg" : "text-text-secondary"
                 }`}
               >
                 {p}
@@ -543,7 +543,7 @@ export default function VoiceLabRoute() {
         </View>
 
         <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center justify-between">
@@ -586,7 +586,7 @@ export default function VoiceLabRoute() {
         </View>
 
         <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center mb-3">
@@ -596,7 +596,7 @@ export default function VoiceLabRoute() {
           <TextInput
             value={ttsText}
             onChangeText={setTtsText}
-            className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary mb-3"
+            className="bg-surface-canvas border border-border-default rounded-lg px-3 py-2 text-text-primary mb-3"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Enter text"
             placeholderTextColor={colorTokens.text.muted}
@@ -611,8 +611,8 @@ export default function VoiceLabRoute() {
                   onPress={() => setTtsVoiceId(voiceId)}
                   className={`px-3 py-2 rounded-lg border ${
                     ttsVoiceId === voiceId
-                      ? "bg-accent-primary/10 border-accent-primary"
-                      : "bg-bg-base border-border-default"
+                      ? "bg-action-primary-bg/10 border-action-primary-bg"
+                      : "bg-surface-canvas border-border-default"
                   }`}
                   style={
                     ttsVoiceId === voiceId
@@ -623,7 +623,7 @@ export default function VoiceLabRoute() {
                   <Text
                     className={`text-xs font-bold ${
                       ttsVoiceId === voiceId
-                        ? "text-accent-primary"
+                        ? "text-action-primary-bg"
                         : "text-text-secondary"
                     }`}
                   >
@@ -645,8 +645,8 @@ export default function VoiceLabRoute() {
                     onPress={() => setTtsModel(model)}
                     className={`px-3 py-2 rounded-lg border ${
                       ttsModel === model
-                        ? "bg-accent-info/10 border-accent-info"
-                        : "bg-bg-base border-border-default"
+                        ? "bg-action-info-bg/10 border-action-info-bg"
+                        : "bg-surface-canvas border-border-default"
                     }`}
                     style={
                       ttsModel === model
@@ -657,7 +657,7 @@ export default function VoiceLabRoute() {
                     <Text
                       className={`text-xs font-bold ${
                         ttsModel === model
-                          ? "text-accent-info"
+                          ? "text-action-info-bg"
                           : "text-text-secondary"
                       }`}
                     >
@@ -671,13 +671,13 @@ export default function VoiceLabRoute() {
           <TouchableOpacity
             onPress={handleTtsTest}
             disabled={loadingTts}
-            className="bg-accent-primary/10 border border-accent-primary/30 rounded-lg py-3 items-center"
+            className="bg-action-primary-bg/10 border border-action-primary-bg/30 rounded-lg py-3 items-center"
             style={nativeWindFallbacks.primarySoft}
           >
             {loadingTts ? (
               <ActivityIndicator size="small" color={colorTokens.text.primary} />
             ) : (
-              <Text className="text-accent-primary text-xs font-bold uppercase">
+              <Text className="text-action-primary-bg text-xs font-bold uppercase">
                 Generate And Play Audio
               </Text>
             )}
@@ -685,7 +685,7 @@ export default function VoiceLabRoute() {
         </View>
 
         <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center mb-3">
@@ -705,8 +705,8 @@ export default function VoiceLabRoute() {
               }
               className={`flex-1 rounded-lg py-3 items-center ${
                 recordingState === "recording"
-                  ? "bg-semantic-danger/10 border border-semantic-danger/30"
-                  : "bg-bg-base border border-border-default"
+                  ? "bg-status-error-fg/10 border border-status-error-fg/30"
+                  : "bg-surface-canvas border border-border-default"
               }`}
               style={
                 recordingState === "recording"
@@ -717,7 +717,7 @@ export default function VoiceLabRoute() {
               <Text
                 className={`text-xs font-bold uppercase ${
                   recordingState === "recording"
-                    ? "text-semantic-danger"
+                    ? "text-status-error-fg"
                     : "text-text-primary"
                 }`}
               >
@@ -731,8 +731,8 @@ export default function VoiceLabRoute() {
               disabled={loadingStt || recordingState !== "captured"}
               className={`flex-1 rounded-lg py-3 items-center border ${
                 loadingStt || recordingState !== "captured"
-                  ? "bg-bg-base border-border-default opacity-50"
-                  : "bg-accent-info/10 border-accent-info/30"
+                  ? "bg-surface-canvas border-border-default opacity-50"
+                  : "bg-action-info-bg/10 border-action-info-bg/30"
               }`}
               style={
                 loadingStt || recordingState !== "captured"
@@ -741,9 +741,9 @@ export default function VoiceLabRoute() {
               }
             >
               {loadingStt ? (
-                <ActivityIndicator size="small" color={colorTokens.semantic.info} />
+                <ActivityIndicator size="small" color={colorTokens.status.info} />
               ) : (
-                <Text className="text-accent-info text-xs font-bold uppercase">
+                <Text className="text-action-info-bg text-xs font-bold uppercase">
                   Transcribe Capture
                 </Text>
               )}
@@ -753,7 +753,7 @@ export default function VoiceLabRoute() {
             State: {recordingState}
           </Text>
           <View
-            className="p-3 rounded-lg bg-bg-base border border-border-default min-h-[96px]"
+            className="p-3 rounded-lg bg-surface-canvas border border-border-default min-h-[96px]"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-secondary text-sm leading-6">
@@ -763,7 +763,7 @@ export default function VoiceLabRoute() {
         </View>
 
         <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center justify-between mb-3">
@@ -789,8 +789,8 @@ export default function VoiceLabRoute() {
               onPress={() => void toggleLiveProbe()}
               className={`flex-1 rounded-lg py-3 items-center border ${
                 liveSocketRef.current
-                  ? "bg-semantic-danger/10 border-semantic-danger/30"
-                  : "bg-accent-primary/10 border-accent-primary/30"
+                  ? "bg-status-error-fg/10 border-status-error-fg/30"
+                  : "bg-action-primary-bg/10 border-action-primary-bg/30"
               }`}
               style={
                 liveSocketRef.current
@@ -801,8 +801,8 @@ export default function VoiceLabRoute() {
               <Text
                 className={`text-xs font-bold uppercase ${
                   liveSocketRef.current
-                    ? "text-semantic-danger"
-                    : "text-accent-primary"
+                    ? "text-status-error-fg"
+                    : "text-action-primary-bg"
                 }`}
               >
                 {liveSocketRef.current ? "Disconnect Probe" : "Connect Probe"}
@@ -813,8 +813,8 @@ export default function VoiceLabRoute() {
               disabled={!liveSocketRef.current}
               className={`flex-1 rounded-lg py-3 items-center border ${
                 liveSocketRef.current
-                  ? "bg-bg-base border-border-default"
-                  : "bg-bg-base border-border-default opacity-50"
+                  ? "bg-surface-canvas border-border-default"
+                  : "bg-surface-canvas border-border-default opacity-50"
               }`}
               style={nativeWindFallbacks.borderDefault}
             >
@@ -827,7 +827,7 @@ export default function VoiceLabRoute() {
             </TouchableOpacity>
           </View>
           <View
-            className="p-3 rounded-lg bg-bg-base border border-border-default min-h-[120px]"
+            className="p-3 rounded-lg bg-surface-canvas border border-border-default min-h-[120px]"
             style={nativeWindFallbacks.borderDefault}
           >
             {liveLogs.length === 0 ? (
@@ -849,11 +849,11 @@ export default function VoiceLabRoute() {
         </View>
 
         <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center mb-3">
-            <Bot size={16} color={colorTokens.semantic.info} />
+            <Bot size={16} color={colorTokens.status.info} />
             <Text className="text-text-primary font-bold ml-2">
               LLM Loop Test
             </Text>
@@ -861,7 +861,7 @@ export default function VoiceLabRoute() {
           <TextInput
             value={llmInput}
             onChangeText={setLlmInput}
-            className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
+            className="bg-surface-canvas border border-border-default rounded-lg px-3 py-2 text-text-primary"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Ask something"
             placeholderTextColor={colorTokens.text.muted}
@@ -870,20 +870,20 @@ export default function VoiceLabRoute() {
           <TouchableOpacity
             onPress={handleLlmTest}
             disabled={loadingLlm}
-            className="mt-3 bg-accent-info/10 border border-accent-info/30 rounded-lg py-2 items-center"
+            className="mt-3 bg-action-info-bg/10 border border-action-info-bg/30 rounded-lg py-2 items-center"
             style={nativeWindFallbacks.infoSoft}
           >
             {loadingLlm ? (
-              <ActivityIndicator size="small" color={colorTokens.semantic.info} />
+              <ActivityIndicator size="small" color={colorTokens.status.info} />
             ) : (
-              <Text className="text-accent-info text-xs font-bold uppercase">
+              <Text className="text-action-info-bg text-xs font-bold uppercase">
                 Run LLM Test
               </Text>
             )}
           </TouchableOpacity>
           {!!llmOutput && (
             <View
-              className="mt-3 p-3 rounded-lg bg-bg-base border border-border-default"
+              className="mt-3 p-3 rounded-lg bg-surface-canvas border border-border-default"
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-secondary text-sm leading-6">
@@ -895,7 +895,7 @@ export default function VoiceLabRoute() {
 
         <TouchableOpacity
           onPress={() => router.push("/voice")}
-          className="bg-bg-surface border border-border-default rounded-xl p-4 flex-row items-center justify-center"
+          className="bg-surface-card border border-border-default rounded-xl p-4 flex-row items-center justify-center"
           style={nativeWindFallbacks.borderDefault}
         >
           <Mic size={16} color={colorTokens.text.primary} />

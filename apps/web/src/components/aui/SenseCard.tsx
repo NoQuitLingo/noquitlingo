@@ -25,12 +25,12 @@ const SenseCard = ({
   const [showCN, setShowCN] = useState(false);
 
   return (
-    <div className="border border-border-subtle rounded-lg overflow-hidden bg-bg-elevated/30 mb-4">
+    <div className="border border-border-subtle rounded-lg overflow-hidden bg-surface-raised/30 mb-4">
       {/* Sense Header */}
       <div className="p-3 bg-text-primary/5 border-b border-border-subtle">
         <div className="flex items-start gap-3">
           {/* Index Badge */}
-          <div className="flex-shrink-0 w-6 h-6 rounded bg-neon-purple/20 text-neon-purple flex items-center justify-center text-xs font-mono font-bold">
+          <div className="flex-shrink-0 w-6 h-6 rounded bg-category-review-bg/20 text-category-review-bg flex items-center justify-center text-xs font-mono font-bold">
             {senseIndex || "#"}
           </div>
 

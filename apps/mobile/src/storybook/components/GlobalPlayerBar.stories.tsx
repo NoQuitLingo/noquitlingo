@@ -16,7 +16,7 @@ function PlayerBarStoryFrame({
 }: {
   children: ReactNode;
 }) {
-  return <View className="relative h-28 bg-bg-base">{children}</View>;
+  return <View className="relative h-28 bg-surface-canvas">{children}</View>;
 }
 
 const noop = () => {};

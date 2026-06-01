@@ -938,13 +938,13 @@ export default function SourceSubscriptionsView() {
 
   if (loading && (!isDiscoverMode || discoverItems.length === 0)) {
     return (
-      <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
+      <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
         <AppTopNav activeTab={topNavActiveTab} />
         <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
-          <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+          <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
           <div className="fixed inset-0 opacity-30 pointer-events-none">
-            <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-            <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+            <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+            <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
           </div>
           <div className="relative z-10 flex h-full items-center justify-center px-4 text-text-muted">
             Loading sources...
@@ -955,7 +955,7 @@ export default function SourceSubscriptionsView() {
   }
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab={topNavActiveTab} />
       <div
         className={`relative flex-1 min-h-0 ${
@@ -964,10 +964,10 @@ export default function SourceSubscriptionsView() {
             : "overflow-y-auto overscroll-y-contain"
         }`}
       >
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
           className="fixed inset-0 opacity-[0.02] pointer-events-none"
@@ -997,7 +997,7 @@ export default function SourceSubscriptionsView() {
                     : "Switch source, refresh shelf, and open learning modes."}
                 </p>
               </div>
-              <div className="inline-flex w-full items-center rounded-full border border-border-default bg-bg-elevated/85 p-1 md:w-auto">
+              <div className="inline-flex w-full items-center rounded-full border border-border-default bg-surface-raised/85 p-1 md:w-auto">
                 {(
                   [
                     ["library", "Library"],
@@ -1012,8 +1012,8 @@ export default function SourceSubscriptionsView() {
                       onClick={() => handleSourcesTabSwitch(tabId)}
                       className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors md:flex-none md:min-w-[7rem] ${
                         active
-                          ? "bg-accent-primary text-text-inverse"
-                          : "text-text-muted hover:bg-bg-surface hover:text-text-primary"
+                          ? "bg-action-primary-bg text-text-inverse"
+                          : "text-text-muted hover:bg-surface-card hover:text-text-primary"
                       }`}
                       aria-current={active ? "page" : undefined}
                     >
@@ -1026,20 +1026,20 @@ export default function SourceSubscriptionsView() {
           </div>
 
           {message ? (
-            <div className="mb-4 rounded-xl border border-border bg-bg-surface/95 px-4 py-3 text-sm text-text-muted shadow-lg backdrop-blur-xl">
+            <div className="mb-4 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-sm text-text-muted shadow-lg backdrop-blur-xl">
               {message}
             </div>
           ) : null}
 
           {isDiscoverMode ? (
             <div className="flex min-h-0 flex-1 flex-col gap-4">
-              <div className="rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl md:p-5">
+              <div className="rounded-2xl border border-border bg-surface-card/95 p-4 shadow-xl backdrop-blur-xl md:p-5">
                 {isMobileDiscoverLayout && isMobileDiscoverSearchCollapsed ? (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setIsMobileDiscoverSearchCollapsed(false)}
-                      className="inline-flex min-h-10 flex-1 items-center justify-between gap-2 rounded-xl border border-border bg-bg-elevated px-3 py-2 text-left text-xs font-semibold text-text-secondary"
+                      className="inline-flex min-h-10 flex-1 items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2 text-left text-xs font-semibold text-text-secondary"
                     >
                       <span className="inline-flex min-w-0 items-center gap-2">
                         <Search className="h-3.5 w-3.5 shrink-0" />
@@ -1051,7 +1051,7 @@ export default function SourceSubscriptionsView() {
                       </span>
                       <ChevronDown className="h-4 w-4 shrink-0 -rotate-90" />
                     </button>
-                    <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 text-[11px] font-semibold text-text-secondary">
+                    <span className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1 text-[11px] font-semibold text-text-secondary">
                       {filteredDiscoverItems.length}
                     </span>
                   </div>
@@ -1070,13 +1070,13 @@ export default function SourceSubscriptionsView() {
                             setDiscoverInput(event.target.value)
                           }
                           placeholder="Search source providers..."
-                          className="w-full rounded-xl border border-border bg-bg-elevated py-2 pl-9 pr-10 text-sm text-text-primary"
+                          className="w-full rounded-xl border border-border bg-surface-raised py-2 pl-9 pr-10 text-sm text-text-primary"
                         />
                         {discoverInput || discoverQuery ? (
                           <button
                             type="button"
                             onClick={handleClearDiscoverSearch}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-muted transition-colors hover:bg-bg-surface hover:text-text-primary"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary"
                             aria-label="Clear search"
                           >
                             <X className="h-3.5 w-3.5" />
@@ -1085,7 +1085,7 @@ export default function SourceSubscriptionsView() {
                       </div>
                       <button
                         type="submit"
-                        className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-accent-primary px-3 py-2 text-xs font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                        className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-action-primary-bg px-3 py-2 text-xs font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                         disabled={discoverLoading}
                       >
                         {discoverLoading ? (
@@ -1096,14 +1096,14 @@ export default function SourceSubscriptionsView() {
                     </form>
 
                     <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 font-semibold text-text-secondary">
+                      <span className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1 font-semibold text-text-secondary">
                         {filteredDiscoverItems.length} visible
                       </span>
-                      <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 font-semibold text-text-secondary">
+                      <span className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1 font-semibold text-text-secondary">
                         {subscribedVisibleDiscoverCount} subscribed
                       </span>
                       {discoverQuery ? (
-                        <span className="rounded-full border border-accent-primary/25 bg-accent-primary/10 px-2.5 py-1 font-semibold text-accent-primary">
+                        <span className="rounded-full border border-action-primary-bg/25 bg-action-primary-bg/10 px-2.5 py-1 font-semibold text-action-primary-bg">
                           Query: {discoverQuery}
                         </span>
                       ) : null}
@@ -1122,8 +1122,8 @@ export default function SourceSubscriptionsView() {
                           }
                           className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:px-3 sm:text-xs ${
                             discoverSourceTypeFilter === value
-                              ? "border-accent-primary bg-accent-primary text-text-inverse"
-                              : "border-border-default bg-bg-surface text-text-secondary"
+                              ? "border-action-primary-bg bg-action-primary-bg text-text-inverse"
+                              : "border-border-default bg-surface-card text-text-secondary"
                           }`}
                         >
                           {label} ({discoverCountByType[value]})
@@ -1159,7 +1159,7 @@ export default function SourceSubscriptionsView() {
                     }
                   />
                 ) : (
-                  <div className="flex h-full min-h-0 items-center rounded-[1.2rem] border border-dashed border-border-default bg-bg-surface/75 p-4 text-sm text-text-muted">
+                  <div className="flex h-full min-h-0 items-center rounded-[1.2rem] border border-dashed border-border-default bg-surface-card/75 p-4 text-sm text-text-muted">
                     {discoverQuery
                       ? "No sources matched this query. Try clearing search or switching source type."
                       : "No sources in this category."}
@@ -1169,7 +1169,7 @@ export default function SourceSubscriptionsView() {
             </div>
           ) : effectiveSubscriptions.length > 0 ? (
             <>
-              <div className="relative z-40 mb-5 rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl">
+              <div className="relative z-40 mb-5 rounded-2xl border border-border bg-surface-card/95 p-4 shadow-xl backdrop-blur-xl">
                 <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                   <div className="w-full md:max-w-xl">
                     <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted">
@@ -1193,7 +1193,7 @@ export default function SourceSubscriptionsView() {
                     <button
                       type="button"
                       onClick={() => void handleRefresh()}
-                      className="inline-flex h-10 items-center justify-center rounded-full border border-accent-primary/40 bg-accent-primary px-5 text-sm font-semibold text-text-inverse shadow-lg shadow-accent-primary/20"
+                      className="inline-flex h-10 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg px-5 text-sm font-semibold text-text-inverse shadow-lg shadow-action-primary-bg/20"
                       disabled={loading}
                     >
                       Refresh Shelf
@@ -1203,7 +1203,7 @@ export default function SourceSubscriptionsView() {
               </div>
 
               {isPodcastSourceActive ? (
-                <div className="rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl">
+                <div className="rounded-2xl border border-border bg-surface-card/95 p-4 shadow-xl backdrop-blur-xl">
                   <PodcastChannelDiscovery
                     compact
                     onNotify={(msg) => {
@@ -1212,20 +1212,20 @@ export default function SourceSubscriptionsView() {
                   />
                 </div>
               ) : shelfLoading && shelfItems.length === 0 ? (
-                <div className="flex min-h-[16rem] items-center justify-center rounded-2xl border border-border bg-bg-surface/95 p-6 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+                <div className="flex min-h-[16rem] items-center justify-center rounded-2xl border border-border bg-surface-card/95 p-6 text-sm text-text-muted shadow-xl backdrop-blur-xl">
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Loading shelf items...
                   </span>
                 </div>
               ) : shelfItems.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-border-default bg-bg-surface/85 p-6 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+                <div className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-xl backdrop-blur-xl">
                   No items in this source shelf yet.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {shelfLoading ? (
-                    <div className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-surface/90 px-3 py-1 text-xs font-medium text-text-muted">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card/90 px-3 py-1 text-xs font-medium text-text-muted">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       Updating shelf in background...
                     </div>
@@ -1247,7 +1247,7 @@ export default function SourceSubscriptionsView() {
               )}
             </>
           ) : (
-            <div className="rounded-2xl border border-border bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl">
+            <div className="rounded-2xl border border-border bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl">
               <h2 className="text-lg font-semibold text-text-primary">
                 No subscribed sources
               </h2>

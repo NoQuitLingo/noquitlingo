@@ -1253,8 +1253,8 @@ const styles = StyleSheet.create({
   },
   summaryPill: {
     alignSelf: "center",
-    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.24),
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.24),
     borderRadius: 999,
     borderWidth: 1,
     marginTop: 14,
@@ -1262,12 +1262,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   summaryText: {
-    color: colorTokens.semantic.warning,
+    color: colorTokens.status.warning,
     fontSize: 11,
     fontWeight: "700",
   },
   chunkMarker: {
-    color: colorTokens.semantic.warning,
+    color: colorTokens.status.warning,
     fontFamily: "monospace",
     fontSize: 10,
     letterSpacing: 0.6,
@@ -1281,7 +1281,7 @@ const styles = StyleSheet.create({
     paddingTop: 34,
   },
   eyebrow: {
-    color: colorTokens.semantic.warning,
+    color: colorTokens.status.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.2,
@@ -1297,7 +1297,7 @@ const styles = StyleSheet.create({
     lineHeight: 38,
   },
   meta: {
-    borderTopColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12),
+    borderTopColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
     borderTopWidth: 1,
     color: colorTokens.text.muted,
     fontFamily: "monospace",

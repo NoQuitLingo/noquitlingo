@@ -33,8 +33,8 @@ const transcriptRowStyles = StyleSheet.create({
     borderLeftWidth: 4,
   },
   active: {
-    backgroundColor: colorTokens.bg.surface,
-    borderLeftColor: colorTokens.accent.primaryHex,
+    backgroundColor: colorTokens.surface.card,
+    borderLeftColor: colorTokens.action.primaryBg,
   },
   inactive: {
     backgroundColor: "transparent",
@@ -102,7 +102,7 @@ export function StudyBasketDrawerContent({
         {lookupItems.map((item) => (
           <View
             key={item.key}
-            className="mb-2 rounded-lg border border-border-default bg-bg-surface p-2"
+            className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
             style={nativeWindFallbacks.borderDefault}
           >
             <View className="flex-row items-center justify-between gap-2">
@@ -122,7 +122,7 @@ export function StudyBasketDrawerContent({
                 </Text>
               </View>
               <TouchableOpacity
-                className="h-8 px-2 rounded border border-border-default bg-bg-elevated items-center justify-center"
+                className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
                 onPress={() => onRemoveLookup(item.key)}
               >
@@ -130,7 +130,7 @@ export function StudyBasketDrawerContent({
               </TouchableOpacity>
             </View>
             <TouchableOpacity
-              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-bg-elevated"
+              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onFocusLookup(item)}
             >
@@ -154,7 +154,7 @@ export function StudyBasketDrawerContent({
         {bookmarkedSentences.map((item) => (
           <View
             key={item.id}
-            className="mb-2 rounded-lg border border-border-default bg-bg-surface p-2"
+            className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
             style={nativeWindFallbacks.borderDefault}
           >
             <View className="flex-row items-start justify-between gap-2">
@@ -162,7 +162,7 @@ export function StudyBasketDrawerContent({
                 {item.text}
               </Text>
               <TouchableOpacity
-                className="h-8 px-2 rounded border border-border-default bg-bg-elevated items-center justify-center"
+                className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
                 onPress={() => onRemoveBookmark(item.id)}
               >
@@ -170,7 +170,7 @@ export function StudyBasketDrawerContent({
               </TouchableOpacity>
             </View>
             <TouchableOpacity
-              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-bg-elevated"
+              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onFocusBookmark(item)}
             >
@@ -194,7 +194,7 @@ export function StudyBasketDrawerContent({
         {unclearMarks.map((mark) => (
           <View
             key={mark.id}
-            className="mb-2 rounded-lg border border-border-default bg-bg-surface p-2"
+            className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
             style={nativeWindFallbacks.borderDefault}
           >
             <View className="flex-row items-center justify-between gap-2">
@@ -202,7 +202,7 @@ export function StudyBasketDrawerContent({
                 {formatStudyBasketTime(mark.markTime)}
               </Text>
               <TouchableOpacity
-                className="h-8 px-2 rounded border border-border-default bg-bg-elevated items-center justify-center"
+                className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
                 onPress={() => onRemoveUnclearMark(mark.id)}
               >
@@ -213,7 +213,7 @@ export function StudyBasketDrawerContent({
               {mark.text || "(No transcript text)"}
             </Text>
             <TouchableOpacity
-              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-bg-elevated"
+              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onPlayUnclearMark(mark)}
             >
@@ -263,7 +263,7 @@ export function FocusUnclearPanel({
 }) {
   return (
     <View
-      className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+      className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-row items-center justify-between mb-2">
@@ -280,29 +280,29 @@ export function FocusUnclearPanel({
       <View className="flex-row flex-wrap gap-2 mb-3">
         {focusListeningQuickMarkEnabled ? (
           <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-accent-warning/10 border border-accent-warning/30"
+            className="px-3 py-2 rounded-lg bg-status-warning-fg/10 border border-status-warning-fg/30"
             style={nativeWindFallbacks.warningSoft}
             onPress={onMarkUnclear}
           >
-            <Text className="text-accent-warning text-xs font-bold uppercase">
+            <Text className="text-status-warning-fg text-xs font-bold uppercase">
               Mark Unclear
             </Text>
           </TouchableOpacity>
         ) : null}
         <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
+          className="px-3 py-2 rounded-lg bg-action-info-bg/10 border border-action-info-bg/30"
           style={nativeWindFallbacks.infoSoft}
           onPress={() => void onFocusReplay()}
         >
           <View className="flex-row items-center">
-            <Repeat size={12} color={colorTokens.semantic.info} />
-            <Text className="text-accent-info text-xs font-bold uppercase ml-1">
+            <Repeat size={12} color={colorTokens.status.info} />
+            <Text className="text-action-info-bg text-xs font-bold uppercase ml-1">
               Focus Replay
             </Text>
           </View>
         </TouchableOpacity>
         <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => void onReplayNextUnclear()}
         >
@@ -312,12 +312,12 @@ export function FocusUnclearPanel({
         </TouchableOpacity>
         {normalizedSourceType === "podcast" && unclearMarks.length > 0 ? (
           <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
+            className="px-3 py-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/30"
             style={nativeWindFallbacks.primarySoft}
             disabled={enqueuePodcastReviewPending}
             onPress={onEnqueuePodcastReview}
           >
-            <Text className="text-accent-primary text-xs font-bold uppercase">
+            <Text className="text-action-primary-bg text-xs font-bold uppercase">
               Add To Podcast Review
             </Text>
           </TouchableOpacity>
@@ -331,7 +331,7 @@ export function FocusUnclearPanel({
 
       <View className="flex-row items-center gap-2">
         <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
           style={nativeWindFallbacks.borderDefault}
           onPress={() =>
             onSetUnclearMarkAutoReplayCount(
@@ -344,7 +344,7 @@ export function FocusUnclearPanel({
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
           style={nativeWindFallbacks.borderDefault}
           onPress={() =>
             onSetUnclearMarkAutoReplayCount(
@@ -368,7 +368,7 @@ export function FocusUnclearPanel({
               Queue persists for this content
             </Text>
             <TouchableOpacity
-              className="px-2 py-1 rounded border border-border-default bg-bg-elevated"
+              className="px-2 py-1 rounded border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
               onPress={onClearUnclearMarks}
             >
@@ -380,7 +380,7 @@ export function FocusUnclearPanel({
           {unclearMarks.map((mark) => (
             <View
               key={mark.id}
-              className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
+              className="mb-2 bg-surface-raised border border-border-default rounded-lg p-2.5"
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-muted text-[10px] mb-0.5">
@@ -394,7 +394,7 @@ export function FocusUnclearPanel({
               </Text>
               <View className="flex-row flex-wrap gap-2 mt-2">
                 <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
+                  className="px-2.5 py-1.5 rounded bg-action-info-bg/10 border border-action-info-bg/30"
                   style={nativeWindFallbacks.infoSoft}
                   onPress={async () => {
                     const target = findSegmentForMark(mark);
@@ -410,12 +410,12 @@ export function FocusUnclearPanel({
                     await startSegmentReplay(target, target.id);
                   }}
                 >
-                  <Text className="text-accent-info text-[10px] font-bold uppercase">
+                  <Text className="text-action-info-bg text-[10px] font-bold uppercase">
                     Replay
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
+                  className="px-2.5 py-1.5 rounded bg-surface-canvas border border-border-default"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() => removeUnclearMark(mark.id)}
                 >
@@ -441,7 +441,7 @@ export function CollocationPanel({
 }) {
   return (
     <View
-      className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+      className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-row items-center justify-between mb-2">
@@ -478,7 +478,7 @@ function CollectedSentenceCard({
 }) {
   return (
     <View
-      className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
+      className="mb-2 bg-surface-raised border border-border-default rounded-lg p-2.5"
       style={nativeWindFallbacks.borderDefault}
     >
       <Text className="text-text-muted text-[10px] mb-1">
@@ -495,28 +495,28 @@ function CollectedSentenceCard({
       </Text>
       <View className="flex-row flex-wrap gap-2">
         <TouchableOpacity
-          className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
+          className="px-2.5 py-1.5 rounded bg-action-info-bg/10 border border-action-info-bg/30"
           style={nativeWindFallbacks.infoSoft}
           disabled={addToReviewPending}
           onPress={onAddToReview}
         >
-          <Text className="text-accent-info text-[10px] font-bold uppercase">
+          <Text className="text-action-info-bg text-[10px] font-bold uppercase">
             Add to Review
           </Text>
         </TouchableOpacity>
         {onFocus ? (
           <TouchableOpacity
-            className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
+            className="px-2.5 py-1.5 rounded bg-action-primary-bg/10 border border-action-primary-bg/30"
             style={nativeWindFallbacks.primarySoft}
             onPress={onFocus}
           >
-            <Text className="text-accent-primary text-[10px] font-bold uppercase">
+            <Text className="text-action-primary-bg text-[10px] font-bold uppercase">
               Focus
             </Text>
           </TouchableOpacity>
         ) : null}
         <TouchableOpacity
-          className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
+          className="px-2.5 py-1.5 rounded bg-surface-canvas border border-border-default"
           style={nativeWindFallbacks.borderDefault}
           onPress={onRemove}
         >
@@ -563,7 +563,7 @@ export function StudyBasketPanel({
 }) {
   return (
     <View
-      className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+      className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-row items-center justify-between mb-2">
@@ -572,13 +572,13 @@ export function StudyBasketPanel({
       </View>
       <View className="flex-row flex-wrap gap-2 mb-3">
         <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
+          className="px-3 py-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/30"
           style={nativeWindFallbacks.primarySoft}
           onPress={onAddSelectionToBasket}
         >
           <View className="flex-row items-center">
             <Plus size={12} color={colorTokens.text.primary} />
-            <Text className="text-accent-primary text-xs font-bold uppercase ml-1">
+            <Text className="text-action-primary-bg text-xs font-bold uppercase ml-1">
               Add Selection
             </Text>
           </View>
@@ -586,8 +586,8 @@ export function StudyBasketPanel({
         <TouchableOpacity
           className={`px-3 py-2 rounded-lg border ${
             selectedSegmentBookmarked
-              ? "bg-accent-info/10 border-accent-info/30"
-              : "bg-bg-elevated border-border-default"
+              ? "bg-action-info-bg/10 border-action-info-bg/30"
+              : "bg-surface-raised border-border-default"
           }`}
           style={
             selectedSegmentBookmarked
@@ -601,14 +601,14 @@ export function StudyBasketPanel({
               size={12}
               color={
                 selectedSegmentBookmarked
-                  ? colorTokens.semantic.info
+                  ? colorTokens.status.info
                   : colorTokens.text.secondary
               }
             />
             <Text
               className={`text-xs font-bold uppercase ml-1 ${
                 selectedSegmentBookmarked
-                  ? "text-accent-info"
+                  ? "text-action-info-bg"
                   : "text-text-secondary"
               }`}
             >
@@ -618,19 +618,19 @@ export function StudyBasketPanel({
         </TouchableOpacity>
         {studyBasket.length > 0 || bookmarkedSentencesCount > 0 ? (
           <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
+            className="px-3 py-2 rounded-lg bg-action-info-bg/10 border border-action-info-bg/30"
             style={nativeWindFallbacks.infoSoft}
             disabled={addCollectedToReviewPending}
             onPress={onAddCollectedToReview}
           >
-            <Text className="text-accent-info text-xs font-bold uppercase">
+            <Text className="text-action-info-bg text-xs font-bold uppercase">
               Add All To Review
             </Text>
           </TouchableOpacity>
         ) : null}
         {studyBasket.length > 0 ? (
           <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+            className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
             style={nativeWindFallbacks.borderDefault}
             onPress={onClearStudyBasket}
           >
@@ -672,7 +672,7 @@ export function SavedSentencesPanel({
 }) {
   return (
     <View
-      className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+      className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-row items-center justify-between mb-2">
@@ -737,13 +737,13 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
         <View className="flex-row items-center gap-2">
           <Text
             className={`text-xs font-mono ${
-              selected ? "text-accent-primary font-bold" : "text-text-muted"
+              selected ? "text-action-primary-bg font-bold" : "text-text-muted"
             }`}
           >
             {Math.floor(segment.startTime)}s
           </Text>
           {selected ? (
-            <View className="h-1.5 w-1.5 rounded-full bg-accent-primary" />
+            <View className="h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
           ) : null}
         </View>
         <View className="flex-row items-center gap-2">
@@ -758,7 +758,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
               accessibilityLabel={
                 isBookmarked ? "Remove saved sentence" : "Save sentence"
               }
-              className="h-7 w-7 rounded-md border bg-bg-surface border-border-default items-center justify-center"
+              className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
               style={
                 isBookmarked
                   ? nativeWindFallbacks.primarySoft

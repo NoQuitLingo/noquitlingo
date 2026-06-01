@@ -43,7 +43,7 @@ export const AUIHydrator = ({ packet, onInteract }: AUIHydratorProps) => {
   if (!Component) {
     // Fallback if component code not found on client
     return (
-      <div className="p-4 border border-border rounded bg-bg-surface text-text-secondary">
+      <div className="p-4 border border-border rounded bg-surface-card text-text-secondary">
         <p className="mb-2 text-xs uppercase tracking-widest text-text-muted">
           AUI Fallback
         </p>
@@ -56,7 +56,7 @@ export const AUIHydrator = ({ packet, onInteract }: AUIHydratorProps) => {
 
   return (
     <Suspense
-      fallback={<div className="animate-pulse h-20 bg-bg-surface rounded" />}
+      fallback={<div className="animate-pulse h-20 bg-surface-card rounded" />}
     >
       <div className="aui-container my-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
         <Component

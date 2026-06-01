@@ -100,7 +100,7 @@ export function VisualReadingCollectionPanel({
       collectionTitle={collectionTitle}
       emptyContent={
         <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-action-primary-bg">
             <Images className="h-6 w-6" />
           </div>
           <p className="text-base font-bold text-text-primary">

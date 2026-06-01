@@ -33,14 +33,14 @@ export function VoicePracticeStorySurface({
   errorMessage,
 }: VoicePracticeStorySurfaceProps) {
   return (
-    <View className="flex-1 bg-bg-base" style={[surfaceStyles.page, styles.shell]}>
-      <View className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface" style={nativeWindFallbacks.borderBottomDefault}>
+    <View className="flex-1 bg-surface-canvas" style={[surfaceStyles.page, styles.shell]}>
+      <View className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card" style={nativeWindFallbacks.borderBottomDefault}>
         <View className="flex-row items-center">
           <Zap size={20} color={colorTokens.text.primary} fill={status === "disconnected" ? "none" : colorTokens.text.primary} />
           <Text className="text-text-primary font-bold ml-2 font-mono">NEURAL LINK</Text>
         </View>
         <View className="flex-row items-center">
-          <View className="w-9 h-9 rounded-full items-center justify-center bg-bg-base border border-border-default mr-3" style={nativeWindFallbacks.borderDefault}>
+          <View className="w-9 h-9 rounded-full items-center justify-center bg-surface-canvas border border-border-default mr-3" style={nativeWindFallbacks.borderDefault}>
             <Beaker size={16} color={colorTokens.text.primary} />
           </View>
           <View style={[styles.statusDot, status === "disconnected" ? styles.dotDisconnected : status === "connecting" ? styles.dotConnecting : styles.dotReady]} />
@@ -51,8 +51,8 @@ export function VoicePracticeStorySurface({
       <ScrollView className="flex-1 px-4 py-4" contentContainerStyle={styles.transcriptContent}>
         {errorMessage ? (
           <View className="border rounded-2xl p-4 mb-4" style={nativeWindFallbacks.dangerSoft}>
-            <Text className="text-accent-danger font-bold mb-1">Connection interrupted</Text>
-            <Text className="text-accent-danger text-xs leading-5">{errorMessage}</Text>
+            <Text className="text-action-destructive-bg font-bold mb-1">Connection interrupted</Text>
+            <Text className="text-action-destructive-bg text-xs leading-5">{errorMessage}</Text>
           </View>
         ) : null}
 
@@ -74,23 +74,23 @@ export function VoicePracticeStorySurface({
         ))}
       </ScrollView>
 
-      <View className="p-6 pb-8 bg-bg-surface border-t border-border-default items-center" style={nativeWindFallbacks.borderTopDefault}>
+      <View className="p-6 pb-8 bg-surface-card border-t border-border-default items-center" style={nativeWindFallbacks.borderTopDefault}>
         {status === "disconnected" ? (
           <DisconnectedControls practiceMode={practiceMode} topic={topic} tense={tense} readingSources={readingSources} />
         ) : null}
 
         {status === "disconnected" ? (
-          <Pressable className="w-full bg-accent-primary py-4 rounded-full flex-row items-center justify-center" style={styles.connectButton}>
+          <Pressable className="w-full bg-action-primary-bg py-4 rounded-full flex-row items-center justify-center" style={styles.connectButton}>
             <Mic size={24} color={colorTokens.text.inverse} />
-            <Text className="text-bg-base font-bold text-lg ml-2">{practiceMode === "reading" ? "START READING MODE" : "CONNECT"}</Text>
+            <Text className="text-action-primary-fg font-bold text-lg ml-2">{practiceMode === "reading" ? "START READING MODE" : "CONNECT"}</Text>
           </Pressable>
         ) : (
           <View className="flex-row items-center gap-6 w-full justify-center">
-            <View className="w-12 h-12 rounded-full bg-bg-elevated border border-border-default items-center justify-center" style={nativeWindFallbacks.borderDefault}>
-              <X size={20} color={colorTokens.semantic.danger} />
+            <View className="w-12 h-12 rounded-full bg-surface-raised border border-border-default items-center justify-center" style={nativeWindFallbacks.borderDefault}>
+              <X size={20} color={colorTokens.status.error} />
             </View>
             <View className="w-24 h-24 rounded-full items-center justify-center border-4" style={status === "listening" ? nativeWindFallbacks.dangerSelected : status === "speaking" ? nativeWindFallbacks.infoSelected : nativeWindFallbacks.primarySelected}>
-              {status === "listening" ? <Mic size={40} color={colorTokens.semantic.danger} /> : status === "speaking" ? <Volume2 size={40} color={colorTokens.accent.infoHex} /> : <Mic size={40} color={colorTokens.text.primary} />}
+              {status === "listening" ? <Mic size={40} color={colorTokens.status.error} /> : status === "speaking" ? <Volume2 size={40} color={colorTokens.action.infoBg} /> : <Mic size={40} color={colorTokens.text.primary} />}
             </View>
             <View className="w-12 h-12" />
           </View>
@@ -110,12 +110,12 @@ function DisconnectedControls({ practiceMode, topic, tense, readingSources }: { 
         <ModeChip label="Reading-Linked" active={practiceMode === "reading"} tone="info" />
       </View>
       {practiceMode === "reading" ? (
-        <View className="mb-4 rounded-2xl border border-border-default bg-bg-elevated p-3" style={nativeWindFallbacks.borderDefault}>
+        <View className="mb-4 rounded-2xl border border-border-default bg-surface-raised p-3" style={nativeWindFallbacks.borderDefault}>
           <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">Reading Source</Text>
           {readingSources.length === 0 ? (
             <View>
               <Text className="text-text-muted text-sm leading-6">No recent reading source yet. Open a reading session first, then come back for content-linked speaking practice.</Text>
-              <View className="self-start mt-3 rounded-lg border border-border-default bg-bg-base px-3 py-2" style={nativeWindFallbacks.borderDefault}>
+              <View className="self-start mt-3 rounded-lg border border-border-default bg-surface-canvas px-3 py-2" style={nativeWindFallbacks.borderDefault}>
                 <View className="flex-row items-center">
                   <BookOpen size={14} color={colorTokens.text.primary} />
                   <Text className="text-text-primary text-xs font-bold uppercase ml-2">Open Reading</Text>
@@ -159,7 +159,7 @@ function ModeChip({ label, active, tone }: { label: string; active: boolean; ton
   const activeStyle = tone === "primary" ? nativeWindFallbacks.primarySelected : nativeWindFallbacks.infoSelected;
   return (
     <View className="px-3 py-2 rounded-lg border" style={active ? activeStyle : nativeWindFallbacks.borderDefault}>
-      <Text className={`text-[10px] font-bold uppercase ${active ? (tone === "primary" ? "text-accent-primary" : "text-accent-info") : "text-text-muted"}`}>{label}</Text>
+      <Text className={`text-[10px] font-bold uppercase ${active ? (tone === "primary" ? "text-action-primary-bg" : "text-action-info-bg") : "text-text-muted"}`}>{label}</Text>
     </View>
   );
 }
@@ -168,14 +168,14 @@ const styles = StyleSheet.create({
   shell: { minHeight: 620 },
   transcriptContent: { paddingBottom: 20 },
   emptyState: { alignItems: "center", justifyContent: "center", marginTop: 80, opacity: 0.7 },
-  userBubble: { backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.16) },
-  coachBubble: { backgroundColor: colorTokens.bg.elevated },
+  userBubble: { backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.16) },
+  coachBubble: { backgroundColor: colorTokens.surface.raised },
   transcriptText: { fontSize: 15, lineHeight: 23 },
-  userText: { color: colorTokens.accent.primaryHex },
+  userText: { color: colorTokens.action.primaryBg },
   coachText: { color: colorTokens.text.secondary },
   statusDot: { borderRadius: 999, height: 8, marginRight: 8, width: 8 },
-  dotDisconnected: { backgroundColor: colorTokens.semantic.danger },
-  dotConnecting: { backgroundColor: colorTokens.semantic.warning },
-  dotReady: { backgroundColor: colorTokens.semantic.success },
-  connectButton: { shadowColor: colorTokens.accent.primaryHex, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
+  dotDisconnected: { backgroundColor: colorTokens.status.error },
+  dotConnecting: { backgroundColor: colorTokens.status.warning },
+  dotReady: { backgroundColor: colorTokens.status.success },
+  connectButton: { shadowColor: colorTokens.action.primaryBg, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
 });

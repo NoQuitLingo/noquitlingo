@@ -97,7 +97,7 @@ interface AudioSegment {
 }
 
 export const WORD_INSPECTOR_SHELL_CLASSNAME =
-  "w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-bg-surface shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-[70] shadow-card rounded-t-2xl md:rounded-none";
+  "w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-surface-card shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-[70] shadow-card rounded-t-2xl md:rounded-none";
 
 const STUDY_BASKET_JUMP_COLLLOCATION_DEFER_MS = 600;
 
@@ -1333,9 +1333,9 @@ export default function UnifiedPlayerView() {
 
   if (loading) {
     return (
-      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
         <div className="text-center space-y-4">
-          <Loader2 className="w-8 h-8 animate-spin text-accent-primary mx-auto" />
+          <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg mx-auto" />
           <p className="text-text-muted text-sm">Loading content...</p>
         </div>
       </div>
@@ -1344,13 +1344,13 @@ export default function UnifiedPlayerView() {
 
   if (error) {
     return (
-      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
         <div className="text-center space-y-4 max-w-md px-6">
-          <AlertCircle className="w-12 h-12 text-semantic-danger mx-auto" />
-          <p className="text-semantic-danger font-mono">{error}</p>
+          <AlertCircle className="w-12 h-12 text-status-error-fg mx-auto" />
+          <p className="text-status-error-fg font-mono">{error}</p>
           <button
             onClick={() => navigate(-1)}
-            className="text-accent-primary hover:underline font-mono text-sm uppercase tracking-wider"
+            className="text-action-primary-bg hover:underline font-mono text-sm uppercase tracking-wider"
           >
             Go Back
           </button>
@@ -1370,14 +1370,14 @@ export default function UnifiedPlayerView() {
         audioState.currentTime >= Math.max(audioState.duration - 1, 0)));
 
   return (
-    <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-bg-base">
+    <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-surface-canvas">
       {/* Header */}
-      <header className="relative z-20 shrink-0 border-b border-border-default bg-bg-base/90 pt-px backdrop-blur-xl">
+      <header className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 pt-px backdrop-blur-xl">
         <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
           <div className="flex items-center gap-2.5 sm:gap-4">
             <button
               onClick={() => navigate(-1)}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all group"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all group"
             >
               <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
             </button>
@@ -1393,7 +1393,7 @@ export default function UnifiedPlayerView() {
               )}
             </div>
 
-            <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-bg-surface rounded border border-border">
+            <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-surface-card rounded border border-border">
               {sourceType === "podcast"
                 ? focusListening
                   ? "Focused Listening"

@@ -15,12 +15,12 @@ export default function DebugIndexView() {
   const tools = getVisibleDebugTools(import.meta.env.DEV);
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary">
+    <div className="min-h-screen bg-surface-canvas text-text-primary">
       <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-10 md:px-10">
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate("/nav")}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-bg-surface text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -39,12 +39,12 @@ export default function DebugIndexView() {
               <Link
                 key={tool.path}
                 to={tool.path}
-                className="group rounded-2xl border border-border bg-bg-surface p-5 transition hover:border-accent-primary/40 hover:bg-bg-elevated"
+                className="group rounded-2xl border border-border bg-surface-card p-5 transition hover:border-action-primary-bg/40 hover:bg-surface-raised"
               >
-                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary">
+                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-action-primary-bg/10 text-action-primary-bg">
                   <Icon className="h-5 w-5" />
                 </div>
-                <h2 className="text-lg font-semibold group-hover:text-accent-primary">
+                <h2 className="text-lg font-semibold group-hover:text-action-primary-bg">
                   {tool.title}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-text-secondary">

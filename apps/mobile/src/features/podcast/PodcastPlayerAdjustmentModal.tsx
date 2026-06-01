@@ -59,7 +59,7 @@ function AdjustmentStepper({
 }: StepperProps) {
   return (
     <View
-      className="flex-row items-center justify-between rounded-2xl border bg-bg-base px-3 py-3"
+      className="flex-row items-center justify-between rounded-2xl border bg-surface-canvas px-3 py-3"
       style={STYLE_BORDER_DEFAULT}
     >
       <TouchableOpacity
@@ -144,7 +144,7 @@ export function PodcastPlayerAdjustmentModal({
         style={StyleSheet.absoluteFillObject}
       />
       <View className="px-4 pb-6" pointerEvents="box-none" style={styles.sheetWrap}>
-        <View className="rounded-3xl border bg-bg-surface p-4" style={STYLE_PLAYER_FLOATING_SURFACE}>
+        <View className="rounded-3xl border bg-surface-card p-4" style={STYLE_PLAYER_FLOATING_SURFACE}>
           <View className="mb-4 flex-row items-start justify-between gap-3">
             <View className="flex-1">
               <View className="mb-2 flex-row items-center gap-2">
@@ -165,7 +165,7 @@ export function PodcastPlayerAdjustmentModal({
               accessibilityRole="button"
               accessibilityLabel="Close player settings"
               onPress={onClose}
-              className="h-9 w-9 items-center justify-center rounded-full bg-bg-base"
+              className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
             >
               <X size={18} color={colorTokens.text.muted} />
             </TouchableOpacity>
@@ -217,7 +217,7 @@ export function PodcastPlayerAdjustmentModal({
                 onIncrease={onIncreaseCaptionLookahead}
               />
               <View
-                className="mt-3 rounded-2xl border bg-bg-base px-3 py-3"
+                className="mt-3 rounded-2xl border bg-surface-canvas px-3 py-3"
                 style={STYLE_BORDER_DEFAULT}
               >
                 <Text className="text-center text-xs font-semibold text-text-muted">
@@ -233,7 +233,7 @@ export function PodcastPlayerAdjustmentModal({
                   className="mt-3 items-center rounded-2xl border px-4 py-3"
                   style={STYLE_TINT_DANGER}
                 >
-                  <Text className="text-xs font-bold uppercase tracking-widest text-semantic-danger">
+                  <Text className="text-xs font-bold uppercase tracking-widest text-status-error-fg">
                     Turn off Live CC
                   </Text>
                 </TouchableOpacity>

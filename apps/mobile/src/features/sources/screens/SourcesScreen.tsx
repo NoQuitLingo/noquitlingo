@@ -671,7 +671,7 @@ export function SourcesScreen({
   return (
     <SafeAreaView
       edges={hideBack ? ["top", "left", "right"] : undefined}
-      className="flex-1 bg-bg-base"
+      className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
       <View style={styles.pageShell}>

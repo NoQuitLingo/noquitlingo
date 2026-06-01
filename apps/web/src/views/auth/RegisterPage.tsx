@@ -103,19 +103,19 @@ export default function RegisterPage() {
   };
 
   const strengthColors = [
-    "bg-semantic-danger",
-    "bg-semantic-danger/80",
-    "bg-semantic-warning",
-    "bg-semantic-success",
-    "bg-accent-primary",
+    "bg-status-error-fg",
+    "bg-status-error-fg/80",
+    "bg-status-warning-fg",
+    "bg-status-success-fg",
+    "bg-action-primary-bg",
   ];
   const strengthLabels = ["Very Weak", "Weak", "Fair", "Strong", "Very Strong"];
 
   // Show loading while checking registration status
   if (checkingStatus) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-bg-base">
-        <div className="w-12 h-12 border-4 border-accent-primary/30 border-t-accent-primary rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-surface-canvas">
+        <div className="w-12 h-12 border-4 border-action-primary-bg/30 border-t-action-primary-bg rounded-full animate-spin" />
       </div>
     );
   }
@@ -123,21 +123,21 @@ export default function RegisterPage() {
   // Show closed message if registration is disabled
   if (registrationClosed) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg-base p-4 font-sans">
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-canvas p-4 font-sans">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-1/3 right-1/4 w-[500px] h-[500px] bg-accent-secondary/10 rounded-full blur-[120px] animate-pulse" />
-          <div className="absolute bottom-1/3 left-1/4 w-[400px] h-[400px] bg-accent-primary/10 rounded-full blur-[100px] animate-pulse delay-1000" />
+          <div className="absolute top-1/3 right-1/4 w-[500px] h-[500px] bg-action-secondary-bg/10 rounded-full blur-[120px] animate-pulse" />
+          <div className="absolute bottom-1/3 left-1/4 w-[400px] h-[400px] bg-action-primary-bg/10 rounded-full blur-[100px] animate-pulse delay-1000" />
           <div className="absolute inset-0 bg-[url('/noise.svg')] opacity-[0.03]" />
         </div>
 
         <div className="relative w-full max-w-md z-10">
-          <div className="backdrop-blur-2xl bg-bg-surface/90 border border-border rounded-3xl shadow-2xl p-8 text-center relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-bg-surface/40 to-transparent pointer-events-none" />
+          <div className="backdrop-blur-2xl bg-surface-card/90 border border-border rounded-3xl shadow-2xl p-8 text-center relative overflow-hidden">
+            <div className="absolute inset-0 bg-gradient-to-br from-surface-card/40 to-transparent pointer-events-none" />
 
             <div className="relative z-10">
-              <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-semantic-warning/10 border border-semantic-warning/20 flex items-center justify-center shadow-[0_0_20px_rgba(var(--color-semantic-warning-rgb),0.1)]">
+              <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-status-warning-fg/10 border border-status-warning-fg/20 flex items-center justify-center shadow-[0_0_20px_rgba(var(--color-status-warning-fg-rgb),0.1)]">
                 <svg
-                  className="w-8 h-8 text-semantic-warning"
+                  className="w-8 h-8 text-status-warning-fg"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -159,7 +159,7 @@ export default function RegisterPage() {
               </p>
               <Link
                 to="/login"
-                className="inline-flex items-center justify-center py-3 px-8 bg-accent-primary text-text-inverse font-bold uppercase text-xs tracking-widest rounded-xl hover:bg-accent-primary/90 transition-all shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.2)] hover:scale-105"
+                className="inline-flex items-center justify-center py-3 px-8 bg-action-primary-bg text-text-inverse font-bold uppercase text-xs tracking-widest rounded-xl hover:bg-action-primary-bg/90 transition-all shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.2)] hover:scale-105"
               >
                 Back to Login
               </Link>
@@ -171,24 +171,24 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg-base p-4 font-sans">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-canvas p-4 font-sans">
       {/* Animated background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/3 right-1/4 w-[500px] h-[500px] bg-accent-secondary/10 rounded-full blur-[120px] animate-pulse" />
-        <div className="absolute bottom-1/3 left-1/4 w-[400px] h-[400px] bg-accent-primary/10 rounded-full blur-[100px] animate-pulse delay-1000" />
+        <div className="absolute top-1/3 right-1/4 w-[500px] h-[500px] bg-action-secondary-bg/10 rounded-full blur-[120px] animate-pulse" />
+        <div className="absolute bottom-1/3 left-1/4 w-[400px] h-[400px] bg-action-primary-bg/10 rounded-full blur-[100px] animate-pulse delay-1000" />
         <div className="absolute inset-0 bg-[url('/noise.svg')] opacity-[0.03]" />
       </div>
 
       {/* Register Card */}
       <div className="relative w-full max-w-md z-10">
-        <div className="backdrop-blur-2xl bg-bg-surface/90 border border-border rounded-3xl shadow-2xl p-8 md:p-10 relative overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-br from-bg-surface/40 to-transparent pointer-events-none" />
+        <div className="backdrop-blur-2xl bg-surface-card/90 border border-border rounded-3xl shadow-2xl p-8 md:p-10 relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-br from-surface-card/40 to-transparent pointer-events-none" />
 
           <div className="relative z-10">
             {/* Header */}
             <div className="text-center mb-8">
               <h1 className="text-3xl font-serif font-bold text-text-primary mb-2 tracking-tight">
-                Join <span className="text-accent-primary">LumoraLingo</span>
+                Join <span className="text-action-primary-bg">LumoraLingo</span>
               </h1>
               <p className="text-text-muted text-sm font-light">
                 Start your personalized learning journey today.
@@ -197,8 +197,8 @@ export default function RegisterPage() {
 
             {/* Error Message */}
             {error && (
-              <div className="mb-6 p-4 bg-semantic-danger/10 border border-semantic-danger/20 rounded-xl text-semantic-danger text-xs font-mono uppercase tracking-wide flex items-center gap-3">
-                <div className="w-1.5 h-1.5 rounded-full bg-semantic-danger animate-pulse" />
+              <div className="mb-6 p-4 bg-status-error-fg/10 border border-status-error-fg/20 rounded-xl text-status-error-fg text-xs font-mono uppercase tracking-wide flex items-center gap-3">
+                <div className="w-1.5 h-1.5 rounded-full bg-status-error-fg animate-pulse" />
                 {error}
               </div>
             )}
@@ -219,7 +219,7 @@ export default function RegisterPage() {
                   value={formData.email}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-bg-elevated"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
                   placeholder="your@email.com"
                 />
               </div>
@@ -237,7 +237,7 @@ export default function RegisterPage() {
                   name="username"
                   value={formData.username}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-bg-elevated"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
                   placeholder="coollearner"
                 />
               </div>
@@ -256,7 +256,7 @@ export default function RegisterPage() {
                   value={formData.password}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-bg-elevated"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
                   placeholder="Min. 8 characters"
                 />
                 {/* Password strength indicator */}
@@ -295,7 +295,7 @@ export default function RegisterPage() {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-bg-elevated"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
                   placeholder="Confirm your password"
                 />
               </div>
@@ -303,7 +303,7 @@ export default function RegisterPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 px-4 bg-accent-primary text-text-inverse font-bold uppercase text-sm tracking-widest rounded-xl hover:bg-accent-primary/90 focus:outline-none focus:ring-2 focus:ring-accent-primary/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.2)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.4)] hover:scale-[1.02] active:scale-[0.98]"
+                className="w-full py-3.5 px-4 bg-action-primary-bg text-text-inverse font-bold uppercase text-sm tracking-widest rounded-xl hover:bg-action-primary-bg/90 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.2)] hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.4)] hover:scale-[1.02] active:scale-[0.98]"
               >
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -348,7 +348,7 @@ export default function RegisterPage() {
               Already have an account?{" "}
               <Link
                 to="/login"
-                className="text-accent-primary hover:text-text-primary transition-colors font-medium hover:underline decoration-accent-primary/50 underline-offset-4"
+                className="text-action-primary-bg hover:text-text-primary transition-colors font-medium hover:underline decoration-action-primary-bg/50 underline-offset-4"
               >
                 Sign in
               </Link>

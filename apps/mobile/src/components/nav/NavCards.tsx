@@ -19,7 +19,7 @@ import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverI
 
 const navCardStyles = StyleSheet.create({
   fallbackTitleOverlay: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.8),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.8),
   },
   imageFill: {
     ...StyleSheet.absoluteFillObject,
@@ -27,17 +27,17 @@ const navCardStyles = StyleSheet.create({
     width: "100%",
   },
   pillSurfaceStrong: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.9),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
   },
   pillSurface: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.85),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.85),
   },
   problemBadge: {
-    backgroundColor: colorTokens.semantic.warning,
-    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.65),
+    backgroundColor: colorTokens.status.warning,
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.65),
   },
   progressTrack: {
-    backgroundColor: rgbaToken(colorTokens.core.whiteRgb, 0.7),
+    backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.7),
   },
 });
 
@@ -58,7 +58,7 @@ export function SectionHeader({
       </View>
       {rightLabel ? (
         <View
-          className="px-2.5 py-1 rounded-full border border-border-default bg-bg-elevated"
+          className="px-2.5 py-1 rounded-full border border-border-default bg-surface-raised"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-muted text-[10px] uppercase font-bold">
@@ -225,7 +225,7 @@ export function CoverCard({
           style={navCardStyles.progressTrack}
         >
           <View
-            className="h-full bg-accent-primary"
+            className="h-full bg-action-primary-bg"
             style={{ width: `${Math.max(progress, 4)}%` }}
           />
         </View>
@@ -312,7 +312,7 @@ export function NoHistoryTaskHero({
       </Text>
       <View className="mt-2 gap-2">
         <TouchableOpacity
-          className="rounded-2xl bg-accent-primary px-4 py-3.5 flex-row items-center justify-center"
+          className="rounded-2xl bg-action-primary-bg px-4 py-3.5 flex-row items-center justify-center"
           onPress={onStartReading}
         >
           <Text className="text-text-inverse text-sm font-semibold mr-1.5">
@@ -323,7 +323,7 @@ export function NoHistoryTaskHero({
 
         <View className="flex-row gap-2">
           <TouchableOpacity
-            className="flex-1 rounded-2xl border border-border-default bg-bg-elevated px-3 py-2.5 items-center"
+            className="flex-1 rounded-2xl border border-border-default bg-surface-raised px-3 py-2.5 items-center"
             style={nativeWindFallbacks.borderDefault}
             onPress={onStartPodcast}
           >
@@ -332,7 +332,7 @@ export function NoHistoryTaskHero({
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            className="flex-1 rounded-2xl border border-border-default bg-bg-elevated px-3 py-2.5 items-center"
+            className="flex-1 rounded-2xl border border-border-default bg-surface-raised px-3 py-2.5 items-center"
             style={nativeWindFallbacks.borderDefault}
             onPress={onStartAudiobook}
           >
@@ -351,7 +351,7 @@ export function NoHistoryTaskHero({
           Discover sources first
         </Text>
         <TouchableOpacity
-          className="mt-2 rounded-2xl border border-border-default bg-bg-elevated px-3 py-3"
+          className="mt-2 rounded-2xl border border-border-default bg-surface-raised px-3 py-3"
           style={nativeWindFallbacks.borderDefault}
           onPress={onOpenDiscover}
         >

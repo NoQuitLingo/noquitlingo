@@ -4,8 +4,8 @@ import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { statusToViewStyle } from "../../styles/status";
 
 // Keep mobile podcast detail aligned with web theme tokens.
-export const ACCENT_PRIMARY_RGB = colorTokens.accent.primaryRgb;
-export const ACCENT_PRIMARY_HEX = colorTokens.accent.primaryHex;
+export const ACCENT_PRIMARY_RGB = colorTokens.action.primaryBgRgb;
+export const ACCENT_PRIMARY_HEX = colorTokens.action.primaryBg;
 
 export const STYLE_TINT_PRIMARY: ViewStyle = statusToViewStyle("primary");
 
@@ -14,8 +14,8 @@ export const STYLE_TINT_SUCCESS: ViewStyle = statusToViewStyle("success");
 export const STYLE_TINT_DANGER: ViewStyle = statusToViewStyle("danger");
 
 export const STYLE_TINT_INFO: ViewStyle = {
-  borderColor: rgbaToken(colorTokens.semantic.infoRgb, 0.25),
-  backgroundColor: rgbaToken(colorTokens.semantic.infoRgb, 0.1),
+  borderColor: rgbaToken(colorTokens.status.infoRgb, 0.25),
+  backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
 };
 
 export const STYLE_TINT_DANGER_SOFT: ViewStyle = statusToViewStyle("dangerSoft");
@@ -26,8 +26,8 @@ export const STYLE_TINT_ACCENT_CARD: ViewStyle = {
 };
 
 export const STYLE_CURRENT_EPISODE_CARD: ViewStyle = {
-  borderColor: rgbaToken(colorTokens.accent.infoRgb, 0.35),
-  backgroundColor: colorTokens.semantic.infoContainer,
+  borderColor: rgbaToken(colorTokens.action.infoBgRgb, 0.35),
+  backgroundColor: colorTokens.status.infoContainer,
 };
 
 export const STYLE_BORDER_DEFAULT: ViewStyle = {
@@ -39,7 +39,7 @@ export const STYLE_BORDER_BOTTOM_DEFAULT: ViewStyle = {
 };
 
 export const STYLE_BORDER_SUBTLE: ViewStyle = {
-  borderColor: colorTokens.bg.subtle,
+  borderColor: colorTokens.surface.subtle,
 };
 
 export const STYLE_BORDER_PRIMARY: ViewStyle = {
@@ -47,7 +47,7 @@ export const STYLE_BORDER_PRIMARY: ViewStyle = {
 };
 
 export const STYLE_PLAYER_FLOATING_SURFACE: ViewStyle = {
-  backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.98),
+  backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.98),
   borderColor: colorTokens.border.default,
   shadowColor: colorTokens.text.primary,
   shadowOpacity: 0.14,
@@ -66,11 +66,11 @@ export const STYLE_PLAYER_PRIMARY_BUTTON: ViewStyle = {
 };
 
 export const STYLE_PLAYER_COVER_FALLBACK: ViewStyle = {
-  backgroundColor: colorTokens.bg.subtle,
+  backgroundColor: colorTokens.surface.subtle,
 };
 
 export const STYLE_PLAYER_SPEED_OPTION: ViewStyle = {
-  backgroundColor: rgbaToken(colorTokens.bg.baseRgb, 0.82),
+  backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.82),
   borderColor: colorTokens.border.default,
 };
 

@@ -1,0 +1,41 @@
+{
+  "component": {
+    "button": {
+      "primary": {
+        "bg": { "$value": "{color.action.primary.bg}", "$type": "color" },
+        "fg": { "$value": "{color.action.primary.fg}", "$type": "color" },
+        "border": { "$value": "{color.action.primary.border}", "$type": "color" },
+        "bgHover": { "$value": "{color.action.primary.bgHover}", "$type": "color" },
+        "bgPressed": { "$value": "{color.action.primary.bgPressed}", "$type": "color" },
+        "bgDisabled": { "$value": "{color.surface.subtle}", "$type": "color" },
+        "fgDisabled": { "$value": "{color.text.disabled}", "$type": "color" }
+      },
+      "secondary": {
+        "bg": { "$value": "{color.action.secondary.bg}", "$type": "color" },
+        "fg": { "$value": "{color.action.secondary.fg}", "$type": "color" },
+        "border": { "$value": "{color.action.secondary.border}", "$type": "color" },
+        "bgHover": { "$value": "{color.action.secondary.bgHover}", "$type": "color" },
+        "bgPressed": { "$value": "{color.action.secondary.bgPressed}", "$type": "color" },
+        "bgDisabled": { "$value": "{color.surface.subtle}", "$type": "color" },
+        "fgDisabled": { "$value": "{color.text.disabled}", "$type": "color" }
+      },
+      "ghost": {
+        "bg": { "$value": "{color.action.ghost.bg}", "$type": "color" },
+        "fg": { "$value": "{color.action.ghost.fg}", "$type": "color" },
+        "border": { "$value": "{color.action.ghost.border}", "$type": "color" },
+        "bgHover": { "$value": "{color.action.ghost.bgHover}", "$type": "color" },
+        "bgDisabled": { "$value": "{color.surface.subtle}", "$type": "color" },
+        "fgDisabled": { "$value": "{color.text.disabled}", "$type": "color" }
+      },
+      "destructive": {
+        "bg": { "$value": "{color.action.destructive.bg}", "$type": "color" },
+        "fg": { "$value": "{color.action.destructive.fg}", "$type": "color" },
+        "border": { "$value": "{color.action.destructive.border}", "$type": "color" },
+        "bgHover": { "$value": "{color.action.destructive.bgHover}", "$type": "color" },
+        "bgPressed": { "$value": "{color.action.destructive.bgPressed}", "$type": "color" },
+        "bgDisabled": { "$value": "{color.surface.subtle}", "$type": "color" },
+        "fgDisabled": { "$value": "{color.text.disabled}", "$type": "color" }
+      }
+    }
+  }
+}

@@ -1,10 +1,18 @@
 {
   "generatedAt": "1970-01-01T00:00:00.000Z",
-  "tokenCount": 270,
+  "tokenCount": 495,
   "sources": [
-    "tokens/component/nativewind.json",
-    "tokens/component/status.json",
-    "tokens/component/surface.json",
+    "tokens/component/badge.json",
+    "tokens/component/button.json",
+    "tokens/component/card.json",
+    "tokens/component/input.json",
+    "tokens/component/podcast.json",
+    "tokens/component/reader.json",
+    "tokens/component/review.json",
+    "tokens/component/transcript.json",
+    "tokens/engineering/nativewind.json",
+    "tokens/engineering/status.json",
+    "tokens/engineering/surface.json",
     "tokens/primitive/color.json",
     "tokens/primitive/dimension.json",
     "tokens/primitive/effect.json",
@@ -45,6 +53,7 @@
   "editableRoots": [
     "primitive",
     "semantic",
-    "component"
+    "component",
+    "engineering"
   ]
 }

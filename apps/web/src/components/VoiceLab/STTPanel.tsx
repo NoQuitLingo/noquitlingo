@@ -106,7 +106,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                 id={providerId}
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
-                className="w-full bg-bg-elevated border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-semantic-info focus:outline-none"
+                className="w-full bg-surface-raised border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-status-info-fg focus:outline-none"
               >
                 {config &&
                   Object.keys(config).map((p) => (
@@ -119,14 +119,14 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
           )}
 
           {/* Recorder */}
-          <div className="border border-dashed border-border bg-bg-elevated/50 p-8 rounded-lg text-center transition-all hover:border-text-secondary">
+          <div className="border border-dashed border-border bg-surface-raised/50 p-8 rounded-lg text-center transition-all hover:border-text-secondary">
             {!audioBlob ? (
               isRecording ? (
                 <div className="space-y-4" aria-live="polite">
-                  <div className="w-16 h-16 rounded-full bg-semantic-danger/20 flex items-center justify-center mx-auto animate-pulse">
-                    <Mic className="text-semantic-danger w-8 h-8" />
+                  <div className="w-16 h-16 rounded-full bg-status-error-fg/20 flex items-center justify-center mx-auto animate-pulse">
+                    <Mic className="text-status-error-fg w-8 h-8" />
                   </div>
-                  <p className="font-mono text-sm text-semantic-danger font-bold">
+                  <p className="font-mono text-sm text-status-error-fg font-bold">
                     Recording...
                   </p>
                   <Button
@@ -152,8 +152,8 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
               )
             ) : (
               <div className="space-y-4">
-                <div className="w-16 h-16 rounded-full bg-accent-primary/20 flex items-center justify-center mx-auto">
-                  <FileAudio className="text-accent-primary w-8 h-8" />
+                <div className="w-16 h-16 rounded-full bg-action-primary-bg/20 flex items-center justify-center mx-auto">
+                  <FileAudio className="text-action-primary-bg w-8 h-8" />
                 </div>
                 <p className="font-mono text-sm text-text-muted">
                   Audio capture ready
@@ -185,7 +185,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
         className="min-h-[300px] flex flex-col"
       >
         {transcript ? (
-          <div className="flex-grow bg-bg-elevated p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap animate-in fade-in slide-in-from-bottom-2">
+          <div className="flex-grow bg-surface-raised p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap animate-in fade-in slide-in-from-bottom-2">
             {transcript}
           </div>
         ) : (

@@ -28,7 +28,7 @@ export default function PracticeSessionRestore({
   const revision = findStep(session.steps, "revision");
 
   return (
-    <section className="rounded-[1.75rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
+    <section className="rounded-[1.75rem] border border-border bg-surface-card/90 p-5 shadow-sm">
       <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
         Saved sentence
       </p>
@@ -36,13 +36,13 @@ export default function PracticeSessionRestore({
         {session.ai_recommended_goal || session.title || "Practice session"}
       </h2>
       <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-bg-base/70 p-4">
+        <div className="rounded-2xl border border-border bg-surface-canvas/70 p-4">
           <p className="text-xs uppercase tracking-[0.2em] text-text-muted">Task</p>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
             {task?.prompt || session.ai_recommended_goal || "No task prompt saved."}
           </p>
         </div>
-        <div className="rounded-2xl border border-border bg-bg-base/70 p-4">
+        <div className="rounded-2xl border border-border bg-surface-canvas/70 p-4">
           <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
             Feedback
           </p>
@@ -52,7 +52,7 @@ export default function PracticeSessionRestore({
         </div>
       </div>
       <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-bg-base/70 p-4">
+        <div className="rounded-2xl border border-border bg-surface-canvas/70 p-4">
           <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
             Original
           </p>
@@ -60,7 +60,7 @@ export default function PracticeSessionRestore({
             {original?.user_input || "No original output saved."}
           </p>
         </div>
-        <div className="rounded-2xl border border-border bg-bg-elevated p-4">
+        <div className="rounded-2xl border border-border bg-surface-raised p-4">
           <p className="text-xs uppercase tracking-[0.2em] text-text-muted">
             Revision
           </p>
@@ -78,14 +78,14 @@ export default function PracticeSessionRestore({
         <button
           type="button"
           onClick={() => onContinueVariation(session.id)}
-          className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
+          className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
         >
           Practice from this again
         </button>
         <button
           type="button"
           onClick={onBackToHistory}
-          className="rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
+          className="rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
         >
           Past practice
         </button>

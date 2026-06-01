@@ -54,25 +54,25 @@ interface ActivityCell {
 }
 
 export const CHART_COLORS = {
-  reading: colorTokens.semantic.info,
-  review: colorTokens.semantic.warning,
-  sentence: colorTokens.semantic.success,
-  voice: colorTokens.semantic.danger,
-  podcast: colorTokens.accent.infoHex,
-  visual: colorTokens.accent.secondaryHex,
+  reading: colorTokens.status.info,
+  review: colorTokens.status.warning,
+  sentence: colorTokens.status.success,
+  voice: colorTokens.status.error,
+  podcast: colorTokens.action.infoBg,
+  visual: colorTokens.action.secondaryBg,
 };
 
 const CONTRIBUTION_COLORS = [
-  colorTokens.bg.subtle,
-  rgbaToken(colorTokens.semantic.successRgb, 0.24),
-  rgbaToken(colorTokens.semantic.successRgb, 0.46),
-  rgbaToken(colorTokens.semantic.successRgb, 0.68),
-  colorTokens.semantic.success,
+  colorTokens.surface.subtle,
+  rgbaToken(colorTokens.status.successRgb, 0.24),
+  rgbaToken(colorTokens.status.successRgb, 0.46),
+  rgbaToken(colorTokens.status.successRgb, 0.68),
+  colorTokens.status.success,
 ];
 
 const styles = StyleSheet.create({
   sectionSurface: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.95),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.95),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
   },
@@ -89,12 +89,12 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     height: 3,
-    backgroundColor: rgbaToken(colorTokens.semantic.infoRgb, 0.16),
+    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.16),
   },
   sectionIconChip: {
-    backgroundColor: rgbaToken(colorTokens.semantic.infoRgb, 0.1),
+    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
     borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.semantic.infoRgb, 0.2),
+    borderColor: rgbaToken(colorTokens.status.infoRgb, 0.2),
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 6,
@@ -286,7 +286,7 @@ export const DailyTrendChart = ({
                       height: `${barHeight}%`,
                       borderWidth: 1,
                       borderColor: active
-                        ? colorTokens.semantic.info
+                        ? colorTokens.status.info
                         : "transparent",
                     }}
                   >
@@ -580,7 +580,7 @@ export const LearningActivityHeatmap = ({
 
       {selectedCell ? (
         <View
-          className="mt-3 flex-row items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2"
+          className="mt-3 flex-row items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-primary text-xs font-mono font-bold tracking-wide">
@@ -633,29 +633,29 @@ export const PodcastRanking = ({
   const rankTone = (index: number) => {
     if (index === 0) {
       return {
-        bg: rgbaToken(colorTokens.semantic.warningRgb, 0.12),
-        border: colorTokens.semantic.warning,
+        bg: rgbaToken(colorTokens.status.warningRgb, 0.12),
+        border: colorTokens.status.warning,
       };
     }
     if (index === 1) {
       return {
-        bg: rgbaToken(colorTokens.semantic.infoRgb, 0.1),
-        border: colorTokens.semantic.info,
+        bg: rgbaToken(colorTokens.status.infoRgb, 0.1),
+        border: colorTokens.status.info,
       };
     }
     if (index === 2) {
       return {
-        bg: rgbaToken(colorTokens.semantic.successRgb, 0.1),
-        border: colorTokens.semantic.success,
+        bg: rgbaToken(colorTokens.status.successRgb, 0.1),
+        border: colorTokens.status.success,
       };
     }
-    return { bg: colorTokens.bg.subtle, border: colorTokens.border.default };
+    return { bg: colorTokens.surface.subtle, border: colorTokens.border.default };
   };
 
   return (
     <View>
       <View
-        className="flex-row items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2.5 mb-3"
+        className="flex-row items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 mb-3"
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
@@ -681,7 +681,7 @@ export const PodcastRanking = ({
         return (
           <View
             key={`${channel.feed_id}-${index}`}
-            className="rounded-2xl border border-border-default bg-bg-surface px-3.5 py-3 mb-3"
+            className="rounded-2xl border border-border-default bg-surface-card px-3.5 py-3 mb-3"
             style={nativeWindFallbacks.borderDefault}
           >
             <View className="flex-row items-center justify-between mb-2.5">
@@ -696,7 +696,7 @@ export const PodcastRanking = ({
                 </View>
 
                 <View
-                  className="w-10 h-10 rounded-lg border border-border-default bg-bg-elevated overflow-hidden items-center justify-center mr-2.5"
+                  className="w-10 h-10 rounded-lg border border-border-default bg-surface-raised overflow-hidden items-center justify-center mr-2.5"
                   style={nativeWindFallbacks.borderDefault}
                 >
                   {channel.image_url ? (
@@ -731,7 +731,7 @@ export const PodcastRanking = ({
               </View>
             </View>
 
-            <View className="h-1.5 rounded-full bg-bg-elevated overflow-hidden">
+            <View className="h-1.5 rounded-full bg-surface-raised overflow-hidden">
               <View
                 className="h-full rounded-full"
                 style={{
@@ -825,9 +825,9 @@ export const MemoryCurveChart = ({
         : "on track";
   const statusColor =
     avgDiff > 3
-      ? colorTokens.semantic.success
+      ? colorTokens.status.success
       : avgDiff < -3
-        ? colorTokens.semantic.warning
+        ? colorTokens.status.warning
         : colorTokens.text.muted;
 
   return (

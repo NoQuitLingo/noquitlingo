@@ -45,8 +45,8 @@ interface HighlightedTextProps {
 const STATUS_STYLES: Record<ContextStatus, string> = {
   unseen: "bg-text-muted/20 text-text-muted border-text-muted/30",
   learning:
-    "bg-semantic-warning/20 text-semantic-warning border-semantic-warning/30",
-  mastered: "bg-accent-primary/20 text-accent-primary border-accent-primary/30",
+    "bg-status-warning-fg/20 text-status-warning-fg border-status-warning-fg/30",
+  mastered: "bg-action-primary-bg/20 text-action-primary-bg border-action-primary-bg/30",
 };
 
 const STATUS_LABELS: Record<ContextStatus, string> = {
@@ -89,7 +89,7 @@ const HighlightedText = ({ text, word }: HighlightedTextProps) => {
         return isMatch ? (
           <mark
             key={i}
-            className="bg-neon-purple/30 text-neon-purple px-0.5 rounded font-semibold"
+            className="bg-category-review-bg/30 text-category-review-bg px-0.5 rounded font-semibold"
           >
             {part}
           </mark>
@@ -208,7 +208,7 @@ const ContextCard = ({
     <div
       className={`
       relative border rounded-lg
-      bg-bg-elevated border-border
+      bg-surface-raised border-border
       hover:border-text-secondary transition-colors
       ${compact ? "p-3" : "p-4"}
     `}
@@ -220,7 +220,7 @@ const ContextCard = ({
             {source.replace(".mdx", "")}
           </span>
           {grammar_pattern && (
-            <span className="text-xs px-1.5 py-0.5 rounded bg-semantic-info/10 text-semantic-info/70 font-mono">
+            <span className="text-xs px-1.5 py-0.5 rounded bg-status-info-fg/10 text-status-info-fg/70 font-mono">
               {grammar_pattern}
             </span>
           )}
@@ -285,8 +285,8 @@ const ContextCard = ({
               text-sm font-mono transition-all
               ${
                 isPlaying
-                  ? "bg-semantic-info/20 text-semantic-info border border-semantic-info/30"
-                  : "bg-bg-elevated border border-border text-text-muted hover:bg-bg-elevated_hover hover:text-text-primary"
+                  ? "bg-status-info-fg/20 text-status-info-fg border border-status-info-fg/30"
+                  : "bg-surface-raised border border-border text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
               }
               disabled:opacity-50
             `}
@@ -307,7 +307,7 @@ const ContextCard = ({
             className="
               flex items-center gap-1.5 px-3 py-1.5 rounded
               text-sm font-mono transition-all
-              bg-bg-elevated border border-border text-text-muted hover:bg-bg-elevated_hover hover:text-text-primary
+              bg-surface-raised border border-border text-text-muted hover:bg-surface-raisedHover hover:text-text-primary
             "
           >
             <BookOpen className="w-4 h-4" />
@@ -321,8 +321,8 @@ const ContextCard = ({
               className="
                 flex items-center gap-1.5 px-3 py-1.5 rounded
                 text-sm font-mono transition-all
-                bg-accent-primary/10 text-accent-primary 
-                hover:bg-accent-primary/20 border border-accent-primary/20
+                bg-action-primary-bg/10 text-action-primary-bg
+                hover:bg-action-primary-bg/20 border border-action-primary-bg/20
               "
             >
               <Check className="w-4 h-4" />

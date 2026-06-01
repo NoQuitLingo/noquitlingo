@@ -10,7 +10,7 @@ export function StorySection({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-bg-surface p-5 shadow-soft">
+    <section className="space-y-4 rounded-2xl border border-border bg-surface-card p-5 shadow-soft">
       <div>
         <h2 className="font-serif text-xl font-bold text-text-primary">
           {title}

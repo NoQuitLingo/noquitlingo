@@ -199,7 +199,7 @@ const DeepgramFlux = () => {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       <Card title="Configuration">
         <div className="space-y-6">
-          <div className="p-4 bg-bg-elevated rounded border border-border">
+          <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
                 Status
@@ -236,7 +236,7 @@ const DeepgramFlux = () => {
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-semantic-danger/10 border border-semantic-danger/50 text-semantic-danger text-xs rounded flex items-start gap-2">
+              <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -268,8 +268,8 @@ const DeepgramFlux = () => {
                   <span
                     className={
                       metrics.confidence > 0.8
-                        ? "text-accent-primary"
-                        : "text-semantic-warning"
+                        ? "text-action-primary-bg"
+                        : "text-status-warning-fg"
                     }
                   >
                     {(metrics.confidence * 100).toFixed(1)}%
@@ -289,16 +289,16 @@ const DeepgramFlux = () => {
         title="Real-time Transcript"
         className="min-h-[300px] flex flex-col relative"
       >
-        <div className="flex-grow bg-bg-elevated p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap h-64 overflow-y-auto">
+        <div className="flex-grow bg-surface-raised p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap h-64 overflow-y-auto">
           {transcript}
           <span className="text-text-muted italic">{interimTranscript}</span>
           {isListening && !interimTranscript && (
-            <span className="animate-pulse inline-block w-2 h-4 bg-accent-primary ml-1 align-middle"></span>
+            <span className="animate-pulse inline-block w-2 h-4 bg-action-primary-bg ml-1 align-middle"></span>
           )}
         </div>
 
         <div className="absolute top-4 right-4 flex gap-2">
-          <span className="text-xs font-mono bg-bg-base px-2 py-1 rounded border border-border text-text-muted flex items-center gap-1">
+          <span className="text-xs font-mono bg-surface-canvas px-2 py-1 rounded border border-border text-text-muted flex items-center gap-1">
             <Activity size={12} />
             WebSocket
           </span>

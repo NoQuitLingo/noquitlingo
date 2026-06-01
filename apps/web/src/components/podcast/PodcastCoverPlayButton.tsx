@@ -33,7 +33,7 @@ export default function PodcastCoverPlayButton({
       disabled={isDownloading}
       className={`relative ${sizeClassName} rounded-xl overflow-hidden border transition-all duration-300 flex-shrink-0 ${
         isCurrent
-          ? "border-accent-primary/50 shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.25)]"
+          ? "border-action-primary-bg/50 shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.25)]"
           : "border-border-default hover:border-border-hover"
       } ${isDownloading ? "cursor-default" : "hover:scale-105"}`}
       title={isDownloading ? "Downloading" : "Play"}
@@ -46,7 +46,7 @@ export default function PodcastCoverPlayButton({
           referrerPolicy="no-referrer"
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-bg-elevated text-text-muted">
+        <div className="flex h-full w-full items-center justify-center bg-surface-raised text-text-muted">
           <Music className={fallbackIconClassName} />
         </div>
       )}
@@ -54,8 +54,8 @@ export default function PodcastCoverPlayButton({
       <div
         className={`absolute inset-0 flex items-center justify-center transition-colors ${
           isCurrent
-            ? "bg-accent-primary/35"
-            : "bg-accent-primary/55 group-hover:bg-accent-primary/45"
+            ? "bg-action-primary-bg/35"
+            : "bg-action-primary-bg/55 group-hover:bg-action-primary-bg/45"
         }`}
       >
         {isDownloading ? (
@@ -77,7 +77,7 @@ export default function PodcastCoverPlayButton({
                 strokeWidth="3"
                 stroke="currentColor"
                 fill="none"
-                className="text-accent-primary"
+                className="text-action-primary-bg"
                 strokeDasharray={`${downloadProgress} 100`}
                 strokeLinecap="round"
               />
@@ -93,7 +93,7 @@ export default function PodcastCoverPlayButton({
           />
         ) : isFinished ? (
           <Check
-            className={`${iconClassName} text-semantic-success stroke-[3]`}
+            className={`${iconClassName} text-status-success-fg stroke-[3]`}
           />
         ) : (
           <Play
@@ -103,7 +103,7 @@ export default function PodcastCoverPlayButton({
       </div>
 
       {isDownloading && (
-        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded bg-accent-primary/70 px-1 text-[8px] font-mono font-bold text-text-inverse">
+        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded bg-action-primary-bg/70 px-1 text-[8px] font-mono font-bold text-text-inverse">
           {downloadProgress}%
         </span>
       )}

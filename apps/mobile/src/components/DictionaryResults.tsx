@@ -42,7 +42,7 @@ const EntryHeader = memo(function EntryHeader({
 }) {
   return (
   <View
-    className="px-4 py-3 bg-bg-elevated border-b border-border flex-row items-center gap-3 flex-wrap"
+    className="px-4 py-3 bg-surface-raised border-b border-border flex-row items-center gap-3 flex-wrap"
     style={nativeWindFallbacks.borderBottomDefault}
   >
     <Text className="font-bold text-text-primary">{entry.headword}</Text>
@@ -50,8 +50,8 @@ const EntryHeader = memo(function EntryHeader({
       <Text className="text-xs text-text-muted">#{entry.homnum}</Text>
     )}
     {entry.part_of_speech && (
-      <View className="px-2 py-0.5 bg-accent-info/15 rounded">
-        <Text className="text-accent-info text-xs">{entry.part_of_speech}</Text>
+      <View className="px-2 py-0.5 bg-action-info-bg/15 rounded">
+        <Text className="text-action-info-bg text-xs">{entry.part_of_speech}</Text>
       </View>
     )}
     {entry.pronunciation && (
@@ -87,8 +87,8 @@ const SenseItem = memo(function SenseItem({
   return (
   <View className="space-y-2">
     <View className="flex-row items-start gap-2">
-      <View className="w-6 h-6 rounded-full bg-accent-primary/20 items-center justify-center">
-        <Text className="text-accent-primary text-xs font-bold">{index}</Text>
+      <View className="w-6 h-6 rounded-full bg-action-primary-bg/20 items-center justify-center">
+        <Text className="text-action-primary-bg text-xs font-bold">{index}</Text>
       </View>
       <View className="flex-1">
         {sense.grammar && (
@@ -133,8 +133,8 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
     </Text>
     <View className="space-y-2">
       {phrasalVerbs.map((pv, pvIdx) => (
-        <View key={pvIdx} className="p-2 bg-bg-elevated rounded">
-          <Text className="font-bold text-accent-primary">{pv.phrase}</Text>
+        <View key={pvIdx} className="p-2 bg-surface-raised rounded">
+          <Text className="font-bold text-action-primary-bg">{pv.phrase}</Text>
           <Text className="text-text-primary ml-2">{pv.definition}</Text>
           <RevealableTranslation text={pv.definition_cn} />
         </View>
@@ -163,7 +163,7 @@ const Collocations = memo(function Collocations({
         {collocations.slice(0, 10).map((col, colIdx) => (
           <View
             key={colIdx}
-            className="border-l-2 border-accent-primary/30 pl-3"
+            className="border-l-2 border-action-primary-bg/30 pl-3"
             style={nativeWindFallbacks.primaryLeftBorder30}
           >
             <TouchableOpacity
@@ -175,8 +175,8 @@ const Collocations = memo(function Collocations({
               <Text className="text-xs">
                 {expandedIdx === colIdx ? "▼" : "▶"}
               </Text>
-              <View className="flex-1 px-2 py-0.5 bg-accent-primary/20 rounded">
-                <Text className="text-accent-primary text-sm">
+              <View className="flex-1 px-2 py-0.5 bg-action-primary-bg/20 rounded">
+                <Text className="text-action-primary-bg text-sm">
                   {col.pattern}
                 </Text>
               </View>
@@ -231,7 +231,7 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
         </Text>
       </TouchableOpacity>
       {expanded && (
-        <View className="mt-2 p-3 bg-bg-elevated rounded">
+        <View className="mt-2 p-3 bg-surface-raised rounded">
           {verbTable.simple_forms && verbTable.simple_forms.length > 0 && (
             <View className="mb-3">
               <Text className="text-text-secondary text-xs mb-1">
@@ -245,7 +245,7 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
                       <Text className="text-text-muted w-20 text-xs">
                         {f.tense}
                       </Text>
-                      <Text className="text-accent-primary text-xs">
+                      <Text className="text-action-primary-bg text-xs">
                         {f.auxiliary && (
                           <Text className="text-text-secondary">
                             {f.auxiliary}{" "}
@@ -293,7 +293,7 @@ const ThesaurusSection = memo(function ThesaurusSection({
         )}
       </TouchableOpacity>
       {expanded && (
-        <View className="mt-2 p-3 bg-bg-elevated rounded space-y-3">
+        <View className="mt-2 p-3 bg-surface-raised rounded space-y-3">
           {thesaurus.entries && thesaurus.entries.length > 0 && (
             <View className="space-y-2">
               {thesaurus.entries.slice(0, 8).map((te: any, teIdx: number) => (
@@ -302,7 +302,7 @@ const ThesaurusSection = memo(function ThesaurusSection({
                   className="border-l-2 border-border pl-3"
                   style={nativeWindFallbacks.borderLeftDefault}
                 >
-                  <Text className="text-accent-info font-medium">
+                  <Text className="text-action-info-bg font-medium">
                     {te.word}
                   </Text>
                   {te.definition && (
@@ -321,7 +321,7 @@ const ThesaurusSection = memo(function ThesaurusSection({
                 .map((ws: string, wsIdx: number) => (
                   <View
                     key={wsIdx}
-                    className="px-2 py-0.5 bg-bg-surface rounded"
+                    className="px-2 py-0.5 bg-surface-card rounded"
                   >
                     <Text className="text-text-secondary text-xs">{ws}</Text>
                   </View>
@@ -346,7 +346,7 @@ const DictionaryResults = memo(function DictionaryResults({
   if (!entries || entries.length === 0) {
     return (
       <View
-        className="p-4 bg-bg-elevated border border-border rounded"
+        className="p-4 bg-surface-raised border border-border rounded"
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-text-muted">
@@ -362,7 +362,7 @@ const DictionaryResults = memo(function DictionaryResults({
       {entries.map((entry, idx) => (
         <View
           key={idx}
-          className="bg-bg-surface border border-border rounded-lg overflow-hidden"
+          className="bg-surface-card border border-border rounded-lg overflow-hidden"
           style={nativeWindFallbacks.borderDefault}
         >
           <EntryHeader entry={entry} source={source} />

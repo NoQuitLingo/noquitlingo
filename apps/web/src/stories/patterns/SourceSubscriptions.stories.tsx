@@ -289,7 +289,7 @@ function ShelfFixture({ empty = false }: { empty?: boolean }) {
 
   if (empty) {
     return (
-      <div className="rounded-2xl border border-dashed border-border-default bg-bg-surface/75 p-6 text-sm text-text-muted">
+      <div className="rounded-2xl border border-dashed border-border-default bg-surface-card/75 p-6 text-sm text-text-muted">
         <ShelfItemsGrid
           activeSourceType="reading"
           downloadByItemId={new Map()}
@@ -350,14 +350,14 @@ function NavChromeFixture() {
   const [activeTab, setActiveTab] = useState<TopNavTabId>("sources");
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-border bg-bg-surface p-4 shadow-soft">
+      <div className="rounded-2xl border border-border bg-surface-card p-4 shadow-soft">
         <AppTopNavTabList
           activeTab={activeTab}
           onTabClick={(tabId) => setActiveTab(tabId)}
           variant="desktop"
         />
       </div>
-      <div className="rounded-2xl border border-border bg-bg-base p-4 shadow-soft">
+      <div className="rounded-2xl border border-border bg-surface-canvas p-4 shadow-soft">
         <AppTopNavTabList
           activeTab={activeTab}
           onTabClick={(tabId) => setActiveTab(tabId)}
@@ -391,7 +391,7 @@ export const DiscoverSubscriptionStates: Story = {
       <StorySection title="Discover Empty And Error States">
         <StoryGrid>
           <DiscoverDeckFixture items={[]} />
-          <div className="rounded-[1.2rem] border border-border bg-bg-surface/95 p-4 text-sm text-text-muted shadow-soft">
+          <div className="rounded-[1.2rem] border border-border bg-surface-card/95 p-4 text-sm text-text-muted shadow-soft">
             Could not refresh discover sources. Check the source index and try
             again.
           </div>

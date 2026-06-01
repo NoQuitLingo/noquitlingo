@@ -10,9 +10,10 @@ Editable design-token source files live only under:
 packages/ui-tokens/tokens/primitive/**
 packages/ui-tokens/tokens/semantic/**
 packages/ui-tokens/tokens/component/**
+packages/ui-tokens/tokens/engineering/**
 ```
 
-Accepted V2 direction: add an explicit engineering source root for platform implementation helpers, then move NativeWind/RN fallback aliases out of `component`. This is planned, not yet implemented. Follow [Design Token V2 Architecture And Migration Plan](../plans/2026-06-01-design-token-v2-architecture.md) when executing that migration.
+The explicit `engineering` source root owns platform implementation helpers such as NativeWind/RN fallback aliases. Follow [Design Token V2 Architecture And Migration Plan](../plans/2026-06-01-design-token-v2-architecture.md) for architectural context.
 
 Generated files live under `packages/ui-tokens/generated/**`. They are committed to git, but must not be edited by hand.
 
@@ -36,12 +37,6 @@ Platform differences must be expressed through token metadata, transforms, or fo
 ## Layering Rules
 
 Token layers are intentionally strict:
-
-```txt
-primitive literal -> semantic meaning -> component usage -> generated platform outputs
-```
-
-V2 target layering is:
 
 ```txt
 primitive -> semantic -> component -> engineering outputs
@@ -112,7 +107,7 @@ Package exports in `packages/ui-tokens/package.json` are the public consumption 
 
 NativeWind fallback output must remain a plain object. App code may wrap it with `StyleSheet.create`; generated NativeWind files must not call `StyleSheet.create`.
 
-V2 target: NativeWind fallback aliases and RN helper style sources belong under the future `tokens/engineering/**` root and should be documented as engineering artifacts, not designer-facing component colors.
+NativeWind fallback aliases and RN helper style sources belong under `tokens/engineering/**` and should be documented as engineering artifacts, not designer-facing component colors.
 
 RN dimension-like outputs must be numbers where React Native expects numbers. RN shadow outputs must be objects, not CSS `box-shadow` strings.
 
@@ -131,7 +126,7 @@ import "./index.css";
 
 `apps/web/vite.config.js` derives PWA manifest colors from generated TS tokens. Do not hardcode manifest colors.
 
-Do not add hardcoded color literals, numeric `rgb(...)` / `rgba(...)`, legacy Tailwind palette classes, or legacy undefined classes in Web code. The Web color guard scans `src`, `vite.config.js`, and `tailwind.config.js`.
+Do not add hardcoded color literals, numeric `rgb(...)` / `rgba(...)`, legacy Tailwind palette classes, legacy undefined classes, direct primitive-token references, or direct engineering-token references in Web product code. The Web color guard scans `src`, `vite.config.js`, and `tailwind.config.js`.
 
 ## Mobile Contract
 
@@ -153,6 +148,8 @@ Critical shell visuals should keep RN `StyleSheet` fallback styles when NativeWi
 Do not add new NativeWind alpha slash classes such as `bg-.../10` or `border-.../30` in high-risk surfaces. Existing debt is counted in the migration allowlist and must trend down.
 
 Do not add new hardcoded color literals. Existing hardcoded color debt is protected by counted allowlist entries; increasing a file beyond its allowed count fails `lint:styles`.
+
+Do not import generated token packages directly in Mobile product UI. Use the approved thin wrappers in `apps/mobile/src/styles/`; Storybook/docs and wrapper files are the only direct generated-output consumers.
 
 ## Storybook Review Surfaces
 
@@ -184,10 +181,11 @@ Important checks include:
 - Reject stale generated outputs.
 - Reject default outputs containing legacy Cyber-Noir tokens.
 - Reject Web hardcoded color literals and legacy classes.
+- Reject Web direct primitive-token and engineering-token consumption outside approved docs/config exceptions.
 - Reject Mobile new hardcoded colors beyond counted allowlist debt.
 - Reject Mobile high-risk NativeWind alpha utilities unless time-boxed in the allowlist.
-
-V2 guardrail target: reject direct primitive-token and engineering-token consumption in product UI, except in approved low-level wrappers, Storybook/docs, chart/data visualization utilities, token package code, and generated files.
+- Reject Mobile direct generated-token imports outside approved low-level wrappers and Storybook/docs.
+- Reject Mobile direct primitive-token and engineering-token consumption in product UI.
 
 ## Migration Allowlist
 
@@ -215,7 +213,7 @@ Allowlist entries are temporary migration debt, not permission for new code. Do 
 
 ### Change Or Add A Token
 
-1. Edit `packages/ui-tokens/tokens/{primitive,semantic,component}/**`.
+1. Edit `packages/ui-tokens/tokens/{primitive,semantic,component,engineering}/**`.
 2. Run `pnpm tokens:build`.
 3. Run `pnpm lint:design-system`.
 4. Run the relevant Web/Mobile tests for touched surfaces.

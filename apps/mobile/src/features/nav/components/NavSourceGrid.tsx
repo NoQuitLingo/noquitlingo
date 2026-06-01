@@ -62,8 +62,8 @@ const styles = StyleSheet.create({
   },
   coverProblemBadge: {
     alignItems: "center",
-    backgroundColor: colorTokens.semantic.warning,
-    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.65),
+    backgroundColor: colorTokens.status.warning,
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.65),
     borderRadius: 999,
     borderWidth: 1,
     elevation: 6,
@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
   },
   problemTooltip: {
     backgroundColor: rgbaToken("255, 255, 255", 0.96),
-    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.35),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
     borderRadius: 12,
     borderWidth: 1,
     left: 8,
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     zIndex: 4,
   },
   problemTooltipTitle: {
-    color: colorTokens.semantic.warning,
+    color: colorTokens.status.warning,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.5,

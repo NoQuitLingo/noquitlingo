@@ -78,17 +78,17 @@ const ArticleCard = ({
   > = {
     not_started: {
       label: "NEW",
-      color: "bg-bg-elevated text-text-secondary border border-border",
+      color: "bg-surface-raised text-text-secondary border border-border",
       icon: null,
     },
     in_progress: {
       label: `${progressPercent}%`,
-      color: "bg-semantic-warning/20 text-semantic-warning",
+      color: "bg-status-warning-fg/20 text-status-warning-fg",
       icon: Clock,
     },
     completed: {
       label: "DONE",
-      color: "bg-accent-primary/20 text-accent-primary",
+      color: "bg-action-primary-bg/20 text-action-primary-bg",
       icon: CheckCircle,
     },
   };
@@ -100,7 +100,7 @@ const ArticleCard = ({
   if (compact) {
     // Compact mode for mobile or list view
     return (
-      <div className="border border-border bg-bg-surface p-3 hover:border-accent-primary/50 transition-colors">
+      <div className="border border-border bg-surface-card p-3 hover:border-action-primary-bg/50 transition-colors">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
             <h3 className="font-serif text-sm text-text-primary truncate">
@@ -127,7 +127,7 @@ const ArticleCard = ({
           </button>
           <button
             onClick={() => onStudy(source_id)}
-            className="flex-1 flex items-center justify-center gap-1 py-1.5 text-xs bg-accent-primary text-bg-base font-bold hover:bg-accent-primary/80 transition-colors"
+            className="flex-1 flex items-center justify-center gap-1 py-1.5 text-xs bg-action-primary-bg text-action-primary-fg font-bold hover:bg-action-primary-bg/80 transition-colors"
           >
             <GraduationCap className="w-3 h-3" />
             {status === "in_progress" ? `Study (${progressPercent}%)` : "Study"}
@@ -139,11 +139,11 @@ const ArticleCard = ({
 
   // Full mode with more details
   return (
-    <div className="border border-border bg-bg-surface hover:border-accent-primary/50 transition-colors group">
+    <div className="border border-border bg-surface-card hover:border-action-primary-bg/50 transition-colors group">
       {/* Header */}
       <div className="p-4 border-b border-border/50">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="font-serif text-lg text-text-primary group-hover:text-accent-primary transition-colors">
+          <h3 className="font-serif text-lg text-text-primary group-hover:text-action-primary-bg transition-colors">
             {title}
           </h3>
           <span
@@ -164,7 +164,7 @@ const ArticleCard = ({
           {has_review_items && (
             <>
               <span className="text-border">·</span>
-              <span className="text-semantic-warning">📚 Review items</span>
+              <span className="text-status-warning-fg">📚 Review items</span>
             </>
           )}
         </div>
@@ -172,10 +172,10 @@ const ArticleCard = ({
 
       {/* Progress bar (if in progress) */}
       {status === "in_progress" && (
-        <div className="px-4 py-2 bg-bg-elevated">
+        <div className="px-4 py-2 bg-surface-raised">
           <div className="h-1 bg-border rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-accent-primary to-accent-primary/70"
+              className="h-full bg-gradient-to-r from-action-primary-bg to-action-primary-bg/70"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -189,14 +189,14 @@ const ArticleCard = ({
       <div className="flex">
         <button
           onClick={() => onRead(source_id)}
-          className="flex-1 flex items-center justify-center gap-2 py-3 text-sm border-r border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          className="flex-1 flex items-center justify-center gap-2 py-3 text-sm border-r border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors"
         >
           <BookOpen className="w-4 h-4" />
           <span>Read</span>
         </button>
         <button
           onClick={() => onStudy(source_id)}
-          className="flex-1 flex items-center justify-center gap-2 py-3 text-sm bg-accent-primary/10 text-accent-primary hover:bg-accent-primary hover:text-bg-base font-bold transition-colors"
+          className="flex-1 flex items-center justify-center gap-2 py-3 text-sm bg-action-primary-bg/10 text-action-primary-bg hover:bg-action-primary-bg hover:text-action-primary-fg font-bold transition-colors"
         >
           <GraduationCap className="w-4 h-4" />
           <span>

@@ -1,0 +1,23 @@
+{
+  "component": {
+    "card": {
+      "default": {
+        "bg": { "$value": "{color.surface.card}", "$type": "color" },
+        "border": { "$value": "{color.border.default}", "$type": "color" }
+      },
+      "raised": {
+        "bg": { "$value": "{color.surface.raised}", "$type": "color" },
+        "border": { "$value": "{color.border.default}", "$type": "color" }
+      },
+      "glass": {
+        "bg": { "$value": "{color.surface.glass}", "$type": "color" },
+        "border": { "$value": "{color.border.subtle}", "$type": "color" },
+        "bgHover": { "$value": "{color.surface.glassHover}", "$type": "color" }
+      },
+      "subtle": {
+        "bg": { "$value": "{color.surface.subtle}", "$type": "color" },
+        "border": { "$value": "{color.border.subtle}", "$type": "color" }
+      }
+    }
+  }
+}

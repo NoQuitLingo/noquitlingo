@@ -29,7 +29,7 @@ const contextData = {
 
 export const HighlightedSentenceCard = {
   render: () => (
-    <View className="h-[560px] bg-bg-base">
+    <View className="h-[560px] bg-surface-canvas">
       <SentenceReviewCard
         currentItem={reviewItem}
         currentIndex={2}
@@ -53,7 +53,7 @@ export const HighlightedSentenceCard = {
 
 export const ContextAndHelpPanel = {
   render: () => (
-    <View className="h-[680px] bg-bg-base">
+    <View className="h-[680px] bg-surface-canvas">
       <SentenceReviewCard
         currentItem={reviewItem}
         currentIndex={2}
@@ -77,7 +77,7 @@ export const ContextAndHelpPanel = {
 
 export const RatingActionBar = {
   render: () => (
-    <View className="gap-4 bg-bg-base">
+    <View className="gap-4 bg-surface-canvas">
       <SentenceReviewActions
         showHelpPanel={false}
         onForgot={noop}
@@ -100,7 +100,7 @@ export const RatingActionBar = {
 
 export const EmptyQueue = {
   render: () => (
-    <View className="h-[560px] bg-bg-base">
+    <View className="h-[560px] bg-surface-canvas">
       <SentenceReviewEmptyState
         onBack={noop}
         onRandomReview={noop}

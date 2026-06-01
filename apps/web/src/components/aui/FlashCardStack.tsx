@@ -63,7 +63,7 @@ const FlashCardStack = ({
   return (
     <div className="w-full max-w-sm mx-auto perspective-1000">
       <div
-        className="relative h-48 w-full cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-neon-green rounded-xl"
+        className="relative h-48 w-full cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-status-success-fg rounded-xl"
         onClick={handleFlip}
         onKeyDown={handleKeyDown}
         tabIndex={0}
@@ -77,7 +77,7 @@ const FlashCardStack = ({
           aria-hidden={isFlipped}
           className={`
              absolute inset-0 w-full h-full text-center flex flex-col items-center justify-center p-6
-             bg-bg-base border border-border rounded-xl shadow-xl transition-all duration-500
+             bg-surface-canvas border border-border rounded-xl shadow-xl transition-all duration-500
              backface-hidden
              ${isFlipped ? "rotate-y-180 opacity-0 pointer-events-none" : "rotate-y-0 opacity-100"}
         `}
@@ -88,7 +88,7 @@ const FlashCardStack = ({
           <h3 className="text-3xl font-serif text-text-primary">
             {currentWordData.word}
           </h3>
-          <p className="mt-4 text-xs text-neon-green animate-pulse">
+          <p className="mt-4 text-xs text-status-success-fg animate-pulse">
             Tap to reveal
           </p>
         </div>
@@ -97,7 +97,7 @@ const FlashCardStack = ({
           aria-hidden={!isFlipped}
           className={`
              absolute inset-0 w-full h-full text-center flex flex-col items-center justify-center p-6
-             bg-bg-surface border border-border rounded-xl shadow-xl transition-all duration-500
+             bg-surface-card border border-border rounded-xl shadow-xl transition-all duration-500
              backface-hidden rotate-y-180
              ${isFlipped ? "opacity-100 rotate-y-0" : "opacity-0"}
         `}
@@ -106,7 +106,7 @@ const FlashCardStack = ({
             {currentWordData.word}
           </h3>
           {show_translation && (
-            <p className="mt-4 text-lg text-neon-pink">
+            <p className="mt-4 text-lg text-status-error-fg">
               {currentWordData.definition || "Translation Placeholder"}
             </p>
           )}
@@ -116,7 +116,7 @@ const FlashCardStack = ({
               handleNext();
             }}
             disabled={!isFlipped}
-            className="mt-6 px-4 py-2 bg-bg-elevated hover:bg-bg-surface rounded text-sm text-text-primary transition disabled:opacity-0"
+            className="mt-6 px-4 py-2 bg-surface-raised hover:bg-surface-card rounded text-sm text-text-primary transition disabled:opacity-0"
           >
             Next Word
           </button>

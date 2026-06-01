@@ -223,9 +223,9 @@ const ElevenLabsLive = () => {
   const getEventColor = (type: string) => {
     switch (type) {
       case "success":
-        return "text-accent-primary";
+        return "text-action-primary-bg";
       case "error":
-        return "text-semantic-danger";
+        return "text-status-error-fg";
       default:
         return "text-text-muted";
     }
@@ -274,7 +274,7 @@ const ElevenLabsLive = () => {
         </div>
 
         {error && (
-          <div className="mb-4 p-2 bg-semantic-danger/10 border border-semantic-danger/50 text-semantic-danger text-xs rounded flex items-start gap-2">
+          <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
             <AlertCircle size={14} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
@@ -285,14 +285,14 @@ const ElevenLabsLive = () => {
             <h3 className="text-sm font-bold text-text-muted font-mono uppercase">
               Live Transcript
             </h3>
-            <div className="min-h-[200px] bg-bg-elevated p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap">
+            <div className="min-h-[200px] bg-surface-raised p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap">
               {transcript || (
                 <span className="text-text-muted/30 font-mono text-sm">
                   Listening...
                 </span>
               )}
               {interimTranscript && (
-                <span className="text-semantic-info opacity-80 italic ml-1">
+                <span className="text-status-info-fg opacity-80 italic ml-1">
                   {interimTranscript}
                 </span>
               )}
@@ -305,7 +305,7 @@ const ElevenLabsLive = () => {
             </h3>
             <div
               ref={eventLogRef}
-              className="h-[200px] overflow-y-auto bg-bg-elevated p-4 rounded border border-border font-mono text-xs space-y-1"
+              className="h-[200px] overflow-y-auto bg-surface-raised p-4 rounded border border-border font-mono text-xs space-y-1"
             >
               {eventLog.map((event, idx) => (
                 <div key={idx} className="border-b border-border/30 pb-1 mb-1">

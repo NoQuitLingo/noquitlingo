@@ -56,7 +56,7 @@ const DangerousHtml = ({
                 }
                 /* Basic reset for dictionary content to fit dark mode */
                 b, strong { color: var(--color-text-primary); }
-                a { color: var(--color-semantic-info); }
+                a { color: var(--color-status-info-fg); }
                 .dict-entry { margin-bottom: 1em; }
             </style>
         </head>

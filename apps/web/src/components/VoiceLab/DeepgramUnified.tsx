@@ -280,9 +280,9 @@ const DeepgramUnified = () => {
   const getEventColor = (type: string) => {
     switch (type) {
       case "success":
-        return "text-accent-primary";
+        return "text-action-primary-bg";
       case "error":
-        return "text-semantic-danger";
+        return "text-status-error-fg";
       case "transcript":
         return "text-text-primary";
       default:
@@ -306,7 +306,7 @@ const DeepgramUnified = () => {
                 disabled={isListening}
                 className={`p-4 border-2 rounded-lg font-mono text-sm transition-all ${
                   model === "nova-3"
-                    ? "border-accent-primary bg-accent-primary/10 text-accent-primary"
+                    ? "border-action-primary-bg bg-action-primary-bg/10 text-action-primary-bg"
                     : "border-border text-text-muted hover:border-text-secondary"
                 } ${isListening ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
               >
@@ -320,7 +320,7 @@ const DeepgramUnified = () => {
                 disabled={isListening}
                 className={`p-4 border-2 rounded-lg font-mono text-sm transition-all ${
                   model === "flux"
-                    ? "border-semantic-info bg-semantic-info/10 text-semantic-info"
+                    ? "border-status-info-fg bg-status-info-fg/10 text-status-info-fg"
                     : "border-border text-text-muted hover:border-text-secondary"
                 } ${isListening ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
               >
@@ -331,7 +331,7 @@ const DeepgramUnified = () => {
           </div>
 
           {/* Connection State & Controls */}
-          <div className="p-4 bg-bg-elevated rounded border border-border">
+          <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
                 State
@@ -352,7 +352,7 @@ const DeepgramUnified = () => {
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-semantic-danger/10 border border-semantic-danger/50 text-semantic-danger text-xs rounded flex items-start gap-2">
+              <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -385,7 +385,7 @@ const DeepgramUnified = () => {
         {/* Live Transcript */}
         <Card title="Live Transcript" className="flex flex-col">
           <div className="flex-grow space-y-4">
-            <div className="min-h-[200px] max-h-[300px] overflow-y-auto bg-bg-elevated p-4 rounded border border-border">
+            <div className="min-h-[200px] max-h-[300px] overflow-y-auto bg-surface-raised p-4 rounded border border-border">
               {transcript ? (
                 <div className="font-serif text-lg leading-relaxed whitespace-pre-wrap">
                   {transcript}
@@ -398,12 +398,12 @@ const DeepgramUnified = () => {
             </div>
 
             {interimTranscript && (
-              <div className="p-3 bg-semantic-info/5 border border-semantic-info/30 rounded">
-                <div className="text-xs font-mono text-semantic-info mb-1 flex items-center gap-2">
+              <div className="p-3 bg-status-info-fg/5 border border-status-info-fg/30 rounded">
+                <div className="text-xs font-mono text-status-info-fg mb-1 flex items-center gap-2">
                   <Activity size={12} className="animate-pulse" />
                   INTERIM
                 </div>
-                <div className="font-serif text-base text-semantic-info/80 italic">
+                <div className="font-serif text-base text-status-info-fg/80 italic">
                   {interimTranscript}
                 </div>
               </div>
@@ -429,7 +429,7 @@ const DeepgramUnified = () => {
         <Card title="Event Log" className="flex flex-col">
           <div
             ref={eventLogRef}
-            className="flex-grow h-[400px] overflow-y-auto bg-bg-elevated p-4 rounded border border-border font-mono text-xs space-y-1"
+            className="flex-grow h-[400px] overflow-y-auto bg-surface-raised p-4 rounded border border-border font-mono text-xs space-y-1"
           >
             {eventLog.length === 0 ? (
               <div className="flex items-center justify-center h-full text-text-muted/30">

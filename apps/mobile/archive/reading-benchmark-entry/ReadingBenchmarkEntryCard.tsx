@@ -15,7 +15,7 @@ export function ReadingBenchmarkEntryCard({
       accessibilityRole="button"
       accessibilityLabel="Open Reading Benchmark"
       activeOpacity={0.76}
-      className="mb-5 rounded-2xl border border-border-default bg-bg-surface px-4 py-4"
+      className="mb-5 rounded-2xl border border-border-default bg-surface-card px-4 py-4"
       style={nativeWindFallbacks.borderDefault}
       onPress={onPress}
     >
@@ -29,7 +29,7 @@ export function ReadingBenchmarkEntryCard({
             collocations without network requests.
           </Text>
         </View>
-        <View className="rounded-full bg-bg-elevated px-3 py-2 flex-row items-center">
+        <View className="rounded-full bg-surface-raised px-3 py-2 flex-row items-center">
           <Text className="text-text-secondary text-[10px] font-bold uppercase mr-1">
             Open Reading Benchmark
           </Text>

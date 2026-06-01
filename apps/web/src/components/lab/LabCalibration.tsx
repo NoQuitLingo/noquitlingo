@@ -226,28 +226,28 @@ const LabCalibration = () => {
 
   if (step === "intro") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-bg-base text-text-primary p-6">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-surface-canvas text-text-primary p-6">
         {/* Back Button */}
         <button
           onClick={() => navigateBackOr(navigate)}
-          className="absolute top-4 left-4 flex items-center gap-2 text-text-secondary hover:text-accent-primary transition-colors"
+          className="absolute top-4 left-4 flex items-center gap-2 text-text-secondary hover:text-action-primary-bg transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
 
         <div className="max-w-md text-center space-y-6">
-          <div className="w-16 h-16 bg-accent-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Brain className="w-8 h-8 text-accent-primary" />
+          <div className="w-16 h-16 bg-action-primary-bg/10 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Brain className="w-8 h-8 text-action-primary-bg" />
           </div>
           <h1 className="text-3xl font-serif font-bold">Calibration Mission</h1>
           <p className="text-text-secondary font-mono text-sm leading-relaxed">
             We need to calibrate your neural interface. Read 5 sentences. Tell
-            us if they are <span className="text-accent-primary">Clear</span> or{" "}
-            <span className="text-semantic-danger">Confusing</span>.
+            us if they are <span className="text-action-primary-bg">Clear</span> or{" "}
+            <span className="text-status-error-fg">Confusing</span>.
           </p>
           <button
             onClick={() => setStep("reading")}
-            className="w-full bg-text-primary text-bg-base py-4 font-mono font-bold uppercase tracking-widest hover:bg-light-surface transition-all flex items-center justify-center gap-2"
+            className="w-full bg-text-primary text-action-primary-fg py-4 font-mono font-bold uppercase tracking-widest hover:bg-surface-raised transition-all flex items-center justify-center gap-2"
           >
             START SEQUENCE <ArrowRight className="w-4 h-4" />
           </button>
@@ -258,11 +258,11 @@ const LabCalibration = () => {
 
   if (step === "reading") {
     return (
-      <div className="flex flex-col min-h-screen bg-bg-base text-text-primary">
+      <div className="flex flex-col min-h-screen bg-surface-canvas text-text-primary">
         {/* Progress */}
-        <div className="h-1 bg-bg-elevated">
+        <div className="h-1 bg-surface-raised">
           <div
-            className="h-full bg-accent-primary transition-all duration-300"
+            className="h-full bg-action-primary-bg transition-all duration-300"
             style={{
               width: `${((currentIndex + 1) / sentences.length) * 100}%`,
             }}
@@ -288,27 +288,27 @@ const LabCalibration = () => {
           <div className="grid grid-cols-3 gap-3 w-full max-w-lg">
             <button
               onClick={() => recordAndAdvance("confused")}
-              className="py-6 border border-border hover:border-semantic-danger hover:bg-semantic-danger/10 hover:text-semantic-danger transition-all flex flex-col items-center gap-2 group"
+              className="py-6 border border-border hover:border-status-error-fg hover:bg-status-error-fg/10 hover:text-status-error-fg transition-all flex flex-col items-center gap-2 group"
             >
-              <X className="w-6 h-6 text-text-muted group-hover:text-semantic-danger" />
+              <X className="w-6 h-6 text-text-muted group-hover:text-status-error-fg" />
               <span className="font-mono text-xs font-bold uppercase tracking-wider">
                 Confusing
               </span>
             </button>
             <button
               onClick={() => recordAndAdvance("partial")}
-              className="py-6 border border-border hover:border-semantic-warning hover:bg-semantic-warning/10 hover:text-semantic-warning transition-all flex flex-col items-center gap-2 group"
+              className="py-6 border border-border hover:border-status-warning-fg hover:bg-status-warning-fg/10 hover:text-status-warning-fg transition-all flex flex-col items-center gap-2 group"
             >
-              <HelpCircle className="w-6 h-6 text-text-muted group-hover:text-semantic-warning" />
+              <HelpCircle className="w-6 h-6 text-text-muted group-hover:text-status-warning-fg" />
               <span className="font-mono text-xs font-bold uppercase tracking-wider">
                 Somewhat
               </span>
             </button>
             <button
               onClick={() => recordAndAdvance("clear")}
-              className="py-6 border border-border hover:border-accent-primary hover:bg-accent-primary/10 hover:text-accent-primary transition-all flex flex-col items-center gap-2 group"
+              className="py-6 border border-border hover:border-action-primary-bg hover:bg-action-primary-bg/10 hover:text-action-primary-bg transition-all flex flex-col items-center gap-2 group"
             >
-              <Check className="w-6 h-6 text-text-muted group-hover:text-accent-primary" />
+              <Check className="w-6 h-6 text-text-muted group-hover:text-action-primary-bg" />
               <span className="font-mono text-xs font-bold uppercase tracking-wider">
                 Clear
               </span>
@@ -343,10 +343,10 @@ const LabCalibration = () => {
 
   if (step === "leveling") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-bg-base text-text-primary">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-surface-canvas text-text-primary">
         <div className="relative mb-8">
-          <div className="w-20 h-20 border-4 border-accent-primary/30 rounded-full animate-ping absolute" />
-          <Zap className="w-12 h-12 text-accent-primary relative z-10 m-4" />
+          <div className="w-20 h-20 border-4 border-action-primary-bg/30 rounded-full animate-ping absolute" />
+          <Zap className="w-12 h-12 text-action-primary-bg relative z-10 m-4" />
         </div>
         <h2 className="text-2xl font-serif font-bold mb-2">
           Adjusting Difficulty
@@ -360,8 +360,8 @@ const LabCalibration = () => {
 
   if (step === "processing") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-bg-base text-text-primary">
-        <Brain className="w-12 h-12 text-accent-primary animate-pulse mb-4" />
+      <div className="flex flex-col items-center justify-center min-h-screen bg-surface-canvas text-text-primary">
+        <Brain className="w-12 h-12 text-action-primary-bg animate-pulse mb-4" />
         <p className="font-mono text-xs uppercase tracking-widest text-text-muted">
           Analyzing Neural Patterns...
         </p>
@@ -389,10 +389,10 @@ const LabCalibration = () => {
       bandRanges[Math.min(currentLevel, bandRanges.length - 1)][0];
 
     return (
-      <div className="min-h-screen bg-bg-base text-text-primary p-6 overflow-y-auto">
+      <div className="min-h-screen bg-surface-canvas text-text-primary p-6 overflow-y-auto">
         <div className="max-w-lg mx-auto space-y-8 py-12">
           <div className="text-center">
-            <h1 className="text-2xl font-serif font-bold text-accent-primary mb-2">
+            <h1 className="text-2xl font-serif font-bold text-action-primary-bg mb-2">
               Calibration Complete
             </h1>
             <p className="text-text-secondary font-mono text-xs">
@@ -401,28 +401,28 @@ const LabCalibration = () => {
           </div>
 
           {/* Calibration Result */}
-          <div className="bg-accent-primary/5 border border-accent-primary/30 p-4 text-center">
+          <div className="bg-action-primary-bg/5 border border-action-primary-bg/30 p-4 text-center">
             <p className="text-sm text-text-secondary mb-2">
               Suggested focus for Reading Mode:
             </p>
-            <p className="text-2xl font-mono text-accent-primary">
+            <p className="text-2xl font-mono text-action-primary-bg">
               COCA {suggestedBand}+
             </p>
           </div>
 
-          <div className="bg-bg-elevated border border-border p-6 space-y-6">
+          <div className="bg-surface-raised border border-border p-6 space-y-6">
             <div>
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-text-primary">
                   Vocabulary
                 </h3>
-                <span className="text-accent-primary font-mono text-xl">
+                <span className="text-action-primary-bg font-mono text-xl">
                   {diagnosis.words_mastered}
                 </span>
               </div>
-              <div className="h-2 bg-bg-surface rounded-full overflow-hidden">
+              <div className="h-2 bg-surface-card rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-accent-primary"
+                  className="h-full bg-action-primary-bg"
                   style={{ width: `${(currentLevel / 11) * 100}%` }}
                 ></div>
               </div>
@@ -443,19 +443,19 @@ const LabCalibration = () => {
                     {diagnosis.syntax_diagnosis.weaknesses.map((w, i) => (
                       <span
                         key={i}
-                        className="px-2 py-1 bg-semantic-danger/10 border border-semantic-danger/30 text-semantic-danger text-xs font-mono uppercase"
+                        className="px-2 py-1 bg-status-error-fg/10 border border-status-error-fg/30 text-status-error-fg text-xs font-mono uppercase"
                       >
                         {w}
                       </span>
                     ))}
                   </div>
-                  <p className="text-text-muted text-sm italic border-l-2 border-semantic-danger pl-4">
+                  <p className="text-text-muted text-sm italic border-l-2 border-status-error-fg pl-4">
                     "{diagnosis.syntax_diagnosis.advice}"
                   </p>
                 </div>
               ) : (
                 <div className="flex items-center gap-2 text-text-secondary">
-                  <Check className="w-4 h-4 text-accent-primary" />
+                  <Check className="w-4 h-4 text-action-primary-bg" />
                   <span className="text-sm">
                     No significant syntax gaps detected.
                   </span>
@@ -466,7 +466,7 @@ const LabCalibration = () => {
 
           <button
             onClick={() => navigate("/reading")}
-            className="w-full bg-accent-primary text-text-inverse py-4 font-mono font-bold uppercase tracking-widest hover:bg-accent-primary/90 transition-all flex items-center justify-center gap-2"
+            className="w-full bg-action-primary-bg text-text-inverse py-4 font-mono font-bold uppercase tracking-widest hover:bg-action-primary-bg/90 transition-all flex items-center justify-center gap-2"
           >
             <BookOpen className="w-4 h-4" />
             Apply to Reading Mode

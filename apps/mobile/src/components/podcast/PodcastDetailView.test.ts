@@ -23,15 +23,15 @@ describe("PodcastDetailView episode card presentation", () => {
   it("uses a light current-episode highlight instead of the dark accent tint", () => {
     const current = getEpisodeCardPresentation(true, false);
 
-    expect(current.className).toContain("bg-bg-surface");
+    expect(current.className).toContain("bg-surface-card");
     expect(current.style).not.toContain(STYLE_TINT_ACCENT_CARD);
   });
 
   it("uses an opaque light background for the current episode card", () => {
     const backgroundColor = String(STYLE_CURRENT_EPISODE_CARD.backgroundColor);
 
-    expect(backgroundColor).toBe(colorTokens.semantic.infoContainer);
-    expect(backgroundColor).not.toBe(colorTokens.accent.primaryHex);
+    expect(backgroundColor).toBe(colorTokens.status.infoContainer);
+    expect(backgroundColor).not.toBe(colorTokens.action.primaryBg);
   });
 
   it("passes feed cover as episode image fallback for playback metadata", () => {

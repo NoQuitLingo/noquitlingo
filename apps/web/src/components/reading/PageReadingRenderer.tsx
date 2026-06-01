@@ -565,7 +565,7 @@ const PageReadingRenderer = forwardRef<
       className="mx-auto flex w-full max-w-5xl flex-col px-3 py-3 sm:px-6 md:px-10 md:py-5"
     >
       {imageEntries.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-bg-surface/60 px-6 py-16 text-center text-sm text-text-muted">
+        <div className="rounded-2xl border border-dashed border-border bg-surface-card/60 px-6 py-16 text-center text-sm text-text-muted">
           No image pages available.
         </div>
       ) : (
@@ -574,7 +574,7 @@ const PageReadingRenderer = forwardRef<
             <section
               data-testid="page-reading-previous-continuation"
               aria-label="Pull to previous section"
-              className="mx-auto mb-8 w-full max-w-4xl rounded-3xl border border-dashed border-border/70 bg-bg-surface/75 px-4 py-5 text-center"
+              className="mx-auto mb-8 w-full max-w-4xl rounded-3xl border border-dashed border-border/70 bg-surface-card/75 px-4 py-5 text-center"
             >
               <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-text-muted">
                 Previous section
@@ -588,11 +588,11 @@ const PageReadingRenderer = forwardRef<
                   }
                   onNavigateToSection?.(previousSection.sourceId);
                 }}
-                className="mt-2 text-sm font-semibold text-text-primary transition hover:text-accent-primary"
+                className="mt-2 text-sm font-semibold text-text-primary transition hover:text-action-primary-bg"
               >
                 {previousSection.title}
               </button>
-              <div className="mt-4 h-1 overflow-hidden rounded-full bg-bg-elevated ring-1 ring-border/70">
+              <div className="mt-4 h-1 overflow-hidden rounded-full bg-surface-raised ring-1 ring-border/70">
                 <div
                   className="h-full rounded-full bg-text-muted transition-[width] duration-150 ease-out"
                   style={{ width: previousSectionProgressPercent }}
@@ -615,9 +615,9 @@ const PageReadingRenderer = forwardRef<
                 data-page-section-id={section.sourceId}
                 className="contents"
               >
-                <header className="mx-auto mb-5 w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/75 px-4 py-4 shadow-sm backdrop-blur-sm md:px-6">
+                <header className="mx-auto mb-5 w-full max-w-4xl rounded-2xl border border-border/70 bg-surface-card/75 px-4 py-4 shadow-sm backdrop-blur-sm md:px-6">
                   <div className="mb-3 flex flex-wrap items-center gap-3">
-                    <span className="rounded bg-accent-primary/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-accent-primary ring-1 ring-accent-primary/30">
+                    <span className="rounded bg-action-primary-bg/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-action-primary-bg ring-1 ring-action-primary-bg/30">
                       Image pages
                     </span>
                     {section.filename && (
@@ -652,11 +652,11 @@ const PageReadingRenderer = forwardRef<
                   data-page-section-id={section.sourceId}
                   data-block-id={block.block_id}
                   data-anchor-id={block.anchor_id}
-                  className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/85 p-2 shadow-[0_20px_80px_-50px_rgb(var(--color-accent-primary-rgb)/0.5)] md:p-3"
+                  className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-surface-card/85 p-2 shadow-[0_20px_80px_-50px_rgb(var(--color-action-primary-bg-rgb)/0.5)] md:p-3"
                 >
                   <button
                     type="button"
-                    className="block w-full overflow-hidden rounded-xl bg-bg-base text-left"
+                    className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-left"
                     onClick={() => onImageClick(src, block.alt, block.caption)}
                     aria-label={`Open page ${pageIndex + 1}`}
                   >
@@ -687,13 +687,13 @@ const PageReadingRenderer = forwardRef<
               ref={nextSectionTriggerRef}
               data-testid="page-reading-continuation"
               aria-label="Scroll to next section"
-              className="mx-auto mt-8 flex min-h-56 w-full max-w-4xl items-center justify-center rounded-3xl border border-dashed border-accent-primary/35 bg-accent-primary/10 px-4 py-10 text-center"
+              className="mx-auto mt-8 flex min-h-56 w-full max-w-4xl items-center justify-center rounded-3xl border border-dashed border-action-primary-bg/35 bg-action-primary-bg/10 px-4 py-10 text-center"
             >
               <div
                 className="w-full max-w-xl transition-transform duration-150 ease-out"
                 style={{ transform: `translateY(${nextSectionLift}px)` }}
               >
-                <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-accent-primary">
+                <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-action-primary-bg">
                   Keep scrolling to continue
                 </div>
                 <div className="mt-2 text-lg font-semibold text-text-primary">
@@ -702,9 +702,9 @@ const PageReadingRenderer = forwardRef<
                 <div className="mt-3 text-xs text-text-muted">
                   Scroll through this resistance zone to open the next section.
                 </div>
-                <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-bg-elevated ring-1 ring-border/70">
+                <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-surface-raised ring-1 ring-border/70">
                   <div
-                    className="h-full rounded-full bg-accent-primary transition-[width] duration-150 ease-out"
+                    className="h-full rounded-full bg-action-primary-bg transition-[width] duration-150 ease-out"
                     style={{ width: nextSectionProgressPercent }}
                   />
                 </div>

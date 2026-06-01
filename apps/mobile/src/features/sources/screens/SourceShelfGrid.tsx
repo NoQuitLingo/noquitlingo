@@ -284,7 +284,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
             <View
               style={{
                 ...StyleSheet.absoluteFillObject,
-                backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.14),
+                backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.14),
               }}
             />
 
@@ -329,10 +329,10 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                 {isDownloading ? (
                   <ActivityIndicator
                     size="small"
-                    color={colorTokens.accent.infoHex}
+                    color={colorTokens.action.infoBg}
                   />
                 ) : download?.status === "completed" ? (
-                  <Check size={16} color={colorTokens.semantic.success} />
+                  <Check size={16} color={colorTokens.status.success} />
                 ) : (
                   <Download size={15} color={colorTokens.text.inverse} />
                 )}
@@ -363,7 +363,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
           {isDownloadMenuOpen ? (
             <View style={styles.libraryDownloadMenu} className="p-1.5">
               {download?.last_error ? (
-                <Text className="px-2 pb-1 text-xs text-accent-danger">
+                <Text className="px-2 pb-1 text-xs text-action-destructive-bg">
                   {download.last_error}
                 </Text>
               ) : null}

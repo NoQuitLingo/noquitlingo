@@ -63,12 +63,12 @@ const lookupItems: ReadingLookupItem[] = [
 
 export const SentenceHighlightMatrix: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6 text-text-primary">
+    <div className="min-h-screen bg-surface-canvas p-6 text-text-primary">
       <StorySection
         title="SentenceBlock Highlight Matrix"
         description="Real SentenceBlock rendering for wordlist highlights, study words, phrases, collocations, known words, and unclear sentence flags."
       >
-        <div className="space-y-5 rounded-2xl border border-border bg-bg-elevated p-5 font-serif text-lg leading-9">
+        <div className="space-y-5 rounded-2xl border border-border bg-surface-raised p-5 font-serif text-lg leading-9">
           <SentenceBlock
             text="The researchers came up with a practical way to reduce noise in crowded rooms."
             highlightSet={new Set(["researchers", "practical", "reduce"])}
@@ -99,7 +99,7 @@ export const SentenceHighlightMatrix: Story = {
 
 export const ExplanationStages: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6">
+    <div className="min-h-screen bg-surface-canvas p-6">
       <StoryGrid>
         <ExplanationCard
           simplifiedText="**came up with** means to think of or produce an idea. Here it describes researchers finding a practical solution."
@@ -133,7 +133,7 @@ export const ExplanationStages: Story = {
 
 export const ReadingLookupAndReviewPanels: Story = {
   render: () => (
-    <div className="relative min-h-[720px] overflow-hidden rounded-3xl bg-bg-base p-6">
+    <div className="relative min-h-[720px] overflow-hidden rounded-3xl bg-surface-canvas p-6">
       <StorySection
         title="Reading Floating Panels"
         description="Desktop lookup rail, mobile sheet trigger, and content review panel states."

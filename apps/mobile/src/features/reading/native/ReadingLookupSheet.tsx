@@ -127,7 +127,7 @@ export function ReadingLookupSheet({
             bottom: 0,
             left: 0,
             backgroundColor: backdropVisible
-              ? rgbaToken(colorTokens.core.blackRgb, 0.28)
+              ? rgbaToken(colorTokens.overlay.scrimRgb, 0.28)
               : "transparent",
           }}
         />
@@ -138,8 +138,8 @@ export function ReadingLookupSheet({
             overflow: "hidden",
             borderTopLeftRadius: 28,
             borderTopRightRadius: 28,
-            backgroundColor: colorTokens.bg.elevated,
-            shadowColor: colorTokens.core.black,
+            backgroundColor: colorTokens.surface.raised,
+            shadowColor: colorTokens.overlay.scrim,
             shadowOpacity: 0.12,
             shadowRadius: 18,
             shadowOffset: { width: 0, height: -4 },
@@ -162,7 +162,7 @@ export function ReadingLookupSheet({
                 width: 42,
                 height: 4,
                 borderRadius: 999,
-                backgroundColor: colorTokens.accent.secondaryHex,
+                backgroundColor: colorTokens.action.secondaryBg,
               }}
             />
           </View>
@@ -206,7 +206,7 @@ export function ReadingLookupSheet({
                     borderRadius: 18,
                     borderWidth: 1,
                     borderColor: colorTokens.border.default,
-                    backgroundColor: colorTokens.bg.surface,
+                    backgroundColor: colorTokens.surface.card,
                     paddingHorizontal: 14,
                     paddingVertical: 12,
                   }}
@@ -279,7 +279,7 @@ export function ReadingLookupSheet({
                     borderRadius: 18,
                     borderWidth: 1,
                     borderColor: colorTokens.border.default,
-                    backgroundColor: colorTokens.bg.surface,
+                    backgroundColor: colorTokens.surface.card,
                     paddingHorizontal: 16,
                     paddingVertical: 18,
                   }}

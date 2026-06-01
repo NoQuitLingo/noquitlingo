@@ -126,9 +126,9 @@ const HighlightedSentence = ({
         return isHighlight ? (
           <mark
             key={i}
-            className={`bg-accent-primary/20 text-accent-primary px-1 rounded ${
+            className={`bg-action-primary-bg/20 text-action-primary-bg px-1 rounded ${
               clickable
-                ? "cursor-pointer hover:bg-accent-primary/40 transition-colors animate-[pulse-highlight_1.5s_ease-in-out_2]"
+                ? "cursor-pointer hover:bg-action-primary-bg/40 transition-colors animate-[pulse-highlight_1.5s_ease-in-out_2]"
                 : ""
             }`}
             style={
@@ -156,8 +156,8 @@ const HighlightedSentence = ({
       {clickable && (
         <style>{`
           @keyframes pulse-highlight {
-            0%, 100% { background-color: rgb(var(--color-accent-primary-rgb) / 0.2); }
-            50% { background-color: rgb(var(--color-accent-primary-rgb) / 0.4); box-shadow: 0 0 8px rgb(var(--color-accent-primary-rgb) / 0.3); }
+            0%, 100% { background-color: rgb(var(--color-action-primary-bg-rgb) / 0.2); }
+            50% { background-color: rgb(var(--color-action-primary-bg-rgb) / 0.4); box-shadow: 0 0 8px rgb(var(--color-action-primary-bg-rgb) / 0.3); }
           }
         `}</style>
       )}
@@ -304,8 +304,8 @@ export function ReviewQueueSurface({
 
   const renderEmptyState = () => (
     <div className="flex flex-col items-center justify-center flex-1 px-4 relative z-10">
-      <div className="w-24 h-24 rounded-full bg-accent-primary/5 flex items-center justify-center mb-8 border border-accent-primary/20 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.1)] animate-pulse-slow">
-        <CheckCircle className="w-12 h-12 text-accent-primary" />
+      <div className="w-24 h-24 rounded-full bg-action-primary-bg/5 flex items-center justify-center mb-8 border border-action-primary-bg/20 shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.1)] animate-pulse-slow">
+        <CheckCircle className="w-12 h-12 text-action-primary-bg" />
       </div>
       <h2 className="text-3xl font-serif text-text-primary font-bold mb-3 tracking-tight">
         All Caught Up
@@ -317,16 +317,16 @@ export function ReviewQueueSurface({
       <div className="flex flex-col sm:flex-row gap-4">
         <button
           onClick={onStartRandomReview}
-          className="group relative flex items-center gap-3 px-8 py-4 bg-accent-primary text-text-inverse rounded-xl font-bold uppercase tracking-wider text-sm hover:bg-accent-primary/90 transition-all duration-300 shadow-lg shadow-accent-primary/20 overflow-hidden"
+          className="group relative flex items-center gap-3 px-8 py-4 bg-action-primary-bg text-text-inverse rounded-xl font-bold uppercase tracking-wider text-sm hover:bg-action-primary-bg/90 transition-all duration-300 shadow-lg shadow-action-primary-bg/20 overflow-hidden"
         >
-          <div className="absolute inset-0 bg-bg-surface/30 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
+          <div className="absolute inset-0 bg-surface-card/30 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
           <Zap className="w-4 h-4 relative z-10" />
           <span className="relative z-10">Random Review</span>
         </button>
 
         <button
           onClick={onRefreshQueue}
-          className="flex items-center gap-2 px-8 py-4 bg-bg-surface text-text-primary rounded-xl border border-border font-bold uppercase tracking-wider text-sm hover:bg-bg-elevated hover:border-border-hover transition-all duration-300"
+          className="flex items-center gap-2 px-8 py-4 bg-surface-card text-text-primary rounded-xl border border-border font-bold uppercase tracking-wider text-sm hover:bg-surface-raised hover:border-border-hover transition-all duration-300"
         >
           <RefreshCw className="w-4 h-4 text-text-secondary" />
           <span>Refresh Queue</span>
@@ -336,7 +336,7 @@ export function ReviewQueueSurface({
   );
 
   const renderStats = () => (
-    <div className="inline-flex items-center gap-2 px-2 py-1 bg-bg-surface/90 rounded-full border border-border backdrop-blur-md max-w-full">
+    <div className="inline-flex items-center gap-2 px-2 py-1 bg-surface-card/90 rounded-full border border-border backdrop-blur-md max-w-full">
       <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
         <span className="text-text-muted mr-1">CARD</span>
         <strong className="text-text-primary">{currentIndex + 1}</strong>
@@ -356,15 +356,15 @@ export function ReviewQueueSurface({
 
     return (
       <div className="flex-1 min-h-0 flex flex-col w-full max-w-4xl mx-auto px-4 relative z-10 pb-1 md:pb-3">
-        <div className="relative bg-bg-surface/95 backdrop-blur-2xl border border-border rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl flex flex-col min-h-[42vh] md:min-h-[360px] flex-1">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-primary/0 via-accent-primary/50 to-accent-primary/0 opacity-30" />
+        <div className="relative bg-surface-card/95 backdrop-blur-2xl border border-border rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl flex flex-col min-h-[42vh] md:min-h-[360px] flex-1">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-action-primary-bg/0 via-action-primary-bg/50 to-action-primary-bg/0 opacity-30" />
 
-          <div className="flex items-center justify-between px-4 py-3 md:px-6 md:py-4 border-b border-border/60 bg-bg-surface/90 gap-2">
+          <div className="flex items-center justify-between px-4 py-3 md:px-6 md:py-4 border-b border-border/60 bg-surface-card/90 gap-2">
             <div className="min-w-0">{renderStats()}</div>
             <div className="flex items-center gap-1 md:gap-2 shrink-0">
               <button
                 onClick={() => onPlayAudio(currentItem.sentence_text)}
-                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
                 title="Play Audio"
               >
                 <Volume2 className="w-3.5 h-3.5 md:w-4 md:h-4" />
@@ -376,8 +376,8 @@ export function ReviewQueueSurface({
                   w-7 h-7 md:h-8 md:w-auto md:px-3 rounded-lg flex items-center justify-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
                   ${
                     showContext
-                      ? "bg-accent-primary/10 border-accent-primary/30 text-accent-primary"
-                      : "bg-bg-surface border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+                      ? "bg-action-primary-bg/10 border-action-primary-bg/30 text-action-primary-bg"
+                      : "bg-surface-card border-border text-text-muted hover:text-text-primary hover:bg-surface-raised"
                   }
                 `}
               >
@@ -396,10 +396,10 @@ export function ReviewQueueSurface({
                   w-7 h-7 md:w-auto md:h-8 md:px-2.5 rounded-lg flex items-center justify-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
                   ${
                     !isRandomMode && undoMode === "redo"
-                      ? "bg-accent-primary/10 border-accent-primary/30 text-accent-primary hover:bg-accent-primary/20"
-                      : "bg-bg-surface border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+                      ? "bg-action-primary-bg/10 border-action-primary-bg/30 text-action-primary-bg hover:bg-action-primary-bg/20"
+                      : "bg-surface-card border-border text-text-muted hover:text-text-primary hover:bg-surface-raised"
                   }
-                  ${isRandomMode || !undoMode ? "opacity-45 cursor-not-allowed hover:text-text-muted hover:bg-bg-surface" : ""}
+                  ${isRandomMode || !undoMode ? "opacity-45 cursor-not-allowed hover:text-text-muted hover:bg-surface-card" : ""}
                 `}
                 title={
                   isRandomMode
@@ -418,7 +418,7 @@ export function ReviewQueueSurface({
 
               <button
                 onClick={onRefreshQueue}
-                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated hover:rotate-180 transition-all duration-500"
+                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised hover:rotate-180 transition-all duration-500"
                 title="Reload Queue"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -430,14 +430,14 @@ export function ReviewQueueSurface({
             className={`overflow-y-auto custom-scrollbar transition-all duration-500 ease-in-out ${showContext ? "max-h-[50vh] border-b border-border/60" : "max-h-0"}`}
           >
             {contextData && (
-              <div className="bg-bg-base p-6 text-sm font-serif leading-relaxed text-text-secondary md:text-base">
+              <div className="bg-surface-canvas p-6 text-sm font-serif leading-relaxed text-text-secondary md:text-base">
                 {contextData.previous_sentence && (
                   <p className="mb-4 opacity-50 pl-4 border-l-2 border-transparent">
                     {contextData.previous_sentence}
                   </p>
                 )}
-                <div className="pl-4 border-l-2 border-semantic-info text-text-primary my-4 py-1 relative">
-                  <div className="absolute inset-0 bg-semantic-info/5 -z-10 blur-sm rounded-r-lg" />
+                <div className="pl-4 border-l-2 border-status-info-fg text-text-primary my-4 py-1 relative">
+                  <div className="absolute inset-0 bg-status-info-fg/5 -z-10 blur-sm rounded-r-lg" />
                   <HighlightedSentence
                     text={contextData.target_sentence}
                     highlights={currentItem.highlighted_items || []}
@@ -460,7 +460,7 @@ export function ReviewQueueSurface({
                 : "justify-center p-4 md:p-12"
             }`}
           >
-            <div className="absolute inset-0 bg-gradient-radial from-bg-elevated/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
+            <div className="absolute inset-0 bg-gradient-radial from-surface-raised/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
 
             <div
               ref={sentenceContentRef}
@@ -493,7 +493,7 @@ export function ReviewQueueSurface({
             </div>
           </div>
 
-          <div className="px-6 py-3 border-t border-border/60 bg-bg-surface/90 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <div className="px-6 py-3 border-t border-border/60 bg-surface-card/90 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
             <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono uppercase tracking-widest text-text-muted">
               {currentItem.repetition > 0 ? (
                 <>
@@ -537,7 +537,7 @@ export function ReviewQueueSurface({
           </div>
         ) : (
           <div className="mt-2 md:mt-6 pb-1 md:pb-6 shrink-0">
-            <div className="grid grid-cols-3 gap-2 md:gap-3 rounded-xl md:rounded-2xl border border-border/60 bg-bg-surface/80 p-2 md:p-3 backdrop-blur-xl">
+            <div className="grid grid-cols-3 gap-2 md:gap-3 rounded-xl md:rounded-2xl border border-border/60 bg-surface-card/80 p-2 md:p-3 backdrop-blur-xl">
               {RATING_OPTIONS.map((option) => {
                 const Icon = option.icon;
                 const handleClick =
@@ -549,13 +549,13 @@ export function ReviewQueueSurface({
 
                 if (option.quality === 1) {
                   toneStyles =
-                    "border-semantic-danger/35 text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/12";
+                    "border-status-error-fg/35 text-status-error-fg bg-status-error-fg/5 hover:bg-status-error-fg/12";
                 } else if (option.quality === 3) {
                   toneStyles =
-                    "border-accent-primary/35 text-accent-primary bg-accent-primary/5 hover:bg-accent-primary/12";
+                    "border-action-primary-bg/35 text-action-primary-bg bg-action-primary-bg/5 hover:bg-action-primary-bg/12";
                 } else {
                   toneStyles =
-                    "border-semantic-warning/35 text-semantic-warning bg-semantic-warning/5 hover:bg-semantic-warning/12";
+                    "border-status-warning-fg/35 text-status-warning-fg bg-status-warning-fg/5 hover:bg-status-warning-fg/12";
                 }
 
                 return (
@@ -588,14 +588,14 @@ export function ReviewQueueSurface({
   };
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-bg-base text-text-primary font-sans flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary font-sans flex flex-col">
       {showTopNavSlot && <div className="hidden md:block">{topNavSlot}</div>}
 
       <div className="relative flex flex-1 min-h-0 w-full flex-col overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         <div className="absolute inset-0 opacity-30 pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
           className="absolute inset-0 opacity-[0.02] pointer-events-none"
@@ -606,7 +606,7 @@ export function ReviewQueueSurface({
         />
 
         <header
-          className="relative z-20 flex shrink-0 items-center justify-between border-b border-border-default bg-bg-base/90 px-4 pb-3 backdrop-blur-md"
+          className="relative z-20 flex shrink-0 items-center justify-between border-b border-border-default bg-surface-canvas/90 px-4 pb-3 backdrop-blur-md"
           style={{
             paddingTop: "calc(env(safe-area-inset-top) + 0.75rem)",
             minHeight: "calc(3.5rem + env(safe-area-inset-top))",
@@ -616,14 +616,14 @@ export function ReviewQueueSurface({
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back</span>
             </button>
             <div className="hidden sm:flex flex-col">
               <h1 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
-                <Brain className="w-3 h-3 text-accent-primary" />
+                <Brain className="w-3 h-3 text-action-primary-bg" />
                 Review Queue
               </h1>
             </div>
@@ -643,8 +643,8 @@ export function ReviewQueueSurface({
           {loading ? (
             <div className="flex-1 flex flex-col items-center justify-center">
               <div className="relative">
-                <div className="absolute inset-0 bg-accent-primary/20 blur-xl rounded-full animate-pulse" />
-                <Loader2 className="w-10 h-10 animate-spin text-accent-primary relative z-10" />
+                <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />
+                <Loader2 className="w-10 h-10 animate-spin text-action-primary-bg relative z-10" />
               </div>
               <span className="mt-4 text-xs font-mono uppercase tracking-widest text-text-muted">
                 Loading Queue...

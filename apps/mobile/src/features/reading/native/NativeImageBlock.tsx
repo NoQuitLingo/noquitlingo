@@ -97,7 +97,7 @@ export function NativeImageBlock({
           borderRadius: 16,
           borderWidth: 1,
           borderColor: colorTokens.border.default,
-          backgroundColor: colorTokens.bg.elevated,
+          backgroundColor: colorTokens.surface.raised,
         }}
       >
         <Image

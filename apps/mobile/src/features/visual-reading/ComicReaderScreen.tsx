@@ -79,7 +79,7 @@ type ComicPage = {
 
 const styles = StyleSheet.create({
   canvas: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.94),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
     borderColor: colorTokens.border.default,
     shadowColor: colorTokens.text.primary,
     shadowOpacity: 0.08,
@@ -88,13 +88,13 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   pagePlaceholder: {
-    backgroundColor: colorTokens.bg.elevated,
+    backgroundColor: colorTokens.surface.raised,
   },
   progressTrack: {
-    backgroundColor: colorTokens.bg.elevated,
+    backgroundColor: colorTokens.surface.raised,
   },
   progressFill: {
-    backgroundColor: colorTokens.accent.primaryHex,
+    backgroundColor: colorTokens.action.primaryBg,
   },
 });
 
@@ -155,7 +155,7 @@ function SegmentButton({
 }) {
   return (
     <TouchableOpacity
-      className={`rounded-full px-3 py-1.5 ${selected ? "bg-accent-primary" : ""}`}
+      className={`rounded-full px-3 py-1.5 ${selected ? "bg-action-primary-bg" : ""}`}
       onPress={onPress}
     >
       <Text
@@ -196,7 +196,7 @@ function PageProgressPill({
     <Pressable
       accessibilityLabel={`Jump to comic page. ${label}`}
       accessibilityRole="button"
-      className="min-w-[132px] rounded-full border border-border-default bg-bg-base px-3 py-2"
+      className="min-w-[132px] rounded-full border border-border-default bg-surface-canvas px-3 py-2"
       onLayout={handleLayout}
       onPress={handlePress}
       style={nativeWindFallbacks.borderDefault}
@@ -758,13 +758,13 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
 
     if (imageError) {
       return (
-        <View className="items-center justify-center rounded-3xl border border-border-default bg-bg-elevated p-6" style={nativeWindFallbacks.borderDefault}>
+        <View className="items-center justify-center rounded-3xl border border-border-default bg-surface-raised p-6" style={nativeWindFallbacks.borderDefault}>
           <Text className="text-text-primary text-base font-bold">
             Page image failed to load
           </Text>
           <Text className="text-text-muted mt-1 text-xs">{pageLabel}</Text>
           <TouchableOpacity
-            className="mt-4 flex-row items-center rounded-full bg-accent-primary px-4 py-2"
+            className="mt-4 flex-row items-center rounded-full bg-action-primary-bg px-4 py-2"
             onPress={() => {
               setImageError(false);
               setImageRetryKey((value) => value + 1);
@@ -820,17 +820,17 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   return (
     <SafeAreaView
       edges={["top", "left", "right", "bottom"]}
-      className="flex-1 bg-bg-base"
+      className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
       <MobileNavBackdrop />
 
       <View
-        className="h-14 flex-row items-center justify-between gap-3 border-b border-border-default bg-bg-base px-3"
+        className="h-14 flex-row items-center justify-between gap-3 border-b border-border-default bg-surface-canvas px-3"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity
-          className="flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-1.5"
+          className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => router.back()}
         >
@@ -850,7 +850,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         </View>
 
         <TouchableOpacity
-          className="rounded-full border border-border-default bg-bg-surface px-3 py-1.5"
+          className="rounded-full border border-border-default bg-surface-card px-3 py-1.5"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => changeReaderMode(readerMode === "scroll" ? "paged" : "scroll")}
         >
@@ -880,7 +880,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
                 {error}
               </Text>
               <TouchableOpacity
-                className="mt-5 rounded-full bg-accent-primary px-4 py-2"
+                className="mt-5 rounded-full bg-action-primary-bg px-4 py-2"
                 onPress={() => router.replace(mobileRoutes.visualReadingLibrary() as never)}
               >
                 <Text className="text-text-inverse text-sm font-semibold">
@@ -967,7 +967,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         {!loading && !error && pageCount > 0 ? (
           <View className="absolute bottom-7 left-7 right-7 flex-row items-end justify-between">
             <TouchableOpacity
-              className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base"
+              className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas"
               style={nativeWindFallbacks.borderDefault}
               disabled={currentPage <= 0}
               onPress={() => goToPage(currentPage - 1)}
@@ -978,7 +978,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
             <View className="items-center">
               {readerMode === "paged" ? (
                 <View
-                  className="mb-2 flex-row rounded-full border border-border-default bg-bg-surface p-1"
+                  className="mb-2 flex-row rounded-full border border-border-default bg-surface-card p-1"
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <SegmentButton
@@ -1006,7 +1006,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
             </View>
 
             <TouchableOpacity
-              className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base"
+              className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas"
               style={nativeWindFallbacks.borderDefault}
               disabled={currentPage >= pageCount - 1}
               onPress={() => goToPage(currentPage + 1)}

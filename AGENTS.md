@@ -72,7 +72,7 @@ The project follows a **Monorepo** structure using `pnpm workspaces` and `Turbor
 │   ├── store/              # 全局状态管理 (Zustand stores)
 │   │   └── src/
 │   └── ui-tokens/          # 共享设计令牌 source/generator/generated outputs
-│       ├── tokens/         # DTCG-style primitive/semantic/component token sources
+│       ├── tokens/         # DTCG-style primitive/semantic/component/engineering token sources
 │       ├── scripts/        # validation/build/freshness guardrails
 │       └── generated/      # committed generated outputs
 ├── app/                    # Python 后端 (FastAPI)
@@ -135,7 +135,7 @@ This clears DB cache table `sentence_collocation_cache`; restart backend to clea
 
 Detailed project contract: [Design Tokens Single Source Playbook](docs/playbooks/design-tokens-best-practices.md)
 
-- `packages/ui-tokens/tokens/{primitive,semantic,component}` is the only editable design-token source of truth.
+- `packages/ui-tokens/tokens/{primitive,semantic,component,engineering}` is the only editable design-token source of truth.
 - `packages/ui-tokens/generated/**` is committed generated output; never hand-edit it.
 - `tokens/platform/**` and root `tokens/*.json` are forbidden. Platform differences belong in token metadata, transforms, or formats.
 - Legacy Cyber-Noir material may exist only under `packages/ui-tokens/tokens/legacy/cyber-noir/**` and must not enter default outputs.

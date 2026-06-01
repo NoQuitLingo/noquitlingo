@@ -11,10 +11,10 @@ const excludedDirs = new Set([
   "build",
 ]);
 const fillContainerTags = /<(SafeAreaView|View|ScrollView)\b/;
-const bgBasePattern = /(^|\s)bg-bg-base($|\s)/;
+const bgBasePattern = /(^|\s)bg-surface-canvas($|\s)/;
 const flexFillPattern = /(^|\s)flex-1($|\s)/;
 const bgFoundationAlphaClassPattern =
-  /\bbg-bg-(?:base|surface|elevated)\/\d+\b/;
+  /\bbg-surface-(?:canvas|card|raised)\/\d+\b/;
 
 const normalizePath = (value: string) => value.split(sep).join("/");
 

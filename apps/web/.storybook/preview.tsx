@@ -42,8 +42,8 @@ const preview: Preview = {
       <div
         className={
           context.parameters.layout === "fullscreen"
-            ? "min-h-screen bg-bg-base text-text-primary"
-            : "min-h-screen bg-bg-base p-4 text-text-primary md:p-8"
+            ? "min-h-screen bg-surface-canvas text-text-primary"
+            : "min-h-screen bg-surface-canvas p-4 text-text-primary md:p-8"
         }
       >
         <Story />

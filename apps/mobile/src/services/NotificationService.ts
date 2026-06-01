@@ -71,7 +71,7 @@ class NotificationService {
           name: "Daily Reminder",
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: colorTokens.accent.infoHex,
+          lightColor: colorTokens.action.infoBg,
         });
       }
 

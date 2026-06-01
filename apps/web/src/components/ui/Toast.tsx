@@ -88,27 +88,27 @@ const ToastItem = ({ message, type, duration, onDismiss }: ToastItemProps) => {
 
   const variants = {
     success: {
-      bg: "bg-bg-elevated",
-      border: "border-semantic-success",
-      text: "text-semantic-success",
+      bg: "bg-surface-raised",
+      border: "border-status-success-fg",
+      text: "text-status-success-fg",
       icon: CheckCircle,
     },
     error: {
-      bg: "bg-bg-elevated",
-      border: "border-semantic-danger",
-      text: "text-semantic-danger",
+      bg: "bg-surface-raised",
+      border: "border-status-error-fg",
+      text: "text-status-error-fg",
       icon: X,
     },
     warning: {
-      bg: "bg-bg-elevated",
-      border: "border-semantic-warning",
-      text: "text-semantic-warning",
+      bg: "bg-surface-raised",
+      border: "border-status-warning-fg",
+      text: "text-status-warning-fg",
       icon: AlertTriangle,
     },
     info: {
-      bg: "bg-bg-elevated",
-      border: "border-semantic-info",
-      text: "text-semantic-info",
+      bg: "bg-surface-raised",
+      border: "border-status-info-fg",
+      text: "text-status-info-fg",
       icon: Info,
     },
   };

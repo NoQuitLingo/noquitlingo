@@ -848,7 +848,7 @@ export default function PodcastDownloadsView() {
     <PodcastLayout title="Downloads">
       <div className="space-y-8 animate-in slide-in-from-bottom-5 duration-700">
         {/* Task center */}
-        <section className="p-4 md:p-6 bg-bg-surface/95 backdrop-blur-md border border-border rounded-2xl">
+        <section className="p-4 md:p-6 bg-surface-card/95 backdrop-blur-md border border-border rounded-2xl">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-sm uppercase tracking-widest font-mono text-text-secondary">
@@ -869,7 +869,7 @@ export default function PodcastDownloadsView() {
               {taskItems.slice(0, 6).map((task) => (
                 <div
                   key={task.id}
-                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-border bg-bg-elevated/60"
+                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-border bg-surface-raised/60"
                 >
                   <div className="min-w-0">
                     <p className="text-sm text-text-primary truncate">
@@ -889,12 +889,12 @@ export default function PodcastDownloadsView() {
                           void handleIntensiveListening(task.episode, true);
                         }
                       }}
-                      className="px-2.5 py-1.5 text-xs rounded-md border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                      className="px-2.5 py-1.5 text-xs rounded-md border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
                     >
                       Retry
                     </button>
                   ) : (
-                    <Loader2 className="w-4 h-4 text-accent-primary animate-spin" />
+                    <Loader2 className="w-4 h-4 text-action-primary-bg animate-spin" />
                   )}
                 </div>
               ))}
@@ -903,20 +903,20 @@ export default function PodcastDownloadsView() {
         </section>
 
         {/* Storage card */}
-        <div className="p-4 md:p-8 bg-bg-surface/95 backdrop-blur-md border border-border rounded-2xl md:rounded-3xl relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-br from-accent-primary/5 via-transparent to-semantic-success/5 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
+        <div className="p-4 md:p-8 bg-surface-card/95 backdrop-blur-md border border-border rounded-2xl md:rounded-3xl relative overflow-hidden group">
+          <div className="absolute inset-0 bg-gradient-to-br from-action-primary-bg/5 via-transparent to-status-success-fg/5 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
 
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6 relative z-10">
             <div className="flex items-center gap-3 md:gap-5">
-              <div className="p-3 md:p-4 bg-semantic-success/10 border border-semantic-success/20 rounded-xl md:rounded-2xl shadow-[0_0_20px_rgba(var(--color-semantic-success-rgb),0.15)] flex-shrink-0">
-                <CloudOff className="w-6 h-6 md:w-8 md:h-8 text-semantic-success" />
+              <div className="p-3 md:p-4 bg-status-success-fg/10 border border-status-success-fg/20 rounded-xl md:rounded-2xl shadow-[0_0_20px_rgba(var(--color-status-success-fg-rgb),0.15)] flex-shrink-0">
+                <CloudOff className="w-6 h-6 md:w-8 md:h-8 text-status-success-fg" />
               </div>
               <div>
                 <h2 className="text-xl md:text-2xl font-bold font-serif text-text-primary tracking-tight">
                   Offline Library
                 </h2>
                 <div className="flex items-center gap-2 md:gap-3 mt-1">
-                  <span className="text-[10px] md:text-xs font-bold text-semantic-success uppercase tracking-widest bg-semantic-success/10 border border-semantic-success/20 px-1.5 md:px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] md:text-xs font-bold text-status-success-fg uppercase tracking-widest bg-status-success-fg/10 border border-status-success-fg/20 px-1.5 md:px-2 py-0.5 rounded-md">
                     {episodes.length} Episodes
                   </span>
                   {storageInfo && (
@@ -939,9 +939,9 @@ export default function PodcastDownloadsView() {
                       %
                     </span>
                   </div>
-                  <div className="h-1.5 bg-bg-elevated rounded-full overflow-hidden border border-border/60">
+                  <div className="h-1.5 bg-surface-raised rounded-full overflow-hidden border border-border/60">
                     <div
-                      className="h-full bg-gradient-to-r from-semantic-success to-accent-primary shadow-[0_0_10px_rgba(var(--color-semantic-success-rgb),0.5)]"
+                      className="h-full bg-gradient-to-r from-status-success-fg to-action-primary-bg shadow-[0_0_10px_rgba(var(--color-status-success-fg-rgb),0.5)]"
                       style={{
                         width: `${Math.min((storageInfo.used / storageInfo.quota) * 100, 100)}%`,
                       }}
@@ -954,7 +954,7 @@ export default function PodcastDownloadsView() {
               <div className="flex items-center gap-2 md:gap-3 w-full sm:w-auto">
                 <button
                   onClick={loadEpisodes}
-                  className="flex-1 sm:flex-none p-2.5 md:p-3 bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated rounded-xl transition-all active:scale-95 flex justify-center"
+                  className="flex-1 sm:flex-none p-2.5 md:p-3 bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised rounded-xl transition-all active:scale-95 flex justify-center"
                   title="Refresh list"
                 >
                   <RefreshCw className="w-4 h-4 md:w-5 md:h-5" />
@@ -964,7 +964,7 @@ export default function PodcastDownloadsView() {
                   <button
                     onClick={handleClearAll}
                     disabled={clearing}
-                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2.5 md:py-3 text-[10px] md:text-xs font-bold uppercase tracking-wider text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/10 border border-semantic-danger/10 hover:border-semantic-danger/30 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2.5 md:py-3 text-[10px] md:text-xs font-bold uppercase tracking-wider text-status-error-fg bg-status-error-fg/5 hover:bg-status-error-fg/10 border border-status-error-fg/10 hover:border-status-error-fg/30 rounded-xl transition-all active:scale-95 whitespace-nowrap"
                     title="Clear all downloads"
                   >
                     {clearing ? (
@@ -983,14 +983,14 @@ export default function PodcastDownloadsView() {
         {/* Episode list */}
         {loading && episodes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4 opacity-50">
-            <Loader2 className="w-10 h-10 animate-spin text-accent-primary" />
+            <Loader2 className="w-10 h-10 animate-spin text-action-primary-bg" />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
               Loading Downloads...
             </span>
           </div>
         ) : episodes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-6">
-            <div className="p-6 bg-bg-elevated/60 border border-border/60 rounded-full">
+            <div className="p-6 bg-surface-raised/60 border border-border/60 rounded-full">
               <Music className="w-12 h-12 text-text-muted" />
             </div>
             <div className="text-center">
@@ -1004,7 +1004,7 @@ export default function PodcastDownloadsView() {
             </div>
             <button
               onClick={() => navigate("/podcast")}
-              className="px-8 py-3 bg-accent-primary text-text-inverse font-bold uppercase tracking-wider text-xs rounded-xl hover:bg-accent-primary/90 transition-all shadow-lg shadow-accent-primary/20"
+              className="px-8 py-3 bg-action-primary-bg text-text-inverse font-bold uppercase tracking-wider text-xs rounded-xl hover:bg-action-primary-bg/90 transition-all shadow-lg shadow-action-primary-bg/20"
             >
               Browse Library
             </button>
@@ -1012,7 +1012,7 @@ export default function PodcastDownloadsView() {
         ) : (
           <div className="grid grid-cols-1 gap-4">
             {showSwipeHint && (
-              <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-bg-surface/90 border border-border rounded-xl px-3 py-2">
+              <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-card/90 border border-border rounded-xl px-3 py-2">
                 <ChevronLeft className="w-3.5 h-3.5" />
                 Swipe left on an episode for quick actions
               </div>
@@ -1074,8 +1074,8 @@ export default function PodcastDownloadsView() {
                   disabled: favoriteLoading[ep.id],
                   className: `${
                     favoriteEpisodeIds.has(ep.id)
-                      ? "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25"
-                      : "text-text-secondary bg-bg-elevated border-border"
+                      ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
+                      : "text-text-secondary bg-surface-raised border-border"
                   } border`,
                   title: favoriteEpisodeIds.has(ep.id)
                     ? "Remove from favorites"
@@ -1085,7 +1085,7 @@ export default function PodcastDownloadsView() {
                   icon: <ListPlus className="w-4 h-4" />,
                   onClick: () => setPlaylistDialogEpisode(ep),
                   className:
-                    "text-text-secondary bg-bg-elevated border-border border",
+                    "text-text-secondary bg-surface-raised border-border border",
                   title: "Add to playlist",
                 },
                 {
@@ -1104,7 +1104,7 @@ export default function PodcastDownloadsView() {
                   disabled: isDownloading,
                   className: `${
                     isDownloading
-                      ? "text-text-muted/50 bg-bg-elevated border-border/70"
+                      ? "text-text-muted/50 bg-surface-raised border-border/70"
                       : transcriptActionMeta.className
                   } border`,
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
@@ -1122,7 +1122,7 @@ export default function PodcastDownloadsView() {
                   onClick: () => void handleDelete(item),
                   disabled: deleting[ep.id],
                   className:
-                    "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25 border",
+                    "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25 border",
                   title: isDownloading ? "Cancel download" : "Remove download",
                 },
               ];
@@ -1137,10 +1137,10 @@ export default function PodcastDownloadsView() {
                   showSwipeHint={showSwipeHint}
                   className={`${
                     isFinished
-                      ? "bg-bg-elevated/70 border-border/60 opacity-60 hover:opacity-100"
+                      ? "bg-surface-raised/70 border-border/60 opacity-60 hover:opacity-100"
                       : isCurrentEpisode
-                        ? "bg-accent-primary/10 border-accent-primary/30 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.1)]"
-                        : "bg-bg-surface/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-bg-surface"
+                        ? "bg-action-primary-bg/10 border-action-primary-bg/30 shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.1)]"
+                        : "bg-surface-card/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-surface-card"
                   } border`}
                 >
                   <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 p-3 sm:p-4">
@@ -1159,10 +1159,10 @@ export default function PodcastDownloadsView() {
                       <h3
                         className={`text-sm sm:text-base font-medium line-clamp-2 mb-1.5 transition-colors leading-snug ${
                           isFinished
-                            ? "text-text-muted line-through decoration-semantic-success/40"
+                            ? "text-text-muted line-through decoration-status-success-fg/40"
                             : isCurrentEpisode
-                              ? "text-accent-primary"
-                              : "text-text-primary group-hover:text-accent-primary/80"
+                              ? "text-action-primary-bg"
+                              : "text-text-primary group-hover:text-action-primary-bg/80"
                         }`}
                       >
                         {ep.title}
@@ -1182,17 +1182,17 @@ export default function PodcastDownloadsView() {
 
                         {/* Status Badges */}
                         {isDownloading ? (
-                          <span className="flex items-center gap-1 text-accent-primary animate-pulse bg-accent-primary/5 px-2 py-0.5 rounded-md border border-accent-primary/10">
+                          <span className="flex items-center gap-1 text-action-primary-bg animate-pulse bg-action-primary-bg/5 px-2 py-0.5 rounded-md border border-action-primary-bg/10">
                             <Download className="w-3 h-3" />
                             Downloading
                           </span>
                         ) : isError ? (
-                          <span className="flex items-center gap-1 text-semantic-danger bg-semantic-danger/5 px-2 py-0.5 rounded-md border border-semantic-danger/10">
+                          <span className="flex items-center gap-1 text-status-error-fg bg-status-error-fg/5 px-2 py-0.5 rounded-md border border-status-error-fg/10">
                             <AlertCircle className="w-3 h-3" />
                             Failed
                           </span>
                         ) : (
-                          <span className="flex items-center gap-1.5 text-semantic-success bg-semantic-success/5 px-2 py-0.5 rounded-md border border-semantic-success/10">
+                          <span className="flex items-center gap-1.5 text-status-success-fg bg-status-success-fg/5 px-2 py-0.5 rounded-md border border-status-success-fg/10">
                             <CloudOff className="w-3 h-3" />
                             Offline
                           </span>
@@ -1215,13 +1215,13 @@ export default function PodcastDownloadsView() {
                         {showTranscriptActionHint &&
                           transcriptHintEpisodeId === ep.id &&
                           mobileTranscriptStatus === "completed" && (
-                            <span className="inline-flex items-center rounded-md border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-accent-primary">
+                            <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
                               Tap to open. Press and hold to retranscribe.
                             </span>
                           )}
 
                         {!isFinished && progressPercent > 0 && (
-                          <span className="text-accent-primary ml-auto font-bold animate-in fade-in duration-500">
+                          <span className="text-action-primary-bg ml-auto font-bold animate-in fade-in duration-500">
                             {progressPercent}% COMPLETE
                           </span>
                         )}
@@ -1239,8 +1239,8 @@ export default function PodcastDownloadsView() {
                         disabled={favoriteLoading[ep.id]}
                         className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${
                           favoriteEpisodeIds.has(ep.id)
-                            ? "text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/30"
-                            : "text-text-muted hover:text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/20"
+                            ? "text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/30"
+                            : "text-text-muted hover:text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/20"
                         }`}
                         title={
                           favoriteEpisodeIds.has(ep.id)
@@ -1263,7 +1263,7 @@ export default function PodcastDownloadsView() {
                           e.stopPropagation();
                           setPlaylistDialogEpisode(ep);
                         }}
-                        className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+                        className="flex-shrink-0 p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
                         title="Add to playlist"
                       >
                         <ListPlus className="w-5 h-5" />
@@ -1281,7 +1281,7 @@ export default function PodcastDownloadsView() {
                           handleDelete(item);
                         }}
                         disabled={deleting[ep.id]}
-                        className="flex-shrink-0 p-3 text-text-muted/70 hover:text-semantic-danger hover:bg-semantic-danger/10 rounded-xl transition-colors relative z-10"
+                        className="flex-shrink-0 p-3 text-text-muted/70 hover:text-status-error-fg hover:bg-status-error-fg/10 rounded-xl transition-colors relative z-10"
                         title={
                           isDownloading ? "Cancel download" : "Remove download"
                         }
@@ -1297,9 +1297,9 @@ export default function PodcastDownloadsView() {
 
                   {/* Progress bar (thin line at the bottom of the card) */}
                   {!isFinished && progressPercent > 0 && (
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-bg-elevated rounded-b-2xl overflow-hidden">
+                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-surface-raised rounded-b-2xl overflow-hidden">
                       <div
-                        className="h-full bg-accent-primary shadow-[0_0_8px_rgba(var(--color-accent-primary-rgb),0.5)] transition-all duration-300"
+                        className="h-full bg-action-primary-bg shadow-[0_0_8px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-300"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>

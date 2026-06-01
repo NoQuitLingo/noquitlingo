@@ -65,13 +65,13 @@ describe("ReviewHub", () => {
     expect(html).toContain("Start podcast review");
     expect(html).toContain("Queue overview");
     expect(html).toContain("border-t border-border pt-4");
-    expect(html).toContain("overflow-hidden rounded-2xl border border-border bg-bg-base/45");
+    expect(html).toContain("overflow-hidden rounded-2xl border border-border bg-surface-canvas/45");
     expect(html).toContain("grid grid-cols-3 divide-x divide-border");
     expect(html).toContain("pb-[calc(var(--app-mobile-bottom-nav-height,0px)+1.5rem+env(safe-area-inset-bottom,0px))]");
     expect(html).toContain("Due");
     expect(html).toContain("Total");
     expect(html).toContain("text-2xl font-semibold tracking-tight text-text-primary md:text-3xl");
-    expect(html).toContain("from-bg-elevated via-bg-base to-bg-base");
+    expect(html).toContain("from-surface-raised via-surface-canvas to-surface-canvas");
     expect(html.indexOf("Queue overview")).toBeLessThan(
       html.indexOf("Start sentence review"),
     );
@@ -85,25 +85,25 @@ describe("ReviewHub", () => {
     expect(html).not.toContain("Recommended next review");
     expect(html).not.toContain("Start recommended review");
     expect(html).not.toContain("Most due");
-    expect(html).not.toContain("bg-accent-primary text-text-inverse");
-    expect(html).not.toContain("bg-semantic-success text-text-inverse");
-    expect(html).not.toContain("bg-semantic-info text-text-inverse");
-    expect(html).not.toContain("bg-accent-primary/10 text-accent-primary");
-    expect(html).not.toContain("bg-semantic-success/10 text-semantic-success");
-    expect(html).not.toContain("bg-semantic-info/10 text-semantic-info");
-    expect(html).not.toContain("from-accent-primary/15");
-    expect(html).not.toContain("from-semantic-success/15");
-    expect(html).not.toContain("from-semantic-info/15");
-    expect(html).not.toContain("hover:border-accent-primary/45");
-    expect(html).not.toContain("hover:border-semantic-success/45");
-    expect(html).not.toContain("hover:border-semantic-info/45");
-    expect(html).not.toContain("hover:shadow-accent-primary/15");
-    expect(html).not.toContain("hover:shadow-semantic-success/15");
-    expect(html).not.toContain("hover:shadow-semantic-info/15");
+    expect(html).not.toContain("bg-action-primary-bg text-text-inverse");
+    expect(html).not.toContain("bg-status-success-fg text-text-inverse");
+    expect(html).not.toContain("bg-status-info-fg text-text-inverse");
+    expect(html).not.toContain("bg-action-primary-bg/10 text-action-primary-bg");
+    expect(html).not.toContain("bg-status-success-fg/10 text-status-success-fg");
+    expect(html).not.toContain("bg-status-info-fg/10 text-status-info-fg");
+    expect(html).not.toContain("from-action-primary-bg/15");
+    expect(html).not.toContain("from-status-success-fg/15");
+    expect(html).not.toContain("from-status-info-fg/15");
+    expect(html).not.toContain("hover:border-action-primary-bg/45");
+    expect(html).not.toContain("hover:border-status-success-fg/45");
+    expect(html).not.toContain("hover:border-status-info-fg/45");
+    expect(html).not.toContain("hover:shadow-action-primary-bg/15");
+    expect(html).not.toContain("hover:shadow-status-success-fg/15");
+    expect(html).not.toContain("hover:shadow-status-info-fg/15");
     expect(html).not.toContain("md:text-5xl");
     expect(html).not.toContain("A compact view of what is ready");
-    expect(html).not.toContain("bg-bg-base/55 p-3");
-    expect(html).not.toContain("rounded-xl border border-border bg-bg-surface/70");
+    expect(html).not.toContain("bg-surface-canvas/55 p-3");
+    expect(html).not.toContain("rounded-xl border border-border bg-surface-card/70");
     expect(html).not.toContain("rounded-xl px-2 py-2 text-sm");
     expect(html).not.toContain("divide-y divide-border lg:grid-cols-3");
     expect(html).not.toContain("pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]");
@@ -112,7 +112,7 @@ describe("ReviewHub", () => {
     expect(html).not.toContain("Open Sentence Review");
     expect(html).not.toContain("?tab=");
     expect(html).toContain(
-      "h-safe-viewport overflow-hidden bg-bg-base text-text-primary flex flex-col",
+      "h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary flex flex-col",
     );
   });
 });

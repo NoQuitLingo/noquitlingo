@@ -43,10 +43,10 @@ export default function PodcastPreviewScreen() {
   if (error) {
     return (
       <View
-        className="flex-1 justify-center items-center bg-bg-base"
+        className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
-        <Text className="text-accent-danger">{error}</Text>
+        <Text className="text-action-destructive-bg">{error}</Text>
       </View>
     );
   }
@@ -54,7 +54,7 @@ export default function PodcastPreviewScreen() {
   if (isLoading || !data) {
     return (
       <View
-        className="flex-1 justify-center items-center bg-bg-base"
+        className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <ActivityIndicator color={ICON_PRIMARY} size="large" />
@@ -99,12 +99,12 @@ export default function PodcastPreviewScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">

@@ -156,7 +156,7 @@ function RootContent() {
   if (!fontsLoaded || !isInitialized) {
     return (
       <View
-        className="flex-1 justify-center items-center bg-bg-base"
+        className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <ActivityIndicator size="large" color={colorTokens.text.primary} />

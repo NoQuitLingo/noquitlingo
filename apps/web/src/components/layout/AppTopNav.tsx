@@ -59,8 +59,8 @@ export function AppTopNavTabList({
               onClick={() => onTabClick(tab.id, tab.path)}
               className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold ${
                 active
-                  ? "bg-accent-primary text-text-inverse"
-                  : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
+                  ? "bg-action-primary-bg text-text-inverse"
+                  : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -73,7 +73,7 @@ export function AppTopNavTabList({
   }
 
   return (
-    <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-elevated/90 p-1 shadow-sm lg:flex">
+    <div className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 shadow-sm lg:flex">
       {APP_TOP_NAV_TABS.map((tab) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;
@@ -84,8 +84,8 @@ export function AppTopNavTabList({
             onClick={() => onTabClick(tab.id, tab.path)}
             className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
               active
-                ? "bg-accent-primary text-text-inverse"
-                : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
+                ? "bg-action-primary-bg text-text-inverse"
+                : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
             }`}
           >
             <Icon className="h-4 w-4" />
@@ -306,7 +306,7 @@ export default function AppTopNav({
                 {activeAccount.email}
               </span>
               <div className="flex items-center gap-1">
-                <span className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-accent-primary">
+                <span className="rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-action-primary-bg">
                   Active
                 </span>
                 <button
@@ -316,12 +316,12 @@ export default function AppTopNav({
                     setAccountPendingRemoval(activeAccount);
                   }}
                   disabled={Boolean(removingAccountId)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-surface hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label="Delete active account"
                   title="Delete account"
                 >
                   {removingAccountId === activeAccount.id ? (
-                    <span className="h-3 w-3 rounded-full border border-border-default border-t-accent-primary animate-spin" />
+                    <span className="h-3 w-3 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
                   ) : (
                     <Trash2 className="h-3.5 w-3.5" />
                   )}
@@ -356,7 +356,7 @@ export default function AppTopNav({
                     void handleSwitchAccount(account);
                   }}
                   disabled={isSwitchingAccount || Boolean(removingAccountId)}
-                  className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <ArrowLeftRight className="h-4 w-4 text-text-muted" />
                   <span className="min-w-0 flex-1">
@@ -376,12 +376,12 @@ export default function AppTopNav({
                     setAccountPendingRemoval(account);
                   }}
                   disabled={Boolean(removingAccountId)}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-surface hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={`Delete ${account.email}`}
                   title="Delete account"
                 >
                   {isRemovingThis ? (
-                    <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-accent-primary animate-spin" />
+                    <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
                   ) : (
                     <Trash2 className="h-4 w-4" />
                   )}
@@ -439,7 +439,7 @@ export default function AppTopNav({
 
   return (
     <>
-      <nav className="sticky top-0 z-50 border-b border-border-default/80 bg-bg-base/90 px-3 py-2.5 backdrop-blur-md sm:px-5 sm:py-4 lg:px-10">
+      <nav className="sticky top-0 z-50 border-b border-border-default/80 bg-surface-canvas/90 px-3 py-2.5 backdrop-blur-md sm:px-5 sm:py-4 lg:px-10">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 sm:gap-4">
           <div className="inline-flex items-center gap-2">
             <button
@@ -448,7 +448,7 @@ export default function AppTopNav({
               className="inline-flex items-center gap-2"
               aria-label="Go home"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-primary text-text-inverse shadow-sm sm:h-9 sm:w-9">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-action-primary-bg text-text-inverse shadow-sm sm:h-9 sm:w-9">
                 <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </div>
               <span className="hidden text-lg font-bold tracking-tight text-text-primary sm:inline">
@@ -464,9 +464,9 @@ export default function AppTopNav({
                 aria-haspopup="menu"
                 aria-expanded={isMobileUserMenuOpen}
                 onClick={() => setIsMobileUserMenuOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 shadow-sm transition-colors duration-200 hover:bg-bg-surface"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-default bg-surface-raised px-2.5 py-1 shadow-sm transition-colors duration-200 hover:bg-surface-card"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse">
                   <User className="h-3.5 w-3.5" />
                 </div>
                 <ChevronDown
@@ -479,7 +479,7 @@ export default function AppTopNav({
               {isMobileUserMenuOpen ? (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-[80] mt-2 min-w-[220px] rounded-2xl border border-border-default bg-bg-elevated p-2 shadow-2xl"
+                  className="absolute right-0 top-full z-[80] mt-2 min-w-[220px] rounded-2xl border border-border-default bg-surface-raised p-2 shadow-2xl"
                 >
                   <div className="rounded-xl px-3 py-2">
                     <p className="truncate text-sm font-semibold text-text-primary">
@@ -491,7 +491,7 @@ export default function AppTopNav({
                       </p>
                     ) : null}
                     {activeAccountId ? (
-                      <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-accent-primary">
+                      <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-action-primary-bg">
                         Active account
                       </p>
                     ) : null}
@@ -506,7 +506,7 @@ export default function AppTopNav({
                       isLoggingOut ||
                       Boolean(removingAccountId)
                     }
-                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <UserPlus className="h-4 w-4" />
                     <span>Add account</span>
@@ -516,7 +516,7 @@ export default function AppTopNav({
                     role="menuitem"
                     onClick={() => void handleLogout()}
                     disabled={isLoggingOut}
-                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <LogOut className="h-4 w-4" />
                     <span>{isLoggingOut ? "Logging out..." : "Log out"}</span>
@@ -536,7 +536,7 @@ export default function AppTopNav({
             <button
               type="button"
               onClick={() => navigate("/voice-lab")}
-              className="inline-flex items-center gap-2 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse transition hover:bg-accent-primary/90 active:scale-95"
+              className="inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse transition hover:bg-action-primary-bg/90 active:scale-95"
             >
               <Mic className="h-4 w-4" />
               <span>Voice Lab</span>
@@ -548,9 +548,9 @@ export default function AppTopNav({
                 aria-haspopup="menu"
                 aria-expanded={isDesktopUserMenuOpen}
                 onClick={() => setIsDesktopUserMenuOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1.5 shadow-sm transition-colors duration-200 hover:bg-bg-surface"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 shadow-sm transition-colors duration-200 hover:bg-surface-card"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse">
                   <User className="h-4 w-4" />
                 </div>
                 <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
@@ -566,7 +566,7 @@ export default function AppTopNav({
               {isDesktopUserMenuOpen ? (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-[80] mt-2 min-w-[220px] rounded-2xl border border-border-default bg-bg-elevated p-2 shadow-2xl"
+                  className="absolute right-0 top-full z-[80] mt-2 min-w-[220px] rounded-2xl border border-border-default bg-surface-raised p-2 shadow-2xl"
                 >
                   <div className="rounded-xl px-3 py-2">
                     <p className="truncate text-sm font-semibold text-text-primary">
@@ -578,7 +578,7 @@ export default function AppTopNav({
                       </p>
                     ) : null}
                     {activeAccountId ? (
-                      <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-accent-primary">
+                      <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-action-primary-bg">
                         Active account
                       </p>
                     ) : null}
@@ -593,7 +593,7 @@ export default function AppTopNav({
                       isLoggingOut ||
                       Boolean(removingAccountId)
                     }
-                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <UserPlus className="h-4 w-4" />
                     <span>Add account</span>
@@ -603,7 +603,7 @@ export default function AppTopNav({
                     role="menuitem"
                     onClick={() => void handleLogout()}
                     disabled={isLoggingOut}
-                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <LogOut className="h-4 w-4" />
                     <span>{isLoggingOut ? "Logging out..." : "Log out"}</span>
@@ -615,7 +615,7 @@ export default function AppTopNav({
         </div>
       </nav>
 
-      <nav className="fixed inset-x-0 bottom-0 z-[70] border-t border-border-default/80 bg-bg-base/95 px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-[70] border-t border-border-default/80 bg-surface-canvas/95 px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md lg:hidden">
         <AppTopNavTabList
           activeTab={activeTab}
           onTabClick={handleTabClick}

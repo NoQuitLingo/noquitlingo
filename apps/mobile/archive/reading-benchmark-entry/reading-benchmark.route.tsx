@@ -12,7 +12,7 @@ export default function ArchivedReadingBenchmarkRoute() {
     <Suspense
       fallback={
         <View
-          className="flex-1 items-center justify-center bg-bg-base"
+          className="flex-1 items-center justify-center bg-surface-canvas"
           style={surfaceStyles.page}
         >
           <ActivityIndicator />

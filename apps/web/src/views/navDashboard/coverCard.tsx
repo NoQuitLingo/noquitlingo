@@ -23,11 +23,11 @@ interface CoverCardItem {
 }
 
 const colorTones = [
-  "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
-  "from-semantic-warning/25 via-accent-primary/12 to-semantic-info/20",
-  "from-semantic-success/25 via-accent-primary/10 to-accent-secondary/18",
-  "from-semantic-info/24 via-accent-secondary/16 to-accent-primary/15",
-  "from-accent-secondary/24 via-accent-primary/14 to-semantic-warning/16",
+  "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
+  "from-status-warning-fg/25 via-action-primary-bg/12 to-status-info-fg/20",
+  "from-status-success-fg/25 via-action-primary-bg/10 to-action-secondary-bg/18",
+  "from-status-info-fg/24 via-action-secondary-bg/16 to-action-primary-bg/15",
+  "from-action-secondary-bg/24 via-action-primary-bg/14 to-status-warning-fg/16",
 ];
 
 const safeTitle = (value: unknown, fallback = "Untitled") => {
@@ -57,10 +57,10 @@ const isAudiobookItem = (item: CoverCardItem) => {
 };
 
 export const backButtonClass =
-  "inline-flex items-center gap-2 rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated";
+  "inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised";
 
 export const elevatedCardClass =
-  "rounded-2xl border border-border bg-bg-surface/95 shadow-xl backdrop-blur-xl";
+  "rounded-2xl border border-border bg-surface-card/95 shadow-xl backdrop-blur-xl";
 
 const sanitizeCoverUrl = (src: string) => src.replaceAll('"', "%22");
 
@@ -128,11 +128,11 @@ export const CoverCard = ({
         />
       ) : useAudiobookMockCover ? (
         <>
-          <div className="absolute inset-0 bg-[linear-gradient(145deg,rgb(var(--color-semantic-warning-rgb)/0.26)_0%,rgb(var(--color-bg-surface-rgb)/0.94)_42%,rgb(var(--color-accent-primary-rgb)/0.22)_100%)]" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_16%,rgb(var(--color-bg-surface-rgb)/0.34),transparent_44%),linear-gradient(180deg,rgb(var(--color-semantic-warning-rgb)/0.15)_0%,rgb(var(--color-bg-surface-rgb)/0.01)_46%,rgb(var(--color-accent-primary-rgb)/0.13)_100%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(145deg,rgb(var(--color-status-warning-fg-rgb)/0.26)_0%,rgb(var(--color-surface-card-rgb)/0.94)_42%,rgb(var(--color-action-primary-bg-rgb)/0.22)_100%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_16%,rgb(var(--color-surface-card-rgb)/0.34),transparent_44%),linear-gradient(180deg,rgb(var(--color-status-warning-fg-rgb)/0.15)_0%,rgb(var(--color-surface-card-rgb)/0.01)_46%,rgb(var(--color-action-primary-bg-rgb)/0.13)_100%)]" />
           <div className="absolute inset-x-[11%] top-[17%] bottom-[13%] flex flex-col items-center justify-center overflow-hidden text-center">
             <div className="w-full max-w-full">
-              <p className="line-clamp-3 break-words [overflow-wrap:anywhere] font-serif text-[14px] font-semibold leading-[1.2] tracking-[0.02em] text-text-primary drop-shadow-[0_1px_0_rgb(var(--color-bg-surface-rgb)/0.3)]">
+              <p className="line-clamp-3 break-words [overflow-wrap:anywhere] font-serif text-[14px] font-semibold leading-[1.2] tracking-[0.02em] text-text-primary drop-shadow-[0_1px_0_rgb(var(--color-surface-card-rgb)/0.3)]">
                 {itemTitle}
               </p>
               <p className="mt-2 line-clamp-1 break-words [overflow-wrap:anywhere] text-[8px] font-medium uppercase tracking-[0.14em] text-text-secondary/90">
@@ -143,8 +143,8 @@ export const CoverCard = ({
         </>
       ) : (
         <>
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.32),transparent_42%)]" />
-          <div className="absolute inset-x-2 top-8 rounded-lg border border-border-default/55 bg-bg-surface/82 p-2.5 backdrop-blur-sm">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
+          <div className="absolute inset-x-2 top-8 rounded-lg border border-border-default/55 bg-surface-card/82 p-2.5 backdrop-blur-sm">
             <p className="line-clamp-2 text-[11px] font-bold leading-tight text-text-primary">
               {itemTitle}
             </p>
@@ -154,25 +154,25 @@ export const CoverCard = ({
           </div>
         </>
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/35" />
+      <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-        <div className="inline-flex items-center rounded-full border border-border-default bg-bg-surface/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
+        <div className="inline-flex items-center rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
           {label}
         </div>
         {problemLabel || item.modeBadge || item.chapterBadge ? (
           <div className="flex flex-wrap items-center justify-end gap-1">
             {problemLabel ? (
-              <span className="inline-flex items-center rounded-full border border-semantic-warning/55 bg-semantic-warning px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-text-inverse shadow-sm backdrop-blur-sm">
+              <span className="inline-flex items-center rounded-full border border-status-warning-fg/55 bg-status-warning-fg px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-text-inverse shadow-sm backdrop-blur-sm">
                 FAILED
               </span>
             ) : null}
             {item.modeBadge ? (
-              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-bg-overlay/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
+              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-surface-inverse/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
                 {item.modeBadge}
               </span>
             ) : null}
             {item.chapterBadge ? (
-              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-bg-overlay/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
+              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-surface-inverse/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
                 {item.chapterBadge}
               </span>
             ) : null}
@@ -184,15 +184,15 @@ export const CoverCard = ({
           {item.coverGlyph}
         </span>
         {typeof item.progress === "number" ? (
-          <span className="rounded-full bg-accent-primary/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
+          <span className="rounded-full bg-action-primary-bg/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
             {progressLabel}%
           </span>
         ) : null}
       </div>
       {typeof item.progress === "number" ? (
-        <div className="absolute bottom-0 left-0 h-1.5 w-full bg-bg-elevated/70">
+        <div className="absolute bottom-0 left-0 h-1.5 w-full bg-surface-raised/70">
           <div
-            className="h-full bg-accent-primary"
+            className="h-full bg-action-primary-bg"
             style={{ width: `${item.progress}%` }}
           />
         </div>

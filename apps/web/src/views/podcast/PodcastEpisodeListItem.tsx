@@ -105,10 +105,10 @@ export default function PodcastEpisodeListItem({
         swipeHintText="Swipe left for quick actions"
         className={`${
           isCurrentEpisode
-            ? "bg-accent-primary/10 border-accent-primary/30 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.1)]"
+            ? "bg-action-primary-bg/10 border-action-primary-bg/30 shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.1)]"
             : isFinished
-              ? "bg-bg-elevated/70 border-border/60 opacity-60 hover:opacity-100"
-              : "bg-bg-surface/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-bg-surface"
+              ? "bg-surface-raised/70 border-border/60 opacity-60 hover:opacity-100"
+              : "bg-surface-card/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-surface-card"
         } border`}
       >
         <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4">
@@ -128,16 +128,16 @@ export default function PodcastEpisodeListItem({
             <h3
               className={`text-sm sm:text-base font-medium line-clamp-3 mb-1.5 transition-colors leading-snug ${
                 isCurrentEpisode
-                  ? "text-accent-primary"
+                  ? "text-action-primary-bg"
                   : isFinished
-                    ? "text-text-muted line-through decoration-semantic-success/40"
-                    : "text-text-primary group-hover:text-accent-primary/80"
+                    ? "text-text-muted line-through decoration-status-success-fg/40"
+                    : "text-text-primary group-hover:text-action-primary-bg/80"
               }`}
               title={episode.title}
             >
               {episode.title}
               {isOffline && (
-                <CloudOff className="inline-block w-3 h-3 ml-1.5 text-semantic-success" />
+                <CloudOff className="inline-block w-3 h-3 ml-1.5 text-status-success-fg" />
               )}
             </h3>
             <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
@@ -160,7 +160,7 @@ export default function PodcastEpisodeListItem({
                 </span>
               )}
               {episode.chapters && episode.chapters.length > 0 && (
-                <span className="text-accent-primary">
+                <span className="text-action-primary-bg">
                   {episode.chapters.length} CH
                 </span>
               )}
@@ -179,7 +179,7 @@ export default function PodcastEpisodeListItem({
                 {transcriptBadgeMeta.label}
               </span>
               {showTranscriptActionHint && (
-                <span className="inline-flex items-center rounded-md border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-accent-primary">
+                <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
                   Tap to open. Press and hold to retranscribe.
                 </span>
               )}
@@ -189,7 +189,7 @@ export default function PodcastEpisodeListItem({
                 }
                 if (position > 0) {
                   return (
-                    <span className="text-accent-primary ml-auto">
+                    <span className="text-action-primary-bg ml-auto">
                       {progressPercent}% COMPLETE
                     </span>
                   );
@@ -208,8 +208,8 @@ export default function PodcastEpisodeListItem({
               disabled={isFavoriteLoading}
               className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${
                 isFavorite
-                  ? "text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/30"
-                  : "text-text-muted hover:text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/20"
+                  ? "text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/30"
+                  : "text-text-muted hover:text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/20"
               }`}
               title={isFavorite ? "Remove from favorites" : "Add to favorites"}
             >
@@ -223,7 +223,7 @@ export default function PodcastEpisodeListItem({
                 e.stopPropagation();
                 onOpenPlaylist();
               }}
-              className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+              className="flex-shrink-0 p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
               title="Add to playlist"
             >
               <ListPlus className="w-5 h-5" />

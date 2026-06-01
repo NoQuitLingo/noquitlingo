@@ -47,10 +47,14 @@ const toCssValue = (value: TokenValue): string | undefined => {
 
 const rows = tokenRows as TokenRow[];
 const colorRows = rows.filter((row) => row.type === "color");
-const dimensionRows = rows.filter((row) => row.type === "dimension");
-const otherRows = rows.filter(
-  (row) => row.type !== "color" && row.type !== "dimension",
-);
+const primitiveColorRows = colorRows.filter((row) => row.layer === "primitive");
+const semanticColorRows = colorRows.filter((row) => row.layer === "semantic");
+const componentColorRows = colorRows.filter((row) => row.layer === "component");
+const designerColorRows = [
+  ...primitiveColorRows,
+  ...semanticColorRows,
+  ...componentColorRows,
+];
 
 const groupByLayer = (items: TokenRow[]) =>
   items.reduce<Record<string, TokenRow[]>>((groups, row) => {
@@ -60,27 +64,20 @@ const groupByLayer = (items: TokenRow[]) =>
     return groups;
   }, {});
 
-const colorGroups = groupByLayer(colorRows);
-const colorLayerOrder = ["primitive", "semantic", "component"];
-const orderedColorGroups = Object.entries(colorGroups).sort(
-  ([layerA], [layerB]) => {
+const colorLayerOrder = ["primitive", "semantic", "component", "engineering"];
+const getOrderedColorGroups = (items: TokenRow[]) =>
+  Object.entries(groupByLayer(items)).sort(([layerA], [layerB]) => {
     const indexA = colorLayerOrder.indexOf(layerA);
     const indexB = colorLayerOrder.indexOf(layerB);
     const rankA = indexA === -1 ? colorLayerOrder.length : indexA;
     const rankB = indexB === -1 ? colorLayerOrder.length : indexB;
     return rankA - rankB || layerA.localeCompare(layerB);
-  },
-);
+  });
 
 const colorLayerDescriptions: Record<string, string> = {
   primitive: "Base palette values used only as token inputs.",
   semantic: "Product-facing color roles consumed by Web and Mobile UI.",
-  component:
-    "Generated component and NativeWind fallback aliases. Kept collapsed because these are implementation plumbing, not the primary palette.",
-};
-
-const colorLayerCollapsedHints: Record<string, string> = {
-  component: "Click to expand generated fallback aliases.",
+  component: "Reusable component color decisions built from semantic roles.",
 };
 
 const titleCase = (value: string) =>
@@ -92,14 +89,20 @@ const titleCase = (value: string) =>
 
 const getColorSubgroupKey = (row: TokenRow) => {
   const parts = row.path.split(".");
-  if (parts[0] === "color" && parts[1] === "palette") {
-    return `palette.${parts[2] ?? "other"}`;
+  if (parts[0] === "color" && ["brand", "hue", "alpha"].includes(parts[1])) {
+    return `${parts[1]}.${parts[2] ?? "other"}`;
   }
   if (parts[0] === "color") {
     return parts[1] ?? "other";
   }
   if (parts[0] === "component") {
-    return parts[1] ?? "component";
+    return `component.${parts[1] ?? "component"}`;
+  }
+  if (parts[0] === "engineering" && parts[1] === "rn") {
+    return `engineering.rn.${parts[2] ?? "other"}`;
+  }
+  if (parts[0] === "engineering") {
+    return `engineering.${parts[1] ?? "other"}`;
   }
   return parts[0] ?? "other";
 };
@@ -107,38 +110,97 @@ const getColorSubgroupKey = (row: TokenRow) => {
 const colorSubgroupOrder = [
   "core",
   "neutral",
-  "palette.slate",
-  "palette.accent",
-  "palette.semantic",
+  "brand.primary",
+  "brand.secondary",
+  "hue.blue",
+  "hue.cyan",
+  "hue.green",
+  "hue.yellow",
+  "hue.orange",
+  "hue.red",
+  "hue.purple",
+  "hue.pink",
+  "alpha.white",
+  "alpha.black",
   "text",
-  "bg",
+  "surface",
   "border",
-  "accent",
-  "semantic",
-  "study",
-  "nativeWindFallbacks",
+  "action",
+  "status",
+  "focus",
+  "overlay",
+  "learning",
+  "data",
+  "category",
+  "component.button",
+  "component.card",
+  "component.input",
+  "component.badge",
+  "component.reader",
+  "component.podcast",
+  "component.review",
+  "component.transcript",
+  "engineering.nativeWindFallbacks",
+  "engineering.rn.surfaceStyles",
+  "engineering.rn.statusStyles",
 ];
 
 const colorSubgroupLabels: Record<string, string> = {
   core: "Core",
   neutral: "Neutral Ramp",
-  "palette.slate": "Slate Ramp",
-  "palette.accent": "Palette Accent",
-  "palette.semantic": "Palette Status",
+  "brand.primary": "Brand Primary Ramp",
+  "brand.secondary": "Brand Secondary Ramp",
+  "hue.blue": "Blue Ramp",
+  "hue.cyan": "Cyan Ramp",
+  "hue.green": "Green Ramp",
+  "hue.yellow": "Yellow Ramp",
+  "hue.orange": "Orange Ramp",
+  "hue.red": "Red Ramp",
+  "hue.purple": "Purple Ramp",
+  "hue.pink": "Pink Ramp",
+  "alpha.white": "White Alpha",
+  "alpha.black": "Black Alpha",
   text: "Text",
-  bg: "Background",
+  surface: "Surface",
   border: "Border",
-  accent: "Accent",
-  semantic: "Semantic Status",
-  study: "Study Highlights",
-  nativeWindFallbacks: "NativeWind Fallbacks",
+  action: "Action",
+  status: "Status",
+  focus: "Focus",
+  overlay: "Overlay",
+  learning: "Learning",
+  data: "Data",
+  category: "Category",
+  "component.button": "Component Buttons",
+  "component.card": "Component Cards",
+  "component.input": "Component Inputs",
+  "component.badge": "Component Badges",
+  "component.reader": "Component Reader",
+  "component.podcast": "Component Podcast",
+  "component.review": "Component Review",
+  "component.transcript": "Component Transcript",
+  "engineering.nativeWindFallbacks": "NativeWind Fallbacks",
+  "engineering.rn.surfaceStyles": "RN Surface Styles",
+  "engineering.rn.statusStyles": "RN Status Styles",
 };
 
-const rampSubgroups = new Set(["neutral", "palette.slate"]);
+const rampSubgroups = new Set([
+  "neutral",
+  "brand.primary",
+  "brand.secondary",
+  "hue.blue",
+  "hue.cyan",
+  "hue.green",
+  "hue.yellow",
+  "hue.orange",
+  "hue.red",
+  "hue.purple",
+  "hue.pink",
+]);
 
 const getRampPath = (subgroupKey: string) => {
   if (subgroupKey === "neutral") return "color.neutral";
-  if (subgroupKey === "palette.slate") return "color.palette.slate";
+  if (subgroupKey.startsWith("brand.")) return `color.${subgroupKey}`;
+  if (subgroupKey.startsWith("hue.")) return `color.${subgroupKey}`;
   return undefined;
 };
 
@@ -180,7 +242,7 @@ const groupColorSubgroups = (items: TokenRow[]) => {
 };
 
 const ColorCard = ({ row }: { row: TokenRow }) => (
-  <div className="rounded-xl border border-border bg-bg-elevated p-3">
+  <div className="rounded-xl border border-border bg-surface-raised p-3">
     <div
       className="mb-3 h-12 rounded-lg border border-border"
       style={{ background: toCssValue(row.resolvedValue) }}
@@ -195,7 +257,7 @@ const ColorCard = ({ row }: { row: TokenRow }) => (
 const ColorRamp = ({ subgroup }: { subgroup: ColorSubgroup }) => (
   <div
     aria-label={`${subgroup.rampPath ?? subgroup.label} ramp`}
-    className="overflow-hidden rounded-xl border border-border bg-bg-elevated"
+    className="overflow-hidden rounded-xl border border-border bg-surface-raised"
   >
     <div className="flex h-16">
       {subgroup.rows.map((row) => (
@@ -242,6 +304,30 @@ const ColorSubgroupSection = ({ subgroup }: { subgroup: ColorSubgroup }) => (
   </section>
 );
 
+const ColorLayerSections = ({ items }: { items: TokenRow[] }) => (
+  <div className="space-y-6">
+    {getOrderedColorGroups(items).map(([layer, layerRows]) => (
+      <details key={layer} className="space-y-3" open>
+        <summary className="cursor-pointer rounded-xl border border-border bg-surface-raised/60 p-3 transition hover:bg-surface-raised">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-text-muted">
+              {layer} ({layerRows.length})
+            </h3>
+            <p className="text-xs text-text-muted">
+              {colorLayerDescriptions[layer] ?? "Generated tokens for this source layer."}
+            </p>
+          </div>
+        </summary>
+        <div className="space-y-5">
+          {groupColorSubgroups(layerRows).map((subgroup) => (
+            <ColorSubgroupSection key={subgroup.label} subgroup={subgroup} />
+          ))}
+        </div>
+      </details>
+    ))}
+  </div>
+);
+
 const meta = {
   title: "Foundations/Tokens",
   parameters: { layout: "fullscreen" },
@@ -250,95 +336,50 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Colors: Story = {
+export const ColorOverview: Story = {
+  name: "Color Overview",
   render: () => (
     <StorySection
-      title="Color Tokens"
-      description={`${colorRows.length} generated color tokens grouped by source layer. Edit source tokens, never generated output.`}
+      title="Color Overview"
+      description={`${semanticColorRows.length} designer-facing semantic decisions, ${primitiveColorRows.length} primitive reference colors, and ${componentColorRows.length} developer-facing component colors. Product UI consumes semantic/component roles, not primitive ramps.`}
     >
-      <div className="space-y-6">
-        {orderedColorGroups.map(([layer, layerRows]) => (
-          <details key={layer} className="space-y-3" open={layer !== "component"}>
-            <summary className="cursor-pointer rounded-xl border border-border bg-bg-elevated/60 p-3 transition hover:bg-bg-elevated">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-text-muted">
-                    {layer} ({layerRows.length})
-                  </h3>
-                  <p className="text-xs text-text-muted">
-                    {colorLayerDescriptions[layer] ?? "Generated tokens for this source layer."}
-                  </p>
-                </div>
-                {colorLayerCollapsedHints[layer] ? (
-                  <span className="rounded-full border border-border bg-bg-base px-3 py-1 text-xs font-semibold text-text-secondary">
-                    {colorLayerCollapsedHints[layer]}
-                  </span>
-                ) : null}
-              </div>
-            </summary>
-            <div className="space-y-5">
-              {groupColorSubgroups(layerRows).map((subgroup) => (
-                <ColorSubgroupSection key={subgroup.label} subgroup={subgroup} />
-              ))}
-            </div>
-          </details>
-        ))}
-      </div>
+      <ColorLayerSections items={designerColorRows} />
     </StorySection>
   ),
 };
 
-export const Dimensions: Story = {
+export const PrimitivePalette: Story = {
+  name: "Primitive Palette",
   render: () => (
     <StorySection
-      title="Dimension Tokens"
-      description={`${dimensionRows.length} generated spacing, radius, and dimension values.`}
+      title="Primitive Palette"
+      description="Raw core, neutral, brand, hue, and alpha ingredients. Product UI should not consume these directly."
     >
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {dimensionRows.map((row) => (
-          <div
-            key={row.path}
-            className="rounded-xl border border-border bg-bg-elevated p-3"
-          >
-            <p className="font-mono text-xs text-text-primary">{row.path}</p>
-            <div className="mt-3 flex items-center gap-3">
-              <div
-                className="h-3 rounded-full bg-accent-primary"
-                style={{ width: toCssValue(row.resolvedValue) }}
-              />
-              <span className="font-mono text-[11px] text-text-muted">
-                {formatTokenValue(row.resolvedValue)}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
+      <ColorLayerSections items={primitiveColorRows} />
     </StorySection>
   ),
 };
 
-export const OtherGeneratedTokens: Story = {
+export const SemanticColors: Story = {
+  name: "Semantic Colors",
   render: () => (
     <StorySection
-      title="Other Generated Tokens"
-      description="Generated non-color/non-dimension rows such as font families, shadows, strings, and numeric values."
+      title="Semantic Colors"
+      description="Product-facing color roles consumed by Web and Mobile UI."
     >
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {otherRows.map((row) => (
-          <div
-            key={row.path}
-            className="rounded-xl border border-border bg-bg-elevated p-3"
-          >
-            <div className="mb-2 inline-flex rounded-full border border-border bg-bg-base px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
-              {row.type}
-            </div>
-            <p className="font-mono text-xs text-text-primary">{row.path}</p>
-            <p className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px] text-text-muted">
-              {formatTokenValue(row.resolvedValue)}
-            </p>
-          </div>
-        ))}
-      </div>
+      <ColorLayerSections items={semanticColorRows} />
+    </StorySection>
+  ),
+};
+
+export const ComponentColors: Story = {
+  name: "Component Colors",
+  render: () => (
+    <StorySection
+      title="Component Colors"
+      description="Reusable component decisions built from semantic roles."
+    >
+      <ColorLayerSections items={componentColorRows} />
     </StorySection>
   ),
 };

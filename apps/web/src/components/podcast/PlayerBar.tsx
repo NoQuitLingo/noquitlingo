@@ -107,21 +107,21 @@ function LiveCaptionPanel({
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden h-[9.5rem] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-bg-surface/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
+    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden h-[9.5rem] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-accent-primary">
+        <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-action-primary-bg">
           Live captions · {status}
         </span>
         <button
           type="button"
           onClick={onStop}
-          className="text-[10px] font-mono uppercase text-text-muted hover:text-semantic-danger"
+          className="text-[10px] font-mono uppercase text-text-muted hover:text-status-error-fg"
         >
           Turn off
         </button>
       </div>
       {error ? (
-        <p className="text-sm text-semantic-danger">{error}</p>
+        <p className="text-sm text-status-error-fg">{error}</p>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col justify-end gap-1">
           {recentSegments.map((segment, index) => (
@@ -321,9 +321,9 @@ export function PlayerBarSurface({
       />
 
       {episode ? (
-        <div className="hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl lg:block">
+        <div className="hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block">
           <div
-            className="group relative h-1 cursor-pointer bg-bg-elevated transition-all duration-300 hover:h-2"
+            className="group relative h-1 cursor-pointer bg-surface-raised transition-all duration-300 hover:h-2"
             onMouseEnter={() => setIsHoveringProgress(true)}
             onMouseLeave={() => setIsHoveringProgress(false)}
             onClick={(e: MouseEvent<HTMLDivElement>) => {
@@ -333,14 +333,14 @@ export function PlayerBarSurface({
             }}
           >
             <div
-              className="h-full bg-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.5)] transition-all duration-100 ease-linear relative"
+              className="h-full bg-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-100 ease-linear relative"
               style={{ width: `${progress}%` }}
             >
-              <div className="absolute bottom-0 right-0 top-0 w-4 bg-gradient-to-r from-transparent to-bg-surface/80" />
+              <div className="absolute bottom-0 right-0 top-0 w-4 bg-gradient-to-r from-transparent to-surface-card/80" />
             </div>
 
             <div
-              className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-bg-surface shadow-[0_0_15px_rgb(var(--color-accent-primary-rgb)/0.18)] transition-all duration-200 ${isHoveringProgress ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
+              className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-surface-card shadow-[0_0_15px_rgb(var(--color-action-primary-bg-rgb)/0.18)] transition-all duration-200 ${isHoveringProgress ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
               style={{
                 left: `${progress}%`,
                 transform: `translate(-50%, -50%)`,
@@ -359,13 +359,13 @@ export function PlayerBarSurface({
                     className="h-12 w-12 rounded-md border border-border-default object-cover shadow-lg md:h-14 md:w-14"
                   />
                 ) : (
-                  <div className="flex h-12 w-12 items-center justify-center rounded-md border border-border-default bg-bg-elevated md:h-14 md:w-14">
-                    <Play className="w-5 h-5 md:w-6 md:h-6 text-accent-primary" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-md border border-border-default bg-surface-raised md:h-14 md:w-14">
+                    <Play className="w-5 h-5 md:w-6 md:h-6 text-action-primary-bg" />
                   </div>
                 )}
                 {isPlaying ? (
-                  <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border-default bg-bg-base">
-                    <div className="w-3 h-3 bg-accent-primary rounded-full animate-pulse shadow-[0_0_8px_rgba(var(--color-accent-primary-rgb),0.8)]" />
+                  <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border-default bg-surface-canvas">
+                    <div className="w-3 h-3 bg-action-primary-bg rounded-full animate-pulse shadow-[0_0_8px_rgba(var(--color-action-primary-bg-rgb),0.8)]" />
                   </div>
                 ) : null}
               </div>
@@ -374,7 +374,7 @@ export function PlayerBarSurface({
                 <p className="truncate text-sm font-semibold text-text-primary drop-shadow-sm">
                   {episode.title}
                 </p>
-                <p className="cursor-pointer truncate text-xs text-text-muted transition-colors hover:text-accent-primary">
+                <p className="cursor-pointer truncate text-xs text-text-muted transition-colors hover:text-action-primary-bg">
                   {currentFeed?.title}
                 </p>
               </div>
@@ -383,7 +383,7 @@ export function PlayerBarSurface({
             <div className="flex items-center gap-2 md:gap-4">
               <button
                 onClick={() => skip(-15)}
-                className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
                 title="Back 15s"
               >
                 <SkipBack className="w-5 h-5" />
@@ -392,7 +392,7 @@ export function PlayerBarSurface({
               <button
                 onClick={togglePlayPause}
                 disabled={isLoading}
-                className="rounded-full bg-accent-primary p-3 text-text-inverse shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.4)] transition-all hover:scale-105 hover:bg-accent-primary/90 active:scale-95 disabled:scale-100 disabled:opacity-50"
+                className="rounded-full bg-action-primary-bg p-3 text-text-inverse shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.4)] transition-all hover:scale-105 hover:bg-action-primary-bg/90 active:scale-95 disabled:scale-100 disabled:opacity-50"
               >
                 {isLoading ? (
                   <Loader2 className="w-5 h-5 animate-spin" />
@@ -405,7 +405,7 @@ export function PlayerBarSurface({
 
               <button
                 onClick={() => skip(30)}
-                className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
                 title="Forward 30s"
               >
                 <SkipForward className="w-5 h-5" />
@@ -415,9 +415,9 @@ export function PlayerBarSurface({
             <div className="relative">
               <button
                 onClick={() => setShowSpeedMenu(!showSpeedMenu)}
-                className="flex items-center gap-1 rounded-lg border border-border-default bg-bg-elevated px-2 py-1 text-xs text-text-primary transition-colors hover:bg-bg-surface md:px-3 md:py-1.5 md:text-sm"
+                className="flex items-center gap-1 rounded-lg border border-border-default bg-surface-raised px-2 py-1 text-xs text-text-primary transition-colors hover:bg-surface-card md:px-3 md:py-1.5 md:text-sm"
               >
-                <Gauge className="w-3 h-3 md:w-4 md:h-4 text-accent-primary" />
+                <Gauge className="w-3 h-3 md:w-4 md:h-4 text-action-primary-bg" />
                 <span className="font-mono">{playbackRate}x</span>
               </button>
 
@@ -427,7 +427,7 @@ export function PlayerBarSurface({
                     className="fixed inset-0 z-40"
                     onClick={() => setShowSpeedMenu(false)}
                   />
-                  <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[80px] overflow-hidden rounded-lg border border-border-default bg-bg-surface shadow-xl backdrop-blur-xl md:min-w-[100px]">
+                  <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[80px] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-xl backdrop-blur-xl md:min-w-[100px]">
                     {SPEED_OPTIONS.map((speed) => (
                       <button
                         key={speed}
@@ -437,8 +437,8 @@ export function PlayerBarSurface({
                         }}
                         className={`w-full px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm text-left font-mono transition-colors ${
                           playbackRate === speed
-                            ? "bg-accent-primary/20 text-accent-primary"
-                            : "text-text-primary hover:bg-bg-elevated"
+                            ? "bg-action-primary-bg/20 text-action-primary-bg"
+                            : "text-text-primary hover:bg-surface-raised"
                         }`}
                       >
                         {speed}x
@@ -454,8 +454,8 @@ export function PlayerBarSurface({
               onClick={toggleLiveCaptions}
               className={`rounded-lg border px-2 py-1 text-xs font-mono transition-colors md:px-3 md:py-1.5 md:text-sm ${
                 liveCaptionsActive
-                  ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
-                  : "border-border-default bg-bg-elevated text-text-primary hover:bg-bg-surface"
+                  ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
+                  : "border-border-default bg-surface-raised text-text-primary hover:bg-surface-card"
               }`}
               title={
                 liveCaptions.isAvailable
@@ -467,7 +467,7 @@ export function PlayerBarSurface({
             </button>
 
             <div className="hidden w-28 text-right font-mono text-xs text-text-muted sm:block">
-              <span className="text-accent-primary">
+              <span className="text-action-primary-bg">
                 {formatTime(currentTime)}
               </span>
               <span className="mx-1">/</span>
@@ -476,7 +476,7 @@ export function PlayerBarSurface({
 
             <button
               onClick={stop}
-              className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-semantic-danger"
+              className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
               title="Close player"
             >
               <X className="w-5 h-5" />
@@ -510,13 +510,13 @@ export function PlayerBarSurface({
               {mobileHubView === "player" && episode ? (
                 <div
                   key="mobile-player-view"
-                  className="relative animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-visible rounded-2xl border border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl"
+                  className="relative animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-visible rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl"
                 >
-                  <div className="flex items-center justify-between rounded-t-2xl border-b border-border-default/70 bg-bg-elevated/70 px-3 py-1.5">
+                  <div className="flex items-center justify-between rounded-t-2xl border-b border-border-default/70 bg-surface-raised/70 px-3 py-1.5">
                     <button
                       type="button"
                       onClick={() => setMobileHubView("menu")}
-                      className="inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-bg-surface hover:text-text-primary"
+                      className="inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-surface-card hover:text-text-primary"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                       Hub
@@ -527,7 +527,7 @@ export function PlayerBarSurface({
                     <button
                       type="button"
                       onClick={() => setIsMobileHubOpen(false)}
-                      className="rounded-full p-1 text-text-muted transition hover:bg-bg-surface hover:text-text-primary"
+                      className="rounded-full p-1 text-text-muted transition hover:bg-surface-card hover:text-text-primary"
                       aria-label="Close hub"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -535,7 +535,7 @@ export function PlayerBarSurface({
                   </div>
 
                   <div
-                    className="relative h-1 cursor-pointer bg-bg-elevated"
+                    className="relative h-1 cursor-pointer bg-surface-raised"
                     onClick={(e: MouseEvent<HTMLDivElement>) => {
                       const rect = e.currentTarget.getBoundingClientRect();
                       const percent = (e.clientX - rect.left) / rect.width;
@@ -543,7 +543,7 @@ export function PlayerBarSurface({
                     }}
                   >
                     <div
-                      className="h-full bg-accent-primary transition-all duration-100 ease-linear"
+                      className="h-full bg-action-primary-bg transition-all duration-100 ease-linear"
                       style={{ width: `${progress}%` }}
                     />
                   </div>
@@ -558,8 +558,8 @@ export function PlayerBarSurface({
                           className="h-9 w-9 rounded-md border border-border-default object-cover"
                         />
                       ) : (
-                        <div className="flex h-9 w-9 items-center justify-center rounded-md border border-border-default bg-bg-elevated">
-                          <Play className="h-4 w-4 text-accent-primary" />
+                        <div className="flex h-9 w-9 items-center justify-center rounded-md border border-border-default bg-surface-raised">
+                          <Play className="h-4 w-4 text-action-primary-bg" />
                         </div>
                       )}
                       <div className="min-w-0">
@@ -575,7 +575,7 @@ export function PlayerBarSurface({
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => skip(-15)}
-                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
                         title="Back 15s"
                       >
                         <SkipBack className="h-4 w-4" />
@@ -583,7 +583,7 @@ export function PlayerBarSurface({
                       <button
                         onClick={togglePlayPause}
                         disabled={isLoading}
-                        className="rounded-full bg-accent-primary p-2 text-text-inverse transition disabled:opacity-50"
+                        className="rounded-full bg-action-primary-bg p-2 text-text-inverse transition disabled:opacity-50"
                       >
                         {isLoading ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -595,7 +595,7 @@ export function PlayerBarSurface({
                       </button>
                       <button
                         onClick={() => skip(30)}
-                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
                         title="Forward 30s"
                       >
                         <SkipForward className="h-4 w-4" />
@@ -605,9 +605,9 @@ export function PlayerBarSurface({
                     <div className="relative">
                       <button
                         onClick={() => setShowSpeedMenu((open) => !open)}
-                        className="inline-flex items-center gap-1 rounded-md border border-border-default bg-bg-elevated px-1.5 py-1 text-[10px] font-mono text-text-primary"
+                        className="inline-flex items-center gap-1 rounded-md border border-border-default bg-surface-raised px-1.5 py-1 text-[10px] font-mono text-text-primary"
                       >
-                        <Gauge className="h-3 w-3 text-accent-primary" />
+                        <Gauge className="h-3 w-3 text-action-primary-bg" />
                         <span>{playbackRate}x</span>
                       </button>
 
@@ -617,7 +617,7 @@ export function PlayerBarSurface({
                             className="fixed inset-0 z-40"
                             onClick={() => setShowSpeedMenu(false)}
                           />
-                          <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[84px] overflow-hidden rounded-lg border border-border-default bg-bg-surface shadow-xl">
+                          <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[84px] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-xl">
                             {SPEED_OPTIONS.map((speed) => (
                               <button
                                 key={`mobile-${speed}`}
@@ -627,8 +627,8 @@ export function PlayerBarSurface({
                                 }}
                                 className={`w-full px-3 py-1.5 text-left text-xs font-mono ${
                                   playbackRate === speed
-                                    ? "bg-accent-primary/20 text-accent-primary"
-                                    : "text-text-primary hover:bg-bg-elevated"
+                                    ? "bg-action-primary-bg/20 text-action-primary-bg"
+                                    : "text-text-primary hover:bg-surface-raised"
                                 }`}
                               >
                                 {speed}x
@@ -644,8 +644,8 @@ export function PlayerBarSurface({
                       onClick={toggleLiveCaptions}
                       className={`rounded-md border px-1.5 py-1 text-[10px] font-mono transition-colors ${
                         liveCaptionsActive
-                          ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
-                          : "border-border-default bg-bg-elevated text-text-primary"
+                          ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
+                          : "border-border-default bg-surface-raised text-text-primary"
                       }`}
                       title={
                         liveCaptions.isAvailable
@@ -658,7 +658,7 @@ export function PlayerBarSurface({
 
                     <button
                       onClick={stop}
-                      className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-semantic-danger"
+                      className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
                       title="Close player"
                     >
                       <X className="h-4 w-4" />
@@ -668,12 +668,12 @@ export function PlayerBarSurface({
                   {showMobileLiveCaptions ? (
                     <div className="border-t border-border-default/70 px-3 py-2">
                       <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-accent-primary">
+                        <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-action-primary-bg">
                           Live captions · {liveCaptions.status}
                         </span>
                       </div>
                       {liveCaptions.error ? (
-                        <p className="text-xs text-semantic-danger">
+                        <p className="text-xs text-status-error-fg">
                           {liveCaptions.error}
                         </p>
                       ) : (
@@ -696,16 +696,16 @@ export function PlayerBarSurface({
               ) : (
                 <div
                   key="mobile-menu-view"
-                  className="animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-hidden rounded-2xl border border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl"
+                  className="animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl"
                 >
-                  <div className="flex items-center justify-between border-b border-border-default/70 bg-bg-elevated/70 px-3 py-2">
+                  <div className="flex items-center justify-between border-b border-border-default/70 bg-surface-raised/70 px-3 py-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
                       Quick Actions
                     </span>
                     <button
                       type="button"
                       onClick={() => setIsMobileHubOpen(false)}
-                      className="rounded-full p-1 text-text-muted transition hover:bg-bg-surface hover:text-text-primary"
+                      className="rounded-full p-1 text-text-muted transition hover:bg-surface-card hover:text-text-primary"
                       aria-label="Close hub"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -718,10 +718,10 @@ export function PlayerBarSurface({
                         setIsMobileHubOpen(false);
                         navigate("/voice-lab");
                       }}
-                      className="flex items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2.5 text-left transition hover:bg-bg-surface"
+                      className="flex items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 text-left transition hover:bg-surface-card"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse">
                           <MessageCircle className="h-4 w-4" />
                         </span>
                         <span>
@@ -740,10 +740,10 @@ export function PlayerBarSurface({
                       <button
                         type="button"
                         onClick={() => setMobileHubView("player")}
-                        className="flex items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2.5 text-left transition hover:bg-bg-surface"
+                        className="flex items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 text-left transition hover:bg-surface-card"
                       >
                         <span className="inline-flex min-w-0 items-center gap-2">
-                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-bg-base text-accent-primary">
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-canvas text-action-primary-bg">
                             {isPlaying ? (
                               <Pause className="h-4 w-4 fill-current" />
                             ) : (
@@ -781,8 +781,8 @@ export function PlayerBarSurface({
                 setIsMobileHubOpen(true);
                 setMobileHubView("menu");
               }}
-              className={`relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-border-default bg-bg-surface/95 shadow-xl backdrop-blur-xl transition duration-200 hover:scale-[1.04] active:scale-95 ${
-                hasEpisode ? "ring-1 ring-accent-primary/25" : ""
+              className={`relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-border-default bg-surface-card/95 shadow-xl backdrop-blur-xl transition duration-200 hover:scale-[1.04] active:scale-95 ${
+                hasEpisode ? "ring-1 ring-action-primary-bg/25" : ""
               }`}
               aria-label="Open quick actions"
             >
@@ -807,7 +807,7 @@ export function PlayerBarSurface({
                     r="22"
                     fill="none"
                     strokeWidth="2.5"
-                    stroke="rgb(var(--color-accent-primary-rgb))"
+                    stroke="rgb(var(--color-action-primary-bg-rgb))"
                     strokeLinecap="round"
                     strokeDasharray={`${bubbleDash} ${bubbleCircumference}`}
                     className="transition-[stroke-dasharray] duration-150"
@@ -823,7 +823,7 @@ export function PlayerBarSurface({
                   className="relative z-10 h-10 w-10 rounded-full border border-border-default object-cover"
                 />
               ) : (
-                <span className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-elevated text-accent-primary">
+                <span className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg">
                   {hasEpisode ? (
                     isPlaying ? (
                       <Pause className="h-4 w-4 fill-current" />
@@ -837,14 +837,14 @@ export function PlayerBarSurface({
               )}
 
               {isLoading ? (
-                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-accent-primary text-text-inverse shadow-lg">
+                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse shadow-lg">
                   <Loader2 className="h-2.5 w-2.5 animate-spin" />
                 </span>
               ) : episode ? (
                 <span
                   className={`absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-bg-surface ${
                     isPlaying
-                      ? "bg-accent-primary animate-pulse"
+                      ? "bg-action-primary-bg animate-pulse"
                       : "bg-text-muted/80"
                   }`}
                 />

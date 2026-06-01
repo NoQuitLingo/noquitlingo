@@ -48,7 +48,7 @@ export function SourceDetailPanel({
         {loading && !sourcesLoaded ? (
           <LoadingSkeleton />
         ) : error && !sourcesLoaded ? (
-          <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
+          <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
             <p className="text-sm font-semibold text-text-primary">
               Sources unavailable
             </p>
@@ -56,7 +56,7 @@ export function SourceDetailPanel({
             <button
               type="button"
               onClick={onRetry}
-              className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-text-inverse"
+              className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
             >
               Retry Sources
             </button>
@@ -94,7 +94,7 @@ export function SourceDetailPanel({
           />
         </div>
         <div>
-          <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-base px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+          <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
             {collectionTitle}
           </p>
           <h1 className="mb-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-5xl">
@@ -108,7 +108,7 @@ export function SourceDetailPanel({
           </p>
 
           {sourceProblemDetail ? (
-            <div className="rounded-2xl border border-semantic-warning/40 bg-semantic-warning/10 p-4 shadow-lg backdrop-blur-xl">
+            <div className="rounded-2xl border border-status-warning-fg/40 bg-status-warning-fg/10 p-4 shadow-lg backdrop-blur-xl">
               <p className="text-sm font-bold text-text-primary">
                 Source unavailable
               </p>
@@ -133,9 +133,9 @@ export function SourceDetailPanel({
                       key={mode.id}
                       type="button"
                       onClick={() => onNavigateMode(mode.path)}
-                      className="group rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
+                      className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30"
                     >
-                      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-bg-base text-text-primary transition group-hover:bg-accent-primary group-hover:text-text-inverse">
+                      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-canvas text-text-primary transition group-hover:bg-action-primary-bg group-hover:text-text-inverse">
                         <ModeIcon className="h-5 w-5" />
                       </div>
                       <p className="mb-1 font-bold text-text-primary">{mode.title}</p>

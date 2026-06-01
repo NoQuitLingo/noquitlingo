@@ -262,13 +262,13 @@ export default function VoxtralRealtimeDebugView() {
   const isBusy = status === "connecting" || status === "recording" || status === "stopping";
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary">
+    <div className="min-h-screen bg-surface-canvas text-text-primary">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-10 md:px-10">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <button
               onClick={() => navigate("/debug")}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-bg-surface text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
@@ -279,19 +279,19 @@ export default function VoxtralRealtimeDebugView() {
               <h1 className="text-3xl font-serif font-bold">Voxtral Realtime</h1>
             </div>
           </div>
-          <div className="rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-mono uppercase text-text-secondary">
+          <div className="rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-mono uppercase text-text-secondary">
             {status}
           </div>
         </div>
 
-        <section className="grid gap-4 rounded-2xl border border-border bg-bg-surface p-5 md:grid-cols-2">
+        <section className="grid gap-4 rounded-2xl border border-border bg-surface-card p-5 md:grid-cols-2">
           <label className="space-y-2 text-sm font-medium text-text-secondary md:col-span-2">
             WebSocket URL
             <input
               value={wsUrl}
               onChange={(event) => setWsUrl(event.target.value)}
               disabled={isBusy}
-              className="w-full rounded-xl border border-border bg-bg-base px-4 py-3 font-mono text-sm text-text-primary outline-none transition focus:border-accent-primary disabled:opacity-60"
+              className="w-full rounded-xl border border-border bg-surface-canvas px-4 py-3 font-mono text-sm text-text-primary outline-none transition focus:border-action-primary-bg disabled:opacity-60"
             />
           </label>
           <label className="space-y-2 text-sm font-medium text-text-secondary">
@@ -300,7 +300,7 @@ export default function VoxtralRealtimeDebugView() {
               value={model}
               onChange={(event) => setModel(event.target.value)}
               disabled={isBusy}
-              className="w-full rounded-xl border border-border bg-bg-base px-4 py-3 font-mono text-sm text-text-primary outline-none transition focus:border-accent-primary disabled:opacity-60"
+              className="w-full rounded-xl border border-border bg-surface-canvas px-4 py-3 font-mono text-sm text-text-primary outline-none transition focus:border-action-primary-bg disabled:opacity-60"
             />
           </label>
           <label className="space-y-2 text-sm font-medium text-text-secondary">
@@ -311,14 +311,14 @@ export default function VoxtralRealtimeDebugView() {
               disabled={isBusy}
               type="password"
               placeholder="Leave blank if vLLM has no API key"
-              className="w-full rounded-xl border border-border bg-bg-base px-4 py-3 font-mono text-sm text-text-primary outline-none transition focus:border-accent-primary disabled:opacity-60"
+              className="w-full rounded-xl border border-border bg-surface-canvas px-4 py-3 font-mono text-sm text-text-primary outline-none transition focus:border-action-primary-bg disabled:opacity-60"
             />
           </label>
           <div className="flex flex-wrap gap-3 md:col-span-2">
             <button
               onClick={() => void startRecording()}
               disabled={isBusy || !wsUrl.trim() || !model.trim()}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent-primary px-5 py-3 font-semibold text-text-inverse transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 font-semibold text-text-inverse transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Mic className="h-4 w-4" />
               Start mic transcription
@@ -326,7 +326,7 @@ export default function VoxtralRealtimeDebugView() {
             <button
               onClick={() => void stopRecording()}
               disabled={status !== "recording"}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-bg-base px-5 py-3 font-semibold text-text-primary transition hover:bg-bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-canvas px-5 py-3 font-semibold text-text-primary transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
             >
               <MicOff className="h-4 w-4" />
               Stop
@@ -338,7 +338,7 @@ export default function VoxtralRealtimeDebugView() {
                 setFinalTranscript("");
                 setLogs([]);
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-bg-base px-5 py-3 font-semibold text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-canvas px-5 py-3 font-semibold text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
               <Trash2 className="h-4 w-4" />
               Clear
@@ -347,36 +347,36 @@ export default function VoxtralRealtimeDebugView() {
         </section>
 
         <section className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-2xl border border-border bg-bg-surface p-5">
+          <div className="rounded-2xl border border-border bg-surface-card p-5">
             <div className="mb-3 flex items-center gap-2 text-sm font-mono uppercase tracking-[0.2em] text-text-muted">
               <PlugZap className="h-4 w-4" /> Partial
             </div>
-            <div className="min-h-32 whitespace-pre-wrap rounded-xl bg-bg-base p-4 text-lg leading-8">
+            <div className="min-h-32 whitespace-pre-wrap rounded-xl bg-surface-canvas p-4 text-lg leading-8">
               {partialTranscript || "Speak into the mic to see live deltas..."}
             </div>
           </div>
-          <div className="rounded-2xl border border-border bg-bg-surface p-5">
+          <div className="rounded-2xl border border-border bg-surface-card p-5">
             <div className="mb-3 text-sm font-mono uppercase tracking-[0.2em] text-text-muted">
               Final transcript
             </div>
-            <div className="min-h-32 whitespace-pre-wrap rounded-xl bg-bg-base p-4 leading-7 text-text-primary">
+            <div className="min-h-32 whitespace-pre-wrap rounded-xl bg-surface-canvas p-4 leading-7 text-text-primary">
               {finalTranscript || "Final committed transcript appears here."}
             </div>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-border bg-bg-surface p-5">
+        <section className="rounded-2xl border border-border bg-surface-card p-5">
           <div className="mb-3 text-sm font-mono uppercase tracking-[0.2em] text-text-muted">
             Event log
           </div>
-          <div className="max-h-96 overflow-y-auto rounded-xl bg-bg-base p-4 font-mono text-xs leading-6">
+          <div className="max-h-96 overflow-y-auto rounded-xl bg-surface-canvas p-4 font-mono text-xs leading-6">
             {logs.length === 0 ? (
               <p className="text-text-muted">No events yet.</p>
             ) : (
               logs.map((entry) => (
                 <div key={entry.id} className="border-b border-border/50 py-2 last:border-0">
                   <span className="text-text-muted">[{entry.at}]</span>{" "}
-                  <span className="text-accent-primary">{entry.direction}</span>{" "}
+                  <span className="text-action-primary-bg">{entry.direction}</span>{" "}
                   <span className="break-all text-text-secondary">{entry.message}</span>
                 </div>
               ))

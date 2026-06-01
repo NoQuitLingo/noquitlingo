@@ -287,13 +287,13 @@ export function useQuickJump({
       const target = quickJumpTargets[i];
       const selected = i === quickJumpIndex;
       target.element.style.outline = selected
-        ? "2px solid rgb(var(--color-semantic-warning-rgb) / 0.95)"
-        : "2px dashed rgb(var(--color-semantic-warning-rgb) / 0.85)";
+        ? "2px solid rgb(var(--color-status-warning-fg-rgb) / 0.95)"
+        : "2px dashed rgb(var(--color-status-warning-fg-rgb) / 0.85)";
       target.element.style.outlineOffset = "2px";
       target.element.style.borderRadius = "0.25rem";
       target.element.style.backgroundColor = target.isCollocation
-        ? "rgb(var(--color-semantic-warning-rgb) / 0.16)"
-        : "rgb(var(--color-semantic-warning-rgb) / 0.1)";
+        ? "rgb(var(--color-status-warning-fg-rgb) / 0.16)"
+        : "rgb(var(--color-status-warning-fg-rgb) / 0.1)";
     }
 
     syncQuickJumpBadges(quickJumpTargets, quickJumpIndex);

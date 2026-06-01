@@ -1097,15 +1097,15 @@ export default function UnifiedPlayerRoute() {
   if (!normalizedSourceType || !contentId) {
     return (
       <SafeAreaView
-        className="flex-1 bg-bg-base items-center justify-center px-6"
+        className="flex-1 bg-surface-canvas items-center justify-center px-6"
         style={surfaceStyles.page}
       >
-        <Text className="text-accent-danger font-bold mb-3">
+        <Text className="text-action-destructive-bg font-bold mb-3">
           Unsupported source
         </Text>
         <TouchableOpacity
           onPress={() => router.replace("/nav")}
-          className="px-4 py-2 rounded-lg bg-bg-surface border border-border-default"
+          className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-primary">Back to Nav</Text>
@@ -1117,7 +1117,7 @@ export default function UnifiedPlayerRoute() {
   if (loading) {
     return (
       <View
-        className="flex-1 items-center justify-center bg-bg-base"
+        className="flex-1 items-center justify-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <ActivityIndicator size="large" color={colorTokens.text.primary} />
@@ -1128,11 +1128,11 @@ export default function UnifiedPlayerRoute() {
   if (error) {
     return (
       <SafeAreaView
-        className="flex-1 bg-bg-base items-center justify-center px-6"
+        className="flex-1 bg-surface-canvas items-center justify-center px-6"
         style={surfaceStyles.page}
       >
-        <CircleAlert size={28} color={colorTokens.semantic.danger} />
-        <Text className="text-accent-danger font-bold mt-3 mb-2">
+        <CircleAlert size={28} color={colorTokens.status.error} />
+        <Text className="text-action-destructive-bg font-bold mt-3 mb-2">
           Failed to load player
         </Text>
         <Text className="text-text-muted text-center">
@@ -1143,14 +1143,14 @@ export default function UnifiedPlayerRoute() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View
-        className="flex-row items-center px-4 py-3 border-b border-border-default bg-bg-base"
+        className="flex-row items-center px-4 py-3 border-b border-border-default bg-surface-canvas"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity
           onPress={() => router.back()}
-          className="w-10 h-10 rounded-full bg-bg-surface border border-border-default items-center justify-center -ml-1"
+          className="w-10 h-10 rounded-full bg-surface-card border border-border-default items-center justify-center -ml-1"
           style={nativeWindFallbacks.borderDefault}
         >
           <ChevronLeft size={24} color={colorTokens.text.secondary} />
@@ -1164,7 +1164,7 @@ export default function UnifiedPlayerRoute() {
           </Text>
         </View>
         <View
-          className="px-2.5 py-1 rounded-full bg-bg-surface border border-border-default"
+          className="px-2.5 py-1 rounded-full bg-surface-card border border-border-default"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-secondary text-[10px] uppercase font-bold">
@@ -1174,11 +1174,11 @@ export default function UnifiedPlayerRoute() {
       </View>
 
       <View
-        className="px-3 py-2 border-b border-border-default bg-bg-base"
+        className="px-3 py-2 border-b border-border-default bg-surface-canvas"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <View
-          className="rounded-xl border border-border-default bg-bg-surface px-3 py-2"
+          className="rounded-xl border border-border-default bg-surface-card px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center gap-2">
@@ -1188,7 +1188,7 @@ export default function UnifiedPlayerRoute() {
               </Text>
               <View className="mt-1 flex-row items-center">
                 <TouchableOpacity
-                  className="h-8 w-8 rounded-lg bg-bg-elevated border border-border-default items-center justify-center"
+                  className="h-8 w-8 rounded-lg bg-surface-raised border border-border-default items-center justify-center"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
                     setSubtitleOffsetSeconds(
@@ -1199,7 +1199,7 @@ export default function UnifiedPlayerRoute() {
                   <Text className="text-text-secondary text-sm font-bold">-</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  className="mx-1 h-8 min-w-[52px] rounded-lg bg-bg-elevated border border-border-default items-center justify-center px-2"
+                  className="mx-1 h-8 min-w-[52px] rounded-lg bg-surface-raised border border-border-default items-center justify-center px-2"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() => setSubtitleOffsetSeconds(0)}
                 >
@@ -1209,7 +1209,7 @@ export default function UnifiedPlayerRoute() {
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  className="h-8 w-8 rounded-lg bg-bg-elevated border border-border-default items-center justify-center"
+                  className="h-8 w-8 rounded-lg bg-surface-raised border border-border-default items-center justify-center"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
                     setSubtitleOffsetSeconds(
@@ -1224,7 +1224,7 @@ export default function UnifiedPlayerRoute() {
 
             <TouchableOpacity
               onPress={() => setShowSessionTools(true)}
-              className="h-9 px-3 rounded-lg bg-bg-elevated border border-border-default flex-row items-center"
+              className="h-9 px-3 rounded-lg bg-surface-raised border border-border-default flex-row items-center"
               style={nativeWindFallbacks.borderDefault}
             >
               <Settings2 size={14} color={colorTokens.text.secondary} />
@@ -1235,7 +1235,7 @@ export default function UnifiedPlayerRoute() {
           </View>
 
           {activeReplayInfo ? (
-            <Text className="mt-2 text-accent-info text-[10px] uppercase font-bold">
+            <Text className="mt-2 text-action-info-bg text-[10px] uppercase font-bold">
               Replay x{Math.max(1, activeReplayInfo.remainingLoops)}
             </Text>
           ) : null}
@@ -1261,7 +1261,7 @@ export default function UnifiedPlayerRoute() {
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
         ListEmptyComponent={
           <View
-            className="rounded-2xl border border-border-default bg-bg-surface px-5 py-8 items-center"
+            className="rounded-2xl border border-border-default bg-surface-card px-5 py-8 items-center"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary font-semibold">
@@ -1295,7 +1295,7 @@ export default function UnifiedPlayerRoute() {
       />
 
       <View
-        className="border-t border-border-default bg-bg-surface px-4 pt-2 pb-3"
+        className="border-t border-border-default bg-surface-card px-4 pt-2 pb-3"
         style={nativeWindFallbacks.borderTopDefault}
       >
         <View className="mb-2">
@@ -1307,9 +1307,9 @@ export default function UnifiedPlayerRoute() {
           </Text>
         </View>
 
-        <View className="h-1.5 bg-bg-elevated rounded-full overflow-hidden">
+        <View className="h-1.5 bg-surface-raised rounded-full overflow-hidden">
           <View
-            className="h-full bg-accent-primary"
+            className="h-full bg-action-primary-bg"
             style={{ width: `${playbackProgressPercent}%` }}
           />
         </View>
@@ -1325,7 +1325,7 @@ export default function UnifiedPlayerRoute() {
         {canShowAudioControls ? (
           <View className="flex-row items-center justify-center gap-5">
             <TouchableOpacity
-              className="w-11 h-11 rounded-full bg-bg-elevated border border-border-default items-center justify-center"
+              className="w-11 h-11 rounded-full bg-surface-raised border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
               disabled={!isAudioReady}
               onPress={() => void seekAudio(currentAudioSeconds - 15)}
@@ -1338,20 +1338,20 @@ export default function UnifiedPlayerRoute() {
               />
             </TouchableOpacity>
             <TouchableOpacity
-              className="w-14 h-14 rounded-full bg-accent-primary items-center justify-center"
+              className="w-14 h-14 rounded-full bg-action-primary-bg items-center justify-center"
               onPress={() => void toggleAudioPlay()}
               disabled={!isAudioReady || isAudioControlBusy}
             >
               {isAudioControlBusy ? (
-                <ActivityIndicator size="small" color={colorTokens.core.white} />
+                <ActivityIndicator size="small" color={colorTokens.overlay.white} />
               ) : isAudioPlaying ? (
-                <Pause size={22} color={colorTokens.core.white} />
+                <Pause size={22} color={colorTokens.overlay.white} />
               ) : (
-                <Play size={22} color={colorTokens.core.white} />
+                <Play size={22} color={colorTokens.overlay.white} />
               )}
             </TouchableOpacity>
             <TouchableOpacity
-              className="w-11 h-11 rounded-full bg-bg-elevated border border-border-default items-center justify-center"
+              className="w-11 h-11 rounded-full bg-surface-raised border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
               disabled={!isAudioReady}
               onPress={() => void seekAudio(currentAudioSeconds + 15)}
@@ -1376,7 +1376,7 @@ export default function UnifiedPlayerRoute() {
           accessibilityRole="button"
           accessibilityLabel="Open basket drawer"
           onPress={() => setShowStudyBasketDrawer(true)}
-          className="rounded-l-2xl border border-r-0 border-border-default bg-bg-surface px-2 py-2 shadow-lg"
+          className="rounded-l-2xl border border-r-0 border-border-default bg-surface-card px-2 py-2 shadow-lg"
           style={[
             nativeWindFallbacks.borderDefault,
             {
@@ -1403,7 +1403,7 @@ export default function UnifiedPlayerRoute() {
       >
         <View
           className="flex-1 justify-end"
-          style={{ backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.28) }}
+          style={{ backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.28) }}
         >
           <Pressable
             accessibilityRole="button"
@@ -1412,7 +1412,7 @@ export default function UnifiedPlayerRoute() {
             style={StyleSheet.absoluteFillObject}
           />
           <View
-            className="bg-bg-base rounded-t-3xl border-x border-t border-border-default overflow-hidden"
+            className="bg-surface-canvas rounded-t-3xl border-x border-t border-border-default overflow-hidden"
             style={[
               nativeWindFallbacks.borderDefault,
               nativeWindFallbacks.borderTopDefault,
@@ -1431,7 +1431,7 @@ export default function UnifiedPlayerRoute() {
               </View>
               <TouchableOpacity
                 onPress={() => setShowStudyBasketDrawer(false)}
-                className="h-9 w-9 rounded-full bg-bg-surface border border-border-default items-center justify-center"
+                className="h-9 w-9 rounded-full bg-surface-card border border-border-default items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <ArrowLeft size={16} color={colorTokens.text.secondary} />
@@ -1492,7 +1492,7 @@ export default function UnifiedPlayerRoute() {
       >
         <View
           className="flex-1 items-center justify-center px-4"
-          style={{ backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.28) }}
+          style={{ backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.28) }}
         >
           <Pressable
             accessibilityRole="button"
@@ -1501,7 +1501,7 @@ export default function UnifiedPlayerRoute() {
             style={StyleSheet.absoluteFillObject}
           />
           <View
-            className="rounded-3xl border border-border-default bg-bg-base overflow-hidden"
+            className="rounded-3xl border border-border-default bg-surface-canvas overflow-hidden"
             style={[
               nativeWindFallbacks.borderDefault,
               { maxWidth: 380, width: "100%", zIndex: 1 },
@@ -1519,7 +1519,7 @@ export default function UnifiedPlayerRoute() {
               </View>
               <TouchableOpacity
                 onPress={() => setShowSessionTools(false)}
-                className="h-9 w-9 rounded-full bg-bg-surface border border-border-default items-center justify-center"
+                className="h-9 w-9 rounded-full bg-surface-card border border-border-default items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <ArrowRight size={16} color={colorTokens.text.secondary} />

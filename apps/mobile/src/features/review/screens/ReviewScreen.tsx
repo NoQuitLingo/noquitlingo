@@ -97,7 +97,7 @@ export default function ReviewScreen() {
   if (loading) {
     return (
       <View
-        className="flex-1 justify-center items-center bg-bg-base"
+        className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <ActivityIndicator color={colorTokens.text.primary} size="large" />
@@ -112,7 +112,7 @@ export default function ReviewScreen() {
     return (
       <SafeAreaView
         edges={["top", "left", "right"]}
-        className="flex-1 bg-bg-base"
+        className="flex-1 bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <SentenceReviewEmptyState
@@ -129,17 +129,17 @@ export default function ReviewScreen() {
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
-      className="flex-1 bg-bg-base"
+      className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
       {/* Header */}
       <View
-        className="flex-row justify-between items-center px-5 py-3 bg-bg-surface"
+        className="flex-row justify-between items-center px-5 py-3 bg-surface-card"
         style={sentenceReviewStyles.surfaceStrong}
       >
         <View className="flex-row items-center gap-3">
           <TouchableOpacity
-            className="h-10 w-10 rounded-2xl bg-bg-elevated border border-border-default items-center justify-center"
+            className="h-10 w-10 rounded-2xl bg-surface-raised border border-border-default items-center justify-center"
             style={nativeWindFallbacks.borderDefault}
             onPress={backToReviewHub}
             accessibilityRole="button"

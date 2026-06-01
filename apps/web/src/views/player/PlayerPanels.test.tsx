@@ -139,7 +139,7 @@ describe("StudyBasketPanel desktop drawer", () => {
     );
 
     expect(html).toContain('data-selected-study-basket-item="true"');
-    expect(html).toContain("border-accent-primary/60");
+    expect(html).toContain("border-action-primary-bg/60");
   });
 
   it("chooses the study basket item nearest to the resumed playback position", () => {

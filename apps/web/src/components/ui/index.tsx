@@ -81,20 +81,20 @@ export const Button = ({
   ...props
 }: ButtonProps) => {
   const base =
-    "inline-flex items-center justify-center gap-2 font-semibold tracking-wide transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base";
+    "inline-flex items-center justify-center gap-2 font-semibold tracking-wide transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas";
 
   const variants: Record<ButtonVariant, string> = {
     primary:
-      "bg-accent-primary text-text-inverse hover:bg-accent-primary/90 hover:shadow-accent shadow-soft",
+      "bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90 hover:shadow-accent shadow-soft",
     secondary:
-      "bg-transparent text-accent-primary border border-accent-primary/30 hover:bg-accent-primary/10 hover:border-accent-primary/50",
+      "bg-transparent text-action-primary-bg border border-action-primary-bg/30 hover:bg-action-primary-bg/10 hover:border-action-primary-bg/50",
     outline:
       "bg-transparent text-text-secondary border border-border hover:border-text-primary hover:text-text-primary",
     ghost:
-      "bg-transparent text-text-secondary hover:text-text-primary hover:bg-bg-elevated",
+      "bg-transparent text-text-secondary hover:text-text-primary hover:bg-surface-raised",
     danger:
-      "bg-transparent text-semantic-danger border border-semantic-danger/30 hover:bg-semantic-danger/10 hover:border-semantic-danger/50",
-    text: "bg-transparent text-accent-primary hover:text-text-primary px-0 border-none",
+      "bg-transparent text-status-error-fg border border-status-error-fg/30 hover:bg-status-error-fg/10 hover:border-status-error-fg/50",
+    text: "bg-transparent text-action-primary-bg hover:text-text-primary px-0 border-none",
   };
 
   const sizes: Record<ButtonSize, string> = {
@@ -137,12 +137,12 @@ export const Input = ({
     <div className={`relative group flex-grow ${className}`}>
       {Icon && (
         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Icon className="w-4 h-4 text-text-muted group-focus-within:text-accent-primary transition-colors" />
+          <Icon className="w-4 h-4 text-text-muted group-focus-within:text-action-primary-bg transition-colors" />
         </div>
       )}
       <input
         type="text"
-        className={`w-full bg-glass-bg backdrop-blur-xl border border-glass-border text-text-primary px-4 py-3 text-sm rounded-xl focus:outline-none focus:border-accent-primary/50 focus:ring-1 focus:ring-accent-primary/30 transition-all placeholder:text-text-muted/50 ${Icon ? "pl-10" : ""} ${error ? "border-semantic-danger/50 focus:border-semantic-danger focus:ring-semantic-danger/30" : ""}`}
+        className={`w-full bg-surface-glass backdrop-blur-xl border border-border-subtle text-text-primary px-4 py-3 text-sm rounded-xl focus:outline-none focus:border-action-primary-bg/50 focus:ring-1 focus:ring-action-primary-bg/30 transition-all placeholder:text-text-muted/50 ${Icon ? "pl-10" : ""} ${error ? "border-status-error-fg/50 focus:border-status-error-fg focus:ring-status-error-fg/30" : ""}`}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
         {...props}
@@ -151,7 +151,7 @@ export const Input = ({
         <span
           id={errorId}
           role="alert"
-          className="absolute -bottom-5 left-0 text-[10px] text-semantic-danger"
+          className="absolute -bottom-5 left-0 text-[10px] text-status-error-fg"
         >
           {error}
         </span>
@@ -170,13 +170,13 @@ export const Card = ({
 }: CardProps) => {
   const variants: Record<NonNullable<CardProps["variant"]>, string> = {
     default:
-      "bg-glass-bg backdrop-blur-xl border border-glass-border hover:border-accent-primary/30 rounded-2xl",
+      "bg-surface-glass backdrop-blur-xl border border-border-subtle hover:border-action-primary-bg/30 rounded-2xl",
     elevated:
-      "bg-glass-bg backdrop-blur-xl border border-glass-border shadow-card rounded-2xl",
+      "bg-surface-glass backdrop-blur-xl border border-border-subtle shadow-card rounded-2xl",
     outline:
-      "bg-transparent border border-glass-border border-dashed rounded-2xl",
+      "bg-transparent border border-border-subtle border-dashed rounded-2xl",
     highlight:
-      "bg-glass-bg backdrop-blur-xl border border-accent-primary/30 hover:border-accent-primary/50 shadow-accent rounded-2xl",
+      "bg-surface-glass backdrop-blur-xl border border-action-primary-bg/30 hover:border-action-primary-bg/50 shadow-accent rounded-2xl",
   };
 
   return (
@@ -197,7 +197,7 @@ export const Card = ({
       )}
       <div className="text-text-secondary leading-relaxed">{children}</div>
       {actions && (
-        <div className="mt-6 pt-4 border-t border-glass-border flex gap-3">
+        <div className="mt-6 pt-4 border-t border-border-subtle flex gap-3">
           {actions}
         </div>
       )}
@@ -212,12 +212,12 @@ export const Tag = ({
   className = "",
 }: TagProps) => {
   const colors: Record<NonNullable<TagProps["color"]>, string> = {
-    green: "bg-accent-primary/20 text-accent-primary border-accent-primary/30",
-    pink: "bg-semantic-danger/20 text-semantic-danger border-semantic-danger/30",
-    cyan: "bg-semantic-info/20 text-semantic-info border-semantic-info/30",
+    green: "bg-action-primary-bg/20 text-action-primary-bg border-action-primary-bg/30",
+    pink: "bg-status-error-fg/20 text-status-error-fg border-status-error-fg/30",
+    cyan: "bg-status-info-fg/20 text-status-info-fg border-status-info-fg/30",
     amber:
-      "bg-semantic-warning/20 text-semantic-warning border-semantic-warning/30",
-    gray: "bg-bg-elevated text-text-muted border-border-default",
+      "bg-status-warning-fg/20 text-status-warning-fg border-status-warning-fg/30",
+    gray: "bg-surface-raised text-text-muted border-border-default",
   };
 
   const base =
@@ -254,7 +254,7 @@ export const Select = ({
       <div className="relative">
         <select
           id={inputId}
-          className={`w-full bg-glass-bg backdrop-blur-xl border border-glass-border text-text-primary px-4 py-2.5 text-sm rounded-xl focus:outline-none focus:border-accent-primary/50 focus:ring-1 focus:ring-accent-primary/30 transition-all appearance-none cursor-pointer ${error ? "border-semantic-danger/50 focus:border-semantic-danger focus:ring-semantic-danger/30" : ""}`}
+          className={`w-full bg-surface-glass backdrop-blur-xl border border-border-subtle text-text-primary px-4 py-2.5 text-sm rounded-xl focus:outline-none focus:border-action-primary-bg/50 focus:ring-1 focus:ring-action-primary-bg/30 transition-all appearance-none cursor-pointer ${error ? "border-status-error-fg/50 focus:border-status-error-fg focus:ring-status-error-fg/30" : ""}`}
           aria-invalid={!!error}
           aria-describedby={error ? errorId : undefined}
           {...props}
@@ -279,7 +279,7 @@ export const Select = ({
         <span
           id={errorId}
           role="alert"
-          className="text-[10px] text-semantic-danger"
+          className="text-[10px] text-status-error-fg"
         >
           {error}
         </span>
@@ -294,15 +294,15 @@ export const Badge = ({
   className = "",
 }: BadgeProps) => {
   const variants: Record<NonNullable<BadgeProps["variant"]>, string> = {
-    default: "bg-glass-bg border border-glass-border text-text-secondary",
+    default: "bg-surface-glass border border-border-subtle text-text-secondary",
     primary:
-      "bg-accent-primary/10 border border-accent-primary/20 text-accent-primary",
+      "bg-action-primary-bg/10 border border-action-primary-bg/20 text-action-primary-bg",
     success:
-      "bg-semantic-success/10 border border-semantic-success/20 text-semantic-success",
+      "bg-status-success-fg/10 border border-status-success-fg/20 text-status-success-fg",
     warning:
-      "bg-semantic-warning/10 border border-semantic-warning/20 text-semantic-warning",
+      "bg-status-warning-fg/10 border border-status-warning-fg/20 text-status-warning-fg",
     danger:
-      "bg-semantic-danger/10 border border-semantic-danger/20 text-semantic-danger",
+      "bg-status-error-fg/10 border border-status-error-fg/20 text-status-error-fg",
   };
 
   return (

@@ -20,7 +20,7 @@ describe("createFloatingTabBarOptions", () => {
       borderTopWidth: 0,
       borderWidth: 1,
       borderRadius: 30,
-      backgroundColor: colorTokens.bg.surface,
+      backgroundColor: colorTokens.surface.card,
       alignItems: "center",
     });
     expect(options.tabBarItemStyle).toMatchObject({
@@ -56,7 +56,7 @@ describe("createFloatingTabBarOptions", () => {
       marginBottom: -1,
     });
     expect(options.tabBarActiveBackgroundColor).toBe(
-      colorTokens.accent.primaryHex,
+      colorTokens.action.primaryBg,
     );
     expect(options.tabBarActiveTintColor).toBe(colorTokens.text.inverse);
     expect(options.tabBarInactiveTintColor).toBe(colorTokens.text.muted);

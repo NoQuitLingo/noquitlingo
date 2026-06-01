@@ -62,7 +62,7 @@ export default function RegisterScreen() {
 
   return (
     <SafeAreaView
-      className="flex-1 bg-bg-base justify-center px-6"
+      className="flex-1 bg-surface-canvas justify-center px-6"
       style={surfaceStyles.page}
     >
       <View className="mb-10">
@@ -80,7 +80,7 @@ export default function RegisterScreen() {
             Email *
           </Text>
           <TextInput
-            className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
             placeholder="user@example.com"
             placeholderTextColor={colorTokens.text.muted}
@@ -96,7 +96,7 @@ export default function RegisterScreen() {
             Username (Optional)
           </Text>
           <TextInput
-            className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Display Name"
             placeholderTextColor={colorTokens.text.muted}
@@ -111,7 +111,7 @@ export default function RegisterScreen() {
             Password *
           </Text>
           <TextInput
-            className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Minimum 8 characters"
             placeholderTextColor={colorTokens.text.muted}
@@ -126,7 +126,7 @@ export default function RegisterScreen() {
             Confirm Password *
           </Text>
           <TextInput
-            className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Re-enter password"
             placeholderTextColor={colorTokens.text.muted}
@@ -137,11 +137,11 @@ export default function RegisterScreen() {
         </View>
 
         {error && (
-          <Text className="text-accent-danger text-sm mt-2">{error}</Text>
+          <Text className="text-action-destructive-bg text-sm mt-2">{error}</Text>
         )}
 
         <TouchableOpacity
-          className={`bg-accent-primary p-4 rounded-lg mt-6 items-center ${
+          className={`bg-action-primary-bg p-4 rounded-lg mt-6 items-center ${
             loading ? "opacity-70" : ""
           }`}
           onPress={handleRegister}
@@ -162,7 +162,7 @@ export default function RegisterScreen() {
         >
           <Text className="text-text-secondary">
             Already have an account?{" "}
-            <Text className="text-accent-primary">Sign In</Text>
+            <Text className="text-action-primary-bg">Sign In</Text>
           </Text>
         </TouchableOpacity>
       </View>

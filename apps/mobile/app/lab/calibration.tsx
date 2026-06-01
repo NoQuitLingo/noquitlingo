@@ -28,11 +28,11 @@ import { colorTokens } from "../../src/styles/tokens";
 
 const IntroView = ({ onStart }: { onStart: () => void }) => (
   <View
-    className="flex-1 items-center justify-center p-6 bg-bg-base"
+    className="flex-1 items-center justify-center p-6 bg-surface-canvas"
     style={surfaceStyles.page}
   >
     <View
-      className="w-24 h-24 bg-accent-primary/10 rounded-full items-center justify-center mb-8 border border-accent-primary/20"
+      className="w-24 h-24 bg-action-primary-bg/10 rounded-full items-center justify-center mb-8 border border-action-primary-bg/20"
       style={nativeWindFallbacks.primarySubtle}
     >
       <Brain size={48} color={colorTokens.text.primary} />
@@ -42,27 +42,27 @@ const IntroView = ({ onStart }: { onStart: () => void }) => (
     </Text>
     <Text className="text-text-secondary text-center leading-relaxed mb-12 px-4">
       We need to calibrate your neural interface. Read 5 sentences. Tell us if
-      they are <Text className="text-accent-primary font-bold">Clear</Text> or{" "}
-      <Text className="text-accent-danger font-bold">Confusing</Text>.
+      they are <Text className="text-action-primary-bg font-bold">Clear</Text> or{" "}
+      <Text className="text-action-destructive-bg font-bold">Confusing</Text>.
     </Text>
     <TouchableOpacity
-      className="bg-accent-primary w-full py-4 rounded-full flex-row items-center justify-center"
+      className="bg-action-primary-bg w-full py-4 rounded-full flex-row items-center justify-center"
       onPress={onStart}
     >
-      <Text className="text-bg-base font-bold text-lg mr-2">
+      <Text className="text-action-primary-fg font-bold text-lg mr-2">
         START SEQUENCE
       </Text>
-      <ArrowRight size={20} color={colorTokens.core.white} />
+      <ArrowRight size={20} color={colorTokens.overlay.white} />
     </TouchableOpacity>
   </View>
 );
 
 const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
-  <View className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+  <View className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
     {/* Progress */}
-    <View className="h-1 bg-bg-elevated w-full">
+    <View className="h-1 bg-surface-raised w-full">
       <View
-        className="h-full bg-accent-primary"
+        className="h-full bg-action-primary-bg"
         style={{ width: `${((index + 1) / total) * 100}%` }}
       />
     </View>
@@ -82,7 +82,7 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
             <Text
               key={i}
               onPress={() => onInspect(word)}
-              className="active:text-accent-primary"
+              className="active:text-action-primary-bg"
             >
               {word}{" "}
             </Text>
@@ -96,38 +96,38 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
       {/* Actions */}
       <View className="flex-row gap-4 w-full">
         <TouchableOpacity
-          className="flex-1 py-6 bg-bg-surface border border-border-default rounded-xl items-center justify-center active:bg-accent-danger/10 active:border-accent-danger"
+          className="flex-1 py-6 bg-surface-card border border-border-default rounded-xl items-center justify-center active:bg-action-destructive-bg/10 active:border-action-destructive-bg"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("confused")}
         >
-          <X size={24} color={colorTokens.semantic.danger} className="mb-2" />
-          <Text className="text-accent-danger text-xs font-bold uppercase">
+          <X size={24} color={colorTokens.status.error} className="mb-2" />
+          <Text className="text-action-destructive-bg text-xs font-bold uppercase">
             Confusing
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          className="flex-1 py-6 bg-bg-surface border border-border-default rounded-xl items-center justify-center active:bg-accent-warning/10 active:border-accent-warning"
+          className="flex-1 py-6 bg-surface-card border border-border-default rounded-xl items-center justify-center active:bg-status-warning-fg/10 active:border-status-warning-fg"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("partial")}
         >
           <HelpCircle
             size={24}
-            color={colorTokens.semantic.warning}
+            color={colorTokens.status.warning}
             className="mb-2"
           />
-          <Text className="text-accent-warning text-xs font-bold uppercase">
+          <Text className="text-status-warning-fg text-xs font-bold uppercase">
             Somewhat
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          className="flex-1 py-6 bg-bg-surface border border-border-default rounded-xl items-center justify-center active:bg-accent-primary/10 active:border-accent-primary"
+          className="flex-1 py-6 bg-surface-card border border-border-default rounded-xl items-center justify-center active:bg-action-primary-bg/10 active:border-action-primary-bg"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("clear")}
         >
           <Check size={24} color={colorTokens.text.primary} className="mb-2" />
-          <Text className="text-accent-primary text-xs font-bold uppercase">
+          <Text className="text-action-primary-bg text-xs font-bold uppercase">
             Clear
           </Text>
         </TouchableOpacity>
@@ -138,12 +138,12 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
 
 const LevelingView = ({ level }: { level: number }) => (
   <View
-    className="flex-1 items-center justify-center bg-bg-base"
+    className="flex-1 items-center justify-center bg-surface-canvas"
     style={surfaceStyles.page}
   >
     <View className="relative mb-8 items-center justify-center">
       <View
-        className="w-24 h-24 border-4 border-accent-primary/30 rounded-full absolute animate-ping"
+        className="w-24 h-24 border-4 border-action-primary-bg/30 rounded-full absolute animate-ping"
         style={nativeWindFallbacks.primarySoft}
       />
       <Zap size={48} color={colorTokens.text.primary} />
@@ -159,7 +159,7 @@ const LevelingView = ({ level }: { level: number }) => (
 
 const ProcessingView = () => (
   <View
-    className="flex-1 items-center justify-center bg-bg-base"
+    className="flex-1 items-center justify-center bg-surface-canvas"
     style={surfaceStyles.page}
   >
     <ActivityIndicator
@@ -201,9 +201,9 @@ const CompleteView = ({
   const suggestedBand = bandRanges[Math.min(level, bandRanges.length - 1)][0];
 
   return (
-    <ScrollView className="flex-1 bg-bg-base p-6" style={surfaceStyles.page}>
+    <ScrollView className="flex-1 bg-surface-canvas p-6" style={surfaceStyles.page}>
       <View className="items-center py-12">
-        <Text className="text-3xl font-serif font-bold text-accent-primary mb-2">
+        <Text className="text-3xl font-serif font-bold text-action-primary-bg mb-2">
           Calibration Complete
         </Text>
         <Text className="text-text-secondary font-mono text-sm">
@@ -212,19 +212,19 @@ const CompleteView = ({
       </View>
 
       <View
-        className="bg-accent-primary/5 border border-accent-primary/30 p-6 rounded-xl mb-8 items-center"
+        className="bg-action-primary-bg/5 border border-action-primary-bg/30 p-6 rounded-xl mb-8 items-center"
         style={nativeWindFallbacks.primarySubtle}
       >
         <Text className="text-text-secondary text-sm mb-2">
           Suggested focus for Reading Mode:
         </Text>
-        <Text className="text-3xl font-mono font-bold text-accent-primary">
+        <Text className="text-3xl font-mono font-bold text-action-primary-bg">
           COCA {suggestedBand}+
         </Text>
       </View>
 
       <View
-        className="bg-bg-elevated border border-border-default p-6 rounded-xl mb-8 space-y-6"
+        className="bg-surface-raised border border-border-default p-6 rounded-xl mb-8 space-y-6"
         style={nativeWindFallbacks.borderDefault}
       >
         <View>
@@ -232,13 +232,13 @@ const CompleteView = ({
             <Text className="text-sm font-bold uppercase tracking-wider text-text-primary">
               Vocabulary
             </Text>
-            <Text className="text-accent-primary font-mono text-xl">
+            <Text className="text-action-primary-bg font-mono text-xl">
               {diagnosis?.words_mastered || 0}
             </Text>
           </View>
-          <View className="h-2 bg-bg-surface rounded-full overflow-hidden">
+          <View className="h-2 bg-surface-card rounded-full overflow-hidden">
             <View
-              className="h-full bg-accent-primary"
+              className="h-full bg-action-primary-bg"
               style={{ width: `${(level / 11) * 100}%` }}
             />
           </View>
@@ -260,17 +260,17 @@ const CompleteView = ({
                   (w: string, i: number) => (
                     <View
                       key={i}
-                      className="px-2 py-1 bg-accent-danger/10 border border-accent-danger/30 rounded"
+                      className="px-2 py-1 bg-action-destructive-bg/10 border border-action-destructive-bg/30 rounded"
                       style={nativeWindFallbacks.dangerSoft}
                     >
-                      <Text className="text-accent-danger text-xs font-mono uppercase">
+                      <Text className="text-action-destructive-bg text-xs font-mono uppercase">
                         {w}
                       </Text>
                     </View>
                   ),
                 )}
               </View>
-              <Text className="text-text-muted text-sm italic border-l-2 border-accent-danger pl-4">
+              <Text className="text-text-muted text-sm italic border-l-2 border-action-destructive-bg pl-4">
                 "{diagnosis.syntax_diagnosis.advice}"
               </Text>
             </View>
@@ -286,11 +286,11 @@ const CompleteView = ({
       </View>
 
       <TouchableOpacity
-        className="bg-accent-primary w-full py-4 rounded-full flex-row items-center justify-center mb-4"
+        className="bg-action-primary-bg w-full py-4 rounded-full flex-row items-center justify-center mb-4"
         onPress={onApply}
       >
-        <BookOpen size={20} color={colorTokens.core.white} />
-        <Text className="text-bg-base font-bold text-lg ml-2">
+        <BookOpen size={20} color={colorTokens.overlay.white} />
+        <Text className="text-action-primary-fg font-bold text-lg ml-2">
           APPLY TO READING
         </Text>
       </TouchableOpacity>
@@ -317,7 +317,7 @@ export default function CalibrationScreen() {
     router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header (Back button only visible in some steps) */}
@@ -361,12 +361,12 @@ export default function CalibrationScreen() {
 
       {state.step === "error" && (
         <View className="flex-1 items-center justify-center">
-          <Text className="text-accent-danger font-bold mb-4">
+          <Text className="text-action-destructive-bg font-bold mb-4">
             Connection Error
           </Text>
           <TouchableOpacity
             onPress={actions.restart}
-            className="bg-bg-elevated px-6 py-3 rounded-full"
+            className="bg-surface-raised px-6 py-3 rounded-full"
           >
             <Text className="text-text-primary">Retry</Text>
           </TouchableOpacity>

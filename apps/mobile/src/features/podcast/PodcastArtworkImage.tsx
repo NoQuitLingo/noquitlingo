@@ -28,7 +28,7 @@ const styles = StyleSheet.create({
   fallback: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colorTokens.bg.elevated,
+    backgroundColor: colorTokens.surface.raised,
   },
   imageFill: {
     ...StyleSheet.absoluteFillObject,

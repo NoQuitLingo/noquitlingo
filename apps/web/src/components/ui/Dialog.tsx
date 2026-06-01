@@ -117,7 +117,7 @@ export const Dialog = ({
     >
       {/* Backdrop with blur */}
       <div
-        className="absolute inset-0 bg-accent-primary/70 backdrop-blur-md transition-opacity"
+        className="absolute inset-0 bg-action-primary-bg/70 backdrop-blur-md transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -130,14 +130,14 @@ export const Dialog = ({
         aria-labelledby="dialog-title"
         className={`
                     relative w-full ${maxWidth}
-                    bg-glass-bg backdrop-blur-xl border border-glass-border rounded-2xl
-                    shadow-2xl shadow-accent-primary/30
+                    bg-surface-glass backdrop-blur-xl border border-border-subtle rounded-2xl
+                    shadow-2xl shadow-action-primary-bg/30
                     flex flex-col max-h-[90vh]
                     opacity-100 scale-100 animate-in fade-in zoom-in-95 duration-200
                 `}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-glass-border">
+        <div className="flex items-center justify-between p-5 border-b border-border-subtle">
           <h2
             id="dialog-title"
             className="text-xl font-semibold text-text-primary tracking-tight"
@@ -146,7 +146,7 @@ export const Dialog = ({
           </h2>
           <button
             onClick={onClose}
-            className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+            className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
             aria-label="Close dialog"
           >
             <X className="w-5 h-5" />
@@ -160,7 +160,7 @@ export const Dialog = ({
 
         {/* Footer */}
         {footer && (
-          <div className="flex justify-end gap-3 rounded-b-2xl border-t border-glass-border bg-bg-surface/70 p-5">
+          <div className="flex justify-end gap-3 rounded-b-2xl border-t border-border-subtle bg-surface-card/70 p-5">
             {footer}
           </div>
         )}
@@ -177,13 +177,13 @@ export const DialogButton = ({
   disabled = false,
 }: DialogButtonProps) => {
   const variants: Record<NonNullable<DialogButtonProps["variant"]>, string> = {
-    primary: "bg-accent-primary text-text-inverse hover:bg-accent-primary/90",
+    primary: "bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90",
     danger:
-      "bg-semantic-danger/10 text-semantic-danger hover:bg-semantic-danger/20 border border-semantic-danger/20",
+      "bg-status-error-fg/10 text-status-error-fg hover:bg-status-error-fg/20 border border-status-error-fg/20",
     secondary:
-      "border border-border-default bg-bg-elevated text-text-primary hover:bg-bg-surface",
+      "border border-border-default bg-surface-raised text-text-primary hover:bg-surface-card",
     ghost:
-      "bg-transparent text-text-muted hover:text-text-primary hover:bg-bg-elevated",
+      "bg-transparent text-text-muted hover:text-text-primary hover:bg-surface-raised",
   };
 
   return (

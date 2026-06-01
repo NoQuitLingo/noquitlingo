@@ -22,7 +22,7 @@ const signal = {
 
 export const HiddenAnswer = {
   render: () => (
-    <View className="bg-bg-base p-4">
+    <View className="bg-surface-canvas p-4">
       <PodcastReviewSignalCard
         sentenceNumber={3}
         signal={signal}
@@ -38,7 +38,7 @@ export const HiddenAnswer = {
 
 export const RevealedSentenceContext = {
   render: () => (
-    <View className="bg-bg-base p-4">
+    <View className="bg-surface-canvas p-4">
       <PodcastReviewSignalCard
         sentenceNumber={3}
         signal={signal}
@@ -54,7 +54,7 @@ export const RevealedSentenceContext = {
 
 export const CompletionState = {
   render: () => (
-    <View className="gap-4 bg-bg-base p-4">
+    <View className="gap-4 bg-surface-canvas p-4">
       <PodcastReviewCompleteCard onSaveSchedule={noop} />
       <PodcastReviewBody
         currentCount={6}

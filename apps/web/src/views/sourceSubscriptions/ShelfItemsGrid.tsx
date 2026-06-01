@@ -18,11 +18,11 @@ import { resolveListCoverImageUrl } from "../../utils/coverResource";
 const getShelfBookAccent = (seed: string) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const variants = [
-    "from-accent-primary/90 to-accent-secondary/75",
-    "from-accent-secondary/90 to-semantic-info/75",
-    "from-semantic-success/90 to-accent-primary/70",
-    "from-semantic-warning/90 to-accent-primary/70",
-    "from-semantic-info/85 to-accent-secondary/80",
+    "from-action-primary-bg/90 to-action-secondary-bg/75",
+    "from-action-secondary-bg/90 to-status-info-fg/75",
+    "from-status-success-fg/90 to-action-primary-bg/70",
+    "from-status-warning-fg/90 to-action-primary-bg/70",
+    "from-status-info-fg/85 to-action-secondary-bg/80",
   ];
   return variants[n % variants.length];
 };
@@ -43,9 +43,9 @@ const getShelfModeCapabilityRank = (capability: string) => {
 
 const getShelfModeCapabilityTone = (capability: string) => {
   if (capability === "native") {
-    return "border-accent-primary/45 bg-accent-primary/10 text-accent-primary";
+    return "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg";
   }
-  return "border-border-default bg-bg-surface text-text-secondary";
+  return "border-border-default bg-surface-card text-text-secondary";
 };
 
 const formatShelfModeLabel = (mode: string) => {
@@ -161,7 +161,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
         return (
           <div
             key={item.item_db_id}
-            className={`group relative flex h-full flex-col rounded-2xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-accent-primary/35 ${
+            className={`group relative flex h-full flex-col rounded-2xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-action-primary-bg/35 ${
               isDownloadMenuOpen ? "z-30" : ""
             }`}
           >
@@ -181,8 +181,8 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.3),transparent_42%)]">
-                    <div className="absolute inset-x-3 top-6 rounded-lg border border-border-default/60 bg-bg-surface/80 px-2.5 py-2 text-center backdrop-blur-sm">
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
+                    <div className="absolute inset-x-3 top-6 rounded-lg border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
                       <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
                       <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary">
                         {item.title}
@@ -191,7 +191,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                   </div>
                 )}
 
-                <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/25" />
+                <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
 
                 <span className="absolute bottom-3 left-3 text-lg font-bold tracking-tight text-text-inverse/95">
                   {getShelfBookMonogram(item.title)}
@@ -210,14 +210,14 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                     disabled={!canDownloadNow}
                     className={`inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-sm backdrop-blur-sm transition-colors disabled:cursor-not-allowed disabled:opacity-80 ${
                       isDownloading
-                        ? "border-accent-primary/55 bg-accent-primary/20 text-accent-primary"
+                        ? "border-action-primary-bg/55 bg-action-primary-bg/20 text-action-primary-bg"
                         : download?.status === "completed"
-                          ? "border-semantic-success/70 bg-bg-surface/85 text-semantic-success ring-1 ring-semantic-success/35 shadow-md shadow-semantic-success/20"
+                          ? "border-status-success-fg/70 bg-surface-card/85 text-status-success-fg ring-1 ring-status-success-fg/35 shadow-md shadow-status-success-fg/20"
                           : needsRetry
-                            ? "border-semantic-warning/55 bg-semantic-warning/15 text-semantic-warning"
+                            ? "border-status-warning-fg/55 bg-status-warning-fg/15 text-status-warning-fg"
                             : canTriggerDownload
-                              ? "border-accent-primary/55 bg-bg-overlay/65 text-text-inverse hover:bg-accent-primary/20"
-                              : "border-border-default bg-bg-overlay/65 text-text-muted"
+                              ? "border-action-primary-bg/55 bg-surface-inverse/65 text-text-inverse hover:bg-action-primary-bg/20"
+                              : "border-border-default bg-surface-inverse/65 text-text-muted"
                     }`}
                     title={
                       isDownloading
@@ -250,7 +250,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                   <button
                     type="button"
                     onClick={() => onToggleDownloadMenu(item.item_db_id)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-bg-overlay/65 text-text-inverse shadow-sm backdrop-blur-sm transition-colors hover:border-border-hover"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-inverse/65 text-text-inverse shadow-sm backdrop-blur-sm transition-colors hover:border-border-hover"
                     aria-expanded={isDownloadMenuOpen}
                     aria-label="More download actions"
                   >
@@ -259,9 +259,9 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                 </div>
 
                 {isDownloading && progressPercent > 0 ? (
-                  <div className="absolute inset-x-0 bottom-0 h-1.5 bg-bg-overlay/55">
+                  <div className="absolute inset-x-0 bottom-0 h-1.5 bg-surface-inverse/55">
                     <div
-                      className="h-full bg-accent-primary transition-all"
+                      className="h-full bg-action-primary-bg transition-all"
                       style={{ width: `${progressPercent}%` }}
                     />
                   </div>
@@ -269,9 +269,9 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
               </div>
 
               {isDownloadMenuOpen ? (
-                <div className="absolute right-0 top-10 z-30 w-44 rounded-xl border border-border bg-bg-surface/95 p-1.5 shadow-xl backdrop-blur-xl">
+                <div className="absolute right-0 top-10 z-30 w-44 rounded-xl border border-border bg-surface-card/95 p-1.5 shadow-xl backdrop-blur-xl">
                   {download?.last_error ? (
-                    <p className="px-2 pb-1 text-xs text-semantic-warning">
+                    <p className="px-2 pb-1 text-xs text-status-warning-fg">
                       {download.last_error}
                     </p>
                   ) : null}
@@ -283,7 +283,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                         onCloseDownloadMenu();
                         onDownload(item.item_db_id);
                       }}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-accent-primary transition-colors hover:bg-bg-elevated"
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-action-primary-bg transition-colors hover:bg-surface-raised"
                       disabled={isDownloading}
                     >
                       <span>
@@ -305,7 +305,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                           onCloseDownloadMenu();
                           onVerifyDownload(download.download_id);
                         }}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-surface-raised"
                       >
                         <span>Check file</span>
                         <Check className="h-3.5 w-3.5" />
@@ -316,7 +316,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                           onCloseDownloadMenu();
                           onDeleteDownload(download.download_id);
                         }}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-surface-raised"
                       >
                         <span>Delete local file</span>
                         <X className="h-3.5 w-3.5" />
@@ -353,7 +353,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                         onClick={() => {
                           void onOpen(item.item_db_id, mode);
                         }}
-                        className={`inline-flex min-h-7 min-w-0 max-w-full items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors hover:border-accent-primary/55 ${getShelfModeCapabilityTone(
+                        className={`inline-flex min-h-7 min-w-0 max-w-full items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors hover:border-action-primary-bg/55 ${getShelfModeCapabilityTone(
                           capability,
                         )}`}
                       >

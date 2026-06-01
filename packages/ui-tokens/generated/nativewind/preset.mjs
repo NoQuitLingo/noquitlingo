@@ -3,96 +3,231 @@ const preset = {
   theme: {
     extend: {
       colors: {
-        bg: {
-          base: "rgb(var(--color-bg-base-rgb) / <alpha-value>)",
-          subtle: "rgb(var(--color-bg-subtle-rgb) / <alpha-value>)",
-          surface: "rgb(var(--color-bg-surface-rgb) / <alpha-value>)",
-          elevated: "rgb(var(--color-bg-elevated-rgb) / <alpha-value>)",
-          overlay: "rgb(var(--color-bg-overlay-rgb) / <alpha-value>)",
+        surface: {
+          canvas: "rgb(var(--color-surface-canvas-rgb) / <alpha-value>)",
+          subtle: "rgb(var(--color-surface-subtle-rgb) / <alpha-value>)",
+          page: "rgb(var(--color-surface-page-rgb) / <alpha-value>)",
+          card: "rgb(var(--color-surface-card-rgb) / <alpha-value>)",
+          cardHover: "rgb(var(--color-surface-cardHover-rgb) / <alpha-value>)",
+          raised: "rgb(var(--color-surface-raised-rgb) / <alpha-value>)",
+          raisedHover: "rgb(var(--color-surface-raisedHover-rgb) / <alpha-value>)",
+          glass: "rgb(var(--color-surface-glass-rgb) / <alpha-value>)",
+          glassHover: "rgb(var(--color-surface-glassHover-rgb) / <alpha-value>)",
+          inverse: "rgb(var(--color-surface-inverse-rgb) / <alpha-value>)",
           gradient: {
-            start: "var(--color-bg-gradient-start)",
-            end: "var(--color-bg-gradient-end)"
+            start: "var(--color-surface-gradient-start)",
+            end: "var(--color-surface-gradient-end)"
           }
         },
         text: {
           primary: "rgb(var(--color-text-primary-rgb) / <alpha-value>)",
           secondary: "rgb(var(--color-text-secondary-rgb) / <alpha-value>)",
           muted: "rgb(var(--color-text-muted-rgb) / <alpha-value>)",
-          inverse: "rgb(var(--color-text-inverse-rgb) / <alpha-value>)"
+          disabled: "rgb(var(--color-text-disabled-rgb) / <alpha-value>)",
+          inverse: "rgb(var(--color-text-inverse-rgb) / <alpha-value>)",
+          link: "rgb(var(--color-text-link-rgb) / <alpha-value>)",
+          linkHover: "rgb(var(--color-text-linkHover-rgb) / <alpha-value>)"
         },
         border: {
           DEFAULT: "rgb(var(--color-border-default-rgb) / <alpha-value>)",
           default: "rgb(var(--color-border-default-rgb) / <alpha-value>)",
           subtle: "rgb(var(--color-border-subtle-rgb) / <alpha-value>)",
-          hover: "rgb(var(--color-border-hover-rgb) / <alpha-value>)"
+          strong: "rgb(var(--color-border-strong-rgb) / <alpha-value>)",
+          hover: "rgb(var(--color-border-hover-rgb) / <alpha-value>)",
+          focus: "rgb(var(--color-border-focus-rgb) / <alpha-value>)"
         },
-        accent: {
-          primary: "rgb(var(--color-accent-primary-rgb) / <alpha-value>)",
-          secondary: "rgb(var(--color-accent-secondary-rgb) / <alpha-value>)",
-          danger: "rgb(var(--color-accent-danger-rgb) / <alpha-value>)",
-          info: "rgb(var(--color-accent-info-rgb) / <alpha-value>)",
-          warning: "rgb(var(--color-accent-warning-rgb) / <alpha-value>)",
-          success: "rgb(var(--color-accent-success-rgb) / <alpha-value>)"
+        focus: {
+          ring: "rgb(var(--color-focus-ring-rgb) / <alpha-value>)",
+          ringOffset: "rgb(var(--color-focus-ringOffset-rgb) / <alpha-value>)"
         },
-        semantic: {
+        action: {
+          primary: {
+            bg: "rgb(var(--color-action-primary-bg-rgb) / <alpha-value>)",
+            bgHover: "rgb(var(--color-action-primary-bgHover-rgb) / <alpha-value>)",
+            bgPressed: "rgb(var(--color-action-primary-bgPressed-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-action-primary-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-action-primary-border-rgb) / <alpha-value>)"
+          },
+          secondary: {
+            bg: "rgb(var(--color-action-secondary-bg-rgb) / <alpha-value>)",
+            bgHover: "rgb(var(--color-action-secondary-bgHover-rgb) / <alpha-value>)",
+            bgPressed: "rgb(var(--color-action-secondary-bgPressed-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-action-secondary-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-action-secondary-border-rgb) / <alpha-value>)"
+          },
           info: {
-            DEFAULT: "rgb(var(--color-semantic-info-rgb) / <alpha-value>)",
-            container: "var(--color-semantic-info-container)"
+            bg: "rgb(var(--color-action-info-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-action-info-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-action-info-border-rgb) / <alpha-value>)"
           },
-          success: {
-            DEFAULT: "rgb(var(--color-semantic-success-rgb) / <alpha-value>)",
-            container: "var(--color-semantic-success-container)"
+          ghost: {
+            bg: "rgb(var(--color-action-ghost-bg-rgb) / <alpha-value>)",
+            bgHover: "rgb(var(--color-action-ghost-bgHover-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-action-ghost-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-action-ghost-border-rgb) / <alpha-value>)"
           },
-          warning: {
-            DEFAULT: "rgb(var(--color-semantic-warning-rgb) / <alpha-value>)",
-            container: "var(--color-semantic-warning-container)"
-          },
-          danger: {
-            DEFAULT: "rgb(var(--color-semantic-danger-rgb) / <alpha-value>)",
-            container: "var(--color-semantic-danger-container)"
+          destructive: {
+            bg: "rgb(var(--color-action-destructive-bg-rgb) / <alpha-value>)",
+            bgHover: "rgb(var(--color-action-destructive-bgHover-rgb) / <alpha-value>)",
+            bgPressed: "rgb(var(--color-action-destructive-bgPressed-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-action-destructive-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-action-destructive-border-rgb) / <alpha-value>)"
           }
         },
-        chart: {
-          "1": "rgb(var(--color-chart-1-rgb) / <alpha-value>)",
-          "2": "rgb(var(--color-chart-2-rgb) / <alpha-value>)",
-          "3": "rgb(var(--color-chart-3-rgb) / <alpha-value>)",
-          "4": "rgb(var(--color-chart-4-rgb) / <alpha-value>)",
-          "5": "rgb(var(--color-chart-5-rgb) / <alpha-value>)",
-          "6": "rgb(var(--color-chart-6-rgb) / <alpha-value>)"
+        status: {
+          info: {
+            DEFAULT: "rgb(var(--color-status-info-fg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-status-info-fg-rgb) / <alpha-value>)",
+            bg: "rgb(var(--color-status-info-bg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-status-info-border-rgb) / <alpha-value>)",
+            container: "var(--color-status-info-container)",
+            onContainer: "rgb(var(--color-status-info-onContainer-rgb) / <alpha-value>)"
+          },
+          success: {
+            DEFAULT: "rgb(var(--color-status-success-fg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-status-success-fg-rgb) / <alpha-value>)",
+            bg: "rgb(var(--color-status-success-bg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-status-success-border-rgb) / <alpha-value>)",
+            container: "var(--color-status-success-container)",
+            onContainer: "rgb(var(--color-status-success-onContainer-rgb) / <alpha-value>)"
+          },
+          warning: {
+            DEFAULT: "rgb(var(--color-status-warning-fg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-status-warning-fg-rgb) / <alpha-value>)",
+            bg: "rgb(var(--color-status-warning-bg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-status-warning-border-rgb) / <alpha-value>)",
+            container: "var(--color-status-warning-container)",
+            onContainer: "rgb(var(--color-status-warning-onContainer-rgb) / <alpha-value>)"
+          },
+          error: {
+            DEFAULT: "rgb(var(--color-status-error-fg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-status-error-fg-rgb) / <alpha-value>)",
+            bg: "rgb(var(--color-status-error-bg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-status-error-border-rgb) / <alpha-value>)",
+            container: "var(--color-status-error-container)",
+            onContainer: "rgb(var(--color-status-error-onContainer-rgb) / <alpha-value>)"
+          }
         },
-        neon: {
-          green: "rgb(var(--color-neon-green-rgb) / <alpha-value>)",
-          cyan: "rgb(var(--color-neon-cyan-rgb) / <alpha-value>)",
-          purple: "rgb(var(--color-neon-purple-rgb) / <alpha-value>)",
-          pink: "rgb(var(--color-neon-pink-rgb) / <alpha-value>)",
-          lime: "rgb(var(--color-neon-lime-rgb) / <alpha-value>)",
-          magenta: "rgb(var(--color-neon-magenta-rgb) / <alpha-value>)",
-          yellow: "rgb(var(--color-neon-yellow-rgb) / <alpha-value>)",
-          gold: "rgb(var(--color-neon-gold-rgb) / <alpha-value>)"
+        data: {
+          series: {
+            "1": "rgb(var(--color-data-series-1-rgb) / <alpha-value>)",
+            "2": "rgb(var(--color-data-series-2-rgb) / <alpha-value>)",
+            "3": "rgb(var(--color-data-series-3-rgb) / <alpha-value>)",
+            "4": "rgb(var(--color-data-series-4-rgb) / <alpha-value>)",
+            "5": "rgb(var(--color-data-series-5-rgb) / <alpha-value>)",
+            "6": "rgb(var(--color-data-series-6-rgb) / <alpha-value>)",
+            "7": "rgb(var(--color-data-series-7-rgb) / <alpha-value>)",
+            "8": "rgb(var(--color-data-series-8-rgb) / <alpha-value>)"
+          },
+          positive: "rgb(var(--color-data-positive-rgb) / <alpha-value>)",
+          negative: "rgb(var(--color-data-negative-rgb) / <alpha-value>)",
+          neutral: "rgb(var(--color-data-neutral-rgb) / <alpha-value>)",
+          warning: "rgb(var(--color-data-warning-rgb) / <alpha-value>)",
+          heatmap: {
+            "0": "rgb(var(--color-data-heatmap-0-rgb) / <alpha-value>)",
+            "1": "rgb(var(--color-data-heatmap-1-rgb) / <alpha-value>)",
+            "2": "rgb(var(--color-data-heatmap-2-rgb) / <alpha-value>)",
+            "3": "rgb(var(--color-data-heatmap-3-rgb) / <alpha-value>)",
+            "4": "rgb(var(--color-data-heatmap-4-rgb) / <alpha-value>)",
+            "5": "rgb(var(--color-data-heatmap-5-rgb) / <alpha-value>)"
+          }
         },
         category: {
-          orange: "rgb(var(--color-category-orange-rgb) / <alpha-value>)",
-          blue: "rgb(var(--color-category-blue-rgb) / <alpha-value>)",
-          amber: "rgb(var(--color-category-amber-rgb) / <alpha-value>)",
-          red: "rgb(var(--color-category-red-rgb) / <alpha-value>)",
-          gray: "rgb(var(--color-category-gray-rgb) / <alpha-value>)",
-          indigo: "rgb(var(--color-category-indigo-rgb) / <alpha-value>)",
-          yellow: "rgb(var(--color-category-yellow-rgb) / <alpha-value>)"
+          reading: {
+            bg: "rgb(var(--color-category-reading-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-category-reading-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-category-reading-border-rgb) / <alpha-value>)"
+          },
+          sentenceStudy: {
+            bg: "rgb(var(--color-category-sentenceStudy-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-category-sentenceStudy-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-category-sentenceStudy-border-rgb) / <alpha-value>)"
+          },
+          dictionary: {
+            bg: "rgb(var(--color-category-dictionary-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-category-dictionary-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-category-dictionary-border-rgb) / <alpha-value>)"
+          },
+          podcast: {
+            bg: "rgb(var(--color-category-podcast-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-category-podcast-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-category-podcast-border-rgb) / <alpha-value>)"
+          },
+          audiobook: {
+            bg: "rgb(var(--color-category-audiobook-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-category-audiobook-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-category-audiobook-border-rgb) / <alpha-value>)"
+          },
+          review: {
+            bg: "rgb(var(--color-category-review-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-category-review-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-category-review-border-rgb) / <alpha-value>)"
+          },
+          voice: {
+            bg: "rgb(var(--color-category-voice-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-category-voice-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-category-voice-border-rgb) / <alpha-value>)"
+          },
+          analytics: {
+            bg: "rgb(var(--color-category-analytics-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-category-analytics-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-category-analytics-border-rgb) / <alpha-value>)"
+          }
         },
-        light: {
-          surface: "rgb(var(--color-light-surface-rgb) / <alpha-value>)",
-          border: "rgb(var(--color-light-border-rgb) / <alpha-value>)",
-          text: "rgb(var(--color-light-text-rgb) / <alpha-value>)",
-          muted: "rgb(var(--color-light-text-muted-rgb) / <alpha-value>)"
-        },
-        glass: {
-          bg: "var(--glass-bg)",
-          border: "var(--glass-border)",
-          hover: "var(--glass-hover)"
-        },
-        surface: {
-          "1": "var(--surface-1)",
-          "2": "var(--surface-2)"
+        learning: {
+          lookup: {
+            bg: "rgb(var(--color-learning-lookup-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-lookup-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-lookup-border-rgb) / <alpha-value>)"
+          },
+          wordHighlight: {
+            bg: "rgb(var(--color-learning-wordHighlight-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-wordHighlight-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-wordHighlight-border-rgb) / <alpha-value>)"
+          },
+          phraseHighlight: {
+            bg: "rgb(var(--color-learning-phraseHighlight-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-phraseHighlight-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-phraseHighlight-border-rgb) / <alpha-value>)"
+          },
+          collocation: {
+            underline: "rgb(var(--color-learning-collocation-underline-rgb) / <alpha-value>)"
+          },
+          dictionaryMatch: {
+            bg: "rgb(var(--color-learning-dictionaryMatch-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-dictionaryMatch-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-dictionaryMatch-border-rgb) / <alpha-value>)"
+          },
+          mastered: {
+            bg: "rgb(var(--color-learning-mastered-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-mastered-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-mastered-border-rgb) / <alpha-value>)"
+          },
+          reviewDue: {
+            bg: "rgb(var(--color-learning-reviewDue-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-reviewDue-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-reviewDue-border-rgb) / <alpha-value>)"
+          },
+          reviewOverdue: {
+            bg: "rgb(var(--color-learning-reviewOverdue-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-reviewOverdue-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-reviewOverdue-border-rgb) / <alpha-value>)"
+          },
+          transcriptCurrent: {
+            bg: "rgb(var(--color-learning-transcriptCurrent-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-transcriptCurrent-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-transcriptCurrent-border-rgb) / <alpha-value>)"
+          },
+          audioActiveLine: {
+            bg: "rgb(var(--color-learning-audioActiveLine-bg-rgb) / <alpha-value>)",
+            fg: "rgb(var(--color-learning-audioActiveLine-fg-rgb) / <alpha-value>)",
+            border: "rgb(var(--color-learning-audioActiveLine-border-rgb) / <alpha-value>)"
+          },
+          grammar: {
+            past: "rgb(var(--color-learning-grammar-past-rgb) / <alpha-value>)",
+            present: "rgb(var(--color-learning-grammar-present-rgb) / <alpha-value>)",
+            future: "rgb(var(--color-learning-grammar-future-rgb) / <alpha-value>)"
+          }
         }
       },
       fontFamily: {

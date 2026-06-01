@@ -267,7 +267,7 @@ export function NavHomeLoadingSkeleton({
     >
       <View className="mb-5">
         <View
-          className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
+          className="self-start rounded-full border border-border-default bg-surface-raised px-3 py-1"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-muted text-[10px] uppercase font-bold">
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   },
   coverCard: {
     aspectRatio: 2 / 3,
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
     borderColor: colorTokens.border.subtle,
   },
   coverTypePill: {
@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
     position: "relative",
     overflow: "hidden",
     aspectRatio: 2 / 3,
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.08),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
     borderColor: colorTokens.border.subtle,
   },
   miniCover: {

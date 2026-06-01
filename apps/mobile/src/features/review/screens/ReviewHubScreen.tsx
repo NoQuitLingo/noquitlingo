@@ -276,9 +276,9 @@ export default function ReviewHubScreen() {
       >
         <SurfaceCard variant="glass" className="rounded-[32px] p-4">
           <View className="flex-row items-center justify-between gap-3">
-            <Text className="text-sm font-bold text-accent-primary">Review</Text>
+            <Text className="text-sm font-bold text-action-primary-bg">Review</Text>
             <Pressable
-              className="rounded-full border border-border-default bg-bg-base px-3 py-2 flex-row items-center"
+              className="rounded-full border border-border-default bg-surface-canvas px-3 py-2 flex-row items-center"
               style={nativeWindFallbacks.borderDefault}
               onPress={openSettings}
             >
@@ -307,7 +307,7 @@ export default function ReviewHubScreen() {
               <Text className="text-xs text-text-muted">Due now by type</Text>
             </View>
             <View
-              className="overflow-hidden rounded-2xl border border-border-default bg-bg-base"
+              className="overflow-hidden rounded-2xl border border-border-default bg-surface-canvas"
               style={nativeWindFallbacks.borderDefault}
             >
               <View className="flex-row">
@@ -346,10 +346,10 @@ export default function ReviewHubScreen() {
 
         {error ? (
           <View
-            className="mt-4 rounded-3xl border border-border-default bg-bg-surface p-4 flex-row gap-3"
+            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4 flex-row gap-3"
             style={nativeWindFallbacks.borderDefault}
           >
-            <AlertTriangle size={18} color={colorTokens.semantic.warning} />
+            <AlertTriangle size={18} color={colorTokens.status.warning} />
             <Text className="flex-1 text-sm text-text-secondary">{error}</Text>
           </View>
         ) : null}
@@ -378,19 +378,19 @@ export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
 
   return (
     <View
-      className="overflow-hidden rounded-[32px] border border-border-default bg-bg-surface"
+      className="overflow-hidden rounded-[32px] border border-border-default bg-surface-card"
       style={nativeWindFallbacks.borderDefault}
     >
       <Pressable className="p-5" onPress={mode.onStart}>
         <View className="flex-row items-start justify-between gap-4">
           <View
-            className="h-12 w-12 items-center justify-center rounded-2xl border border-border-default bg-bg-base"
+            className="h-12 w-12 items-center justify-center rounded-2xl border border-border-default bg-surface-canvas"
             style={nativeWindFallbacks.borderDefault}
           >
             <Icon size={20} color={ICON_COLOR} />
           </View>
           <View
-            className="rounded-full border border-border-default bg-bg-base px-3 py-1"
+            className="rounded-full border border-border-default bg-surface-canvas px-3 py-1"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-xs font-bold text-text-secondary">
@@ -410,7 +410,7 @@ export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
           {mode.details.map((detail) => (
             <View
               key={detail}
-              className="flex-row items-center rounded-full border border-border-default bg-bg-base px-3 py-1.5"
+              className="flex-row items-center rounded-full border border-border-default bg-surface-canvas px-3 py-1.5"
               style={nativeWindFallbacks.borderDefault}
             >
               <Clock3 size={13} color={ICON_COLOR} />
@@ -422,7 +422,7 @@ export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
         </View>
 
         <View
-          className="mt-6 self-start rounded-full border border-border-default bg-bg-base px-4 py-2.5 flex-row items-center"
+          className="mt-6 self-start rounded-full border border-border-default bg-surface-canvas px-4 py-2.5 flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-sm font-bold text-text-primary">

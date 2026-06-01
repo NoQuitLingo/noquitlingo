@@ -86,7 +86,7 @@ const dictionaryEntries = [
 
 export const DictionaryResultStates: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6">
+    <div className="min-h-screen bg-surface-canvas p-6">
       <StoryGrid>
         <DictionaryResults
           word="context"
@@ -101,13 +101,13 @@ export const DictionaryResultStates: Story = {
 
 export const WordInspectorShellStates: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6">
+    <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="WordInspector safe shell states"
         description="Loading and AI explanation states avoid live background usage/history fetches while still covering the real inspector chrome."
       >
         <div className="grid min-h-[620px] gap-6 lg:grid-cols-2">
-          <div className="relative min-h-[620px] overflow-hidden rounded-3xl border border-border bg-bg-elevated">
+          <div className="relative min-h-[620px] overflow-hidden rounded-3xl border border-border bg-surface-raised">
             <WordInspector
               selectedWord="context"
               inspectorData={null}
@@ -120,7 +120,7 @@ export const WordInspectorShellStates: Story = {
               isExplaining
             />
           </div>
-          <div className="relative min-h-[620px] overflow-hidden rounded-3xl border border-border bg-bg-elevated">
+          <div className="relative min-h-[620px] overflow-hidden rounded-3xl border border-border bg-surface-raised">
             <WordInspector
               selectedWord="come up with"
               inspectorData={null}

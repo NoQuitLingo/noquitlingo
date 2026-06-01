@@ -224,9 +224,9 @@ const ConversationLoop = () => {
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in zoom-in-95 duration-500">
       {/* Control Panel */}
       <div className="lg:col-span-1 space-y-6">
-        <Card className="p-6 bg-bg-elevated border-l-4 border-l-accent-primary">
+        <Card className="p-6 bg-surface-raised border-l-4 border-l-action-primary-bg">
           <h2 className="text-xl font-serif font-bold text-text-primary mb-6 flex items-center gap-2">
-            <RefreshCw className="text-accent-primary animate-spin-slow" />
+            <RefreshCw className="text-action-primary-bg animate-spin-slow" />
             Loop Control
           </h2>
 
@@ -239,7 +239,7 @@ const ConversationLoop = () => {
               <select
                 value={sttProvider}
                 onChange={(e) => setSttProvider(e.target.value)}
-                className="w-full bg-bg-base border border-border rounded p-2 text-sm font-mono text-text-primary focus:border-accent-primary outline-none"
+                className="w-full bg-surface-canvas border border-border rounded p-2 text-sm font-mono text-text-primary focus:border-action-primary-bg outline-none"
               >
                 <option value="deepgram">Deepgram (Nova-2)</option>
                 <option value="google">Google (Gemini)</option>
@@ -253,7 +253,7 @@ const ConversationLoop = () => {
               <select
                 value={ttsProvider}
                 onChange={(e) => setTtsProvider(e.target.value)}
-                className="w-full bg-bg-base border border-border rounded p-2 text-sm font-mono text-text-primary focus:border-accent-primary outline-none"
+                className="w-full bg-surface-canvas border border-border rounded p-2 text-sm font-mono text-text-primary focus:border-action-primary-bg outline-none"
               >
                 <option value="elevenlabs">ElevenLabs (Turbo v2.5)</option>
                 <option value="deepgram">Deepgram (Aura)</option>
@@ -269,8 +269,8 @@ const ConversationLoop = () => {
               disabled={isProcessing && !isRecording}
               className={`w-full h-16 text-lg font-bold tracking-widest relative overflow-hidden transition-all duration-300 ${
                 isRecording
-                  ? "bg-semantic-danger hover:bg-semantic-danger/90 text-text-primary shadow-[0_0_20px_rgba(var(--color-semantic-danger-rgb),0.4)]"
-                  : "bg-accent-primary hover:bg-accent-primary/90 text-text-inverse shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.4)]"
+                  ? "bg-status-error-fg hover:bg-status-error-fg/90 text-text-primary shadow-[0_0_20px_rgba(var(--color-status-error-fg-rgb),0.4)]"
+                  : "bg-action-primary-bg hover:bg-action-primary-bg/90 text-text-inverse shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.4)]"
               }`}
             >
               <div className="flex items-center gap-3 z-10">
@@ -280,7 +280,7 @@ const ConversationLoop = () => {
 
               {/* Pulse Effect */}
               {isRecording && (
-                <span className="absolute inset-0 bg-light-surface/20 animate-pulse rounded-md"></span>
+                <span className="absolute inset-0 bg-surface-raised/20 animate-pulse rounded-md"></span>
               )}
             </Button>
           </div>
@@ -290,12 +290,12 @@ const ConversationLoop = () => {
             <div
               className={`w-3 h-3 rounded-full ${
                 status === "idle"
-                  ? "bg-category-gray"
+                  ? "bg-category-audiobook-bg"
                   : status === "recording"
-                    ? "bg-semantic-danger animate-pulse"
+                    ? "bg-status-error-fg animate-pulse"
                     : status === "error"
-                      ? "bg-semantic-danger"
-                      : "bg-accent-primary animate-bounce"
+                      ? "bg-status-error-fg"
+                      : "bg-action-primary-bg animate-bounce"
               }`}
             />
             <span className="uppercase text-text-muted">{status}</span>
@@ -309,7 +309,7 @@ const ConversationLoop = () => {
       {/* Visualize / Chat */}
       <div className="lg:col-span-2 space-y-6">
         {/* Flow Visualizer */}
-        <div className="flex items-center justify-between px-4 py-8 border border-border rounded-lg bg-bg-elevated/50 relative overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-8 border border-border rounded-lg bg-surface-raised/50 relative overflow-hidden">
           {/* Background Grid */}
           <div className="absolute inset-0 opacity-5 bg-[linear-gradient(to_right,rgba(var(--color-border-default-rgb),0.12)_1px,transparent_1px),linear-gradient(to_bottom,rgba(var(--color-border-default-rgb),0.12)_1px,transparent_1px)] bg-[size:24px_24px]"></div>
 
@@ -329,7 +329,7 @@ const ConversationLoop = () => {
         </div>
 
         {/* Log / Transcript */}
-        <Card className="flex-1 min-h-[400px] flex flex-col bg-bg-base border border-border font-mono text-sm p-4">
+        <Card className="flex-1 min-h-[400px] flex flex-col bg-surface-canvas border border-border font-mono text-sm p-4">
           <div className="flex-1 space-y-4 overflow-y-auto max-h-[500px] pr-2 custom-scrollbar">
             {logs.length === 0 && (
               <div className="h-full flex flex-col items-center justify-center text-text-muted opacity-30">
@@ -343,13 +343,13 @@ const ConversationLoop = () => {
                 key={i}
                 className={`flex gap-3 fade-in ${
                   log.type === "error"
-                    ? "text-semantic-danger"
+                    ? "text-status-error-fg"
                     : log.type === "success"
-                      ? "text-accent-primary"
+                      ? "text-action-primary-bg"
                       : log.type === "process"
-                        ? "text-semantic-info"
+                        ? "text-status-info-fg"
                         : log.type === "warning"
-                          ? "text-semantic-warning"
+                          ? "text-status-warning-fg"
                           : "text-text-muted"
                 }`}
               >
@@ -370,16 +370,16 @@ const ConversationLoop = () => {
           {(transcript || response) && (
             <div className="mt-4 pt-4 border-t border-border space-y-4">
               {transcript && (
-                <div className="bg-bg-elevated p-3 rounded border-l-2 border-semantic-info">
-                  <div className="text-xs text-semantic-info mb-1 font-bold">
+                <div className="bg-surface-raised p-3 rounded border-l-2 border-status-info-fg">
+                  <div className="text-xs text-status-info-fg mb-1 font-bold">
                     YOU
                   </div>
                   <p className="text-text-primary">{transcript}</p>
                 </div>
               )}
               {response && (
-                <div className="bg-bg-elevated p-3 rounded border-l-2 border-accent-primary">
-                  <div className="text-xs text-accent-primary mb-1 font-bold">
+                <div className="bg-surface-raised p-3 rounded border-l-2 border-action-primary-bg">
+                  <div className="text-xs text-action-primary-bg mb-1 font-bold">
                     AI
                   </div>
                   <p className="text-text-primary">{response}</p>
@@ -398,12 +398,12 @@ const FlowStep = ({ icon: Icon, label, active }: FlowStepProps) => (
     className={`flex flex-col items-center gap-2 z-10 transition-all duration-500 ${active ? "scale-110" : "opacity-40"}`}
   >
     <div
-      className={`p-4 rounded-full border-2 ${active ? "border-accent-primary bg-accent-primary/10 text-accent-primary shadow-[0_0_15px_rgb(var(--color-accent-primary-rgb)/0.3)]" : "border-text-muted text-text-muted"}`}
+      className={`p-4 rounded-full border-2 ${active ? "border-action-primary-bg bg-action-primary-bg/10 text-action-primary-bg shadow-[0_0_15px_rgb(var(--color-action-primary-bg-rgb)/0.3)]" : "border-text-muted text-text-muted"}`}
     >
       <Icon size={24} />
     </div>
     <span
-      className={`text-xs font-bold uppercase tracking-wider ${active ? "text-accent-primary" : "text-text-muted"}`}
+      className={`text-xs font-bold uppercase tracking-wider ${active ? "text-action-primary-bg" : "text-text-muted"}`}
     >
       {label}
     </span>
@@ -412,13 +412,13 @@ const FlowStep = ({ icon: Icon, label, active }: FlowStepProps) => (
 
 const Arrow = ({ active }: ArrowProps) => (
   <div
-    className={`flex-1 h-0.5 mx-4 relative ${active ? "bg-accent-primary/50" : "bg-border"}`}
+    className={`flex-1 h-0.5 mx-4 relative ${active ? "bg-action-primary-bg/50" : "bg-border"}`}
   >
     {active && (
-      <div className="absolute inset-0 bg-accent-primary animate-progress-bar"></div>
+      <div className="absolute inset-0 bg-action-primary-bg animate-progress-bar"></div>
     )}
     <ArrowRight
-      className={`absolute -right-2 -top-2.5 ${active ? "text-accent-primary" : "text-border"}`}
+      className={`absolute -right-2 -top-2.5 ${active ? "text-action-primary-bg" : "text-border"}`}
       size={16}
     />
   </div>

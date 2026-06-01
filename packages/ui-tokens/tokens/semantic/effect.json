@@ -1,13 +1,4 @@
 {
-  "glass": {
-    "bg": { "$value": "{color.palette.glass.bg}", "$type": "color" },
-    "border": { "$value": "{color.palette.glass.border}", "$type": "color" },
-    "hover": { "$value": "{color.palette.glass.hover}", "$type": "color" }
-  },
-  "surface": {
-    "1": { "$value": "{color.palette.surface.1}", "$type": "color" },
-    "2": { "$value": "{color.palette.surface.2}", "$type": "color" }
-  },
   "shadow": {
     "soft": { "$value": "{effect.shadow.soft}", "$type": "shadow" },
     "accent": { "$value": "{effect.shadow.accent}", "$type": "shadow" },

@@ -20,7 +20,7 @@ export function SafeScreen({
   return (
     <SafeAreaView
       edges={edges}
-      className={`flex-1 bg-bg-base ${className || ""}`.trim()}
+      className={`flex-1 bg-surface-canvas ${className || ""}`.trim()}
       style={[surfaceStyles.page, style]}
     >
       {children}

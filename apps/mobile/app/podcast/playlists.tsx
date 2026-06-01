@@ -26,7 +26,7 @@ import {
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 
-const ICON_DANGER = colorTokens.semantic.danger;
+const ICON_DANGER = colorTokens.status.error;
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -66,9 +66,9 @@ export default function PodcastPlaylistsScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
@@ -84,7 +84,7 @@ export default function PodcastPlaylistsScreen() {
         >
           <View className="flex-row items-center">
             <Plus size={14} color={ICON_PRIMARY} />
-            <Text className="text-accent-primary text-xs font-bold ml-1">
+            <Text className="text-action-primary-bg text-xs font-bold ml-1">
               New
             </Text>
           </View>
@@ -103,7 +103,7 @@ export default function PodcastPlaylistsScreen() {
         }
         renderItem={({ item }) => (
           <View
-            className="bg-bg-surface border border-border-default rounded-xl p-4 mb-3 flex-row items-center"
+            className="bg-surface-card border border-border-default rounded-xl p-4 mb-3 flex-row items-center"
             style={STYLE_BORDER_DEFAULT}
           >
             <TouchableOpacity
@@ -134,7 +134,7 @@ export default function PodcastPlaylistsScreen() {
           style={styles.modalBackdrop}
         >
           <View
-            className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
+            className="w-full bg-surface-card border border-border-default rounded-2xl p-4"
             style={STYLE_BORDER_DEFAULT}
           >
             <View className="flex-row items-center justify-between mb-3">
@@ -148,7 +148,7 @@ export default function PodcastPlaylistsScreen() {
             <TextInput
               value={name}
               onChangeText={setName}
-              className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
+              className="bg-surface-canvas border border-border-default rounded-lg px-3 py-2 text-text-primary"
               style={STYLE_BORDER_DEFAULT}
               placeholder="Playlist name"
               placeholderTextColor={ICON_MUTED}
@@ -158,7 +158,7 @@ export default function PodcastPlaylistsScreen() {
               className="mt-3 py-2 rounded-lg border items-center"
               style={STYLE_TINT_PRIMARY}
             >
-              <Text className="text-accent-primary text-xs font-bold uppercase">
+              <Text className="text-action-primary-bg text-xs font-bold uppercase">
                 Create
               </Text>
             </TouchableOpacity>
@@ -172,7 +172,7 @@ export default function PodcastPlaylistsScreen() {
           style={styles.modalBackdrop}
         >
           <View
-            className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
+            className="w-full bg-surface-card border border-border-default rounded-2xl p-4"
             style={STYLE_BORDER_DEFAULT}
           >
             <Text className="text-text-primary font-bold mb-2">
@@ -184,7 +184,7 @@ export default function PodcastPlaylistsScreen() {
             <View className="flex-row gap-2 mt-4">
               <TouchableOpacity
                 onPress={() => setDeleteTarget(null)}
-                className="flex-1 py-2 rounded-lg bg-bg-base border border-border-default items-center"
+                className="flex-1 py-2 rounded-lg bg-surface-canvas border border-border-default items-center"
                 style={STYLE_BORDER_DEFAULT}
               >
                 <Text className="text-text-secondary text-xs font-bold uppercase">
@@ -196,7 +196,7 @@ export default function PodcastPlaylistsScreen() {
                 className="flex-1 py-2 rounded-lg border items-center"
                 style={STYLE_TINT_DANGER}
               >
-                <Text className="text-accent-danger text-xs font-bold uppercase">
+                <Text className="text-action-destructive-bg text-xs font-bold uppercase">
                   Delete
                 </Text>
               </TouchableOpacity>
@@ -210,6 +210,6 @@ export default function PodcastPlaylistsScreen() {
 
 const styles = StyleSheet.create({
   modalBackdrop: {
-    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.6),
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.6),
   },
 });

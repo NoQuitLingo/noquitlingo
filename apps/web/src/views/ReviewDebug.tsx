@@ -55,12 +55,12 @@ const ReviewDebug = () => {
   const dates = Object.keys(schedule).sort();
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+    <div className="relative min-h-screen overflow-hidden bg-surface-canvas font-sans text-text-primary">
       {/* Background Ambience */}
-      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
       </div>
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
@@ -76,13 +76,13 @@ const ReviewDebug = () => {
           <div className="flex items-center gap-4">
             <button
               onClick={() => navigate("/performance")}
-              className="w-10 h-10 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-all group"
+              className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
             >
               <ChevronLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
             </button>
             <div>
               <h1 className="text-3xl font-serif font-bold text-text-primary flex items-center gap-3">
-                <Code className="w-6 h-6 text-accent-primary" />
+                <Code className="w-6 h-6 text-action-primary-bg" />
                 Algorithm Trace
               </h1>
               <p className="text-text-muted font-mono text-xs uppercase tracking-widest mt-1">
@@ -96,7 +96,7 @@ const ReviewDebug = () => {
               <select
                 value={days}
                 onChange={(e) => setDays(Number(e.target.value))}
-                className="appearance-none bg-bg-surface border border-border text-text-primary px-4 py-2 pr-10 rounded-lg font-mono text-xs uppercase tracking-wider focus:outline-none focus:border-accent-primary/50 transition-colors cursor-pointer hover:bg-bg-elevated"
+                className="appearance-none bg-surface-card border border-border text-text-primary px-4 py-2 pr-10 rounded-lg font-mono text-xs uppercase tracking-wider focus:outline-none focus:border-action-primary-bg/50 transition-colors cursor-pointer hover:bg-surface-raised"
               >
                 <option value={7}>Next 7 Days</option>
                 <option value={14}>Next 14 Days</option>
@@ -107,7 +107,7 @@ const ReviewDebug = () => {
 
             <button
               onClick={fetchSchedule}
-              className="p-2 border border-border rounded-lg text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 hover:border-accent-primary/30 transition-all active:scale-95"
+              className="p-2 border border-border rounded-lg text-text-secondary hover:text-action-primary-bg hover:bg-action-primary-bg/10 hover:border-action-primary-bg/30 transition-all active:scale-95"
               title="Refresh Data"
             >
               <RotateCw className="w-5 h-5" />
@@ -125,7 +125,7 @@ const ReviewDebug = () => {
         ) : (
           <div className="space-y-8 animate-in slide-in-from-bottom-5 duration-700">
             {dates.length === 0 && (
-              <div className="p-12 text-center border border-dashed border-border rounded-2xl bg-bg-surface text-text-muted font-mono">
+              <div className="p-12 text-center border border-dashed border-border rounded-2xl bg-surface-card text-text-muted font-mono">
                 No reviews scheduled for the next {days} days.
               </div>
             )}
@@ -133,7 +133,7 @@ const ReviewDebug = () => {
             {dates.map((date) => (
               <div key={date} className="relative group">
                 <div className="flex items-center gap-3 mb-4 sticky top-4 z-20">
-                  <div className="px-3 py-1 bg-accent-primary/10 border border-accent-primary/20 backdrop-blur-md rounded text-accent-primary font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg">
+                  <div className="px-3 py-1 bg-action-primary-bg/10 border border-action-primary-bg/20 backdrop-blur-md rounded text-action-primary-bg font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg">
                     <Calendar className="w-4 h-4" />
                     {new Date(date).toLocaleDateString(undefined, {
                       weekday: "short",
@@ -163,11 +163,11 @@ const ReviewDebug = () => {
 
 const ReviewItemRow = ({ item }: { item: ReviewScheduleItem }) => {
   return (
-    <div className="group relative bg-bg-surface/95 backdrop-blur-md border border-border hover:border-accent-primary/30 transition-all duration-300 rounded-xl p-5 hover:bg-bg-surface hover:shadow-soft hover:z-20">
+    <div className="group relative bg-surface-card/95 backdrop-blur-md border border-border hover:border-action-primary-bg/30 transition-all duration-300 rounded-xl p-5 hover:bg-surface-card hover:shadow-soft hover:z-20">
       <div className="flex flex-col md:flex-row md:items-start gap-6">
         {/* Main Content */}
         <div className="flex-grow min-w-0 space-y-3">
-          <div className="text-text-primary font-serif text-lg leading-relaxed line-clamp-2 group-hover:text-accent-primary transition-colors duration-300">
+          <div className="text-text-primary font-serif text-lg leading-relaxed line-clamp-2 group-hover:text-action-primary-bg transition-colors duration-300">
             {item.text}
           </div>
 
@@ -211,10 +211,10 @@ interface MetricBadgeProps {
 
 const MetricBadge = ({ label, value, color }: MetricBadgeProps) => {
   const colors = {
-    cyan: "text-semantic-info bg-semantic-info/5 border-semantic-info/20 shadow-[0_0_10px_rgba(var(--color-semantic-info-rgb),0.1)]",
-    pink: "text-semantic-danger bg-semantic-danger/5 border-semantic-danger/20 shadow-[0_0_10px_rgba(var(--color-semantic-danger-rgb),0.1)]",
+    cyan: "text-status-info-fg bg-status-info-fg/5 border-status-info-fg/20 shadow-[0_0_10px_rgba(var(--color-status-info-fg-rgb),0.1)]",
+    pink: "text-status-error-fg bg-status-error-fg/5 border-status-error-fg/20 shadow-[0_0_10px_rgba(var(--color-status-error-fg-rgb),0.1)]",
     amber:
-      "text-semantic-warning bg-semantic-warning/5 border-semantic-warning/20 shadow-[0_0_10px_rgba(var(--color-semantic-warning-rgb),0.1)]",
+      "text-status-warning-fg bg-status-warning-fg/5 border-status-warning-fg/20 shadow-[0_0_10px_rgba(var(--color-status-warning-fg-rgb),0.1)]",
   };
 
   return (
@@ -230,7 +230,7 @@ const MetricBadge = ({ label, value, color }: MetricBadgeProps) => {
 const LogicTooltip = ({ item }: { item: ReviewScheduleItem }) => {
   if (!item.last_review) {
     return (
-      <div className="px-3 py-1.5 rounded-lg border border-border bg-bg-surface text-text-muted text-[10px] font-mono uppercase tracking-wider flex items-center gap-2 cursor-not-allowed">
+      <div className="px-3 py-1.5 rounded-lg border border-border bg-surface-card text-text-muted text-[10px] font-mono uppercase tracking-wider flex items-center gap-2 cursor-not-allowed">
         <Calculator className="w-3 h-3" />
         <span>New Item</span>
       </div>
@@ -255,16 +255,16 @@ const LogicTooltip = ({ item }: { item: ReviewScheduleItem }) => {
 
   return (
     <div className="group/tooltip relative">
-      <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-bg-surface text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 hover:border-accent-primary/30 transition-all font-mono text-[10px] uppercase tracking-wider shadow-sm hover:shadow-lg hover:shadow-accent-primary/10">
+      <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-surface-card text-text-secondary hover:text-action-primary-bg hover:bg-action-primary-bg/10 hover:border-action-primary-bg/30 transition-all font-mono text-[10px] uppercase tracking-wider shadow-sm hover:shadow-lg hover:shadow-action-primary-bg/10">
         <Code className="w-3 h-3" />
         <span>Inspect Logic</span>
       </button>
 
       {/* Tooltip Content */}
-      <div className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-3rem)] p-5 bg-bg-surface border border-border rounded-xl shadow-2xl z-[100] opacity-0 invisible group-hover/tooltip:opacity-100 group-hover/tooltip:visible transition-all duration-300 translate-y-2 group-hover/tooltip:translate-y-0 text-left pointer-events-none backdrop-blur-xl">
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-primary via-accent-secondary to-accent-primary opacity-50 rounded-t-xl" />
+      <div className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-3rem)] p-5 bg-surface-card border border-border rounded-xl shadow-2xl z-[100] opacity-0 invisible group-hover/tooltip:opacity-100 group-hover/tooltip:visible transition-all duration-300 translate-y-2 group-hover/tooltip:translate-y-0 text-left pointer-events-none backdrop-blur-xl">
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-action-primary-bg via-action-secondary-bg to-action-primary-bg opacity-50 rounded-t-xl" />
 
-        <div className="font-mono text-[10px] font-bold text-accent-primary mb-4 uppercase tracking-widest border-b border-border pb-2 flex items-center gap-2">
+        <div className="font-mono text-[10px] font-bold text-action-primary-bg mb-4 uppercase tracking-widest border-b border-border pb-2 flex items-center gap-2">
           <Calculator className="w-3 h-3" />
           Scheduling Trace
         </div>
@@ -279,7 +279,7 @@ const LogicTooltip = ({ item }: { item: ReviewScheduleItem }) => {
           <div className="flex justify-between">
             <span className="text-text-muted">User Rating:</span>
             <span
-              className={`font-bold ${quality >= 3 ? "text-semantic-info" : "text-semantic-danger"}`}
+              className={`font-bold ${quality >= 3 ? "text-status-info-fg" : "text-status-error-fg"}`}
             >
               {quality} (
               {quality === 5 ? "Easy" : quality === 3 ? "Remembered" : "Forgot"}
@@ -300,7 +300,7 @@ const LogicTooltip = ({ item }: { item: ReviewScheduleItem }) => {
           <div className="h-px bg-border my-3" />
 
           <div>
-            <span className="block text-accent-secondary mb-1.5 font-bold text-[10px] uppercase tracking-wider">
+            <span className="block text-action-secondary-bg mb-1.5 font-bold text-[10px] uppercase tracking-wider">
               Calculation Logic:
             </span>
             <p className="leading-relaxed text-text-secondary text-[11px] italic">
@@ -308,7 +308,7 @@ const LogicTooltip = ({ item }: { item: ReviewScheduleItem }) => {
             </p>
           </div>
 
-          <div className="mt-2 pt-2 border-t border-border flex items-center justify-between text-accent-primary font-bold">
+          <div className="mt-2 pt-2 border-t border-border flex items-center justify-between text-action-primary-bg font-bold">
             <span className="text-[10px] uppercase tracking-wider">
               Result:
             </span>

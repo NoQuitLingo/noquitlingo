@@ -52,21 +52,21 @@ type MarqueeItem = {
 };
 
 const colorTones = [
-  "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
-  "from-semantic-warning/25 via-accent-primary/12 to-semantic-info/20",
-  "from-semantic-success/25 via-accent-primary/10 to-accent-secondary/18",
-  "from-semantic-info/24 via-accent-secondary/16 to-accent-primary/15",
-  "from-accent-secondary/24 via-accent-primary/14 to-semantic-warning/16",
+  "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
+  "from-status-warning-fg/25 via-action-primary-bg/12 to-status-info-fg/20",
+  "from-status-success-fg/25 via-action-primary-bg/10 to-action-secondary-bg/18",
+  "from-status-info-fg/24 via-action-secondary-bg/16 to-action-primary-bg/15",
+  "from-action-secondary-bg/24 via-action-primary-bg/14 to-status-warning-fg/16",
 ];
 
 const withTone = (index: number) => colorTones[index % colorTones.length];
 
 const sourceCoverTones = [
-  "from-accent-primary/85 via-accent-secondary/70 to-semantic-info/70",
-  "from-semantic-warning/85 via-accent-primary/75 to-semantic-info/65",
-  "from-semantic-success/85 via-accent-primary/70 to-accent-secondary/70",
-  "from-semantic-info/85 via-accent-secondary/75 to-accent-primary/70",
-  "from-accent-secondary/85 via-accent-primary/75 to-semantic-warning/70",
+  "from-action-primary-bg/85 via-action-secondary-bg/70 to-status-info-fg/70",
+  "from-status-warning-fg/85 via-action-primary-bg/75 to-status-info-fg/65",
+  "from-status-success-fg/85 via-action-primary-bg/70 to-action-secondary-bg/70",
+  "from-status-info-fg/85 via-action-secondary-bg/75 to-action-primary-bg/70",
+  "from-action-secondary-bg/85 via-action-primary-bg/75 to-status-warning-fg/70",
 ];
 
 const hashSeed = (value: string) => {
@@ -419,7 +419,7 @@ export default function MarqueeDiscoverRail({
   return (
     <section ref={containerRef} className="relative">
       <div className="mb-3 flex flex-col gap-2 px-1 sm:px-2">
-        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
           Start here
         </span>
         <p className="text-sm text-text-muted">
@@ -429,13 +429,13 @@ export default function MarqueeDiscoverRail({
       </div>
 
       {errorMessage || subscribeError ? (
-        <div className="mb-3 rounded-2xl border border-semantic-warning/40 bg-semantic-warning/10 px-4 py-2 text-sm text-semantic-warning">
+        <div className="mb-3 rounded-2xl border border-status-warning-fg/40 bg-status-warning-fg/10 px-4 py-2 text-sm text-status-warning-fg">
           {errorMessage || subscribeError}
         </div>
       ) : null}
 
       {loading && !hasItems ? (
-        <div className="rounded-2xl border border-dashed border-border bg-bg-elevated/70 px-4 py-8 text-center text-sm text-text-muted">
+        <div className="rounded-2xl border border-dashed border-border bg-surface-raised/70 px-4 py-8 text-center text-sm text-text-muted">
           Loading discovery highlights...
         </div>
       ) : hasItems ? (
@@ -470,7 +470,7 @@ export default function MarqueeDiscoverRail({
                   return (
                     <div key={cardKey} className="mr-3 sm:mr-4">
                       <div
-                        className="group relative flex h-[210px] w-[150px] flex-col overflow-hidden rounded-2xl border border-border bg-bg-surface/95 shadow-sm backdrop-blur-xl sm:h-[200px] sm:w-[170px]"
+                        className="group relative flex h-[210px] w-[150px] flex-col overflow-hidden rounded-2xl border border-border bg-surface-card/95 shadow-sm backdrop-blur-xl sm:h-[200px] sm:w-[170px]"
                         onClick={() => {
                           if (supportsHover) return;
                           setActiveCardId((prev) =>
@@ -494,7 +494,7 @@ export default function MarqueeDiscoverRail({
                           )}`}
                         />
 
-                        <span className="absolute right-3 top-3 inline-flex items-center rounded-full border border-border-default bg-bg-surface/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
+                        <span className="absolute right-3 top-3 inline-flex items-center rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
                           {entryTypeLabel}
                         </span>
 
@@ -510,7 +510,7 @@ export default function MarqueeDiscoverRail({
                             }
                           />
                         ) : item.sourceType === "podcast" ? (
-                          <div className="absolute left-4 top-4 flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-bg-surface/80 text-text-secondary sm:h-16 sm:w-16">
+                          <div className="absolute left-4 top-4 flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-surface-card/80 text-text-secondary sm:h-16 sm:w-16">
                             <Radio className="h-6 w-6" />
                           </div>
                         ) : (
@@ -524,7 +524,7 @@ export default function MarqueeDiscoverRail({
                               <span className="text-[11px] font-bold leading-none sm:text-xs">
                                 {titleGlyph(item.title)}
                               </span>
-                              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-bg-overlay/25 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide sm:text-[9px]">
+                              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-surface-inverse/25 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide sm:text-[9px]">
                                 {item.sourceType === "audiobook" ? (
                                   <Headphones className="h-2.5 w-2.5" />
                                 ) : (
@@ -551,7 +551,7 @@ export default function MarqueeDiscoverRail({
                         </div>
 
                         <div
-                          className={`absolute inset-0 flex flex-col justify-end bg-bg-surface/95 p-4 transition-opacity duration-200 ${
+                          className={`absolute inset-0 flex flex-col justify-end bg-surface-card/95 p-4 transition-opacity duration-200 ${
                             isTouchActive
                               ? "opacity-100"
                               : "opacity-0 group-hover:opacity-100"
@@ -574,7 +574,7 @@ export default function MarqueeDiscoverRail({
                               {item.supports.slice(0, 3).map((mode) => (
                                 <span
                                   key={`${item.id}-${mode}`}
-                                  className="rounded-full border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accent-primary"
+                                  className="rounded-full border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-action-primary-bg"
                                 >
                                   {mode}
                                 </span>
@@ -594,8 +594,8 @@ export default function MarqueeDiscoverRail({
                             title={cannotSubscribeReason || undefined}
                             className={`mt-3 inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
                               isSubscribed
-                                ? "border-semantic-success/30 bg-semantic-success/10 text-semantic-success"
-                                : "border-border-default bg-bg-elevated text-text-secondary hover:border-accent-primary/40 hover:text-accent-primary"
+                                ? "border-status-success-fg/30 bg-status-success-fg/10 text-status-success-fg"
+                                : "border-border-default bg-surface-raised text-text-secondary hover:border-action-primary-bg/40 hover:text-action-primary-bg"
                             } disabled:cursor-not-allowed disabled:opacity-70`}
                           >
                             {isSubscribed ? (
@@ -623,7 +623,7 @@ export default function MarqueeDiscoverRail({
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-border bg-bg-elevated/70 px-4 py-8 text-center text-sm text-text-muted">
+        <div className="rounded-2xl border border-dashed border-border bg-surface-raised/70 px-4 py-8 text-center text-sm text-text-muted">
           No sources available right now. Please refresh and try again.
         </div>
       )}

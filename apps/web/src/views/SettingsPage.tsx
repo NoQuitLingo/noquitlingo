@@ -43,11 +43,11 @@ const SettingsSection = ({
   icon: Icon,
   children,
 }: SettingsSectionProps) => (
-  <div className="bg-bg-surface/95 backdrop-blur-xl border border-border p-4 sm:p-6 md:p-8 rounded-xl sm:rounded-2xl relative overflow-hidden group shadow-xl">
-    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-primary/0 via-accent-primary/30 to-accent-primary/0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+  <div className="bg-surface-card/95 backdrop-blur-xl border border-border p-4 sm:p-6 md:p-8 rounded-xl sm:rounded-2xl relative overflow-hidden group shadow-xl">
+    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-action-primary-bg/0 via-action-primary-bg/30 to-action-primary-bg/0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
     <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
-      <div className="p-1.5 sm:p-2 rounded-lg bg-accent-primary/10 border border-accent-primary/20 text-accent-primary">
+      <div className="p-1.5 sm:p-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/20 text-action-primary-bg">
         <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
       </div>
       {title}
@@ -125,15 +125,15 @@ const Toggle = ({ value, onChange }: ToggleProps) => (
     type="button"
     onClick={() => onChange(!value)}
     aria-pressed={value}
-    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-accent-primary/50 focus:ring-offset-2 focus:ring-offset-bg-base ${
+    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50 focus:ring-offset-2 focus:ring-offset-surface-canvas ${
       value
-        ? "bg-accent-primary shadow-[0_0_15px_rgba(var(--color-accent-primary-rgb),0.4)]"
-        : "bg-bg-surface border border-border"
+        ? "bg-action-primary-bg shadow-[0_0_15px_rgba(var(--color-action-primary-bg-rgb),0.4)]"
+        : "bg-surface-card border border-border"
     }`}
   >
     <span
       className={`${
-        value ? "translate-x-7 bg-text-inverse" : "translate-x-1 bg-bg-elevated"
+        value ? "translate-x-7 bg-text-inverse" : "translate-x-1 bg-surface-raised"
       } inline-block h-6 w-6 transform rounded-full transition-transform duration-300`}
     />
   </button>
@@ -288,7 +288,7 @@ const Select = ({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-bg-elevated px-3 pr-9 text-left text-sm text-text-primary transition-colors hover:bg-bg-surface focus:outline-none focus:border-accent-primary/60 focus:ring-2 focus:ring-accent-primary/20"
+          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-raised px-3 pr-9 text-left text-sm text-text-primary transition-colors hover:bg-surface-card focus:outline-none focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
         >
           <span className="flex h-full items-center">
             <span className="truncate pr-2">{selectedLabel}</span>
@@ -302,7 +302,7 @@ const Select = ({
           ? createPortal(
               <div
                 ref={menuRef}
-                className="fixed z-[80] rounded-lg border border-border bg-bg-surface shadow-lg"
+                className="fixed z-[80] rounded-lg border border-border bg-surface-card shadow-lg"
                 style={{
                   top: menuPosition.top,
                   left: menuPosition.left,
@@ -325,8 +325,8 @@ const Select = ({
                         }}
                         className={`flex w-full items-center rounded-md px-3 py-2 text-left text-sm transition-colors ${
                           isSelected
-                            ? "bg-accent-primary/10 text-text-primary"
-                            : "text-text-primary hover:bg-bg-elevated"
+                            ? "bg-action-primary-bg/10 text-text-primary"
+                            : "text-text-primary hover:bg-surface-raised"
                         }`}
                       >
                         <span className="truncate">{renderLabel(opt)}</span>
@@ -344,7 +344,7 @@ const Select = ({
 
   return (
     <div
-      className={`grid w-full gap-2 bg-bg-elevated rounded-xl p-1.5 border border-border sm:w-auto sm:flex sm:flex-wrap sm:items-center ${
+      className={`grid w-full gap-2 bg-surface-raised rounded-xl p-1.5 border border-border sm:w-auto sm:flex sm:flex-wrap sm:items-center ${
         options.length <= 2 ? "grid-cols-2" : "grid-cols-3"
       }`}
     >
@@ -355,8 +355,8 @@ const Select = ({
           onClick={() => onChange(opt)}
           className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
             value === opt
-              ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
-              : "text-text-muted hover:bg-bg-base hover:text-text-primary"
+              ? "bg-action-primary-bg text-text-inverse shadow-lg shadow-action-primary-bg/20"
+              : "text-text-muted hover:bg-surface-canvas hover:text-text-primary"
           }`}
         >
           {renderLabel(opt)}
@@ -634,14 +634,14 @@ const SettingsPage = () => {
   };
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="settings" />
       <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         {/* Background Ambience */}
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
           className="fixed inset-0 opacity-[0.02] pointer-events-none"
@@ -715,7 +715,7 @@ const SettingsPage = () => {
                       updateSetting("backendBaseUrl", e.target.value)
                     }
                     placeholder="https://your-domain.com"
-                    className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
+                    className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                   />
                 </SettingsRow>
               ) : null}
@@ -746,7 +746,7 @@ const SettingsPage = () => {
                     updateSetting("realtimeCaptionWsUrl", e.target.value)
                   }
                   placeholder="ws://127.0.0.1:8001/v1/realtime"
-                  className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
+                  className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                 />
               </SettingsRow>
 
@@ -761,7 +761,7 @@ const SettingsPage = () => {
                     updateSetting("transcriptionRemoteUrl", e.target.value)
                   }
                   placeholder="http://127.0.0.1:8000/api/transcribe"
-                  className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
+                  className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                 />
               </SettingsRow>
 
@@ -773,7 +773,7 @@ const SettingsPage = () => {
                   <button
                     type="button"
                     onClick={openDesignSystemStorybook}
-                    className="w-full rounded-xl border border-border bg-bg-elevated px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-accent-primary/40 hover:bg-bg-surface"
+                    className="w-full rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-card"
                   >
                     Open Design System
                   </button>
@@ -789,8 +789,8 @@ const SettingsPage = () => {
                   <label
                     className={`h-10 w-full inline-flex items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
                       wordbookBusy
-                        ? "cursor-not-allowed border-border bg-bg-surface/70 text-text-muted"
-                        : "cursor-pointer border-border bg-bg-elevated text-text-primary hover:bg-bg-surface"
+                        ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
+                        : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
                     }`}
                   >
                     <FileUp className="h-4 w-4" />
@@ -810,7 +810,7 @@ const SettingsPage = () => {
                   </p>
 
                   {activeWordbookCount > 0 ? (
-                    <div className="rounded-lg border border-border bg-bg-elevated/40 px-3 py-2 text-xs text-text-muted break-words">
+                    <div className="rounded-lg border border-border bg-surface-raised/40 px-3 py-2 text-xs text-text-muted break-words">
                       <span className="text-text-primary">
                         {activeWordbookCount}
                       </span>{" "}
@@ -821,7 +821,7 @@ const SettingsPage = () => {
                     </div>
                   ) : null}
 
-                  <div className="rounded-lg border border-border bg-bg-elevated/30 overflow-hidden">
+                  <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
                     {wordbooks.length === 0 ? (
                       <div className="px-3 py-3 text-sm text-text-muted">
                         No wordbooks yet. Import a file to create one.
@@ -850,8 +850,8 @@ const SettingsPage = () => {
                                 disabled={wordbookBusy}
                                 className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
                                   book.is_active
-                                    ? "border-accent-primary/30 bg-accent-primary/10 text-accent-primary"
-                                    : "border-border text-text-muted hover:text-text-primary hover:bg-bg-surface"
+                                    ? "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg"
+                                    : "border-border text-text-muted hover:text-text-primary hover:bg-surface-card"
                                 } disabled:cursor-not-allowed`}
                               >
                                 {book.is_active ? "Enabled" : "Enable"}
@@ -862,7 +862,7 @@ const SettingsPage = () => {
                                   setWordbookDeleteTarget(book);
                                 }}
                                 disabled={wordbookBusy}
-                                className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:border-semantic-danger/40 hover:bg-semantic-danger/10 hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-60"
+                                className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:border-status-error-fg/40 hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
                               >
                                 Delete
                               </button>
@@ -879,7 +879,7 @@ const SettingsPage = () => {
                   </div>
 
                   {wordbookMessage ? (
-                    <div className="text-xs text-accent-primary">
+                    <div className="text-xs text-action-primary-bg">
                       {wordbookMessage}
                     </div>
                   ) : null}
@@ -894,7 +894,7 @@ const SettingsPage = () => {
               >
                 <Link
                   to="/practice?tab=settings"
-                  className="inline-flex items-center justify-center rounded-lg border border-border bg-bg-elevated px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-bg-surface"
+                  className="inline-flex items-center justify-center rounded-lg border border-border bg-surface-raised px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-card"
                 >
                   Open Practice Settings
                 </Link>
@@ -1041,7 +1041,7 @@ const SettingsPage = () => {
                         onClick={() => {
                           void openDesktopLogDirectory();
                         }}
-                        className="inline-flex items-center gap-2 bg-bg-surface hover:bg-bg-elevated border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                        className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
                       >
                         <FolderOpen className="w-4 h-4" />
                         Open Logs
@@ -1066,7 +1066,7 @@ const SettingsPage = () => {
                             );
                           }
                         }}
-                        className="inline-flex items-center gap-2 bg-bg-surface hover:bg-bg-elevated border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                        className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
                       >
                         <FolderOpen className="w-4 h-4" />
                         Export Bundle
@@ -1093,7 +1093,7 @@ const SettingsPage = () => {
                               );
                             }
                           }}
-                          className="inline-flex items-center gap-2 bg-bg-surface hover:bg-bg-elevated border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                          className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
                         >
                           <FolderOpen className="w-4 h-4" />
                           Choose Folder
@@ -1125,13 +1125,13 @@ const SettingsPage = () => {
                     setWordbookDeleteTarget(null);
                   }
                 }}
-                className="absolute inset-0 bg-bg-base/60 backdrop-blur-sm"
+                className="absolute inset-0 bg-surface-canvas/60 backdrop-blur-sm"
               />
               <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="delete-wordbook-title"
-                className="relative w-full max-w-md rounded-2xl border border-border bg-bg-surface shadow-2xl"
+                className="relative w-full max-w-md rounded-2xl border border-border bg-surface-card shadow-2xl"
               >
                 <div className="border-b border-border px-5 py-4">
                   <h3
@@ -1148,12 +1148,12 @@ const SettingsPage = () => {
                   </span>
                   ? This cannot be undone.
                 </div>
-                <div className="flex justify-end gap-2 border-t border-border bg-bg-elevated/40 px-5 py-4">
+                <div className="flex justify-end gap-2 border-t border-border bg-surface-raised/40 px-5 py-4">
                   <button
                     type="button"
                     onClick={() => setWordbookDeleteTarget(null)}
                     disabled={wordbookBusy}
-                    className="rounded-lg border border-border bg-bg-surface px-3 py-2 text-sm text-text-primary transition-colors hover:bg-bg-elevated disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     Cancel
                   </button>
@@ -1163,7 +1163,7 @@ const SettingsPage = () => {
                       void handleDeleteWordbook();
                     }}
                     disabled={wordbookBusy}
-                    className="rounded-lg border border-semantic-danger/40 bg-semantic-danger/10 px-3 py-2 text-sm text-semantic-danger transition-colors hover:bg-semantic-danger/15 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rounded-lg border border-status-error-fg/40 bg-status-error-fg/10 px-3 py-2 text-sm text-status-error-fg transition-colors hover:bg-status-error-fg/15 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {wordbookBusy ? "Deleting..." : "Delete"}
                   </button>

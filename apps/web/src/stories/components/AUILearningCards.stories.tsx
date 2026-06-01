@@ -63,7 +63,7 @@ const vocab = [
 
 export const ContextCardsAndGroups: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6">
+    <div className="min-h-screen bg-surface-canvas p-6">
       <StoryGrid>
         <ContextCard
           id="single"
@@ -77,7 +77,7 @@ export const ContextCardsAndGroups: Story = {
           onAction={noop}
           onViewDictionary={noop}
         />
-        <div className="rounded-2xl border border-border bg-bg-surface p-4">
+        <div className="rounded-2xl border border-border bg-surface-card p-4">
           <ContextList
             word="attentive"
             contexts={contexts}
@@ -104,7 +104,7 @@ export const ContextCardsAndGroups: Story = {
 
 export const VocabularyAndGrammarCards: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6">
+    <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="AUI practice cards"
         description="Pure AUI components used by generated learning interfaces."
@@ -118,7 +118,7 @@ export const VocabularyAndGrammarCards: Story = {
             label="Tense correction"
           />
         </StoryGrid>
-        <div className="mt-6 overflow-x-auto rounded-2xl border border-border bg-bg-elevated p-4">
+        <div className="mt-6 overflow-x-auto rounded-2xl border border-border bg-surface-raised p-4">
           <TenseTimeline tense="Present Perfect" complexity="high" />
         </div>
       </StorySection>

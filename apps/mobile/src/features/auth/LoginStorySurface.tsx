@@ -43,7 +43,7 @@ export function LoginStorySurface({
   const activeAccount = savedAccounts.find((account) => account.active);
 
   return (
-    <View className="bg-bg-base p-5" style={surfaceStyles.page}>
+    <View className="bg-surface-canvas p-5" style={surfaceStyles.page}>
       <View style={styles.contentWrap}>
         <View style={styles.header}>
           <View className="border border-border-default" style={[nativeWindFallbacks.primarySubtle, styles.brandPill]}>
@@ -93,7 +93,7 @@ export function LoginStorySurface({
             </View>
           ) : null}
 
-          <Pressable className="bg-accent-primary" style={[styles.submitButton, loading ? styles.disabled : null]}>
+          <Pressable className="bg-action-primary-bg" style={[styles.submitButton, loading ? styles.disabled : null]}>
             {loading ? (
               <ActivityIndicator color={colorTokens.text.inverse} />
             ) : (
@@ -150,7 +150,7 @@ export function LoginStorySurface({
           </View>
 
           {savedAccounts.length > 0 ? (
-            <View className="rounded-xl border border-border-default bg-bg-surface p-4" style={nativeWindFallbacks.borderDefault}>
+            <View className="rounded-xl border border-border-default bg-surface-card p-4" style={nativeWindFallbacks.borderDefault}>
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 pr-4">
                   <Text className="text-text-primary font-medium">Signed in on this device</Text>
@@ -164,7 +164,7 @@ export function LoginStorySurface({
               </View>
 
               {savedAccountsOpen ? (
-                <View className="mt-4 rounded-lg border border-border-default bg-bg-base" style={[nativeWindFallbacks.borderDefault, styles.savedAccountList]}>
+                <View className="mt-4 rounded-lg border border-border-default bg-surface-canvas" style={[nativeWindFallbacks.borderDefault, styles.savedAccountList]}>
                   {savedAccounts.map((account, index) => {
                     const isLast = index === savedAccounts.length - 1;
                     return (
@@ -176,7 +176,7 @@ export function LoginStorySurface({
                         <View className="flex-row items-center gap-2">
                           {account.active ? (
                             <View className="rounded-full px-2.5 py-1" style={nativeWindFallbacks.primarySoft}>
-                              <Text className="text-accent-primary text-[10px] font-bold uppercase">Active</Text>
+                              <Text className="text-action-primary-bg text-[10px] font-bold uppercase">Active</Text>
                             </View>
                           ) : null}
                           <View style={styles.savedAccountButton}>
@@ -212,40 +212,40 @@ const styles = StyleSheet.create({
   contentWrap: { width: "100%" },
   header: { alignItems: "center", marginBottom: 28 },
   brandPill: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, marginBottom: 18 },
-  brandText: { color: colorTokens.accent.primaryHex, fontWeight: "800", letterSpacing: 1.2 },
+  brandText: { color: colorTokens.action.primaryBg, fontWeight: "800", letterSpacing: 1.2 },
   titleText: { color: colorTokens.text.primary, fontSize: 32, fontWeight: "800", marginBottom: 8 },
   subtitleText: { color: colorTokens.text.secondary, fontSize: 14, lineHeight: 22, textAlign: "center" },
   formStack: { gap: 0 },
   fieldGap: { marginTop: 16 },
   passwordLabelRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   fieldLabel: { color: colorTokens.text.secondary, fontSize: 12, fontWeight: "700", marginBottom: 8, textTransform: "uppercase" },
-  forgotText: { color: colorTokens.accent.primaryHex, fontSize: 12, fontWeight: "700" },
-  input: { backgroundColor: colorTokens.bg.surface, borderRadius: 14, color: colorTokens.text.primary, paddingHorizontal: 14, paddingVertical: 12 },
+  forgotText: { color: colorTokens.action.primaryBg, fontSize: 12, fontWeight: "700" },
+  input: { backgroundColor: colorTokens.surface.card, borderRadius: 14, color: colorTokens.text.primary, paddingHorizontal: 14, paddingVertical: 12 },
   errorBox: { alignItems: "center", borderRadius: 12, flexDirection: "row", marginTop: 16, padding: 12 },
-  errorDot: { backgroundColor: colorTokens.semantic.danger, borderRadius: 999, height: 8, marginRight: 8, width: 8 },
-  errorText: { color: colorTokens.semantic.danger, flex: 1, fontSize: 12, lineHeight: 18 },
+  errorDot: { backgroundColor: colorTokens.status.error, borderRadius: 999, height: 8, marginRight: 8, width: 8 },
+  errorText: { color: colorTokens.status.error, flex: 1, fontSize: 12, lineHeight: 18 },
   submitButton: { alignItems: "center", borderRadius: 999, marginTop: 22, paddingVertical: 15 },
   disabled: { opacity: 0.6 },
   submitButtonText: { color: colorTokens.text.inverse, fontSize: 16, fontWeight: "800" },
-  panelCard: { backgroundColor: colorTokens.bg.surface, borderRadius: 16, marginTop: 16, overflow: "hidden" },
+  panelCard: { backgroundColor: colorTokens.surface.card, borderRadius: 16, marginTop: 16, overflow: "hidden" },
   panelHeaderButton: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", padding: 14 },
   panelHeaderTextWrap: { flex: 1, paddingRight: 12 },
   panelTitleRow: { alignItems: "center", flexDirection: "row", gap: 8 },
   panelTitle: { color: colorTokens.text.primary, fontWeight: "700" },
-  statusBadge: { backgroundColor: colorTokens.bg.base, borderRadius: 999, color: colorTokens.text.muted, fontSize: 10, fontWeight: "800", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3, textTransform: "uppercase" },
-  statusBadgeActive: { backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.12), color: colorTokens.accent.primaryHex },
+  statusBadge: { backgroundColor: colorTokens.surface.canvas, borderRadius: 999, color: colorTokens.text.muted, fontSize: 10, fontWeight: "800", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3, textTransform: "uppercase" },
+  statusBadgeActive: { backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12), color: colorTokens.action.primaryBg },
   panelSubtitle: { color: colorTokens.text.muted, fontSize: 12, marginTop: 4 },
   chevronText: { color: colorTokens.text.muted, fontSize: 14, fontWeight: "800" },
   panelBody: { borderTopColor: colorTokens.border.default, borderTopWidth: StyleSheet.hairlineWidth, padding: 14 },
   panelSectionLabel: { color: colorTokens.text.muted, fontSize: 11, fontWeight: "800", marginBottom: 8, textTransform: "uppercase" },
-  segmentedControl: { backgroundColor: colorTokens.bg.base, borderRadius: 12, flexDirection: "row", padding: 4 },
+  segmentedControl: { backgroundColor: colorTokens.surface.canvas, borderRadius: 12, flexDirection: "row", padding: 4 },
   segmentButton: { alignItems: "center", borderRadius: 10, flex: 1, paddingVertical: 8 },
-  segmentButtonActive: { backgroundColor: colorTokens.bg.surface },
+  segmentButtonActive: { backgroundColor: colorTokens.surface.card },
   segmentButtonText: { color: colorTokens.text.muted, fontSize: 12, fontWeight: "800" },
   segmentButtonTextActive: { color: colorTokens.text.primary },
   backendInputWrap: { marginTop: 14 },
   helperText: { color: colorTokens.text.muted, fontSize: 11, marginTop: 7 },
-  connectionErrorText: { color: colorTokens.semantic.danger, fontSize: 12, lineHeight: 18, marginTop: 10 },
+  connectionErrorText: { color: colorTokens.status.error, fontSize: 12, lineHeight: 18, marginTop: 10 },
   savedAccountList: { overflow: "hidden" },
   savedAccountRow: { borderBottomColor: colorTokens.border.default, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
   savedAccountLastRow: { borderBottomWidth: 0 },
@@ -256,5 +256,5 @@ const styles = StyleSheet.create({
   dividerLine: { backgroundColor: colorTokens.border.default, flex: 1, height: StyleSheet.hairlineWidth },
   dividerText: { color: colorTokens.text.muted, fontSize: 12, textTransform: "uppercase" },
   registerText: { color: colorTokens.text.secondary, fontSize: 13, textAlign: "center" },
-  registerAction: { color: colorTokens.accent.primaryHex, fontWeight: "800" },
+  registerAction: { color: colorTokens.action.primaryBg, fontWeight: "800" },
 });

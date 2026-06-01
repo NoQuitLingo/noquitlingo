@@ -21,9 +21,9 @@ const preview = {
   parameters: {
     backgrounds: {
       options: {
-        page: { name: "Page", value: colorTokens.bg.base },
-        surface: { name: "Surface", value: colorTokens.bg.surface },
-        elevated: { name: "Elevated", value: colorTokens.bg.elevated },
+        page: { name: "Page", value: colorTokens.surface.canvas },
+        surface: { name: "Surface", value: colorTokens.surface.card },
+        elevated: { name: "Elevated", value: colorTokens.surface.raised },
       },
     },
   },

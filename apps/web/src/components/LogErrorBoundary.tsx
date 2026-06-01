@@ -33,8 +33,8 @@ class LogErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex flex-col items-center justify-center p-8 h-screen bg-bg text-center">
-          <h2 className="text-xl font-bold text-neon-pink mb-4">
+        <div className="flex flex-col items-center justify-center p-8 h-screen bg-surface-canvas text-center">
+          <h2 className="text-xl font-bold text-status-error-fg mb-4">
             Application Error
           </h2>
           <p className="text-text-muted font-mono text-sm max-w-lg mb-8">
@@ -43,7 +43,7 @@ class LogErrorBoundary extends React.Component<
           </p>
           <button
             onClick={() => window.location.reload()}
-            className="px-4 py-2 border border-neon-cyan text-neon-cyan hover:bg-neon-cyan/10 font-mono text-sm"
+            className="px-4 py-2 border border-action-info-bg text-action-info-bg hover:bg-action-info-bg/10 font-mono text-sm"
           >
             REBOOT SYSTEM
           </button>

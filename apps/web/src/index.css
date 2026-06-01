@@ -8,8 +8,8 @@
   body {
     background: linear-gradient(
       135deg,
-      var(--color-bg-gradient-start) 0%,
-      var(--color-bg-gradient-end) 100%
+      var(--color-surface-gradient-start) 0%,
+      var(--color-surface-gradient-end) 100%
     );
     background-attachment: fixed;
     color: var(--color-text-primary);
@@ -18,7 +18,7 @@
   }
 
   ::selection {
-    background-color: rgb(var(--color-accent-primary-rgb) / 0.2);
+    background-color: rgb(var(--color-action-primary-bg-rgb) / 0.2);
     color: var(--color-text-inverse);
   }
 
@@ -74,12 +74,12 @@
   .bg-grid {
     background-image:
       linear-gradient(
-        rgb(var(--color-accent-primary-rgb) / 0.03) 1px,
+        rgb(var(--color-action-primary-bg-rgb) / 0.03) 1px,
         transparent 1px
       ),
       linear-gradient(
         90deg,
-        rgb(var(--color-accent-primary-rgb) / 0.03) 1px,
+        rgb(var(--color-action-primary-bg-rgb) / 0.03) 1px,
         transparent 1px
       );
     background-size: 60px 60px;
@@ -87,14 +87,14 @@
 
   /* Glass Morphism */
   .glass {
-    background: var(--glass-bg);
+    background: var(--color-surface-glass);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
-    border: 1px solid var(--glass-border);
+    border: 1px solid var(--color-border-subtle);
   }
 
   .glass-hover:hover {
-    background: var(--glass-hover);
+    background: var(--color-surface-glassHover);
     border-color: var(--color-border-hover);
   }
 
@@ -139,27 +139,27 @@
   }
 
   .reading-word:hover:not(.study-highlight) {
-    color: rgb(var(--color-accent-primary-rgb));
-    background-color: rgb(var(--color-accent-primary-rgb) / 0.15);
+    color: rgb(var(--color-action-primary-bg-rgb));
+    background-color: rgb(var(--color-action-primary-bg-rgb) / 0.15);
     border-radius: 2px;
   }
 
   .study-highlight-warm {
-    background-color: rgb(var(--color-study-highlight-bg-rgb) / 10%);
-    border-bottom: 1.5px solid var(--color-study-highlight-border);
+    background-color: rgb(var(--color-learning-wordHighlight-bg-rgb) / 10%);
+    border-bottom: 1.5px solid var(--color-learning-wordHighlight-border);
   }
 
   .study-highlight-warm:hover {
-    background-color: rgb(var(--color-study-highlight-bg-rgb) / 30%);
-    border-bottom-color: var(--color-study-highlight-border);
+    background-color: rgb(var(--color-learning-wordHighlight-bg-rgb) / 30%);
+    border-bottom-color: var(--color-learning-wordHighlight-border);
   }
 
   /* Gradient Text */
   .text-gradient {
     background: linear-gradient(
       135deg,
-      rgb(var(--color-accent-primary-rgb)) 0%,
-      rgb(var(--color-accent-secondary-rgb)) 100%
+      rgb(var(--color-action-primary-bg-rgb)) 0%,
+      rgb(var(--color-action-secondary-bg-rgb)) 100%
     );
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -168,7 +168,7 @@
 
   /* Glow Effects */
   .glow {
-    box-shadow: 0 0 40px rgb(var(--color-accent-primary-rgb) / 0.12);
+    box-shadow: 0 0 40px rgb(var(--color-action-primary-bg-rgb) / 0.12);
   }
 
   .shadow-soft {
@@ -188,12 +188,12 @@
   z-index: 0;
   background-image:
     linear-gradient(
-      rgb(var(--color-accent-primary-rgb) / 0.02) 1px,
+      rgb(var(--color-action-primary-bg-rgb) / 0.02) 1px,
       transparent 1px
     ),
     linear-gradient(
       90deg,
-      rgb(var(--color-accent-primary-rgb) / 0.02) 1px,
+      rgb(var(--color-action-primary-bg-rgb) / 0.02) 1px,
       transparent 1px
     );
   background-size: 60px 60px;

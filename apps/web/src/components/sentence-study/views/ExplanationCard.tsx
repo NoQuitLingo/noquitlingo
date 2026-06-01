@@ -56,12 +56,12 @@ const markdownComponents: Record<
     </em>
   ),
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-current/30 pl-4 py-1 my-3 bg-bg-base/10 rounded-r opacity-90 italic">
+    <blockquote className="border-l-2 border-current/30 pl-4 py-1 my-3 bg-surface-canvas/10 rounded-r opacity-90 italic">
       {children}
     </blockquote>
   ),
   code: ({ children }) => (
-    <code className="bg-bg-base/20 rounded px-1.5 py-0.5 font-mono text-sm opacity-90 mx-1">
+    <code className="bg-surface-canvas/20 rounded px-1.5 py-0.5 font-mono text-sm opacity-90 mx-1">
       {children}
     </code>
   ),
@@ -69,36 +69,36 @@ const markdownComponents: Record<
 
 const STAGE_CONFIG: Record<number, StageConfig> = {
   1: {
-    color: "text-semantic-success",
-    borderColor: "border-semantic-success",
-    bgColor: "bg-semantic-success",
+    color: "text-status-success-fg",
+    borderColor: "border-status-success-fg",
+    bgColor: "bg-status-success-fg",
     icon: Sparkles,
     label: "词汇速查",
-    gradient: "from-semantic-success/10 to-transparent",
+    gradient: "from-status-success-fg/10 to-transparent",
   },
   2: {
-    color: "text-category-blue",
-    borderColor: "border-category-blue",
-    bgColor: "bg-category-blue",
+    color: "text-category-sentenceStudy-fg",
+    borderColor: "border-category-sentenceStudy-border",
+    bgColor: "bg-category-sentenceStudy-bg",
     icon: Zap,
     label: "结构分析",
-    gradient: "from-category-blue/10 to-transparent",
+    gradient: "from-category-sentenceStudy-bg/10 to-transparent",
   },
   3: {
-    color: "text-category-indigo",
-    borderColor: "border-category-indigo",
-    bgColor: "bg-category-indigo",
+    color: "text-category-review-fg",
+    borderColor: "border-category-review-border",
+    bgColor: "bg-category-review-bg",
     icon: BookOpen,
     label: "英文拆解",
-    gradient: "from-category-indigo/10 to-transparent",
+    gradient: "from-category-review-bg/10 to-transparent",
   },
   4: {
-    color: "text-category-red",
-    borderColor: "border-category-red",
-    bgColor: "bg-category-red",
+    color: "text-category-podcast-fg",
+    borderColor: "border-category-podcast-border",
+    bgColor: "bg-category-podcast-bg",
     icon: Brain,
     label: "中文深度解释",
-    gradient: "from-category-red/10 to-transparent",
+    gradient: "from-category-podcast-bg/10 to-transparent",
   },
 };
 
@@ -116,7 +116,7 @@ const ExplanationCard = ({
 
   return (
     <div
-      className={`w-full mt-4 md:mt-8 relative overflow-hidden rounded-xl border border-border shadow-card backdrop-blur-md bg-bg-surface/95 transition-all duration-300`}
+      className={`w-full mt-4 md:mt-8 relative overflow-hidden rounded-xl border border-border shadow-card backdrop-blur-md bg-surface-card/95 transition-all duration-300`}
     >
       {/* Dynamic Gradient Background */}
       <div
@@ -133,7 +133,7 @@ const ExplanationCard = ({
         <div className="flex items-center justify-between mb-4 md:mb-6">
           <div className="flex items-center gap-3">
             <div
-              className={`p-2 rounded-lg bg-bg-elevated border border-border ${config.color}`}
+              className={`p-2 rounded-lg bg-surface-raised border border-border ${config.color}`}
             >
               <Icon className="w-5 h-5" />
             </div>
@@ -167,7 +167,7 @@ const ExplanationCard = ({
 
         {/* Content */}
         <div
-          className={`font-serif text-base md:text-lg leading-relaxed ${config.color} selection:bg-light-surface/20 selection:text-text-primary min-h-[60px] md:min-h-[100px]`}
+          className={`font-serif text-base md:text-lg leading-relaxed ${config.color} selection:bg-surface-raised/20 selection:text-text-primary min-h-[60px] md:min-h-[100px]`}
         >
           {simplifiedText ? (
             <div className="animate-in fade-in duration-300">
@@ -202,7 +202,7 @@ const ExplanationCard = ({
             <div className="flex flex-col items-center justify-center py-6 gap-4">
               <button
                 onClick={() => onRetry?.()}
-                className="flex items-center gap-2 px-6 py-2.5 bg-semantic-danger/20 hover:bg-semantic-danger/30 text-semantic-danger border border-semantic-danger/30 rounded-lg transition-all active:scale-95 font-bold uppercase text-xs tracking-widest"
+                className="flex items-center gap-2 px-6 py-2.5 bg-status-error-fg/20 hover:bg-status-error-fg/30 text-status-error-fg border border-status-error-fg/30 rounded-lg transition-all active:scale-95 font-bold uppercase text-xs tracking-widest"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>重试加载</span>
@@ -218,7 +218,7 @@ const ExplanationCard = ({
             <div className="mt-4 md:mt-8 grid grid-cols-2 gap-3 sm:gap-4 border-t border-border pt-4 md:pt-6 animate-in fade-in slide-in-from-bottom-1 duration-300">
               <button
                 onClick={() => onSimplifiedResponse(true)}
-                className="w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 font-bold uppercase text-xs sm:text-sm tracking-wide transition-all rounded-lg border border-accent-primary bg-accent-primary text-bg-base hover:bg-accent-primary/90 active:scale-95 shadow-sm"
+                className="w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 font-bold uppercase text-xs sm:text-sm tracking-wide transition-all rounded-lg border border-action-primary-bg bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bg/90 active:scale-95 shadow-sm"
               >
                 <CheckCircle className="w-4 h-4" />
                 <span className="truncate">
@@ -230,8 +230,8 @@ const ExplanationCard = ({
                 onClick={() => onSimplifiedResponse(false)}
                 className={`w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 border transition-all rounded-lg font-bold uppercase text-xs sm:text-sm tracking-wide active:scale-95 ${
                   simplifyStage < 4
-                    ? "border-border-default bg-bg-elevated text-text-secondary hover:bg-bg-surface hover:text-text-primary shadow-sm"
-                    : "border-border text-text-muted bg-bg-surface cursor-not-allowed opacity-50"
+                    ? "border-border-default bg-surface-raised text-text-secondary hover:bg-surface-card hover:text-text-primary shadow-sm"
+                    : "border-border text-text-muted bg-surface-card cursor-not-allowed opacity-50"
                 }`}
                 disabled={simplifyStage >= 4}
               >

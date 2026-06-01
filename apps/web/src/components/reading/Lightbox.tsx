@@ -28,7 +28,7 @@ const Lightbox = memo(function Lightbox({
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-bg-base/95 flex items-center justify-center"
+      className="fixed inset-0 z-[100] bg-surface-canvas/95 flex items-center justify-center"
       onClick={onClose}
     >
       <button

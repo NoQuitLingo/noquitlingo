@@ -38,17 +38,17 @@ const ICON_COLOR = colorTokens.text.secondary;
 
 const styles = StyleSheet.create({
   coverFallback: {
-    backgroundColor: rgbaToken(colorTokens.accent.secondaryRgb, 0.16),
+    backgroundColor: rgbaToken(colorTokens.action.secondaryBgRgb, 0.16),
   },
   problemBadge: {
-    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.semantic.warningRgb, 0.35),
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
   },
   progressTrack: {
-    backgroundColor: colorTokens.bg.elevated,
+    backgroundColor: colorTokens.surface.raised,
   },
   progressFill: {
-    backgroundColor: colorTokens.accent.primaryHex,
+    backgroundColor: colorTokens.action.primaryBg,
   },
 });
 
@@ -93,7 +93,7 @@ function ComicLibraryCard({
   return (
     <TouchableOpacity
       activeOpacity={canOpen ? 0.82 : 1}
-      className="mb-3 rounded-3xl border bg-bg-surface p-3"
+      className="mb-3 rounded-3xl border bg-surface-card p-3"
       style={[surfaceStyles.card, nativeWindFallbacks.borderDefault]}
       onPress={() => {
         if (canOpen) onOpen(item);
@@ -235,13 +235,13 @@ export default function ComicLibraryScreen() {
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
-      className="flex-1 bg-bg-base"
+      className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
       <MobileNavBackdrop />
       <View className="flex-1 px-5 pt-4">
         <TouchableOpacity
-          className="mb-4 self-start flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-2"
+          className="mb-4 self-start flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => router.back()}
         >
@@ -254,7 +254,7 @@ export default function ComicLibraryScreen() {
         <View className="mb-5">
           <View className="flex-row items-center justify-between gap-3">
             <View
-              className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
+              className="self-start rounded-full border border-border-default bg-surface-raised px-3 py-1"
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-muted text-[10px] font-bold uppercase">
@@ -262,7 +262,7 @@ export default function ComicLibraryScreen() {
               </Text>
             </View>
             <TouchableOpacity
-              className="flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-1.5"
+              className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
               style={nativeWindFallbacks.borderDefault}
               onPress={retryCatalogLoad}
             >
@@ -282,7 +282,7 @@ export default function ComicLibraryScreen() {
 
         {comicsQuery.isLoading && !comicsQuery.data ? (
           <View
-            className="rounded-2xl border border-border-default bg-bg-surface p-5"
+            className="rounded-2xl border border-border-default bg-surface-card p-5"
             style={nativeWindFallbacks.borderDefault}
           >
             <ActivityIndicator size="small" color={colorTokens.text.primary} />
@@ -292,7 +292,7 @@ export default function ComicLibraryScreen() {
           </View>
         ) : comicsQuery.error ? (
           <View
-            className="rounded-2xl border border-border-default bg-bg-surface p-5"
+            className="rounded-2xl border border-border-default bg-surface-card p-5"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary text-base font-bold">
@@ -304,7 +304,7 @@ export default function ComicLibraryScreen() {
                 : "Please retry."}
             </Text>
             <TouchableOpacity
-              className="mt-4 self-start flex-row items-center rounded-full border border-border-default bg-bg-elevated px-3 py-2"
+              className="mt-4 self-start flex-row items-center rounded-full border border-border-default bg-surface-raised px-3 py-2"
               style={nativeWindFallbacks.borderDefault}
               onPress={retryCatalogLoad}
             >
@@ -316,7 +316,7 @@ export default function ComicLibraryScreen() {
           </View>
         ) : items.length === 0 ? (
           <View
-            className="rounded-3xl border border-border-default bg-bg-surface p-5"
+            className="rounded-3xl border border-border-default bg-surface-card p-5"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary text-lg font-bold">
@@ -347,7 +347,7 @@ export default function ComicLibraryScreen() {
             }
             ListFooterComponent={
               problemCount > 0 ? (
-                <View className="mb-6 mt-1 flex-row rounded-2xl border border-border-default bg-bg-elevated p-3" style={nativeWindFallbacks.borderDefault}>
+                <View className="mb-6 mt-1 flex-row rounded-2xl border border-border-default bg-surface-raised p-3" style={nativeWindFallbacks.borderDefault}>
                   <AlertTriangle size={15} color={ICON_COLOR} />
                   <Text className="text-text-muted ml-2 flex-1 text-xs leading-5">
                     Problem cards stay visible so archive issues are easy to find.

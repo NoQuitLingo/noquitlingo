@@ -124,7 +124,7 @@ const RevealableTranslation = ({ text }: RevealableTranslationProps) => {
         e.stopPropagation();
         setIsVisible(true);
       }}
-      className="flex items-center gap-1.5 text-xs text-text-muted hover:text-accent-primary transition-colors mt-1"
+      className="flex items-center gap-1.5 text-xs text-text-muted hover:text-action-primary-bg transition-colors mt-1"
     >
       <Languages size={12} />
       <span>Translate</span>
@@ -155,7 +155,7 @@ const DictionaryResults = ({
 
   if (!entries || entries.length === 0) {
     return (
-      <div className="p-4 bg-bg-elevated border border-border rounded">
+      <div className="p-4 bg-surface-raised border border-border rounded">
         <p className="text-text-muted">
           Loading dictionary data for{" "}
           <span className="text-text-primary font-bold">{word}</span>...
@@ -172,7 +172,7 @@ const DictionaryResults = ({
           <span className="text-2xl font-serif font-bold text-text-primary">
             {word}
           </span>
-          <span className="px-2 py-0.5 text-xs bg-category-blue/20 text-category-blue border border-category-blue/30 rounded">
+          <span className="px-2 py-0.5 text-xs bg-category-sentenceStudy-bg/20 text-category-sentenceStudy-fg border border-category-sentenceStudy-border/30 rounded">
             {source}
           </span>
         </div>
@@ -182,10 +182,10 @@ const DictionaryResults = ({
       {entries.map((entry, idx: number) => (
         <div
           key={idx}
-          className="bg-bg-surface border border-border rounded-lg overflow-hidden"
+          className="bg-surface-card border border-border rounded-lg overflow-hidden"
         >
           {/* Entry Header */}
-          <div className="px-4 py-3 bg-bg-elevated border-b border-border flex items-center gap-3 flex-wrap">
+          <div className="px-4 py-3 bg-surface-raised border-b border-border flex items-center gap-3 flex-wrap">
             <span className="font-bold text-text-primary">
               {entry.headword}
             </span>
@@ -193,7 +193,7 @@ const DictionaryResults = ({
               <span className="text-xs text-text-muted">#{entry.homnum}</span>
             )}
             {entry.part_of_speech && (
-              <span className="px-2 py-0.5 text-xs bg-neon-purple/20 text-neon-purple rounded">
+              <span className="px-2 py-0.5 text-xs bg-category-review-bg/20 text-category-review-bg rounded">
                 {entry.part_of_speech}
               </span>
             )}
@@ -242,7 +242,7 @@ const DictionaryResults = ({
               <div key={sIdx} className="space-y-2">
                 {/* Sense Header */}
                 <div className="flex items-start gap-2">
-                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-accent-primary/20 text-accent-primary text-xs flex items-center justify-center font-bold">
+                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-action-primary-bg/20 text-action-primary-bg text-xs flex items-center justify-center font-bold">
                     {sense.index}
                   </span>
                   <div className="flex-1">
@@ -288,8 +288,8 @@ const DictionaryResults = ({
                 <div className="mt-2 space-y-2">
                   {(entry.phrasal_verbs || []).map(
                     (pv: DictionaryPhrasalVerb, pvIdx: number) => (
-                      <div key={pvIdx} className="p-2 bg-bg-elevated rounded">
-                        <span className="font-bold text-accent-primary">
+                      <div key={pvIdx} className="p-2 bg-surface-raised rounded">
+                        <span className="font-bold text-action-primary-bg">
                           {pv.phrase}
                         </span>
                         <span className="ml-2 text-text-primary">
@@ -316,17 +316,17 @@ const DictionaryResults = ({
                   <span>📜 Word Origin</span>
                 </button>
                 {isSectionExpanded(idx, "etymology") && (
-                  <div className="mt-2 p-3 bg-bg-elevated rounded text-sm">
+                  <div className="mt-2 p-3 bg-surface-raised rounded text-sm">
                     <div className="flex flex-wrap gap-3">
                       {entry.etymology.century && (
-                        <span className="px-2 py-1 bg-semantic-warning/20 text-semantic-warning rounded text-xs">
+                        <span className="px-2 py-1 bg-status-warning-fg/20 text-status-warning-fg rounded text-xs">
                           {entry.etymology.century}
                         </span>
                       )}
                       {entry.etymology.origin && (
                         <span className="text-text-primary">
                           from{" "}
-                          <span className="font-italic text-semantic-info">
+                          <span className="font-italic text-status-info-fg">
                             {entry.etymology.origin}
                           </span>
                         </span>
@@ -360,12 +360,12 @@ const DictionaryResults = ({
                   <span>📝 Verb Table</span>
                 </button>
                 {isSectionExpanded(idx, "verb_table") && (
-                  <div className="mt-2 p-3 bg-bg-elevated rounded">
+                  <div className="mt-2 p-3 bg-surface-raised rounded">
                     <div className="mb-3 pb-2 border-b border-border/50">
                       <span className="text-xs text-text-muted mr-2">
                         Base Form (Prototype):
                       </span>
-                      <span className="text-sm font-bold text-accent-primary font-serif">
+                      <span className="text-sm font-bold text-action-primary-bg font-serif">
                         {entry.verb_table.lemma}
                       </span>
                     </div>
@@ -383,7 +383,7 @@ const DictionaryResults = ({
                                   <span className="text-text-muted w-20 truncate">
                                     {f.tense}
                                   </span>
-                                  <span className="text-accent-primary">
+                                  <span className="text-action-primary-bg">
                                     {f.auxiliary && (
                                       <span className="text-text-secondary">
                                         {f.auxiliary}{" "}
@@ -409,7 +409,7 @@ const DictionaryResults = ({
                                   <span className="text-text-muted w-20 truncate">
                                     {f.tense}
                                   </span>
-                                  <span className="text-accent-primary">
+                                  <span className="text-action-primary-bg">
                                     {f.auxiliary && (
                                       <span className="text-text-secondary">
                                         {f.auxiliary}{" "}
@@ -448,7 +448,7 @@ const DictionaryResults = ({
                     )}
                   </button>
                   {isSectionExpanded(idx, "thesaurus") && (
-                    <div className="mt-2 p-3 bg-bg-elevated rounded space-y-3">
+                    <div className="mt-2 p-3 bg-surface-raised rounded space-y-3">
                       {(entry.thesaurus.entries?.length || 0) > 0 && (
                         <div className="space-y-2">
                           {(entry.thesaurus.entries || [])
@@ -463,14 +463,14 @@ const DictionaryResults = ({
                                     onClick={() =>
                                       toggleSection(idx, `thes_${teIdx}`)
                                     }
-                                    className="flex items-start gap-2 w-full text-left hover:bg-bg-elevated_hover p-1 -ml-1 rounded transition-colors"
+                                    className="flex items-start gap-2 w-full text-left hover:bg-surface-raisedHover p-1 -ml-1 rounded transition-colors"
                                   >
                                     <span className="text-text-muted text-xs mt-0.5">
                                       {isSectionExpanded(idx, `thes_${teIdx}`)
                                         ? "▼"
                                         : "▶"}
                                     </span>
-                                    <span className="text-semantic-info font-medium">
+                                    <span className="text-status-info-fg font-medium">
                                       {te.word}
                                     </span>
                                     {te.definition && (
@@ -510,7 +510,7 @@ const DictionaryResults = ({
                               .map((ws: string, wsIdx: number) => (
                                 <span
                                   key={wsIdx}
-                                  className="px-2 py-0.5 text-xs bg-bg-surface text-text-secondary rounded hover:text-text-primary transition-colors"
+                                  className="px-2 py-0.5 text-xs bg-surface-card text-text-secondary rounded hover:text-text-primary transition-colors"
                                 >
                                   {ws}
                                 </span>
@@ -539,23 +539,23 @@ const DictionaryResults = ({
                   </span>
                 </button>
                 {isSectionExpanded(idx, "collocations") && (
-                  <div className="mt-2 p-3 bg-bg-elevated rounded space-y-2">
+                  <div className="mt-2 p-3 bg-surface-raised rounded space-y-2">
                     {(entry.collocations || []).map(
                       (col: DictionaryCollocation, colIdx: number) => (
                         <div
                           key={colIdx}
-                          className="border-l-2 border-accent-primary/30 pl-3"
+                          className="border-l-2 border-action-primary-bg/30 pl-3"
                         >
                           <button
                             onClick={() => toggleSection(idx, `col_${colIdx}`)}
-                            className="flex items-center gap-2 w-full text-left hover:bg-bg-elevated_hover p-1 -ml-1 rounded transition-colors"
+                            className="flex items-center gap-2 w-full text-left hover:bg-surface-raisedHover p-1 -ml-1 rounded transition-colors"
                           >
                             <span className="text-text-muted text-xs">
                               {isSectionExpanded(idx, `col_${colIdx}`)
                                 ? "▼"
                                 : "▶"}
                             </span>
-                            <span className="px-2 py-0.5 bg-accent-primary/20 text-accent-primary rounded text-sm">
+                            <span className="px-2 py-0.5 bg-action-primary-bg/20 text-action-primary-bg rounded text-sm">
                               {col.pattern}
                             </span>
                             {col.part_of_speech && (
@@ -613,7 +613,7 @@ const DictionaryResults = ({
                   </span>
                 </button>
                 {isSectionExpanded(idx, "extra_examples") && (
-                  <div className="mt-2 p-3 bg-bg-elevated rounded space-y-2">
+                  <div className="mt-2 p-3 bg-surface-raised rounded space-y-2">
                     {(entry.extra_examples || [])
                       .slice(0, 8)
                       .map((ex: DictionaryExample, exIdx: number) => (
@@ -621,8 +621,8 @@ const DictionaryResults = ({
                           <span
                             className={`text-xs px-1 rounded ${
                               ex.source === "CORPUS"
-                                ? "bg-semantic-info/20 text-semantic-info"
-                                : "bg-semantic-warning/20 text-semantic-warning"
+                                ? "bg-status-info-fg/20 text-status-info-fg"
+                                : "bg-status-warning-fg/20 text-status-warning-fg"
                             }`}
                           >
                             {ex.source === "CORPUS" ? "C" : "D"}

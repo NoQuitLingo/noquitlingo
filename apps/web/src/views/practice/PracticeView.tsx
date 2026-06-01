@@ -233,11 +233,11 @@ export default function PracticeView() {
   }, [contextOpen, currentSessionId, currentSessionStepCount]);
 
   return (
-    <div className="flex h-safe-viewport flex-col overflow-hidden bg-bg-base text-text-primary">
+    <div className="flex h-safe-viewport flex-col overflow-hidden bg-surface-canvas text-text-primary">
       <AppTopNav activeTab="home" />
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-5 md:px-8">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
-          <header className="rounded-[2rem] border border-border bg-bg-surface/90 p-5 shadow-sm">
+          <header className="rounded-[2rem] border border-border bg-surface-card/90 p-5 shadow-sm">
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
               <div className="min-w-0">
                 <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
@@ -256,7 +256,7 @@ export default function PracticeView() {
                   <button
                     type="button"
                     onClick={showToday}
-                    className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
+                    className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                   >
                     Conversation
                   </button>
@@ -264,7 +264,7 @@ export default function PracticeView() {
                 <button
                   type="button"
                   onClick={showHistory}
-                  className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary"
+                  className="rounded-full border border-border bg-surface-raised px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
                 >
                   History
                 </button>
@@ -273,14 +273,14 @@ export default function PracticeView() {
                   onClick={() => setContextOpen((current) => !current)}
                   disabled={!currentSession}
                   aria-expanded={contextOpen}
-                  className="rounded-full border border-border bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-full border border-border bg-surface-raised px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Context
                 </button>
                 <button
                   type="button"
                   onClick={showSettings}
-                  className="rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-border hover:bg-bg-elevated hover:text-text-primary"
+                  className="rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-border hover:bg-surface-raised hover:text-text-primary"
                 >
                   Preferences
                 </button>
@@ -289,7 +289,7 @@ export default function PracticeView() {
           </header>
 
           {contextOpen ? (
-            <section className="rounded-[1.75rem] border border-border bg-bg-surface/95 p-5 shadow-sm">
+            <section className="rounded-[1.75rem] border border-border bg-surface-card/95 p-5 shadow-sm">
               <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                   <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
@@ -308,11 +308,11 @@ export default function PracticeView() {
                 <p className="mt-4 text-sm text-text-secondary">Loading context...</p>
               ) : null}
               {contextError ? (
-                <p className="mt-4 text-sm text-semantic-danger">{contextError}</p>
+                <p className="mt-4 text-sm text-status-error-fg">{contextError}</p>
               ) : null}
               {contextData && !contextLoading ? (
                 <div className="mt-5 grid gap-3 md:grid-cols-2">
-                  <div className="rounded-2xl border border-border bg-bg-base/70 p-4 md:col-span-2">
+                  <div className="rounded-2xl border border-border bg-surface-canvas/70 p-4 md:col-span-2">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
                       Summary
                     </p>
@@ -323,7 +323,7 @@ export default function PracticeView() {
                   {contextData.sections.map((section) => (
                     <div
                       key={section.title}
-                      className="rounded-2xl border border-border bg-bg-base/70 p-4"
+                      className="rounded-2xl border border-border bg-surface-canvas/70 p-4"
                     >
                       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
                         {section.title}
@@ -341,19 +341,19 @@ export default function PracticeView() {
           ) : null}
 
           {loading ? (
-            <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+            <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
               Loading practice...
             </div>
           ) : null}
           {error ? (
-            <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+            <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
               {error}
             </div>
           ) : null}
           {!loading && !error && activeTab === "today" ? (
             <>
               {restoreLoading ? (
-                <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+                <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
                   Restoring practice session...
                 </div>
               ) : null}
@@ -382,7 +382,7 @@ export default function PracticeView() {
                 onChange={(changes) => void updateSettings(changes)}
               />
             ) : (
-              <div className="rounded-2xl border border-border bg-bg-surface p-5 text-sm text-text-secondary">
+              <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
                 Practice settings are temporarily unavailable.
               </div>
             )

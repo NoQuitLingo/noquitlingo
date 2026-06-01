@@ -12,24 +12,24 @@ export const PODCAST_SOURCE_ENTRY_PATH = mobileRoutes.podcastFromNavSource();
 
 export const COLOR_TONES = [
   {
-    base: rgbaToken(colorTokens.bg.subtleRgb, 0.16),
-    orb: rgbaToken(colorTokens.bg.subtleRgb, 0.24),
+    base: rgbaToken(colorTokens.surface.subtleRgb, 0.16),
+    orb: rgbaToken(colorTokens.surface.subtleRgb, 0.24),
   },
   {
-    base: rgbaToken(colorTokens.semantic.infoRgb, 0.14),
-    orb: rgbaToken(colorTokens.semantic.infoRgb, 0.22),
+    base: rgbaToken(colorTokens.status.infoRgb, 0.14),
+    orb: rgbaToken(colorTokens.status.infoRgb, 0.22),
   },
   {
-    base: rgbaToken(colorTokens.semantic.successRgb, 0.13),
-    orb: rgbaToken(colorTokens.semantic.successRgb, 0.2),
+    base: rgbaToken(colorTokens.status.successRgb, 0.13),
+    orb: rgbaToken(colorTokens.status.successRgb, 0.2),
   },
   {
-    base: rgbaToken(colorTokens.semantic.warningRgb, 0.14),
-    orb: rgbaToken(colorTokens.semantic.warningRgb, 0.22),
+    base: rgbaToken(colorTokens.status.warningRgb, 0.14),
+    orb: rgbaToken(colorTokens.status.warningRgb, 0.22),
   },
   {
-    base: rgbaToken(colorTokens.accent.secondaryRgb, 0.15),
-    orb: rgbaToken(colorTokens.accent.secondaryRgb, 0.23),
+    base: rgbaToken(colorTokens.action.secondaryBgRgb, 0.15),
+    orb: rgbaToken(colorTokens.action.secondaryBgRgb, 0.23),
   },
 ];
 

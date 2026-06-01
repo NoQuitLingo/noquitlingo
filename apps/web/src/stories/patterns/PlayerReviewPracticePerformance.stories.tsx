@@ -48,7 +48,7 @@ function PlayerToolbarFixture() {
   const [keymapMode, setKeymapMode] = useState<"vim" | "standard">("vim");
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-bg-base shadow-soft">
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface-canvas shadow-soft">
       <PlayerToolbar
         sourceType="podcast"
         focusListening={focusListening}
@@ -65,7 +65,7 @@ function PlayerToolbarFixture() {
         onSetKeymapMode={setKeymapMode}
         focusReplayNotice="Replay window armed: next unclear mark will rewind 4s."
         collocationDifficultySwitch={
-          <div className="inline-flex h-7 items-center rounded-md border border-border bg-bg-surface p-0.5">
+          <div className="inline-flex h-7 items-center rounded-md border border-border bg-surface-card p-0.5">
             {([
               ["B", false],
               ["C", true],
@@ -73,7 +73,7 @@ function PlayerToolbarFixture() {
             ] as const).map(([label, active]) => (
               <span
                 key={String(label)}
-                className={`rounded px-2 text-[10px] ${active ? "border border-accent-primary/40 bg-accent-primary/20 text-accent-primary" : "border border-transparent text-text-muted"}`}
+                className={`rounded px-2 text-[10px] ${active ? "border border-action-primary-bg/40 bg-action-primary-bg/20 text-action-primary-bg" : "border border-transparent text-text-muted"}`}
               >
                 {label}
               </span>
@@ -138,7 +138,7 @@ const studyBasketItems: Pick<
 
 function StudyBasketFixture() {
   return (
-    <div className="relative h-[620px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+    <div className="relative h-[620px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
       <div className="mx-auto max-w-xl p-8 text-center text-sm leading-6 text-text-secondary">
         Player content stays behind the fixed study basket drawers. The story pins
         both desktop and mobile controls so density, selection, and review CTA
@@ -192,7 +192,7 @@ export const PlayerControlsAndPanels: Story = {
         <StudyBasketFixture />
       </StorySection>
       <StorySection title="Overlays">
-        <div className="relative h-64 overflow-hidden rounded-2xl border border-border bg-bg-elevated">
+        <div className="relative h-64 overflow-hidden rounded-2xl border border-border bg-surface-raised">
           <QuickJumpOverlay
             quickJumpActive
             quickJumpInput="st"
@@ -326,7 +326,7 @@ export const ReviewQueueSurfaces: Story = {
         title="Sentence review card"
         description="Pure ReviewQueue card surface with highlighted vocabulary, collocation styling, and rating actions. No API, TTS, WordInspector, or route providers are mounted."
       >
-        <div className="h-[760px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+        <div className="h-[760px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
           <ReviewQueueSurface
             {...reviewQueueCallbacks}
             currentItem={reviewQueueItem}
@@ -340,7 +340,7 @@ export const ReviewQueueSurfaces: Story = {
       </StorySection>
 
       <StorySection title="Context panel open">
-        <div className="h-[760px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+        <div className="h-[760px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
           <ReviewQueueSurface
             {...reviewQueueCallbacks}
             currentItem={reviewQueueItem}
@@ -356,7 +356,7 @@ export const ReviewQueueSurfaces: Story = {
       </StorySection>
 
       <StorySection title="Help panel stage with text">
-        <div className="h-[820px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+        <div className="h-[820px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
           <ReviewQueueSurface
             {...reviewQueueCallbacks}
             currentItem={reviewQueueItem}
@@ -375,7 +375,7 @@ export const ReviewQueueSurfaces: Story = {
 
       <StorySection title="Submitting controls and empty queue">
         <div className="grid gap-5 xl:grid-cols-2">
-          <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+          <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
             <ReviewQueueSurface
               {...reviewQueueCallbacks}
               currentItem={{ ...reviewQueueItem, id: 902, repetition: 0, interval_days: 0 }}
@@ -385,7 +385,7 @@ export const ReviewQueueSurfaces: Story = {
               isSubmitting
             />
           </div>
-          <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-bg-base">
+          <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
             <ReviewQueueSurface
               {...reviewQueueCallbacks}
               currentIndex={0}
@@ -397,7 +397,7 @@ export const ReviewQueueSurfaces: Story = {
       </StorySection>
 
       <StorySection title="Mobile action density">
-        <div className="mx-auto h-[720px] max-w-[390px] overflow-hidden rounded-[2rem] border border-border bg-bg-base shadow-2xl">
+        <div className="mx-auto h-[720px] max-w-[390px] overflow-hidden rounded-[2rem] border border-border bg-surface-canvas shadow-2xl">
           <ReviewQueueSurface
             {...reviewQueueCallbacks}
             currentItem={reviewQueueItem}

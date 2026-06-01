@@ -39,7 +39,7 @@ export function ReadingLookupPanel({
       {!isDesktopOpen ? (
         <button
           onClick={onOpenDesktop}
-          className={`hidden lg:flex fixed right-0 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors`}
+          className={`hidden lg:flex fixed right-0 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-surface-raised transition-colors`}
           style={getDesktopLookupTriggerStyle()}
           title="Expand lookup list"
         >
@@ -50,7 +50,7 @@ export function ReadingLookupPanel({
 
       {isDesktopOpen ? (
         <aside
-          className={`hidden lg:flex fixed right-0 ${READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS} bottom-4 ${READING_LOOKUP_PANEL_Z_CLASS} w-80 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex-col overflow-hidden`}
+          className={`hidden lg:flex fixed right-0 ${READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS} bottom-4 ${READING_LOOKUP_PANEL_Z_CLASS} w-80 rounded-l-2xl border border-r-0 border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl flex-col overflow-hidden`}
         >
           <div className="p-3 border-b border-border flex items-center justify-between">
             <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
@@ -58,7 +58,7 @@ export function ReadingLookupPanel({
             </div>
             <button
               onClick={onCloseDesktop}
-              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
               title="Collapse lookups"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -95,7 +95,7 @@ export function ReadingLookupPanel({
 
       <button
         onClick={onOpenMobile}
-        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
+        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
           isMobileOpen ? "opacity-0 pointer-events-none" : "opacity-100"
         }`}
         title="Open lookups"
@@ -113,7 +113,7 @@ export function ReadingLookupPanel({
       ) : null}
 
       <aside
-        className={`lg:hidden fixed inset-x-0 bottom-0 ${READING_LOOKUP_PANEL_Z_CLASS} max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform ${
+        className={`lg:hidden fixed inset-x-0 bottom-0 ${READING_LOOKUP_PANEL_Z_CLASS} max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform ${
           isMobileOpen
             ? "translate-y-0"
             : "translate-y-[110%] pointer-events-none"
@@ -178,7 +178,7 @@ function LookupCard({
 }) {
   return (
     <div
-      className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+      className="rounded-lg border border-border bg-surface-card p-2 cursor-pointer hover:border-action-primary-bg/40"
       onClick={() => onJumpToSentence(item.sentenceIndex)}
     >
       <div className="flex items-center justify-between gap-2">
@@ -190,7 +190,7 @@ function LookupCard({
             event.stopPropagation();
             onRemoveLookupItem(item);
           }}
-          className="text-text-muted hover:text-semantic-danger transition-colors"
+          className="text-text-muted hover:text-status-error-fg transition-colors"
           title="Delete lookup"
         >
           <Trash2 className="w-3.5 h-3.5" />

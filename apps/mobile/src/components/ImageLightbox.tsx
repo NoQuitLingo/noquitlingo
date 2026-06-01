@@ -13,13 +13,13 @@ import { colorTokens, rgbaToken } from "../styles/tokens";
 
 const styles = StyleSheet.create({
   scrim: {
-    backgroundColor: colorTokens.core.black,
+    backgroundColor: colorTokens.overlay.scrim,
   },
   closeButton: {
-    backgroundColor: rgbaToken(colorTokens.core.whiteRgb, 0.2),
+    backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.2),
   },
   captionShell: {
-    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.7),
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7),
   },
   captionText: {
     color: colorTokens.text.inverse,

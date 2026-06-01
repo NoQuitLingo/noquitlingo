@@ -175,8 +175,8 @@ export default function PracticeStepper({
   };
 
   return (
-    <section className="overflow-hidden rounded-[2rem] border border-border bg-bg-surface/95 shadow-sm">
-      <div className="flex min-h-[680px] flex-col bg-bg-base/50">
+    <section className="overflow-hidden rounded-[2rem] border border-border bg-surface-card/95 shadow-sm">
+      <div className="flex min-h-[680px] flex-col bg-surface-canvas/50">
         <div
           role="log"
           aria-label="Practice conversation"
@@ -191,15 +191,15 @@ export default function PracticeStepper({
               }`}
             >
               {item.role === "assistant" ? (
-                <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-sm font-semibold text-accent-primary">
+                <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-sm font-semibold text-action-primary-bg">
                   L
                 </div>
               ) : null}
               <div
                 className={`max-w-[min(42rem,85%)] rounded-[1.5rem] px-4 py-3 text-sm leading-6 shadow-sm md:text-base md:leading-7 ${
                   item.role === "user"
-                    ? "rounded-tr-md bg-accent-primary text-text-inverse"
-                    : "rounded-tl-md border border-border bg-bg-elevated text-text-primary"
+                    ? "rounded-tr-md bg-action-primary-bg text-text-inverse"
+                    : "rounded-tl-md border border-border bg-surface-raised text-text-primary"
                 }`}
               >
                 <p
@@ -215,40 +215,40 @@ export default function PracticeStepper({
           ))}
           {busy ? (
             <div className="flex items-start gap-3">
-              <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-sm font-semibold text-accent-primary">
+              <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-sm font-semibold text-action-primary-bg">
                 L
               </div>
-              <div className="rounded-[1.5rem] rounded-tl-md border border-border bg-bg-elevated px-4 py-3 text-sm text-text-secondary shadow-sm">
+              <div className="rounded-[1.5rem] rounded-tl-md border border-border bg-surface-raised px-4 py-3 text-sm text-text-secondary shadow-sm">
                 Lumora is reading the context and choosing the next move...
               </div>
             </div>
           ) : null}
-          {error ? <p className="text-sm text-semantic-danger">{error}</p> : null}
+          {error ? <p className="text-sm text-status-error-fg">{error}</p> : null}
           <div ref={endRef} />
         </div>
 
         <form
           aria-label="Practice conversation composer"
           onSubmit={handleSubmit}
-          className="border-t border-border bg-bg-surface/95 p-4 md:p-5"
+          className="border-t border-border bg-surface-card/95 p-4 md:p-5"
         >
           <label className="sr-only" htmlFor={`practice-message-${currentSession.id}`}>
             Message
           </label>
-          <div className="flex flex-col gap-3 rounded-[1.5rem] border border-border bg-bg-elevated p-3 shadow-sm md:flex-row md:items-end">
+          <div className="flex flex-col gap-3 rounded-[1.5rem] border border-border bg-surface-raised p-3 shadow-sm md:flex-row md:items-end">
             <textarea
               id={`practice-message-${currentSession.id}`}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
               disabled={busy}
               rows={3}
-              className="min-h-[86px] flex-1 resize-none rounded-[1.1rem] border border-transparent bg-bg-base/70 px-4 py-3 text-base leading-7 text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary/60 disabled:opacity-70"
+              className="min-h-[86px] flex-1 resize-none rounded-[1.1rem] border border-transparent bg-surface-canvas/70 px-4 py-3 text-base leading-7 text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/60 disabled:opacity-70"
               placeholder="Answer naturally, ask for help, or tell Lumora what you want to say."
             />
             <button
               type="submit"
               disabled={!message.trim() || busy}
-              className="rounded-full bg-accent-primary px-5 py-3 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60 md:mb-1"
+              className="rounded-full bg-action-primary-bg px-5 py-3 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60 md:mb-1"
             >
               {busy ? "Sending..." : "Send"}
             </button>

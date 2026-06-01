@@ -37,8 +37,8 @@ const pages: ComicPage[] = [
     assetPath: "pages/0.svg",
     imageUrl: svgPage(
       "PAGE 01",
-      "var(--color-bg-overlay)",
-      "var(--color-semantic-info)",
+      "var(--color-surface-inverse)",
+      "var(--color-status-info-fg)",
     ),
     width: 960,
     height: 1440,
@@ -49,8 +49,8 @@ const pages: ComicPage[] = [
     assetPath: "pages/1.svg",
     imageUrl: svgPage(
       "PAGE 02",
-      "var(--color-accent-primary)",
-      "var(--color-accent-secondary)",
+      "var(--color-action-primary-bg)",
+      "var(--color-action-secondary-bg)",
     ),
     width: 960,
     height: 1440,
@@ -61,8 +61,8 @@ const pages: ComicPage[] = [
     assetPath: "pages/2.svg",
     imageUrl: svgPage(
       "PAGE 03",
-      "var(--color-semantic-success-container)",
-      "var(--color-semantic-success)",
+      "var(--color-status-success-container)",
+      "var(--color-status-success-fg)",
     ),
     width: 960,
     height: 1440,

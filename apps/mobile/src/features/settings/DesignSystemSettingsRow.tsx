@@ -20,7 +20,7 @@ export function DesignSystemSettingsRow({
   return (
     <TouchableOpacity
       onPress={() => onNavigate(mobileRoutes.designSystem())}
-      className="mt-2 flex-row items-center justify-between rounded-xl border bg-bg-elevated p-4"
+      className="mt-2 flex-row items-center justify-between rounded-xl border bg-surface-raised p-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-1 pr-3">

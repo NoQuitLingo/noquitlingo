@@ -56,11 +56,11 @@ type ContinueApiItem = {
 const GEMINI_VOICES = new Set(["Puck", "Charon", "Kore", "Fenrir", "Aoede"]);
 
 const statusDotStyles: Record<VoiceStatus, { backgroundColor: string }> = {
-  disconnected: { backgroundColor: colorTokens.semantic.danger },
-  connecting: { backgroundColor: colorTokens.semantic.warning },
-  ready: { backgroundColor: colorTokens.semantic.success },
-  listening: { backgroundColor: colorTokens.semantic.success },
-  speaking: { backgroundColor: colorTokens.semantic.success },
+  disconnected: { backgroundColor: colorTokens.status.error },
+  connecting: { backgroundColor: colorTokens.status.warning },
+  ready: { backgroundColor: colorTokens.status.success },
+  listening: { backgroundColor: colorTokens.status.success },
+  speaking: { backgroundColor: colorTokens.status.success },
 };
 
 function getGeminiVoiceName(voiceId: string) {
@@ -207,10 +207,10 @@ export default function VoiceLabScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       {/* Header */}
       <View
-        className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <View className="flex-row items-center">
@@ -226,7 +226,7 @@ export default function VoiceLabScreen() {
         <View className="flex-row items-center">
           <TouchableOpacity
             onPress={() => router.push("/voice-lab")}
-            className="w-9 h-9 rounded-full items-center justify-center bg-bg-base border border-border-default mr-3"
+            className="w-9 h-9 rounded-full items-center justify-center bg-surface-canvas border border-border-default mr-3"
             style={nativeWindFallbacks.borderDefault}
           >
             <Beaker size={16} color={colorTokens.text.primary} />
@@ -261,8 +261,8 @@ export default function VoiceLabScreen() {
             key={t.id}
             className={`mb-4 max-w-[85%] rounded-2xl p-4 ${
               t.isUser
-                ? "self-end bg-accent-primary/20 rounded-tr-none"
-                : "self-start bg-bg-elevated rounded-tl-none border border-border-default"
+                ? "self-end bg-action-primary-bg/20 rounded-tr-none"
+                : "self-start bg-surface-raised rounded-tl-none border border-border-default"
             }`}
             style={
               t.isUser
@@ -271,7 +271,7 @@ export default function VoiceLabScreen() {
             }
           >
             <Text
-              className={`font-serif ${t.isUser ? "text-accent-primary" : "text-text-secondary"}`}
+              className={`font-serif ${t.isUser ? "text-action-primary-bg" : "text-text-secondary"}`}
             >
               {t.text}
             </Text>
@@ -281,7 +281,7 @@ export default function VoiceLabScreen() {
 
       {/* Controls */}
       <View
-        className="p-6 pb-8 bg-bg-surface border-t border-border-default items-center"
+        className="p-6 pb-8 bg-surface-card border-t border-border-default items-center"
         style={nativeWindFallbacks.borderTopDefault}
       >
         {status === "disconnected" && (
@@ -294,8 +294,8 @@ export default function VoiceLabScreen() {
                 onPress={() => setPracticeMode("scenario")}
                 className={`px-3 py-2 rounded-lg border ${
                   practiceMode === "scenario"
-                    ? "bg-accent-primary/10 border-accent-primary"
-                    : "bg-bg-elevated border-border-default"
+                    ? "bg-action-primary-bg/10 border-action-primary-bg"
+                    : "bg-surface-raised border-border-default"
                 }`}
                 style={
                   practiceMode === "scenario"
@@ -306,7 +306,7 @@ export default function VoiceLabScreen() {
                 <Text
                   className={`text-[10px] font-bold uppercase ${
                     practiceMode === "scenario"
-                      ? "text-accent-primary"
+                      ? "text-action-primary-bg"
                       : "text-text-muted"
                   }`}
                 >
@@ -317,8 +317,8 @@ export default function VoiceLabScreen() {
                 onPress={() => setPracticeMode("reading")}
                 className={`px-3 py-2 rounded-lg border ${
                   practiceMode === "reading"
-                    ? "bg-accent-info/10 border-accent-info"
-                    : "bg-bg-elevated border-border-default"
+                    ? "bg-action-info-bg/10 border-action-info-bg"
+                    : "bg-surface-raised border-border-default"
                 }`}
                 style={
                   practiceMode === "reading"
@@ -329,7 +329,7 @@ export default function VoiceLabScreen() {
                 <Text
                   className={`text-[10px] font-bold uppercase ${
                     practiceMode === "reading"
-                      ? "text-accent-info"
+                      ? "text-action-info-bg"
                       : "text-text-muted"
                   }`}
                 >
@@ -340,7 +340,7 @@ export default function VoiceLabScreen() {
 
             {practiceMode === "reading" ? (
               <View
-                className="mb-4 rounded-2xl border border-border-default bg-bg-elevated p-3"
+                className="mb-4 rounded-2xl border border-border-default bg-surface-raised p-3"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
@@ -358,7 +358,7 @@ export default function VoiceLabScreen() {
                       content-linked speaking practice.
                     </Text>
                     <TouchableOpacity
-                      className="self-start mt-3 rounded-lg border border-border-default bg-bg-base px-3 py-2"
+                      className="self-start mt-3 rounded-lg border border-border-default bg-surface-canvas px-3 py-2"
                       style={nativeWindFallbacks.borderDefault}
                       onPress={() => router.push("/reading")}
                     >
@@ -382,8 +382,8 @@ export default function VoiceLabScreen() {
                         }
                         className={`rounded-xl border px-3 py-3 mb-2 ${
                           active
-                            ? "bg-accent-info/10 border-accent-info"
-                            : "bg-bg-base border-border-default"
+                            ? "bg-action-info-bg/10 border-action-info-bg"
+                            : "bg-surface-canvas border-border-default"
                         }`}
                         style={
                           active
@@ -428,8 +428,8 @@ export default function VoiceLabScreen() {
                       onPress={() => setTopic(opt.key)}
                       className={`px-3 py-1.5 rounded-lg border ${
                         topic === opt.key
-                          ? "bg-accent-primary/10 border-accent-primary"
-                          : "bg-bg-elevated border-border-default"
+                          ? "bg-action-primary-bg/10 border-action-primary-bg"
+                          : "bg-surface-raised border-border-default"
                       }`}
                       style={
                         topic === opt.key
@@ -440,7 +440,7 @@ export default function VoiceLabScreen() {
                       <Text
                         className={`text-[10px] font-bold uppercase ${
                           topic === opt.key
-                            ? "text-accent-primary"
+                            ? "text-action-primary-bg"
                             : "text-text-muted"
                         }`}
                       >
@@ -464,8 +464,8 @@ export default function VoiceLabScreen() {
                       onPress={() => setTense(opt.key)}
                       className={`px-3 py-1.5 rounded-lg border ${
                         tense === opt.key
-                          ? "bg-accent-info/10 border-accent-info"
-                          : "bg-bg-elevated border-border-default"
+                          ? "bg-action-info-bg/10 border-action-info-bg"
+                          : "bg-surface-raised border-border-default"
                       }`}
                       style={
                         tense === opt.key
@@ -476,7 +476,7 @@ export default function VoiceLabScreen() {
                       <Text
                         className={`text-[10px] font-bold uppercase ${
                           tense === opt.key
-                            ? "text-accent-info"
+                            ? "text-action-info-bg"
                             : "text-text-muted"
                         }`}
                       >
@@ -492,35 +492,35 @@ export default function VoiceLabScreen() {
 
         {status === "disconnected" ? (
           <TouchableOpacity
-            className="w-full bg-accent-primary py-4 rounded-full flex-row items-center justify-center shadow-lg shadow-accent-primary/20"
+            className="w-full bg-action-primary-bg py-4 rounded-full flex-row items-center justify-center shadow-lg shadow-action-primary-bg/20"
             onPress={toggleSession}
             disabled={practiceMode === "reading" && !selectedReadingItem}
           >
             <Mic size={24} color={colorTokens.text.inverse} />
-            <Text className="text-bg-base font-bold text-lg ml-2">
+            <Text className="text-action-primary-fg font-bold text-lg ml-2">
               {practiceMode === "reading" ? "START READING MODE" : "CONNECT"}
             </Text>
           </TouchableOpacity>
         ) : (
           <View className="flex-row items-center gap-6 w-full justify-center">
             <TouchableOpacity
-              className="w-12 h-12 rounded-full bg-bg-elevated border border-border-default items-center justify-center"
+              className="w-12 h-12 rounded-full bg-surface-raised border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
               onPress={() => {
                 mobileVoiceClient.disconnect();
                 setStatus("disconnected");
               }}
             >
-              <X size={20} color={colorTokens.semantic.danger} />
+              <X size={20} color={colorTokens.status.error} />
             </TouchableOpacity>
 
             <TouchableOpacity
               className={`w-24 h-24 rounded-full items-center justify-center border-4 ${
                 status === "listening"
-                  ? "bg-accent-danger/20 border-accent-danger"
+                  ? "bg-action-destructive-bg/20 border-action-destructive-bg"
                   : status === "speaking"
-                    ? "bg-accent-info/20 border-accent-info"
-                    : "bg-accent-primary/20 border-accent-primary"
+                    ? "bg-action-info-bg/20 border-action-info-bg"
+                    : "bg-action-primary-bg/20 border-action-primary-bg"
               }`}
               style={
                 status === "listening"
@@ -534,9 +534,9 @@ export default function VoiceLabScreen() {
               activeOpacity={0.8}
             >
               {status === "listening" ? (
-                <Mic size={40} color={colorTokens.semantic.danger} />
+                <Mic size={40} color={colorTokens.status.error} />
               ) : status === "speaking" ? (
-                <Volume2 size={40} color={colorTokens.semantic.info} />
+                <Volume2 size={40} color={colorTokens.status.info} />
               ) : (
                 <Mic size={40} color={colorTokens.text.primary} />
               )}

@@ -47,14 +47,14 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           {
             label: "Past Action",
             time: -3,
-            color: "rgb(var(--color-semantic-danger-rgb) / 1)",
+            color: "rgb(var(--color-status-error-fg-rgb) / 1)",
             type: "point",
             tooltip: "Action happened in the past",
           },
           {
             label: "Effect Continues",
             time: 0,
-            color: "rgb(var(--color-accent-primary-rgb) / 1)",
+            color: "rgb(var(--color-action-primary-bg-rgb) / 1)",
             type: "range",
             start: -3,
             end: 1,
@@ -69,14 +69,14 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           {
             label: "Earlier Past",
             time: -4,
-            color: "rgb(var(--color-semantic-danger-rgb) / 1)",
+            color: "rgb(var(--color-status-error-fg-rgb) / 1)",
             type: "point",
             tooltip: "First action completed",
           },
           {
             label: "Later Past",
             time: -1,
-            color: "rgb(var(--color-semantic-info-rgb) / 1)",
+            color: "rgb(var(--color-status-info-fg-rgb) / 1)",
             type: "point",
             tooltip: "Second action (reference point)",
           },
@@ -89,14 +89,14 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           {
             label: "Future Point",
             time: 3,
-            color: "rgb(var(--color-semantic-info-rgb) / 1)",
+            color: "rgb(var(--color-status-info-fg-rgb) / 1)",
             type: "point",
             tooltip: "Reference time in future",
           },
           {
             label: "Completion",
             time: 2,
-            color: "rgb(var(--color-accent-primary-rgb) / 1)",
+            color: "rgb(var(--color-action-primary-bg-rgb) / 1)",
             type: "point",
             tooltip: "Action completes before reference time",
           },
@@ -141,12 +141,12 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
       : config.events;
 
   return (
-    <div className="w-full max-w-3xl bg-bg-surface border border-border rounded-xl p-6">
+    <div className="w-full max-w-3xl bg-surface-card border border-border rounded-xl p-6">
       {/* Header */}
       <div className="mb-6">
         <h3 className="font-serif text-2xl text-text-primary mb-2">{tense}</h3>
         <p className="text-sm text-text-secondary mb-1">{config.description}</p>
-        <code className="text-xs bg-bg-elevated border border-border px-2 py-1 rounded text-accent-primary font-mono">
+        <code className="text-xs bg-surface-raised border border-border px-2 py-1 rounded text-action-primary-bg font-mono">
           {config.formula}
         </code>
       </div>
@@ -232,7 +232,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
                       y={centerY - 60}
                       width="140"
                       height="30"
-                      fill="var(--color-bg-elevated)"
+                      fill="var(--color-surface-raised)"
                       stroke={event.color}
                       strokeWidth="1"
                       rx="4"
@@ -310,8 +310,8 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
         </div>
       )}
       {complexity === "medium" && (
-        <div className="mt-4 bg-bg-elevated border border-border rounded p-3">
-          <p className="text-xs text-semantic-info mb-2 font-mono uppercase tracking-wider">
+        <div className="mt-4 bg-surface-raised border border-border rounded p-3">
+          <p className="text-xs text-status-info-fg mb-2 font-mono uppercase tracking-wider">
             Level 2 View (Simplified)
           </p>
           <p className="text-xs text-text-secondary">

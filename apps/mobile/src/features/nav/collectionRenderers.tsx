@@ -32,7 +32,7 @@ function PodcastSourcesTransitionSkeleton() {
       accessibilityRole="progressbar"
       accessibilityLabel="Opening podcast sources"
       accessibilityState={{ busy: true }}
-      className="rounded-2xl border border-border-default bg-bg-surface px-4 py-4"
+      className="rounded-2xl border border-border-default bg-surface-card px-4 py-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <Text className="text-text-primary text-sm font-bold">

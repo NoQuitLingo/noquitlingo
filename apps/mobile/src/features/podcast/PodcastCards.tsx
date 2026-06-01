@@ -22,7 +22,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   elevatedBorder: {
-    backgroundColor: colorTokens.bg.elevated,
+    backgroundColor: colorTokens.surface.raised,
     borderColor: colorTokens.border.default,
   },
 });
@@ -60,13 +60,13 @@ export function PodcastDiscoveryCard({
   return (
     <TouchableOpacity
       onPress={onPress}
-      className="mb-3 rounded-xl border border-border-default bg-bg-surface p-3"
+      className="mb-3 rounded-xl border border-border-default bg-surface-card p-3"
       style={[surfaceStyles.card, { width }]}
     >
       <View className="items-center">
         <PodcastArtworkImage
           uris={imageUrls}
-          className="h-20 w-20 rounded-md border border-border-default bg-bg-elevated"
+          className="h-20 w-20 rounded-md border border-border-default bg-surface-raised"
           style={styles.elevatedBorder}
         />
       </View>
@@ -96,7 +96,7 @@ export function PodcastDiscoveryCard({
         style={isSubscribed ? statusToViewStyle("success") : surfaceStyles.input}
       >
         <Text
-          className={`text-center text-[10px] font-bold uppercase ${isSubscribed ? "text-semantic-success" : "text-text-secondary"}`}
+          className={`text-center text-[10px] font-bold uppercase ${isSubscribed ? "text-status-success-fg" : "text-text-secondary"}`}
         >
           {isSubscribed ? "Added" : "Preview"}
         </Text>
@@ -118,7 +118,7 @@ export function LibraryFeedCard({
   return (
     <TouchableOpacity
       onPress={onPress}
-      className="mb-3 overflow-hidden rounded-2xl bg-bg-surface"
+      className="mb-3 overflow-hidden rounded-2xl bg-surface-card"
       style={[{ width }, styles.shadowSoft]}
     >
       <View className="relative" style={{ aspectRatio: 1 }}>

@@ -23,21 +23,21 @@ interface PlayerToolbarProps {
 }
 
 const toolbarControlCardClass =
-  "flex min-w-0 flex-col gap-1 rounded-md border border-border bg-bg-base/70 px-2.5 py-2";
+  "flex min-w-0 flex-col gap-1 rounded-md border border-border bg-surface-canvas/70 px-2.5 py-2";
 const toolbarLabelClass =
   "text-[10px] font-mono uppercase tracking-[0.18em] text-text-muted whitespace-nowrap";
 const toolbarSegmentClass =
-  "inline-flex h-8 items-center rounded-md border border-border bg-bg-surface p-0.5";
+  "inline-flex h-8 items-center rounded-md border border-border bg-surface-card p-0.5";
 const toolbarSegmentButtonClass =
   "h-7 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
 const toolbarModeSegmentButtonClass =
   "h-7 min-w-0 flex-1 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
 const toolbarSubtitleButtonClass =
-  "h-7 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors";
+  "h-7 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors";
 const mobileToolbarModeButtonClass =
   "h-7 min-w-0 flex-1 px-1.5 rounded text-[10px] leading-none whitespace-nowrap font-mono uppercase tracking-wide transition-colors";
 const mobileToolbarIconButtonClass =
-  "h-7 w-6 rounded text-[10px] leading-none text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors";
+  "h-7 w-6 rounded text-[10px] leading-none text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors";
 
 export default function PlayerToolbar({
   sourceType,
@@ -57,9 +57,9 @@ export default function PlayerToolbar({
   collocationDifficultySwitch,
 }: PlayerToolbarProps) {
   return (
-    <section className="relative z-10 shrink-0 border-b border-border-default/70 bg-bg-base/70 backdrop-blur-sm">
+    <section className="relative z-10 shrink-0 border-b border-border-default/70 bg-surface-canvas/70 backdrop-blur-sm">
       <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2 sm:py-3 space-y-2">
-        <div className="rounded-lg border border-border bg-bg-surface/80 px-2 py-2 space-y-2">
+        <div className="rounded-lg border border-border bg-surface-card/80 px-2 py-2 space-y-2">
           <div
             className={`sm:hidden grid items-center gap-1.5 ${
               sourceType === "podcast"
@@ -71,15 +71,15 @@ export default function PlayerToolbar({
               <div
                 className={`inline-flex h-8 min-w-0 items-center rounded-md border p-0.5 ${
                   focusListening
-                    ? "border-accent-primary/35 bg-accent-primary/[0.08]"
-                    : "border-border bg-bg-base/70"
+                    ? "border-action-primary-bg/35 bg-action-primary-bg/[0.08]"
+                    : "border-border bg-surface-canvas/70"
                 }`}
               >
                 <button
                   onClick={() => onSetFocusListening(true)}
                   className={`${mobileToolbarModeButtonClass} ${
                     focusListening
-                      ? "bg-accent-primary/15 text-accent-primary"
+                      ? "bg-action-primary-bg/15 text-action-primary-bg"
                       : "text-text-secondary hover:text-text-primary"
                   }`}
                   title="Focus Listening"
@@ -90,7 +90,7 @@ export default function PlayerToolbar({
                   onClick={() => onSetFocusListening(false)}
                   className={`${mobileToolbarModeButtonClass} ${
                     !focusListening
-                      ? "bg-bg-elevated text-text-primary"
+                      ? "bg-surface-raised text-text-primary"
                       : "text-text-secondary hover:text-text-primary"
                   }`}
                   title="Intensive Listening"
@@ -100,7 +100,7 @@ export default function PlayerToolbar({
               </div>
             )}
 
-            <div className="inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-bg-base/65 p-0.5">
+            <div className="inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-surface-canvas/65 p-0.5">
               <button
                 onClick={() =>
                   onAdjustSubtitleOffset(-subtitleOffsetStepSeconds)
@@ -138,8 +138,8 @@ export default function PlayerToolbar({
               onClick={onToggleSessionSettings}
               className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
                 showSessionSettings
-                  ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
-                  : "border-border bg-bg-base/70 text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                  ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
+                  : "border-border bg-surface-canvas/70 text-text-secondary hover:text-text-primary hover:bg-surface-raised"
               }`}
               title="Session controls"
               aria-expanded={showSessionSettings}
@@ -158,7 +158,7 @@ export default function PlayerToolbar({
                     onClick={() => onSetFocusListening(true)}
                     className={`${toolbarModeSegmentButtonClass} ${
                       focusListening
-                        ? "bg-accent-primary/15 text-accent-primary"
+                        ? "bg-action-primary-bg/15 text-action-primary-bg"
                         : "text-text-secondary hover:text-text-primary"
                     }`}
                     title="Hide transcript and mark unclear moments"
@@ -169,7 +169,7 @@ export default function PlayerToolbar({
                     onClick={() => onSetFocusListening(false)}
                     className={`${toolbarModeSegmentButtonClass} ${
                       !focusListening
-                        ? "bg-bg-elevated text-text-primary"
+                        ? "bg-surface-raised text-text-primary"
                         : "text-text-secondary hover:text-text-primary"
                     }`}
                     title="Keep transcript visible"
@@ -225,8 +225,8 @@ export default function PlayerToolbar({
                 onClick={onToggleSessionSettings}
                 className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md border px-2.5 text-[10px] font-mono uppercase tracking-wider transition-colors ${
                   showSessionSettings
-                    ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
-                    : "border-border bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                    ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
+                    : "border-border bg-surface-card text-text-secondary hover:text-text-primary hover:bg-surface-raised"
                 }`}
                 title="Show additional listening controls"
                 aria-expanded={showSessionSettings}
@@ -245,8 +245,8 @@ export default function PlayerToolbar({
                     onClick={onToggleHotkeyHelp}
                     className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-mono uppercase tracking-wider transition-colors ${
                       showHotkeyHelp
-                        ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
-                        : "border-border bg-bg-base/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
+                        ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
+                        : "border-border bg-surface-canvas/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
                     }`}
                     title="Keyboard help (?)"
                   >
@@ -259,7 +259,7 @@ export default function PlayerToolbar({
                       onClick={() => onSetKeymapMode("standard")}
                       className={`${toolbarSegmentButtonClass} ${
                         keymapMode === "standard"
-                          ? "bg-bg-elevated text-text-primary"
+                          ? "bg-surface-raised text-text-primary"
                           : "text-text-secondary hover:text-text-primary"
                       }`}
                       title="Use standard shortcuts"
@@ -270,7 +270,7 @@ export default function PlayerToolbar({
                       onClick={() => onSetKeymapMode("vim")}
                       className={`${toolbarSegmentButtonClass} ${
                         keymapMode === "vim"
-                          ? "bg-bg-elevated text-text-primary"
+                          ? "bg-surface-raised text-text-primary"
                           : "text-text-secondary hover:text-text-primary"
                       }`}
                       title="Use Vim shortcuts"
@@ -292,7 +292,7 @@ export default function PlayerToolbar({
         </div>
 
         {sourceType === "podcast" && focusReplayNotice && (
-          <div className="text-[11px] text-accent-primary font-mono uppercase tracking-wider">
+          <div className="text-[11px] text-action-primary-bg font-mono uppercase tracking-wider">
             {focusReplayNotice}
           </div>
         )}

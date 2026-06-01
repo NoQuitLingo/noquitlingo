@@ -307,8 +307,8 @@ function AudioSegmentBlock({
         px-3 sm:px-6 py-2 rounded-lg cursor-pointer transition-all duration-300 group
         ${
           isActive
-            ? "bg-bg-surface border-l-4 border-accent-primary shadow-soft opacity-100 sm:scale-[1.01]"
-            : "hover:bg-bg-elevated border-l-4 border-transparent opacity-70 hover:opacity-100"
+            ? "bg-surface-card border-l-4 border-action-primary-bg shadow-soft opacity-100 sm:scale-[1.01]"
+            : "hover:bg-surface-raised border-l-4 border-transparent opacity-70 hover:opacity-100"
         }
       `}
     >
@@ -316,14 +316,14 @@ function AudioSegmentBlock({
       <div className="flex items-center justify-between gap-2 mb-0.5">
         <div className="flex items-center gap-2">
           <span
-            className={`text-xs font-mono tracking-wide ${isActive ? "text-accent-primary font-bold" : "text-text-muted group-hover:text-text-secondary"}`}
+            className={`text-xs font-mono tracking-wide ${isActive ? "text-action-primary-bg font-bold" : "text-text-muted group-hover:text-text-secondary"}`}
           >
             {formatTime(segment.startTime)}
           </span>
           {isActive && (
             <span className="flex h-1.5 w-1.5 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-primary opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-accent-primary"></span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-action-primary-bg opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-action-primary-bg"></span>
             </span>
           )}
         </div>
@@ -335,8 +335,8 @@ function AudioSegmentBlock({
             }}
             className={`rounded-md border px-2 py-1 text-[10px] transition-colors ${
               isBookmarked
-                ? "border-accent-primary/60 bg-accent-primary/20 text-accent-primary"
-                : "border-border bg-bg-surface text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+                ? "border-action-primary-bg/60 bg-action-primary-bg/20 text-action-primary-bg"
+                : "border-border bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised"
             }`}
             title={isBookmarked ? "Remove bookmark" : "Bookmark sentence"}
           >
@@ -392,14 +392,14 @@ function SpeedMenu({
     <div className="relative z-40">
       <button
         onClick={onToggle}
-        className="flex items-center gap-1 px-2 py-1 text-xs bg-bg-surface rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated border border-border"
+        className="flex items-center gap-1 px-2 py-1 text-xs bg-surface-card rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-raised border border-border"
       >
         <Gauge className="w-3 h-3" />
         <span>{currentRate}x</span>
       </button>
 
       {isOpen && (
-        <div className="absolute bottom-full mb-2 right-0 bg-bg-surface border border-border rounded-lg shadow-soft z-50 backdrop-blur-xl overflow-hidden">
+        <div className="absolute bottom-full mb-2 right-0 bg-surface-card border border-border rounded-lg shadow-soft z-50 backdrop-blur-xl overflow-hidden">
           {PLAYBACK_RATES.map((rate: number) => (
             <button
               key={rate}
@@ -408,8 +408,8 @@ function SpeedMenu({
                 onToggle();
               }}
               className={`
-                block w-full px-4 py-2 text-sm text-left hover:bg-bg-elevated transition-colors
-                ${rate === currentRate ? "text-accent-primary bg-accent-primary/10" : "text-text-primary"}
+                block w-full px-4 py-2 text-sm text-left hover:bg-surface-raised transition-colors
+                ${rate === currentRate ? "text-action-primary-bg bg-action-primary-bg/10" : "text-text-primary"}
               `}
             >
               {rate}x
@@ -487,7 +487,7 @@ function PlayerControls({
   );
 
   return (
-    <div className="shrink-0 border-t border-border bg-bg-surface/95 backdrop-blur-2xl z-30 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-3">
+    <div className="shrink-0 border-t border-border bg-surface-card/95 backdrop-blur-2xl z-30 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-3">
       {/* Progress Bar Container */}
       <div
         className="group relative h-4 -mt-2 cursor-pointer flex items-center"
@@ -501,13 +501,13 @@ function PlayerControls({
 
         {/* Buffered/Progress Track */}
         <div
-          className="absolute left-0 h-1 bg-accent-primary group-hover:h-1.5 transition-all duration-200 shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.5)]"
+          className="absolute left-0 h-1 bg-action-primary-bg group-hover:h-1.5 transition-all duration-200 shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)]"
           style={{ width: `${progress}%` }}
         />
 
         {/* Thumb (Only visible on hover) */}
         <div
-          className={`absolute h-3 w-3 bg-accent-primary rounded-full shadow-soft transform -translate-x-1/2 transition-opacity duration-200 ${isHovering ? "opacity-100" : "opacity-0"}`}
+          className={`absolute h-3 w-3 bg-action-primary-bg rounded-full shadow-soft transform -translate-x-1/2 transition-opacity duration-200 ${isHovering ? "opacity-100" : "opacity-0"}`}
           style={{ left: `${progress}%` }}
         />
       </div>
@@ -535,7 +535,7 @@ function PlayerControls({
           {/* Backward 30s */}
           <button
             onClick={() => onSkip(-30)}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-bg-elevated rounded-full hover:scale-105 active:scale-95 border border-border"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95 border border-border"
             title="Jump backward 30s"
           >
             -30s
@@ -544,7 +544,7 @@ function PlayerControls({
           {/* Previous Sentence */}
           <button
             onClick={onPrevSegment}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-bg-elevated rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
             title="Previous sentence"
           >
             <SkipBack className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -554,7 +554,7 @@ function PlayerControls({
           <button
             onClick={onTogglePlay}
             disabled={isLoading}
-            className="p-3 sm:p-4 bg-accent-primary text-text-inverse rounded-full hover:bg-accent-primary/90 hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_18px_rgba(var(--color-accent-primary-rgb),0.25)] disabled:opacity-50 disabled:scale-100"
+            className="p-3 sm:p-4 bg-action-primary-bg text-text-inverse rounded-full hover:bg-action-primary-bg/90 hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_18px_rgba(var(--color-action-primary-bg-rgb),0.25)] disabled:opacity-50 disabled:scale-100"
           >
             {isLoading ? (
               <Loader2 className="w-5 h-5 sm:w-6 sm:h-6 animate-spin" />
@@ -568,7 +568,7 @@ function PlayerControls({
           {/* Next Sentence */}
           <button
             onClick={onNextSegment}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-bg-elevated rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
             title="Next sentence"
           >
             <SkipForward className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -577,7 +577,7 @@ function PlayerControls({
           {/* Forward 30s */}
           <button
             onClick={() => onSkip(30)}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-bg-elevated rounded-full hover:scale-105 active:scale-95 border border-border"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95 border border-border"
             title="Jump forward 30s"
           >
             +30s
@@ -590,8 +590,8 @@ function PlayerControls({
             onClick={onToggleSegmentLoop}
             className={`shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
               loopMode === "segment"
-                ? "bg-accent-primary/15 text-accent-primary border-accent-primary/50"
-                : "bg-bg-surface text-text-secondary border-border hover:bg-bg-elevated"
+                ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
+                : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
             }`}
             title="Loop current subtitle segment"
           >
@@ -600,7 +600,7 @@ function PlayerControls({
 
           <button
             onClick={onSetABStart}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-bg-surface text-text-secondary hover:bg-bg-elevated"
+            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
             title="Set A point"
           >
             A
@@ -608,7 +608,7 @@ function PlayerControls({
 
           <button
             onClick={onSetABEnd}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-bg-surface text-text-secondary hover:bg-bg-elevated"
+            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
             title="Set B point"
           >
             B
@@ -621,8 +621,8 @@ function PlayerControls({
             }
             className={`shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
               loopMode === "ab"
-                ? "bg-accent-primary/15 text-accent-primary border-accent-primary/50"
-                : "bg-bg-surface text-text-secondary border-border hover:bg-bg-elevated"
+                ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
+                : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
             }`}
             title="Toggle A-B loop"
           >
@@ -631,7 +631,7 @@ function PlayerControls({
 
           <button
             onClick={onClearABLoop}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-bg-surface text-text-secondary hover:bg-bg-elevated"
+            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
             title="Clear A-B points"
           >
             CLR
@@ -924,8 +924,8 @@ export function AudioPlayerUI({
         {hideTranscript ? (
           <div className="h-full overflow-y-auto overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover">
             <div className="py-6 sm:py-10">
-              <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-bg-surface px-5 py-8 sm:px-8 sm:py-10 text-center shadow-soft">
-                <p className="text-[11px] font-mono uppercase tracking-[0.25em] text-accent-primary">
+              <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-surface-card px-5 py-8 sm:px-8 sm:py-10 text-center shadow-soft">
+                <p className="text-[11px] font-mono uppercase tracking-[0.25em] text-action-primary-bg">
                   Focus Listening Mode
                 </p>
                 <h2 className="mt-3 text-xl sm:text-2xl font-semibold text-text-primary">
@@ -936,7 +936,7 @@ export function AudioPlayerUI({
                 </p>
 
                 <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
-                  <div className="rounded-lg border border-border bg-bg-base px-3 py-2">
+                  <div className="rounded-lg border border-border bg-surface-canvas px-3 py-2">
                     <div className="text-[10px] uppercase tracking-wider text-text-muted">
                       Current Time
                     </div>
@@ -944,7 +944,7 @@ export function AudioPlayerUI({
                       {formatTime(state.currentTime)}
                     </div>
                   </div>
-                  <div className="rounded-lg border border-border bg-bg-base px-3 py-2">
+                  <div className="rounded-lg border border-border bg-surface-canvas px-3 py-2">
                     <div className="text-[10px] uppercase tracking-wider text-text-muted">
                       Active Sentence
                     </div>
@@ -952,7 +952,7 @@ export function AudioPlayerUI({
                       {activeSegment ? `#${activeSegment.index}` : "--"}
                     </div>
                   </div>
-                  <div className="rounded-lg border border-border bg-bg-base px-3 py-2">
+                  <div className="rounded-lg border border-border bg-surface-canvas px-3 py-2">
                     <div className="text-[10px] uppercase tracking-wider text-text-muted">
                       Unclear Marks
                     </div>
@@ -963,7 +963,7 @@ export function AudioPlayerUI({
                 </div>
               </div>
 
-              <div className="mx-auto mt-3 max-w-2xl rounded-2xl border border-border bg-bg-surface px-4 py-4 shadow-soft">
+              <div className="mx-auto mt-3 max-w-2xl rounded-2xl border border-border bg-surface-card px-4 py-4 shadow-soft">
                 <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-text-muted">
                   Quick Action
                 </div>
@@ -972,9 +972,9 @@ export function AudioPlayerUI({
                     <button
                       onClick={() => onFocusMark?.()}
                       disabled={!onFocusMark}
-                      className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 text-[11px] font-mono uppercase tracking-wider text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-action-primary-bg/35 bg-action-primary-bg/10 px-3 text-[11px] font-mono uppercase tracking-wider text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-accent-primary/30 bg-accent-primary/10 px-1 text-[10px] text-accent-primary">
+                      <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-1 text-[10px] text-action-primary-bg">
                         M
                       </span>
                       Mark Unclear
@@ -985,9 +985,9 @@ export function AudioPlayerUI({
                         onToggleSentenceBookmark?.(activeSegment)
                       }
                       disabled={!activeSegment || !onToggleSentenceBookmark}
-                      className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 text-[11px] font-mono uppercase tracking-wider text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-action-primary-bg/35 bg-action-primary-bg/10 px-3 text-[11px] font-mono uppercase tracking-wider text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-accent-primary/30 bg-accent-primary/10 px-1 text-[10px] text-accent-primary">
+                      <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-1 text-[10px] text-action-primary-bg">
                         S
                       </span>
                       {isActiveSegmentBookmarked ? "Saved" : "Save Sentence"}
@@ -1070,9 +1070,9 @@ export function AudioPlayerUI({
                 onClick={onTranscribe}
                 disabled={isTranscribing}
                 className="
-                    inline-flex items-center gap-2 px-4 py-2 
-                    bg-bg-surface hover:bg-bg-elevated active:bg-border/40 
-                    border border-border rounded-full 
+                    inline-flex items-center gap-2 px-4 py-2
+                    bg-surface-card hover:bg-surface-raised active:bg-border/40
+                    border border-border rounded-full
                     text-sm font-medium text-text-secondary transition-all
                     disabled:opacity-50 disabled:cursor-not-allowed
                   "
@@ -1085,8 +1085,8 @@ export function AudioPlayerUI({
                 ) : (
                   <>
                     <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-primary opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-accent-primary"></span>
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-action-primary-bg opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-action-primary-bg"></span>
                     </span>
                     <span>Auto-Transcribe with AI</span>
                   </>

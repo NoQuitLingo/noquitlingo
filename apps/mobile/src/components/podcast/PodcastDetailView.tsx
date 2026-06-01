@@ -139,12 +139,12 @@ interface PodcastEpisodeRowProps {
 }
 
 const stripHtml = (value?: string) => (value || "").replace(/<[^>]*>/g, "");
-const ICON_DANGER = colorTokens.semantic.danger;
+const ICON_DANGER = colorTokens.status.error;
 const ICON_INVERSE = colorTokens.text.inverse;
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
-const ICON_SUBSCRIBE = colorTokens.core.black;
-const ICON_SUCCESS = colorTokens.semantic.success;
+const ICON_SUBSCRIBE = colorTokens.overlay.scrim;
+const ICON_SUCCESS = colorTokens.status.success;
 
 const formatDurationLabel = (seconds?: number) => {
   if (!seconds || seconds <= 0) return "";
@@ -259,7 +259,7 @@ function EpisodeCoverPlayButton({
       {imageUrl ? (
         <Image source={{ uri: imageUrl }} className="h-full w-full" />
       ) : (
-        <View className="h-full w-full items-center justify-center bg-bg-elevated">
+        <View className="h-full w-full items-center justify-center bg-surface-raised">
           <Music size={14} color={ICON_MUTED} />
         </View>
       )}
@@ -452,7 +452,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
               <Text
                 className={`flex-1 mb-1.5 text-sm font-medium leading-snug ${
                   isCurrentEpisode
-                    ? "text-accent-primary"
+                    ? "text-action-primary-bg"
                     : isFinished
                       ? "text-text-muted"
                       : "text-text-primary"
@@ -476,28 +476,28 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
               ) : null}
               {isOffline ? (
                 <View
-                  className="flex-row items-center rounded-md border bg-bg-elevated px-2 py-0.5"
+                  className="flex-row items-center rounded-md border bg-surface-raised px-2 py-0.5"
                   style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
                 >
                   <CloudOff size={10} color={ICON_SUCCESS} />
-                  <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
+                  <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
                     Offline
                   </Text>
                 </View>
               ) : null}
               {!isFinished && effectivePosition > 0 ? (
-                <Text className="ml-auto text-accent-primary text-[10px] font-mono uppercase tracking-wider">
+                <Text className="ml-auto text-action-primary-bg text-[10px] font-mono uppercase tracking-wider">
                   {progressPercent}% COMPLETE
                 </Text>
               ) : null}
             </View>
 
             {isDownloading ? (
-              <Text className="mt-1 text-accent-primary text-[10px] font-mono uppercase tracking-wider">
+              <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase tracking-wider">
                 DOWNLOADING {Math.round((activeDownload?.progress || 0) * 100)}%
               </Text>
             ) : isDownloadError ? (
-              <Text className="mt-1 text-semantic-danger text-[10px] font-mono uppercase tracking-wider">
+              <Text className="mt-1 text-status-error-fg text-[10px] font-mono uppercase tracking-wider">
                 DOWNLOAD FAILED
               </Text>
             ) : null}
@@ -506,7 +506,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
 
         <View className="mt-2 flex-row items-center">
           <View
-            className="rounded-md border bg-bg-elevated px-2 py-0.5 flex-row items-center"
+            className="rounded-md border bg-surface-raised px-2 py-0.5 flex-row items-center"
             style={[STYLE_BORDER_DEFAULT, transcriptMeta.badgeStyle]}
           >
             <TranscriptIcon size={11} color={transcriptMeta.iconColor} />
@@ -526,7 +526,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
                   action.onPress();
                 }}
                 disabled={action.disabled}
-                className={`h-9 w-9 items-center justify-center rounded-lg border bg-bg-elevated ${
+                className={`h-9 w-9 items-center justify-center rounded-lg border bg-surface-raised ${
                   action.disabled ? "opacity-50" : ""
                 }`}
                 style={[STYLE_BORDER_DEFAULT, action.style]}
@@ -538,9 +538,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
         </View>
 
         {effectivePosition > 0 && !isFinished ? (
-          <View className="mt-2 h-1 rounded-full bg-bg-elevated overflow-hidden">
+          <View className="mt-2 h-1 rounded-full bg-surface-raised overflow-hidden">
             <View
-              className="h-full bg-accent-primary"
+              className="h-full bg-action-primary-bg"
               style={{ width: `${progressPercent}%` }}
             />
           </View>
@@ -641,7 +641,7 @@ export const PodcastDetailView = ({
   const renderHeader = () => (
     <View className="p-4 pb-2">
       <View
-        className="mb-4 rounded-3xl border bg-bg-surface p-4"
+        className="mb-4 rounded-3xl border bg-surface-card p-4"
         style={STYLE_BORDER_DEFAULT}
       >
         <View className="mb-4 flex-row">
@@ -649,7 +649,7 @@ export const PodcastDetailView = ({
             source={{
               uri: feedArtworkUrl || "https://via.placeholder.com/150",
             }}
-            className="h-28 w-28 rounded-2xl bg-bg-surface"
+            className="h-28 w-28 rounded-2xl bg-surface-card"
           />
 
           <View className="ml-4 flex-1 justify-center">
@@ -667,20 +667,20 @@ export const PodcastDetailView = ({
 
             <View className="mt-3 flex-row items-center flex-wrap gap-2">
               <View
-                className="rounded-md border bg-bg-elevated px-2 py-1"
+                className="rounded-md border bg-surface-raised px-2 py-1"
                 style={[STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY]}
               >
-                <Text className="text-accent-primary text-[10px] font-mono uppercase">
+                <Text className="text-action-primary-bg text-[10px] font-mono uppercase">
                   {totalCount} episodes
                 </Text>
               </View>
               {offlineEpisodeIds.size > 0 ? (
                 <View
-                  className="flex-row items-center rounded-md border bg-bg-elevated px-2 py-1"
+                  className="flex-row items-center rounded-md border bg-surface-raised px-2 py-1"
                   style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
                 >
                   <CloudOff size={11} color={ICON_SUCCESS} />
-                  <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
+                  <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
                     {offlineEpisodeIds.size} offline
                   </Text>
                 </View>
@@ -693,7 +693,7 @@ export const PodcastDetailView = ({
           <TouchableOpacity
             onPress={onRefresh}
             disabled={!!isRefreshDisabled || !!isRefreshing}
-            className="flex-row items-center rounded-xl border bg-bg-elevated px-3 py-2"
+            className="flex-row items-center rounded-xl border bg-surface-raised px-3 py-2"
             style={STYLE_BORDER_DEFAULT}
           >
             {isRefreshing ? (
@@ -711,7 +711,7 @@ export const PodcastDetailView = ({
               onPress={is_subscribed ? onUnsubscribe : onSubscribe}
               disabled={isSubscribing}
               className={`flex-row items-center rounded-xl border px-3 py-2 ${
-                is_subscribed ? "bg-bg-elevated" : "bg-accent-primary"
+                is_subscribed ? "bg-surface-raised" : "bg-action-primary-bg"
               }`}
               style={
                 is_subscribed
@@ -727,14 +727,14 @@ export const PodcastDetailView = ({
               ) : is_subscribed ? (
                 <>
                   <Trash2 size={13} color={ICON_DANGER} />
-                  <Text className="ml-1.5 text-semantic-danger text-[10px] font-bold uppercase">
+                  <Text className="ml-1.5 text-status-error-fg text-[10px] font-bold uppercase">
                     Unsubscribe
                   </Text>
                 </>
               ) : (
                 <>
                   <Plus size={13} color={ICON_SUBSCRIBE} />
-                  <Text className="ml-1.5 text-bg-base text-[10px] font-bold uppercase">
+                  <Text className="ml-1.5 text-action-primary-fg text-[10px] font-bold uppercase">
                     Subscribe
                   </Text>
                 </>
@@ -744,7 +744,7 @@ export const PodcastDetailView = ({
 
           {feed.website_url ? (
             <TouchableOpacity
-              className="flex-row items-center rounded-xl border bg-bg-elevated px-3 py-2"
+              className="flex-row items-center rounded-xl border bg-surface-raised px-3 py-2"
               style={STYLE_BORDER_DEFAULT}
               onPress={() => Linking.openURL(feed.website_url || "")}
             >
@@ -760,7 +760,7 @@ export const PodcastDetailView = ({
 
       {feed.description ? (
         <View
-          className="mb-4 rounded-2xl border bg-bg-surface p-4"
+          className="mb-4 rounded-2xl border bg-surface-card p-4"
           style={STYLE_BORDER_DEFAULT}
         >
           <Text
@@ -788,7 +788,7 @@ export const PodcastDetailView = ({
       </View>
 
       <View
-        className="mb-2 flex-row items-center rounded-xl border bg-bg-surface px-3 py-2.5"
+        className="mb-2 flex-row items-center rounded-xl border bg-surface-card px-3 py-2.5"
         style={STYLE_BORDER_DEFAULT}
       >
         <Search size={14} color={ICON_MUTED} />
@@ -825,7 +825,7 @@ export const PodcastDetailView = ({
             >
               <Text
                 className={`text-[10px] font-mono uppercase tracking-wider ${
-                  isActive ? "text-accent-primary" : "text-text-muted"
+                  isActive ? "text-action-primary-bg" : "text-text-muted"
                 }`}
               >
                 {label}
@@ -923,7 +923,7 @@ export const PodcastDetailView = ({
             <TouchableOpacity
               onPress={onLoadMore}
               disabled={!!loadingMore}
-              className="flex-row items-center justify-center rounded-xl border bg-bg-surface px-4 py-3"
+              className="flex-row items-center justify-center rounded-xl border bg-surface-card px-4 py-3"
               style={STYLE_BORDER_DEFAULT}
             >
               {loadingMore ? (

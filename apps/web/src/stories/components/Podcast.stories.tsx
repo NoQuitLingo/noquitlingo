@@ -34,9 +34,9 @@ const getColorToken = (path: string) => {
 };
 
 const artworkColors = {
-  base: getColorToken("color.bg.base"),
-  primary: getColorToken("color.accent.primary"),
-  secondary: getColorToken("color.accent.secondary"),
+  base: getColorToken("color.surface.canvas"),
+  primary: getColorToken("color.category.podcast.bg"),
+  secondary: getColorToken("color.category.podcast.border"),
 };
 
 const podcastArtwork = `data:image/svg+xml,${encodeURIComponent(
@@ -133,7 +133,7 @@ const discoveryApi = {
 
 export const CoverPlayButtonStates: Story = {
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6">
+    <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="PodcastCoverPlayButton"
         description="Playback, loading, finished, fallback artwork, and download progress states."
@@ -168,25 +168,25 @@ function SwipeCardFixture() {
         {
           icon: <Download className="h-4 w-4" />,
           onClick: noop,
-          className: "bg-bg-elevated text-text-primary border border-border",
+          className: "bg-surface-raised text-text-primary border border-border",
           title: "Download",
         },
         {
           icon: <Heart className="h-4 w-4" />,
           onClick: noop,
-          className: "bg-semantic-danger/15 text-semantic-danger border border-semantic-danger/30",
+          className: "bg-status-error-fg/15 text-status-error-fg border border-status-error-fg/30",
           title: "Favorite",
         },
         {
           icon: <ListPlus className="h-4 w-4" />,
           onClick: noop,
-          className: "bg-accent-primary/15 text-accent-primary border border-accent-primary/30",
+          className: "bg-action-primary-bg/15 text-action-primary-bg border border-action-primary-bg/30",
           title: "Playlist",
         },
       ]}
       className="max-w-md"
     >
-      <div className="rounded-2xl border border-border bg-bg-surface p-4 shadow-card">
+      <div className="rounded-2xl border border-border bg-surface-card p-4 shadow-card">
         <div className="flex items-center gap-4">
           <PodcastCoverPlayButton isCurrent isPlaying={false} sizeClassName="h-16 w-16" />
           <div className="min-w-0 flex-1">
@@ -211,7 +211,7 @@ export const EpisodeSwipeActions: Story = {
     },
   },
   render: () => (
-    <div className="min-h-screen bg-bg-base p-6">
+    <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="EpisodeSwipeCard"
         description="Mobile-only swipe rail in the Lumora Mobile Web viewport. Drag left/right with mouse or touch to test it."
@@ -224,21 +224,21 @@ export const EpisodeSwipeActions: Story = {
 
 const transcriptReady = {
   label: "Transcript ready",
-  className: "border-semantic-success/30 bg-semantic-success/10 text-semantic-success",
+  className: "border-status-success-fg/30 bg-status-success-fg/10 text-status-success-fg",
 };
 
 const transcriptQueued = {
   label: "Queued",
-  className: "border-accent-primary/30 bg-accent-primary/10 text-accent-primary",
+  className: "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg",
 };
 
 const transcriptMissing = {
   label: "No transcript",
-  className: "border-border bg-bg-elevated text-text-muted",
+  className: "border-border bg-surface-raised text-text-muted",
 };
 
 const iconButtonClass =
-  "inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-text-muted transition-colors hover:border-accent-primary/30 hover:text-accent-primary";
+  "inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-text-muted transition-colors hover:border-action-primary-bg/30 hover:text-action-primary-bg";
 
 function EpisodeListFixtures() {
   const [swipedEpisodeId, setSwipedEpisodeId] = useState<number | string | null>(
@@ -249,21 +249,21 @@ function EpisodeListFixtures() {
     {
       icon: <Download className="h-4 w-4" />,
       onClick: noop,
-      className: "bg-bg-elevated text-text-primary border border-border",
+      className: "bg-surface-raised text-text-primary border border-border",
       title: "Download",
     },
     {
       icon: <Heart className="h-4 w-4" />,
       onClick: noop,
       className:
-        "bg-semantic-danger/15 text-semantic-danger border border-semantic-danger/30",
+        "bg-status-error-fg/15 text-status-error-fg border border-status-error-fg/30",
       title: "Favorite",
     },
     {
       icon: <ListPlus className="h-4 w-4" />,
       onClick: noop,
       className:
-        "bg-accent-primary/15 text-accent-primary border border-accent-primary/30",
+        "bg-action-primary-bg/15 text-action-primary-bg border border-action-primary-bg/30",
       title: "Playlist",
     },
   ];
@@ -400,7 +400,7 @@ export const EpisodeListItemStates: Story = {
 
 export const PlayerBarDesktopPlaying: Story = {
   render: () => (
-    <div className="min-h-[360px] bg-bg-base p-6">
+    <div className="min-h-[360px] bg-surface-canvas p-6">
       <StorySection
         title="Persistent Player Bar"
         description="Desktop footer playback surface rendered without PodcastContext or router providers."
@@ -413,7 +413,7 @@ export const PlayerBarDesktopPlaying: Story = {
 
 export const PlayerBarLiveCaptions: Story = {
   render: () => (
-    <div className="min-h-[460px] bg-bg-base p-6">
+    <div className="min-h-[460px] bg-surface-canvas p-6">
       <StorySection
         title="Player Bar Live Captions"
         description="Realtime caption panel, active CC state, and recent transcript context."
@@ -443,7 +443,7 @@ export const PlayerBarMobileHubNoEpisode: Story = {
     docs: { story: { inline: false, height: "420px" } },
   },
   render: () => (
-    <div className="min-h-[420px] bg-bg-base p-6">
+    <div className="min-h-[420px] bg-surface-canvas p-6">
       <StorySection
         title="Mobile Podcast Hub"
         description="Quick-action bubble when there is no active podcast episode."
@@ -467,7 +467,7 @@ export const PlayerBarMobileNowPlaying: Story = {
     docs: { story: { inline: false, height: "520px" } },
   },
   render: () => (
-    <div className="min-h-[520px] bg-bg-base p-6">
+    <div className="min-h-[520px] bg-surface-canvas p-6">
       <StorySection
         title="Mobile Now Playing Hub"
         description="Expanded mobile player controls with captions and playback speed affordance."
@@ -528,7 +528,7 @@ export const ChannelDiscoverySubscribed: Story = {
 
 export const ChannelDiscoveryCompactSourceMode: Story = {
   render: () => (
-    <div className="max-w-2xl rounded-3xl border border-border bg-bg-base p-5">
+    <div className="max-w-2xl rounded-3xl border border-border bg-surface-canvas p-5">
       <PodcastChannelDiscovery
         compact
         api={discoveryApi}

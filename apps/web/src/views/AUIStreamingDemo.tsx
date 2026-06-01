@@ -178,14 +178,14 @@ const AUIStreamingDemo = () => {
   };
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary p-4 md:p-8 font-mono flex flex-col md:flex-row gap-8">
+    <div className="min-h-screen bg-surface-canvas text-text-primary p-4 md:p-8 font-mono flex flex-col md:flex-row gap-8">
       {/* Control Panel */}
       <div className="w-full md:w-1/3 space-y-6">
         <header className="mb-4 md:mb-8 border-b border-border pb-4">
           <div className="flex items-center gap-3">
             <button
               onClick={() => navigateBackOr(navigate)}
-              className="text-text-secondary hover:text-accent-primary transition-colors"
+              className="text-text-secondary hover:text-action-primary-bg transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -207,14 +207,14 @@ const AUIStreamingDemo = () => {
 
         {/* Book Selector */}
         {books.length > 0 && (
-          <div className="bg-bg-elevated p-3 rounded border border-border">
+          <div className="bg-surface-raised p-3 rounded border border-border">
             <label className="block text-xs uppercase text-text-muted mb-2">
               Select Word Book
             </label>
             <select
               value={selectedBook}
               onChange={(e) => setSelectedBook(e.target.value)}
-              className="w-full bg-bg-elevated border border-border text-text-primary p-2 rounded text-sm"
+              className="w-full bg-surface-raised border border-border text-text-primary p-2 rounded text-sm"
             >
               {books.map((book) => (
                 <option key={book.code} value={book.code}>
@@ -237,8 +237,8 @@ const AUIStreamingDemo = () => {
                 onClick={() => handleSelectDemo(demo)}
                 className={`p-4 md:p-3 text-left rounded border transition-all active:scale-95 ${
                   selectedDemo === demo.id
-                    ? "bg-accent-primary text-text-inverse border-accent-primary font-bold"
-                    : "bg-bg-elevated text-text-secondary border-border hover:border-text-muted hover:text-text-primary"
+                    ? "bg-action-primary-bg text-text-inverse border-action-primary-bg font-bold"
+                    : "bg-surface-raised text-text-secondary border-border hover:border-text-muted hover:text-text-primary"
                 }`}
               >
                 <div className="text-xl md:text-lg mb-1">{demo.icon}</div>
@@ -256,7 +256,7 @@ const AUIStreamingDemo = () => {
           {streamUrl && (
             <button
               onClick={handleReset}
-              className="w-full bg-bg-elevated text-text-primary border border-border py-2 rounded hover:bg-border transition text-sm"
+              className="w-full bg-surface-raised text-text-primary border border-border py-2 rounded hover:bg-border transition text-sm"
             >
               RESET STREAM
             </button>
@@ -269,16 +269,16 @@ const AUIStreamingDemo = () => {
             <label className="block text-xs uppercase text-text-muted mb-2">
               Active Stream
             </label>
-            <div className="bg-bg-surface border border-border p-3 rounded-xl space-y-2 shadow-soft">
+            <div className="bg-surface-card border border-border p-3 rounded-xl space-y-2 shadow-soft">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-accent-secondary/15 text-accent-secondary border border-accent-secondary/30">
+                <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-action-secondary-bg/15 text-action-secondary-bg border border-action-secondary-bg/30">
                   🔌 WS
                 </span>
                 <span className="text-[10px] text-text-muted">
                   {selectedDemo}
                 </span>
               </div>
-              <div className="text-[10px] text-accent-primary break-all font-mono">
+              <div className="text-[10px] text-action-primary-bg break-all font-mono">
                 {streamUrl}
               </div>
             </div>
@@ -287,24 +287,24 @@ const AUIStreamingDemo = () => {
       </div>
 
       {/* Viewport */}
-      <div className="w-full md:flex-1 bg-bg-elevated border border-border rounded-lg relative overflow-hidden flex flex-col h-[60vh] md:h-auto">
-        <div className="p-4 border-b border-border flex justify-between items-center bg-bg-surface">
+      <div className="w-full md:flex-1 bg-surface-raised border border-border rounded-lg relative overflow-hidden flex flex-col h-[60vh] md:h-auto">
+        <div className="p-4 border-b border-border flex justify-between items-center bg-surface-card">
           <span className="text-xs uppercase tracking-widest text-text-muted">
             Stream Output
           </span>
           <div className="flex items-center gap-3">
-            <span className="px-2 py-0.5 rounded text-[10px] uppercase bg-accent-secondary/15 text-accent-secondary border border-accent-secondary/20">
+            <span className="px-2 py-0.5 rounded text-[10px] uppercase bg-action-secondary-bg/15 text-action-secondary-bg border border-action-secondary-bg/20">
               WEBSOCKET
             </span>
             <div className="flex gap-2">
-              <span className="w-2 h-2 rounded-full bg-semantic-danger"></span>
-              <span className="w-2 h-2 rounded-full bg-semantic-warning"></span>
-              <span className="w-2 h-2 rounded-full bg-accent-primary"></span>
+              <span className="w-2 h-2 rounded-full bg-status-error-fg"></span>
+              <span className="w-2 h-2 rounded-full bg-status-warning-fg"></span>
+              <span className="w-2 h-2 rounded-full bg-action-primary-bg"></span>
             </div>
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-bg-elevated to-bg-surface">
+        <div className="flex-1 overflow-auto bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-surface-raised to-surface-card">
           <div className="min-h-full w-full p-4 md:p-8 flex items-center justify-center">
             {streamUrl ? (
               <div className="w-full max-w-2xl">

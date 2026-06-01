@@ -60,7 +60,7 @@ describe("NavNoHistoryTaskHero", () => {
       />,
     );
 
-    expect(html).toContain("bg-bg-surface/95");
-    expect(html).not.toContain("from-bg-surface");
+    expect(html).toContain("bg-surface-card/95");
+    expect(html).not.toContain("from-surface-card");
   });
 });

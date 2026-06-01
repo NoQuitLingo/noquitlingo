@@ -1,0 +1,68 @@
+{
+  "engineering": {
+    "rn": {
+      "surfaceStyles": {
+        "$extensions": {
+          "com.lumoralingo": {
+            "visibility": "engineering",
+            "role": "rn-surface-style",
+            "generated": false,
+            "deprecated": false
+          }
+        },
+        "appRoot": {
+          "flex": { "$value": 1, "$type": "number" },
+          "background": { "$value": "{color.surface.canvas}", "$type": "color" }
+        },
+        "page": {
+          "flex": { "$value": 1, "$type": "number" },
+          "background": { "$value": "{color.surface.page}", "$type": "color" }
+        },
+        "pageBackground": {
+          "background": { "$value": "{color.surface.canvas}", "$type": "color" }
+        },
+        "card": {
+          "background": { "$value": "{color.surface.card}", "$type": "color" },
+          "border": { "$value": "{color.border.default}", "$type": "color" }
+        },
+        "elevatedCard": {
+          "background": { "$value": "{color.surface.raised}", "$type": "color" },
+          "border": { "$value": "{color.border.default}", "$type": "color" }
+        },
+        "glassCard": {
+          "background": {
+            "$value": "{color.surface.card}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.94 } }
+          },
+          "border": { "$value": "{color.border.subtle}", "$type": "color" },
+          "shadowColor": { "$value": "{color.text.primary}", "$type": "color" },
+          "shadowOpacity": { "$value": 0.08, "$type": "number" },
+          "shadowRadius": { "$value": 14, "$type": "number" },
+          "shadowOffsetWidth": { "$value": 0, "$type": "number" },
+          "shadowOffsetHeight": { "$value": 8, "$type": "number" },
+          "elevation": { "$value": 2, "$type": "number" }
+        },
+        "subtleCard": {
+          "background": { "$value": "{color.surface.card}", "$type": "color" },
+          "border": { "$value": "{color.border.subtle}", "$type": "color" }
+        },
+        "softGlassCard": {
+          "background": {
+            "$value": "{color.surface.raised}",
+            "$type": "color",
+            "$extensions": { "lumoralingo": { "opacity": 0.82 } }
+          },
+          "border": { "$value": "{color.border.subtle}", "$type": "color" }
+        },
+        "input": {
+          "background": { "$value": "{color.surface.card}", "$type": "color" },
+          "border": { "$value": "{color.border.default}", "$type": "color" }
+        },
+        "headerBorder": {
+          "borderBottom": { "$value": "{color.border.default}", "$type": "color" }
+        }
+      }
+    }
+  }
+}

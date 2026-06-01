@@ -1,0 +1,31 @@
+{
+  "component": {
+    "badge": {
+      "neutral": {
+        "bg": { "$value": "{color.surface.subtle}", "$type": "color" },
+        "fg": { "$value": "{color.text.secondary}", "$type": "color" },
+        "border": { "$value": "{color.border.default}", "$type": "color" }
+      },
+      "info": {
+        "bg": { "$value": "{color.status.info.bg}", "$type": "color" },
+        "fg": { "$value": "{color.status.info.fg}", "$type": "color" },
+        "border": { "$value": "{color.status.info.border}", "$type": "color" }
+      },
+      "success": {
+        "bg": { "$value": "{color.status.success.bg}", "$type": "color" },
+        "fg": { "$value": "{color.status.success.fg}", "$type": "color" },
+        "border": { "$value": "{color.status.success.border}", "$type": "color" }
+      },
+      "warning": {
+        "bg": { "$value": "{color.status.warning.bg}", "$type": "color" },
+        "fg": { "$value": "{color.status.warning.fg}", "$type": "color" },
+        "border": { "$value": "{color.status.warning.border}", "$type": "color" }
+      },
+      "error": {
+        "bg": { "$value": "{color.status.error.bg}", "$type": "color" },
+        "fg": { "$value": "{color.status.error.fg}", "$type": "color" },
+        "border": { "$value": "{color.status.error.border}", "$type": "color" }
+      }
+    }
+  }
+}

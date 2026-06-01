@@ -45,11 +45,11 @@ const MemoizedImage = memo(function MemoizedImage({
   return (
     <figure className="my-8 group">
       <div
-        className="relative bg-bg-elevated border border-border overflow-hidden cursor-pointer hover:border-accent-primary transition-colors"
+        className="relative bg-surface-raised border border-border overflow-hidden cursor-pointer hover:border-action-primary-bg transition-colors"
         onClick={() => onImageClick(src, alt, caption)}
       >
         {!loaded && (
-          <div className="absolute inset-0 flex items-center justify-center bg-bg-surface">
+          <div className="absolute inset-0 flex items-center justify-center bg-surface-card">
             <Loader2 className="w-6 h-6 animate-spin text-text-muted" />
           </div>
         )}
@@ -60,7 +60,7 @@ const MemoizedImage = memo(function MemoizedImage({
           onLoad={() => setLoaded(true)}
           onError={() => setError(true)}
         />
-        <div className="absolute bottom-2 right-2 p-2 bg-bg-base/50 text-accent-primary opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="absolute bottom-2 right-2 p-2 bg-surface-canvas/50 text-action-primary-bg opacity-0 group-hover:opacity-100 transition-opacity">
           <ZoomIn className="w-4 h-4" />
         </div>
       </div>

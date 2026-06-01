@@ -23,7 +23,7 @@ export function PodcastReviewProgressSummary({
   return (
     <View className="flex-row gap-3 mb-4">
       <View
-        className="flex-1 rounded-2xl bg-bg-surface border border-border-default p-3"
+        className="flex-1 rounded-2xl bg-surface-card border border-border-default p-3"
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-[10px] uppercase tracking-widest text-text-muted">Progress</Text>
@@ -32,7 +32,7 @@ export function PodcastReviewProgressSummary({
         </Text>
       </View>
       <View
-        className="flex-1 rounded-2xl bg-bg-surface border border-border-default p-3"
+        className="flex-1 rounded-2xl bg-surface-card border border-border-default p-3"
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-[10px] uppercase tracking-widest text-text-muted">Hard Again</Text>
@@ -79,7 +79,7 @@ export function PodcastReviewSignalCard({
 
       <View className="flex-row flex-wrap gap-2 mt-6">
         <TouchableOpacity
-          className="px-4 py-3 rounded-2xl bg-bg-elevated border border-border-default flex-row items-center"
+          className="px-4 py-3 rounded-2xl bg-surface-raised border border-border-default flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
           onPress={onReveal}
         >
@@ -91,11 +91,11 @@ export function PodcastReviewSignalCard({
           style={nativeWindFallbacks.warningSoft}
           onPress={onStillUnclear}
         >
-          <HelpCircle size={14} color={colorTokens.semantic.warning} />
-          <Text className="ml-2 text-accent-warning text-xs font-bold uppercase">Still Unclear</Text>
+          <HelpCircle size={14} color={colorTokens.status.warning} />
+          <Text className="ml-2 text-status-warning-fg text-xs font-bold uppercase">Still Unclear</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          className="px-4 py-3 rounded-2xl bg-accent-primary flex-row items-center"
+          className="px-4 py-3 rounded-2xl bg-action-primary-bg flex-row items-center"
           onPress={onGotIt}
         >
           <CheckCircle2 size={14} color={colorTokens.text.inverse} />
@@ -113,7 +113,7 @@ export function PodcastReviewContext({
 }) {
   return (
     <View
-      className="mt-5 rounded-2xl bg-bg-elevated border border-border-default p-4"
+      className="mt-5 rounded-2xl bg-surface-raised border border-border-default p-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <Text className="text-[10px] uppercase tracking-widest text-text-muted mb-2">Context</Text>
@@ -134,7 +134,7 @@ export function PodcastReviewCompleteCard({
 }) {
   return (
     <SurfaceCard variant="glass" className="rounded-3xl p-5">
-      <CheckCircle2 size={32} color={colorTokens.semantic.success} />
+      <CheckCircle2 size={32} color={colorTokens.status.success} />
       <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
         Review pass complete
       </Text>
@@ -142,7 +142,7 @@ export function PodcastReviewCompleteCard({
         Save the session to update this episode's next review schedule.
       </Text>
       <TouchableOpacity
-        className="mt-5 rounded-2xl bg-accent-primary px-4 py-4 items-center"
+        className="mt-5 rounded-2xl bg-action-primary-bg px-4 py-4 items-center"
         onPress={onSaveSchedule}
         disabled={disabled}
       >
@@ -217,7 +217,7 @@ export function PodcastReviewBody({
       )}
 
       <TouchableOpacity
-        className="mt-4 rounded-2xl bg-bg-surface border border-border-default px-4 py-4 flex-row items-center justify-center"
+        className="mt-4 rounded-2xl bg-surface-card border border-border-default px-4 py-4 flex-row items-center justify-center"
         style={nativeWindFallbacks.borderDefault}
         onPress={onAbandon}
         disabled={submitting || !sessionReady}

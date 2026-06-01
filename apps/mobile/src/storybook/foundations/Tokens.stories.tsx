@@ -13,12 +13,16 @@ const meta = {
 export default meta;
 
 const colorGroups = [
-  ["Core", colorTokens.core],
-  ["Background", colorTokens.bg],
   ["Text", colorTokens.text],
+  ["Surface", colorTokens.surface],
   ["Border", colorTokens.border],
-  ["Accent", colorTokens.accent],
-  ["Semantic", colorTokens.semantic],
+  ["Action", colorTokens.action],
+  ["Status", colorTokens.status],
+  ["Learning", colorTokens.learning],
+  ["Overlay", colorTokens.overlay],
+  ["Focus", colorTokens.focus],
+  ["Data", colorTokens.data],
+  ["Category", colorTokens.category],
 ] as const;
 
 export const Colors = {
@@ -59,7 +63,7 @@ export const DimensionsAndStatus = {
               {name}
             </Text>
             <View
-              className="h-3 rounded-full bg-accent-primary"
+              className="h-3 rounded-full bg-action-primary-bg"
               style={{ width: value }}
             />
             <Text className="text-text-secondary text-[10px] font-mono">
@@ -76,7 +80,7 @@ export const DimensionsAndStatus = {
           {Object.entries(radiusTokens).map(([name, value]) => (
             <View key={name} className="items-center gap-1">
               <View
-                className="h-14 w-14 bg-bg-elevated"
+                className="h-14 w-14 bg-surface-raised"
                 style={[surfaceStyles.elevatedCard, { borderRadius: value }]}
               />
               <Text className="text-text-muted text-[10px] font-mono">
@@ -126,7 +130,7 @@ export const SurfacesAndShadows = {
           {Object.entries(shadowTokens).map(([name, value]) => (
             <View
               key={name}
-              className="rounded-xl bg-bg-elevated p-3"
+              className="rounded-xl bg-surface-raised p-3"
               style={value as object}
             >
               <Text className="text-text-primary text-xs font-mono">{name}</Text>

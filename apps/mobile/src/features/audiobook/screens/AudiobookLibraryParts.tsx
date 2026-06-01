@@ -22,7 +22,7 @@ type AudiobookLibraryContentProps = {
 export function AudiobookLibraryLoadingState() {
   return (
     <View
-      className="flex-1 justify-center items-center bg-bg-base"
+      className="flex-1 justify-center items-center bg-surface-canvas"
       style={surfaceStyles.page}
     >
       <ActivityIndicator color={colorTokens.text.primary} size="large" />
@@ -32,9 +32,9 @@ export function AudiobookLibraryLoadingState() {
 
 export function AudiobookLibraryErrorState() {
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View className="flex-1 justify-center items-center px-6">
-        <Text className="text-accent-danger text-center font-bold mb-2">
+        <Text className="text-action-destructive-bg text-center font-bold mb-2">
           Failed to load audiobooks
         </Text>
         <Text className="text-text-muted text-center text-sm">
@@ -50,7 +50,7 @@ export function AudiobookLibraryContent({
   onOpenBook,
 }: AudiobookLibraryContentProps) {
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View className="flex-1 px-4 pt-4">
         <Text className="text-text-primary text-2xl font-bold font-serif mb-6">
           Audiobooks
@@ -80,7 +80,7 @@ export function AudiobookLibraryCard({
 }) {
   return (
     <Pressable
-      className="bg-bg-surface p-4 rounded-xl border border-border-default mb-3"
+      className="bg-surface-card p-4 rounded-xl border border-border-default mb-3"
       style={[nativeWindFallbacks.borderDefault, audiobookLibraryStyles.card]}
       onPress={onPress}
     >
@@ -107,7 +107,7 @@ export function AudiobookLibraryCard({
                 className="px-2 py-1 rounded-full mr-2"
                 style={audiobookLibraryStyles.subtitleBadge}
               >
-                <Text className="text-accent-info text-[10px] font-bold">
+                <Text className="text-action-info-bg text-[10px] font-bold">
                   SUBTITLES
                 </Text>
               </View>
@@ -117,7 +117,7 @@ export function AudiobookLibraryCard({
                 className="px-2 py-1 rounded-full"
                 style={audiobookLibraryStyles.trackBadge}
               >
-                <Text className="text-accent-primary text-[10px] font-bold">
+                <Text className="text-action-primary-bg text-[10px] font-bold">
                   {item.track_count} TRACKS
                 </Text>
               </View>
@@ -140,18 +140,18 @@ export function AudiobookLibraryEmptyState() {
 
 const audiobookLibraryStyles = StyleSheet.create({
   card: {
-    backgroundColor: colorTokens.bg.surface,
+    backgroundColor: colorTokens.surface.card,
   },
   iconTile: {
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.15),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.15),
   },
   listContent: {
     paddingBottom: 110,
   },
   subtitleBadge: {
-    backgroundColor: rgbaToken(colorTokens.accent.infoRgb, 0.2),
+    backgroundColor: rgbaToken(colorTokens.action.infoBgRgb, 0.2),
   },
   trackBadge: {
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.2),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.2),
   },
 });

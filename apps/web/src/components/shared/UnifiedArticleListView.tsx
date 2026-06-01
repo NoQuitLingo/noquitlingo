@@ -93,21 +93,21 @@ const getStatusConfig = (status?: ArticleStatus) => {
   switch (status) {
     case "completed":
       return {
-        borderClass: "border-accent-primary/50",
+        borderClass: "border-action-primary-bg/50",
         badgeClass:
-          "bg-accent-primary/10 text-accent-primary border-accent-primary/30",
+          "bg-action-primary-bg/10 text-action-primary-bg border-action-primary-bg/30",
         badgeText: "COMPLETED",
         Icon: Check,
-        iconClass: "text-accent-primary",
+        iconClass: "text-action-primary-bg",
       };
     case "in_progress":
       return {
-        borderClass: "border-semantic-warning/40",
+        borderClass: "border-status-warning-fg/40",
         badgeClass:
-          "bg-semantic-warning/10 text-semantic-warning border-semantic-warning/30",
+          "bg-status-warning-fg/10 text-status-warning-fg border-status-warning-fg/30",
         badgeText: "IN PROGRESS",
         Icon: Clock,
-        iconClass: "text-semantic-warning",
+        iconClass: "text-status-warning-fg",
       };
     default: // 'not_started' or undefined
       return {
@@ -294,24 +294,24 @@ const UnifiedArticleListView = ({
       >
         <button
           onClick={() => onArticleSelect(article.source_id)}
-          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-bg-surface/85 p-4 text-left backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-accent-primary/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-accent-primary-rgb),0.1)] md:p-8 ${isBestMatch ? "border-semantic-warning/50 ring-2 ring-semantic-warning/20" : statusConfig.borderClass}`}
+          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-surface-card/85 p-4 text-left backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-action-primary-bg-rgb),0.1)] md:p-8 ${isBestMatch ? "border-status-warning-fg/50 ring-2 ring-status-warning-fg/20" : statusConfig.borderClass}`}
         >
           {/* BEST MATCH Ribbon */}
           {isBestMatch && (
             <div className="absolute -top-1 -left-1 z-20">
               <div className="relative">
-                <div className="bg-gradient-to-r from-semantic-warning to-semantic-warning/70 text-text-primary text-[9px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-br-lg rounded-tl-lg shadow-lg flex items-center gap-1">
+                <div className="bg-gradient-to-r from-status-warning-fg to-status-warning-fg/70 text-text-primary text-[9px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-br-lg rounded-tl-lg shadow-lg flex items-center gap-1">
                   <Sparkles size={10} />
                   BEST MATCH
                 </div>
                 {/* Ribbon fold effect */}
-                <div className="absolute -bottom-1 left-0 w-2 h-2 bg-semantic-warning/70 clip-fold" />
+                <div className="absolute -bottom-1 left-0 w-2 h-2 bg-status-warning-fg/70 clip-fold" />
               </div>
             </div>
           )}
 
           {/* Background Gradient */}
-          <div className="absolute inset-0 bg-gradient-to-br from-bg-elevated/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-br from-surface-raised/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
           {/* Corner Index + Status Icon */}
           <div
@@ -320,13 +320,13 @@ const UnifiedArticleListView = ({
             {statusConfig.Icon && (
               <statusConfig.Icon size={14} className={statusConfig.iconClass} />
             )}
-            <span className="opacity-30 text-[10px] font-mono text-text-muted group-hover:text-accent-primary transition-colors">
+            <span className="opacity-30 text-[10px] font-mono text-text-muted group-hover:text-action-primary-bg transition-colors">
               {String(displayIdx).padStart(2, "0")}
             </span>
           </div>
 
           <div className="relative z-10 flex items-center gap-2 mb-3 md:mb-6 w-full pr-20">
-            <span className="px-2 py-1 bg-bg-elevated text-accent-primary text-[10px] font-bold uppercase tracking-wider border border-border group-hover:border-accent-primary/50 rounded transition-colors">
+            <span className="px-2 py-1 bg-surface-raised text-action-primary-bg text-[10px] font-bold uppercase tracking-wider border border-border group-hover:border-action-primary-bg/50 rounded transition-colors">
               Chapter {displayIdx}
             </span>
             {/* Status Badge */}
@@ -339,13 +339,13 @@ const UnifiedArticleListView = ({
             )}
             {/* Recent Badge */}
             {isRecent && (
-              <span className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded bg-semantic-warning/10 text-semantic-warning border-semantic-warning/30 flex items-center gap-1">
+              <span className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded bg-status-warning-fg/10 text-status-warning-fg border-status-warning-fg/30 flex items-center gap-1">
                 <Zap size={8} /> RECENT
               </span>
             )}
           </div>
 
-          <h3 className="relative z-10 text-lg md:text-2xl font-serif font-bold text-text-primary group-hover:text-accent-primary transition-colors mb-2 md:mb-4 line-clamp-2 md:line-clamp-3 leading-tight md:min-h-[3rem]">
+          <h3 className="relative z-10 text-lg md:text-2xl font-serif font-bold text-text-primary group-hover:text-action-primary-bg transition-colors mb-2 md:mb-4 line-clamp-2 md:line-clamp-3 leading-tight md:min-h-[3rem]">
             {article.title}
           </h3>
 
@@ -354,11 +354,11 @@ const UnifiedArticleListView = ({
           </p>
 
           {/* Footer with progress or action hint */}
-          <div className="relative z-10 mt-auto pt-3 md:pt-4 border-t border-border/60 w-full flex justify-between items-center group-hover:border-accent-primary/20 transition-colors">
+          <div className="relative z-10 mt-auto pt-3 md:pt-4 border-t border-border/60 w-full flex justify-between items-center group-hover:border-action-primary-bg/20 transition-colors">
             <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">
               {progressLabel}
             </span>
-            <span className="text-accent-primary text-xs font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0 flex items-center gap-1">
+            <span className="text-action-primary-bg text-xs font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0 flex items-center gap-1">
               {article.status === "completed" ? "Review" : "Read Now"}{" "}
               <ChevronLeft size={12} className="rotate-180" />
             </span>
@@ -382,8 +382,8 @@ const UnifiedArticleListView = ({
             disabled={isCompleted || isMarkingRead}
             className={`absolute right-3 top-3 z-30 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition-all md:right-4 md:top-4 ${
               isCompleted
-                ? "border-accent-primary/30 bg-accent-primary/10 text-accent-primary opacity-90"
-                : "border-border bg-bg-elevated/95 text-text-secondary shadow-soft hover:border-accent-primary/40 hover:text-accent-primary"
+                ? "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg opacity-90"
+                : "border-border bg-surface-raised/95 text-text-secondary shadow-soft hover:border-action-primary-bg/40 hover:text-action-primary-bg"
             } disabled:cursor-default`}
           >
             {isMarkingRead ? (
@@ -401,29 +401,29 @@ const UnifiedArticleListView = ({
   };
 
   return (
-    <div className="h-safe-viewport overflow-hidden bg-bg-base text-text-primary font-sans selection:bg-accent-primary selection:text-bg-base flex flex-col">
+    <div className="h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary font-sans selection:bg-action-primary-bg selection:text-action-primary-fg flex flex-col">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 
       {/* Ambient Background Glow */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-0 left-1/4 w-[800px] h-[800px] bg-accent-primary/5 blur-[120px] rounded-full mix-blend-screen opacity-50" />
-        <div className="absolute bottom-0 right-1/4 w-[600px] h-[600px] bg-accent-secondary/5 blur-[100px] rounded-full mix-blend-screen opacity-30" />
+        <div className="absolute top-0 left-1/4 w-[800px] h-[800px] bg-action-primary-bg/5 blur-[120px] rounded-full mix-blend-screen opacity-50" />
+        <div className="absolute bottom-0 right-1/4 w-[600px] h-[600px] bg-action-secondary-bg/5 blur-[100px] rounded-full mix-blend-screen opacity-30" />
       </div>
 
       {/* HEADER SECTION */}
-      <header className="relative z-[60] border-b border-border/60 bg-bg-base/50 backdrop-blur-xl px-4 md:px-12 py-4 md:py-8 flex flex-col md:flex-row md:justify-between md:items-end gap-6 sticky top-0">
+      <header className="relative z-[60] border-b border-border/60 bg-surface-canvas/50 backdrop-blur-xl px-4 md:px-12 py-4 md:py-8 flex flex-col md:flex-row md:justify-between md:items-end gap-6 sticky top-0">
         <div className="w-full md:w-auto">
           <div className="flex items-center gap-3 mb-4">
             <button
               onClick={handleBackClick}
-              className="w-8 h-8 rounded-full bg-bg-elevated flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-surface transition-all"
+              className="w-8 h-8 rounded-full bg-surface-raised flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-card transition-all"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <div className="px-3 py-1 rounded-full bg-accent-primary/10 border border-accent-primary/20 flex items-center gap-2">
-              <TitleIcon size={12} className="text-accent-primary" />
-              <span className="text-accent-primary text-[10px] font-bold tracking-[0.2em] uppercase">
+            <div className="px-3 py-1 rounded-full bg-action-primary-bg/10 border border-action-primary-bg/20 flex items-center gap-2">
+              <TitleIcon size={12} className="text-action-primary-bg" />
+              <span className="text-action-primary-bg text-[10px] font-bold tracking-[0.2em] uppercase">
                 {title}
               </span>
             </div>
@@ -433,7 +433,7 @@ const UnifiedArticleListView = ({
           <div className="relative mb-6">
             <button
               onClick={() => setIsBookMenuOpen(!isBookMenuOpen)}
-              className="group flex items-center gap-3 text-3xl md:text-5xl font-serif font-bold text-text-primary tracking-tight hover:text-accent-primary transition-colors text-left"
+              className="group flex items-center gap-3 text-3xl md:text-5xl font-serif font-bold text-text-primary tracking-tight hover:text-action-primary-bg transition-colors text-left"
             >
               <span className="line-clamp-1">{currentBookTitle}</span>
               {books.length > 1 && (
@@ -450,7 +450,7 @@ const UnifiedArticleListView = ({
                   className="fixed inset-0 z-[60] bg-text-primary/20 backdrop-blur-sm"
                   onClick={() => setIsBookMenuOpen(false)}
                 ></div>
-                <div className="absolute left-0 top-full mt-4 w-[320px] md:w-[400px] max-w-[90vw] bg-bg-surface border border-border shadow-2xl z-[70] animate-in fade-in zoom-in-95 duration-200 backdrop-blur-xl rounded-2xl overflow-hidden">
+                <div className="absolute left-0 top-full mt-4 w-[320px] md:w-[400px] max-w-[90vw] bg-surface-card border border-border shadow-2xl z-[70] animate-in fade-in zoom-in-95 duration-200 backdrop-blur-xl rounded-2xl overflow-hidden">
                   <div className="max-h-[60vh] overflow-y-auto custom-scrollbar p-2">
                     {books.map((book) => (
                       <button
@@ -462,11 +462,11 @@ const UnifiedArticleListView = ({
                           }
                           setIsBookMenuOpen(false);
                         }}
-                        className={`w-full text-left p-4 rounded-xl transition-all flex items-center justify-between group/item ${selectedBookId === book.filename || selectedBookId === book.id ? "bg-accent-primary/10 border border-accent-primary/20" : "hover:bg-bg-elevated border border-transparent"}`}
+                        className={`w-full text-left p-4 rounded-xl transition-all flex items-center justify-between group/item ${selectedBookId === book.filename || selectedBookId === book.id ? "bg-action-primary-bg/10 border border-action-primary-bg/20" : "hover:bg-surface-raised border border-transparent"}`}
                       >
                         <div className="flex flex-col gap-1">
                           <span
-                            className={`font-serif font-bold text-lg leading-tight ${selectedBookId === book.filename || selectedBookId === book.id ? "text-accent-primary" : "text-text-primary"}`}
+                            className={`font-serif font-bold text-lg leading-tight ${selectedBookId === book.filename || selectedBookId === book.id ? "text-action-primary-bg" : "text-text-primary"}`}
                           >
                             {book.title}
                           </span>
@@ -478,7 +478,7 @@ const UnifiedArticleListView = ({
                           selectedBookId === book.id) && (
                           <Check
                             size={18}
-                            className="text-accent-primary flex-shrink-0 ml-4"
+                            className="text-action-primary-bg flex-shrink-0 ml-4"
                           />
                         )}
                       </button>
@@ -502,12 +502,12 @@ const UnifiedArticleListView = ({
                     onChange={(e: ChangeEvent<HTMLInputElement>) =>
                       setSearchQuery(e.target.value)
                     }
-                    className="w-full h-12 bg-bg-surface border border-border rounded-xl pl-12 pr-12 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 focus:bg-bg-elevated transition-all"
+                    className="w-full h-12 bg-surface-card border border-border rounded-xl pl-12 pr-12 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 focus:bg-surface-raised transition-all"
                   />
                   {searchQuery && (
                     <button
                       onClick={() => setSearchQuery("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-bg-elevated text-text-muted hover:text-text-primary transition-colors"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-surface-raised text-text-muted hover:text-text-primary transition-colors"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -523,14 +523,14 @@ const UnifiedArticleListView = ({
                     recommendPrefs &&
                     (recommendPrefs.topics.length > 0 ||
                       recommendPrefs.customKeywords.trim())
-                      ? "bg-gradient-to-r from-semantic-warning/20 to-semantic-warning/10 border border-semantic-warning/40 text-semantic-warning hover:border-semantic-warning/60"
-                      : "bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                      ? "bg-gradient-to-r from-status-warning-fg/20 to-status-warning-fg/10 border border-status-warning-fg/40 text-status-warning-fg hover:border-status-warning-fg/60"
+                      : "bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
                   }`}
                 >
                   <Sparkles size={16} />
                   <span className="hidden md:inline">Recommend</span>
                   {recommendPrefs && recommendPrefs.topics.length > 0 && (
-                    <span className="w-5 h-5 rounded-full bg-semantic-warning text-text-primary text-[10px] font-bold flex items-center justify-center">
+                    <span className="w-5 h-5 rounded-full bg-status-warning-fg text-text-primary text-[10px] font-bold flex items-center justify-center">
                       {recommendPrefs.topics.length}
                     </span>
                   )}
@@ -544,22 +544,22 @@ const UnifiedArticleListView = ({
           <div className="hidden md:flex items-center gap-4">
             {/* Stats: Completed / Total */}
             {completedArticles.length > 0 && (
-              <div className="flex items-center gap-3 px-4 py-2 bg-bg-surface/80 border border-accent-primary/30 rounded-xl backdrop-blur-md">
-                <div className="w-8 h-8 rounded-lg bg-accent-primary/10 flex items-center justify-center">
-                  <Check size={14} className="text-accent-primary" />
+              <div className="flex items-center gap-3 px-4 py-2 bg-surface-card/80 border border-action-primary-bg/30 rounded-xl backdrop-blur-md">
+                <div className="w-8 h-8 rounded-lg bg-action-primary-bg/10 flex items-center justify-center">
+                  <Check size={14} className="text-action-primary-bg" />
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] text-text-muted uppercase tracking-wider leading-none mb-1">
                     Completed
                   </span>
-                  <span className="text-sm font-bold text-accent-primary font-mono leading-none">
+                  <span className="text-sm font-bold text-action-primary-bg font-mono leading-none">
                     {completedArticles.length}/{articles.length}
                   </span>
                 </div>
               </div>
             )}
-            <div className="flex items-center gap-3 px-4 py-2 bg-bg-surface/80 border border-border rounded-xl backdrop-blur-md">
-              <div className="w-8 h-8 rounded-lg bg-bg-elevated flex items-center justify-center">
+            <div className="flex items-center gap-3 px-4 py-2 bg-surface-card/80 border border-border rounded-xl backdrop-blur-md">
+              <div className="w-8 h-8 rounded-lg bg-surface-raised flex items-center justify-center">
                 <BookOpen size={14} className="text-text-secondary" />
               </div>
               <div className="flex flex-col">
@@ -614,11 +614,11 @@ const UnifiedArticleListView = ({
             {/* Completed Articles Section */}
             {completedArticles.length > 0 && (
               <>
-                <h2 className="text-sm font-bold text-accent-primary/70 uppercase tracking-[0.2em] mb-4 md:mb-8 flex items-center gap-4">
-                  <Check size={14} className="text-accent-primary" />
+                <h2 className="text-sm font-bold text-action-primary-bg/70 uppercase tracking-[0.2em] mb-4 md:mb-8 flex items-center gap-4">
+                  <Check size={14} className="text-action-primary-bg" />
                   Completed
-                  <div className="h-[1px] bg-accent-primary/20 flex-grow"></div>
-                  <span className="text-accent-primary">
+                  <div className="h-[1px] bg-action-primary-bg/20 flex-grow"></div>
+                  <span className="text-action-primary-bg">
                     {completedArticles.length}
                   </span>
                 </h2>

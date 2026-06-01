@@ -53,7 +53,7 @@ const ReadingTocPanel = ({
     <aside
       data-testid="reading-toc-panel"
       aria-label="Table of contents"
-      className="absolute inset-y-3 left-3 z-50 flex w-[min(22rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl"
+      className="absolute inset-y-3 left-3 z-50 flex w-[min(22rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div>
@@ -67,7 +67,7 @@ const ReadingTocPanel = ({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
           aria-label="Close table of contents"
         >
           <X className="h-4 w-4" />
@@ -99,9 +99,9 @@ const ReadingTocPanel = ({
                   }}
                   className={`group flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${
                     isCurrent
-                      ? "border-accent-primary/50 bg-accent-primary/12 text-accent-primary"
+                      ? "border-action-primary-bg/50 bg-action-primary-bg/12 text-action-primary-bg"
                       : action
-                        ? "border-transparent text-text-secondary hover:border-border hover:bg-bg-elevated hover:text-text-primary"
+                        ? "border-transparent text-text-secondary hover:border-border hover:bg-surface-raised hover:text-text-primary"
                         : "cursor-not-allowed border-transparent text-text-muted/60"
                   }`}
                   style={{ paddingLeft: `${0.75 + depth * 1}rem` }}

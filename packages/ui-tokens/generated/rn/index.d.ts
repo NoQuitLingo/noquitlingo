@@ -1,14 +1,24 @@
 export declare const colorTokens: {
-  readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string };
   readonly text: Record<string, string>;
-  readonly bg: Record<string, string>;
+  readonly surface: Record<string, string>;
   readonly border: Record<string, string>;
-  readonly accent: Record<string, string>;
-  readonly semantic: Record<string, string>;
-  readonly study: { readonly highlightBg: string; readonly highlightBgRgb: string; readonly highlightBorder: string };
+  readonly action: Record<string, string>;
+  readonly status: Record<string, string>;
+  readonly learning: Record<string, string>;
+  readonly overlay: Record<string, string>;
+  readonly focus: Record<string, string>;
+  readonly data: Record<string, string>;
+  readonly category: Record<string, string>;
+};
+export declare const primitiveColorTokens: {
+  readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string; readonly transparent: string };
+  readonly neutral: Record<string, string>;
+  readonly brand: Record<string, Record<string, string>>;
+  readonly hue: Record<string, Record<string, string>>;
+  readonly alpha: Record<string, Record<string, string>>;
 };
 export declare const spacingTokens: Record<string, number>;
 export declare const radiusTokens: Record<string, number>;
 export declare const rgbaToken: (rgb: string, opacity: number) => string;
-declare const _default: { colorTokens: typeof colorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; rgbaToken: typeof rgbaToken };
+declare const _default: { colorTokens: typeof colorTokens; primitiveColorTokens: typeof primitiveColorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; rgbaToken: typeof rgbaToken };
 export default _default;

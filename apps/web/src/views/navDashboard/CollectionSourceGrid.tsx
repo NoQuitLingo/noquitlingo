@@ -55,7 +55,7 @@ export function CollectionSourceGrid({
       {loading && !sourcesLoaded ? (
         <renderer.LoadingSkeleton />
       ) : error && !sourcesLoaded ? (
-        <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
+        <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
           <p className="text-sm font-semibold text-text-primary">
             Sources unavailable
           </p>
@@ -63,7 +63,7 @@ export function CollectionSourceGrid({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-text-inverse"
+            className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
           >
             Retry Sources
           </button>
@@ -97,7 +97,7 @@ export function CollectionSourceGrid({
                     {source.subtitle}
                   </p>
                   {source.isProblem ? (
-                    <p className="mt-1 line-clamp-2 text-[11px] text-semantic-warning">
+                    <p className="mt-1 line-clamp-2 text-[11px] text-status-warning-fg">
                       {source.problemDetail ||
                         "LumoraLingo found this archive but cannot read it."}
                     </p>

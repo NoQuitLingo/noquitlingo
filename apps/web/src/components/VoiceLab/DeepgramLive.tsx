@@ -129,7 +129,7 @@ const DeepgramLive = () => {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       <Card title="Deepgram Control">
         <div className="space-y-6">
-          <div className="p-4 bg-bg-elevated rounded border border-border">
+          <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
                 State
@@ -150,7 +150,7 @@ const DeepgramLive = () => {
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-semantic-danger/10 border border-semantic-danger/50 text-semantic-danger text-xs rounded flex items-start gap-2">
+              <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -187,7 +187,7 @@ const DeepgramLive = () => {
         className="min-h-[300px] flex flex-col relative"
       >
         {transcript ? (
-          <div className="flex-grow bg-bg-elevated p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap animate-in fade-in h-64 overflow-y-auto">
+          <div className="flex-grow bg-surface-raised p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap animate-in fade-in h-64 overflow-y-auto">
             {transcript}
           </div>
         ) : (

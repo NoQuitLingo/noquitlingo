@@ -72,7 +72,7 @@ export function WeakPointItemCard({
     <TouchableOpacity
       activeOpacity={0.9}
       onPress={() => onToggleExpanded(itemKey)}
-      className="mb-3 rounded-xl border bg-bg-surface p-4"
+      className="mb-3 rounded-xl border bg-surface-card p-4"
       style={styles.card}
     >
       <View className="mb-2 flex-row items-center justify-between">
@@ -118,7 +118,7 @@ export function WeakPointItemCard({
         </Text>
         {item.difficulty_score != null ? (
           <View className="flex-row items-center gap-1">
-            <Link2 size={12} color={colorTokens.semantic.info} />
+            <Link2 size={12} color={colorTokens.status.info} />
             <Text className="font-mono text-xs" style={styles.infoText}>
               {item.difficulty_score.toFixed(2)}
             </Text>
@@ -153,7 +153,7 @@ function WeakPointExpandedDetails({
     <View className="mt-3 border-t pt-3" style={styles.detailsSection}>
       <View className="mb-3 flex-row flex-wrap gap-2">
         {item.source_types.map((source) => (
-          <View key={`${itemKey}:${source}`} className="rounded-full border bg-bg-base px-2 py-1" style={styles.sourcePill}>
+          <View key={`${itemKey}:${source}`} className="rounded-full border bg-surface-canvas px-2 py-1" style={styles.sourcePill}>
             <Text className="text-[10px] font-bold uppercase" style={styles.secondaryText}>
               {source}
             </Text>
@@ -222,7 +222,7 @@ function WeakPointContextCard({
       : context.context_sentence;
 
   return (
-    <View className="mb-2 rounded-lg border bg-bg-base p-3" style={styles.contextCard}>
+    <View className="mb-2 rounded-lg border bg-surface-canvas p-3" style={styles.contextCard}>
       <View className="mb-2 flex-row items-center justify-between">
         <Text className="text-[10px] font-bold uppercase" style={styles.mutedText}>
           {context.source_type}
@@ -266,7 +266,7 @@ export function WeakPointsEmptyState() {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colorTokens.bg.surface,
+    backgroundColor: colorTokens.surface.card,
     borderColor: colorTokens.border.default,
     borderRadius: radiusTokens.lg,
   },
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "180deg" }],
   },
   contextCard: {
-    backgroundColor: colorTokens.bg.base,
+    backgroundColor: colorTokens.surface.canvas,
     borderColor: colorTokens.border.default,
     borderRadius: radiusTokens.md,
   },
@@ -285,33 +285,33 @@ const styles = StyleSheet.create({
     borderTopColor: colorTokens.border.default,
   },
   infoBadge: {
-    backgroundColor: rgbaToken(colorTokens.accent.infoRgb, 0.12),
+    backgroundColor: rgbaToken(colorTokens.action.infoBgRgb, 0.12),
     borderRadius: radiusTokens.sm,
   },
   infoBadgeText: {
-    color: colorTokens.accent.infoHex,
+    color: colorTokens.action.infoBg,
   },
   infoText: {
-    color: colorTokens.semantic.info,
+    color: colorTokens.status.info,
   },
   mutedText: {
     color: colorTokens.text.muted,
   },
   primaryBadge: {
-    backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.1),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
     borderRadius: radiusTokens.sm,
   },
   primaryBadgeText: {
-    color: colorTokens.accent.primaryHex,
+    color: colorTokens.action.primaryBg,
   },
   primaryText: {
-    color: colorTokens.accent.primaryHex,
+    color: colorTokens.action.primaryBg,
   },
   secondaryText: {
     color: colorTokens.text.secondary,
   },
   sourcePill: {
-    backgroundColor: colorTokens.bg.base,
+    backgroundColor: colorTokens.surface.canvas,
     borderColor: colorTokens.border.default,
     borderRadius: radiusTokens.xl,
   },
@@ -319,10 +319,10 @@ const styles = StyleSheet.create({
     color: colorTokens.text.primary,
   },
   warningBadge: {
-    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.14),
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14),
     borderRadius: radiusTokens.sm,
   },
   warningBadgeText: {
-    color: colorTokens.semantic.warning,
+    color: colorTokens.status.warning,
   },
 });

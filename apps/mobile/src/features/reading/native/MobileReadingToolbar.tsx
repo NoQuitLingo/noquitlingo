@@ -52,12 +52,12 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   return (
     <>
       <View
-        className="min-h-14 flex-row items-center justify-between px-3 border-b border-border-default bg-bg-base z-10"
+        className="min-h-14 flex-row items-center justify-between px-3 border-b border-border-default bg-surface-canvas z-10"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity
           onPress={onBack}
-          className="-ml-1 flex-row items-center rounded-lg border border-border-default bg-bg-surface px-2 py-1.5"
+          className="-ml-1 flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-1.5"
           style={nativeWindFallbacks.borderDefault}
         >
           <ChevronLeft color={colorTokens.text.secondary} size={16} />
@@ -69,7 +69,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
         <View className="mx-2 flex-1 flex-row items-center justify-center">
           {readerChromeState.showTextLearningControls ? (
             <View
-              className="flex-row items-center rounded-xl border border-border-default bg-bg-surface p-1"
+              className="flex-row items-center rounded-xl border border-border-default bg-surface-card p-1"
               style={nativeWindFallbacks.borderDefault}
             >
               <View className="max-w-[92px] px-2">
@@ -79,7 +79,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 >
                   Wordbook
                 </Text>
-                <Text className="text-accent-primary font-bold text-[10px]">
+                <Text className="text-action-primary-bg font-bold text-[10px]">
                   {visibleHighlightCount} matches
                 </Text>
               </View>
@@ -92,7 +92,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                   showHighlights
                     ? {
                         backgroundColor: rgbaToken(
-                          colorTokens.semantic.warningRgb,
+                          colorTokens.status.warningRgb,
                           0.14,
                         ),
                       }
@@ -103,7 +103,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 <Zap
                   color={
                     showHighlights
-                      ? colorTokens.semantic.warning
+                      ? colorTokens.status.warning
                       : colorTokens.text.muted
                   }
                   size={15}
@@ -116,7 +116,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                   effectiveMarkerModeEnabled
                     ? {
                         backgroundColor: rgbaToken(
-                          colorTokens.semantic.warningRgb,
+                          colorTokens.status.warningRgb,
                           0.12,
                         ),
                       }
@@ -128,9 +128,9 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 <Highlighter
                   color={
                     effectiveMarkerModeEnabled
-                      ? colorTokens.semantic.warning
+                      ? colorTokens.status.warning
                       : isContentReviewMode
-                        ? colorTokens.accent.secondaryHex
+                        ? colorTokens.action.secondaryBg
                         : colorTokens.text.muted
                   }
                   size={15}
@@ -139,7 +139,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
             </View>
           ) : (
             <View
-              className="rounded-xl border border-border-default bg-bg-surface px-3 py-2"
+              className="rounded-xl border border-border-default bg-surface-card px-3 py-2"
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-muted font-bold uppercase tracking-wider text-[10px]">
@@ -152,7 +152,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
         <View className="flex-row items-center gap-2">
           {tocItemsCount > 0 ? (
             <TouchableOpacity
-              className="flex-row items-center rounded-lg border border-border-default bg-bg-surface px-2 py-2"
+              className="flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-2"
               style={nativeWindFallbacks.borderDefault}
               onPress={onOpenToc}
             >
@@ -166,7 +166,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
           {readerChromeState.showTextLearningControls &&
           readingSentenceStudySourceId ? (
             <TouchableOpacity
-              className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
+              className="flex-row items-center rounded-lg bg-action-primary-bg px-2.5 py-2"
               onPress={onOpenSentenceStudy}
             >
               <GraduationCap color={colorTokens.text.inverse} size={15} />
@@ -180,7 +180,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
 
       {readerChromeState.showCollocationControls ? (
         <View
-          className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-bg-base px-3 py-2"
+          className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-surface-canvas px-3 py-2"
           style={nativeWindFallbacks.borderBottomDefault}
         >
           <View className="flex-row items-center gap-2">

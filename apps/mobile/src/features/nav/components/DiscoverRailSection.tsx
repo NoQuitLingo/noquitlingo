@@ -59,7 +59,7 @@ export function DiscoverRailSection({
     <>
       {isNoHistoryDiscoverRailActive ? (
         <TouchableOpacity
-          className="mt-2 self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1.5 flex-row items-center"
+          className="mt-2 self-start rounded-full border border-border-default bg-surface-raised px-3 py-1.5 flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
           onPress={onCloseDiscoverRail}
         >
@@ -72,7 +72,7 @@ export function DiscoverRailSection({
 
       <View className="mb-4 mt-4">
         <View
-          className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
+          className="self-start rounded-full border border-border-default bg-surface-raised px-3 py-1"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-muted text-[10px] uppercase font-bold">
@@ -92,7 +92,7 @@ export function DiscoverRailSection({
           className="mb-3 rounded-2xl border px-3 py-2"
           style={nativeWindFallbacks.warningSubtle}
         >
-          <Text className="text-semantic-warning text-xs">
+          <Text className="text-status-warning-fg text-xs">
             {subscribeError || discoverErrorMessage}
           </Text>
         </View>
@@ -100,7 +100,7 @@ export function DiscoverRailSection({
 
       {discoverLoading && discoverRows.length === 0 ? (
         <View
-          className="rounded-2xl border border-dashed border-border-default bg-bg-elevated px-4 py-8 items-center"
+          className="rounded-2xl border border-dashed border-border-default bg-surface-raised px-4 py-8 items-center"
           style={nativeWindFallbacks.borderDefault}
         >
           <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
@@ -133,7 +133,7 @@ export function DiscoverRailSection({
                 return (
                   <View
                     key={cardKey}
-                    className="mr-3 rounded-2xl border border-border-subtle bg-bg-surface overflow-hidden"
+                    className="mr-3 rounded-2xl border border-border-subtle bg-surface-card overflow-hidden"
                     style={[
                       nativeWindFallbacks.borderSubtle,
                       { width: discoverCardWidth },
@@ -146,7 +146,7 @@ export function DiscoverRailSection({
 
                     <View className="px-3 pt-3 pb-3">
                       <View
-                        className="absolute right-3 top-3 rounded-full border border-border-default bg-bg-elevated px-2 py-1"
+                        className="absolute right-3 top-3 rounded-full border border-border-default bg-surface-raised px-2 py-1"
                         style={nativeWindFallbacks.borderDefault}
                       >
                         <Text className="text-text-secondary text-[9px] font-bold uppercase">
@@ -168,8 +168,8 @@ export function DiscoverRailSection({
                         <View
                           className={
                             isPodcast
-                              ? "h-14 w-14 rounded-xl bg-bg-elevated items-center justify-center"
-                              : "h-20 w-14 rounded-lg bg-bg-elevated items-center justify-center"
+                              ? "h-14 w-14 rounded-xl bg-surface-raised items-center justify-center"
+                              : "h-20 w-14 rounded-lg bg-surface-raised items-center justify-center"
                           }
                         >
                           {item.sourceType === "podcast" ? (
@@ -204,7 +204,7 @@ export function DiscoverRailSection({
                       </View>
 
                       <TouchableOpacity
-                        className="self-start mt-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1"
+                        className="self-start mt-1 rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
                         style={nativeWindFallbacks.borderDefault}
                         onPress={() => {
                           setActiveDiscoverCardKey((prev) =>
@@ -219,7 +219,7 @@ export function DiscoverRailSection({
 
                       {isExpanded ? (
                         <View
-                          className="mt-2 rounded-xl border border-border-default bg-bg-elevated px-2.5 py-2"
+                          className="mt-2 rounded-xl border border-border-default bg-surface-raised px-2.5 py-2"
                           style={nativeWindFallbacks.borderDefault}
                         >
                           <Text
@@ -237,7 +237,7 @@ export function DiscoverRailSection({
                                   className="mr-1 rounded-full border px-2 py-0.5"
                                   style={nativeWindFallbacks.primarySubtle}
                                 >
-                                  <Text className="text-accent-primary text-[9px] font-bold uppercase">
+                                  <Text className="text-action-primary-bg text-[9px] font-bold uppercase">
                                     {mode}
                                   </Text>
                                 </View>
@@ -246,7 +246,7 @@ export function DiscoverRailSection({
                           ) : null}
 
                           <TouchableOpacity
-                            className="self-start mt-2 rounded-full border border-border-default bg-bg-surface px-2.5 py-1"
+                            className="self-start mt-2 rounded-full border border-border-default bg-surface-card px-2.5 py-1"
                             style={nativeWindFallbacks.borderDefault}
                             onPress={() => {
                               if (item.sourceType === "podcast") {
@@ -272,7 +272,7 @@ export function DiscoverRailSection({
                       ) : null}
 
                       <TouchableOpacity
-                        className="mt-2 self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1.5"
+                        className="mt-2 self-start rounded-full border border-border-default bg-surface-raised px-3 py-1.5"
                         style={nativeWindFallbacks.borderDefault}
                         disabled={!canSubscribe || item.isSubscribed || isSubscribing}
                         onPress={() => {
@@ -304,7 +304,7 @@ export function DiscoverRailSection({
         </View>
       ) : (
         <View
-          className="rounded-2xl border border-dashed border-border-default bg-bg-elevated px-4 py-8 items-center"
+          className="rounded-2xl border border-dashed border-border-default bg-surface-raised px-4 py-8 items-center"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-muted text-xs text-center">

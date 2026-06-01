@@ -12,7 +12,7 @@ describe("CoverCard", () => {
           subtitle: "Reading source",
           coverGlyph: "AH",
           coverTone:
-            "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
+            "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
           coverImage: "https://example.com/cover.jpg",
           sourceType: "epub",
         }}
@@ -33,7 +33,7 @@ describe("CoverCard", () => {
           subtitle: "Reading source",
           coverGlyph: "AH",
           coverTone:
-            "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
+            "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
           coverImage: "https://example.com/cover.jpg",
           sourceType: "epub",
         }}
@@ -53,7 +53,7 @@ describe("CoverCard", () => {
           subtitle: "Local EPUB Library",
           coverGlyph: "DB",
           coverTone:
-            "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
+            "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
           sourceType: "epub",
           isProblem: true,
         }}

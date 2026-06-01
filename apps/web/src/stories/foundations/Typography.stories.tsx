@@ -34,7 +34,7 @@ export const TypeSystem: Story = {
       </StorySection>
       <StorySection title="Interface Text">
         <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-xl border border-border bg-bg-elevated p-4">
+          <div className="rounded-xl border border-border bg-surface-raised p-4">
             <p className="font-sans text-sm font-semibold text-text-primary">
               Sans label
             </p>
@@ -42,7 +42,7 @@ export const TypeSystem: Story = {
               Used for controls, settings, cards, and most application chrome.
             </p>
           </div>
-          <div className="rounded-xl border border-border bg-bg-elevated p-4">
+          <div className="rounded-xl border border-border bg-surface-raised p-4">
             <p className="font-serif text-xl font-bold text-text-primary">
               Serif title
             </p>
@@ -50,7 +50,7 @@ export const TypeSystem: Story = {
               Used where reading rhythm matters more than dense controls.
             </p>
           </div>
-          <div className="rounded-xl border border-border bg-bg-elevated p-4">
+          <div className="rounded-xl border border-border bg-surface-raised p-4">
             <p className="font-mono text-xs uppercase tracking-widest text-text-muted">
               Mono metadata
             </p>

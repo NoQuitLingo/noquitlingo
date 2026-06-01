@@ -100,7 +100,7 @@ const TTSPanel = ({ config, fixedProvider = null }: TTSPanelProps) => {
                   setProvider(e.target.value);
                   setVoice("");
                 }}
-                className="w-full bg-bg-elevated border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-semantic-info focus:outline-none"
+                className="w-full bg-surface-raised border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-status-info-fg focus:outline-none"
               >
                 {config &&
                   Object.keys(config).map((p) => (
@@ -124,7 +124,7 @@ const TTSPanel = ({ config, fixedProvider = null }: TTSPanelProps) => {
               id={voiceId}
               value={voice}
               onChange={(e) => setVoice(e.target.value)}
-              className="w-full bg-bg-elevated border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-semantic-info focus:outline-none"
+              className="w-full bg-surface-raised border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-status-info-fg focus:outline-none"
             >
               <option value="">-- Select Voice --</option>
               {availableVoices.map((v) => {
@@ -152,7 +152,7 @@ const TTSPanel = ({ config, fixedProvider = null }: TTSPanelProps) => {
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={5}
-              className="w-full bg-bg-elevated border border-border text-text-primary px-4 py-3 text-sm focus:border-semantic-info focus:outline-none resize-none font-serif leading-relaxed"
+              className="w-full bg-surface-raised border border-border text-text-primary px-4 py-3 text-sm focus:border-status-info-fg focus:outline-none resize-none font-serif leading-relaxed"
             />
           </div>
 
@@ -178,8 +178,8 @@ const TTSPanel = ({ config, fixedProvider = null }: TTSPanelProps) => {
       >
         {audioUrl ? (
           <div className="text-center w-full animate-in fade-in duration-500">
-            <div className="w-24 h-24 rounded-full bg-semantic-info/10 flex items-center justify-center mx-auto mb-6 border border-semantic-info shadow-[0_0_20px_rgb(var(--color-semantic-info-rgb)/0.3)]">
-              <Volume2 className="text-semantic-info w-10 h-10 animate-pulse" />
+            <div className="w-24 h-24 rounded-full bg-status-info-fg/10 flex items-center justify-center mx-auto mb-6 border border-status-info-fg shadow-[0_0_20px_rgb(var(--color-status-info-fg-rgb)/0.3)]">
+              <Volume2 className="text-status-info-fg w-10 h-10 animate-pulse" />
             </div>
 
             <audio

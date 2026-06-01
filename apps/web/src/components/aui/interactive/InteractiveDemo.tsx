@@ -57,24 +57,24 @@ const InteractiveDemo = ({
   // Status config map
   const config: Record<DemoStatus, StatusConfig> = {
     processing: {
-      icon: <Loader2 className="w-8 h-8 text-category-blue animate-spin" />,
-      color: "border-semantic-info/30 bg-semantic-info/10",
+      icon: <Loader2 className="w-8 h-8 text-category-sentenceStudy-fg animate-spin" />,
+      color: "border-status-info-fg/30 bg-status-info-fg/10",
     },
     waiting_input: {
-      icon: <RefreshCw className="w-8 h-8 text-semantic-warning" />,
-      color: "border-semantic-warning/30 bg-semantic-warning/10",
+      icon: <RefreshCw className="w-8 h-8 text-status-warning-fg" />,
+      color: "border-status-warning-fg/30 bg-status-warning-fg/10",
     },
     success: {
-      icon: <CheckCircle2 className="w-8 h-8 text-semantic-success" />,
-      color: "border-semantic-success/30 bg-semantic-success/10",
+      icon: <CheckCircle2 className="w-8 h-8 text-status-success-fg" />,
+      color: "border-status-success-fg/30 bg-status-success-fg/10",
     },
     cancelled: {
       icon: <XCircle className="w-8 h-8 text-text-muted" />,
-      color: "border-border bg-bg-elevated/60",
+      color: "border-border bg-surface-raised/60",
     },
     error: {
-      icon: <XCircle className="w-8 h-8 text-semantic-danger" />,
-      color: "border-semantic-danger/30 bg-semantic-danger/10",
+      icon: <XCircle className="w-8 h-8 text-status-error-fg" />,
+      color: "border-status-error-fg/30 bg-status-error-fg/10",
     },
   };
 
@@ -135,7 +135,7 @@ const InteractiveDemo = ({
       className={`w-full max-w-md mx-auto transition-all duration-300 ${currentConfig.color}`}
     >
       <div className="pt-6 flex flex-col items-center text-center gap-4">
-        <div className="p-3 bg-light-surface dark:bg-bg-base rounded-full shadow-sm">
+        <div className="p-3 bg-surface-raised dark:bg-surface-canvas rounded-full shadow-sm">
           {currentConfig.icon}
         </div>
 

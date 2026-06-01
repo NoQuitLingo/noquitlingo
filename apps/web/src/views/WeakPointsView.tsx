@@ -274,7 +274,7 @@ export const WeakPointsSurface = ({
         <button
           type="button"
           onClick={onToggle}
-          className="w-full h-[42px] flex items-center gap-2 px-3 rounded-lg bg-bg-surface border border-border hover:border-border-hover transition-colors"
+          className="w-full h-[42px] flex items-center gap-2 px-3 rounded-lg bg-surface-card border border-border hover:border-border-hover transition-colors"
         >
           <span className="text-text-muted">{icon}</span>
           <span className="text-sm text-text-primary truncate">
@@ -286,7 +286,7 @@ export const WeakPointsSurface = ({
         </button>
 
         {isOpen && (
-          <div className="absolute left-0 right-0 mt-2 rounded-xl border border-border bg-bg-surface shadow-2xl overflow-hidden z-40">
+          <div className="absolute left-0 right-0 mt-2 rounded-xl border border-border bg-surface-card shadow-2xl overflow-hidden z-40">
             {options.map((option) => (
               <button
                 key={option.value}
@@ -297,8 +297,8 @@ export const WeakPointsSurface = ({
                 }}
                 className={`w-full text-left px-3 py-2.5 text-sm transition-colors ${
                   option.value === value
-                    ? "bg-accent-primary/20 text-accent-primary"
-                    : "text-text-primary hover:bg-bg-base"
+                    ? "bg-action-primary-bg/20 text-action-primary-bg"
+                    : "text-text-primary hover:bg-surface-canvas"
                 }`}
               >
                 {option.label}
@@ -320,11 +320,11 @@ export const WeakPointsSurface = ({
   }, [items]);
 
   return (
-    <section className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-bg-base text-text-primary">
-      <div className="fixed inset-0 bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+    <section className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas text-text-primary">
+      <div className="fixed inset-0 bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
       </div>
 
       <div className="relative z-10 max-w-6xl mx-auto px-3 md:px-6 py-4 md:py-6 pb-14 md:pb-16">
@@ -332,12 +332,12 @@ export const WeakPointsSurface = ({
           <div className="flex items-center gap-4">
             <button
               onClick={onBack}
-              className="w-10 h-10 rounded-xl bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors flex items-center justify-center"
+              className="w-10 h-10 rounded-xl bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors flex items-center justify-center"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
             <div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-accent-primary font-bold">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-action-primary-bg font-bold">
                 Personal Data Hub
               </p>
               <h1 className="text-2xl md:text-3xl font-serif font-bold tracking-tight">
@@ -347,27 +347,27 @@ export const WeakPointsSurface = ({
           </div>
 
           <div className="grid grid-cols-3 gap-1.5 md:gap-2 w-full md:w-auto">
-            <div className="px-2 py-1.5 rounded-lg bg-bg-surface border border-border text-center min-w-[78px]">
+            <div className="px-2 py-1.5 rounded-lg bg-surface-card border border-border text-center min-w-[78px]">
               <p className="text-[10px] text-text-muted uppercase tracking-widest">
                 Words
               </p>
-              <p className="text-sm md:text-base font-mono font-bold text-accent-primary">
+              <p className="text-sm md:text-base font-mono font-bold text-action-primary-bg">
                 {stats.wordCount}
               </p>
             </div>
-            <div className="px-2 py-1.5 rounded-lg bg-bg-surface border border-border text-center min-w-[78px]">
+            <div className="px-2 py-1.5 rounded-lg bg-surface-card border border-border text-center min-w-[78px]">
               <p className="text-[10px] text-text-muted uppercase tracking-widest">
                 Phrases
               </p>
-              <p className="text-sm md:text-base font-mono font-bold text-semantic-info">
+              <p className="text-sm md:text-base font-mono font-bold text-status-info-fg">
                 {stats.phraseCount}
               </p>
             </div>
-            <div className="px-2 py-1.5 rounded-lg bg-bg-surface border border-border text-center min-w-[78px]">
+            <div className="px-2 py-1.5 rounded-lg bg-surface-card border border-border text-center min-w-[78px]">
               <p className="text-[10px] text-text-muted uppercase tracking-widest">
                 In Queue
               </p>
-              <p className="text-sm md:text-base font-mono font-bold text-semantic-warning">
+              <p className="text-sm md:text-base font-mono font-bold text-status-warning-fg">
                 {stats.inQueueCount}
               </p>
             </div>
@@ -376,10 +376,10 @@ export const WeakPointsSurface = ({
 
         <div
           ref={filterMenuRef}
-          className="relative z-30 bg-bg-surface/90 border border-border rounded-2xl p-3 md:p-4 mb-4 backdrop-blur-sm"
+          className="relative z-30 bg-surface-card/90 border border-border rounded-2xl p-3 md:p-4 mb-4 backdrop-blur-sm"
         >
           <div className="grid grid-cols-1 md:grid-cols-[1fr_180px_220px] gap-2">
-            <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-bg-surface border border-border h-[42px]">
+            <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-card border border-border h-[42px]">
               <Search className="w-4 h-4 text-text-muted" />
               <input
                 value={query}
@@ -423,7 +423,7 @@ export const WeakPointsSurface = ({
             <button
               type="button"
               onClick={onToggleExpandAll}
-              className="text-[11px] px-2.5 py-1 rounded-md bg-bg-surface border border-border text-text-secondary hover:bg-bg-elevated hover:text-text-primary transition-colors"
+              className="text-[11px] px-2.5 py-1 rounded-md bg-surface-card border border-border text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
             >
               {allExpanded ? "Collapse All" : "Expand All"}
             </button>
@@ -436,11 +436,11 @@ export const WeakPointsSurface = ({
             <span>Building your weak-point map...</span>
           </div>
         ) : error ? (
-          <div className="p-6 rounded-xl border border-semantic-danger/30 bg-semantic-danger/10 text-semantic-danger">
+          <div className="p-6 rounded-xl border border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg">
             {error}
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="p-10 rounded-2xl border border-border bg-bg-surface text-center text-text-secondary">
+          <div className="p-10 rounded-2xl border border-border bg-surface-card text-center text-text-secondary">
             No items found for current filters.
           </div>
         ) : (
@@ -457,7 +457,7 @@ export const WeakPointsSurface = ({
                     onToggleItemExpanded(getItemKey(item));
                   }
                 }}
-                className="rounded-xl border border-border bg-bg-surface/90 p-3 md:p-4 backdrop-blur-sm cursor-pointer hover:border-border-hover transition-colors"
+                className="rounded-xl border border-border bg-surface-card/90 p-3 md:p-4 backdrop-blur-sm cursor-pointer hover:border-border-hover transition-colors"
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0">
@@ -465,14 +465,14 @@ export const WeakPointsSurface = ({
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold ${
                           item.item_type === "phrase"
-                            ? "bg-semantic-info/15 text-semantic-info border border-semantic-info/30"
-                            : "bg-accent-primary/15 text-accent-primary border border-accent-primary/30"
+                            ? "bg-status-info-fg/15 text-status-info-fg border border-status-info-fg/30"
+                            : "bg-action-primary-bg/15 text-action-primary-bg border border-action-primary-bg/30"
                         }`}
                       >
                         {item.item_type}
                       </span>
                       {item.in_review_queue && (
-                        <span className="px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold bg-semantic-warning/15 text-semantic-warning border border-semantic-warning/30">
+                        <span className="px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold bg-status-warning-fg/15 text-status-warning-fg border border-status-warning-fg/30">
                           in review queue
                         </span>
                       )}
@@ -524,7 +524,7 @@ export const WeakPointsSurface = ({
                         {item.source_types.map((source) => (
                           <span
                             key={`${item.text}:${source}`}
-                            className="px-2 py-0.5 rounded-md text-[10px] uppercase tracking-wider bg-bg-elevated border border-border text-text-secondary"
+                            className="px-2 py-0.5 rounded-md text-[10px] uppercase tracking-wider bg-surface-raised border border-border text-text-secondary"
                           >
                             {source}
                           </span>
@@ -542,7 +542,7 @@ export const WeakPointsSurface = ({
                           return (
                             <div
                               key={contextKey}
-                              className="rounded-lg border border-border bg-bg-elevated p-2.5"
+                              className="rounded-lg border border-border bg-surface-raised p-2.5"
                             >
                               <div className="text-[10px] uppercase tracking-widest text-text-muted mb-1 flex items-center gap-1.5 flex-wrap">
                                 <BookOpen className="w-3 h-3" />
@@ -567,7 +567,7 @@ export const WeakPointsSurface = ({
                                       e.stopPropagation();
                                       onToggleContextExpanded(contextKey);
                                     }}
-                                    className="ml-1 text-accent-primary hover:underline text-xs"
+                                    className="ml-1 text-action-primary-bg hover:underline text-xs"
                                   >
                                     {isExpanded ? "收起" : "展开"}
                                   </button>
@@ -588,7 +588,7 @@ export const WeakPointsSurface = ({
                 <button
                   onClick={onLoadMore}
                   disabled={loadingMore}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-bg-surface border border-border text-text-primary hover:bg-bg-elevated hover:text-text-primary transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-surface-card border border-border text-text-primary hover:bg-surface-raised hover:text-text-primary transition-colors disabled:opacity-60"
                 >
                   {loadingMore ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

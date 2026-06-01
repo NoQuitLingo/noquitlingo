@@ -36,7 +36,7 @@ export function createFloatingTabBarOptions(
       borderWidth: 1,
       borderColor: colorTokens.border.default,
       borderRadius: 30,
-      backgroundColor: colorTokens.bg.surface,
+      backgroundColor: colorTokens.surface.card,
       alignItems: "center",
       shadowColor: colorTokens.text.primary,
       shadowOffset: { width: 0, height: 10 },
@@ -66,7 +66,7 @@ export function createFloatingTabBarOptions(
       marginTop: -2,
       marginBottom: -1,
     },
-    tabBarActiveBackgroundColor: colorTokens.accent.primaryHex,
+    tabBarActiveBackgroundColor: colorTokens.action.primaryBg,
     tabBarActiveTintColor: colorTokens.text.inverse,
     tabBarInactiveTintColor: colorTokens.text.muted,
   };

@@ -24,6 +24,7 @@ export default {
     "tokens/primitive/**/*.json",
     "tokens/semantic/**/*.json",
     "tokens/component/**/*.json",
+    "tokens/engineering/**/*.json",
   ],
   hooks: {
     transforms: hookTransforms,

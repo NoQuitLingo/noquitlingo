@@ -28,7 +28,7 @@ export default function CollocationDifficultySwitch({
 
   return (
     <div
-      className={`inline-flex max-w-full items-center border bg-bg-surface ${
+      className={`inline-flex max-w-full items-center border bg-surface-card ${
         compact
           ? toolbar
             ? "h-7 gap-0.5 rounded-md border-border p-0.5"
@@ -51,8 +51,8 @@ export default function CollocationDifficultySwitch({
                 : "rounded-lg px-1.5 sm:px-2 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wide sm:tracking-wider"
             } transition-all ${
               isActive
-                ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/40"
-                : "border border-transparent text-text-muted hover:bg-bg-elevated hover:text-text-primary"
+                ? "bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/40"
+                : "border border-transparent text-text-muted hover:bg-surface-raised hover:text-text-primary"
             }`}
             title={`${opt.label} (${opt.hint})`}
           >

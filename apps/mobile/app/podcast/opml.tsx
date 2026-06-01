@@ -26,7 +26,7 @@ import {
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 
-const ICON_INFO = colorTokens.semantic.info;
+const ICON_INFO = colorTokens.status.info;
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -75,9 +75,9 @@ export default function PodcastOpmlScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
@@ -93,7 +93,7 @@ export default function PodcastOpmlScreen() {
         contentContainerStyle={{ paddingBottom: 120 }}
       >
         <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
           style={STYLE_BORDER_DEFAULT}
         >
           <View className="flex-row items-center mb-2">
@@ -109,7 +109,7 @@ export default function PodcastOpmlScreen() {
             value={importText}
             onChangeText={setImportText}
             multiline
-            className="bg-bg-base border border-border-default rounded-lg p-3 text-text-primary min-h-[180px]"
+            className="bg-surface-canvas border border-border-default rounded-lg p-3 text-text-primary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
             placeholder={'<?xml version="1.0" ...>'}
             placeholderTextColor={ICON_MUTED}
@@ -123,7 +123,7 @@ export default function PodcastOpmlScreen() {
             {importing ? (
               <ActivityIndicator size="small" color={ICON_PRIMARY} />
             ) : (
-              <Text className="text-accent-primary text-xs font-bold uppercase">
+              <Text className="text-action-primary-bg text-xs font-bold uppercase">
                 Import
               </Text>
             )}
@@ -131,7 +131,7 @@ export default function PodcastOpmlScreen() {
         </View>
 
         <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4"
+          className="bg-surface-card border border-border-default rounded-xl p-4"
           style={STYLE_BORDER_DEFAULT}
         >
           <View className="flex-row items-center mb-2">
@@ -149,7 +149,7 @@ export default function PodcastOpmlScreen() {
             {exporting ? (
               <ActivityIndicator size="small" color={ICON_INFO} />
             ) : (
-              <Text className="text-accent-info text-xs font-bold uppercase">
+              <Text className="text-action-info-bg text-xs font-bold uppercase">
                 Generate Export
               </Text>
             )}
@@ -159,7 +159,7 @@ export default function PodcastOpmlScreen() {
             value={exportText}
             editable={false}
             multiline
-            className="bg-bg-base border border-border-default rounded-lg p-3 text-text-secondary min-h-[180px]"
+            className="bg-surface-canvas border border-border-default rounded-lg p-3 text-text-secondary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
             placeholder="Exported XML will appear here"
             placeholderTextColor={ICON_MUTED}

@@ -26,7 +26,7 @@ export default function DictionaryScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       {/* Search Header */}
       <View
         className="p-4 border-b border-border-default"
@@ -34,7 +34,7 @@ export default function DictionaryScreen() {
       >
         <Text className="text-2xl font-bold font-serif text-text-primary mb-4">Dictionary</Text>
         <View
-          className="flex-row items-center bg-bg-surface border border-border-default rounded-xl px-3 py-2"
+          className="flex-row items-center bg-surface-card border border-border-default rounded-xl px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
         >
           <Search size={20} color={colorTokens.text.muted} />

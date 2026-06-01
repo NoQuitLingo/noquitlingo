@@ -72,10 +72,10 @@ export function PodcastSeekBar({
       onResponderTerminate={() => setPreviewMillis(null)}
       onResponderTerminationRequest={() => false}
     >
-      <View className="h-1 bg-bg-elevated rounded-full overflow-hidden">
+      <View className="h-1 bg-surface-raised rounded-full overflow-hidden">
         <View
           testID="podcast-seek-bar-fill"
-          className="h-full bg-accent-primary"
+          className="h-full bg-action-primary-bg"
           style={{ width: `${progressPercent}%` }}
         />
       </View>

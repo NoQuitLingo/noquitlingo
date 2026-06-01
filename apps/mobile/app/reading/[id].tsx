@@ -1925,7 +1925,7 @@ function ReadingScreen() {
   if (fallbackReason !== "ready") {
     return (
       <View
-        className="flex-1 justify-center items-center bg-bg-base"
+        className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <ActivityIndicator size="large" color={colorTokens.text.primary} />
@@ -1934,7 +1934,7 @@ function ReadingScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <MobileReadingToolbar
@@ -1969,7 +1969,7 @@ function ReadingScreen() {
 
       {isContentReviewMode ? (
         <View
-          className="border-b border-border-default bg-bg-surface px-4 py-3"
+          className="border-b border-border-default bg-surface-card px-4 py-3"
           style={nativeWindFallbacks.borderBottomDefault}
         >
           <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
@@ -1984,7 +1984,7 @@ function ReadingScreen() {
           </Text>
           <View className="flex-row gap-2 mt-3">
             <TouchableOpacity
-              className="flex-1 rounded-xl bg-accent-primary px-3 py-3 items-center"
+              className="flex-1 rounded-xl bg-action-primary-bg px-3 py-3 items-center"
               disabled={
                 reviewSessionId === null ||
                 isReviewSessionLoading ||
@@ -1997,7 +1997,7 @@ function ReadingScreen() {
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              className="flex-1 rounded-xl border border-border-default bg-bg-elevated px-3 py-3 items-center"
+              className="flex-1 rounded-xl border border-border-default bg-surface-raised px-3 py-3 items-center"
               style={nativeWindFallbacks.borderDefault}
               disabled={
                 reviewSessionId === null ||
@@ -2015,7 +2015,7 @@ function ReadingScreen() {
       ) : null}
 
       {/* Native Reading Renderer */}
-      <View className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+      <View className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
         {isPageReader ? (
           <NativePageReadingRenderer
             ref={pageRendererRef}
@@ -2121,7 +2121,7 @@ function ReadingScreen() {
             lookupItems.length,
             isLookupItemsLoading,
           )}
-          className="items-center gap-1 border border-r-0 border-border-default bg-bg-surface px-2 py-2"
+          className="items-center gap-1 border border-r-0 border-border-default bg-surface-card px-2 py-2"
           style={[
             nativeWindFallbacks.borderDefault,
             getReadingLookupTriggerStyle(),
@@ -2138,7 +2138,7 @@ function ReadingScreen() {
 
       {!isPageReader ? (
         <TouchableOpacity
-          className="absolute bottom-6 right-4 rounded-full border border-border-default bg-bg-elevated px-3 py-2"
+          className="absolute bottom-6 right-4 rounded-full border border-border-default bg-surface-raised px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => rendererRef.current?.jumpToSentence(0)}
         >

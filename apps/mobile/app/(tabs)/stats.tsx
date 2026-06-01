@@ -62,7 +62,7 @@ interface StudyTimeDetailData {
 
 const styles = StyleSheet.create({
   surfaceStrong: {
-    backgroundColor: rgbaToken(colorTokens.bg.surfaceRgb, 0.96),
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
   },
@@ -74,9 +74,9 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   headerBadge: {
-    backgroundColor: rgbaToken(colorTokens.semantic.infoRgb, 0.1),
+    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
     borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.semantic.infoRgb, 0.2),
+    borderColor: rgbaToken(colorTokens.status.infoRgb, 0.2),
   },
 });
 
@@ -178,12 +178,12 @@ export default function StatsScreen() {
     return (
       <SafeAreaView
         edges={["top", "left", "right"]}
-        className="flex-1 bg-bg-base"
+        className="flex-1 bg-surface-canvas"
         style={surfaceStyles.page}
       >
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={colorTokens.text.primary} />
-          <Text className="text-accent-primary text-xs font-bold tracking-[0.25em] mt-4">
+          <Text className="text-action-primary-bg text-xs font-bold tracking-[0.25em] mt-4">
             ANALYZING METRICS...
           </Text>
         </View>
@@ -223,7 +223,7 @@ export default function StatsScreen() {
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
-      className="flex-1 bg-bg-base"
+      className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
       <ScrollView
@@ -233,7 +233,7 @@ export default function StatsScreen() {
         <View className="mb-8">
           <View className="flex-row items-center gap-2 mb-2">
             <View className="px-2 py-0.5 rounded" style={styles.headerBadge}>
-              <Text className="text-accent-primary text-[10px] font-bold uppercase tracking-widest">
+              <Text className="text-action-primary-bg text-[10px] font-bold uppercase tracking-widest">
                 Analytics
               </Text>
             </View>
@@ -244,14 +244,14 @@ export default function StatsScreen() {
 
           <View className="mt-4 flex-row items-center justify-between">
             <View
-              className="flex-row rounded-xl bg-bg-elevated p-1"
+              className="flex-row rounded-xl bg-surface-raised p-1"
               style={styles.surfaceStrong}
             >
               {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                 <TouchableOpacity
                   key={option.value}
                   onPress={() => setGranularity(option.value)}
-                  className={`px-4 py-2 rounded-lg ${granularity === option.value ? "bg-accent-primary" : "bg-transparent"}`}
+                  className={`px-4 py-2 rounded-lg ${granularity === option.value ? "bg-action-primary-bg" : "bg-transparent"}`}
                 >
                   <Text
                     className={`text-xs font-mono font-bold ${granularity === option.value ? "text-text-inverse" : "text-text-muted"}`}
@@ -263,7 +263,7 @@ export default function StatsScreen() {
             </View>
 
             <TouchableOpacity
-              className="w-9 h-9 rounded-lg bg-bg-surface border border-border-default items-center justify-center"
+              className="w-9 h-9 rounded-lg bg-surface-card border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
               onPress={() => {
                 void Promise.all([
@@ -325,7 +325,7 @@ export default function StatsScreen() {
             <Text
               numberOfLines={1}
               className="text-[8px] uppercase tracking-wide mt-1"
-              style={{ color: rgbaToken(colorTokens.semantic.infoRgb, 0.8) }}
+              style={{ color: rgbaToken(colorTokens.status.infoRgb, 0.8) }}
             >
               Last {windowLabel}
             </Text>
@@ -412,7 +412,7 @@ export default function StatsScreen() {
               testID="stats-learning-trends-export"
               onPress={handleExportLearningTrends}
               disabled={exportingTrends}
-              className="flex-row items-center gap-1.5 rounded-lg border border-border-default bg-bg-elevated px-3 py-1.5"
+              className="flex-row items-center gap-1.5 rounded-lg border border-border-default bg-surface-raised px-3 py-1.5"
               style={nativeWindFallbacks.borderDefault}
               accessibilityLabel="Export Learning Trends"
             >
@@ -475,7 +475,7 @@ export default function StatsScreen() {
                   <Text className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                     {item.label}
                   </Text>
-                  <View className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated mr-3">
+                  <View className="relative h-2 flex-1 overflow-hidden rounded-full bg-surface-raised mr-3">
                     <View
                       className="absolute inset-y-0 left-0 rounded-full"
                       style={{

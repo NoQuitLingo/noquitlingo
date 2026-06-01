@@ -25,7 +25,7 @@ interface DailyStudyItem {
 
 /**
  * Daily Study Time Bar Chart
- * Uses dedicated chart palette tokens (chart-*)
+ * Uses dedicated chart palette tokens (data-series-*)
  */
 
 interface StudyTimeChartProps {
@@ -50,8 +50,8 @@ const StudyTimeTooltip = ({
     className="hidden md:block fixed z-[9999] -translate-x-1/2 pointer-events-none"
     style={{ left: position.left, top: position.top }}
   >
-    <div className="bg-bg-surface backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
-      <div className="font-bold text-accent-primary mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
+    <div className="bg-surface-card backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
+      <div className="font-bold text-action-primary-bg mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
         {day.label || day.date}
       </div>
       <div className="space-y-1.5 font-mono">
@@ -60,27 +60,27 @@ const StudyTimeTooltip = ({
           <span>{Math.round(day.total / 60)}m</span>
         </div>
         <div className="h-px bg-border w-full" />
-        <div className="flex justify-between text-chart-1">
+        <div className="flex justify-between text-data-series-1">
           <span>Reading</span>
           <span>{Math.round(day.reading / 60)}m</span>
         </div>
-        <div className="flex justify-between text-chart-3">
+        <div className="flex justify-between text-data-series-3">
           <span>Sentence</span>
           <span>{Math.round(day.sentence_study / 60)}m</span>
         </div>
-        <div className="flex justify-between text-chart-5">
+        <div className="flex justify-between text-data-series-5">
           <span>Visual</span>
           <span>{Math.round((day.visual_reading || 0) / 60)}m</span>
         </div>
-        <div className="flex justify-between text-chart-4">
+        <div className="flex justify-between text-data-series-4">
           <span>Voice</span>
           <span>{Math.round(day.voice / 60)}m</span>
         </div>
-        <div className="flex justify-between text-chart-2">
+        <div className="flex justify-between text-data-series-2">
           <span>Review</span>
           <span>{Math.round((day.review || 0) / 60)}m</span>
         </div>
-        <div className="flex justify-between text-chart-6">
+        <div className="flex justify-between text-data-series-6">
           <span>Podcast</span>
           <span>{Math.round((day.podcast || 0) / 60)}m</span>
         </div>
@@ -207,37 +207,37 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                 >
                   {/* Stacked Bar */}
                   <div
-                    className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-accent-primary/60" : ""}`}
+                    className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
                     style={{ height: `${barHeight}%` }}
                   >
                     <div
-                      className="w-full bg-chart-1"
+                      className="w-full bg-data-series-1"
                       style={{ height: `${(d.reading / safeTotal) * 100}%` }}
                     ></div>
                     <div
-                      className="w-full bg-chart-3"
+                      className="w-full bg-data-series-3"
                       style={{
                         height: `${(d.sentence_study / safeTotal) * 100}%`,
                       }}
                     ></div>
                     <div
-                      className="w-full bg-chart-5"
+                      className="w-full bg-data-series-5"
                       style={{
                         height: `${((d.visual_reading || 0) / safeTotal) * 100}%`,
                       }}
                     ></div>
                     <div
-                      className="w-full bg-chart-4"
+                      className="w-full bg-data-series-4"
                       style={{ height: `${(d.voice / safeTotal) * 100}%` }}
                     ></div>
                     <div
-                      className="w-full bg-chart-2"
+                      className="w-full bg-data-series-2"
                       style={{
                         height: `${((d.review || 0) / safeTotal) * 100}%`,
                       }}
                     ></div>
                     <div
-                      className="w-full bg-chart-6"
+                      className="w-full bg-data-series-6"
                       style={{
                         height: `${((d.podcast || 0) / safeTotal) * 100}%`,
                       }}
@@ -245,7 +245,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                   </div>
 
                   {/* Hover Highlight Overlay */}
-                  <div className="absolute inset-0 z-20 bg-bg-surface/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
+                  <div className="absolute inset-0 z-20 bg-surface-card/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
                 </button>
               );
             })}
@@ -270,27 +270,27 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
             </span>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono">
-            <div className="flex items-center justify-between text-chart-1">
+            <div className="flex items-center justify-between text-data-series-1">
               <span>Reading</span>
               <span>{Math.round(activeDay.reading / 60)}m</span>
             </div>
-            <div className="flex items-center justify-between text-chart-3">
+            <div className="flex items-center justify-between text-data-series-3">
               <span>Sentence</span>
               <span>{Math.round(activeDay.sentence_study / 60)}m</span>
             </div>
-            <div className="flex items-center justify-between text-chart-5">
+            <div className="flex items-center justify-between text-data-series-5">
               <span>Visual</span>
               <span>{Math.round((activeDay.visual_reading || 0) / 60)}m</span>
             </div>
-            <div className="flex items-center justify-between text-chart-4">
+            <div className="flex items-center justify-between text-data-series-4">
               <span>Voice</span>
               <span>{Math.round(activeDay.voice / 60)}m</span>
             </div>
-            <div className="flex items-center justify-between text-chart-2">
+            <div className="flex items-center justify-between text-data-series-2">
               <span>Review</span>
               <span>{Math.round((activeDay.review || 0) / 60)}m</span>
             </div>
-            <div className="flex items-center justify-between text-chart-6">
+            <div className="flex items-center justify-between text-data-series-6">
               <span>Podcast</span>
               <span>{Math.round((activeDay.podcast || 0) / 60)}m</span>
             </div>
@@ -301,35 +301,35 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
       {/* Legend */}
       <div className="flex flex-wrap gap-4 text-xs font-mono">
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-chart-1"></div>
+          <div className="w-3 h-3 bg-data-series-1"></div>
           <span className="text-text-muted uppercase tracking-wide">
             Reading
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-chart-3"></div>
+          <div className="w-3 h-3 bg-data-series-3"></div>
           <span className="text-text-muted uppercase tracking-wide">
             Sentence
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-chart-5"></div>
+          <div className="w-3 h-3 bg-data-series-5"></div>
           <span className="text-text-muted uppercase tracking-wide">
             Visual
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-chart-4"></div>
+          <div className="w-3 h-3 bg-data-series-4"></div>
           <span className="text-text-muted uppercase tracking-wide">Voice</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-chart-2"></div>
+          <div className="w-3 h-3 bg-data-series-2"></div>
           <span className="text-text-muted uppercase tracking-wide">
             Review
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-chart-6"></div>
+          <div className="w-3 h-3 bg-data-series-6"></div>
           <span className="text-text-muted uppercase tracking-wide">
             Podcast
           </span>

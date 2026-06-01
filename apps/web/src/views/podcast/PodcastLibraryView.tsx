@@ -245,10 +245,10 @@ export default function PodcastLibraryView() {
       {/* Import Progress Overlay */}
       {importing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/20 backdrop-blur-sm">
-          <div className="bg-bg-surface border border-border rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl">
+          <div className="bg-surface-card border border-border rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl">
             <div className="space-y-4">
               <div className="flex items-center gap-3">
-                <Loader2 className="w-6 h-6 animate-spin text-accent-primary" />
+                <Loader2 className="w-6 h-6 animate-spin text-action-primary-bg" />
                 <h3 className="text-lg font-medium text-text-primary">
                   Importing Podcasts
                 </h3>
@@ -259,13 +259,13 @@ export default function PodcastLibraryView() {
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">
                       <span className="text-text-muted">Progress</span>
-                      <span className="text-accent-primary font-mono">
+                      <span className="text-action-primary-bg font-mono">
                         {importProgress.current} / {importProgress.total}
                       </span>
                     </div>
-                    <div className="h-2 bg-bg-elevated rounded-full overflow-hidden">
+                    <div className="h-2 bg-surface-raised rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-accent-primary to-accent-secondary transition-all duration-300"
+                        className="h-full bg-gradient-to-r from-action-primary-bg to-action-secondary-bg transition-all duration-300"
                         style={{
                           width: `${(importProgress.current / importProgress.total) * 100}%`,
                         }}
@@ -295,11 +295,11 @@ export default function PodcastLibraryView() {
       {/* Import Report Modal */}
       {importReport && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/20 backdrop-blur-sm p-4">
-          <div className="bg-bg-surface border border-border rounded-2xl max-w-2xl w-full max-h-[80vh] flex flex-col shadow-2xl animate-in fade-in zoom-in duration-200">
+          <div className="bg-surface-card border border-border rounded-2xl max-w-2xl w-full max-h-[80vh] flex flex-col shadow-2xl animate-in fade-in zoom-in duration-200">
             <div className="flex items-center justify-between p-6 border-b border-border">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-semantic-warning/10 rounded-lg">
-                  <AlertTriangle className="w-6 h-6 text-semantic-warning" />
+                <div className="p-2 bg-status-warning-fg/10 rounded-lg">
+                  <AlertTriangle className="w-6 h-6 text-status-warning-fg" />
                 </div>
                 <div>
                   <h3 className="text-xl font-medium text-text-primary">
@@ -308,7 +308,7 @@ export default function PodcastLibraryView() {
                   <p className="text-sm text-text-muted">
                     {importReport.imported} imported, {importReport.skipped}{" "}
                     skipped,{" "}
-                    <span className="text-semantic-danger">
+                    <span className="text-status-error-fg">
                       {importReport.failed} failed
                     </span>
                   </p>
@@ -316,15 +316,15 @@ export default function PodcastLibraryView() {
               </div>
               <button
                 onClick={() => setImportReport(null)}
-                className="p-2 text-text-muted hover:text-text-primary hover:bg-bg-elevated rounded-lg transition-colors"
+                className="p-2 text-text-muted hover:text-text-primary hover:bg-surface-raised rounded-lg transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
-              <div className="flex items-center gap-2 text-sm text-text-muted bg-bg-elevated/50 p-4 rounded-lg">
-                <span className="text-accent-primary">Tip:</span>
+              <div className="flex items-center gap-2 text-sm text-text-muted bg-surface-raised/50 p-4 rounded-lg">
+                <span className="text-action-primary-bg">Tip:</span>
                 <span>
                   Failed feeds often require a proxy or have invalid SSL
                   certificates. We've attempted to auto-retry with relaxed
@@ -336,7 +336,7 @@ export default function PodcastLibraryView() {
                 {(importReport.errors ?? []).map((err, idx) => (
                   <div
                     key={idx}
-                    className="p-4 bg-semantic-danger/5 border border-semantic-danger/20 rounded-xl space-y-2"
+                    className="p-4 bg-status-error-fg/5 border border-status-error-fg/20 rounded-xl space-y-2"
                   >
                     <div className="flex items-start justify-between gap-4">
                       <h4 className="font-medium text-text-primary">
@@ -346,15 +346,15 @@ export default function PodcastLibraryView() {
                         href={err.rss_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs text-accent-primary hover:underline flex items-center gap-1 shrink-0"
+                        className="text-xs text-action-primary-bg hover:underline flex items-center gap-1 shrink-0"
                       >
                         RSS <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
-                    <div className="text-xs font-mono text-text-muted break-all bg-bg-elevated p-2 rounded">
+                    <div className="text-xs font-mono text-text-muted break-all bg-surface-raised p-2 rounded">
                       {err.rss_url}
                     </div>
-                    <p className="text-sm text-semantic-danger">
+                    <p className="text-sm text-status-error-fg">
                       Error: {err.error}
                     </p>
                   </div>
@@ -365,7 +365,7 @@ export default function PodcastLibraryView() {
             <div className="p-6 border-t border-border flex justify-end">
               <button
                 onClick={() => setImportReport(null)}
-                className="px-6 py-2 bg-bg-elevated hover:bg-bg-elevated/80 text-text-primary rounded-lg transition-colors font-medium"
+                className="px-6 py-2 bg-surface-raised hover:bg-surface-raised/80 text-text-primary rounded-lg transition-colors font-medium"
               >
                 Close
               </button>
@@ -376,7 +376,7 @@ export default function PodcastLibraryView() {
 
       {loading ? (
         <div className="flex items-center justify-center h-64">
-          <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
+          <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
         </div>
       ) : (
         <div className="space-y-6">
@@ -389,14 +389,14 @@ export default function PodcastLibraryView() {
             <div className="flex items-center gap-2">
               <button
                 onClick={loadFeeds}
-                className="p-2 text-text-muted hover:text-accent-primary transition-colors"
+                className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
                 title="Refresh"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
 
               <label
-                className="p-2 text-text-muted hover:text-accent-primary transition-colors cursor-pointer"
+                className="p-2 text-text-muted hover:text-action-primary-bg transition-colors cursor-pointer"
                 title="Import OPML"
                 onClick={desktopRuntime ? handleDesktopImportOPML : undefined}
               >
@@ -413,7 +413,7 @@ export default function PodcastLibraryView() {
 
               <button
                 onClick={handleExportOPML}
-                className="p-2 text-text-muted hover:text-accent-primary transition-colors"
+                className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
                 title="Export OPML"
               >
                 <Download className="w-4 h-4" />
@@ -422,7 +422,7 @@ export default function PodcastLibraryView() {
           </div>
 
           {error && (
-            <div className="p-4 bg-semantic-danger/10 border border-semantic-danger/30 rounded-lg text-semantic-danger">
+            <div className="p-4 bg-status-error-fg/10 border border-status-error-fg/30 rounded-lg text-status-error-fg">
               {error}
             </div>
           )}
@@ -430,8 +430,8 @@ export default function PodcastLibraryView() {
           {/* Empty state */}
           {feeds.length === 0 && !error && (
             <div className="text-center py-16 space-y-6">
-              <div className="inline-flex p-6 bg-gradient-to-br from-accent-primary/10 to-accent-secondary/10 rounded-2xl">
-                <Rss className="w-16 h-16 text-accent-primary" />
+              <div className="inline-flex p-6 bg-gradient-to-br from-action-primary-bg/10 to-action-secondary-bg/10 rounded-2xl">
+                <Rss className="w-16 h-16 text-action-primary-bg" />
               </div>
               <div className="space-y-2">
                 <h3 className="text-xl font-medium text-text-primary">
@@ -444,7 +444,7 @@ export default function PodcastLibraryView() {
               </div>
               <button
                 onClick={() => navigate("/podcast/search")}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-accent-primary to-accent-secondary text-text-inverse font-medium rounded-lg hover:shadow-lg hover:shadow-accent-primary/20 transition-all"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-action-primary-bg to-action-secondary-bg text-text-inverse font-medium rounded-lg hover:shadow-lg hover:shadow-action-primary-bg/20 transition-all"
               >
                 <Plus className="w-5 h-5" />
                 Find Podcasts
@@ -464,7 +464,7 @@ export default function PodcastLibraryView() {
                   <Link
                     key={feed.id}
                     to={`/podcast/feed/${feed.id}`}
-                    className="group block bg-bg-surface/95 backdrop-blur-md border border-border hover:border-accent-primary/50 transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.15)] hover:-translate-y-1"
+                    className="group block bg-surface-card/95 backdrop-blur-md border border-border hover:border-action-primary-bg/50 transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)] hover:-translate-y-1"
                   >
                   <div className="aspect-square relative overflow-hidden">
                     {coverImageUrl ? (
@@ -476,18 +476,18 @@ export default function PodcastLibraryView() {
                         className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                       />
                     ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-bg-elevated to-bg-surface flex items-center justify-center">
+                      <div className="w-full h-full bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center">
                         <Headphones className="w-12 h-12 text-text-muted" />
                       </div>
                     )}
                     {/* Dynamic Gradient Overlay */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-bg-base via-transparent to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
 
                     {/* Play Indicator */}
                     <div className="absolute bottom-4 left-4 right-4 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
-                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent-primary/20 border border-accent-primary/50 backdrop-blur-md shadow-lg">
-                        <div className="w-2 h-2 rounded-full bg-accent-primary animate-pulse" />
-                        <span className="text-[10px] font-bold tracking-wider text-accent-primary font-mono">
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-action-primary-bg/20 border border-action-primary-bg/50 backdrop-blur-md shadow-lg">
+                        <div className="w-2 h-2 rounded-full bg-action-primary-bg animate-pulse" />
+                        <span className="text-[10px] font-bold tracking-wider text-action-primary-bg font-mono">
                           VIEW FEED
                         </span>
                       </div>
@@ -496,7 +496,7 @@ export default function PodcastLibraryView() {
 
                   <div className="p-5">
                     <h3
-                      className="font-serif font-bold text-text-primary line-clamp-1 text-base mb-1.5 group-hover:text-accent-primary transition-colors"
+                      className="font-serif font-bold text-text-primary line-clamp-1 text-base mb-1.5 group-hover:text-action-primary-bg transition-colors"
                       title={feed.title}
                     >
                       {feed.title}
@@ -505,7 +505,7 @@ export default function PodcastLibraryView() {
                       {feed.author || "Unknown Author"}
                     </p>
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-1 rounded bg-bg-surface border border-border text-[10px] font-mono text-text-muted group-hover:text-text-secondary transition-colors">
+                      <span className="px-2 py-1 rounded bg-surface-card border border-border text-[10px] font-mono text-text-muted group-hover:text-text-secondary transition-colors">
                         {feed.episode_count || 0} EPS
                       </span>
                     </div>

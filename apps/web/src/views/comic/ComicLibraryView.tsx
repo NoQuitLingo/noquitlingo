@@ -139,10 +139,10 @@ export default function ComicLibraryView() {
   );
 
   return (
-    <div className="h-safe-viewport overflow-hidden bg-bg-base text-text-primary flex flex-col">
+    <div className="h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary flex flex-col">
       <AppTopNav activeTab="home" onHomeClick={() => navigate("/nav")} />
       <main className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         <div className="relative z-10 mx-auto w-full max-w-6xl px-5 py-8 lg:px-10">
           <div className="mb-6 flex items-center justify-between gap-3">
             <button
@@ -156,7 +156,7 @@ export default function ComicLibraryView() {
             <button
               type="button"
               onClick={() => void loadComics("retry")}
-              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-surface px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-bg-elevated hover:text-text-primary"
+              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
@@ -164,7 +164,7 @@ export default function ComicLibraryView() {
           </div>
 
           <div className="mb-8">
-            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
               <Images className="h-3.5 w-3.5" />
               Visual Reading
             </p>
@@ -177,8 +177,8 @@ export default function ComicLibraryView() {
           </div>
 
           {loading ? (
-            <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-bg-surface/95 p-4 text-sm text-text-muted shadow-xl backdrop-blur-xl">
-              <Loader2 className="h-4 w-4 animate-spin text-accent-primary" />
+            <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-4 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+              <Loader2 className="h-4 w-4 animate-spin text-action-primary-bg" />
               Loading comics...
             </div>
           ) : error ? (
@@ -190,7 +190,7 @@ export default function ComicLibraryView() {
               <button
                 type="button"
                 onClick={() => void loadComics("retry")}
-                className="mt-4 inline-flex items-center gap-2 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
               >
                 <RefreshCw className="h-4 w-4" />
                 Retry catalog load
@@ -198,7 +198,7 @@ export default function ComicLibraryView() {
             </div>
           ) : items.length === 0 ? (
             <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-action-primary-bg">
                 <Images className="h-6 w-6" />
               </div>
               <p className="text-base font-bold text-text-primary">
@@ -247,13 +247,13 @@ export default function ComicLibraryView() {
                                   className="absolute inset-0 h-full w-full object-cover"
                                 />
                               ) : (
-                                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.32),transparent_42%)]" />
+                                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
                               )}
-                              <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/30 via-transparent to-bg-elevated/35" />
-                              <div className="absolute left-2 top-2 rounded-full border border-border-default bg-bg-surface/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
+                              <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/30 via-transparent to-surface-raised/35" />
+                              <div className="absolute left-2 top-2 rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
                                 {stateLabel[state]}
                               </div>
-                              <div className="absolute right-2 top-2 rounded-full border border-border-default bg-bg-surface/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
+                              <div className="absolute right-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
                                 {item.format || "Comic"}
                               </div>
                               <div className="absolute inset-x-3 bottom-3 flex items-end justify-between text-text-inverse">
@@ -261,7 +261,7 @@ export default function ComicLibraryView() {
                                   {titleGlyph(title)}
                                 </span>
                                 {item.page_count && item.page_count > 0 ? (
-                                  <span className="rounded-full bg-accent-primary/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
+                                  <span className="rounded-full bg-action-primary-bg/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
                                     {item.page_count} pages
                                   </span>
                                 ) : null}
@@ -282,15 +282,15 @@ export default function ComicLibraryView() {
                                 </p>
                               ) : null}
                               {progress && state === "continue" ? (
-                                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-bg-elevated">
+                                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-raised">
                                   <div
-                                    className="h-full rounded-full bg-accent-primary"
+                                    className="h-full rounded-full bg-action-primary-bg"
                                     style={{ width: `${Math.max(progress.percent, 4)}%` }}
                                   />
                                 </div>
                               ) : null}
                               {canOpen ? (
-                                <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-accent-primary">
+                                <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-action-primary-bg">
                                   {state === "completed"
                                     ? "Reread"
                                     : state === "continue"

@@ -41,7 +41,7 @@ export const renderHighlightedText = (text: string, highlights: Set<string>) => 
     return (
       <Text
         key={`${normalized}-${index}`}
-        className="bg-accent-primary/10 text-text-primary"
+        className="bg-action-primary-bg/10 text-text-primary"
       >
         {part}
       </Text>

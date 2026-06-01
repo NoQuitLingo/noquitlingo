@@ -515,7 +515,7 @@ const DeepgramVoiceAgent = () => {
                   System Prompt
                 </label>
                 <textarea
-                  className="w-full text-xs p-2 bg-bg-base border border-border rounded resize-none"
+                  className="w-full text-xs p-2 bg-surface-canvas border border-border rounded resize-none"
                   value={config.system_prompt}
                   onChange={(e) =>
                     setConfig({ ...config, system_prompt: e.target.value })
@@ -530,7 +530,7 @@ const DeepgramVoiceAgent = () => {
                 </label>
                 <input
                   type="text"
-                  className="w-full text-xs p-2 bg-bg-base border border-border rounded"
+                  className="w-full text-xs p-2 bg-surface-canvas border border-border rounded"
                   value={config.greeting}
                   onChange={(e) =>
                     setConfig({ ...config, greeting: e.target.value })
@@ -549,7 +549,7 @@ const DeepgramVoiceAgent = () => {
                 </div>
                 <button
                   type="button"
-                  className={`relative w-10 h-5 rounded-full transition-colors ${config.functions_enabled ? "bg-semantic-info" : "bg-bg-elevated/50"}`}
+                  className={`relative w-10 h-5 rounded-full transition-colors ${config.functions_enabled ? "bg-status-info-fg" : "bg-surface-raised/50"}`}
                   onClick={() =>
                     setConfig({
                       ...config,
@@ -559,7 +559,7 @@ const DeepgramVoiceAgent = () => {
                   disabled={isActive}
                 >
                   <span
-                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-light-surface transition-transform ${config.functions_enabled ? "translate-x-5" : "translate-x-0"}`}
+                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-surface-raised transition-transform ${config.functions_enabled ? "translate-x-5" : "translate-x-0"}`}
                   />
                 </button>
               </div>
@@ -589,7 +589,7 @@ const DeepgramVoiceAgent = () => {
               )}
 
               {error && (
-                <div className="text-semantic-danger text-xs p-2 bg-semantic-danger/10 rounded">
+                <div className="text-status-error-fg text-xs p-2 bg-status-error-fg/10 rounded">
                   {error}
                 </div>
               )}
@@ -622,7 +622,7 @@ const DeepgramVoiceAgent = () => {
           <Card title="Live Conversation" className="h-full flex flex-col">
             <div
               ref={chatContainerRef}
-              className="flex-grow overflow-y-auto space-y-3 p-4 bg-bg-base rounded-md min-h-[400px] max-h-[500px]"
+              className="flex-grow overflow-y-auto space-y-3 p-4 bg-surface-canvas rounded-md min-h-[400px] max-h-[500px]"
             >
               {messages.length === 0 && (
                 <div className="text-center text-text-muted/30 py-10">
@@ -637,7 +637,7 @@ const DeepgramVoiceAgent = () => {
                 if (msg.role === "function") {
                   return (
                     <div key={i} className="flex justify-center">
-                      <div className="max-w-[90%] rounded-lg p-2 bg-accent-secondary/10 border border-accent-secondary/30 text-accent-secondary">
+                      <div className="max-w-[90%] rounded-lg p-2 bg-action-secondary-bg/10 border border-action-secondary-bg/30 text-action-secondary-bg">
                         <div className="flex items-center gap-2 text-xs">
                           <Wrench size={12} />
                           <span className="font-mono truncate">
@@ -660,8 +660,8 @@ const DeepgramVoiceAgent = () => {
                     <div
                       className={`max-w-[80%] rounded-lg p-3 ${
                         msg.role === "user"
-                          ? "bg-bg-elevated/50 border border-border/10 text-text-primary"
-                          : "bg-semantic-info/5 border border-semantic-info/20 text-semantic-info"
+                          ? "bg-surface-raised/50 border border-border/10 text-text-primary"
+                          : "bg-status-info-fg/5 border border-status-info-fg/20 text-status-info-fg"
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">
@@ -681,7 +681,7 @@ const DeepgramVoiceAgent = () => {
               {/* Live pending transcript */}
               {pendingTranscript && (
                 <div className="flex justify-end">
-                  <div className="max-w-[80%] rounded-lg p-3 bg-bg-elevated/50 border border-border/20 border-dashed text-text-primary/70 animate-pulse">
+                  <div className="max-w-[80%] rounded-lg p-3 bg-surface-raised/50 border border-border/20 border-dashed text-text-primary/70 animate-pulse">
                     <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">
                       <User size={12} />
                       <span>SPEAKING...</span>

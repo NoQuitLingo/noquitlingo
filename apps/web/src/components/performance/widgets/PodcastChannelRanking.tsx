@@ -39,20 +39,20 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
   );
 
   function rankAccentClass(index: number): string {
-    if (index === 0) return "from-chart-2/40 to-chart-2/20 border-chart-2/45";
+    if (index === 0) return "from-data-series-2/40 to-data-series-2/20 border-data-series-2/45";
     if (index === 1)
-      return "from-accent-secondary/35 to-accent-secondary/15 border-accent-secondary/35";
-    if (index === 2) return "from-chart-1/35 to-chart-1/15 border-chart-1/35";
-    return "from-bg-elevated to-bg-surface border-border-default";
+      return "from-action-secondary-bg/35 to-action-secondary-bg/15 border-action-secondary-bg/35";
+    if (index === 2) return "from-data-series-1/35 to-data-series-1/15 border-data-series-1/35";
+    return "from-surface-raised to-surface-card border-border-default";
   }
 
   return (
     <div className="space-y-3.5">
-      <div className="flex items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-4 py-2.5">
+      <div className="flex items-center justify-between rounded-xl border border-border-default bg-surface-raised px-4 py-2.5">
         <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
           Top Channels
         </span>
-        <span className="text-xs font-mono font-bold text-chart-6">
+        <span className="text-xs font-mono font-bold text-data-series-6">
           {formatDuration(totalSeconds)} total
         </span>
       </div>
@@ -68,9 +68,9 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
         return (
           <div
             key={channel.feed_id}
-            className="group relative overflow-hidden rounded-2xl border border-border-default bg-bg-surface px-3.5 py-3 transition-all duration-300 hover:border-chart-6/35 hover:bg-bg-elevated"
+            className="group relative overflow-hidden rounded-2xl border border-border-default bg-surface-card px-3.5 py-3 transition-all duration-300 hover:border-data-series-6/35 hover:bg-surface-raised"
           >
-            <div className="pointer-events-none absolute -right-10 -top-10 h-24 w-24 rounded-full bg-chart-6/10 blur-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+            <div className="pointer-events-none absolute -right-10 -top-10 h-24 w-24 rounded-full bg-data-series-6/10 blur-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
             <div className="mb-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0 flex items-center gap-2.5">
@@ -80,7 +80,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
                   {index + 1}
                 </span>
 
-                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border-default bg-bg-elevated">
+                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border-default bg-surface-raised">
                   {channel.image_url ? (
                     <img
                       src={channel.image_url}
@@ -103,7 +103,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
               </div>
 
               <div className="shrink-0 text-right">
-                <div className="text-xs font-mono font-bold text-chart-6">
+                <div className="text-xs font-mono font-bold text-data-series-6">
                   {formatDuration(channel.total_seconds)}
                 </div>
                 <div className="text-[10px] font-mono text-text-muted">
@@ -112,9 +112,9 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
               </div>
             </div>
 
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg-elevated">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-raised">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-chart-6/80 via-chart-6 to-chart-1/80 shadow-[0_0_12px_rgba(var(--color-chart-6-rgb),0.45)] transition-all duration-500"
+                className="h-full rounded-full bg-gradient-to-r from-data-series-6/80 via-data-series-6 to-data-series-1/80 shadow-[0_0_12px_rgba(var(--color-data-series-6-rgb),0.45)] transition-all duration-500"
                 style={{ width: `${barWidth}%` }}
               />
             </div>

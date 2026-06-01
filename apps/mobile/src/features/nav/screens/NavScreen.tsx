@@ -932,7 +932,7 @@ export default function NavScreen() {
   const collectionHeader = activeCollection ? (
     <>
       <TouchableOpacity
-        className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-bg-surface flex-row items-center"
+        className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-surface-card flex-row items-center"
         style={nativeWindFallbacks.borderDefault}
         onPress={goBack}
       >
@@ -959,7 +959,7 @@ export default function NavScreen() {
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
-      className="flex-1 bg-bg-base"
+      className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
       <MobileNavBackdrop />
@@ -987,7 +987,7 @@ export default function NavScreen() {
           <NavHomeLoadingSkeleton contentWidth={contentWidth} />
         ) : error ? (
           <View
-            className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-2"
+            className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary font-semibold">
@@ -997,7 +997,7 @@ export default function NavScreen() {
               {error instanceof Error ? error.message : "Please retry."}
             </Text>
             <TouchableOpacity
-              className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+              className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
               onPress={() => {
                 refetchDashboardData();
@@ -1039,7 +1039,7 @@ export default function NavScreen() {
                 <NavHomeEntrance index={0}>
                   <View className="mb-5 mt-3">
                     <View
-                      className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
+                      className="self-start rounded-full border border-border-default bg-surface-raised px-3 py-1"
                       style={nativeWindFallbacks.borderDefault}
                     >
                       <Text className="text-text-muted text-[10px] uppercase font-bold">
@@ -1137,7 +1137,7 @@ export default function NavScreen() {
                             <View className="mt-2 h-7">
                               {item.sourceCollectionId && item.sourceId ? (
                                 <TouchableOpacity
-                                  className="self-start rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 flex-row items-center"
+                                  className="self-start rounded-full border border-border-default bg-surface-raised px-2.5 py-1 flex-row items-center"
                                   style={nativeWindFallbacks.borderDefault}
                                   onPress={() => openSourceFromContinue(item)}
                                 >
@@ -1170,7 +1170,7 @@ export default function NavScreen() {
                     <NavHomeCollectionLoadingSkeleton />
                   ) : homeSourcesError ? (
                     <View
-                      className="bg-bg-surface border border-border-default rounded-2xl p-4"
+                      className="bg-surface-card border border-border-default rounded-2xl p-4"
                       style={nativeWindFallbacks.borderDefault}
                     >
                       <Text className="text-text-primary font-semibold">
@@ -1182,7 +1182,7 @@ export default function NavScreen() {
                           : "Please retry."}
                       </Text>
                       <TouchableOpacity
-                        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                         style={nativeWindFallbacks.borderDefault}
                         onPress={() => {
                           void sourceSummaryQuery.refetch();
@@ -1267,7 +1267,7 @@ export default function NavScreen() {
               ) : null
             ) : collectionSourcesError ? (
               <View
-                className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
+                className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary font-semibold">
@@ -1279,7 +1279,7 @@ export default function NavScreen() {
                     : "Please retry."}
                 </Text>
                 <TouchableOpacity
-                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() => {
                     void sourcesQuery.refetch();
@@ -1292,7 +1292,7 @@ export default function NavScreen() {
               </View>
             ) : collectionSources[activeCollectionId].length === 0 ? (
               <View
-                className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
+                className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary font-semibold">
@@ -1306,7 +1306,7 @@ export default function NavScreen() {
                     : "Open Sources to subscribe or download this collection."}
                 </Text>
                 <TouchableOpacity
-                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
                     openPath(
@@ -1386,7 +1386,7 @@ export default function NavScreen() {
         activeCollectionId ? (
           <>
             <TouchableOpacity
-              className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-bg-surface flex-row items-center"
+              className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-surface-card flex-row items-center"
               style={nativeWindFallbacks.borderDefault}
               onPress={goBack}
             >
@@ -1402,7 +1402,7 @@ export default function NavScreen() {
               ) : null
             ) : collectionSourcesError ? (
               <View
-                className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
+                className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary font-semibold">
@@ -1414,7 +1414,7 @@ export default function NavScreen() {
                     : "Please retry."}
                 </Text>
                 <TouchableOpacity
-                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() => {
                     void sourcesQuery.refetch();
@@ -1427,7 +1427,7 @@ export default function NavScreen() {
               </View>
             ) : (
               <View
-                className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
+                className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary font-semibold">
@@ -1448,7 +1448,7 @@ export default function NavScreen() {
         activeCollectionId ? (
           <>
             <TouchableOpacity
-              className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-bg-surface flex-row items-center"
+              className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-surface-card flex-row items-center"
               style={nativeWindFallbacks.borderDefault}
               onPress={goBack}
             >
@@ -1459,7 +1459,7 @@ export default function NavScreen() {
             </TouchableOpacity>
 
             <View
-              className="bg-bg-surface border border-border-default rounded-2xl p-4 mb-6"
+              className="bg-surface-card border border-border-default rounded-2xl p-4 mb-6"
               style={nativeWindFallbacks.borderDefault}
             >
               <View className="w-[108px] self-center">
@@ -1482,7 +1482,7 @@ export default function NavScreen() {
 
               <View className="mt-4">
                 <View
-                  className="self-start rounded-full border border-border-default bg-bg-elevated px-2.5 py-1"
+                  className="self-start rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-muted text-[10px] uppercase font-bold">
@@ -1515,7 +1515,7 @@ export default function NavScreen() {
 
             {activeSource.isProblem ? (
               <View
-                className="mb-4 rounded-2xl border border-border-default bg-bg-surface p-4"
+                className="mb-4 rounded-2xl border border-border-default bg-surface-card p-4"
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary text-sm font-bold">
@@ -1543,7 +1543,7 @@ export default function NavScreen() {
                     style={{ width: modeCardWidth + 8 }}
                   >
                     <TouchableOpacity
-                      className="bg-bg-surface border border-border-default rounded-2xl px-4 py-4"
+                      className="bg-surface-card border border-border-default rounded-2xl px-4 py-4"
                       style={nativeWindFallbacks.borderDefault}
                       onPress={() => {
                         trackEvent({
@@ -1557,7 +1557,7 @@ export default function NavScreen() {
                         openPath(mode.path, "source_mode");
                       }}
                     >
-                      <View className="w-9 h-9 rounded-full bg-bg-elevated items-center justify-center mb-3">
+                      <View className="w-9 h-9 rounded-full bg-surface-raised items-center justify-center mb-3">
                         <Icon size={16} color={COLOR_ICON_MUTED} />
                       </View>
                       <Text

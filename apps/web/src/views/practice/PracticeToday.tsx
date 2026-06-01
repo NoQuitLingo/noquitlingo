@@ -88,12 +88,12 @@ export default function PracticeToday({
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex min-w-0 flex-col gap-5">
         {!activeSession && starting ? (
-          <section className="rounded-[2rem] border border-border bg-bg-surface/95 p-5 shadow-sm md:p-6">
+          <section className="rounded-[2rem] border border-border bg-surface-card/95 p-5 shadow-sm md:p-6">
             <div className="flex items-start gap-3">
-              <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-sm font-semibold text-accent-primary">
+              <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-sm font-semibold text-action-primary-bg">
                 L
               </div>
-              <div className="min-w-0 rounded-[1.5rem] border border-border bg-bg-elevated px-4 py-3">
+              <div className="min-w-0 rounded-[1.5rem] border border-border bg-surface-raised px-4 py-3">
                 <p className="text-xs uppercase tracking-[0.22em] text-text-muted">
                   Practice coach
                 </p>
@@ -106,7 +106,7 @@ export default function PracticeToday({
         ) : null}
 
         {error ? (
-          <p className="rounded-2xl border border-border bg-bg-surface p-4 text-sm text-semantic-danger">
+          <p className="rounded-2xl border border-border bg-surface-card p-4 text-sm text-status-error-fg">
             {error}
           </p>
         ) : null}

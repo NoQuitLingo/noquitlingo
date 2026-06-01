@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -180,11 +180,30 @@ test("Style Dictionary config wires token sources to generated platforms", async
     "tokens/primitive/**/*.json",
     "tokens/semantic/**/*.json",
     "tokens/component/**/*.json",
+    "tokens/engineering/**/*.json",
   ]);
   assert.ok(Object.keys(styleDictionaryConfig.platforms).length > 0);
   assert.ok(styleDictionaryConfig.platforms.css.files.length > 0);
   assert.ok(styleDictionaryConfig.platforms.rn.files.length > 0);
   assert.ok(styleDictionaryConfig.platforms.tailwind.files.length > 0);
+});
+
+test("component token sources cover reusable V2 component decisions", async () => {
+  const componentDir = new URL("../../tokens/component/", import.meta.url);
+  const componentFiles = new Set(await readdir(componentDir));
+
+  for (const file of [
+    "button.json",
+    "card.json",
+    "input.json",
+    "badge.json",
+    "reader.json",
+    "podcast.json",
+    "review.json",
+    "transcript.json",
+  ]) {
+    assert.equal(componentFiles.has(file), true, file);
+  }
 });
 
 test("token validation rejects platform token files", async () => {
@@ -211,6 +230,94 @@ test("token validation rejects unexpected token directories", async () => {
     () => validateTokenRoot(root),
     /unexpected token directories/,
   );
+
+  await rm(root, { recursive: true, force: true });
+});
+
+test("token validation allows engineering token sources", async () => {
+  const root = await createFixtureTokenRoot();
+  await writeJson(join(root, "tokens", "engineering", "nativewind.json"), {
+    engineering: {
+      nativeWindFallbacks: {
+        primarySoft: {
+          backgroundColor: token("{color.action.primary.bg}", "color"),
+        },
+      },
+    },
+  });
+
+  await assert.doesNotReject(() => validateTokenRoot(root));
+
+  await rm(root, { recursive: true, force: true });
+});
+
+test("token loading inherits group-level com.lumoralingo extensions", async () => {
+  const root = await createFixtureTokenRoot();
+  await writeJson(join(root, "tokens", "engineering", "nativewind.json"), {
+    engineering: {
+      nativeWindFallbacks: {
+        primarySoft: {
+          $extensions: {
+            "com.lumoralingo": {
+              visibility: "engineering",
+              opacity: 0.25,
+            },
+          },
+          backgroundColor: token("{color.action.primary.bg}", "color"),
+        },
+      },
+    },
+  });
+
+  const model = await loadTokenModel(root);
+  const inheritedToken = model.tokens.find(
+    (entry) =>
+      entry.path.join(".") ===
+      "engineering.nativeWindFallbacks.primarySoft.backgroundColor",
+  );
+
+  assert.equal(
+    inheritedToken.extensions["com.lumoralingo"].visibility,
+    "engineering",
+  );
+  assert.equal(inheritedToken.extensions["com.lumoralingo"].opacity, 0.25);
+
+  await rm(root, { recursive: true, force: true });
+});
+
+test("leaf com.lumoralingo extensions override group-level metadata", async () => {
+  const root = await createFixtureTokenRoot();
+  await writeJson(join(root, "tokens", "engineering", "nativewind.json"), {
+    engineering: {
+      nativeWindFallbacks: {
+        primarySoft: {
+          $extensions: {
+            "com.lumoralingo": {
+              visibility: "engineering",
+              opacity: 0.1,
+            },
+          },
+          backgroundColor: {
+            $value: "{color.action.primary.bg}",
+            $type: "color",
+            $extensions: {
+              "com.lumoralingo": { opacity: 0.3 },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const model = await loadTokenModel(root);
+  const overriddenToken = model.tokens.find(
+    (entry) =>
+      entry.path.join(".") ===
+      "engineering.nativeWindFallbacks.primarySoft.backgroundColor",
+  );
+
+  assert.equal(overriddenToken.extensions["com.lumoralingo"].visibility, "engineering");
+  assert.equal(overriddenToken.extensions["com.lumoralingo"].opacity, 0.3);
 
   await rm(root, { recursive: true, force: true });
 });
@@ -252,6 +359,33 @@ test("token validation rejects semantic color aliases to semantic tokens", async
   await assert.rejects(
     () => validateTokenRoot(root),
     /semantic tokens must alias primitive tokens/,
+  );
+
+  await rm(root, { recursive: true, force: true });
+});
+
+test("token validation rejects component aliases to primitive color ramps", async () => {
+  const root = await createFixtureTokenRoot();
+  await writeJson(join(root, "tokens", "primitive", "brand.json"), {
+    color: {
+      brand: {
+        primary: {
+          "500": token("#111827", "color"),
+        },
+      },
+    },
+  });
+  await writeJson(join(root, "tokens", "component", "surface.json"), {
+    component: {
+      surface: {
+        card: token("{color.brand.primary.500}", "color"),
+      },
+    },
+  });
+
+  await assert.rejects(
+    () => validateTokenRoot(root),
+    /component color tokens must alias semantic tokens/,
   );
 
   await rm(root, { recursive: true, force: true });
@@ -329,18 +463,81 @@ test("token loading rejects duplicate token paths", async () => {
   const root = await createFixtureTokenRoot();
   await writeJson(join(root, "tokens", "semantic", "duplicate.json"), {
     color: {
-      bg: {
-        base: token("{color.core.white}", "color"),
+      surface: {
+        canvas: token("{color.core.white}", "color"),
       },
     },
   });
 
   await assert.rejects(
     () => loadTokenModel(root),
-    /Duplicate token path: color\.bg\.base/,
+    /Duplicate token path: color\.surface\.canvas/,
   );
 
   await rm(root, { recursive: true, force: true });
+});
+
+test("semantic neutral-facing colors alias the single neutral ramp", async () => {
+  const model = await loadTokenModel();
+
+  assert.equal(model.byName.has(["color", "palette", "slate", "50"].join(".")), false);
+  assert.equal(model.byName.get("color.surface.canvas")?.value, "{color.neutral.100}");
+  assert.equal(model.byName.get("color.surface.subtle")?.value, "{color.neutral.150}");
+  assert.equal(model.byName.get("color.surface.card")?.value, "{color.neutral.50}");
+  assert.equal(model.byName.get("color.surface.inverse")?.value, "{color.neutral.950}");
+  assert.equal(model.byName.get("color.text.primary")?.value, "{color.neutral.900}");
+  assert.equal(model.byName.get("color.text.secondary")?.value, "{color.neutral.700}");
+  assert.equal(model.byName.get("color.text.muted")?.value, "{color.neutral.600}");
+  assert.equal(model.byName.get("color.border.default")?.value, "{color.neutral.250}");
+  assert.equal(model.byName.get("color.border.subtle")?.value, "{color.neutral.200}");
+  assert.equal(model.byName.get("color.border.hover")?.value, "{color.neutral.900}");
+});
+
+test("semantic color taxonomy uses V2 namespaces", async () => {
+  const model = await loadTokenModel();
+  const paths = new Set(model.tokens.map((entry) => entry.path.join(".")));
+
+  const removedNamespaces = ["bg", "accent", "semantic", "study", "chart", "neon"];
+  for (const path of paths) {
+    for (const namespace of removedNamespaces) {
+      assert.equal(path.startsWith(`color.${namespace}.`), false, path);
+    }
+    assert.equal(path.startsWith(`${["color", "palette"].join(".")}.`), false, path);
+    assert.equal(path.startsWith("glass."), false, path);
+    assert.equal(path.startsWith("surface.1"), false, path);
+    assert.equal(path.startsWith("surface.2"), false, path);
+    assert.equal(path.startsWith("color.category.orange"), false, path);
+    assert.equal(path.startsWith("color.category.blue"), false, path);
+  }
+
+  for (const requiredPath of [
+    "color.surface.canvas",
+    "color.surface.card",
+    "color.surface.raised",
+    "color.surface.glass",
+    "color.surface.glassHover",
+    "color.action.primary.bg",
+    "color.action.destructive.bg",
+    "color.status.info.fg",
+    "color.status.error.fg",
+    "color.focus.ring",
+    "color.focus.ringOffset",
+    "color.learning.lookup.bg",
+    "color.learning.dictionaryMatch.bg",
+    "color.learning.mastered.bg",
+    "color.learning.reviewDue.bg",
+    "color.learning.reviewOverdue.bg",
+    "color.learning.transcriptCurrent.bg",
+    "color.learning.audioActiveLine.bg",
+    "color.learning.grammar.past",
+    "color.data.series.1",
+    "color.data.series.8",
+    "color.data.heatmap.5",
+    "color.category.reading.bg",
+    "color.category.voice.bg",
+  ]) {
+    assert.equal(paths.has(requiredPath), true, requiredPath);
+  }
 });
 
 test("generated files include web, tailwind, rn, nativewind, and docs outputs", async () => {
@@ -356,13 +553,13 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.equal(typeof shadowToken.resolvedValue, "object");
   const requiredSurfacePaths = [
-    "component.surfaceStyles.appRoot.background",
-    "component.surfaceStyles.page.background",
-    "component.surfaceStyles.pageBackground.background",
-    "component.surfaceStyles.card.background",
-    "component.surfaceStyles.card.border",
-    "component.surfaceStyles.input.background",
-    "component.surfaceStyles.headerBorder.borderBottom",
+    "engineering.rn.surfaceStyles.appRoot.background",
+    "engineering.rn.surfaceStyles.page.background",
+    "engineering.rn.surfaceStyles.pageBackground.background",
+    "engineering.rn.surfaceStyles.card.background",
+    "engineering.rn.surfaceStyles.card.border",
+    "engineering.rn.surfaceStyles.input.background",
+    "engineering.rn.surfaceStyles.headerBorder.borderBottom",
   ];
   for (const path of requiredSurfacePaths) {
     assert.ok(
@@ -376,7 +573,14 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     tokenUtilsSource,
-    /buildComponentStyleObject\(model, "component\.surfaceStyles"\)/,
+    /buildComponentStyleObject\(model, "engineering\.rn\.surfaceStyles"\)/,
+  );
+  assert.ok(
+    model.tokens.some(
+      (token) =>
+        token.path.join(".") ===
+        "engineering.nativeWindFallbacks.primarySoft.backgroundColor",
+    ),
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
@@ -384,19 +588,33 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
-    /--color-bg-base: #f4f5f7;/,
+    /--color-surface-canvas: #f4f5f7;/,
+  );
+  assert.match(
+    generatedFiles.get("css/variables.css"),
+    /--color-neutral-50: #f9fafb;/,
+  );
+  assert.doesNotMatch(generatedFiles.get("css/variables.css"), /--glass-/);
+  assert.doesNotMatch(generatedFiles.get("css/variables.css"), /--surface-[12]/);
+  assert.doesNotMatch(
+    generatedFiles.get("docs/tokens.table.json"),
+    /color\.palette\.slate/,
+  );
+  assert.doesNotMatch(
+    generatedFiles.get("docs/tokens.table.json"),
+    /color\.palette\./,
   );
   assert.match(
     generatedFiles.get("css/variables.rgb.css"),
-    /--color-bg-base-rgb: 244 245 247;/,
+    /--color-surface-canvas-rgb: 244 245 247;/,
   );
   assert.match(
     generatedFiles.get("tailwind/preset.cjs"),
-    /rgb\(var\(--color-bg-base-rgb\) \/ <alpha-value>\)/,
+    /rgb\(var\(--color-surface-canvas-rgb\) \/ <alpha-value>\)/,
   );
   assert.match(
     generatedFiles.get("tailwind/preset.cjs"),
-    /rgb\(var\(--color-light-surface-rgb\) \/ <alpha-value>\)/,
+    /rgb\(var\(--color-focus-ring-rgb\) \/ <alpha-value>\)/,
   );
   assert.match(generatedFiles.get("tailwind/preset.mjs"), /export default/);
   assert.match(
@@ -415,8 +633,27 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /colorTokens/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /blackRgb/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /whiteRgb/);
-  assert.match(generatedFiles.get("rn/index.js"), /highlightBg/);
+  assert.match(generatedFiles.get("rn/index.js"), /wordHighlightBg/);
   assert.match(generatedFiles.get("rn/index.js"), /infoContainer/);
+  assert.match(generatedFiles.get("rn/index.js"), /surface/);
+  assert.match(generatedFiles.get("rn/index.js"), /action/);
+  assert.match(generatedFiles.get("rn/index.js"), /status/);
+  assert.match(generatedFiles.get("rn/index.js"), /learning/);
+  assert.match(generatedFiles.get("rn/index.js"), /overlay/);
+  assert.match(generatedFiles.get("rn/index.js"), /strong/);
+  assert.doesNotMatch(generatedFiles.get("rn/index.js"), /overlay:\s*{[^}]*black/);
+  assert.match(generatedFiles.get("rn/index.js"), /focus/);
+  assert.match(generatedFiles.get("rn/index.d.ts"), /readonly focus/);
+  assert.match(generatedFiles.get("rn/index.js"), /brand/);
+  assert.match(generatedFiles.get("rn/index.js"), /hue/);
+  assert.match(generatedFiles.get("rn/index.js"), /alpha/);
+  assert.match(generatedFiles.get("rn/index.d.ts"), /readonly brand/);
+  assert.match(generatedFiles.get("rn/index.d.ts"), /readonly hue/);
+  assert.match(generatedFiles.get("rn/index.d.ts"), /readonly alpha/);
+  assert.doesNotMatch(generatedFiles.get("rn/index.d.ts"), /readonly bg/);
+  assert.doesNotMatch(generatedFiles.get("rn/index.d.ts"), /readonly accent/);
+  assert.doesNotMatch(generatedFiles.get("rn/index.d.ts"), /readonly semantic/);
+  assert.doesNotMatch(generatedFiles.get("rn/index.d.ts"), /readonly study/);
   assert.match(generatedFiles.get("rn/status.js"), /statusStyles/);
   assert.match(generatedFiles.get("rn/surfaces.js"), /surfaceStyles/);
   assert.match(generatedFiles.get("rn/shadows.js"), /shadowTokens/);
@@ -473,6 +710,30 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     assert.ok(Object.hasOwn(docsRow, field), field);
   }
   const manifest = JSON.parse(generatedFiles.get("docs/tokens.manifest.json"));
+  assert.ok(manifest.editableRoots.includes("engineering"));
+  assert.equal(
+    docsRows
+      .find((row) => row.path === "component.card.glass.bg")
+      ?.generatedOutputs.includes("nativewind"),
+    false,
+  );
+  assert.equal(
+    docsRows
+      .find(
+        (row) =>
+          row.path ===
+          "engineering.nativeWindFallbacks.primarySoft.backgroundColor",
+      )
+      ?.generatedOutputs.includes("nativewind"),
+    true,
+  );
+  assert.equal(
+    docsRows.find(
+      (row) =>
+        row.path === "engineering.nativeWindFallbacks.primarySoft.backgroundColor",
+    )?.layer,
+    "engineering",
+  );
   for (const field of [
     "generatedAt",
     "tokenCount",
@@ -495,7 +756,7 @@ function token($value, $type = "color") {
 
 async function createFixtureTokenRoot(options = {}) {
   const root = await mkdtemp(join(tmpdir(), "lumoralingo-ui-tokens-"));
-  const componentCardValue = options.componentCardValue ?? "{color.bg.base}";
+  const componentCardValue = options.componentCardValue ?? "{color.surface.card}";
   const semanticSuccessValue =
     options.semanticSuccessValue ?? "{color.core.black}";
   const spacingValue = options.spacingValue ?? "4px";
@@ -510,17 +771,22 @@ async function createFixtureTokenRoot(options = {}) {
   });
   await writeJson(join(root, "tokens", "semantic", "color.json"), {
     color: {
-      bg: {
-        base: token("{color.core.white}", "color"),
+      surface: {
+        canvas: token("{color.core.white}", "color"),
+        card: token("{color.core.white}", "color"),
       },
       text: {
         primary: token("{color.core.black}", "color"),
       },
-      accent: {
-        primary: token("{color.core.black}", "color"),
+      action: {
+        primary: {
+          bg: token("{color.core.black}", "color"),
+        },
       },
-      semantic: {
-        success: token(semanticSuccessValue, "color"),
+      status: {
+        success: {
+          bg: token(semanticSuccessValue, "color"),
+        },
       },
     },
   });

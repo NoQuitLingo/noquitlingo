@@ -898,20 +898,20 @@ const ReaderView = ({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary font-mono selection:bg-action-primary-bg selection:text-text-inverse">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 
       {/* Calibration Suggestion Banner */}
       {calibrationBanner && (
-        <div className="bg-accent-primary/10 border-b border-accent-primary/30 px-4 py-2 text-xs text-accent-primary font-mono">
+        <div className="bg-action-primary-bg/10 border-b border-action-primary-bg/30 px-4 py-2 text-xs text-action-primary-bg font-mono">
           <div className="flex items-center justify-center gap-2">
             <span className="text-center">{calibrationBanner}</span>
             {onDismissCalibrationBanner && (
               <button
                 type="button"
                 onClick={onDismissCalibrationBanner}
-                className="inline-flex h-5 w-5 items-center justify-center rounded border border-accent-primary/40 text-accent-primary hover:bg-accent-primary/15"
+                className="inline-flex h-5 w-5 items-center justify-center rounded border border-action-primary-bg/40 text-action-primary-bg hover:bg-action-primary-bg/15"
                 title="Dismiss"
                 aria-label="Dismiss calibration banner"
               >
@@ -923,10 +923,10 @@ const ReaderView = ({
       )}
 
       {/* Toolbar - Industrial Style */}
-      <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-bg-base/80 backdrop-blur-xl shrink-0">
+      <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl shrink-0">
         <button
           onClick={onBackToLibrary}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back</span>
@@ -934,12 +934,12 @@ const ReaderView = ({
 
         {/* Highlight Controls */}
         {readerChromeState.showTextLearningControls ? (
-          <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-bg-surface/80 p-1 rounded-xl border border-border min-w-0 mx-2">
+          <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-surface-card/80 p-1 rounded-xl border border-border min-w-0 mx-2">
             <div className="px-2 min-w-0">
               {wordbookSize > 0 ? (
                 <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider whitespace-nowrap">
                   <span className="text-text-muted">Wordbook</span>
-                  <span className="font-bold text-accent-primary">
+                  <span className="font-bold text-action-primary-bg">
                     {highlightedWordCount}
                   </span>
                   <span className="text-text-muted hidden sm:inline">
@@ -963,8 +963,8 @@ const ReaderView = ({
                 wordbookSize === 0
                   ? "text-text-muted/50 cursor-not-allowed"
                   : showWordlistHighlights
-                    ? "bg-accent-primary/20 text-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.2)]"
-                    : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+                    ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
+                    : "text-text-muted hover:text-text-primary hover:bg-surface-raised"
               }`}
               title={
                 wordbookSize > 0
@@ -979,8 +979,8 @@ const ReaderView = ({
               onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
               className={`p-1.5 rounded-lg transition-all duration-200 ${
                 markerModeEnabled
-                  ? "bg-category-orange/20 text-category-orange border border-category-orange/40"
-                  : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+                  ? "bg-category-reading-bg/20 text-category-reading-fg border border-category-reading-border/40"
+                  : "text-text-muted hover:text-text-primary hover:bg-surface-raised"
               }`}
               title={markerModeEnabled ? "Marker Mode On" : "Marker Mode Off"}
             >
@@ -988,7 +988,7 @@ const ReaderView = ({
             </button>
           </div>
         ) : (
-          <div className="mx-2 min-w-0 rounded-xl border border-border bg-bg-surface/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+          <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
             Image pages
           </div>
         )}
@@ -1000,8 +1000,8 @@ const ReaderView = ({
               onClick={() => setTocOpen((open) => !open)}
               className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
                 tocOpen
-                  ? "border-accent-primary/50 bg-accent-primary/15 text-accent-primary"
-                  : "border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                  ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                  : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
               }`}
               title="Table of contents"
               aria-expanded={tocOpen}
@@ -1022,7 +1022,7 @@ const ReaderView = ({
           {readerChromeState.showTextLearningControls && (
             <button
               onClick={onSweep}
-              className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-accent-primary hover:border-accent-primary/50 hover:bg-accent-primary/10 transition-all group"
+              className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg/50 hover:bg-action-primary-bg/10 transition-all group"
               title="Mark Remaining as Known"
             >
               <CheckCheck className="w-3.5 h-3.5" />
@@ -1040,7 +1040,7 @@ const ReaderView = ({
                   `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
                 );
               }}
-              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-accent-primary text-text-inverse font-medium hover:bg-accent-primary/90 shadow-lg shadow-accent-primary/20 transition-all active:scale-95"
+              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
               title="Study this article sentence by sentence"
             >
               <GraduationCap className="w-3.5 h-3.5" />
@@ -1053,7 +1053,7 @@ const ReaderView = ({
       </header>
 
       {readerChromeState.showCollocationControls && (
-        <div className="shrink-0 border-b border-border/60 bg-bg-base/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
+        <div className="shrink-0 border-b border-border/60 bg-surface-canvas/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
           <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-muted">
             <span>Collocations</span>
             <CollocationDifficultySwitch compact />
@@ -1147,10 +1147,10 @@ const ReaderView = ({
               {/* Article Header - Cyber-Noir Style */}
               <header className="mb-12 px-6">
                 <div className="flex items-center gap-3 mb-6">
-                  <span className="px-2 py-0.5 rounded bg-accent-primary/20 text-accent-primary border border-accent-primary/30 text-[10px] font-bold uppercase tracking-widest">
+                  <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
                     Reading Mode
                   </span>
-                  <div className="h-px bg-gradient-to-r from-accent-primary/30 to-transparent flex-1"></div>
+                  <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1"></div>
                 </div>
                 <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
                   {article.title}
@@ -1220,7 +1220,7 @@ const ReaderView = ({
         {showBackToTop && (
           <button
             onClick={handleScrollToTop}
-            className="absolute bottom-4 right-4 md:bottom-6 md:right-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-bg-surface/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-bg-elevated hover:text-text-primary"
+            className="absolute bottom-4 right-4 md:bottom-6 md:right-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raised hover:text-text-primary"
             title="Back to top"
           >
             <ArrowUp className="h-3.5 w-3.5" />

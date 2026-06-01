@@ -35,7 +35,7 @@ import {
 import { surfaceStyles } from "../../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../src/styles/tokens";
 
-const ICON_DANGER = colorTokens.semantic.danger;
+const ICON_DANGER = colorTokens.status.error;
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -131,13 +131,13 @@ export default function PodcastPlaylistDetailScreen() {
   if (!playlist) {
     return (
       <SafeAreaView
-        className="flex-1 bg-bg-base items-center justify-center px-6"
+        className="flex-1 bg-surface-canvas items-center justify-center px-6"
         style={surfaceStyles.page}
       >
         <Text className="text-text-secondary mb-4">Playlist not found</Text>
         <TouchableOpacity
           onPress={() => router.replace("/podcast/playlists")}
-          className="px-4 py-2 rounded-lg bg-bg-surface border border-border-default"
+          className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
           style={STYLE_BORDER_DEFAULT}
         >
           <Text className="text-text-primary">Back to Playlists</Text>
@@ -147,9 +147,9 @@ export default function PodcastPlaylistDetailScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity
@@ -188,7 +188,7 @@ export default function PodcastPlaylistDetailScreen() {
           }
           renderItem={({ item, index }) => (
             <View
-              className="bg-bg-surface border border-border-default rounded-xl p-3 mb-3 flex-row items-center"
+              className="bg-surface-card border border-border-default rounded-xl p-3 mb-3 flex-row items-center"
               style={STYLE_BORDER_DEFAULT}
             >
               <Text className="text-text-muted text-xs font-mono w-6">
@@ -243,7 +243,7 @@ export default function PodcastPlaylistDetailScreen() {
           style={styles.modalBackdrop}
         >
           <View
-            className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
+            className="w-full bg-surface-card border border-border-default rounded-2xl p-4"
             style={STYLE_BORDER_DEFAULT}
           >
             <Text className="text-text-primary font-bold mb-3">
@@ -252,7 +252,7 @@ export default function PodcastPlaylistDetailScreen() {
             <TextInput
               value={renameValue}
               onChangeText={setRenameValue}
-              className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
+              className="bg-surface-canvas border border-border-default rounded-lg px-3 py-2 text-text-primary"
               style={STYLE_BORDER_DEFAULT}
               placeholder="Playlist name"
               placeholderTextColor={ICON_MUTED}
@@ -260,7 +260,7 @@ export default function PodcastPlaylistDetailScreen() {
             <View className="flex-row gap-2 mt-3">
               <TouchableOpacity
                 onPress={() => setRenameOpen(false)}
-                className="flex-1 py-2 rounded-lg bg-bg-base border border-border-default items-center"
+                className="flex-1 py-2 rounded-lg bg-surface-canvas border border-border-default items-center"
                 style={STYLE_BORDER_DEFAULT}
               >
                 <Text className="text-text-secondary text-xs font-bold uppercase">
@@ -274,7 +274,7 @@ export default function PodcastPlaylistDetailScreen() {
               >
                 <View className="flex-row items-center">
                   <Check size={14} color={ICON_PRIMARY} />
-                  <Text className="text-accent-primary text-xs font-bold uppercase ml-1">
+                  <Text className="text-action-primary-bg text-xs font-bold uppercase ml-1">
                     Save
                   </Text>
                 </View>
@@ -289,6 +289,6 @@ export default function PodcastPlaylistDetailScreen() {
 
 const styles = StyleSheet.create({
   modalBackdrop: {
-    backgroundColor: rgbaToken(colorTokens.core.blackRgb, 0.6),
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.6),
   },
 });

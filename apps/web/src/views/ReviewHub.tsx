@@ -86,28 +86,28 @@ const EMPTY_DATA: ReviewHubData = {
 
 const TONE_STYLES: Record<ReviewModeId, ModeTone> = {
   sentence: {
-    badge: "border-border bg-bg-base/75 text-text-secondary",
+    badge: "border-border bg-surface-canvas/75 text-text-secondary",
     button:
-      "border border-border bg-bg-base/75 text-text-primary hover:bg-bg-elevated",
+      "border border-border bg-surface-canvas/75 text-text-primary hover:bg-surface-raised",
     card: "hover:border-border-hover hover:shadow-lg",
-    icon: "bg-bg-base/75 text-text-secondary ring-border",
-    wash: "from-bg-elevated/70 via-transparent to-transparent",
+    icon: "bg-surface-canvas/75 text-text-secondary ring-border",
+    wash: "from-surface-raised/70 via-transparent to-transparent",
   },
   reading: {
-    badge: "border-border bg-bg-base/75 text-text-secondary",
+    badge: "border-border bg-surface-canvas/75 text-text-secondary",
     button:
-      "border border-border bg-bg-base/75 text-text-primary hover:bg-bg-elevated",
+      "border border-border bg-surface-canvas/75 text-text-primary hover:bg-surface-raised",
     card: "hover:border-border-hover hover:shadow-lg",
-    icon: "bg-bg-base/75 text-text-secondary ring-border",
-    wash: "from-bg-elevated/70 via-transparent to-transparent",
+    icon: "bg-surface-canvas/75 text-text-secondary ring-border",
+    wash: "from-surface-raised/70 via-transparent to-transparent",
   },
   podcast: {
-    badge: "border-border bg-bg-base/75 text-text-secondary",
+    badge: "border-border bg-surface-canvas/75 text-text-secondary",
     button:
-      "border border-border bg-bg-base/75 text-text-primary hover:bg-bg-elevated",
+      "border border-border bg-surface-canvas/75 text-text-primary hover:bg-surface-raised",
     card: "hover:border-border-hover hover:shadow-lg",
-    icon: "bg-bg-base/75 text-text-secondary ring-border",
-    wash: "from-bg-elevated/70 via-transparent to-transparent",
+    icon: "bg-surface-canvas/75 text-text-secondary ring-border",
+    wash: "from-surface-raised/70 via-transparent to-transparent",
   },
 };
 
@@ -236,7 +236,7 @@ const ReviewModeCard = ({ mode }: { mode: ReviewModeCardData }) => {
 
   return (
     <article
-      className={`group relative overflow-hidden rounded-[2rem] border border-border bg-bg-surface/95 shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 ${mode.tone.card}`}
+      className={`group relative overflow-hidden rounded-[2rem] border border-border bg-surface-card/95 shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 ${mode.tone.card}`}
     >
       <div className={`pointer-events-none absolute -right-12 -top-14 h-40 w-40 rounded-full bg-gradient-radial ${mode.tone.wash} blur-2xl`} />
       <Link to={mode.href} className="relative block p-5 sm:p-6">
@@ -262,7 +262,7 @@ const ReviewModeCard = ({ mode }: { mode: ReviewModeCardData }) => {
           {mode.details.map((detail) => (
             <span
               key={detail}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-base/70 px-3 py-1.5 text-xs font-medium text-text-secondary"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-canvas/70 px-3 py-1.5 text-xs font-medium text-text-secondary"
             >
               <Clock3 className="h-3.5 w-3.5" />
               {detail}
@@ -298,13 +298,13 @@ const QueueOverview = ({ modes }: { modes: ReviewModeCardData[] }) => (
       <p className="text-xs text-text-muted">Due now by review type</p>
     </div>
 
-    <div className="overflow-hidden rounded-2xl border border-border bg-bg-base/45">
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface-canvas/45">
       <div className="grid grid-cols-3 divide-x divide-border">
       {modes.map((mode) => (
         <Link
           key={mode.id}
           to={mode.href}
-          className="min-w-0 px-2 py-2 text-center transition-colors hover:bg-bg-elevated sm:px-4 sm:py-3"
+          className="min-w-0 px-2 py-2 text-center transition-colors hover:bg-surface-raised sm:px-4 sm:py-3"
         >
           <div className="truncate text-[11px] font-semibold text-text-primary sm:text-sm">
             <span className="sm:hidden">{QUEUE_SHORT_TITLES[mode.id]}</span>
@@ -392,11 +392,11 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
       : "No review queue is due right now.";
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-bg-base text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary flex flex-col">
       {showTopNav && <AppTopNav activeTab="review" />}
 
       <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-elevated via-bg-base to-bg-base" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-canvas to-surface-canvas" />
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.03]"
           style={{
@@ -408,16 +408,16 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
 
         <main className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(var(--app-mobile-bottom-nav-height,0px)+1.5rem+env(safe-area-inset-bottom,0px))] pt-4 md:p-12 md:pb-12">
           <div className="mx-auto max-w-6xl space-y-5">
-            <section className="rounded-[2rem] border border-border bg-bg-surface/85 p-4 shadow-lg backdrop-blur-xl md:p-5">
+            <section className="rounded-[2rem] border border-border bg-surface-card/85 p-4 shadow-lg backdrop-blur-xl md:p-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-sm font-semibold text-accent-primary">
+                    <p className="text-sm font-semibold text-action-primary-bg">
                       Review
                     </p>
                     <Link
                       to="/settings"
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-border bg-bg-base/75 px-3 py-1.5 text-xs font-semibold text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary lg:hidden"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-border bg-surface-canvas/75 px-3 py-1.5 text-xs font-semibold text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary lg:hidden"
                     >
                       <Settings className="h-3.5 w-3.5" />
                       Review settings
@@ -433,7 +433,7 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
 
                 <Link
                   to="/settings"
-                  className="hidden shrink-0 items-center justify-center gap-2 rounded-full border border-border bg-bg-base/75 px-4 py-2.5 text-sm font-semibold text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary lg:inline-flex"
+                  className="hidden shrink-0 items-center justify-center gap-2 rounded-full border border-border bg-surface-canvas/75 px-4 py-2.5 text-sm font-semibold text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary lg:inline-flex"
                 >
                   <Settings className="h-4 w-4" />
                   Review settings
