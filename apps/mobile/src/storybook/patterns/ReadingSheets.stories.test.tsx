@@ -1,0 +1,53 @@
+import React from "react";
+import { fireEvent, screen } from "@testing-library/react-native/pure";
+import { describe, expect, it } from "vitest";
+
+import { renderWithProviders } from "../../test/renderWithProviders";
+import {
+  LookupSheetEmpty,
+  LookupSheetLoadFailed,
+  LookupSheetWithItems,
+  TocSheetEmpty,
+  TocSheetNested,
+} from "./ReadingSheets.stories";
+
+type StoryEntry = [string, { render: () => React.ReactElement }];
+
+const lookupStories: StoryEntry[] = [
+  ["with items", LookupSheetWithItems],
+  ["empty", LookupSheetEmpty],
+  ["load failed", LookupSheetLoadFailed],
+];
+
+const tocStories: StoryEntry[] = [
+  ["nested", TocSheetNested],
+  ["empty", TocSheetEmpty],
+];
+
+describe("ReadingSheets Storybook stories", () => {
+  it.each(lookupStories)(
+    "unmounts lookup modal story %s when dismissed",
+    (_name, story) => {
+      renderWithProviders(story.render());
+
+      expect(screen.getByTestId("lookup-modal")).toBeTruthy();
+
+      fireEvent.press(screen.getByTestId("lookup-backdrop"));
+
+      expect(screen.queryByTestId("lookup-modal")).toBeNull();
+    },
+  );
+
+  it.each(tocStories)(
+    "unmounts toc modal story %s when dismissed",
+    (_name, story) => {
+      renderWithProviders(story.render());
+
+      expect(screen.getByTestId("toc-modal")).toBeTruthy();
+
+      fireEvent.press(screen.getByTestId("toc-backdrop"));
+
+      expect(screen.queryByTestId("toc-modal")).toBeNull();
+    },
+  );
+});

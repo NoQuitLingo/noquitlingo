@@ -1,4 +1,5 @@
 import type { EpubTocItem } from "@lumoralingo/shared";
+import { useState } from "react";
 
 import { ReadingLookupSheet } from "../../features/reading/native/ReadingLookupSheet";
 import { ReadingTocSheet } from "../../features/reading/native/ReadingTocSheet";
@@ -44,65 +45,73 @@ const toc: EpubTocItem[] = [
   },
 ];
 
-export const LookupSheetWithItems = {
-  render: () => (
+function LookupSheetStory({
+  items,
+  loadFailed,
+}: {
+  items: ReadingLookupItem[];
+  loadFailed: boolean;
+}) {
+  const [visible, setVisible] = useState(true);
+
+  return (
     <ReadingLookupSheet
-      visible
-      items={lookupItems}
-      loadFailed={false}
-      onClose={() => {}}
-      onJumpToSentence={() => {}}
+      visible={visible}
+      items={items}
+      loadFailed={loadFailed}
+      onClose={() => setVisible(false)}
+      onJumpToSentence={() => setVisible(false)}
       onDeleteItem={() => {}}
     />
+  );
+}
+
+function TocSheetStory({
+  currentSourceId,
+  toc,
+}: {
+  currentSourceId: string;
+  toc: EpubTocItem[];
+}) {
+  const [visible, setVisible] = useState(true);
+
+  return (
+    <ReadingTocSheet
+      visible={visible}
+      toc={toc}
+      currentSourceId={currentSourceId}
+      onClose={() => setVisible(false)}
+      onSelectSourceId={() => setVisible(false)}
+    />
+  );
+}
+
+export const LookupSheetWithItems = {
+  render: () => (
+    <LookupSheetStory items={lookupItems} loadFailed={false} />
   ),
 };
 
 export const LookupSheetEmpty = {
   render: () => (
-    <ReadingLookupSheet
-      visible
-      items={[]}
-      loadFailed={false}
-      onClose={() => {}}
-      onJumpToSentence={() => {}}
-      onDeleteItem={() => {}}
-    />
+    <LookupSheetStory items={[]} loadFailed={false} />
   ),
 };
 
 export const LookupSheetLoadFailed = {
   render: () => (
-    <ReadingLookupSheet
-      visible
-      items={[]}
-      loadFailed
-      onClose={() => {}}
-      onJumpToSentence={() => {}}
-      onDeleteItem={() => {}}
-    />
+    <LookupSheetStory items={[]} loadFailed />
   ),
 };
 
 export const TocSheetNested = {
   render: () => (
-    <ReadingTocSheet
-      visible
-      toc={toc}
-      currentSourceId="chapter-2"
-      onClose={() => {}}
-      onSelectSourceId={() => {}}
-    />
+    <TocSheetStory toc={toc} currentSourceId="chapter-2" />
   ),
 };
 
 export const TocSheetEmpty = {
   render: () => (
-    <ReadingTocSheet
-      visible
-      toc={[]}
-      currentSourceId="chapter-0"
-      onClose={() => {}}
-      onSelectSourceId={() => {}}
-    />
+    <TocSheetStory toc={[]} currentSourceId="chapter-0" />
   ),
 };
