@@ -102,6 +102,10 @@
         "900": { "$value": "#713f12", "$type": "color" },
         "950": { "$value": "#422006", "$type": "color" }
       },
+      "gold": {
+        "500": { "$value": "#ffc000", "$type": "color" },
+        "600": { "$value": "#e6a817", "$type": "color" }
+      },
       "orange": {
         "50": { "$value": "#fff7ed", "$type": "color" },
         "100": { "$value": "#ffedd5", "$type": "color" },

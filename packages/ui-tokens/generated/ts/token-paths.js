@@ -265,6 +265,8 @@ export const tokenPaths = [
   "color.hue.yellow.800",
   "color.hue.yellow.900",
   "color.hue.yellow.950",
+  "color.hue.gold.500",
+  "color.hue.gold.600",
   "color.hue.orange.50",
   "color.hue.orange.100",
   "color.hue.orange.200",

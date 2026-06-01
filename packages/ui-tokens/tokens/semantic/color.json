@@ -114,14 +114,14 @@
         "border": { "$value": "{color.hue.blue.300}", "$type": "color" }
       },
       "wordHighlight": {
-        "bg": { "$value": "{color.hue.yellow.300}", "$type": "color" },
+        "bg": { "$value": "{color.hue.gold.500}", "$type": "color" },
         "fg": { "$value": "{color.neutral.900}", "$type": "color" },
-        "border": { "$value": "{color.hue.yellow.600}", "$type": "color" }
+        "border": { "$value": "{color.hue.gold.600}", "$type": "color" }
       },
       "phraseHighlight": {
-        "bg": { "$value": "{color.hue.yellow.200}", "$type": "color" },
+        "bg": { "$value": "{color.hue.gold.500}", "$type": "color" },
         "fg": { "$value": "{color.neutral.900}", "$type": "color" },
-        "border": { "$value": "{color.hue.orange.500}", "$type": "color" }
+        "border": { "$value": "{color.hue.gold.600}", "$type": "color" }
       },
       "collocation": {
         "underline": { "$value": "{color.brand.primary.900}", "$type": "color" }

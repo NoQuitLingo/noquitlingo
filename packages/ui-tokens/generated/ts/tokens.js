@@ -934,7 +934,7 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.learning.wordHighlight.bg}",
-    resolvedValue: "#fde047",
+    resolvedValue: "#ffc000",
     description: "",
     extensions: {}
   },
@@ -962,7 +962,7 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.learning.wordHighlight.border}",
-    resolvedValue: "#ca8a04",
+    resolvedValue: "#e6a817",
     description: "",
     extensions: {}
   },
@@ -976,7 +976,7 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.learning.phraseHighlight.bg}",
-    resolvedValue: "#fef08a",
+    resolvedValue: "#ffc000",
     description: "",
     extensions: {}
   },
@@ -1004,7 +1004,7 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.learning.phraseHighlight.border}",
-    resolvedValue: "#f97316",
+    resolvedValue: "#e6a817",
     description: "",
     extensions: {}
   },
@@ -4523,6 +4523,34 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "color-hue-gold-500",
+    path: [
+      "color",
+      "hue",
+      "gold",
+      "500"
+    ],
+    type: "color",
+    value: "#ffc000",
+    resolvedValue: "#ffc000",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-gold-600",
+    path: [
+      "color",
+      "hue",
+      "gold",
+      "600"
+    ],
+    type: "color",
+    value: "#e6a817",
+    resolvedValue: "#e6a817",
+    description: "",
+    extensions: {}
+  },
+  {
     name: "color-hue-orange-50",
     path: [
       "color",
@@ -6874,8 +6902,8 @@ export const tokens = [
       "bg"
     ],
     type: "color",
-    value: "{color.hue.yellow.300}",
-    resolvedValue: "#fde047",
+    value: "{color.hue.gold.500}",
+    resolvedValue: "#ffc000",
     description: "",
     extensions: {}
   },
@@ -6902,8 +6930,8 @@ export const tokens = [
       "border"
     ],
     type: "color",
-    value: "{color.hue.yellow.600}",
-    resolvedValue: "#ca8a04",
+    value: "{color.hue.gold.600}",
+    resolvedValue: "#e6a817",
     description: "",
     extensions: {}
   },
@@ -6916,8 +6944,8 @@ export const tokens = [
       "bg"
     ],
     type: "color",
-    value: "{color.hue.yellow.200}",
-    resolvedValue: "#fef08a",
+    value: "{color.hue.gold.500}",
+    resolvedValue: "#ffc000",
     description: "",
     extensions: {}
   },
@@ -6944,8 +6972,8 @@ export const tokens = [
       "border"
     ],
     type: "color",
-    value: "{color.hue.orange.500}",
-    resolvedValue: "#f97316",
+    value: "{color.hue.gold.600}",
+    resolvedValue: "#e6a817",
     description: "",
     extensions: {}
   },
