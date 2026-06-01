@@ -1236,6 +1236,52 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("replays the current finished podcast from the beginning on resume", async () => {
+    vi.useFakeTimers();
+    try {
+      const endedPlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 100,
+          duration: 100,
+          isBuffering: false,
+          playing: false,
+        },
+      });
+      const freshPlayer = createMockPlayer();
+      vi.mocked(createAudioPlayer).mockReturnValue(freshPlayer as any);
+      (audioService as any).player = endedPlayer;
+      (audioService as any).isLoaded = true;
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Current completed episode",
+        audio_url: "https://example.com/current-completed.mp3",
+        duration_seconds: 100,
+        position_seconds: 100,
+        is_finished: true,
+      } as any);
+      usePodcastStore.getState().setProgress(100_000, 100_000);
+      usePodcastStore.getState().setIsPlaying(false);
+
+      const resumePromise = audioService.resume();
+
+      await vi.runOnlyPendingTimersAsync();
+      await resumePromise;
+
+      expect(endedPlayer.play).not.toHaveBeenCalled();
+      expect(endedPlayer.remove).toHaveBeenCalledOnce();
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "https://example.com/current-completed.mp3" },
+        expect.objectContaining({ updateInterval: expect.any(Number) }),
+      );
+      expect(freshPlayer.seekTo).not.toHaveBeenCalled();
+      expect(freshPlayer.play).toHaveBeenCalledOnce();
+      expect(usePodcastStore.getState().position).toBe(0);
+      expect(usePodcastStore.getState().duration).toBe(100_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("commits v2 playback snapshots while a mobile podcast is playing", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));

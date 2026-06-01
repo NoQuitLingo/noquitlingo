@@ -411,12 +411,12 @@ class AudioService {
     const hasExplicitStartPosition =
       typeof startPosition === "number" && Number.isFinite(startPosition);
     const shouldReplayFinishedFromBeginning =
-      !hasExplicitStartPosition &&
-      Boolean(episode.is_finished) &&
-      Number.isFinite(savedPosition) &&
-      Number.isFinite(savedDuration) &&
-      savedDuration > 0 &&
-      savedPosition >= savedDuration - PODCAST_REPLAY_END_EPSILON_SECONDS;
+      this.shouldReplayFinishedEpisodeFromBeginning(
+        episode,
+        startPosition,
+        savedPosition,
+        savedDuration,
+      );
     const resolvedStartPosition =
       hasExplicitStartPosition
         ? Math.max(0, startPosition)
@@ -427,7 +427,8 @@ class AudioService {
     // If playing same episode, just toggle or ensure playing
     if (
       store.currentEpisode?.id === episode.id &&
-      (this.player || this.media3PlaybackSession)
+      (this.player || this.media3PlaybackSession) &&
+      !shouldReplayFinishedFromBeginning
     ) {
       if (
         buildPodcastMetadataFingerprint(episode) !==
@@ -796,6 +797,36 @@ class AudioService {
 
   async resume() {
     const store = usePodcastStore.getState();
+    const currentEpisode = store.currentEpisode;
+
+    if (currentEpisode) {
+      const playbackPositionSeconds = this.media3PlaybackSession
+        ? this.media3PlaybackPositionSeconds
+        : this.player && this.isLoaded
+          ? this.getPlayerPositionSeconds(this.player)
+          : store.position / 1000;
+      const playbackDurationSeconds = this.media3PlaybackSession
+        ? this.media3PlaybackDurationSeconds ||
+          (store.duration > 1 ? store.duration / 1000 : undefined)
+        : this.player && this.isLoaded
+          ? this.getPlayerDurationSeconds(this.player) ||
+            (store.duration > 1 ? store.duration / 1000 : undefined)
+          : store.duration > 1
+            ? store.duration / 1000
+            : undefined;
+
+      if (
+        this.shouldReplayFinishedEpisodeFromBeginning(
+          currentEpisode,
+          undefined,
+          playbackPositionSeconds,
+          playbackDurationSeconds,
+        )
+      ) {
+        await this.playEpisode(currentEpisode);
+        return;
+      }
+    }
 
     if (this.media3PlaybackSession) {
       this.clearResumeProbe();
@@ -873,6 +904,34 @@ class AudioService {
         this.startResumeProbe(commandId, player);
       });
     }
+  }
+
+  private shouldReplayFinishedEpisodeFromBeginning(
+    episode: PodcastEpisode,
+    startPosition?: number,
+    playbackPositionSeconds?: number,
+    playbackDurationSeconds?: number,
+  ) {
+    const hasExplicitStartPosition =
+      typeof startPosition === "number" && Number.isFinite(startPosition);
+    const savedPosition = Number(
+      playbackPositionSeconds ??
+        episode.position_seconds ??
+        (episode as any).current_position ??
+        0,
+    );
+    const savedDuration = Number(
+      playbackDurationSeconds ?? episode.duration_seconds ?? 0,
+    );
+
+    return (
+      !hasExplicitStartPosition &&
+      Boolean(episode.is_finished) &&
+      Number.isFinite(savedPosition) &&
+      Number.isFinite(savedDuration) &&
+      savedDuration > 0 &&
+      savedPosition >= savedDuration - PODCAST_REPLAY_END_EPSILON_SECONDS
+    );
   }
 
   async seek(millis: number) {
