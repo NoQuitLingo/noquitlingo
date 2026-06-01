@@ -119,6 +119,14 @@ const preset = {
             "7": "rgb(var(--color-data-series-7-rgb) / <alpha-value>)",
             "8": "rgb(var(--color-data-series-8-rgb) / <alpha-value>)"
           },
+          studyTime: {
+            reading: "rgb(var(--color-data-studyTime-reading-rgb) / <alpha-value>)",
+            sentence: "rgb(var(--color-data-studyTime-sentence-rgb) / <alpha-value>)",
+            visual: "rgb(var(--color-data-studyTime-visual-rgb) / <alpha-value>)",
+            voice: "rgb(var(--color-data-studyTime-voice-rgb) / <alpha-value>)",
+            review: "rgb(var(--color-data-studyTime-review-rgb) / <alpha-value>)",
+            podcast: "rgb(var(--color-data-studyTime-podcast-rgb) / <alpha-value>)"
+          },
           positive: "rgb(var(--color-data-positive-rgb) / <alpha-value>)",
           negative: "rgb(var(--color-data-negative-rgb) / <alpha-value>)",
           neutral: "rgb(var(--color-data-neutral-rgb) / <alpha-value>)",

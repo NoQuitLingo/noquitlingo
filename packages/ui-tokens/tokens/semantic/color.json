@@ -49,9 +49,9 @@
         "border": { "$value": "{color.brand.secondary.500}", "$type": "color" }
       },
       "info": {
-        "bg": { "$value": "{color.hue.purple.600}", "$type": "color" },
+        "bg": { "$value": "{color.hue.indigo.600}", "$type": "color" },
         "fg": { "$value": "{color.core.white}", "$type": "color" },
-        "border": { "$value": "{color.hue.purple.600}", "$type": "color" }
+        "border": { "$value": "{color.hue.indigo.600}", "$type": "color" }
       },
       "ghost": {
         "bg": { "$value": "{color.core.transparent}", "$type": "color" },
@@ -60,41 +60,41 @@
         "border": { "$value": "{color.core.transparent}", "$type": "color" }
       },
       "destructive": {
-        "bg": { "$value": "{color.hue.red.500}", "$type": "color" },
+        "bg": { "$value": "{color.hue.red.accent}", "$type": "color" },
         "bgHover": { "$value": "{color.hue.red.600}", "$type": "color" },
         "bgPressed": { "$value": "{color.hue.red.700}", "$type": "color" },
         "fg": { "$value": "{color.core.white}", "$type": "color" },
-        "border": { "$value": "{color.hue.red.500}", "$type": "color" }
+        "border": { "$value": "{color.hue.red.accent}", "$type": "color" }
       }
     },
     "status": {
       "info": {
         "fg": { "$value": "{color.hue.blue.600}", "$type": "color" },
-        "bg": { "$value": "{color.hue.blue.50}", "$type": "color" },
+        "bg": { "$value": "{color.hue.blue.container}", "$type": "color" },
         "border": { "$value": "{color.hue.blue.600}", "$type": "color" },
-        "container": { "$value": "{color.hue.blue.50}", "$type": "color" },
+        "container": { "$value": "{color.hue.blue.container}", "$type": "color" },
         "onContainer": { "$value": "{color.hue.blue.700}", "$type": "color" }
       },
       "success": {
-        "fg": { "$value": "{color.hue.green.700}", "$type": "color" },
-        "bg": { "$value": "{color.hue.green.50}", "$type": "color" },
-        "border": { "$value": "{color.hue.green.600}", "$type": "color" },
-        "container": { "$value": "{color.hue.green.50}", "$type": "color" },
-        "onContainer": { "$value": "{color.hue.green.700}", "$type": "color" }
+        "fg": { "$value": "{color.hue.green.success}", "$type": "color" },
+        "bg": { "$value": "{color.hue.green.container}", "$type": "color" },
+        "border": { "$value": "{color.hue.green.success}", "$type": "color" },
+        "container": { "$value": "{color.hue.green.container}", "$type": "color" },
+        "onContainer": { "$value": "{color.hue.green.success}", "$type": "color" }
       },
       "warning": {
-        "fg": { "$value": "{color.hue.orange.700}", "$type": "color" },
-        "bg": { "$value": "{color.hue.orange.50}", "$type": "color" },
-        "border": { "$value": "{color.hue.orange.600}", "$type": "color" },
-        "container": { "$value": "{color.hue.orange.50}", "$type": "color" },
-        "onContainer": { "$value": "{color.hue.orange.700}", "$type": "color" }
+        "fg": { "$value": "{color.hue.amber.700}", "$type": "color" },
+        "bg": { "$value": "{color.hue.amber.50}", "$type": "color" },
+        "border": { "$value": "{color.hue.amber.700}", "$type": "color" },
+        "container": { "$value": "{color.hue.amber.50}", "$type": "color" },
+        "onContainer": { "$value": "{color.hue.amber.700}", "$type": "color" }
       },
       "error": {
-        "fg": { "$value": "{color.hue.red.700}", "$type": "color" },
-        "bg": { "$value": "{color.hue.red.50}", "$type": "color" },
-        "border": { "$value": "{color.hue.red.600}", "$type": "color" },
-        "container": { "$value": "{color.hue.red.50}", "$type": "color" },
-        "onContainer": { "$value": "{color.hue.red.700}", "$type": "color" }
+        "fg": { "$value": "{color.hue.red.danger}", "$type": "color" },
+        "bg": { "$value": "{color.hue.red.container}", "$type": "color" },
+        "border": { "$value": "{color.hue.red.danger}", "$type": "color" },
+        "container": { "$value": "{color.hue.red.container}", "$type": "color" },
+        "onContainer": { "$value": "{color.hue.red.danger}", "$type": "color" }
       }
     },
     "focus": {
@@ -173,6 +173,14 @@
         "7": { "$value": "{color.hue.okabeIto.yellow}", "$type": "color" },
         "8": { "$value": "{color.hue.okabeIto.black}", "$type": "color" }
       },
+      "studyTime": {
+        "reading": { "$value": "{color.hue.okabeIto.blue}", "$type": "color" },
+        "sentence": { "$value": "{color.hue.okabeIto.green}", "$type": "color" },
+        "visual": { "$value": "{color.hue.okabeIto.vermillion}", "$type": "color" },
+        "voice": { "$value": "{color.hue.okabeIto.purple}", "$type": "color" },
+        "review": { "$value": "{color.hue.okabeIto.orange}", "$type": "color" },
+        "podcast": { "$value": "{color.hue.okabeIto.skyBlue}", "$type": "color" }
+      },
       "positive": { "$value": "{color.hue.green.600}", "$type": "color" },
       "negative": { "$value": "{color.hue.red.600}", "$type": "color" },
       "neutral": { "$value": "{color.neutral.600}", "$type": "color" },
@@ -198,9 +206,9 @@
         "border": { "$value": "{color.hue.blue.500}", "$type": "color" }
       },
       "dictionary": {
-        "bg": { "$value": "{color.hue.yellow.500}", "$type": "color" },
-        "fg": { "$value": "{color.hue.yellow.800}", "$type": "color" },
-        "border": { "$value": "{color.hue.yellow.500}", "$type": "color" }
+        "bg": { "$value": "{color.hue.amber.500}", "$type": "color" },
+        "fg": { "$value": "{color.hue.amber.500}", "$type": "color" },
+        "border": { "$value": "{color.hue.amber.500}", "$type": "color" }
       },
       "podcast": {
         "bg": { "$value": "{color.hue.red.500}", "$type": "color" },

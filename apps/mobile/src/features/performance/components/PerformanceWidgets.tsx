@@ -54,12 +54,12 @@ interface ActivityCell {
 }
 
 export const CHART_COLORS = {
-  reading: colorTokens.status.info,
-  review: colorTokens.status.warning,
-  sentence: colorTokens.status.success,
-  voice: colorTokens.status.error,
-  podcast: colorTokens.action.infoBg,
-  visual: colorTokens.action.secondaryBg,
+  reading: colorTokens.data.studyTimeReading,
+  review: colorTokens.data.studyTimeReview,
+  sentence: colorTokens.data.studyTimeSentence,
+  voice: colorTokens.data.studyTimeVoice,
+  podcast: colorTokens.data.studyTimePodcast,
+  visual: colorTokens.data.studyTimeVisual,
 };
 
 const CONTRIBUTION_COLORS = [

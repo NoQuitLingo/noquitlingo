@@ -11,19 +11,19 @@ export const statusStyles = {
     textColor: "#1c1c1e"
   },
   success: {
-    borderColor: "rgba(21, 128, 61, 0.25)",
-    backgroundColor: "rgba(21, 128, 61, 0.1)",
-    textColor: "#15803d"
+    borderColor: "rgba(46, 125, 50, 0.25)",
+    backgroundColor: "rgba(46, 125, 50, 0.1)",
+    textColor: "#2e7d32"
   },
   danger: {
-    borderColor: "rgba(185, 28, 28, 0.25)",
-    backgroundColor: "rgba(185, 28, 28, 0.1)",
-    textColor: "#b91c1c"
+    borderColor: "rgba(198, 40, 40, 0.25)",
+    backgroundColor: "rgba(198, 40, 40, 0.1)",
+    textColor: "#c62828"
   },
   dangerSoft: {
-    borderColor: "rgba(185, 28, 28, 0.2)",
-    backgroundColor: "rgba(185, 28, 28, 0.05)",
-    textColor: "#b91c1c"
+    borderColor: "rgba(198, 40, 40, 0.2)",
+    backgroundColor: "rgba(198, 40, 40, 0.05)",
+    textColor: "#c62828"
   }
 };
 export const statusToViewStyle = (key) => {

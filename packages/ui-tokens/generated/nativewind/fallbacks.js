@@ -40,31 +40,31 @@ export const nativeWindFallbackObjects = {
     borderLeftColor: "#2563eb"
   },
   infoBorder: {
-    borderColor: "#9333ea"
+    borderColor: "#4f46e5"
   },
   infoSelected: {
-    backgroundColor: "rgba(147, 51, 234, 0.1)",
-    borderColor: "#9333ea"
+    backgroundColor: "rgba(79, 70, 229, 0.1)",
+    borderColor: "#4f46e5"
   },
   infoBottomBorder: {
-    borderBottomColor: "#9333ea"
+    borderBottomColor: "#4f46e5"
   },
   warningBorder: {
-    borderColor: "#c2410c"
+    borderColor: "#b26a00"
   },
   warningSelected: {
-    backgroundColor: "rgba(194, 65, 12, 0.1)",
-    borderColor: "#c2410c"
+    backgroundColor: "rgba(178, 106, 0, 0.1)",
+    borderColor: "#b26a00"
   },
   warningBottomBorder: {
-    borderBottomColor: "#c2410c"
+    borderBottomColor: "#b26a00"
   },
   dangerBorder: {
-    borderColor: "#b91c1c"
+    borderColor: "#c62828"
   },
   dangerSelected: {
-    backgroundColor: "rgba(185, 28, 28, 0.2)",
-    borderColor: "#b91c1c"
+    backgroundColor: "rgba(198, 40, 40, 0.2)",
+    borderColor: "#c62828"
   },
   primarySoft: {
     backgroundColor: "rgba(28, 28, 30, 0.1)",
@@ -93,16 +93,16 @@ export const nativeWindFallbackObjects = {
     borderColor: "rgba(37, 99, 235, 0.3)"
   },
   dangerSoft: {
-    backgroundColor: "rgba(185, 28, 28, 0.1)",
-    borderColor: "rgba(185, 28, 28, 0.3)"
+    backgroundColor: "rgba(198, 40, 40, 0.1)",
+    borderColor: "rgba(198, 40, 40, 0.3)"
   },
   warningSoft: {
-    backgroundColor: "rgba(194, 65, 12, 0.1)",
-    borderColor: "rgba(194, 65, 12, 0.3)"
+    backgroundColor: "rgba(178, 106, 0, 0.1)",
+    borderColor: "rgba(178, 106, 0, 0.3)"
   },
   warningSubtle: {
-    backgroundColor: "rgba(194, 65, 12, 0.1)",
-    borderColor: "rgba(194, 65, 12, 0.4)"
+    backgroundColor: "rgba(178, 106, 0, 0.1)",
+    borderColor: "rgba(178, 106, 0, 0.4)"
   },
   whiteBorder05: {
     borderColor: "rgba(255, 255, 255, 0.05)"
@@ -121,8 +121,8 @@ export const nativeWindFallbackObjects = {
     borderTopColor: "rgba(255, 255, 255, 0.05)"
   },
   successSoft: {
-    backgroundColor: "rgba(21, 128, 61, 0.1)",
-    borderColor: "rgba(21, 128, 61, 0.3)"
+    backgroundColor: "rgba(46, 125, 50, 0.1)",
+    borderColor: "rgba(46, 125, 50, 0.3)"
   },
   bgBase20: {
     backgroundColor: "rgba(244, 245, 247, 0.2)"
