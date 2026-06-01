@@ -925,6 +925,34 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "component-podcast-currentEpisode-bg",
+    path: [
+      "component",
+      "podcast",
+      "currentEpisode",
+      "bg"
+    ],
+    type: "color",
+    value: "{color.status.info.subtleContainer}",
+    resolvedValue: "#f8faff",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "component-podcast-currentEpisode-border",
+    path: [
+      "component",
+      "podcast",
+      "currentEpisode",
+      "border"
+    ],
+    type: "color",
+    value: "{color.status.info.subtleBorder}",
+    resolvedValue: "#c7d2fe",
+    description: "",
+    extensions: {}
+  },
+  {
     name: "component-reader-selection-bg",
     path: [
       "component",
@@ -3265,6 +3293,50 @@ export const tokens = [
     }
   },
   {
+    name: "engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-background",
+    path: [
+      "engineering",
+      "rn",
+      "surfaceStyles",
+      "podcastCurrentEpisodeCard",
+      "background"
+    ],
+    type: "color",
+    value: "{component.podcast.currentEpisode.bg}",
+    resolvedValue: "#f8faff",
+    description: "",
+    extensions: {
+      "com.lumoralingo": {
+        visibility: "engineering",
+        role: "rn-surface-style",
+        generated: false,
+        deprecated: false
+      }
+    }
+  },
+  {
+    name: "engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-border",
+    path: [
+      "engineering",
+      "rn",
+      "surfaceStyles",
+      "podcastCurrentEpisodeCard",
+      "border"
+    ],
+    type: "color",
+    value: "{component.podcast.currentEpisode.border}",
+    resolvedValue: "#c7d2fe",
+    description: "",
+    extensions: {
+      "com.lumoralingo": {
+        visibility: "engineering",
+        role: "rn-surface-style",
+        generated: false,
+        deprecated: false
+      }
+    }
+  },
+  {
     name: "engineering-rn-surfaceStyles-softGlassCard-background",
     path: [
       "engineering",
@@ -4071,6 +4143,34 @@ export const tokens = [
     type: "color",
     value: "#e8f0ff",
     resolvedValue: "#e8f0ff",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-indigo-25",
+    path: [
+      "color",
+      "hue",
+      "indigo",
+      "25"
+    ],
+    type: "color",
+    value: "#f8faff",
+    resolvedValue: "#f8faff",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-hue-indigo-200",
+    path: [
+      "color",
+      "hue",
+      "indigo",
+      "200"
+    ],
+    type: "color",
+    value: "#c7d2fe",
+    resolvedValue: "#c7d2fe",
     description: "",
     extensions: {}
   },
@@ -6686,6 +6786,34 @@ export const tokens = [
     type: "color",
     value: "{color.hue.blue.600}",
     resolvedValue: "#2563eb",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-status-info-subtleContainer",
+    path: [
+      "color",
+      "status",
+      "info",
+      "subtleContainer"
+    ],
+    type: "color",
+    value: "{color.hue.indigo.25}",
+    resolvedValue: "#f8faff",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-status-info-subtleBorder",
+    path: [
+      "color",
+      "status",
+      "info",
+      "subtleBorder"
+    ],
+    type: "color",
+    value: "{color.hue.indigo.200}",
+    resolvedValue: "#c7d2fe",
     description: "",
     extensions: {}
   },

@@ -67,6 +67,8 @@
   --component-podcast-episode-bg: #ef4444;
   --component-podcast-episode-fg: #b91c1c;
   --component-podcast-episode-border: #ef4444;
+  --component-podcast-currentEpisode-bg: #f8faff;
+  --component-podcast-currentEpisode-border: #c7d2fe;
   --component-reader-selection-bg: #ffc000;
   --component-reader-selection-fg: #1b1f24;
   --component-reader-selection-border: #e6a817;
@@ -178,6 +180,8 @@
   --engineering-rn-surfaceStyles-glassCard-elevation: 2;
   --engineering-rn-surfaceStyles-subtleCard-background: #f9fafb;
   --engineering-rn-surfaceStyles-subtleCard-border: #e8ebf0;
+  --engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-background: #f8faff;
+  --engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-border: #c7d2fe;
   --engineering-rn-surfaceStyles-softGlassCard-background: #ffffff;
   --engineering-rn-surfaceStyles-softGlassCard-border: #e8ebf0;
   --engineering-rn-surfaceStyles-input-background: #f9fafb;
@@ -234,6 +238,8 @@
   --color-hue-blue-900: #1e3a8a;
   --color-hue-blue-950: #172554;
   --color-hue-blue-container: #e8f0ff;
+  --color-hue-indigo-25: #f8faff;
+  --color-hue-indigo-200: #c7d2fe;
   --color-hue-indigo-500: #6366f1;
   --color-hue-indigo-600: #4f46e5;
   --color-hue-cyan-50: #ecfeff;
@@ -414,6 +420,8 @@
   --color-status-info-fg: #2563eb;
   --color-status-info-bg: #e8f0ff;
   --color-status-info-border: #2563eb;
+  --color-status-info-subtleContainer: #f8faff;
+  --color-status-info-subtleBorder: #c7d2fe;
   --color-status-info-container: #e8f0ff;
   --color-status-info-onContainer: #1d4ed8;
   --color-status-success-fg: #2e7d32;

@@ -63,6 +63,8 @@
   --component-podcast-episode-bg-rgb: 239 68 68;
   --component-podcast-episode-fg-rgb: 185 28 28;
   --component-podcast-episode-border-rgb: 239 68 68;
+  --component-podcast-currentEpisode-bg-rgb: 248 250 255;
+  --component-podcast-currentEpisode-border-rgb: 199 210 254;
   --component-reader-selection-bg-rgb: 255 192 0;
   --component-reader-selection-fg-rgb: 27 31 36;
   --component-reader-selection-border-rgb: 230 168 23;
@@ -165,6 +167,8 @@
   --engineering-rn-surfaceStyles-glassCard-shadowColor-rgb: 27 31 36;
   --engineering-rn-surfaceStyles-subtleCard-background-rgb: 249 250 251;
   --engineering-rn-surfaceStyles-subtleCard-border-rgb: 232 235 240;
+  --engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-background-rgb: 248 250 255;
+  --engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-border-rgb: 199 210 254;
   --engineering-rn-surfaceStyles-softGlassCard-background-rgb: 255 255 255;
   --engineering-rn-surfaceStyles-softGlassCard-border-rgb: 232 235 240;
   --engineering-rn-surfaceStyles-input-background-rgb: 249 250 251;
@@ -220,6 +224,8 @@
   --color-hue-blue-900-rgb: 30 58 138;
   --color-hue-blue-950-rgb: 23 37 84;
   --color-hue-blue-container-rgb: 232 240 255;
+  --color-hue-indigo-25-rgb: 248 250 255;
+  --color-hue-indigo-200-rgb: 199 210 254;
   --color-hue-indigo-500-rgb: 99 102 241;
   --color-hue-indigo-600-rgb: 79 70 229;
   --color-hue-cyan-50-rgb: 236 254 255;
@@ -363,6 +369,8 @@
   --color-status-info-fg-rgb: 37 99 235;
   --color-status-info-bg-rgb: 232 240 255;
   --color-status-info-border-rgb: 37 99 235;
+  --color-status-info-subtleContainer-rgb: 248 250 255;
+  --color-status-info-subtleBorder-rgb: 199 210 254;
   --color-status-info-container-rgb: 232 240 255;
   --color-status-info-onContainer-rgb: 29 78 216;
   --color-status-success-fg-rgb: 46 125 50;

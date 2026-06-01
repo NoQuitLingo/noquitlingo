@@ -65,6 +65,8 @@
         "950": { "$value": "#172554", "$type": "color" }
       },
       "indigo": {
+        "25": { "$value": "#f8faff", "$type": "color" },
+        "200": { "$value": "#c7d2fe", "$type": "color" },
         "500": { "$value": "#6366f1", "$type": "color" },
         "600": { "$value": "#4f46e5", "$type": "color" }
       },

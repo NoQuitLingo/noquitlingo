@@ -13,6 +13,10 @@
         "bg": { "$value": "{color.category.podcast.bg}", "$type": "color" },
         "fg": { "$value": "{color.category.podcast.fg}", "$type": "color" },
         "border": { "$value": "{color.category.podcast.border}", "$type": "color" }
+      },
+      "currentEpisode": {
+        "bg": { "$value": "{color.status.info.subtleContainer}", "$type": "color" },
+        "border": { "$value": "{color.status.info.subtleBorder}", "$type": "color" }
       }
     }
   }

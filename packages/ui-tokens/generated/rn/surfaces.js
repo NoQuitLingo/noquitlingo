@@ -35,6 +35,10 @@ export const surfaceStyles = {
     backgroundColor: "#f9fafb",
     borderColor: "#e8ebf0"
   },
+  podcastCurrentEpisodeCard: {
+    backgroundColor: "#f8faff",
+    borderColor: "#c7d2fe"
+  },
   softGlassCard: {
     backgroundColor: "rgba(255, 255, 255, 0.82)",
     borderColor: "#e8ebf0"

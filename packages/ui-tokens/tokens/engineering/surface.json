@@ -47,6 +47,10 @@
           "background": { "$value": "{color.surface.card}", "$type": "color" },
           "border": { "$value": "{color.border.subtle}", "$type": "color" }
         },
+        "podcastCurrentEpisodeCard": {
+          "background": { "$value": "{component.podcast.currentEpisode.bg}", "$type": "color" },
+          "border": { "$value": "{component.podcast.currentEpisode.border}", "$type": "color" }
+        },
         "softGlassCard": {
           "background": {
             "$value": "{color.surface.raised}",

@@ -1,6 +1,7 @@
 import type { ViewStyle } from "react-native";
 
 import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { surfaceStyles } from "../../styles/surfaces";
 import { statusToViewStyle } from "../../styles/status";
 
 // Keep mobile podcast detail aligned with web theme tokens.
@@ -26,8 +27,7 @@ export const STYLE_TINT_ACCENT_CARD: ViewStyle = {
 };
 
 export const STYLE_CURRENT_EPISODE_CARD: ViewStyle = {
-  borderColor: rgbaToken(colorTokens.action.infoBgRgb, 0.35),
-  backgroundColor: colorTokens.status.infoContainer,
+  ...surfaceStyles.podcastCurrentEpisodeCard,
 };
 
 export const STYLE_BORDER_DEFAULT: ViewStyle = {
