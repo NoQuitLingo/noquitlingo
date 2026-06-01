@@ -83,14 +83,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
-  sectionTopGlow: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    height: 3,
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.16),
-  },
   sectionIconChip: {
     backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
     borderWidth: 1,
@@ -156,7 +148,6 @@ export const SectionCard = ({
     className="relative overflow-hidden rounded-2xl mb-6"
     style={[styles.sectionSurface, styles.cardShadow]}
   >
-    <View style={styles.sectionTopGlow} />
     <View className="p-4">
       <View className="flex-row items-center justify-between gap-3 mb-4">
         <View className="flex-row items-center flex-1 min-w-0 gap-3">
@@ -402,7 +393,6 @@ export const LearningActivityHeatmap = ({
   dailyData: DailyStudyEntry[];
 }) => {
   const heatmapRef = useRef<ScrollView | null>(null);
-  const [selectedCell, setSelectedCell] = useState<ActivityCell | null>(null);
 
   const activities = useMemo(() => {
     const totalsByDate = new Map<string, number>();
@@ -431,14 +421,6 @@ export const LearningActivityHeatmap = ({
 
     return result;
   }, [dailyData]);
-
-  useEffect(() => {
-    if (activities.length === 0) {
-      setSelectedCell(null);
-      return;
-    }
-    setSelectedCell((prev) => prev ?? activities[activities.length - 1]);
-  }, [activities]);
 
   if (activities.length === 0) {
     return (
@@ -543,20 +525,14 @@ export const LearningActivityHeatmap = ({
                       : "transparent";
 
                     return cell ? (
-                      <TouchableOpacity
+                      <View
                         key={`${columnIndex}-${rowIndex}-${cell.date}`}
-                        onPress={() => setSelectedCell(cell)}
                         style={{
                           width: blockSize,
                           height: blockSize,
                           marginBottom: rowIndex < 6 ? blockGap : 0,
                           borderRadius: 2,
                           backgroundColor: bgColor,
-                          borderWidth: selectedCell?.date === cell.date ? 1 : 0,
-                          borderColor:
-                            selectedCell?.date === cell.date
-                              ? colorTokens.text.primary
-                              : "transparent",
                         }}
                       />
                     ) : (
@@ -577,20 +553,6 @@ export const LearningActivityHeatmap = ({
           </View>
         </View>
       </ScrollView>
-
-      {selectedCell ? (
-        <View
-          className="mt-3 flex-row items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text className="text-text-primary text-xs font-mono font-bold tracking-wide">
-            {selectedCell.date}
-          </Text>
-          <Text className="text-text-muted text-xs font-mono">
-            {selectedCell.count} min
-          </Text>
-        </View>
-      ) : null}
 
       <View className="mt-3 flex-row items-center justify-end gap-2">
         <Text className="text-[10px] font-mono text-text-muted">Less</Text>
