@@ -12,6 +12,8 @@ packages/ui-tokens/tokens/semantic/**
 packages/ui-tokens/tokens/component/**
 ```
 
+Accepted V2 direction: add an explicit engineering source root for platform implementation helpers, then move NativeWind/RN fallback aliases out of `component`. This is planned, not yet implemented. Follow [Design Token V2 Architecture And Migration Plan](../plans/2026-06-01-design-token-v2-architecture.md) when executing that migration.
+
 Generated files live under `packages/ui-tokens/generated/**`. They are committed to git, but must not be edited by hand.
 
 Legacy Cyber-Noir material may exist only under:
@@ -39,11 +41,35 @@ Token layers are intentionally strict:
 primitive literal -> semantic meaning -> component usage -> generated platform outputs
 ```
 
+V2 target layering is:
+
+```txt
+primitive -> semantic -> component -> engineering outputs
+```
+
+`engineering` is reserved for platform implementation helpers such as NativeWind fallback aliases and generated RN style helper sources. Product UI should not consume engineering tokens directly.
+
 Primitive tokens may contain raw literals such as colors, dimensions, font families, numbers, and structured shadow objects.
 
 Semantic tokens must alias primitive tokens. A semantic color token must not alias another semantic token.
 
 Component color, status, and surface tokens must alias semantic tokens. They must not alias raw primitive palette values directly.
+
+Long-term color taxonomy target:
+
+```txt
+color.neutral.*                 # the only default gray ramp
+color.surface.*                 # replaces color.bg.*
+color.action.*                  # replaces action-like color.accent.*
+color.status.*                  # replaces color.semantic.* status roles
+color.learning.*                # replaces color.study.*
+color.data.*                    # replaces color.chart.*
+color.category.<domain>.*       # replaces hue-named category tokens
+engineering.nativeWindFallbacks # replaces component.nativeWindFallbacks
+engineering.rn.*                # RN helper style sources
+```
+
+Do not add new product-facing color namespaces that conflict with this target without updating the V2 plan first.
 
 Target-specific differences are allowed only when they are real product decisions. Use `$extensions.lumoralingo.targets` inside canonical token files. Do not hide product decisions inside generator code.
 
@@ -85,6 +111,8 @@ packages/ui-tokens/generated/docs/tokens.manifest.json
 Package exports in `packages/ui-tokens/package.json` are the public consumption surface. Prefer package exports over relative paths into `generated/**`.
 
 NativeWind fallback output must remain a plain object. App code may wrap it with `StyleSheet.create`; generated NativeWind files must not call `StyleSheet.create`.
+
+V2 target: NativeWind fallback aliases and RN helper style sources belong under the future `tokens/engineering/**` root and should be documented as engineering artifacts, not designer-facing component colors.
 
 RN dimension-like outputs must be numbers where React Native expects numbers. RN shadow outputs must be objects, not CSS `box-shadow` strings.
 
@@ -130,6 +158,8 @@ Do not add new hardcoded color literals. Existing hardcoded color debt is protec
 
 Web and Mobile Storybook stories are design review surfaces, not token sources. Stories must import real app components and generated token outputs. Do not copy production styles into stories or create local palettes. If a visual issue appears in Storybook, fix the real component or token source first.
 
+Color token documentation should distinguish designer-facing decisions from generated artifacts. Main color pages should prioritize semantic colors and primitive palette references; engineering-generated aliases such as NativeWind fallback colors should live under engineering token output documentation.
+
 Runtime commands and environment rules live in [Storybook Playbook](storybook.md).
 
 ## Guardrails
@@ -156,6 +186,8 @@ Important checks include:
 - Reject Web hardcoded color literals and legacy classes.
 - Reject Mobile new hardcoded colors beyond counted allowlist debt.
 - Reject Mobile high-risk NativeWind alpha utilities unless time-boxed in the allowlist.
+
+V2 guardrail target: reject direct primitive-token and engineering-token consumption in product UI, except in approved low-level wrappers, Storybook/docs, chart/data visualization utilities, token package code, and generated files.
 
 ## Migration Allowlist
 

@@ -38,6 +38,37 @@ describe("Tokens stories", () => {
     expect(html).toContain("font-mono text-[11px] text-text-muted break-all");
   });
 
+  it("groups color tokens into readable subgroups and ramps", () => {
+    const renderStory = Colors.render;
+
+    if (!renderStory) {
+      throw new Error("Colors story is missing a render function");
+    }
+
+    const html = renderToString(renderStory(tokensMeta, {} as never) as ReactElement);
+
+    expect(html).toContain("Core");
+    expect(html).toContain("Neutral Ramp");
+    expect(html).toContain("Slate Ramp");
+    expect(html).toContain("Text");
+    expect(html).toContain("Background");
+    expect(html).toContain("Semantic Status");
+    expect(html).toContain("aria-label=\"color.neutral ramp\"");
+    expect(html).toContain("aria-label=\"color.palette.slate ramp\"");
+  });
+
+  it("shows an explicit affordance for the collapsed component alias group", () => {
+    const renderStory = Colors.render;
+
+    if (!renderStory) {
+      throw new Error("Colors story is missing a render function");
+    }
+
+    const html = renderToString(renderStory(tokensMeta, {} as never) as ReactElement);
+
+    expect(html).toContain("Click to expand generated fallback aliases");
+  });
+
   it("renders non-primitive generated token values as readable text", () => {
     const renderStory = OtherGeneratedTokens.render;
 
