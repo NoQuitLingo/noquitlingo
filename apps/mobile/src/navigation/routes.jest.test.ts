@@ -19,6 +19,9 @@ describe("mobile podcast routes under Jest", () => {
       "/study/reading%2Fsource%201",
     );
     expect(mobileRoutes.podcastFeed("feed id")).toBe("/podcast/feed%20id");
+    expect(mobileRoutes.podcastFeed("feed id", { title: "Hidden Brain" })).toBe(
+      "/podcast/feed%20id?title=Hidden+Brain",
+    );
     expect(mobileRoutes.unifiedPlayer("podcast", "episode id")).toBe(
       "/player/podcast/episode%20id",
     );

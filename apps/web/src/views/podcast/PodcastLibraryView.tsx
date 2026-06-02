@@ -464,6 +464,7 @@ export default function PodcastLibraryView() {
                   <Link
                     key={feed.id}
                     to={`/podcast/feed/${feed.id}`}
+                    state={{ feedTitle: feed.title }}
                     className="group block bg-surface-card/95 backdrop-blur-md border border-border hover:border-action-primary-bg/50 transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)] hover:-translate-y-1"
                   >
                   <div className="aspect-square relative overflow-hidden">

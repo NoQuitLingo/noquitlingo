@@ -5,7 +5,12 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  useLocation,
+  useParams,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import {
   ArrowLeft,
   RefreshCw,
@@ -142,6 +147,7 @@ export default function PodcastFeedDetailView() {
   const { feedId: feedIdParam } = useParams<{ feedId: string }>();
   const feedId = Number(feedIdParam);
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     currentEpisode,
@@ -172,7 +178,6 @@ export default function PodcastFeedDetailView() {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [autoRefreshing, setAutoRefreshing] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
     shouldShowTranscriptLongPressHint,
@@ -197,15 +202,18 @@ export default function PodcastFeedDetailView() {
   const [progressFilter, setProgressFilter] =
     useState<EpisodeProgressFilter>("all");
 
-  // Auto-refresh state
-  const hasAutoRefreshedRef = useRef(false);
-
   // Local progress state to track updates for episodes that are no longer current
   // { [episodeId]: { current_position: number, is_finished: boolean } }
   const [localProgress, setLocalProgress] = useState<
     Record<number, { current_position: number; is_finished: boolean }>
   >({});
   const feedArtworkUrl = feed ? resolveListCoverImageUrl(feed) : undefined;
+  const loadingFeedTitle = useMemo(() => {
+    const state = location.state as { feedTitle?: unknown } | null;
+    const title =
+      typeof state?.feedTitle === "string" ? state.feedTitle.trim() : "";
+    return title || "podcast";
+  }, [location.state]);
 
   // Refs to capture latest values for effect cleanup
   const lastTimeRef = useRef(0);
@@ -222,9 +230,6 @@ export default function PodcastFeedDetailView() {
       progressFilterOverride?: EpisodeProgressFilter,
     ) => Promise<void>
   >(async () => {});
-  const handleRefreshRef = useRef<(silent?: boolean) => Promise<void>>(
-    async () => {},
-  );
   const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
   const didInitProgressFilterRef = useRef(false);
 
@@ -275,7 +280,6 @@ export default function PodcastFeedDetailView() {
     void loadFeedRef.current(true, "", progressFilter);
     void loadFavoriteIds();
     checkedSizeIdsRef.current.clear();
-    hasAutoRefreshedRef.current = false; // Reset for new feed
   }, [feedId]);
 
   useEffect(() => {
@@ -390,14 +394,6 @@ export default function PodcastFeedDetailView() {
     scrollToEpisodeCard,
     totalEpisodes,
   ]);
-
-  // Auto-refresh logic: trigger refresh once when subscribed feed is loaded (silent)
-  useEffect(() => {
-    if (!loading && isSubscribed && !hasAutoRefreshedRef.current) {
-      hasAutoRefreshedRef.current = true;
-      void handleRefreshRef.current(true); // Silent refresh
-    }
-  }, [loading, isSubscribed, feedId]);
 
   // Lazy load file sizes for episodes that miss them (common in some feeds)
   useEffect(() => {
@@ -517,41 +513,21 @@ export default function PodcastFeedDetailView() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  async function handleRefresh(silent = false) {
+  async function handleRefresh() {
     try {
-      if (silent) {
-        setAutoRefreshing(true);
-      } else {
-        setRefreshing(true);
-      }
+      setRefreshing(true);
       const result = await podcastApi.refreshFeed(feedId);
       if (result.new_episodes > 0) {
         const activeQuery = episodeQueryRef.current;
-        // Only reload if not silent refresh, otherwise just show toast
-        if (!silent) {
-          await loadFeed(true, activeQuery); // Reset to top
-        } else {
-          // Silent refresh: reload in background without full-page loading
-          await loadFeed(false, activeQuery);
-        }
+        await loadFeed(true, activeQuery); // Reset to top
       }
-      if (!silent) {
-        addToast(`Found ${result.new_episodes} new episodes`, "success");
-      }
+      addToast(`Found ${result.new_episodes} new episodes`, "success");
     } catch (e: unknown) {
-      if (!silent) {
-        addToast("Refresh failed: " + getErrorMessage(e), "error");
-      }
+      addToast("Refresh failed: " + getErrorMessage(e), "error");
     } finally {
-      if (silent) {
-        setAutoRefreshing(false);
-      } else {
-        setRefreshing(false);
-      }
+      setRefreshing(false);
     }
   }
-
-  handleRefreshRef.current = handleRefresh;
 
   async function handleSubscribe() {
     try {
@@ -1132,8 +1108,11 @@ export default function PodcastFeedDetailView() {
 
   if (loading) {
     return (
-      <div className="flex h-safe-viewport items-center justify-center bg-surface-canvas">
+      <div className="flex h-safe-viewport flex-col items-center justify-center gap-3 bg-surface-canvas text-text-muted">
         <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
+        <p className="px-6 text-center text-xs font-mono uppercase tracking-widest">
+          Loading {loadingFeedTitle}...
+        </p>
       </div>
     );
   }
@@ -1156,7 +1135,7 @@ export default function PodcastFeedDetailView() {
     );
   }
 
-  const isRefreshing = refreshing || autoRefreshing;
+  const isRefreshing = refreshing;
 
   return (
     <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas pb-32 font-sans text-text-primary">
@@ -1261,7 +1240,7 @@ export default function PodcastFeedDetailView() {
             <div className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
                 <button
-                  onClick={() => handleRefresh(false)}
+                  onClick={() => handleRefresh()}
                   disabled={isRefreshing}
                   className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raised transition-colors border border-border disabled:opacity-60 disabled:cursor-not-allowed sm:w-auto"
                 >
@@ -1306,13 +1285,6 @@ export default function PodcastFeedDetailView() {
                   </a>
                 )}
               </div>
-
-              {autoRefreshing && (
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-action-primary-bg/90 bg-action-primary-bg/10 border border-action-primary-bg/20 rounded-lg px-2 py-1">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  Auto refreshing
-                </div>
-              )}
             </div>
           </div>
         </div>

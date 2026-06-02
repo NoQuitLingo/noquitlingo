@@ -597,7 +597,9 @@ export function PodcastHomeScreen() {
 
   const openFeed = (item: PodcastCardItem) => {
     if ("id" in item && typeof item.id === "number") {
-      router.push(`/podcast/${item.id}`);
+      router.push(
+        mobileRoutes.podcastFeed(item.id, { title: item.title }) as never,
+      );
       return;
     }
 

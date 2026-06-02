@@ -33,7 +33,9 @@ export default function PodcastSearchView() {
     const result = (await podcastApi.previewPodcast(
       podcast.rss_url,
     )) as PreviewResponse;
-    navigate(`/podcast/feed/${result.feed.id}`);
+    navigate(`/podcast/feed/${result.feed.id}`, {
+      state: { feedTitle: podcast.title },
+    });
   }
 
   return (

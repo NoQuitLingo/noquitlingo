@@ -72,8 +72,10 @@ export const mobileRoutes = Object.freeze({
       from: "nav",
       collection: "podcast",
     }),
-  podcastFeed: (feedId: string | number) =>
-    `/podcast/${toPathSegment(feedId)}`,
+  podcastFeed: (
+    feedId: string | number,
+    query?: Record<string, RouteQueryValue>,
+  ) => withQuery(`/podcast/${toPathSegment(feedId)}`, query),
   podcastPreview: (rssUrl?: string) =>
     withQuery("/podcast/preview", rssUrl ? { rss_url: rssUrl } : undefined),
   podcastPlaylists: () => "/podcast/playlists",

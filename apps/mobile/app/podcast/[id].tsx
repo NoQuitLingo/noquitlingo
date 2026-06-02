@@ -41,9 +41,13 @@ type RefreshSource = "auto" | "manual";
 const ICON_PRIMARY = colorTokens.text.primary;
 
 export default function PodcastDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, title } = useLocalSearchParams<{ id: string; title?: string }>();
   const router = useRouter();
   const feedId = parseInt(id, 10);
+  const loadingFeedTitle = useMemo(() => {
+    const trimmed = typeof title === "string" ? title.trim() : "";
+    return trimmed || "podcast";
+  }, [title]);
   const PAGE_SIZE = 50;
   const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
@@ -248,7 +252,9 @@ export default function PodcastDetailScreen() {
         </View>
         <View className="flex-1 justify-center items-center">
           <ActivityIndicator color={ICON_PRIMARY} size="large" />
-          <Text className="text-text-muted mt-4">Loading feed {feedId}...</Text>
+          <Text className="text-text-muted mt-4 text-center px-6">
+            Loading {loadingFeedTitle}...
+          </Text>
         </View>
       </SafeAreaView>
     );
