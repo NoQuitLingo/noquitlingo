@@ -177,12 +177,25 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.trackScreenView.mockReset();
   });
 
+  const flushNavScreenMount = async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  const renderNavScreen = async () => {
+    renderWithProviders(<NavScreen />);
+    await act(async () => {
+      await flushNavScreenMount();
+    });
+  };
+
   it.each([
     ["Reading Sources", "Loading reading sources"],
     ["Audiobook Sources", "Loading audiobook sources"],
     ["Visual Reading", "Loading visual reading sources"],
   ])("shows %s collection-specific loading", async (title, loadingLabel) => {
-    renderWithProviders(<NavScreen />);
+    await renderNavScreen();
 
     const collectionCard = await screen.findByText(title);
     await act(async () => {
@@ -198,11 +211,12 @@ describe("mobile nav collection renderers", () => {
   });
 
   it("routes Podcast Sources to the podcast hub without source skeletons", async () => {
-    renderWithProviders(<NavScreen />);
+    await renderNavScreen();
 
     const podcastCard = await screen.findByText("Podcast Sources");
     await act(async () => {
       fireEvent.press(podcastCard);
+      await flushNavScreenMount();
     });
 
     await waitFor(() => {
