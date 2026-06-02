@@ -4,6 +4,7 @@ import { Text, TouchableOpacity, View } from "react-native";
 import { PodcastPlayerAdjustmentModal } from "../../features/podcast/PodcastPlayerAdjustmentModal";
 import { PodcastPlaylistModal } from "../../features/podcast/PodcastPlaylistModal";
 import { PodcastSeekBar } from "../../features/podcast/PodcastSeekBar";
+import { STYLE_BORDER_PRIMARY } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { SurfaceCard } from "../../components/ui";
 
@@ -43,6 +44,7 @@ function PlaylistModalStateStory() {
           accessibilityRole="button"
           onPress={() => setVisible(true)}
           className="items-center rounded-2xl border border-action-primary-bg px-4 py-3"
+          style={STYLE_BORDER_PRIMARY}
         >
           <Text className="text-action-primary-bg text-xs font-bold uppercase tracking-widest">
             Open modal

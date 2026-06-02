@@ -17,6 +17,7 @@ import {
   STYLE_CURRENT_EPISODE_CARD,
   STYLE_TINT_ACCENT_CARD,
 } from "./podcastStyles";
+import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens } from "../../styles/tokens";
 
 describe("PodcastDetailView episode card presentation", () => {
@@ -29,8 +30,10 @@ describe("PodcastDetailView episode card presentation", () => {
 
   it("uses an opaque light background for the current episode card", () => {
     const backgroundColor = String(STYLE_CURRENT_EPISODE_CARD.backgroundColor);
+    const borderColor = String(STYLE_CURRENT_EPISODE_CARD.borderColor);
 
-    expect(backgroundColor).toBe(colorTokens.status.infoContainer);
+    expect(backgroundColor).toBe(surfaceStyles.podcastCurrentEpisodeCard.backgroundColor);
+    expect(borderColor).toBe(surfaceStyles.podcastCurrentEpisodeCard.borderColor);
     expect(backgroundColor).not.toBe(colorTokens.action.primaryBg);
   });
 
