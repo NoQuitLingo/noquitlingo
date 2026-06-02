@@ -378,24 +378,36 @@ Reply with ONLY the number, nothing else."""
         if not (parsed.found and parsed.entry):
             return None
 
-        entries: List["WordEntry"] = []
+        entries_by_pos: dict[str, WordEntry] = {}
         total_senses = 0
         total_examples = 0
 
-        senses_list: List[SenseWithExamples] = []
-
         for i, sense in enumerate(parsed.entry.senses, 1):
+            raw_examples = [*sense.examples, *sense.note_examples]
             examples_list = [
                 ExampleItem(text=ex.text, translation=ex.translation, audio_url=None)
-                for ex in sense.examples
+                for ex in raw_examples
             ]
 
             if sense.definition:
                 first_grammar = None
-                if sense.examples and sense.examples[0].grammar_pattern:
-                    first_grammar = sense.examples[0].grammar_pattern
+                for example in raw_examples:
+                    if example.grammar_pattern:
+                        first_grammar = example.grammar_pattern
+                        break
 
-                senses_list.append(
+                pos = sense.part_of_speech or "unknown"
+                entry = entries_by_pos.get(pos)
+                if entry is None:
+                    entry = WordEntry(
+                        pos=pos,
+                        pronunciation=parsed.entry.pronunciation_uk,
+                        audio_url=None,
+                        senses=[],
+                    )
+                    entries_by_pos[pos] = entry
+
+                entry.senses.append(
                     SenseWithExamples(
                         index=i,
                         definition=sense.definition,
@@ -407,15 +419,7 @@ Reply with ONLY the number, nothing else."""
                 total_senses += 1
                 total_examples += len(examples_list)
 
-        if senses_list:
-            entries.append(
-                WordEntry(
-                    pos=sense.part_of_speech or "unknown" if sense else "unknown",
-                    pronunciation=parsed.entry.pronunciation_uk,
-                    audio_url=None,
-                    senses=senses_list,
-                )
-            )
+        entries = list(entries_by_pos.values())
 
         if not entries:
             return None

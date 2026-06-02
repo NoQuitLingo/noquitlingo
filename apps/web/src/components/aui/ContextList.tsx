@@ -13,6 +13,7 @@ interface ContextItem {
   source?: string;
   status?: ContextStatus;
   grammar_pattern?: string;
+  part_of_speech?: string;
   sense_index?: number | null;
   definition?: string;
   definition_cn?: string;
@@ -97,7 +98,8 @@ const ContextList = ({
             senseIndex: ctx.sense_index,
             definition: ctx.definition,
             definitionCn: ctx.definition_cn,
-            partOfSpeech: ctx.source?.replace("Collins - ", ""),
+            partOfSpeech:
+              ctx.part_of_speech ?? ctx.source?.replace("Collins - ", ""),
             synonyms: ctx.synonyms,
             items: [],
           };
@@ -194,11 +196,7 @@ const ContextList = ({
             senseIndex={group.senseIndex}
             definition={group.definition}
             definitionCn={group.definitionCn}
-            partOfSpeech={
-              group.items[0]?.source?.includes(" - ")
-                ? group.items[0].source.split(" - ")[1]
-                : null
-            }
+            partOfSpeech={group.partOfSpeech ?? null}
             synonyms={group.synonyms as never[] | undefined}
           >
             {group.items.map((context) => (

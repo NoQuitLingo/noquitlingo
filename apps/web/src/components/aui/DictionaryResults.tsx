@@ -34,14 +34,25 @@ interface DictionaryExample {
   text?: string;
   translation?: string;
   source?: string;
+  grammar_pattern?: string;
+}
+
+interface DictionaryAudio {
+  api_url?: string;
+  original_path?: string;
 }
 
 interface DictionarySense {
   index?: number | string;
   grammar?: string;
+  part_of_speech?: string;
+  domain?: string;
   definition?: string;
   definition_cn?: string;
   examples?: DictionaryExample[];
+  synonyms?: string[];
+  note?: string;
+  note_examples?: DictionaryExample[];
 }
 
 type DictionaryPhrasalVerb =
@@ -77,6 +88,9 @@ interface DictionaryEntry {
   pronunciation?: string;
   pronunciation_uk?: string;
   pronunciation_us?: string;
+  audio_uk?: DictionaryAudio;
+  audio_us?: DictionaryAudio;
+  frequency?: number;
   inflections?: DictionaryInflection[] | string;
   senses?: DictionarySense[];
   phrasal_verbs?: DictionaryPhrasalVerb[];
@@ -194,6 +208,11 @@ const DictionaryResults = ({
             {entry.homnum && (
               <span className="text-xs text-text-muted">#{entry.homnum}</span>
             )}
+            {entry.frequency && (
+              <span className="px-2 py-0.5 text-xs bg-status-warning-fg/20 text-status-warning-fg rounded">
+                Frequency {entry.frequency}/5
+              </span>
+            )}
             {entry.part_of_speech && (
               <span className="px-2 py-0.5 text-xs bg-category-review-bg/20 text-category-review-bg rounded">
                 {entry.part_of_speech}
@@ -215,6 +234,22 @@ const DictionaryResults = ({
                   <span>US: /{entry.pronunciation_us}/</span>
                 )}
               </div>
+            )}
+            {entry.audio_uk?.api_url && (
+              <a
+                href={entry.audio_uk.api_url}
+                className="text-xs text-action-primary-bg hover:underline"
+              >
+                UK audio
+              </a>
+            )}
+            {entry.audio_us?.api_url && (
+              <a
+                href={entry.audio_us.api_url}
+                className="text-xs text-action-primary-bg hover:underline"
+              >
+                US audio
+              </a>
             )}
             {/* Inflections (e.g. plural form) */}
             {entry.inflections && (
@@ -248,15 +283,32 @@ const DictionaryResults = ({
                     {sense.index}
                   </span>
                   <div className="flex-1">
-                    {sense.grammar && (
+                    {(sense.part_of_speech || sense.grammar) && (
                       <span className="text-xs text-text-secondary mr-2">
-                        {sense.grammar}
+                        {sense.part_of_speech || sense.grammar}
+                      </span>
+                    )}
+                    {sense.domain && (
+                      <span className="text-xs text-text-muted mr-2">
+                        {sense.domain}
                       </span>
                     )}
                     <span className="text-text-primary">
                       {sense.definition}
                     </span>
                     <RevealableTranslation text={sense.definition_cn} />
+                    {(sense.synonyms?.length || 0) > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {(sense.synonyms || []).map((synonym) => (
+                          <span
+                            key={synonym}
+                            className="px-1.5 py-0.5 text-xs rounded bg-surface-raised text-text-secondary"
+                          >
+                            {synonym}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -269,12 +321,42 @@ const DictionaryResults = ({
                           key={exIdx}
                           className="pl-3 border-l-2 border-border"
                         >
+                          {ex.grammar_pattern && (
+                            <p className="text-text-muted text-xs font-mono mb-1">
+                              {ex.grammar_pattern}
+                            </p>
+                          )}
                           <p className="text-text-primary italic text-sm">
                             {ex.text}
                           </p>
                           <RevealableTranslation text={ex.translation} />
                         </div>
                       ),
+                    )}
+                  </div>
+                )}
+                {sense.note && (
+                  <div className="ml-8 p-3 rounded bg-surface-raised text-sm">
+                    <span className="text-xs uppercase tracking-wider text-text-muted">
+                      Note
+                    </span>
+                    <p className="text-text-secondary mt-1">{sense.note}</p>
+                    {(sense.note_examples?.length || 0) > 0 && (
+                      <div className="mt-2 space-y-2">
+                        {(sense.note_examples || []).map((ex, exIdx) => (
+                          <div key={exIdx} className="pl-3 border-l-2 border-border">
+                            {ex.grammar_pattern && (
+                              <p className="text-text-muted text-xs font-mono mb-1">
+                                {ex.grammar_pattern}
+                              </p>
+                            )}
+                            <p className="text-text-primary italic text-sm">
+                              {ex.text}
+                            </p>
+                            <RevealableTranslation text={ex.translation} />
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
                 )}

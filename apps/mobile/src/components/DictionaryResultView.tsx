@@ -90,7 +90,7 @@ export function DictionaryResultView({
                   Collins COBUILD
                 </Text>
               </View>
-              {inspectorData.collins.senses
+              {inspectorData.collins.entry?.senses
                 ?.slice(0, 5)
                 .map((sense: any, i: number) => (
                   <View
@@ -98,8 +98,13 @@ export function DictionaryResultView({
                     className="mb-4 pl-3 border-l border-border-subtle"
                     style={nativeWindFallbacks.borderLeftSubtle}
                   >
+                    {sense.part_of_speech && (
+                      <Text className="text-status-warning-fg text-xs font-mono mb-1">
+                        {sense.part_of_speech}
+                      </Text>
+                    )}
                     <Text className="text-text-primary text-base font-serif leading-6">
-                      {sense.definition?.en}
+                      {sense.definition}
                     </Text>
                   </View>
                 ))}

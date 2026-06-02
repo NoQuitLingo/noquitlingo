@@ -304,6 +304,7 @@ class VocabularyMixin:
                     "grammar_pattern": example.grammar_pattern,
                     "definition": sense.definition,
                     "definition_cn": sense.definition_cn,
+                    "part_of_speech": sense.part_of_speech,
                     "sense_index": sense.index,
                     "synonyms": sense.synonyms,
                 }
@@ -322,6 +323,7 @@ class VocabularyMixin:
                     "grammar_pattern": example.grammar_pattern,
                     "definition": sense.definition,
                     "definition_cn": sense.definition_cn,
+                    "part_of_speech": sense.part_of_speech,
                     "sense_index": sense.index,
                     "synonyms": sense.synonyms,
                 }

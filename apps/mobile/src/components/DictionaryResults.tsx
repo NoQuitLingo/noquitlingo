@@ -57,6 +57,11 @@ const EntryHeader = memo(function EntryHeader({
     {entry.homnum && (
       <Text className="text-xs text-text-muted">#{entry.homnum}</Text>
     )}
+    {entry.frequency && (
+      <Text className="text-status-warning-fg text-xs">
+        Frequency {entry.frequency}/5
+      </Text>
+    )}
     {entry.part_of_speech && (
       <View className="px-2 py-0.5 bg-action-info-bg/15 rounded">
         <Text className="text-action-info-bg text-xs">{entry.part_of_speech}</Text>
@@ -81,6 +86,12 @@ const EntryHeader = memo(function EntryHeader({
         )}
       </View>
     )}
+    {entry.audio_uk?.api_url && (
+      <Text className="text-action-primary-bg text-xs">UK audio</Text>
+    )}
+    {entry.audio_us?.api_url && (
+      <Text className="text-action-primary-bg text-xs">US audio</Text>
+    )}
   </View>
   );
 });
@@ -92,6 +103,8 @@ const SenseItem = memo(function SenseItem({
   sense: any;
   index: number;
 }) {
+  const senseLabel = sense.part_of_speech || sense.grammar;
+
   return (
   <View className="space-y-2">
     <View className="flex-row items-start gap-2">
@@ -99,13 +112,25 @@ const SenseItem = memo(function SenseItem({
         <Text className="text-action-primary-bg text-xs font-bold">{index}</Text>
       </View>
       <View className="flex-1">
-        {sense.grammar && (
+        {senseLabel && (
           <Text className="text-text-secondary text-xs mr-2">
-            {sense.grammar}
+            {senseLabel}
           </Text>
+        )}
+        {sense.domain && (
+          <Text className="text-text-muted text-xs mr-2">{sense.domain}</Text>
         )}
         <Text className="text-text-primary">{sense.definition}</Text>
         <RevealableTranslation text={sense.definition_cn} />
+        {sense.synonyms && sense.synonyms.length > 0 && (
+          <View className="flex-row flex-wrap gap-1.5 mt-2">
+            {sense.synonyms.map((synonym: string) => (
+              <View key={synonym} className="px-1.5 py-0.5 bg-surface-raised rounded">
+                <Text className="text-text-secondary text-xs">{synonym}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </View>
     </View>
     {sense.examples && sense.examples.length > 0 && (
@@ -116,10 +141,40 @@ const SenseItem = memo(function SenseItem({
             className="pl-3 border-l-2 border-border"
             style={nativeWindFallbacks.borderLeftDefault}
           >
+            {ex.grammar_pattern && (
+              <Text className="text-text-muted text-xs font-mono mb-1">
+                {ex.grammar_pattern}
+              </Text>
+            )}
             <Text className="text-text-primary italic text-sm">{ex.text}</Text>
             <RevealableTranslation text={ex.translation} />
           </View>
         ))}
+      </View>
+    )}
+    {sense.note && (
+      <View className="ml-8 p-3 bg-surface-raised rounded">
+        <Text className="text-text-muted text-xs uppercase tracking-wider">Note</Text>
+        <Text className="text-text-secondary text-sm mt-1">{sense.note}</Text>
+        {sense.note_examples && sense.note_examples.length > 0 && (
+          <View className="mt-2 space-y-2">
+            {sense.note_examples.map((ex: any, exIdx: number) => (
+              <View
+                key={exIdx}
+                className="pl-3 border-l-2 border-border"
+                style={nativeWindFallbacks.borderLeftDefault}
+              >
+                {ex.grammar_pattern && (
+                  <Text className="text-text-muted text-xs font-mono mb-1">
+                    {ex.grammar_pattern}
+                  </Text>
+                )}
+                <Text className="text-text-primary italic text-sm">{ex.text}</Text>
+                <RevealableTranslation text={ex.translation} />
+              </View>
+            ))}
+          </View>
+        )}
       </View>
     )}
   </View>

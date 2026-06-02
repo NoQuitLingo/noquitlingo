@@ -21,11 +21,19 @@ class _FakeExample:
 
 
 class _FakeSense:
-    def __init__(self, definition: str, examples: list[_FakeExample]):
+    def __init__(
+        self,
+        definition: str,
+        examples: list[_FakeExample],
+        *,
+        note_examples: list[_FakeExample] | None = None,
+        part_of_speech: str = "n",
+    ):
         self.definition = definition
         self.definition_cn = ""
         self.examples = examples
-        self.part_of_speech = "n"
+        self.note_examples = note_examples or []
+        self.part_of_speech = part_of_speech
 
 
 class _FakeEntry:
@@ -128,6 +136,42 @@ async def test_get_all_examples_returns_grouped_result(monkeypatch):
     assert result.total_senses == 2
     assert result.total_examples == 2
     assert result.entries[0].senses[0].examples[0].text == "ex-1"
+
+
+@pytest.mark.asyncio
+async def test_get_all_examples_includes_note_examples_and_groups_pos(monkeypatch):
+    feeder = ContentFeeder()
+
+    async def fake_lookup_collins(_word: str):
+        senses = [
+            _FakeSense(
+                "verb definition",
+                [],
+                note_examples=[_FakeExample("note example", "note zh")],
+                part_of_speech="verb",
+            ),
+            _FakeSense(
+                "noun definition",
+                [_FakeExample("noun example", "noun zh")],
+                part_of_speech="noun",
+            ),
+        ]
+        return _FakeParsed(True, _FakeEntry(senses))
+
+    from app.services.content.core import content_feeder as module
+
+    monkeypatch.setattr(
+        module.dictionary_query_service, "lookup_collins", fake_lookup_collins
+    )
+
+    result = await feeder.get_all_examples("test")
+
+    assert result is not None
+    assert result.total_senses == 2
+    assert result.total_examples == 2
+    entries_by_pos = {entry.pos: entry for entry in result.entries}
+    assert entries_by_pos["verb"].senses[0].examples[0].text == "note example"
+    assert entries_by_pos["noun"].senses[0].examples[0].text == "noun example"
 
 
 @pytest.mark.asyncio
