@@ -1,0 +1,198 @@
+import type { ReactNode } from "react";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  addToast: vi.fn(),
+  usePodcast: vi.fn(),
+  getEpisodesBatch: vi.fn(),
+  getFavoriteEpisodeIds: vi.fn(),
+  addFavoriteEpisode: vi.fn(),
+  removeFavoriteEpisode: vi.fn(),
+}));
+
+vi.mock("../../components/podcast/PodcastLayout", () => ({
+  default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock("../../components/podcast/PlaylistPickerDialog", () => ({
+  default: () => null,
+}));
+
+vi.mock("../../components/ui", () => ({
+  useToast: () => ({ addToast: mocks.addToast }),
+  Dialog: ({ children, isOpen }: { children: ReactNode; isOpen?: boolean }) =>
+    isOpen ? <div>{children}</div> : null,
+  DialogButton: ({ children }: { children: ReactNode }) => (
+    <button>{children}</button>
+  ),
+}));
+
+vi.mock("../../context/PodcastContext", () => ({
+  usePodcast: mocks.usePodcast,
+}));
+
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: { settings: { transcriptionRemoteUrl: "" } },
+  }),
+}));
+
+vi.mock("../../api/podcast", () => ({
+  getEpisodesBatch: mocks.getEpisodesBatch,
+  getFavoriteEpisodeIds: mocks.getFavoriteEpisodeIds,
+  addFavoriteEpisode: mocks.addFavoriteEpisode,
+  removeFavoriteEpisode: mocks.removeFavoriteEpisode,
+}));
+
+vi.mock("../../utils/desktopBridge", () => ({
+  isDesktopRuntime: () => false,
+  listDesktopTasks: vi.fn(async () => []),
+  removeDesktopTask: vi.fn(async () => undefined),
+  upsertDesktopTask: vi.fn(async () => undefined),
+}));
+
+import PodcastDownloadsView from "./PodcastDownloadsView";
+
+describe("PodcastDownloadsView", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
+    mocks.getEpisodesBatch.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          title: "Science Hour",
+          audio_url: "https://example.com/science.mp3",
+          duration_seconds: 1800,
+          transcript_status: "none",
+        },
+        feed: {
+          id: 7,
+          title: "Learning Feed",
+        },
+      },
+    ]);
+    mocks.usePodcast.mockReturnValue({
+      currentEpisode: null,
+      playbackErrorEpisodeId: null,
+      isPlaying: false,
+      currentTime: 0,
+      duration: 0,
+      playEpisode: vi.fn(),
+      togglePlayPause: vi.fn(),
+      offlineEpisodes: new Set([42]),
+      storageInfo: {
+        used: 1048576,
+        quota: 10485760,
+        usedMB: "1.0 MB",
+        quotaMB: "10.0 MB",
+      },
+      startDownload: vi.fn(),
+      removeDownload: vi.fn(),
+      clearAllDownloads: vi.fn(),
+      downloadState: {
+        42: { status: "downloading", progress: 64 },
+      },
+      cancelDownload: vi.fn(),
+      finishedEpisodes: new Set(),
+    });
+  });
+
+  it("renders downloading episodes in the list without a separate task center", async () => {
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
+    expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
+    expect(screen.getByText("Downloading")).toBeInTheDocument();
+    expect(screen.getByText("64%")).toBeInTheDocument();
+  });
+
+  it("uses an inline status description instead of a summary card", async () => {
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Science Hour");
+
+    const status = screen.getByRole("status", {
+      name: "Offline downloads status",
+    });
+
+    expect(status).toHaveTextContent("1 Episode");
+    expect(status).not.toHaveTextContent("Offline downloads");
+    expect(status.className).toContain("justify-center");
+    expect(status.className).not.toContain("rounded-2xl");
+    expect(status.className).not.toContain("border");
+    expect(status.className).not.toContain("bg-surface-card");
+    expect(
+      screen.queryByRole("button", { name: "Refresh downloads" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("moves failed download retry into the episode card", async () => {
+    mocks.getEpisodesBatch.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          title: "Broken Download",
+          audio_url: "https://example.com/broken.mp3",
+          duration_seconds: 900,
+          transcript_status: "none",
+        },
+        feed: {
+          id: 7,
+          title: "Learning Feed",
+        },
+      },
+    ]);
+    mocks.usePodcast.mockReturnValue({
+      currentEpisode: null,
+      playbackErrorEpisodeId: null,
+      isPlaying: false,
+      currentTime: 0,
+      duration: 0,
+      playEpisode: vi.fn(),
+      togglePlayPause: vi.fn(),
+      offlineEpisodes: new Set([42]),
+      storageInfo: {
+        used: 1048576,
+        quota: 10485760,
+        usedMB: "1.0 MB",
+        quotaMB: "10.0 MB",
+      },
+      startDownload: vi.fn(),
+      removeDownload: vi.fn(),
+      clearAllDownloads: vi.fn(),
+      downloadState: {
+        42: {
+          status: "error",
+          progress: 0,
+          error: "Network unavailable",
+        },
+      },
+      cancelDownload: vi.fn(),
+      finishedEpisodes: new Set(),
+    });
+
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findAllByText("Broken Download")).toHaveLength(1);
+    expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Retry download" }).length,
+    ).toBeGreaterThan(0);
+  });
+});

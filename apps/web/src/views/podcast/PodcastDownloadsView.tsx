@@ -419,12 +419,10 @@ export default function PodcastDownloadsView() {
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const inProgressTaskCount = taskItems.filter(
-    (item) => item.status === "in_progress",
-  ).length;
-  const failedTaskCount = taskItems.filter(
-    (item) => item.status === "error",
-  ).length;
+  const storagePercent =
+    storageInfo && storageInfo.quota > 0
+      ? Math.min(Math.round((storageInfo.used / storageInfo.quota) * 100), 100)
+      : null;
 
   useEffect(() => {
     if (!desktopRuntime) {
@@ -846,137 +844,47 @@ export default function PodcastDownloadsView() {
 
   return (
     <PodcastLayout title="Downloads">
-      <div className="space-y-8 animate-in slide-in-from-bottom-5 duration-700">
-        {/* Task center */}
-        <section className="p-4 md:p-6 bg-surface-card/95 backdrop-blur-md border border-border rounded-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-sm uppercase tracking-widest font-mono text-text-secondary">
-                Task Center
-              </h2>
-              <p className="text-xs text-text-muted mt-1">
-                {inProgressTaskCount} running, {failedTaskCount} failed
-              </p>
-            </div>
+      <div className="space-y-5 sm:space-y-6 animate-in slide-in-from-bottom-5 duration-700">
+        <div className="flex flex-col items-center gap-1.5 text-center">
+          <div
+            role="status"
+            aria-label="Offline downloads status"
+            className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-text-muted"
+          >
+            <span>
+              {episodes.length} {episodes.length === 1 ? "Episode" : "Episodes"}
+            </span>
+            {storageInfo && (
+              <>
+                <span className="h-1 w-1 rounded-full bg-text-muted/40" />
+                <span>{storageInfo.usedMB} used</span>
+              </>
+            )}
+            {storagePercent !== null && (
+              <>
+                <span className="h-1 w-1 rounded-full bg-text-muted/40" />
+                <span>{storagePercent}% storage</span>
+              </>
+            )}
           </div>
 
-          {taskItems.length === 0 ? (
-            <p className="text-sm text-text-muted">
-              No active download or transcription tasks.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {taskItems.slice(0, 6).map((task) => (
-                <div
-                  key={task.id}
-                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-border bg-surface-raised/60"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm text-text-primary truncate">
-                      {task.title}
-                    </p>
-                    <p className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-                      {task.category} · {task.detail}
-                    </p>
-                  </div>
-
-                  {task.status === "error" ? (
-                    <button
-                      onClick={() => {
-                        if (task.category === "download") {
-                          void startDownload(task.episode);
-                        } else {
-                          void handleIntensiveListening(task.episode, true);
-                        }
-                      }}
-                      className="px-2.5 py-1.5 text-xs rounded-md border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
-                    >
-                      Retry
-                    </button>
-                  ) : (
-                    <Loader2 className="w-4 h-4 text-action-primary-bg animate-spin" />
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Storage card */}
-        <div className="p-4 md:p-8 bg-surface-card/95 backdrop-blur-md border border-border rounded-2xl md:rounded-3xl relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-br from-action-primary-bg/5 via-transparent to-status-success-fg/5 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
-
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6 relative z-10">
-            <div className="flex items-center gap-3 md:gap-5">
-              <div className="p-3 md:p-4 bg-status-success-fg/10 border border-status-success-fg/20 rounded-xl md:rounded-2xl shadow-[0_0_20px_rgba(var(--color-status-success-fg-rgb),0.15)] flex-shrink-0">
-                <CloudOff className="w-6 h-6 md:w-8 md:h-8 text-status-success-fg" />
-              </div>
-              <div>
-                <h2 className="text-xl md:text-2xl font-bold font-serif text-text-primary tracking-tight">
-                  Offline Library
-                </h2>
-                <div className="flex items-center gap-2 md:gap-3 mt-1">
-                  <span className="text-[10px] md:text-xs font-bold text-status-success-fg uppercase tracking-widest bg-status-success-fg/10 border border-status-success-fg/20 px-1.5 md:px-2 py-0.5 rounded-md">
-                    {episodes.length} Episodes
-                  </span>
-                  {storageInfo && (
-                    <span className="text-[10px] md:text-xs font-mono text-text-muted">
-                      {storageInfo.usedMB} used
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full md:w-auto">
-              {/* Storage bar */}
-              {storageInfo && (
-                <div className="hidden md:block flex-1 min-w-[140px]">
-                  <div className="flex justify-between items-center text-[10px] text-text-muted font-mono mb-2 uppercase tracking-widest">
-                    <span>Storage</span>
-                    <span>
-                      {Math.round((storageInfo.used / storageInfo.quota) * 100)}
-                      %
-                    </span>
-                  </div>
-                  <div className="h-1.5 bg-surface-raised rounded-full overflow-hidden border border-border/60">
-                    <div
-                      className="h-full bg-gradient-to-r from-status-success-fg to-action-primary-bg shadow-[0_0_10px_rgba(var(--color-status-success-fg-rgb),0.5)]"
-                      style={{
-                        width: `${Math.min((storageInfo.used / storageInfo.quota) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Actions */}
-              <div className="flex items-center gap-2 md:gap-3 w-full sm:w-auto">
-                <button
-                  onClick={loadEpisodes}
-                  className="flex-1 sm:flex-none p-2.5 md:p-3 bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised rounded-xl transition-all active:scale-95 flex justify-center"
-                  title="Refresh list"
-                >
-                  <RefreshCw className="w-4 h-4 md:w-5 md:h-5" />
-                </button>
-
-                {episodes.length > 0 && (
-                  <button
-                    onClick={handleClearAll}
-                    disabled={clearing}
-                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2.5 md:py-3 text-[10px] md:text-xs font-bold uppercase tracking-wider text-status-error-fg bg-status-error-fg/5 hover:bg-status-error-fg/10 border border-status-error-fg/10 hover:border-status-error-fg/30 rounded-xl transition-all active:scale-95 whitespace-nowrap"
-                    title="Clear all downloads"
-                  >
-                    {clearing ? (
-                      <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="w-3 h-3 md:w-4 md:h-4" />
-                    )}
-                    <span>Clear</span>
-                  </button>
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {episodes.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                disabled={clearing}
+                className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-status-error-fg transition-colors hover:bg-status-error-fg/10 active:scale-95 disabled:opacity-60"
+                title="Clear all downloads"
+              >
+                {clearing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
                 )}
-              </div>
-            </div>
+                <span>Clear</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1113,6 +1021,20 @@ export default function PodcastDownloadsView() {
                       ? "Generate transcript"
                       : transcriptActionMeta.title,
                 },
+                ...(isError
+                  ? [
+                      {
+                        icon: <RefreshCw className="w-4 h-4" />,
+                        onClick: () => {
+                          setSwipedEpisodeId(null);
+                          void startDownload(ep);
+                        },
+                        className:
+                          "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25 border",
+                        title: "Retry download",
+                      },
+                    ]
+                  : []),
                 {
                   icon: deleting[ep.id] ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -1273,6 +1195,20 @@ export default function PodcastDownloadsView() {
                       {!isDownloading &&
                         !isError &&
                         renderIntensiveListeningButton(ep)}
+
+                      {isError && (
+                        <button
+                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                            e.stopPropagation();
+                            void startDownload(ep);
+                          }}
+                          className="flex-shrink-0 p-3 text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
+                          title="Retry download"
+                          aria-label="Retry download"
+                        >
+                          <RefreshCw className="w-5 h-5" />
+                        </button>
+                      )}
 
                       {/* Delete/Cancel button */}
                       <button
