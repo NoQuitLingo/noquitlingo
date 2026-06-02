@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { type ItunesSearchResult, type PodcastFeed } from "@lumoralingo/api";
+import { MoreHorizontal, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
 import { colorTokens } from "../../styles/tokens";
@@ -108,12 +110,15 @@ export function PodcastDiscoveryCard({
 export function LibraryFeedCard({
   item,
   onPress,
+  onUnsubscribePress,
   width,
 }: {
   item: PodcastFeed;
   onPress: () => void;
+  onUnsubscribePress?: () => void;
   width: number;
 }) {
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const imageUrls = getItemImageUrls(item);
   return (
     <TouchableOpacity
@@ -126,6 +131,46 @@ export function LibraryFeedCard({
           uris={imageUrls}
           className="h-full w-full"
         />
+        {onUnsubscribePress && isOptionsOpen ? (
+          <View
+            className="absolute right-2 top-2 w-8 items-center gap-1 rounded-full border border-border-default bg-surface-card py-1"
+            style={styles.elevatedBorder}
+          >
+            <TouchableOpacity
+              className="h-8 w-full items-center justify-center rounded-full bg-surface-raised"
+              onPress={(event) => {
+                event.stopPropagation();
+                setIsOptionsOpen(false);
+              }}
+              accessibilityLabel={`Close podcast options for ${item.title}`}
+            >
+              <MoreHorizontal size={16} color={colorTokens.text.primary} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="h-8 w-full items-center justify-center rounded-full"
+              onPress={(event) => {
+                event.stopPropagation();
+                setIsOptionsOpen(false);
+                onUnsubscribePress();
+              }}
+              accessibilityLabel={`Unsubscribe from ${item.title}`}
+            >
+              <Trash2 size={16} color={colorTokens.status.error} />
+            </TouchableOpacity>
+          </View>
+        ) : onUnsubscribePress ? (
+          <TouchableOpacity
+            className="absolute right-2 top-2 h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-card"
+            style={styles.elevatedBorder}
+            onPress={(event) => {
+              event.stopPropagation();
+              setIsOptionsOpen(true);
+            }}
+            accessibilityLabel={`Podcast options for ${item.title}`}
+          >
+            <MoreHorizontal size={16} color={colorTokens.text.muted} />
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       <View className="p-3">

@@ -14,7 +14,6 @@ import {
 import {
   ArrowLeft,
   RefreshCw,
-  Trash2,
   Loader2,
   Headphones,
   Rss,
@@ -179,6 +178,7 @@ export default function PodcastFeedDetailView() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
     shouldShowTranscriptLongPressHint,
   );
@@ -214,6 +214,8 @@ export default function PodcastFeedDetailView() {
       typeof state?.feedTitle === "string" ? state.feedTitle.trim() : "";
     return title || "podcast";
   }, [location.state]);
+  const feedDescription = feed?.description?.trim() || "";
+  const canExpandFeedDescription = feedDescription.length > 220;
 
   // Refs to capture latest values for effect cleanup
   const lastTimeRef = useRef(0);
@@ -277,6 +279,7 @@ export default function PodcastFeedDetailView() {
   useEffect(() => {
     setSearchInput("");
     setEpisodeQuery("");
+    setDescriptionExpanded(false);
     void loadFeedRef.current(true, "", progressFilter);
     void loadFavoriteIds();
     checkedSizeIdsRef.current.clear();
@@ -541,28 +544,6 @@ export default function PodcastFeedDetailView() {
     } finally {
       setSubscribing(false);
     }
-  }
-
-  function requestUnsubscribe() {
-    setConfirmAction({
-      isOpen: true,
-      title: "Unsubscribe Podcast",
-      message:
-        "Are you sure you want to unsubscribe from this podcast? This action cannot be undone.",
-      confirmText: "Unsubscribe",
-      isDanger: true,
-      onConfirm: async () => {
-        try {
-          await podcastApi.unsubscribeFromPodcast(feedId);
-          addToast("Unsubscribed successfully", "success");
-          navigate("/podcast");
-        } catch (e: unknown) {
-          addToast("Failed to unsubscribe: " + getErrorMessage(e), "error");
-        } finally {
-          setConfirmAction(null);
-        }
-      },
-    });
   }
 
   const openTranscriptConfirmAction = useCallback(
@@ -1192,40 +1173,52 @@ export default function PodcastFeedDetailView() {
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-6 py-8 space-y-8 relative z-10">
+      <main className="max-w-5xl mx-auto px-4 py-5 space-y-5 sm:px-6 sm:py-6 relative z-10">
         {/* Feed info card */}
-        <div className="flex flex-col sm:flex-row gap-8 p-8 bg-surface-card/95 backdrop-blur-md border border-border rounded-3xl relative overflow-hidden group">
+        <div className="flex items-start gap-4 p-4 sm:gap-5 sm:p-5 bg-surface-card/95 backdrop-blur-md border border-border rounded-2xl relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-r from-action-primary-bg/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
 
+          <button
+            type="button"
+            onClick={() => handleRefresh()}
+            disabled={isRefreshing}
+            className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label={isRefreshing ? "Refreshing podcast" : "Refresh podcast"}
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
+            />
+          </button>
+
           {feedArtworkUrl ? (
-            <div className="relative group/image flex-shrink-0 mx-auto sm:mx-0">
+            <div className="relative group/image flex-shrink-0">
               <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl opacity-0 group-hover/image:opacity-50 transition-opacity duration-500 rounded-full" />
               <img
                 src={feedArtworkUrl}
                 alt={feed.title}
                 referrerPolicy="no-referrer"
-                className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl object-cover border border-border shadow-2xl relative z-10"
+                className="w-20 h-20 sm:w-28 sm:h-28 rounded-xl sm:rounded-2xl object-cover border border-border shadow-xl relative z-10"
               />
             </div>
           ) : (
-            <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center flex-shrink-0 mx-auto sm:mx-0 border border-border relative z-10">
-              <Headphones className="w-16 h-16 text-text-muted" />
+            <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-xl sm:rounded-2xl bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center flex-shrink-0 border border-border relative z-10">
+              <Headphones className="w-8 h-8 sm:w-10 sm:h-10 text-text-muted" />
             </div>
           )}
 
-          <div className="flex-1 min-w-0 space-y-6 relative z-10">
+          <div className="flex-1 min-w-0 space-y-3 relative z-10 pr-10 sm:pr-12">
             <div>
-              <h1 className="text-3xl sm:text-4xl font-bold font-serif text-text-primary tracking-tight leading-tight">
+              <h1 className="text-2xl sm:text-3xl font-bold font-serif text-text-primary tracking-tight leading-tight">
                 {feed.title}
               </h1>
               {feed.author && (
-                <p className="text-text-secondary mt-2 font-mono text-sm uppercase tracking-wider">
+                <p className="text-text-secondary mt-1.5 font-mono text-xs uppercase tracking-wider">
                   {feed.author}
                 </p>
               )}
             </div>
 
-            <div className="flex items-center gap-6 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-action-primary-bg font-mono bg-action-primary-bg/10 px-2 py-1 rounded border border-action-primary-bg/20">
                 {totalEpisodes} EPISODES
               </span>
@@ -1237,32 +1230,13 @@ export default function PodcastFeedDetailView() {
               )}
             </div>
 
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-                <button
-                  onClick={() => handleRefresh()}
-                  disabled={isRefreshing}
-                  className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raised transition-colors border border-border disabled:opacity-60 disabled:cursor-not-allowed sm:w-auto"
-                >
-                  <RefreshCw
-                    className={`w-3 h-3 ${isRefreshing ? "animate-spin" : ""}`}
-                  />
-                  {isRefreshing ? "Refreshing" : "Refresh"}
-                </button>
-
-                {isSubscribed ? (
-                  <button
-                    onClick={requestUnsubscribe}
-                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-status-error-fg bg-status-error-fg/5 hover:bg-status-error-fg/10 rounded-xl transition-colors border border-status-error-fg/10 hover:border-status-error-fg/30 sm:w-auto"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    Unsubscribe
-                  </button>
-                ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+                {!isSubscribed && (
                   <button
                     onClick={handleSubscribe}
                     disabled={subscribing}
-                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-6 py-2.5 text-xs font-bold uppercase tracking-wider bg-action-primary-bg text-text-inverse rounded-xl hover:bg-action-primary-bg/90 transition-colors shadow-lg shadow-action-primary-bg/20 disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
+                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2 text-xs font-bold uppercase tracking-wider bg-action-primary-bg text-text-inverse rounded-xl hover:bg-action-primary-bg/90 transition-colors shadow-lg shadow-action-primary-bg/20 disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
                   >
                     {subscribing ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -1278,25 +1252,47 @@ export default function PodcastFeedDetailView() {
                     href={feed.website_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raised transition-colors border border-border sm:col-auto sm:w-auto"
+                    className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raised transition-colors border border-border sm:col-auto sm:w-auto"
                   >
                     <ExternalLink className="w-3 h-3" />
                     Website
                   </a>
                 )}
               </div>
+
+              {feedDescription && (
+                <div className="space-y-1.5">
+                  <div
+                    className={`${
+                      canExpandFeedDescription && descriptionExpanded
+                        ? "max-h-48 overflow-y-auto overscroll-contain pr-1 sm:max-h-56 "
+                        : ""
+                    }`}
+                  >
+                    <p
+                      className={`${
+                        canExpandFeedDescription && !descriptionExpanded
+                          ? "line-clamp-3 "
+                          : ""
+                      }text-sm leading-relaxed text-text-secondary font-serif`}
+                    >
+                      {feedDescription}
+                    </p>
+                  </div>
+                  {canExpandFeedDescription && (
+                    <button
+                      type="button"
+                      onClick={() => setDescriptionExpanded((prev) => !prev)}
+                      className="text-xs font-bold uppercase tracking-wider text-action-primary-bg hover:text-action-primary-bg/80"
+                    >
+                      {descriptionExpanded ? "Show less" : "Show more"}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
-
-        {/* Description */}
-        {feed.description && (
-          <div className="bg-surface-card/90 border border-border/60 p-6 rounded-2xl">
-            <p className="text-text-secondary text-sm leading-relaxed font-serif">
-              {feed.description}
-            </p>
-          </div>
-        )}
 
         {/* Episodes list */}
         <div className="space-y-6">

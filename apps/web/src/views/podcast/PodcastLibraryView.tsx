@@ -16,11 +16,13 @@ import {
   X,
   AlertTriangle,
   ExternalLink,
+  MoreHorizontal,
+  Trash2,
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import RecentlyPlayed from "../../components/podcast/RecentlyPlayed";
-import { useToast } from "../../components/ui";
+import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
   isDesktopRuntime,
   pickFileFromDesktopDialog,
@@ -95,6 +97,9 @@ export default function PodcastLibraryView() {
     title: "",
   });
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  const [openFeedMenuId, setOpenFeedMenuId] = useState<number | null>(null);
+  const [unsubscribeTarget, setUnsubscribeTarget] =
+    useState<PodcastFeed | null>(null);
   const desktopRuntime = isDesktopRuntime();
 
   const { addToast } = useToast();
@@ -237,6 +242,19 @@ export default function PodcastLibraryView() {
       addToast("OPML export started", "info");
     } catch (err: unknown) {
       addToast("Export failed: " + getErrorMessage(err), "error");
+    }
+  }
+
+  async function handleConfirmUnsubscribe() {
+    if (!unsubscribeTarget) return;
+    try {
+      await podcastApi.unsubscribeFromPodcast(unsubscribeTarget.id);
+      setFeeds((prev) => prev.filter((feed) => feed.id !== unsubscribeTarget.id));
+      addToast(`Unsubscribed from ${unsubscribeTarget.title}`, "success");
+    } catch (err: unknown) {
+      addToast("Unsubscribe failed: " + getErrorMessage(err), "error");
+    } finally {
+      setUnsubscribeTarget(null);
     }
   }
 
@@ -484,6 +502,55 @@ export default function PodcastLibraryView() {
                     {/* Dynamic Gradient Overlay */}
                     <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
 
+                    {openFeedMenuId === feed.id ? (
+                      <div
+                        role="menu"
+                        className="absolute right-2 top-2 z-30 flex w-8 flex-col items-center gap-1 rounded-full border border-border bg-surface-card py-1 shadow-xl shadow-text-primary/15"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                        }}
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          aria-label={`Close podcast options for ${feed.title}`}
+                          aria-expanded="true"
+                          onClick={() => setOpenFeedMenuId(null)}
+                          className="flex h-8 w-full items-center justify-center rounded-full bg-surface-raised text-text-primary transition-colors hover:bg-surface-card"
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenFeedMenuId(null);
+                            setUnsubscribeTarget(feed);
+                          }}
+                          className="flex h-8 w-full items-center justify-center rounded-full text-status-error-fg transition-colors hover:bg-status-error-fg/10"
+                          aria-label={`Unsubscribe from ${feed.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Podcast options for ${feed.title}`}
+                        aria-expanded="false"
+                        aria-haspopup="menu"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setOpenFeedMenuId(feed.id);
+                        }}
+                        className="absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary opacity-95 shadow-lg shadow-text-primary/10 backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    )}
+
                     {/* Play Indicator */}
                     <div className="absolute bottom-4 left-4 right-4 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
                       <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-action-primary-bg/20 border border-action-primary-bg/50 backdrop-blur-md shadow-lg">
@@ -518,6 +585,33 @@ export default function PodcastLibraryView() {
           )}
         </div>
       )}
+
+      <Dialog
+        isOpen={unsubscribeTarget !== null}
+        onClose={() => setUnsubscribeTarget(null)}
+        title="Unsubscribe Podcast"
+        footer={
+          <>
+            <DialogButton
+              variant="secondary"
+              onClick={() => setUnsubscribeTarget(null)}
+            >
+              Cancel
+            </DialogButton>
+            <DialogButton variant="danger" onClick={handleConfirmUnsubscribe}>
+              Unsubscribe
+            </DialogButton>
+          </>
+        }
+      >
+        <p className="text-sm text-text-secondary">
+          Unsubscribe from{" "}
+          <span className="font-semibold text-text-primary">
+            {unsubscribeTarget?.title}
+          </span>
+          ?
+        </p>
+      </Dialog>
     </PodcastLayout>
   );
 }

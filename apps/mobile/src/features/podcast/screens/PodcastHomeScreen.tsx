@@ -17,7 +17,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSubscriptions, useTrendingPodcasts, usePodcastSearch } from "@lumoralingo/shared";
-import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { podcastApi, type PodcastEpisode, type PodcastFeed } from "@lumoralingo/api";
 import {
   selectCurrentEpisode,
   selectIsPlaying,
@@ -273,7 +273,8 @@ export function PodcastHomeScreen() {
   const isCurrentPodcastBuffering = usePodcastStore((state) => state.isBuffering);
   const { items: favoriteItems, isLoading: favoritesLoading } =
     usePodcastFavorites(200, 0, podcastQueryOptions);
-  const { addFavorite, removeFavorite } = usePodcastMutations(podcastQueryOptions);
+  const { addFavorite, removeFavorite, unsubscribe } =
+    usePodcastMutations(podcastQueryOptions);
 
   const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
     "favorite-time",
@@ -608,6 +609,35 @@ export function PodcastHomeScreen() {
       router.push(`/podcast/preview?rss_url=${encodeURIComponent(rssUrl)}`);
     }
   };
+
+  const handleLibraryFeedUnsubscribe = useCallback(
+    (feed: PodcastFeed) => {
+      Alert.alert(
+        "Unsubscribe Podcast",
+        `Unsubscribe from ${feed.title}?`,
+        [
+          {
+            text: "Unsubscribe",
+            style: "destructive",
+            onPress: async () => {
+              try {
+                await unsubscribe(feed.id);
+                await refetch();
+              } catch (error: any) {
+                Alert.alert(
+                  "Unsubscribe failed",
+                  error?.message || "Could not unsubscribe from this podcast.",
+                );
+              }
+            },
+          },
+          { text: "Cancel", style: "cancel" },
+        ],
+        { cancelable: true },
+      );
+    },
+    [refetch, unsubscribe],
+  );
 
   const handlePlay = (episodeId: number) => {
     router.push({
@@ -977,6 +1007,7 @@ export function PodcastHomeScreen() {
               <LibraryFeedCard
                 item={item}
                 onPress={() => openFeed(item)}
+                onUnsubscribePress={() => handleLibraryFeedUnsubscribe(item)}
                 width={cardWidth}
               />
             )}

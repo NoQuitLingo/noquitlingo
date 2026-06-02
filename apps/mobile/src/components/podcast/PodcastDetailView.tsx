@@ -4,11 +4,12 @@ import {
   Image,
   TouchableOpacity,
   FlatList,
+  ScrollView,
   ActivityIndicator,
   TextInput,
   StyleSheet,
 } from "react-native";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { TextStyle, ViewStyle } from "react-native";
 import type {
@@ -35,7 +36,6 @@ import {
   Download,
   BookOpen,
   RefreshCw,
-  Trash2,
 } from "lucide-react-native";
 import { useDownloadStore } from "@lumoralingo/store";
 import { downloadService } from "../../services/DownloadService";
@@ -56,7 +56,6 @@ import {
   STYLE_BORDER_PRIMARY,
   STYLE_BORDER_SUBTLE,
   STYLE_TINT_DANGER,
-  STYLE_TINT_DANGER_SOFT,
   STYLE_TINT_PRIMARY,
   STYLE_TINT_SUCCESS,
 } from "./podcastStyles";
@@ -212,6 +211,9 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 1,
+  },
+  descriptionScroll: {
+    maxHeight: 180,
   },
 });
 
@@ -576,7 +578,6 @@ export const PodcastDetailView = ({
   isRefreshDisabled,
   onRefresh,
   onSubscribe,
-  onUnsubscribe,
   isSubscribing,
   onPlayEpisode,
   onIntensiveEpisode,
@@ -602,6 +603,7 @@ export const PodcastDetailView = ({
   const { feed, episodes, is_subscribed } = data;
   const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed, resolveAssetUrl);
   const [localSearchInput, setLocalSearchInput] = useState("");
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const offlineDownloads = useDownloadStore((s) => s.downloads);
   const activeDownloads = useDownloadStore((s) => s.activeDownloads);
   const downloadScopeKey = useActiveMobilePersistenceScopeKey();
@@ -616,6 +618,12 @@ export const PodcastDetailView = ({
 
   const searchInput = typeof query === "string" ? query : localSearchInput;
   const normalizedQuery = searchInput.trim().toLowerCase();
+  const feedDescription = stripHtml(feed.description).trim();
+  const canExpandFeedDescription = feedDescription.length > 180;
+
+  useEffect(() => {
+    setDescriptionExpanded(false);
+  }, [feed.id]);
 
   const visibleEpisodes = useMemo(() => {
     if (onQueryChange) return episodes;
@@ -639,22 +647,40 @@ export const PodcastDetailView = ({
         : "No episodes available in this feed.";
 
   const renderHeader = () => (
-    <View className="p-4 pb-2">
+    <View className="p-3 pb-2">
       <View
-        className="mb-4 rounded-3xl border bg-surface-card p-4"
+        className="relative mb-3 rounded-2xl border bg-surface-card p-3"
         style={STYLE_BORDER_DEFAULT}
       >
-        <View className="mb-4 flex-row">
+        {onRefresh ? (
+          <TouchableOpacity
+            onPress={onRefresh}
+            disabled={!!isRefreshDisabled || !!isRefreshing}
+            className="absolute right-3 top-3 z-10 h-9 w-9 items-center justify-center rounded-full border bg-surface-raised"
+            style={STYLE_BORDER_DEFAULT}
+            accessibilityLabel={
+              isRefreshing ? "Refreshing podcast" : "Refresh podcast"
+            }
+          >
+            {isRefreshing ? (
+              <ActivityIndicator size="small" color={ICON_MUTED} />
+            ) : (
+              <RefreshCw size={15} color={ICON_MUTED} />
+            )}
+          </TouchableOpacity>
+        ) : null}
+
+        <View className="mb-3 flex-row">
           <Image
             source={{
               uri: feedArtworkUrl || "https://via.placeholder.com/150",
             }}
-            className="h-28 w-28 rounded-2xl bg-surface-card"
+            className="h-20 w-20 rounded-xl bg-surface-card"
           />
 
-          <View className="ml-4 flex-1 justify-center">
+          <View className="ml-3 flex-1 justify-center pr-10">
             <Text
-              className="mb-1 text-text-primary text-xl font-bold font-serif"
+              className="mb-1 text-text-primary text-lg font-bold font-serif"
               numberOfLines={2}
             >
               {feed.title}
@@ -665,7 +691,7 @@ export const PodcastDetailView = ({
               </Text>
             ) : null}
 
-            <View className="mt-3 flex-row items-center flex-wrap gap-2">
+            <View className="mt-2 flex-row items-center flex-wrap gap-1.5">
               <View
                 className="rounded-md border bg-surface-raised px-2 py-1"
                 style={[STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY]}
@@ -689,48 +715,19 @@ export const PodcastDetailView = ({
           </View>
         </View>
 
-        <View className="mb-3 flex-row flex-wrap gap-2">
-          <TouchableOpacity
-            onPress={onRefresh}
-            disabled={!!isRefreshDisabled || !!isRefreshing}
-            className="flex-row items-center rounded-xl border bg-surface-raised px-3 py-2"
-            style={STYLE_BORDER_DEFAULT}
-          >
-            {isRefreshing ? (
-              <ActivityIndicator size="small" color={ICON_MUTED} />
-            ) : (
-              <RefreshCw size={13} color={ICON_MUTED} />
-            )}
-            <Text className="ml-1.5 text-text-secondary text-[10px] font-bold uppercase">
-              {isRefreshing ? "Refreshing" : "Refresh"}
-            </Text>
-          </TouchableOpacity>
-
-          {onSubscribe ? (
+        <View className="flex-row flex-wrap gap-2">
+          {!is_subscribed && onSubscribe ? (
             <TouchableOpacity
-              onPress={is_subscribed ? onUnsubscribe : onSubscribe}
+              onPress={onSubscribe}
               disabled={isSubscribing}
-              className={`flex-row items-center rounded-xl border px-3 py-2 ${
-                is_subscribed ? "bg-surface-raised" : "bg-action-primary-bg"
-              }`}
-              style={
-                is_subscribed
-                  ? [STYLE_BORDER_DEFAULT, STYLE_TINT_DANGER_SOFT]
-                  : STYLE_BORDER_PRIMARY
-              }
+              className="flex-row items-center rounded-xl border bg-action-primary-bg px-2.5 py-1.5"
+              style={STYLE_BORDER_PRIMARY}
             >
               {isSubscribing ? (
                 <ActivityIndicator
                   size="small"
-                  color={is_subscribed ? ICON_DANGER : ICON_SUBSCRIBE}
+                  color={ICON_SUBSCRIBE}
                 />
-              ) : is_subscribed ? (
-                <>
-                  <Trash2 size={13} color={ICON_DANGER} />
-                  <Text className="ml-1.5 text-status-error-fg text-[10px] font-bold uppercase">
-                    Unsubscribe
-                  </Text>
-                </>
               ) : (
                 <>
                   <Plus size={13} color={ICON_SUBSCRIBE} />
@@ -744,7 +741,7 @@ export const PodcastDetailView = ({
 
           {feed.website_url ? (
             <TouchableOpacity
-              className="flex-row items-center rounded-xl border bg-surface-raised px-3 py-2"
+              className="flex-row items-center rounded-xl border bg-surface-raised px-2.5 py-1.5"
               style={STYLE_BORDER_DEFAULT}
               onPress={() => Linking.openURL(feed.website_url || "")}
             >
@@ -756,21 +753,39 @@ export const PodcastDetailView = ({
           ) : null}
         </View>
 
+        {feedDescription ? (
+          <View className="mt-3">
+            {canExpandFeedDescription && descriptionExpanded ? (
+              <ScrollView
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+                style={styles.descriptionScroll}
+              >
+                <Text className="text-text-secondary text-sm leading-relaxed">
+                  {feedDescription}
+                </Text>
+              </ScrollView>
+            ) : (
+              <Text
+                className="text-text-secondary text-sm leading-relaxed"
+                numberOfLines={canExpandFeedDescription ? 3 : undefined}
+              >
+                {feedDescription}
+              </Text>
+            )}
+            {canExpandFeedDescription ? (
+              <TouchableOpacity
+                className="mt-1 self-start"
+                onPress={() => setDescriptionExpanded((prev) => !prev)}
+              >
+                <Text className="text-action-primary-bg text-[10px] font-bold uppercase tracking-wider">
+                  {descriptionExpanded ? "Show less" : "Show more"}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
       </View>
-
-      {feed.description ? (
-        <View
-          className="mb-4 rounded-2xl border bg-surface-card p-4"
-          style={STYLE_BORDER_DEFAULT}
-        >
-          <Text
-            className="text-text-secondary text-sm leading-relaxed"
-            numberOfLines={6}
-          >
-            {stripHtml(feed.description)}
-          </Text>
-        </View>
-      ) : null}
 
       <View
         className="mb-2 flex-row items-center justify-between border-b pb-2"

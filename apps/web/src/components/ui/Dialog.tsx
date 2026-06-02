@@ -122,7 +122,7 @@ export const Dialog = ({
         aria-hidden="true"
       />
 
-      {/* Dialog Content - Glassmorphism */}
+      {/* Dialog Content */}
       <div
         ref={dialogRef}
         role="dialog"
@@ -130,14 +130,14 @@ export const Dialog = ({
         aria-labelledby="dialog-title"
         className={`
                     relative w-full ${maxWidth}
-                    bg-surface-glass backdrop-blur-xl border border-border-subtle rounded-2xl
-                    shadow-2xl shadow-action-primary-bg/30
+                    bg-surface-card border border-border rounded-2xl
+                    shadow-2xl shadow-text-primary/20
                     flex flex-col max-h-[90vh]
                     opacity-100 scale-100 animate-in fade-in zoom-in-95 duration-200
                 `}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-border-subtle">
+        <div className="flex items-center justify-between border-b border-border p-5">
           <h2
             id="dialog-title"
             className="text-xl font-semibold text-text-primary tracking-tight"
@@ -160,7 +160,7 @@ export const Dialog = ({
 
         {/* Footer */}
         {footer && (
-          <div className="flex justify-end gap-3 rounded-b-2xl border-t border-border-subtle bg-surface-card/70 p-5">
+          <div className="flex justify-end gap-3 rounded-b-2xl border-t border-border bg-surface-raised/80 p-5">
             {footer}
           </div>
         )}
