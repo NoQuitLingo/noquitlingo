@@ -3,6 +3,14 @@ import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 
+type DictionaryPhrasalVerb =
+  | string
+  | {
+      phrase?: string;
+      definition?: string;
+      definition_cn?: string;
+    };
+
 const RevealableTranslation = memo(function RevealableTranslation({
   text,
 }: {
@@ -121,7 +129,7 @@ const SenseItem = memo(function SenseItem({
 const PhrasalVerbs = memo(function PhrasalVerbs({
   phrasalVerbs,
 }: {
-  phrasalVerbs: any[];
+  phrasalVerbs: DictionaryPhrasalVerb[];
 }) {
   return (
   <View
@@ -132,13 +140,25 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
       Phrasal Verbs
     </Text>
     <View className="space-y-2">
-      {phrasalVerbs.map((pv, pvIdx) => (
-        <View key={pvIdx} className="p-2 bg-surface-raised rounded">
-          <Text className="font-bold text-action-primary-bg">{pv.phrase}</Text>
-          <Text className="text-text-primary ml-2">{pv.definition}</Text>
-          <RevealableTranslation text={pv.definition_cn} />
-        </View>
-      ))}
+      {phrasalVerbs.map((pv, pvIdx) => {
+        const phrase = typeof pv === "string" ? pv : pv.phrase;
+        const definition = typeof pv === "string" ? undefined : pv.definition;
+        const definitionCn = typeof pv === "string" ? undefined : pv.definition_cn;
+
+        if (!phrase && !definition && !definitionCn) {
+          return null;
+        }
+
+        return (
+          <View key={pvIdx} className="p-2 bg-surface-raised rounded">
+            {phrase && (
+              <Text className="font-bold text-action-primary-bg">{phrase}</Text>
+            )}
+            {definition && <Text className="text-text-primary ml-2">{definition}</Text>}
+            <RevealableTranslation text={definitionCn} />
+          </View>
+        );
+      })}
     </View>
   </View>
   );

@@ -37,4 +37,24 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("much")).toBeTruthy();
     expect(screen.getByText("a large amount")).toBeTruthy();
   });
+
+  it("renders Collins phrasal verbs when the API returns plain strings", () => {
+    render(
+      <DictionaryResults
+        word="flies"
+        source="Collins"
+        entries={[
+          {
+            headword: "fly",
+            senses: [],
+            phrasal_verbs: ["fly at", "fly into"],
+          },
+        ] as never[]}
+      />,
+    );
+
+    expect(screen.getByText("Phrasal Verbs")).toBeTruthy();
+    expect(screen.getByText("fly at")).toBeTruthy();
+    expect(screen.getByText("fly into")).toBeTruthy();
+  });
 });

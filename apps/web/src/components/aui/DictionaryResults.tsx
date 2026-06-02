@@ -44,11 +44,13 @@ interface DictionarySense {
   examples?: DictionaryExample[];
 }
 
-interface DictionaryPhrasalVerb {
-  phrase?: string;
-  definition?: string;
-  definition_cn?: string;
-}
+type DictionaryPhrasalVerb =
+  | string
+  | {
+      phrase?: string;
+      definition?: string;
+      definition_cn?: string;
+    };
 
 interface DictionaryVerbForm {
   tense?: string;
@@ -287,17 +289,32 @@ const DictionaryResults = ({
                 </span>
                 <div className="mt-2 space-y-2">
                   {(entry.phrasal_verbs || []).map(
-                    (pv: DictionaryPhrasalVerb, pvIdx: number) => (
-                      <div key={pvIdx} className="p-2 bg-surface-raised rounded">
-                        <span className="font-bold text-action-primary-bg">
-                          {pv.phrase}
-                        </span>
-                        <span className="ml-2 text-text-primary">
-                          {pv.definition}
-                        </span>
-                        <RevealableTranslation text={pv.definition_cn} />
-                      </div>
-                    ),
+                    (pv: DictionaryPhrasalVerb, pvIdx: number) => {
+                      const phrase = typeof pv === "string" ? pv : pv.phrase;
+                      const definition = typeof pv === "string" ? undefined : pv.definition;
+                      const definitionCn =
+                        typeof pv === "string" ? undefined : pv.definition_cn;
+
+                      if (!phrase && !definition && !definitionCn) {
+                        return null;
+                      }
+
+                      return (
+                        <div key={pvIdx} className="p-2 bg-surface-raised rounded">
+                          {phrase && (
+                            <span className="font-bold text-action-primary-bg">
+                              {phrase}
+                            </span>
+                          )}
+                          {definition && (
+                            <span className="ml-2 text-text-primary">
+                              {definition}
+                            </span>
+                          )}
+                          <RevealableTranslation text={definitionCn} />
+                        </div>
+                      );
+                    },
                   )}
                 </div>
               </div>
