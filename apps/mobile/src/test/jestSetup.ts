@@ -1,5 +1,47 @@
 import React from "react";
 
+jest.mock("react-native-worklets", () => {
+  const id = <T,>(value: T) => value;
+  const noop = () => undefined;
+  const immediate = <T,>(callback: () => T) => callback();
+  const runtimeKind = { ReactNative: 1 };
+
+  return {
+    __esModule: true,
+    RuntimeKind: runtimeKind,
+    WorkletsModule: {},
+    callMicrotasks: noop,
+    createSerializable: id,
+    createSynchronizable: id,
+    createWorkletRuntime: () => noop,
+    executeOnUIRuntimeSync: id,
+    getRuntimeKind: () => runtimeKind.ReactNative,
+    getStaticFeatureFlag: () => false,
+    isSerializableRef: () => true,
+    isShareableRef: () => true,
+    isSynchronizable: () => false,
+    isWorkletFunction: () => false,
+    makeShareable: id,
+    makeShareableCloneOnUIRecursive: id,
+    makeShareableCloneRecursive: id,
+    runOnJS: id,
+    runOnRuntime: id,
+    runOnUI: id,
+    runOnUIAsync: (callback: () => unknown) => () => Promise.resolve(callback()),
+    runOnUISync: immediate,
+    scheduleOnRN: (callback: () => unknown) => callback(),
+    scheduleOnRuntime: immediate,
+    scheduleOnUI: (callback: () => unknown) => callback(),
+    serializableMappingCache: new Map(),
+    setDynamicFeatureFlag: noop,
+    shareableMappingCache: new Map(),
+    unstable_eventLoopTask: () => noop,
+  };
+});
+jest.mock("react-native-reanimated", () =>
+  require("react-native-reanimated/mock"),
+);
+
 const mockLocalStorageData = new Map<string, string>();
 
 Object.defineProperty(globalThis, "localStorage", {

@@ -9,6 +9,14 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 import { ListMusic, X } from "lucide-react-native";
 import {
   podcastApi,
@@ -26,6 +34,94 @@ import { colorTokens, rgbaToken } from "../../styles/tokens";
 const STYLE_MODAL_BACKDROP: ViewStyle = {
   backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.55),
 };
+
+const STYLE_PLAYING_INDICATOR: ViewStyle = {
+  alignItems: "center",
+  backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
+  borderRadius: 9,
+  flexDirection: "row",
+  gap: 2,
+  height: 18,
+  justifyContent: "center",
+  width: 18,
+};
+
+const STYLE_PLAYING_BAR: ViewStyle = {
+  backgroundColor: colorTokens.action.primaryBg,
+  borderRadius: 2,
+  height: 10,
+  transformOrigin: "bottom",
+  width: 2,
+};
+
+const PLAYING_BAR_ANIMATION_CONFIGS = [
+  {
+    duration: 720,
+    maxScale: 1,
+    minScale: 0.45,
+    phase: -Math.PI / 2,
+  },
+  {
+    duration: 860,
+    maxScale: 1,
+    minScale: 0.5,
+    phase: Math.PI * 0.35,
+  },
+  {
+    duration: 780,
+    maxScale: 0.95,
+    minScale: 0.42,
+    phase: Math.PI * 1.2,
+  },
+];
+
+type PlayingBarAnimationConfig =
+  (typeof PLAYING_BAR_ANIMATION_CONFIGS)[number];
+
+function CurrentPlayingBar({ config }: { config: PlayingBarAnimationConfig }) {
+  const { duration, maxScale, minScale, phase } = config;
+  const progress = useSharedValue(0);
+
+  useEffect(() => {
+    progress.set(0);
+    progress.set(
+      withRepeat(
+        withTiming(1, {
+          duration,
+          easing: ReanimatedEasing.linear,
+        }),
+        -1,
+        false,
+      ),
+    );
+
+    return () => {
+      cancelAnimation(progress);
+    };
+  }, [duration, progress]);
+
+  const animatedStyle = useAnimatedStyle(() => {
+    const wave =
+      0.5 + 0.5 * Math.sin(progress.get() * Math.PI * 2 + phase);
+    const scale = minScale + (maxScale - minScale) * wave;
+
+    return {
+      transform: [{ scaleY: scale }],
+    };
+  }, [maxScale, minScale, phase]);
+
+  return <Reanimated.View style={[STYLE_PLAYING_BAR, animatedStyle]} />;
+}
+
+function CurrentPlayingBarsIcon() {
+  return (
+    <View style={STYLE_PLAYING_INDICATOR}>
+      {PLAYING_BAR_ANIMATION_CONFIGS.map((config, index) => (
+        <CurrentPlayingBar key={index} config={config} />
+      ))}
+    </View>
+  );
+}
 
 export function buildPodcastPlaybackContextFromCurrentList(
   list: PodcastCurrentListResponse,
@@ -194,14 +290,11 @@ export function PodcastCurrentListModal({
                       className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
                       style={STYLE_BORDER_DEFAULT}
                     >
-                      <ListMusic
-                        size={17}
-                        color={
-                          isCurrent
-                            ? colorTokens.action.primaryBg
-                            : colorTokens.text.muted
-                        }
-                      />
+                      {isCurrent ? (
+                        <CurrentPlayingBarsIcon />
+                      ) : (
+                        <ListMusic size={17} color={colorTokens.text.muted} />
+                      )}
                       <View className="ml-3 flex-1">
                         <Text
                           className="text-text-primary text-sm font-semibold"
@@ -213,11 +306,6 @@ export function PodcastCurrentListModal({
                           {item.feed.title}
                         </Text>
                       </View>
-                      {isCurrent ? (
-                        <Text className="text-action-primary-bg text-xs font-bold uppercase tracking-widest">
-                          Playing
-                        </Text>
-                      ) : null}
                     </TouchableOpacity>
                   );
                 })}

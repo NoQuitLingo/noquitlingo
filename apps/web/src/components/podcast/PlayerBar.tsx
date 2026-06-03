@@ -195,6 +195,27 @@ export function getCurrentPodcastListItems(
   return list.items?.length ? list.items : [list.current_episode, ...list.upcoming];
 }
 
+function CurrentPlayingBarsIcon() {
+  return (
+    <span
+      className="flex h-4 w-4 flex-none items-end justify-center gap-0.5 rounded-full bg-action-primary-bg/10 py-1"
+      aria-hidden="true"
+    >
+      <style>{`@keyframes podcast-current-list-bar{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}`}</style>
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className="h-2.5 w-0.5 origin-bottom rounded-full bg-action-primary-bg"
+          style={{
+            animation: `podcast-current-list-bar ${760 + index * 90}ms ease-in-out infinite`,
+            animationDelay: `${index * 120}ms`,
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
 function CurrentPodcastListPanel({
   className,
   sourceLabel,
@@ -249,15 +270,18 @@ function CurrentPodcastListPanel({
                 key={item.episode.id}
                 type="button"
                 onClick={() => onSelect(item)}
+                aria-current={isCurrent ? "true" : undefined}
                 className={`flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition ${
                   isCurrent ? "bg-action-primary-bg/10" : "hover:bg-surface-raised"
                 }`}
               >
-                <span
-                  className={`h-2 w-2 flex-none rounded-full ${
-                    isCurrent ? "bg-action-primary-bg" : "bg-text-muted/40"
-                  }`}
-                />
+                {isCurrent ? (
+                  <CurrentPlayingBarsIcon />
+                ) : (
+                  <span className="flex h-4 w-4 flex-none items-center justify-center">
+                    <span className="h-2 w-2 rounded-full bg-text-muted/40" />
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-text-primary">
                     {item.episode.title}
@@ -266,11 +290,6 @@ function CurrentPodcastListPanel({
                     {item.feed.title}
                   </span>
                 </span>
-                {isCurrent ? (
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-action-primary-bg">
-                    Playing
-                  </span>
-                ) : null}
               </button>
             );
           })

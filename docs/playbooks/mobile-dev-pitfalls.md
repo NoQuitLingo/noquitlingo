@@ -2,7 +2,7 @@
 
 > 移动端开发踩坑记录 (2026-01)
 >
-> 本文档记录了使用 NativeWind v4 + React Native + Expo SDK 54 开发时遇到的问题和解决方案。
+> 本文档记录了使用 NativeWind v4 + React Native + Expo SDK 54 开发时遇到的问题和解决方案，包括移动端样式、测试环境和小型连续动画踩坑。
 
 ---
 
@@ -853,6 +853,48 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 - `apps/mobile/src/features/reading/native/NativeParagraphBlock.tsx`
 - `apps/mobile/src/features/reading/native/NativeReadingRenderer.tsx`
 - `apps/mobile/src/features/reading/native/renderSentenceTokens.tsx`
+
+---
+
+## 21. 小型连续动画卡顿 (Equalizer / Pulsing Indicator)
+
+### Symptom
+
+移动端 equalizer、playing indicator、pulsing dots 这类很小的持续循环动画会偶发卡顿：
+
+- 某根柱子像是卡在中间一小段时间，然后才继续上升或下降。
+- 多根柱子本来做了错峰，但仍可能在循环边界出现不自然的停顿或回弹。
+- 在 Android 或 JS thread 忙时更容易被肉眼感知。
+
+### Root Cause
+
+`Animated.loop + Animated.sequence + setTimeout` 不适合做这种长期持续的小动画。即使每段 `Animated.timing` 使用 `useNativeDriver: true`，仍然可能在这些边界出现微卡：
+
+- `setTimeout` 启动错峰仍依赖 JS thread。
+- `Animated.sequence` 的 keyframe 段落边界会反复重启下一段 timing。
+- `Animated.loop` 每轮结束时如果视觉值没有回到初始值，会出现瞬间回跳。
+- 用多段 duration 拼出节奏时，中间段切换可能被感知为停顿。
+
+### Fix
+
+优先使用 `react-native-reanimated` 在 UI thread 上驱动连续动画：
+
+- 每个 animated element 只维护一个连续 repeated progress value。
+- 用 `withRepeat(withTiming(1, { easing: Easing.linear }), -1, false)` 让 progress 匀速循环。
+- 用 phase/math 派生视觉值，例如 `Math.sin(progress * 2π + phase)`，不同柱子只调整 `phase`、`duration`、`minScale`、`maxScale`。
+- loop 边界必须视觉连续；周期结束和下个周期开始应该映射到同一个 scale。
+- 只动画 `transform` / `opacity`，例如 `transform: [{ scaleY }]`，不要动画 `height`、`margin`、`padding` 等 layout 属性。
+- 如果需要底部锚定的柱状动画，保留固定 `height`，使用 `transformOrigin: "bottom"` 加 `scaleY`。
+
+### Jest Setup
+
+如果组件开始 import `react-native-reanimated`，Mobile Jest 环境需要 mock Reanimated/Worklets，否则可能报：
+
+```text
+WorkletsError: [Worklets] Native part of Worklets doesn't seem to be initialized.
+```
+
+当前 Mobile Jest setup 在 `apps/mobile/src/test/jestSetup.ts` 中处理 Reanimated/Worklets mock。新增 Reanimated 组件测试前先确认该 setup 仍覆盖对应 API。
 
 ---
 
