@@ -71,6 +71,7 @@ export function PodcastPlaylistList({
           mode: "playlist",
           playlistId: playlist.id,
           playlistName: playlist.name,
+          sourceName: playlist.name,
           queue: sorted.map((entry) => entry.episode),
         });
         router.push({
@@ -101,13 +102,6 @@ export function PodcastPlaylistList({
             >
               {item.name}
             </Text>
-            {item.isDefault && (
-              <View className="rounded-full border px-2 py-0.5" style={STYLE_TINT_PRIMARY}>
-                <Text className="text-action-primary-bg text-[10px] font-bold uppercase">
-                  Default queue
-                </Text>
-              </View>
-            )}
           </View>
           <Text className="mt-1 text-text-muted text-xs">
             {item.items.length} episodes
@@ -134,7 +128,7 @@ export function PodcastPlaylistList({
           </TouchableOpacity>
         )}
 
-        {onDeletePlaylist && !item.isDefault && (
+        {onDeletePlaylist && (
           <TouchableOpacity className="p-2" onPress={() => onDeletePlaylist(item)}>
             <Trash2 size={16} color={colorTokens.status.error} />
           </TouchableOpacity>

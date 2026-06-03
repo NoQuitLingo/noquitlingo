@@ -110,7 +110,16 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     const feedId = pathname.split("/").pop();
     const resumeEpisode = params.get("resume_episode");
     if (resumeEpisode) {
-      return `/podcast/player?episodeId=${encodeURIComponent(resumeEpisode)}&resume=1`;
+      const next = new URLSearchParams();
+      next.set("episodeId", resumeEpisode);
+      next.set("resume", "1");
+      const sourceType = params.get("source_type");
+      const sourceId = params.get("source_id");
+      const sourceName = params.get("source_name");
+      if (sourceType) next.set("sourceType", sourceType);
+      if (sourceId) next.set("sourceId", sourceId);
+      if (sourceName) next.set("sourceName", sourceName);
+      return `/podcast/player?${next.toString()}`;
     }
     if (feedId) {
       return `/podcast/${encodeURIComponent(feedId)}`;
@@ -144,6 +153,17 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
 
   if (pathname.startsWith("/podcast/playlist/")) {
     const playlistId = pathname.split("/").pop();
+    const resumeEpisode = params.get("resume_episode");
+    if (resumeEpisode) {
+      const next = new URLSearchParams();
+      next.set("episodeId", resumeEpisode);
+      next.set("resume", "1");
+      next.set("sourceType", "playlist");
+      if (playlistId) next.set("sourceId", playlistId);
+      const sourceName = params.get("source_name");
+      if (sourceName) next.set("sourceName", sourceName);
+      return `/podcast/player?${next.toString()}`;
+    }
     if (playlistId) {
       return withQuery(
         `/podcast/playlist/${encodePathSegment(playlistId)}`,

@@ -90,13 +90,9 @@ interface PlaybackQueueItem {
 }
 
 type PodcastPlaybackContext =
-  | { mode: "single" }
-  | { mode: "playlist"; playlistId: string; playlistName?: string };
-
-interface EpisodeBatchItem {
-  episode: PodcastEpisode;
-  feed: PodcastFeed;
-}
+  | { mode: "single"; sourceName?: string }
+  | { mode: "channel"; feedId: number; feedTitle?: string; sourceName?: string }
+  | { mode: "playlist"; playlistId: string; playlistName?: string; sourceName?: string };
 
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
@@ -838,37 +834,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         mode: "single",
       };
 
-      if (!queue && !playbackContext) {
-        try {
-          const playQueue = await podcastApi.appendEpisodeToPlayQueueForPlay(
-            episode.id,
-          );
-          effectivePlaybackContext = {
-            mode: "playlist",
-            playlistId: playQueue.id,
-            playlistName: playQueue.name,
-          };
-          const queueEpisodeIds = playQueue.items.map((item) => item.episode_id);
-          const batch = (await podcastApi.getEpisodesBatch(
-            queueEpisodeIds,
-          )) as EpisodeBatchItem[];
-          const batchById = new Map(
-            batch.map((item) => [item.episode.id, item] as const),
-          );
-          effectiveQueue = queueEpisodeIds
-            .map((episodeId) => batchById.get(episodeId))
-            .filter((item): item is EpisodeBatchItem => Boolean(item))
-            .map((item) => ({ episode: item.episode, feed: item.feed }));
-          if (effectiveQueue.length === 0) {
-            effectiveQueue = [{ episode, feed }];
-          }
-        } catch (error) {
-          console.warn("Failed to update Play Queue before playback:", error);
-          effectiveQueue = null;
-          effectivePlaybackContext = { mode: "single" };
-        }
-      }
-
       await realtimeCaptionControllerRef.current?.dispose();
       realtimeCaptionControllerRef.current = null;
       currentAudioSourceRef.current = null;
@@ -919,12 +884,19 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (resumePosition === null) {
         try {
           // Use getLatestPosition which checks local and server (with conflict resolution)
-          const { position } = await getLatestPosition(episode.id);
-          resumePosition = position || 0;
+          const { position, isFinished } = await getLatestPosition(episode.id);
+          resumePosition = isFinished ? 0 : position || 0;
         } catch (e) {
           console.error("Failed to get position:", e);
           resumePosition = 0;
         }
+      }
+      if (
+        episode.is_finished &&
+        episode.duration_seconds &&
+        resumePosition >= episode.duration_seconds - 0.5
+      ) {
+        resumePosition = 0;
       }
 
       const audio = audioRef.current;
@@ -1075,24 +1047,57 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const playNextInQueue = useCallback(async () => {
     const queue = playbackQueueRef.current;
     const currentIndex = queueIndexRef.current;
+    const context = playbackContextRef.current;
 
-    if (!queue || currentIndex < 0) return;
+    if (!queue || currentIndex < 0) {
+      if (context.mode !== "playlist" && context.mode !== "channel") return;
+      try {
+        const nextItem = await podcastApi.getCurrentPodcastListNext(
+          currentEpisodeRef.current?.id,
+        );
+        if (nextItem?.episode && nextItem.feed) {
+          await playEpisode(nextItem.episode, nextItem.feed, 0, null, context);
+        }
+      } catch (error) {
+        console.warn("Failed to resolve next podcast source item:", error);
+      }
+      return;
+    }
 
     const nextIndex = currentIndex + 1;
-    if (nextIndex >= queue.length) {
+    if (nextIndex < queue.length) {
+      const nextItem = queue[nextIndex];
+      await playEpisode(
+        nextItem.episode,
+        nextItem.feed,
+        0,
+        queue,
+        playbackContextRef.current,
+      );
+      return;
+    }
+
+    if (context.mode !== "playlist" && context.mode !== "channel") {
       playbackQueueRef.current = null;
       queueIndexRef.current = -1;
       return;
     }
 
-    const nextItem = queue[nextIndex];
-    await playEpisode(
-      nextItem.episode,
-      nextItem.feed,
-      0,
-      queue,
-      playbackContextRef.current,
-    );
+    try {
+      const nextItem = await podcastApi.getCurrentPodcastListNext(
+        currentEpisodeRef.current?.id,
+      );
+      if (!nextItem?.episode || !nextItem.feed) {
+        playbackQueueRef.current = null;
+        queueIndexRef.current = -1;
+        return;
+      }
+      await playEpisode(nextItem.episode, nextItem.feed, 0, null, context);
+    } catch (error) {
+      console.warn("Failed to resolve next podcast source item:", error);
+      playbackQueueRef.current = null;
+      queueIndexRef.current = -1;
+    }
   }, [playEpisode]);
 
   useEffect(() => {

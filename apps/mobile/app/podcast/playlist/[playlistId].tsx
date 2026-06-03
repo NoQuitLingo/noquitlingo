@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -52,13 +52,11 @@ interface EpisodeBatchItem {
 }
 
 export default function PodcastPlaylistDetailScreen() {
-  const { playlistId = "", resume_episode } = useLocalSearchParams<{
+  const { playlistId = "" } = useLocalSearchParams<{
     playlistId: string;
-    resume_episode?: string;
   }>();
   const router = useRouter();
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
-  const autoResumeKeyRef = useRef<string | null>(null);
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
@@ -70,12 +68,6 @@ export default function PodcastPlaylistDetailScreen() {
     () => playlist?.items.map((item) => item.episodeId) ?? [],
     [playlist],
   );
-  const resumeEpisodeId = useMemo(() => {
-    if (!resume_episode) return null;
-    const parsed = Number(resume_episode);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  }, [resume_episode]);
-
   const loadPlaylist = useCallback(async () => {
     setPlaylistLoaded(false);
     try {
@@ -158,6 +150,7 @@ export default function PodcastPlaylistDetailScreen() {
       mode: "playlist",
       playlistId: playlist.id,
       playlistName: playlist.name,
+      sourceName: playlist.name,
       queue: items.map((entry) => entry.episode),
     });
     router.push({
@@ -165,18 +158,6 @@ export default function PodcastPlaylistDetailScreen() {
       params: { episodeId: item.episode.id.toString() },
     });
   }, [items, playlist, router]);
-
-  useEffect(() => {
-    if (!playlist || itemsLoading || !resumeEpisodeId || items.length === 0) return;
-    const resumeKey = `${playlist.id}:${resumeEpisodeId}`;
-    if (autoResumeKeyRef.current === resumeKey) return;
-
-    const item = items.find((entry) => entry.episode.id === resumeEpisodeId);
-    if (!item) return;
-
-    autoResumeKeyRef.current = resumeKey;
-    void handlePlayFromItem(item, undefined);
-  }, [handlePlayFromItem, items, itemsLoading, playlist, resumeEpisodeId]);
 
   if (!playlistLoaded) {
     return (

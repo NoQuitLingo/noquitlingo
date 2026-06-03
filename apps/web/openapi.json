@@ -3219,53 +3219,6 @@
         ]
       }
     },
-    "/api/podcast/play-queue/episodes/{episode_id}/play": {
-      "post": {
-        "tags": [
-          "podcast"
-        ],
-        "summary": "Append Episode To Play Queue For Play",
-        "operationId": "append_episode_to_play_queue_for_play_api_podcast_play_queue_episodes__episode_id__play_post",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "episode_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Episode Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PodcastPlaylistResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/podcast/playlists/{playlist_id}": {
       "get": {
         "tags": [
@@ -3631,6 +3584,162 @@
             "OAuth2PasswordBearer": []
           }
         ]
+      }
+    },
+    "/api/podcast/current-list/context": {
+      "post": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Update Current List Context",
+        "operationId": "update_current_list_context_api_podcast_current_list_context_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PodcastPlaybackContextUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastPlaybackContextResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/podcast/current-list": {
+      "get": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Get Current List",
+        "operationId": "get_current_list_api_podcast_current_list_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastCurrentListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcast/current-list/next": {
+      "get": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Get Current List Next Episode",
+        "operationId": "get_current_list_next_episode_api_podcast_current_list_next_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "finished_episode_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Finished Episode Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PodcastCurrentListItemResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Current List Next Episode Api Podcast Current List Next Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/podcast/session/ingest-v2": {
@@ -15107,7 +15216,8 @@
             "type": "string",
             "enum": [
               "single",
-              "playlist"
+              "playlist",
+              "channel"
             ],
             "title": "Playback Mode",
             "default": "single"
@@ -15122,6 +15232,65 @@
               }
             ],
             "title": "Playlist Id"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "single",
+                  "playlist",
+                  "channel"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "order_mode": {
+            "type": "string",
+            "enum": [
+              "ordered",
+              "shuffle"
+            ],
+            "title": "Order Mode",
+            "default": "ordered"
+          },
+          "source_order": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Order"
           }
         },
         "type": "object",
@@ -15854,6 +16023,322 @@
         },
         "type": "object",
         "title": "PodcastArtworkResource"
+      },
+      "PodcastCurrentListItemResponse": {
+        "properties": {
+          "episode": {
+            "$ref": "#/components/schemas/EpisodeResponse"
+          },
+          "feed": {
+            "$ref": "#/components/schemas/FeedResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "episode",
+          "feed"
+        ],
+        "title": "PodcastCurrentListItemResponse"
+      },
+      "PodcastCurrentListResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "playlist",
+              "channel"
+            ],
+            "title": "Mode"
+          },
+          "playlist_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playlist Id"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "single",
+              "playlist",
+              "channel"
+            ],
+            "title": "Source Type"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "order_mode": {
+            "type": "string",
+            "enum": [
+              "ordered",
+              "shuffle"
+            ],
+            "title": "Order Mode",
+            "default": "ordered"
+          },
+          "order_seed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Seed"
+          },
+          "source_order": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Order"
+          },
+          "current_episode_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Episode Id"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "current_episode": {
+            "$ref": "#/components/schemas/PodcastCurrentListItemResponse"
+          },
+          "upcoming": {
+            "items": {
+              "$ref": "#/components/schemas/PodcastCurrentListItemResponse"
+            },
+            "type": "array",
+            "title": "Upcoming"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PodcastCurrentListItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "is_complete": {
+            "type": "boolean",
+            "title": "Is Complete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "source_type",
+          "updated_at",
+          "current_episode",
+          "upcoming",
+          "items",
+          "is_complete"
+        ],
+        "title": "PodcastCurrentListResponse"
+      },
+      "PodcastPlaybackContextResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "playlist",
+              "channel"
+            ],
+            "title": "Mode"
+          },
+          "playlist_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playlist Id"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "single",
+              "playlist",
+              "channel"
+            ],
+            "title": "Source Type"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "order_mode": {
+            "type": "string",
+            "enum": [
+              "ordered",
+              "shuffle"
+            ],
+            "title": "Order Mode",
+            "default": "ordered"
+          },
+          "order_seed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Seed"
+          },
+          "source_order": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Order"
+          },
+          "current_episode_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Episode Id"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "source_type",
+          "updated_at"
+        ],
+        "title": "PodcastPlaybackContextResponse"
+      },
+      "PodcastPlaybackContextUpdateRequest": {
+        "properties": {
+          "episode_id": {
+            "type": "integer",
+            "title": "Episode Id"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "single",
+              "playlist",
+              "channel"
+            ],
+            "title": "Source Type",
+            "default": "single"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "order_mode": {
+            "type": "string",
+            "enum": [
+              "ordered",
+              "shuffle"
+            ],
+            "title": "Order Mode",
+            "default": "ordered"
+          },
+          "source_order": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "episode_id"
+        ],
+        "title": "PodcastPlaybackContextUpdateRequest"
       },
       "PodcastPlaylistCreateRequest": {
         "properties": {

@@ -118,6 +118,7 @@ export default function PodcastPlaylistsView() {
           mode: "playlist",
           playlistId: playlist.id,
           playlistName: playlist.name,
+          sourceName: playlist.name,
         },
       );
     } catch (error: unknown) {
@@ -163,11 +164,6 @@ export default function PodcastPlaylistsView() {
               >
                 <p className="truncate font-medium text-text-primary">
                   {playlist.name}
-                  {playlist.isDefault && (
-                    <span className="ml-2 rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-mono uppercase text-action-primary-bg">
-                      Default queue
-                    </span>
-                  )}
                 </p>
                 <p className="mt-1 text-xs text-text-muted">
                   {playlist.items.length} episodes
@@ -189,15 +185,13 @@ export default function PodcastPlaylistsView() {
                 </button>
               )}
 
-              {!playlist.isDefault && (
-                <button
-                  onClick={() => setDeleteTarget(playlist)}
-                  className="p-2 rounded-lg text-status-error-fg hover:bg-status-error-fg/10"
-                  title="Delete playlist"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
+              <button
+                onClick={() => setDeleteTarget(playlist)}
+                className="p-2 rounded-lg text-status-error-fg hover:bg-status-error-fg/10"
+                title="Delete playlist"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
             </div>
           ))}
         </div>

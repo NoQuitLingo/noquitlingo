@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowDown,
@@ -51,11 +51,9 @@ interface EpisodeBatchItem {
 
 export default function PodcastPlaylistDetailView() {
   const { playlistId = "" } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { addToast } = useToast();
   const { playEpisode, currentEpisode, isPlaying } = usePodcast();
-  const autoResumeKeyRef = useRef<string | null>(null);
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
@@ -72,13 +70,6 @@ export default function PodcastPlaylistDetailView() {
     () => items.map((item) => ({ episode: item.episode, feed: item.feed })),
     [items],
   );
-  const resumeEpisodeId = useMemo(() => {
-    const raw = searchParams.get("resume_episode");
-    if (!raw) return null;
-    const parsed = Number(raw);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  }, [searchParams]);
-
   const loadPlaylist = useCallback(async () => {
     setPlaylistLoaded(false);
     try {
@@ -185,32 +176,9 @@ export default function PodcastPlaylistDetailView() {
       mode: "playlist",
       playlistId: playlist.id,
       playlistName: playlist.name,
+      sourceName: playlist.name,
     });
   }, [playEpisode, playbackQueue, playlist]);
-
-  useEffect(() => {
-    if (!playlist || loading || !resumeEpisodeId || items.length === 0) return;
-    const resumeKey = `${playlist.id}:${resumeEpisodeId}`;
-    if (autoResumeKeyRef.current === resumeKey) return;
-
-    const item = items.find((entry) => entry.episode.id === resumeEpisodeId);
-    if (!item) return;
-
-    autoResumeKeyRef.current = resumeKey;
-    void handlePlayFromItem(item, null).then(() => {
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.delete("resume_episode");
-      setSearchParams(nextParams, { replace: true });
-    });
-  }, [
-    handlePlayFromItem,
-    items,
-    loading,
-    playlist,
-    resumeEpisodeId,
-    searchParams,
-    setSearchParams,
-  ]);
 
   if (!playlistLoaded) {
     return (

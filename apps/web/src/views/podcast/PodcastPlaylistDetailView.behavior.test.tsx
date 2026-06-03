@@ -76,9 +76,9 @@ describe("PodcastPlaylistDetailView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getPlaylistById.mockResolvedValue({
-      id: "pl_queue",
-      name: "Play Queue",
-      isDefault: true,
+      id: "pl_learning",
+      name: "Learning Mix",
+      isDefault: false,
       items: [{ episodeId: 42 }, { episodeId: 43 }],
     });
     mocks.getEpisodesBatch.mockResolvedValue([
@@ -87,19 +87,19 @@ describe("PodcastPlaylistDetailView", () => {
     ]);
     mocks.pruneMissingEpisodesFromPlaylist.mockResolvedValue({
       playlist: {
-        id: "pl_queue",
-        name: "Play Queue",
-        isDefault: true,
+        id: "pl_learning",
+        name: "Learning Mix",
+        isDefault: false,
         items: [{ episodeId: 42 }, { episodeId: 43 }],
       },
       removedCount: 0,
     });
   });
 
-  it("auto-starts the resume episode from a playlist continue link", async () => {
+  it("does not auto-start from a playlist continue link", async () => {
     render(
       <MemoryRouter
-        initialEntries={["/podcast/playlist/pl_queue?resume_episode=43"]}
+        initialEntries={["/podcast/playlist/pl_learning?resume_episode=43"]}
       >
         <Routes>
           <Route
@@ -111,20 +111,8 @@ describe("PodcastPlaylistDetailView", () => {
     );
 
     await waitFor(() => {
-      expect(mocks.playEpisode).toHaveBeenCalledWith(
-        resumeEpisode,
-        { id: 7, title: "Feed" },
-        null,
-        [
-          { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
-          { episode: resumeEpisode, feed: { id: 7, title: "Feed" } },
-        ],
-        {
-          mode: "playlist",
-          playlistId: "pl_queue",
-          playlistName: "Play Queue",
-        },
-      );
+      expect(mocks.getEpisodesBatch).toHaveBeenCalledWith([42, 43]);
     });
+    expect(mocks.playEpisode).not.toHaveBeenCalled();
   });
 });

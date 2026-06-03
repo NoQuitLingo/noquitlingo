@@ -95,9 +95,10 @@ async function importLegacyPlaylistsOnce(): Promise<void> {
 
 export async function getPlaylists(): Promise<PodcastPlaylist[]> {
   await importLegacyPlaylistsOnce();
-  const playlists = (await podcastApi.getPlaylists()).map(fromServerPlaylist);
+  const playlists = (await podcastApi.getPlaylists())
+    .map(fromServerPlaylist)
+    .filter((playlist) => !playlist.isDefault);
   return playlists.sort((a, b) => {
-    if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
     const aTime = new Date(a.updatedAt).getTime();
     const bTime = new Date(b.updatedAt).getTime();
     return bTime - aTime;
@@ -170,15 +171,6 @@ export async function addEpisodeToPlaylist(
   await importLegacyPlaylistsOnce();
   return fromServerPlaylist(
     await podcastApi.addEpisodeToPlaylist(playlistId, episodeId),
-  );
-}
-
-export async function appendEpisodeToPlayQueueForPlay(
-  episodeId: number,
-): Promise<PodcastPlaylist> {
-  await importLegacyPlaylistsOnce();
-  return fromServerPlaylist(
-    await podcastApi.appendEpisodeToPlayQueueForPlay(episodeId),
   );
 }
 

@@ -15,11 +15,18 @@ import {
   Gauge,
   MessageCircle,
   ChevronLeft,
+  ListMusic,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { MouseEvent } from "react";
 import { isAuthRoutePath, shouldRenderPlayerBar } from "./playerBarVisibility";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import * as podcastApi from "../../api/podcast";
+import type {
+  PodcastCurrentListItem,
+  PodcastCurrentListResponse,
+  PodcastPlaybackContext,
+} from "../../api/podcast";
 
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds)) return "0:00";
@@ -35,6 +42,7 @@ function formatTime(seconds: number) {
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 type MobileHubView = "menu" | "player";
 const HUB_ANIMATION_MS = 180;
+const loadDefaultCurrentList = () => podcastApi.getCurrentPodcastList(25);
 
 type PlayerBarEpisode = {
   id: number;
@@ -82,6 +90,14 @@ export interface PlayerBarSurfaceProps {
   seek: (seconds: number) => void;
   stop: () => void | Promise<void>;
   setPlaybackRate: (rate: number) => void;
+  playEpisode?: (
+    episode: PodcastCurrentListItem["episode"],
+    feed: PodcastCurrentListItem["feed"],
+    startPosition?: number | null,
+    queue?: null,
+    playbackContext?: PodcastPlaybackContext,
+  ) => void | Promise<void>;
+  loadCurrentList?: () => Promise<PodcastCurrentListResponse>;
   startLiveCaptions: () => void | Promise<void>;
   stopLiveCaptions: () => void | Promise<void>;
   initialMobileHubOpen?: boolean;
@@ -145,6 +161,129 @@ function LiveCaptionPanel({
   );
 }
 
+function buildPlaybackContextFromCurrentList(
+  list: PodcastCurrentListResponse,
+): PodcastPlaybackContext {
+  if (list.source_type === "playlist" && list.source_id) {
+    return {
+      mode: "playlist",
+      playlistId: list.source_id,
+      playlistName: list.source_name ?? undefined,
+      sourceName: list.source_name ?? undefined,
+    };
+  }
+
+  if (list.source_type === "channel" && list.source_id) {
+    return {
+      mode: "channel",
+      feedId: Number(list.source_id) || 0,
+      feedTitle: list.source_name ?? undefined,
+      sourceName: list.source_name ?? undefined,
+    };
+  }
+
+  return {
+    mode: "single",
+    sourceName: list.source_name ?? undefined,
+  };
+}
+
+export function getCurrentPodcastListItems(
+  list: PodcastCurrentListResponse | null,
+): PodcastCurrentListItem[] {
+  if (!list) return [];
+  return list.items?.length ? list.items : [list.current_episode, ...list.upcoming];
+}
+
+function CurrentPodcastListPanel({
+  className,
+  sourceLabel,
+  isLoading,
+  error,
+  items,
+  currentEpisodeId,
+  onClose,
+  onSelect,
+}: {
+  className: string;
+  sourceLabel: string;
+  isLoading: boolean;
+  error: string | null;
+  items: PodcastCurrentListItem[];
+  currentEpisodeId: number;
+  onClose: () => void;
+  onSelect: (item: PodcastCurrentListItem) => void;
+}) {
+  return (
+    <div className={className}>
+      <div className="flex items-center justify-between border-b border-border-default/70 bg-surface-raised/70 px-3 py-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-action-primary-bg">
+            Current list
+          </p>
+          <p className="truncate text-[11px] text-text-muted">{sourceLabel}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full p-1 text-text-muted transition hover:bg-surface-card hover:text-text-primary"
+          aria-label="Close current podcast list"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="max-h-72 overflow-y-auto px-2 py-2">
+        {isLoading ? (
+          <div className="flex items-center gap-2 px-3 py-4 text-xs text-text-muted">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading current list...
+          </div>
+        ) : error ? (
+          <p className="px-3 py-4 text-xs text-status-error-fg">{error}</p>
+        ) : items.length > 0 ? (
+          items.map((item) => {
+            const isCurrent = item.episode.id === currentEpisodeId;
+            return (
+              <button
+                key={item.episode.id}
+                type="button"
+                onClick={() => onSelect(item)}
+                className={`flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition ${
+                  isCurrent ? "bg-action-primary-bg/10" : "hover:bg-surface-raised"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 flex-none rounded-full ${
+                    isCurrent ? "bg-action-primary-bg" : "bg-text-muted/40"
+                  }`}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-semibold text-text-primary">
+                    {item.episode.title}
+                  </span>
+                  <span className="block truncate text-[10px] text-text-muted">
+                    {item.feed.title}
+                  </span>
+                </span>
+                {isCurrent ? (
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-action-primary-bg">
+                    Playing
+                  </span>
+                ) : null}
+              </button>
+            );
+          })
+        ) : (
+          <p className="px-3 py-4 text-xs text-text-muted">
+            No upcoming episodes in this source.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function PlayerBar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -161,6 +300,7 @@ export default function PlayerBar() {
     seek,
     stop,
     setPlaybackRate,
+    playEpisode,
     liveCaptions,
     startLiveCaptions,
     stopLiveCaptions,
@@ -183,6 +323,7 @@ export default function PlayerBar() {
       seek={seek}
       stop={stop}
       setPlaybackRate={setPlaybackRate}
+      playEpisode={playEpisode}
       startLiveCaptions={startLiveCaptions}
       stopLiveCaptions={stopLiveCaptions}
     />
@@ -205,6 +346,8 @@ export function PlayerBarSurface({
   seek,
   stop,
   setPlaybackRate,
+  playEpisode,
+  loadCurrentList = loadDefaultCurrentList,
   startLiveCaptions,
   stopLiveCaptions,
   initialMobileHubOpen = false,
@@ -212,6 +355,11 @@ export function PlayerBarSurface({
 }: PlayerBarSurfaceProps) {
 
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [isCurrentListOpen, setIsCurrentListOpen] = useState(false);
+  const [currentList, setCurrentList] =
+    useState<PodcastCurrentListResponse | null>(null);
+  const [isCurrentListLoading, setIsCurrentListLoading] = useState(false);
+  const [currentListError, setCurrentListError] = useState<string | null>(null);
   const [isMobileHubOpen, setIsMobileHubOpen] = useState(initialMobileHubOpen);
   const [isMobileHubVisible, setIsMobileHubVisible] = useState(
     initialMobileHubOpen,
@@ -248,9 +396,62 @@ export function PlayerBarSurface({
     }
   };
 
+  const handleOpenCurrentList = () => {
+    setIsCurrentListOpen((open) => !open);
+    setShowSpeedMenu(false);
+  };
+
+  const handleSelectCurrentListItem = async (item: PodcastCurrentListItem) => {
+    if (!currentList || !playEpisode) return;
+    if (item.episode.id === currentEpisode?.id) {
+      setIsCurrentListOpen(false);
+      return;
+    }
+    await playEpisode(
+      item.episode,
+      item.feed,
+      0,
+      null,
+      buildPlaybackContextFromCurrentList(currentList),
+    );
+    setIsCurrentListOpen(false);
+  };
+
   useEffect(() => {
     setShowSpeedMenu(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!isCurrentListOpen) {
+      return;
+    }
+
+    let cancelled = false;
+    setIsCurrentListLoading(true);
+    setCurrentListError(null);
+    void loadCurrentList()
+      .then((list) => {
+        if (!cancelled) {
+          setCurrentList(list);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setCurrentListError(
+            error instanceof Error ? error.message : "Failed to load current list",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsCurrentListLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isCurrentListOpen, loadCurrentList]);
 
   useEffect(() => {
     if (!isAuthRoute) {
@@ -258,6 +459,7 @@ export function PlayerBarSurface({
     }
     setIsMobileHubOpen(false);
     setIsMobileHubVisible(false);
+    setIsCurrentListOpen(false);
   }, [isAuthRoute]);
 
   useEffect(() => {
@@ -269,6 +471,7 @@ export function PlayerBarSurface({
   useEffect(() => {
     if (!isMobileHubOpen) {
       setShowSpeedMenu(false);
+      setIsCurrentListOpen(false);
     }
   }, [isMobileHubOpen]);
 
@@ -309,6 +512,12 @@ export function PlayerBarSurface({
   const bubbleDash = (safeProgress / 100) * bubbleCircumference;
   const mobileBottomOffset =
     "calc(env(safe-area-inset-bottom,0px) + var(--app-mobile-bottom-nav-height, 0px) + 0.6rem)";
+  const currentListItems = getCurrentPodcastListItems(currentList);
+  const currentListSourceLabel = currentList?.source_name
+    ? currentList.source_name
+    : currentList?.source_type === "single"
+      ? "Single episode"
+      : "Current podcast list";
 
   return (
     <>
@@ -412,6 +621,20 @@ export function PlayerBarSurface({
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={handleOpenCurrentList}
+              className={`rounded-full p-2 transition-colors ${
+                isCurrentListOpen
+                  ? "bg-action-primary-bg/10 text-action-primary-bg"
+                  : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+              }`}
+              title="Current list"
+              aria-label="Open current podcast list"
+            >
+              <ListMusic className="w-5 h-5" />
+            </button>
+
             <div className="relative">
               <button
                 onClick={() => setShowSpeedMenu(!showSpeedMenu)}
@@ -483,6 +706,19 @@ export function PlayerBarSurface({
             </button>
           </div>
         </div>
+      ) : null}
+
+      {isCurrentListOpen && episode ? (
+        <CurrentPodcastListPanel
+          className="hidden fixed bottom-[5.5rem] right-4 z-[60] w-96 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block"
+          sourceLabel={currentListSourceLabel}
+          isLoading={isCurrentListLoading}
+          error={currentListError}
+          items={currentListItems}
+          currentEpisodeId={episode.id}
+          onClose={() => setIsCurrentListOpen(false)}
+          onSelect={(item) => void handleSelectCurrentListItem(item)}
+        />
       ) : null}
 
       {showMobileHub ? (
@@ -593,6 +829,7 @@ export function PlayerBarSurface({
                           <Play className="h-4 w-4 fill-current" />
                         )}
                       </button>
+
                       <button
                         onClick={() => skip(30)}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
@@ -601,6 +838,20 @@ export function PlayerBarSurface({
                         <SkipForward className="h-4 w-4" />
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={handleOpenCurrentList}
+                      className={`rounded-full p-1.5 transition-colors ${
+                        isCurrentListOpen
+                          ? "bg-action-primary-bg/10 text-action-primary-bg"
+                          : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                      }`}
+                      title="Current list"
+                      aria-label="Open current podcast list"
+                    >
+                      <ListMusic className="h-4 w-4" />
+                    </button>
 
                     <div className="relative">
                       <button
@@ -766,6 +1017,19 @@ export function PlayerBarSurface({
                 </div>
               )}
             </div>
+          ) : null}
+
+          {isCurrentListOpen && episode ? (
+            <CurrentPodcastListPanel
+              className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl"
+              sourceLabel={currentListSourceLabel}
+              isLoading={isCurrentListLoading}
+              error={currentListError}
+              items={currentListItems}
+              currentEpisodeId={episode.id}
+              onClose={() => setIsCurrentListOpen(false)}
+              onSelect={(item) => void handleSelectCurrentListItem(item)}
+            />
           ) : null}
 
           <div

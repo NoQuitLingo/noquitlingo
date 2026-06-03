@@ -38,7 +38,11 @@ export type ContinueApiItem = {
   path: string;
   source_collection_id?: CollectionId;
   source_card_id?: string;
-  playback_mode?: "single" | "playlist" | null;
+  playback_mode?: "single" | "playlist" | "channel" | null;
+  playback_source_type?: "single" | "playlist" | "channel" | null;
+  playback_source_id?: string | null;
+  playback_source_name?: string | null;
+  order_mode?: "ordered" | "shuffle" | null;
   playlist_id?: string | null;
   playlist_name?: string | null;
   next_episode_id?: number | null;

@@ -59,17 +59,21 @@ const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
 
 type PodcastPlaybackContext =
-  | { mode: "single" }
+  | { mode: "single"; sourceName?: string }
+  | {
+      mode: "channel";
+      feedId: number;
+      feedTitle?: string;
+      sourceName?: string;
+      queue?: PodcastEpisode[];
+    }
   | {
       mode: "playlist";
       playlistId: string;
       playlistName?: string;
-      queue: PodcastEpisode[];
+      sourceName?: string;
+      queue?: PodcastEpisode[];
     };
-
-interface EpisodeBatchItem {
-  episode: PodcastEpisode;
-}
 
 class AudioService {
   private player: AudioPlayer | null = null;
@@ -158,38 +162,27 @@ class AudioService {
       return playbackContext ?? { mode: "single" };
     }
 
-    try {
-      const playQueue = await podcastApi.appendEpisodeToPlayQueueForPlay(
-        episode.id,
-      );
-      const queueEpisodeIds = playQueue.items.map((item) => item.episode_id);
-      const batch = (await podcastApi.getEpisodesBatch(
-        queueEpisodeIds,
-      )) as EpisodeBatchItem[];
-      const batchById = new Map(
-        batch.map((item) => [item.episode.id, item.episode]),
-      );
-      const queue = queueEpisodeIds
-        .map((episodeId) => batchById.get(episodeId))
-        .filter((item): item is PodcastEpisode => Boolean(item));
-
-      return {
-        mode: "playlist",
-        playlistId: playQueue.id,
-        playlistName: playQueue.name,
-        queue: queue.length > 0 ? queue : [episode],
-      };
-    } catch (error) {
-      console.warn("[AudioService] Failed to update Play Queue:", error);
-      return { mode: "single" };
-    }
+    return { mode: "single" };
   }
 
   private toSessionPlaybackContext(context: PodcastPlaybackContext) {
-    if (context.mode !== "playlist") {
-      return undefined;
+    if (context.mode === "playlist") {
+      return {
+        mode: "playlist" as const,
+        playlistId: context.playlistId,
+        playlistName: context.playlistName,
+        sourceName: context.sourceName,
+      };
     }
-    return { mode: "playlist" as const, playlistId: context.playlistId };
+    if (context.mode === "channel") {
+      return {
+        mode: "channel" as const,
+        feedId: context.feedId,
+        feedTitle: context.feedTitle,
+        sourceName: context.sourceName,
+      };
+    }
+    return context;
   }
 
   async startLiveCaptionSampleStream(
@@ -1417,18 +1410,32 @@ class AudioService {
 
   private async playNextFromQueueIfAvailable(finishedEpisodeId: number) {
     const context = this.playbackContext;
-    if (context.mode !== "playlist") return;
+    if (context.mode !== "playlist" && context.mode !== "channel") return;
 
-    const currentIndex = context.queue.findIndex(
+    const queue = context.queue ?? [];
+    const currentIndex = queue.findIndex(
       (item) => item.id === finishedEpisodeId,
     );
-    const nextEpisode = currentIndex >= 0 ? context.queue[currentIndex + 1] : null;
-    if (!nextEpisode) {
-      this.playbackContext = { mode: "single" };
+    const nextEpisode = currentIndex >= 0 ? queue[currentIndex + 1] : null;
+    if (nextEpisode) {
+      await this.playEpisode(nextEpisode, 0, "normal", context);
       return;
     }
 
-    await this.playEpisode(nextEpisode, 0, "normal", context);
+    try {
+      const nextItem = await podcastApi.session.getCurrentListNext(
+        finishedEpisodeId,
+      );
+      if (!nextItem?.episode) {
+        return;
+      }
+      await this.playEpisode(nextItem.episode, 0, "normal", context);
+    } catch (error) {
+      console.warn(
+        "[AudioService] Failed to resolve next podcast source item:",
+        error,
+      );
+    }
   }
 
   private deferNativeAudioWork() {

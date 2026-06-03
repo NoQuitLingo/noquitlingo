@@ -1,8 +1,9 @@
 export type PodcastListeningMode = "normal" | "intensive";
 
 export type PodcastPlaybackContext =
-  | { mode: "single" }
-  | { mode: "playlist"; playlistId: string; playlistName?: string };
+  | { mode: "single"; sourceName?: string }
+  | { mode: "channel"; feedId: number; feedTitle?: string; sourceName?: string }
+  | { mode: "playlist"; playlistId: string; playlistName?: string; sourceName?: string };
 
 export type PodcastListeningSnapshotReason =
   | "heartbeat"

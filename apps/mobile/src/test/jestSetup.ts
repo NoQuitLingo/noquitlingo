@@ -25,4 +25,9 @@ jest.mock("expo-image", () => ({
 jest.mock("lucide-react-native", () => ({
   ArrowRight: () => null,
   Compass: () => null,
+  Download: () => null,
+  ListMusic: () => null,
+  ListPlus: () => null,
+  MoreHorizontal: () => null,
+  X: () => null,
 }));

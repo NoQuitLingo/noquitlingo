@@ -290,12 +290,13 @@ class PodcastPlaylistItem(Base):
 
 
 class PodcastPlaybackContext(Base):
-    """Per-user podcast playback mode for Continue Learning queue resume."""
+    """Per-user source context for normal podcast playback resume."""
 
     __tablename__ = "podcast_playback_contexts"
     __table_args__ = (
         Index("idx_podcast_playback_context_playlist", "playlist_id"),
         Index("idx_podcast_playback_context_episode", "current_episode_id"),
+        Index("idx_podcast_playback_context_source", "source_type", "source_id"),
     )
 
     user_id: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -309,6 +310,21 @@ class PodcastPlaybackContext(Base):
         ForeignKey("podcast_playlists.id", ondelete="SET NULL"),
         nullable=True,
     )
+    source_type: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="single",
+        server_default="single",
+    )
+    source_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    order_mode: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="ordered",
+        server_default="ordered",
+    )
+    order_seed: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_order: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     current_episode_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("podcast_episodes.id", ondelete="SET NULL"),
         nullable=True,

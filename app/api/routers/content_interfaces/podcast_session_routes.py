@@ -10,12 +10,19 @@ from app.models.orm import User
 from app.models.content.podcast_schemas import (
     DeviceInfo,
     DeviceListResponse,
+    PodcastCurrentListItemResponse,
+    PodcastCurrentListResponse,
+    PodcastPlaybackContextUpdateRequest,
+    PodcastPlaybackContextResponse,
     ListeningSessionRequest,
     ListeningSessionStartV2Response,
     ListeningSnapshotIngestV2Request,
     ListeningSnapshotIngestV2Response,
     PositionSyncRequest,
     PositionSyncResponse,
+)
+from app.services.content.podcast.podcast_playback_context_service import (
+    podcast_playback_context_service,
 )
 from app.services.content.podcast.podcast_service import podcast_service
 
@@ -73,6 +80,10 @@ async def start_session_v2(
             listening_mode=req.listening_mode,
             playback_mode=req.playback_mode,
             playlist_id=req.playlist_id,
+            source_type=req.source_type,
+            source_id=req.source_id,
+            order_mode=req.order_mode,
+            source_order=req.source_order,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -82,6 +93,55 @@ async def start_session_v2(
         "tracking_version": 2,
         "started_at": session.started_at.isoformat(),
     }
+
+
+@router.post("/current-list/context", response_model=PodcastPlaybackContextResponse)
+async def update_current_list_context(
+    req: PodcastPlaybackContextUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        return await podcast_playback_context_service.record_source_playback(
+            db,
+            user_id=user_id,
+            source_type=req.source_type,
+            source_id=req.source_id,
+            episode_id=req.episode_id,
+            order_mode=req.order_mode,
+            source_order=req.source_order,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/current-list", response_model=PodcastCurrentListResponse)
+async def get_current_list(
+    limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await podcast_playback_context_service.get_current_list_preview(
+        db,
+        user_id=user_id,
+        limit=limit,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Current podcast list not found")
+    return result
+
+
+@router.get("/current-list/next", response_model=PodcastCurrentListItemResponse | None)
+async def get_current_list_next_episode(
+    finished_episode_id: int | None = None,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await podcast_playback_context_service.resolve_next_item(
+        db,
+        user_id=user_id,
+        finished_episode_id=finished_episode_id,
+    )
 
 
 @router.post("/session/ingest-v2", response_model=ListeningSnapshotIngestV2Response)

@@ -17,6 +17,15 @@ import {
   shouldPausePodcastPlayerOnToggle,
 } from "../features/podcast/playerControls";
 import { PlayerBarView } from "./PlayerBarView";
+import {
+  PodcastCurrentListModal,
+  buildPodcastPlaybackContextFromCurrentList,
+} from "../features/podcast/PodcastCurrentListModal";
+import type {
+  PodcastCurrentListItem,
+  PodcastCurrentListResponse,
+} from "@lumoralingo/api";
+import { useState } from "react";
 
 function persistCurrentDownloadedEpisodeCover(
   episodeId: number,
@@ -59,6 +68,7 @@ function persistCurrentDownloadedEpisodeCover(
 export default function PlayerBar() {
   const router = useRouter();
   const pathname = usePathname();
+  const [currentListOpen, setCurrentListOpen] = useState(false);
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
   const playbackDuration = usePodcastStore((state) => state.duration);
@@ -87,6 +97,19 @@ export default function PlayerBar() {
     }
   };
 
+  const handleSelectCurrentListItem = async (
+    item: PodcastCurrentListItem,
+    list: PodcastCurrentListResponse,
+  ) => {
+    if (item.episode.id === currentEpisode.id) return;
+    await audioService.playEpisode(
+      item.episode,
+      0,
+      "normal",
+      buildPodcastPlaybackContextFromCurrentList(list),
+    );
+  };
+
   const closePlayer = () => {
     const imageUrl = currentEpisode.image_url?.trim();
     if (imageUrl) {
@@ -112,19 +135,28 @@ export default function PlayerBar() {
   const isLoading = playerStatusLabel === "LOADING";
 
   return (
-    <PlayerBarView
-      title={currentEpisode.title}
-      artworkSource={
-        currentEpisode.image_url ? { uri: currentEpisode.image_url } : undefined
-      }
-      durationSeconds={currentEpisode.duration_seconds}
-      isPlaying={isPlaying}
-      isLoading={isLoading}
-      shouldPauseOnToggle={shouldPauseOnToggle}
-      bottomClassName={bottomClass}
-      onPress={handlePress}
-      onTogglePlay={togglePlay}
-      onClose={closePlayer}
-    />
+    <>
+      <PlayerBarView
+        title={currentEpisode.title}
+        artworkSource={
+          currentEpisode.image_url ? { uri: currentEpisode.image_url } : undefined
+        }
+        durationSeconds={currentEpisode.duration_seconds}
+        isPlaying={isPlaying}
+        isLoading={isLoading}
+        shouldPauseOnToggle={shouldPauseOnToggle}
+        bottomClassName={bottomClass}
+        onPress={handlePress}
+        onTogglePlay={togglePlay}
+        onOpenCurrentList={() => setCurrentListOpen(true)}
+        onClose={closePlayer}
+      />
+      <PodcastCurrentListModal
+        visible={currentListOpen}
+        currentEpisodeId={currentEpisode.id}
+        onClose={() => setCurrentListOpen(false)}
+        onSelectItem={handleSelectCurrentListItem}
+      />
+    </>
   );
 }

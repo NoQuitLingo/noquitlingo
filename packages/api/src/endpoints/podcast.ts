@@ -125,8 +125,60 @@ export interface StartMobileTranscriptionJobOptions {
 export type ListeningMode = "normal" | "intensive";
 
 export type PodcastPlaybackContext =
-  | { mode: "single" }
-  | { mode: "playlist"; playlistId: string };
+  | { mode: "single"; sourceName?: string }
+  | { mode: "channel"; feedId: number; feedTitle?: string; sourceName?: string }
+  | { mode: "playlist"; playlistId: string; playlistName?: string; sourceName?: string };
+
+export interface PodcastCurrentListItem {
+  episode: PodcastEpisode;
+  feed: PodcastFeed;
+}
+
+export interface PodcastCurrentListResponse {
+  source_type: "single" | "channel" | "playlist";
+  source_id?: string | null;
+  source_name?: string | null;
+  order_mode: "ordered" | "shuffle";
+  current_episode_id?: number | null;
+  current_episode: PodcastCurrentListItem;
+  upcoming: PodcastCurrentListItem[];
+  items?: PodcastCurrentListItem[];
+  is_complete: boolean;
+}
+
+function toSessionPlaybackPayload(
+  episodeId: number,
+  context: PodcastPlaybackContext,
+) {
+  if (context.mode === "playlist") {
+    return {
+      playback_mode: "playlist",
+      playlist_id: context.playlistId,
+      source_type: "playlist",
+      source_id: context.playlistId,
+      source_name: context.sourceName ?? context.playlistName ?? null,
+      order_mode: "ordered",
+    };
+  }
+  if (context.mode === "channel") {
+    return {
+      playback_mode: "channel",
+      playlist_id: null,
+      source_type: "channel",
+      source_id: String(context.feedId),
+      source_name: context.sourceName ?? context.feedTitle ?? null,
+      order_mode: "ordered",
+    };
+  }
+  return {
+    playback_mode: "single",
+    playlist_id: null,
+    source_type: "single",
+    source_id: String(episodeId),
+    source_name: context.sourceName ?? null,
+    order_mode: "ordered",
+  };
+}
 
 export type ListeningSnapshotReason =
   | "heartbeat"
@@ -376,13 +428,6 @@ export const podcastApi = {
     ) as Promise<PodcastPlaylist>;
   },
 
-  async appendEpisodeToPlayQueueForPlay(episodeId: number) {
-    return apiPost(
-      `/api/podcast/play-queue/episodes/${episodeId}/play`,
-      {},
-    ) as Promise<PodcastPlaylist>;
-  },
-
   async removeEpisodeFromPlaylist(playlistId: string, episodeId: number) {
     return apiDelete(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
@@ -471,13 +516,23 @@ export const podcastApi = {
       listeningMode: ListeningMode = "normal",
       playbackContext: PodcastPlaybackContext = { mode: "single" },
     ) {
+      const contextPayload = toSessionPlaybackPayload(episodeId, playbackContext);
       return apiPost("/api/podcast/session/start-v2", {
         episode_id: episodeId,
         listening_mode: listeningMode,
-        playback_mode: playbackContext.mode,
-        playlist_id:
-          playbackContext.mode === "playlist" ? playbackContext.playlistId : null,
+        ...contextPayload,
       }) as Promise<ListeningSessionStartV2Response>;
+    },
+
+    async getCurrentList(limit = 20) {
+      return apiGet(`/api/podcast/current-list?limit=${limit}`) as Promise<PodcastCurrentListResponse>;
+    },
+
+    async getCurrentListNext(finishedEpisodeId?: number) {
+      const suffix = finishedEpisodeId
+        ? `?finished_episode_id=${finishedEpisodeId}`
+        : "";
+      return apiGet(`/api/podcast/current-list/next${suffix}`) as Promise<PodcastCurrentListItem | null>;
     },
 
     async ingestV2(payload: ListeningSnapshotIngestV2Request) {

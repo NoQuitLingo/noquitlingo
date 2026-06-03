@@ -55,25 +55,6 @@ async def import_podcast_playlists(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post(
-    "/play-queue/episodes/{episode_id}/play",
-    response_model=PodcastPlaylistResponse,
-)
-async def append_episode_to_play_queue_for_play(
-    episode_id: int,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    playlist = await podcast_playlist_service.append_episode_to_play_queue_for_play(
-        db,
-        user_id,
-        episode_id,
-    )
-    if playlist is None:
-        raise HTTPException(status_code=404, detail="Episode not found")
-    return playlist
-
-
 @router.get("/playlists/{playlist_id}", response_model=PodcastPlaylistResponse)
 async def get_podcast_playlist(
     playlist_id: str,

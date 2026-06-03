@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional, cast
 from urllib.parse import quote
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import (
@@ -448,35 +448,39 @@ async def _build_podcast_continue_item(
     is_finished = bool(podcast_progress.is_finished) if podcast_progress else False
 
     playback_mode = "single"
+    playback_source_type = "single"
+    playback_source_id: str | None = str(episode.id)
+    playback_source_name: str | None = None
+    order_mode = "ordered"
     playlist_id: str | None = None
     playlist_name: str | None = None
     next_episode_id: int | None = None
     next_episode_title: str | None = None
-    path = (
-        f"/player/podcast/{episode.id}"
-        if mode == "podcast_intensive"
-        else f"/podcast/feed/{feed.id}?resume_episode={episode.id}"
-    )
+    path = f"/player/podcast/{episode.id}"
 
     if mode == "podcast_normal":
         context = (
             playback_context
             if playback_context
-            and playback_context.mode == "playlist"
             and playback_context.current_episode_id == episode.id
-            and playback_context.playlist_id
             else None
         )
-        if context is None:
-            context = await db.scalar(
-                select(PodcastPlaybackContext).where(
-                    PodcastPlaybackContext.user_id == user_id,
-                    PodcastPlaybackContext.mode == "playlist",
-                    PodcastPlaybackContext.current_episode_id == episode.id,
-                    PodcastPlaybackContext.playlist_id.is_not(None),
-                )
-            )
-        if context and context.playlist_id:
+        if context:
+            playback_source_type = (
+                context.source_type or context.mode or "single"
+            ).strip().lower()
+            if playback_source_type == "feed":
+                playback_source_type = "channel"
+            if playback_source_type not in {"single", "playlist", "channel"}:
+                playback_source_type = "single"
+            playback_mode = playback_source_type
+            playback_source_id = context.source_id
+            order_mode = context.order_mode or "ordered"
+            if playback_source_type == "playlist" and not playback_source_id:
+                playback_source_id = context.playlist_id
+            if playback_source_type == "single" and not playback_source_id:
+                playback_source_id = str(episode.id)
+        if playback_source_type == "playlist" and playback_source_id:
             playlist_result = await db.execute(
                 select(PodcastPlaylist, PodcastPlaylistItem)
                 .join(
@@ -484,7 +488,7 @@ async def _build_podcast_continue_item(
                     PodcastPlaylistItem.playlist_id == PodcastPlaylist.id,
                 )
                 .where(
-                    PodcastPlaylist.id == context.playlist_id,
+                    PodcastPlaylist.id == playback_source_id,
                     PodcastPlaylist.user_id == user_id,
                     PodcastPlaylistItem.episode_id == episode.id,
                 )
@@ -496,10 +500,7 @@ async def _build_podcast_continue_item(
                 playback_mode = "playlist"
                 playlist_id = playlist.id
                 playlist_name = playlist.name
-                path = (
-                    f"/podcast/playlist/{quote(playlist.id, safe='')}"
-                    f"?resume_episode={episode.id}"
-                )
+                playback_source_name = playlist.name
                 next_episode = await db.scalar(
                     select(PodcastEpisode)
                     .join(
@@ -516,6 +517,58 @@ async def _build_podcast_continue_item(
                 if next_episode:
                     next_episode_id = next_episode.id
                     next_episode_title = next_episode.title
+            else:
+                playback_mode = "single"
+                playback_source_type = "single"
+                playback_source_id = str(episode.id)
+        elif playback_source_type == "channel" and playback_source_id:
+            try:
+                source_feed_id = int(playback_source_id)
+            except (TypeError, ValueError):
+                source_feed_id = feed.id
+                playback_source_id = str(feed.id)
+            if source_feed_id == feed.id:
+                playback_source_name = feed.title
+                next_conditions = [PodcastEpisode.feed_id == feed.id]
+                if episode.published_at is not None:
+                    next_conditions.append(
+                        or_(
+                            PodcastEpisode.published_at < episode.published_at,
+                            and_(
+                                PodcastEpisode.published_at == episode.published_at,
+                                PodcastEpisode.id < episode.id,
+                            ),
+                        )
+                    )
+                else:
+                    next_conditions.append(PodcastEpisode.id < episode.id)
+                next_episode = await db.scalar(
+                    select(PodcastEpisode)
+                    .where(*next_conditions)
+                    .order_by(
+                        PodcastEpisode.published_at.desc().nulls_last(),
+                        PodcastEpisode.id.desc(),
+                    )
+                    .limit(1)
+                )
+                if next_episode:
+                    next_episode_id = next_episode.id
+                    next_episode_title = next_episode.title
+            else:
+                playback_mode = "single"
+                playback_source_type = "single"
+                playback_source_id = str(episode.id)
+
+        query_params = {
+            "resume_episode": str(episode.id),
+            "source_type": playback_source_type,
+            "source_id": playback_source_id or str(episode.id),
+            "source_name": playback_source_name or feed.title,
+        }
+        query = "&".join(
+            f"{key}={quote(value, safe='')}" for key, value in query_params.items()
+        )
+        path = f"/podcast/feed/{feed.id}?{query}"
 
     return {
         "id": f"podcast:{episode.id}",
@@ -538,6 +591,10 @@ async def _build_podcast_continue_item(
         "source_collection_id": "podcast",
         "source_card_id": f"podcast:{feed.id}",
         "playback_mode": playback_mode,
+        "playback_source_type": playback_source_type,
+        "playback_source_id": playback_source_id,
+        "playback_source_name": playback_source_name,
+        "order_mode": order_mode,
         "playlist_id": playlist_id,
         "playlist_name": playlist_name,
         "next_episode_id": next_episode_id,

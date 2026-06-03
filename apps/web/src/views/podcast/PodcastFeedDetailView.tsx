@@ -378,13 +378,54 @@ export default function PodcastFeedDetailView() {
     }
 
     autoResumedEpisodeRef.current = resumeEpisodeId;
-    playEpisode(targetEpisode, feed, null);
+    const resumeSourceType = searchParams.get("source_type");
+    const resumeSourceId = searchParams.get("source_id");
+    const resumeSourceName = searchParams.get("source_name") || feed.title;
+    const resumePlaybackContext =
+      resumeSourceType === "playlist" && resumeSourceId
+        ? {
+            mode: "playlist" as const,
+            playlistId: resumeSourceId,
+            playlistName: resumeSourceName,
+            sourceName: resumeSourceName,
+          }
+        : resumeSourceType === "channel" && resumeSourceId
+          ? {
+              mode: "channel" as const,
+              feedId: Number(resumeSourceId) || feedId,
+              feedTitle: resumeSourceName,
+              sourceName: resumeSourceName,
+            }
+          : resumeSourceType === "single"
+            ? {
+                mode: "single" as const,
+                sourceName: resumeSourceName,
+              }
+            : {
+                mode: "channel" as const,
+                feedId,
+                feedTitle: feed.title,
+                sourceName: feed.title,
+              };
+
+    playEpisode(
+      targetEpisode,
+      feed,
+      null,
+      resumePlaybackContext.mode === "channel"
+        ? episodes.map((episode) => ({ episode, feed }))
+        : null,
+      resumePlaybackContext,
+    );
     window.setTimeout(() => {
       scrollToEpisodeCard(resumeEpisodeId);
     }, 120);
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("resume_episode");
+    nextParams.delete("source_type");
+    nextParams.delete("source_id");
+    nextParams.delete("source_name");
     setSearchParams(nextParams, { replace: true });
   }, [
     episodes,
@@ -577,7 +618,18 @@ export default function PodcastFeedDetailView() {
       togglePlayPause();
     } else {
       const resumePosition = currentEpisode?.id === episode.id ? currentTime : null;
-      playEpisode(episode, feed as PodcastFeed, resumePosition);
+      playEpisode(
+        episode,
+        feed as PodcastFeed,
+        resumePosition,
+        episodes.map((entry) => ({ episode: entry, feed: feed as PodcastFeed })),
+        {
+          mode: "channel",
+          feedId,
+          feedTitle: (feed as PodcastFeed).title,
+          sourceName: (feed as PodcastFeed).title,
+        },
+      );
     }
   }
 

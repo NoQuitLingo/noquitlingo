@@ -82,35 +82,24 @@ async def test_playlists_are_scoped_to_current_user(client, db_session):
     other_user_list = await client.get("/api/podcast/playlists")
     assert other_user_list.status_code == 200
     other_user_playlists = other_user_list.json()
-    assert len(other_user_playlists) == 1
-    assert other_user_playlists[0]["name"] == "Play Queue"
-    assert other_user_playlists[0]["is_default"] is True
-    assert other_user_playlists[0]["items"] == []
+    assert other_user_playlists == []
 
 
 @pytest.mark.asyncio
-async def test_delete_default_playlist_returns_400(client):
-    playlists = await client.get("/api/podcast/playlists")
-    default_playlist = playlists.json()[0]
+async def test_delete_missing_playlist_returns_404(client):
+    response = await client.delete("/api/podcast/playlists/pl_missing")
 
-    response = await client.delete(f"/api/podcast/playlists/{default_playlist['id']}")
-
-    assert response.status_code == 400
-    assert "default playlist" in response.json()["detail"]
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_rename_default_playlist_returns_400(client):
-    playlists = await client.get("/api/podcast/playlists")
-    default_playlist = playlists.json()[0]
-
+async def test_rename_missing_playlist_returns_404(client):
     response = await client.patch(
-        f"/api/podcast/playlists/{default_playlist['id']}",
+        "/api/podcast/playlists/pl_missing",
         json={"name": "Other name"},
     )
 
-    assert response.status_code == 400
-    assert "default playlist" in response.json()["detail"]
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -146,25 +135,48 @@ async def test_import_legacy_playlists_preserves_ids_and_drops_missing_episodes(
 
     listed = await client.get("/api/podcast/playlists")
     listed_playlists = listed.json()
-    assert listed_playlists[0]["name"] == "Play Queue"
-    assert listed_playlists[0]["is_default"] is True
-    assert [item["id"] for item in listed_playlists[1:]] == ["pl_legacy_1"]
+    assert [item["id"] for item in listed_playlists] == ["pl_legacy_1"]
 
 
 @pytest.mark.asyncio
-async def test_play_queue_play_endpoint_moves_existing_episode_to_end(client, db_session):
+async def test_play_queue_play_endpoint_is_retired(client, db_session):
     first = await _create_episode(db_session, title="queue-first")
-    second = await _create_episode(db_session, title="queue-second")
 
-    first_add = await client.post(f"/api/podcast/play-queue/episodes/{first.id}/play")
-    assert first_add.status_code == 200
-    assert first_add.json()["name"] == "Play Queue"
+    response = await client.post(f"/api/podcast/play-queue/episodes/{first.id}/play")
 
-    await client.post(f"/api/podcast/play-queue/episodes/{second.id}/play")
-    moved = await client.post(f"/api/podcast/play-queue/episodes/{first.id}/play")
+    assert response.status_code == 405
 
-    assert moved.status_code == 200
-    assert [item["episode_id"] for item in moved.json()["items"]] == [
-        second.id,
+
+@pytest.mark.asyncio
+async def test_current_list_preview_includes_items_before_current_episode(client, db_session):
+    first = await _create_episode(db_session, title="current-list-first")
+    second = await _create_episode(db_session, title="current-list-second")
+    third = await _create_episode(db_session, title="current-list-third")
+
+    created = await client.post("/api/podcast/playlists", json={"name": "Road Trip"})
+    assert created.status_code == 201
+    playlist_id = created.json()["id"]
+    await client.post(f"/api/podcast/playlists/{playlist_id}/episodes/{first.id}")
+    await client.post(f"/api/podcast/playlists/{playlist_id}/episodes/{second.id}")
+    await client.post(f"/api/podcast/playlists/{playlist_id}/episodes/{third.id}")
+
+    context = await client.post(
+        "/api/podcast/current-list/context",
+        json={
+            "source_type": "playlist",
+            "source_id": playlist_id,
+            "episode_id": second.id,
+        },
+    )
+    assert context.status_code == 200
+
+    response = await client.get("/api/podcast/current-list?limit=25")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["episode"]["id"] for item in data["items"]] == [
         first.id,
+        second.id,
+        third.id,
     ]
+    assert [item["episode"]["id"] for item in data["upcoming"]] == [third.id]

@@ -31,7 +31,7 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 
 - `GET /api/podcast/feed/{feed_id}` supports optional `q` for server-side title filtering.
 - Web feed detail uses `q` for paginated filter consistency.
-- `resume_episode` query param can auto-start normal-mode playback for target episode (used by nav continue; avoid unexpected switch to intensive mode).
+- Target source-context contract: normal podcast Continue should open/resume the podcast player directly and restore the active podcast source context; avoid routing through playlist detail only to trigger playback as a side effect.
 
 ## Subscribed Feed Auto-Refresh
 
@@ -90,16 +90,17 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
   - final end flush
 - Performance UI semantics are committed-only: do not merge client-estimated podcast study seconds into dashboard totals.
 
-## Playlists and Downloads
+## Playlists, Current Podcast List, and Downloads
 
-- Playlists are server-backed per account and include a protected default `Play Queue` playlist.
-- `Play Queue` cannot be renamed or deleted; users can add, remove, reorder, and play its episodes like a normal playlist.
-- Direct normal podcast playback adds or moves the episode to the end of `Play Queue`, trims old front items when the queue exceeds the cap, and starts playback from that queue item.
-- Starting playback from any playlist records persistent playback context so Continue Learning can resume queue playback.
-- Web `PodcastContext` and Mobile `AudioService` both autoplay the next playlist episode when queue mode is active.
-- Routes: `/podcast/playlists` and `/podcast/playlist/:playlistId`.
-- Feed detail supports add-to-playlist.
-- Playlist detail playback seeds queue in `apps/web/src/context/PodcastContext.tsx` for auto-continue.
+- Target product contract: user-created podcast playlists are saved collections; the current podcast playback list is player-owned and must not appear as a playlist in Podcast tabs.
+- User-facing `Play Queue` is superseded. If legacy/default queue rows still exist during migration, clients should hide them from playlist lists and add-to-playlist surfaces.
+- Direct normal podcast playback should start immediately and set source context to the current channel/feed when available; it should not block on current-list/source-context hydration or append to a default playlist before audio starts.
+- Playlist playback should set source context to the selected user playlist; tapping an item in a playlist should continue within that playlist context.
+- Current podcast playback list UI belongs in player surfaces (mini/floating player and full podcast player) through a `Current List` / `Current Podcast List` affordance, not in the Podcast tab set.
+- Source context should distinguish `channel`, `playlist`, and `single`, and should carry order mode (`ordered` / `shuffle`) for current-list and completion behavior.
+- Completion should resolve the next episode from source context rather than a long-lived static client-side upcoming-list snapshot.
+- Add-to-playlist should target user-created playlists only; it should not include the current podcast playback list.
+- Routes for saved playlists remain `/podcast/playlists` and `/podcast/playlist/:playlistId`.
 - Playlist detail should prune stale episode IDs (missing from `/api/podcast/episodes/batch`) to keep counts/details consistent.
 - Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
 

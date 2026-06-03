@@ -16,6 +16,7 @@ jest.mock("lucide-react-native", () => ({
   Music: "Music",
   Pause: "Pause",
   Play: "Play",
+  ListMusic: "ListMusic",
   X: "X",
 }));
 
@@ -89,6 +90,12 @@ describe("PlayerBar podcast loading state under Jest", () => {
 
     expect(mockAudioService.pause).toHaveBeenCalledTimes(1);
     expect(mockAudioService.resume).not.toHaveBeenCalled();
+  });
+
+  it("shows a current-list button near playback controls", () => {
+    render(<PlayerBar />);
+
+    expect(screen.getByLabelText("Open current podcast list")).toBeTruthy();
   });
 
   it("keeps the collapsed bar loading until playback timing is ready", () => {

@@ -672,14 +672,33 @@ class PodcastService:
         listening_mode: str = "normal",
         playback_mode: str = "single",
         playlist_id: str | None = None,
+        source_type: str | None = None,
+        source_id: str | None = None,
+        order_mode: str = "ordered",
+        source_order: dict[str, Any] | None = None,
     ) -> Tuple[PodcastListeningSession, str]:
         if listening_mode == "normal":
-            if playback_mode == "playlist" and playlist_id:
-                await podcast_playback_context_service.record_playlist_playback(
+            effective_source_type = source_type or playback_mode or "single"
+            effective_source_id = source_id or playlist_id
+            if effective_source_type == "playlist" and effective_source_id:
+                await podcast_playback_context_service.record_source_playback(
                     db,
                     user_id=user_id,
-                    playlist_id=playlist_id,
+                    source_type="playlist",
+                    source_id=effective_source_id,
                     episode_id=episode_id,
+                    order_mode=order_mode,
+                    source_order=source_order,
+                )
+            elif effective_source_type == "channel" and effective_source_id:
+                await podcast_playback_context_service.record_source_playback(
+                    db,
+                    user_id=user_id,
+                    source_type="channel",
+                    source_id=effective_source_id,
+                    episode_id=episode_id,
+                    order_mode=order_mode,
+                    source_order=source_order,
                 )
             else:
                 await podcast_playback_context_service.record_single_playback(

@@ -473,7 +473,11 @@ async def test_podcast_continue_marks_normal_playback_single_without_context(db_
 
     assert item is not None
     assert item["playback_mode"] == "single"
-    assert item["path"] == f"/podcast/feed/{feed.id}?resume_episode={episode.id}"
+    assert item["path"] == (
+        f"/podcast/feed/{feed.id}?resume_episode={episode.id}"
+        f"&source_type=single&source_id={episode.id}"
+        "&source_name=Single%20Continue%20Feed"
+    )
     assert item.get("playlist_id") is None
     assert item.get("next_episode_id") is None
 
@@ -503,7 +507,7 @@ async def test_podcast_continue_includes_playlist_context_and_next_episode(db_se
     playlist = PodcastPlaylist(
         id="pl_queue_continue",
         user_id="u1",
-        name="Play Queue",
+        name="Deep Listening",
     )
     db_session.add(feed)
     db_session.add(current_episode)
@@ -531,6 +535,8 @@ async def test_podcast_continue_includes_playlist_context_and_next_episode(db_se
             user_id="u1",
             mode="playlist",
             playlist_id=playlist.id,
+            source_type="playlist",
+            source_id=playlist.id,
             current_episode_id=current_episode.id,
         )
     )
@@ -550,13 +556,18 @@ async def test_podcast_continue_includes_playlist_context_and_next_episode(db_se
 
     assert item is not None
     assert item["playback_mode"] == "playlist"
+    assert item["playback_source_type"] == "playlist"
+    assert item["playback_source_id"] == playlist.id
+    assert item["playback_source_name"] == "Deep Listening"
     assert item["playlist_id"] == playlist.id
-    assert item["playlist_name"] == "Play Queue"
+    assert item["playlist_name"] == "Deep Listening"
     assert item["next_episode_id"] == next_episode.id
     assert item["next_episode_title"] == "Queue Next Episode"
-    assert item["path"] == (
-        f"/podcast/playlist/{playlist.id}?resume_episode={current_episode.id}"
+    assert item["path"].startswith(
+        f"/podcast/feed/{feed.id}?resume_episode={current_episode.id}"
     )
+    assert "source_type=playlist" in item["path"]
+    assert f"source_id={playlist.id}" in item["path"]
 
 
 @pytest.mark.asyncio
@@ -586,9 +597,9 @@ async def test_podcast_continue_uses_active_context_for_replayed_finished_episod
     playlist = PodcastPlaylist(
         id="pl_replayed_finished",
         user_id="u1",
-        name="Play Queue",
+        name="Replay Playlist",
     )
-    now = datetime(2026, 6, 2, 14, 0, tzinfo=UTC)
+    now = datetime.now(UTC)
     db_session.add_all([feed, old_episode, replayed_episode, playlist])
     await db_session.flush()
 
@@ -604,6 +615,8 @@ async def test_podcast_continue_uses_active_context_for_replayed_finished_episod
                 user_id="u1",
                 mode="playlist",
                 playlist_id=playlist.id,
+                source_type="playlist",
+                source_id=playlist.id,
                 current_episode_id=replayed_episode.id,
                 updated_at=now,
             ),

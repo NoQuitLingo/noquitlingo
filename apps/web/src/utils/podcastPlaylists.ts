@@ -6,7 +6,6 @@ import {
   getPodcastPlaylist,
   getPodcastPlaylists,
   importPodcastPlaylists,
-  appendEpisodeToPlayQueueForPlay as appendEpisodeToPlayQueueForPlayApi,
   moveEpisodeInPodcastPlaylist,
   removeEpisodeFromPodcastPlaylist,
   renamePodcastPlaylist,
@@ -76,8 +75,7 @@ function toServerPlaylist(playlist: PodcastPlaylist): PodcastPlaylistResponse {
 }
 
 function sortPlaylists(playlists: PodcastPlaylist[]): PodcastPlaylist[] {
-  return playlists.sort((a, b) => {
-    if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
+  return playlists.filter((item) => !item.isDefault).sort((a, b) => {
     const aTime = new Date(a.updatedAt).getTime();
     const bTime = new Date(b.updatedAt).getTime();
     return bTime - aTime;
@@ -144,14 +142,6 @@ export async function addEpisodeToPlaylist(
 ): Promise<PodcastPlaylist> {
   return fromServerPlaylist(
     await addEpisodeToPodcastPlaylist(playlistId, episodeId),
-  );
-}
-
-export async function appendEpisodeToPlayQueueForPlay(
-  episodeId: number,
-): Promise<PodcastPlaylist> {
-  return fromServerPlaylist(
-    await appendEpisodeToPlayQueueForPlayApi(episodeId),
   );
 }
 

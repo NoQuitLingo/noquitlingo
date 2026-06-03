@@ -7,7 +7,7 @@ import {
   View,
   type ImageSourcePropType,
 } from "react-native";
-import { Music, Pause, Play, X } from "lucide-react-native";
+import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
 
 import {
   STYLE_PLAYER_COVER_FALLBACK,
@@ -29,6 +29,7 @@ export type PlayerBarViewProps = {
   bottomClassName?: string;
   onPress: () => void;
   onTogglePlay: () => void;
+  onOpenCurrentList: () => void;
   onClose: () => void;
 };
 
@@ -42,6 +43,7 @@ export function PlayerBarView({
   bottomClassName = "bottom-6",
   onPress,
   onTogglePlay,
+  onOpenCurrentList,
   onClose,
 }: PlayerBarViewProps) {
   const playbackLabel = isLoading ? "Loading" : isPlaying ? "Playing" : "Paused";
@@ -112,6 +114,16 @@ export function PlayerBarView({
               className="ml-0.5"
             />
           )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={onOpenCurrentList}
+          accessibilityRole="button"
+          accessibilityLabel="Open current podcast list"
+          hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+          className="w-8 h-8 rounded-full items-center justify-center mr-2 bg-surface-canvas"
+        >
+          <ListMusic size={16} color={PLAYER_SECONDARY_ICON_COLOR} />
         </TouchableOpacity>
 
         <TouchableOpacity

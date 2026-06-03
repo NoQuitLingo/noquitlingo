@@ -51,7 +51,9 @@ export const buildContinueItems = (
       record.source_type === "podcast" && record.mode === "podcast_normal";
     const modeBadge = isNormalPodcast
       ? record.playback_mode === "playlist"
-        ? "QUEUE"
+        ? "PLAYLIST"
+        : record.playback_mode === "channel"
+          ? "CHANNEL"
         : record.playback_mode === "single"
           ? "SINGLE"
           : defaultModeBadge
@@ -74,15 +76,15 @@ export const buildContinueItems = (
     const displayText = getContinueDisplayText(record);
     const subtitle =
       isNormalPodcast &&
-      record.playback_mode === "playlist" &&
+      (record.playback_mode === "playlist" || record.playback_mode === "channel") &&
       record.next_episode_title
         ? `Next: ${record.next_episode_title}`
         : displayText.subtitle;
     const actionText = isNormalPodcast
       ? record.playback_mode === "playlist"
-        ? record.playlist_name === "Play Queue"
-          ? "Continue queue"
-          : "Continue playlist"
+        ? "Continue playlist"
+        : record.playback_mode === "channel"
+          ? "Continue channel"
         : record.playback_mode === "single"
           ? "Continue podcast"
           : "Continue"

@@ -34,6 +34,7 @@ export const Playing = {
         bottomClassName="bottom-3"
         onPress={noop}
         onTogglePlay={noop}
+        onOpenCurrentList={noop}
         onClose={noop}
       />
     </PlayerBarStoryFrame>
@@ -53,6 +54,7 @@ export const Paused = {
         bottomClassName="bottom-3"
         onPress={noop}
         onTogglePlay={noop}
+        onOpenCurrentList={noop}
         onClose={noop}
       />
     </PlayerBarStoryFrame>
@@ -72,6 +74,7 @@ export const Buffering = {
         bottomClassName="bottom-3"
         onPress={noop}
         onTogglePlay={noop}
+        onOpenCurrentList={noop}
         onClose={noop}
       />
     </PlayerBarStoryFrame>
@@ -90,6 +93,7 @@ export const MissingArtworkFallback = {
         bottomClassName="bottom-3"
         onPress={noop}
         onTogglePlay={noop}
+        onOpenCurrentList={noop}
         onClose={noop}
       />
     </PlayerBarStoryFrame>
@@ -109,6 +113,7 @@ export const LongTitleTruncation = {
         bottomClassName="bottom-3"
         onPress={noop}
         onTogglePlay={noop}
+        onOpenCurrentList={noop}
         onClose={noop}
       />
     </PlayerBarStoryFrame>

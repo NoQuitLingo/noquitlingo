@@ -461,7 +461,13 @@ export default function PodcastDetailScreen() {
         isCurrentEpisodePlaying={isPlaying}
         isCurrentEpisodeBuffering={isBuffering}
         onPlayEpisode={(episode) => {
-          void audioService.playEpisode(episode);
+          void audioService.playEpisode(episode, undefined, "normal", {
+            mode: "channel",
+            feedId,
+            feedTitle: data.feed.title,
+            sourceName: data.feed.title,
+            queue: data.episodes,
+          });
           router.push(
             mobileRoutes.podcastPlayer(
               episode.id,

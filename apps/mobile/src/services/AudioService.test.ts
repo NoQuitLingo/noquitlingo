@@ -48,7 +48,6 @@ vi.mock("@lumoralingo/api", () => ({
     removeItem: vi.fn(),
   },
   podcastApi: {
-    appendEpisodeToPlayQueueForPlay: vi.fn(),
     getEpisodesBatch: vi.fn(),
     session: {
       start: vi.fn(),
@@ -57,6 +56,7 @@ vi.mock("@lumoralingo/api", () => ({
       startV2: vi.fn(),
       ingestV2: vi.fn(),
       endV2: vi.fn(),
+      getCurrentListNext: vi.fn(),
     },
     syncPosition: vi.fn(),
   },
@@ -151,15 +151,6 @@ describe("AudioService playback state", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked((podcastApi as any).appendEpisodeToPlayQueueForPlay).mockImplementation(
-      (episodeId: number) =>
-        Promise.resolve({
-          id: "pl_default_queue_test",
-          name: "Play Queue",
-          is_default: true,
-          items: [{ episode_id: episodeId }],
-        }),
-    );
     vi.mocked((podcastApi as any).getEpisodesBatch).mockImplementation(
       (episodeIds: number[]) =>
         Promise.resolve(
@@ -201,6 +192,9 @@ describe("AudioService playback state", () => {
       server_total_active_seconds: 6,
       last_seq: 2,
     });
+    vi.mocked((podcastApi.session as any).getCurrentListNext).mockResolvedValue(
+      null,
+    );
     vi.mocked(authService.getAccessToken).mockResolvedValue(null);
     vi.mocked(authService.getBaseUrl).mockReturnValue("https://api.example.com");
     vi.mocked(authService.authFetch).mockResolvedValue({
@@ -553,7 +547,7 @@ describe("AudioService playback state", () => {
     }
   });
 
-  it("pauses the existing native player before waiting for direct Play Queue persistence", async () => {
+  it("pauses the existing native player before loading direct playback", async () => {
     vi.useFakeTimers();
     try {
       usePodcastStore.getState().setEpisode({
@@ -566,13 +560,6 @@ describe("AudioService playback state", () => {
       (audioService as any).player = player;
       (audioService as any).isLoaded = true;
 
-      let resolvePlayQueue: ((value: unknown) => void) | null = null;
-      vi.mocked((podcastApi as any).appendEpisodeToPlayQueueForPlay).mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolvePlayQueue = resolve;
-        }),
-      );
-
       const playPromise = audioService.playEpisode({
         id: 42,
         title: "Next episode",
@@ -580,20 +567,10 @@ describe("AudioService playback state", () => {
         duration_seconds: 60,
       } as any);
 
-      await flushMicrotasksUntil(
-        () =>
-          vi.mocked((podcastApi as any).appendEpisodeToPlayQueueForPlay).mock
-            .calls.length > 0,
-      );
+      await flushMicrotasksUntil(() => player.pause.mock.calls.length > 0);
 
       expect(player.pause).toHaveBeenCalledOnce();
 
-      resolvePlayQueue?.({
-        id: "pl_default_queue_test",
-        name: "Play Queue",
-        is_default: true,
-        items: [{ episode_id: 42 }],
-      });
       await vi.runOnlyPendingTimersAsync();
       await playPromise;
     } finally {
@@ -1446,7 +1423,7 @@ describe("AudioService playback state", () => {
       expect((podcastApi.session as any).startV2).toHaveBeenCalledWith(
         42,
         "normal",
-        { mode: "playlist", playlistId: "pl_default_queue_test" },
+        { mode: "single" },
       );
       expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
         expect.objectContaining({

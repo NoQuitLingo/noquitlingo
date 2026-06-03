@@ -77,8 +77,8 @@ vi.mock("../utils/localProgress", () => ({
 
 vi.mock("../api/podcast", () => ({
   syncPosition: mocks.syncPosition,
-  appendEpisodeToPlayQueueForPlay: vi.fn(),
   getEpisodesBatch: vi.fn(),
+  getCurrentPodcastListNext: vi.fn(),
 }));
 
 vi.mock("../utils/analyticsTracker", () => ({
@@ -256,14 +256,6 @@ describe("PodcastProvider playlist completion", () => {
       (episodeId: number, audioUrl: string) =>
         Promise.resolve({ audioUrl, source: `episode-${episodeId}` }),
     );
-    vi.mocked(podcastApi.appendEpisodeToPlayQueueForPlay).mockResolvedValue({
-      id: "pl_default_queue_test",
-      name: "Play Queue",
-      is_default: true,
-      created_at: "2026-01-01T00:00:00Z",
-      updated_at: "2026-01-01T00:00:00Z",
-      items: [{ episode_id: firstEpisode.id, added_at: "2026-01-01T00:00:00Z" }],
-    } as never);
     vi.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
       { episode: firstEpisode, feed },
     ] as never);
@@ -329,19 +321,16 @@ describe("PodcastProvider playlist completion", () => {
     });
   });
 
-  it("pauses current playback before waiting for direct Play Queue persistence", async () => {
+  it("pauses current playback before resolving direct playback audio", async () => {
     await startPlaylist();
     audio.pause.mockClear();
 
-    let resolvePlayQueue: ((value: unknown) => void) | null = null;
-    vi.mocked(podcastApi.appendEpisodeToPlayQueueForPlay).mockReturnValueOnce(
+    let resolveAudioSource: ((value: unknown) => void) | null = null;
+    mocks.resolvePodcastAudioSource.mockReturnValueOnce(
       new Promise((resolve) => {
-        resolvePlayQueue = resolve;
-      }) as never,
+        resolveAudioSource = resolve;
+      }),
     );
-    vi.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
-      { episode: secondEpisode, feed },
-    ] as never);
 
     let playPromise: Promise<void> | undefined;
     await act(async () => {
@@ -352,18 +341,42 @@ describe("PodcastProvider playlist completion", () => {
     expect(audio.pause).toHaveBeenCalledOnce();
 
     await act(async () => {
-      resolvePlayQueue?.({
-        id: "pl_default_queue_test",
-        name: "Play Queue",
-        is_default: true,
-        created_at: "2026-01-01T00:00:00Z",
-        updated_at: "2026-01-01T00:00:00Z",
-        items: [
-          { episode_id: secondEpisode.id, added_at: "2026-01-01T00:00:00Z" },
-        ],
+      resolveAudioSource?.({
+        audioUrl: secondEpisode.audio_url,
+        source: `episode-${secondEpisode.id}`,
       });
       await playPromise;
       await flushPromises();
     });
+  });
+
+  it("replays a completed source episode from the beginning instead of auto-advancing", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+    mocks.getLatestPosition.mockResolvedValueOnce({
+      position: 60,
+      isFinished: true,
+    });
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(firstEpisode, feed, null, queue, {
+        mode: "channel",
+        feedId: feed.id,
+        feedTitle: feed.title,
+      });
+    });
+    await finishMetadataLoad();
+
+    expect(audio.currentTime).toBe(0);
+
+    await act(async () => {
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
   });
 });

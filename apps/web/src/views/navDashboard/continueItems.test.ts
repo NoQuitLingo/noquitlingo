@@ -50,7 +50,7 @@ describe("buildContinueItems", () => {
         cover_image_url: null,
         progress_percent: 20,
         updated_at: "2026-05-05T09:30:00+00:00",
-        path: "/podcast/playlist/pl_deep?resume_episode=42",
+        path: "/podcast/feed/7?resume_episode=42&source_type=playlist&source_id=pl_deep&source_name=Deep%20Listening",
         source_collection_id: "podcast",
         source_card_id: "podcast:7",
         playback_mode: "playlist",
@@ -62,10 +62,10 @@ describe("buildContinueItems", () => {
     ]);
 
     expect(items[0]).toMatchObject({
-      modeBadge: "QUEUE",
+      modeBadge: "PLAYLIST",
       subtitle: "Next: Next Episode",
       actionText: "Continue playlist",
-      path: "/podcast/playlist/pl_deep?resume_episode=42",
+      path: "/podcast/feed/7?resume_episode=42&source_type=playlist&source_id=pl_deep&source_name=Deep%20Listening",
     });
   });
 

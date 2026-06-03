@@ -41,9 +41,9 @@ jest.mock("@lumoralingo/api", () => ({
 
 jest.mock("../../utils/podcastPlaylists", () => ({
   getPlaylistById: jest.fn(async () => ({
-    id: "pl_queue",
-    name: "Play Queue",
-    isDefault: true,
+    id: "pl_learning",
+    name: "Learning Mix",
+    isDefault: false,
     items: [{ episodeId: 42 }, { episodeId: 43 }],
   })),
   moveEpisodeInPlaylist: jest.fn(),
@@ -75,7 +75,7 @@ describe("PodcastPlaylistDetailScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseLocalSearchParams.mockReturnValue({
-      playlistId: "pl_queue",
+      playlistId: "pl_learning",
       resume_episode: "43",
     });
     jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
@@ -84,26 +84,14 @@ describe("PodcastPlaylistDetailScreen", () => {
     ] as never);
   });
 
-  it("auto-starts the resume episode from a playlist continue link", async () => {
+  it("does not auto-start from a playlist continue link", async () => {
     render(<PodcastPlaylistDetailScreen />);
 
     await waitFor(() => {
-      expect(audioService.playEpisode).toHaveBeenCalledWith(
-        resumeEpisode,
-        undefined,
-        "normal",
-        {
-          mode: "playlist",
-          playlistId: "pl_queue",
-          playlistName: "Play Queue",
-          queue: [currentEpisode, resumeEpisode],
-        },
-      );
+      expect(podcastApi.getEpisodesBatch).toHaveBeenCalledWith([42, 43]);
     });
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/podcast/player",
-      params: { episodeId: "43" },
-    });
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("shows a loading state before the playlist request resolves", () => {

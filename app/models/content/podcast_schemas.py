@@ -116,8 +116,46 @@ class FeedDetailResponse(BaseModel):
 class ListeningSessionRequest(BaseModel):
     episode_id: int
     listening_mode: Literal["normal", "intensive"] = "normal"
-    playback_mode: Literal["single", "playlist"] = "single"
+    playback_mode: Literal["single", "playlist", "channel"] = "single"
     playlist_id: Optional[str] = None
+    source_type: Optional[Literal["single", "playlist", "channel"]] = None
+    source_id: Optional[str] = None
+    source_name: Optional[str] = None
+    order_mode: Literal["ordered", "shuffle"] = "ordered"
+    source_order: Optional[Dict[str, Any]] = None
+
+
+class PodcastPlaybackContextUpdateRequest(BaseModel):
+    episode_id: int
+    source_type: Literal["single", "playlist", "channel"] = "single"
+    source_id: Optional[str] = None
+    order_mode: Literal["ordered", "shuffle"] = "ordered"
+    source_order: Optional[Dict[str, Any]] = None
+
+
+class PodcastPlaybackContextResponse(BaseModel):
+    mode: Literal["single", "playlist", "channel"]
+    playlist_id: Optional[str] = None
+    source_type: Literal["single", "playlist", "channel"]
+    source_id: Optional[str] = None
+    source_name: Optional[str] = None
+    order_mode: Literal["ordered", "shuffle"] = "ordered"
+    order_seed: Optional[str] = None
+    source_order: Optional[Dict[str, Any]] = None
+    current_episode_id: Optional[int] = None
+    updated_at: datetime
+
+
+class PodcastCurrentListItemResponse(BaseModel):
+    episode: EpisodeResponse
+    feed: FeedResponse
+
+
+class PodcastCurrentListResponse(PodcastPlaybackContextResponse):
+    current_episode: PodcastCurrentListItemResponse
+    upcoming: List[PodcastCurrentListItemResponse]
+    items: List[PodcastCurrentListItemResponse]
+    is_complete: bool
 
 
 class BatchEpisodesRequest(BaseModel):

@@ -1133,23 +1133,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/podcast/play-queue/episodes/{episode_id}/play": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Append Episode To Play Queue For Play */
-        post: operations["append_episode_to_play_queue_for_play_api_podcast_play_queue_episodes__episode_id__play_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/podcast/playlists/{playlist_id}": {
         parameters: {
             query?: never;
@@ -1215,6 +1198,57 @@ export interface paths {
         put?: never;
         /** Start Session V2 */
         post: operations["start_session_v2_api_podcast_session_start_v2_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/current-list/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Current List Context */
+        post: operations["update_current_list_context_api_podcast_current_list_context_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/current-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current List */
+        get: operations["get_current_list_api_podcast_current_list_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/current-list/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current List Next Episode */
+        get: operations["get_current_list_next_episode_api_podcast_current_list_next_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5725,9 +5759,25 @@ export interface components {
              * @default single
              * @enum {string}
              */
-            playback_mode: "single" | "playlist";
+            playback_mode: "single" | "playlist" | "channel";
             /** Playlist Id */
             playlist_id?: string | null;
+            /** Source Type */
+            source_type?: ("single" | "playlist" | "channel") | null;
+            /** Source Id */
+            source_id?: string | null;
+            /** Source Name */
+            source_name?: string | null;
+            /**
+             * Order Mode
+             * @default ordered
+             * @enum {string}
+             */
+            order_mode: "ordered" | "shuffle";
+            /** Source Order */
+            source_order?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** ListeningSessionStartV2Response */
         ListeningSessionStartV2Response: {
@@ -6046,6 +6096,117 @@ export interface components {
             image_url?: string | null;
             /** Version */
             version?: string | null;
+        };
+        /** PodcastCurrentListItemResponse */
+        PodcastCurrentListItemResponse: {
+            episode: components["schemas"]["EpisodeResponse"];
+            feed: components["schemas"]["FeedResponse"];
+        };
+        /** PodcastCurrentListResponse */
+        PodcastCurrentListResponse: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "single" | "playlist" | "channel";
+            /** Playlist Id */
+            playlist_id?: string | null;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "single" | "playlist" | "channel";
+            /** Source Id */
+            source_id?: string | null;
+            /** Source Name */
+            source_name?: string | null;
+            /**
+             * Order Mode
+             * @default ordered
+             * @enum {string}
+             */
+            order_mode: "ordered" | "shuffle";
+            /** Order Seed */
+            order_seed?: string | null;
+            /** Source Order */
+            source_order?: {
+                [key: string]: unknown;
+            } | null;
+            /** Current Episode Id */
+            current_episode_id?: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            current_episode: components["schemas"]["PodcastCurrentListItemResponse"];
+            /** Upcoming */
+            upcoming: components["schemas"]["PodcastCurrentListItemResponse"][];
+            /** Items */
+            items: components["schemas"]["PodcastCurrentListItemResponse"][];
+            /** Is Complete */
+            is_complete: boolean;
+        };
+        /** PodcastPlaybackContextResponse */
+        PodcastPlaybackContextResponse: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "single" | "playlist" | "channel";
+            /** Playlist Id */
+            playlist_id?: string | null;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "single" | "playlist" | "channel";
+            /** Source Id */
+            source_id?: string | null;
+            /** Source Name */
+            source_name?: string | null;
+            /**
+             * Order Mode
+             * @default ordered
+             * @enum {string}
+             */
+            order_mode: "ordered" | "shuffle";
+            /** Order Seed */
+            order_seed?: string | null;
+            /** Source Order */
+            source_order?: {
+                [key: string]: unknown;
+            } | null;
+            /** Current Episode Id */
+            current_episode_id?: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PodcastPlaybackContextUpdateRequest */
+        PodcastPlaybackContextUpdateRequest: {
+            /** Episode Id */
+            episode_id: number;
+            /**
+             * Source Type
+             * @default single
+             * @enum {string}
+             */
+            source_type: "single" | "playlist" | "channel";
+            /** Source Id */
+            source_id?: string | null;
+            /**
+             * Order Mode
+             * @default ordered
+             * @enum {string}
+             */
+            order_mode: "ordered" | "shuffle";
+            /** Source Order */
+            source_order?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** PodcastPlaylistCreateRequest */
         PodcastPlaylistCreateRequest: {
@@ -9710,37 +9871,6 @@ export interface operations {
             };
         };
     };
-    append_episode_to_play_queue_for_play_api_podcast_play_queue_episodes__episode_id__play_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                episode_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PodcastPlaylistResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_podcast_playlist_api_podcast_playlists__playlist_id__get: {
         parameters: {
             query?: never;
@@ -9958,6 +10088,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListeningSessionStartV2Response"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_current_list_context_api_podcast_current_list_context_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastPlaybackContextUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaybackContextResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_list_api_podcast_current_list_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastCurrentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_list_next_episode_api_podcast_current_list_next_get: {
+        parameters: {
+            query?: {
+                finished_episode_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastCurrentListItemResponse"] | null;
                 };
             };
             /** @description Validation Error */
