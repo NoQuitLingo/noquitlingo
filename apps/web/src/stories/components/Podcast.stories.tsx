@@ -7,10 +7,12 @@ import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
 import {
+  CurrentPodcastListPanel,
   PlayerBarSurface,
   type PlayerBarSurfaceProps,
 } from "../../components/podcast/PlayerBar";
 import PodcastEpisodeListItem from "../../views/podcast/PodcastEpisodeListItem";
+import type { PodcastCurrentListItem } from "../../api/podcast";
 import { StorySection } from "../storybook-layout";
 
 const meta = {
@@ -56,6 +58,48 @@ const fixtureFeed = {
   title: "Clear Speech Lab",
   image_url: podcastArtwork,
 };
+
+const currentListItems: PodcastCurrentListItem[] = [
+  {
+    episode: {
+      id: 500,
+      title: "Warm-up: Hearing weak forms before the main idea",
+      audio_url: "blob:fixture-episode-500",
+      image_url: podcastArtwork,
+      duration_seconds: 960,
+    },
+    feed: fixtureFeed,
+  },
+  {
+    episode: fixtureEpisode,
+    feed: fixtureFeed,
+  },
+  {
+    episode: {
+      id: 502,
+      title: "Practice: Linking final consonants into vowel sounds",
+      audio_url: "blob:fixture-episode-502",
+      image_url: podcastArtwork,
+      duration_seconds: 1440,
+    },
+    feed: fixtureFeed,
+  },
+  {
+    episode: {
+      id: 503,
+      title:
+        "Long-title stress test for a playlist episode that should truncate cleanly in the current list panel",
+      audio_url: "blob:fixture-episode-503",
+      image_url: podcastArtwork,
+      duration_seconds: 1200,
+    },
+    feed: {
+      id: 51,
+      title: "Everyday Conversation Signals With A Longer Feed Name",
+      image_url: podcastArtwork,
+    },
+  },
+];
 
 const basePlayerBarProps: PlayerBarSurfaceProps = {
   pathname: "/podcast/feed/50",
@@ -409,6 +453,65 @@ export const PlayerBarDesktopPlaying: Story = {
       </StorySection>
     </div>
   ),
+};
+
+export const CurrentPodcastListPanelStates: Story = {
+  render: () => {
+    const panelClassName =
+      "w-full overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl";
+
+    return (
+      <div className="min-h-screen bg-surface-canvas p-6">
+        <StorySection
+          title="Current Podcast List Panel"
+          description="Current item equalizer, loading, error, empty, and long-title states for the persistent web player."
+        >
+          <div className="grid gap-4 lg:grid-cols-2">
+            <CurrentPodcastListPanel
+              className={panelClassName}
+              sourceLabel="Daily Shadowing Playlist"
+              isLoading={false}
+              error={null}
+              items={currentListItems}
+              currentEpisodeId={fixtureEpisode.id}
+              onClose={noop}
+              onSelect={noop}
+            />
+            <CurrentPodcastListPanel
+              className={panelClassName}
+              sourceLabel="Clear Speech Lab"
+              isLoading
+              error={null}
+              items={[]}
+              currentEpisodeId={fixtureEpisode.id}
+              onClose={noop}
+              onSelect={noop}
+            />
+            <CurrentPodcastListPanel
+              className={panelClassName}
+              sourceLabel="Current podcast list"
+              isLoading={false}
+              error="Unable to load the current list. Try again after reconnecting."
+              items={[]}
+              currentEpisodeId={fixtureEpisode.id}
+              onClose={noop}
+              onSelect={noop}
+            />
+            <CurrentPodcastListPanel
+              className={panelClassName}
+              sourceLabel="Single episode"
+              isLoading={false}
+              error={null}
+              items={[]}
+              currentEpisodeId={fixtureEpisode.id}
+              onClose={noop}
+              onSelect={noop}
+            />
+          </div>
+        </StorySection>
+      </div>
+    );
+  },
 };
 
 export const PlayerBarLiveCaptions: Story = {

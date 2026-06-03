@@ -216,7 +216,7 @@ function CurrentPlayingBarsIcon() {
   );
 }
 
-function CurrentPodcastListPanel({
+export function CurrentPodcastListPanel({
   className,
   sourceLabel,
   isLoading,

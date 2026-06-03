@@ -161,6 +161,7 @@ export function getPodcastCurrentListModalItems(
 interface PodcastCurrentListModalProps {
   visible: boolean;
   currentEpisodeId?: number | null;
+  loadCurrentList?: (limit: number) => Promise<PodcastCurrentListResponse>;
   onClose: () => void;
   onSelectItem: (
     item: PodcastCurrentListItem,
@@ -171,6 +172,7 @@ interface PodcastCurrentListModalProps {
 export function PodcastCurrentListModal({
   visible,
   currentEpisodeId,
+  loadCurrentList = podcastApi.session.getCurrentList,
   onClose,
   onSelectItem,
 }: PodcastCurrentListModalProps) {
@@ -185,8 +187,7 @@ export function PodcastCurrentListModal({
     let cancelled = false;
     setIsLoading(true);
     setError(null);
-    void podcastApi.session
-      .getCurrentList(25)
+    void loadCurrentList(25)
       .then((list) => {
         if (!cancelled) {
           setCurrentList(list);
@@ -210,7 +211,7 @@ export function PodcastCurrentListModal({
     return () => {
       cancelled = true;
     };
-  }, [visible]);
+  }, [loadCurrentList, visible]);
 
   const items = useMemo(
     () => (currentList ? getPodcastCurrentListModalItems(currentList) : []),
