@@ -264,6 +264,70 @@ describe("mobile nav visual reading builders", () => {
     });
   });
 
+  it("maps podcast playlist continue records to queue card signals", () => {
+    const items = buildContinueItems({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      continueRecords: [
+        {
+          id: "podcast:42",
+          source_type: "podcast",
+          content_id: "42",
+          source_id: "podcast:7",
+          mode: "podcast_normal",
+          title: "Current Episode",
+          subtitle: "Resume in Podcast",
+          cover_image_url: null,
+          progress_percent: 20,
+          updated_at: "2026-05-05T09:30:00+00:00",
+          path: "/podcast/playlist/pl_deep?resume_episode=42",
+          source_collection_id: "podcast",
+          source_card_id: "podcast:7",
+          playback_mode: "playlist",
+          playlist_id: "pl_deep",
+          playlist_name: "Deep Listening",
+          next_episode_id: 43,
+          next_episode_title: "Next Episode",
+        },
+      ],
+    });
+
+    expect(items[0]).toMatchObject({
+      modeBadge: "QUEUE",
+      subtitle: "Next: Next Episode",
+      path: "/podcast/playlist/pl_deep?resume_episode=42",
+    });
+  });
+
+  it("maps podcast single continue records to single card signals", () => {
+    const items = buildContinueItems({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      continueRecords: [
+        {
+          id: "podcast:42",
+          source_type: "podcast",
+          content_id: "42",
+          source_id: "podcast:7",
+          mode: "podcast_normal",
+          title: "Current Episode",
+          subtitle: "Resume in Podcast",
+          cover_image_url: null,
+          progress_percent: 20,
+          updated_at: "2026-05-05T09:30:00+00:00",
+          path: "/podcast/feed/7?resume_episode=42",
+          source_collection_id: "podcast",
+          source_card_id: "podcast:7",
+          playback_mode: "single",
+        },
+      ],
+    });
+
+    expect(items[0]).toMatchObject({
+      modeBadge: "SINGLE",
+      subtitle: "Resume in Podcast",
+      path: "/podcast/feed/7?resume_episode=42",
+    });
+  });
+
   it("prefers summary thumbnail URLs for source preview cards", () => {
     const sources = buildSourceSummaryPreviewSources({
       assetUrlResolver: (value?: string | null) => value || undefined,

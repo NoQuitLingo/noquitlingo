@@ -90,9 +90,13 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
   - final end flush
 - Performance UI semantics are committed-only: do not merge client-estimated podcast study seconds into dashboard totals.
 
-## Playlists and Downloads (Web)
+## Playlists and Downloads
 
-- Playlists are client-only in `localStorage` via `apps/web/src/utils/podcastPlaylists.ts`.
+- Playlists are server-backed per account and include a protected default `Play Queue` playlist.
+- `Play Queue` cannot be renamed or deleted; users can add, remove, reorder, and play its episodes like a normal playlist.
+- Direct normal podcast playback adds or moves the episode to the end of `Play Queue`, trims old front items when the queue exceeds the cap, and starts playback from that queue item.
+- Starting playback from any playlist records persistent playback context so Continue Learning can resume queue playback.
+- Web `PodcastContext` and Mobile `AudioService` both autoplay the next playlist episode when queue mode is active.
 - Routes: `/podcast/playlists` and `/podcast/playlist/:playlistId`.
 - Feed detail supports add-to-playlist.
 - Playlist detail playback seeds queue in `apps/web/src/context/PodcastContext.tsx` for auto-continue.

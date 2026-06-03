@@ -142,6 +142,17 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     return withQuery("/podcast", next);
   }
 
+  if (pathname.startsWith("/podcast/playlist/")) {
+    const playlistId = pathname.split("/").pop();
+    if (playlistId) {
+      return withQuery(
+        `/podcast/playlist/${encodePathSegment(playlistId)}`,
+        params,
+      );
+    }
+    return withQuery("/podcast", params);
+  }
+
   if (pathname === "/podcast/opml") {
     return withQuery("/podcast", params);
   }

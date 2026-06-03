@@ -53,6 +53,7 @@ import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
 import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../downloadsCoverOverlay";
 import { withFeedImageFallback } from "../episodeMetadata";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
+import { PodcastPlaylistList } from "../PodcastPlaylistList";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
   ChevronLeft,
@@ -1610,35 +1611,9 @@ export function PodcastHomeScreen() {
             </TouchableOpacity>
           </View>
 
-          <FlatList
-            data={playlists}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={{ paddingBottom: 24 }}
-            ListEmptyComponent={
-              <View className="items-center py-14">
-                <ListMusic size={34} color={colorTokens.text.muted} />
-                <Text className="mt-3 text-text-muted text-sm">No playlists yet</Text>
-              </View>
-            }
-            renderItem={({ item }) => (
-              <View
-                className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
-                style={styles.neutralBorder}
-              >
-                <TouchableOpacity
-                  className="flex-1"
-                  onPress={() => router.push(`/podcast/playlist/${item.id}`)}
-                >
-                  <Text className="text-text-primary font-bold" numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  <Text className="mt-1 text-text-muted text-xs">{item.items.length} episodes</Text>
-                </TouchableOpacity>
-                <TouchableOpacity className="p-2" onPress={() => setDeleteTarget(item)}>
-                  <Trash2 size={16} color={colorTokens.status.error} />
-                </TouchableOpacity>
-              </View>
-            )}
+          <PodcastPlaylistList
+            playlists={playlists}
+            onDeletePlaylist={setDeleteTarget}
           />
         </View>
       ) : null}

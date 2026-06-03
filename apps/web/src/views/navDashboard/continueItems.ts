@@ -34,7 +34,7 @@ export const buildContinueItems = (
             ? "Visual Reading"
             : "Audiobook";
 
-    const modeBadge =
+    const defaultModeBadge =
       record.mode === "sentence_study"
         ? "Sentence"
         : record.mode === "podcast_intensive"
@@ -46,6 +46,16 @@ export const buildContinueItems = (
               : record.mode === "visual_reading"
                 ? "Comic"
               : undefined;
+
+    const isNormalPodcast =
+      record.source_type === "podcast" && record.mode === "podcast_normal";
+    const modeBadge = isNormalPodcast
+      ? record.playback_mode === "playlist"
+        ? "QUEUE"
+        : record.playback_mode === "single"
+          ? "SINGLE"
+          : defaultModeBadge
+      : defaultModeBadge;
 
     let chapterBadge: string | undefined;
     if (
@@ -62,12 +72,27 @@ export const buildContinueItems = (
     }
 
     const displayText = getContinueDisplayText(record);
+    const subtitle =
+      isNormalPodcast &&
+      record.playback_mode === "playlist" &&
+      record.next_episode_title
+        ? `Next: ${record.next_episode_title}`
+        : displayText.subtitle;
+    const actionText = isNormalPodcast
+      ? record.playback_mode === "playlist"
+        ? record.playlist_name === "Play Queue"
+          ? "Continue queue"
+          : "Continue playlist"
+        : record.playback_mode === "single"
+          ? "Continue podcast"
+          : "Continue"
+      : "Continue";
 
     return {
       id: record.id,
       title: displayText.title,
       type: typeLabel,
-      subtitle: displayText.subtitle,
+      subtitle,
       modeBadge,
       chapterBadge,
       ...(typeof record.progress_percent === "number"
@@ -76,7 +101,7 @@ export const buildContinueItems = (
       coverGlyph: titleGlyph(record.title),
       coverTone: withTone(index + 1),
       coverImage: resolveCoverImageUrl(record.cover_image_url),
-      actionText: "Continue",
+      actionText,
       path: record.path,
       icon,
       sourceCollectionId: record.source_collection_id,

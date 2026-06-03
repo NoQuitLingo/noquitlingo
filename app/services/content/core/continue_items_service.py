@@ -1,9 +1,9 @@
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Optional, cast
 from urllib.parse import quote
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import (
@@ -11,6 +11,10 @@ from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
     PodcastFeed,
     PodcastFeedSubscription,
+    PodcastListeningSession,
+    PodcastPlaybackContext,
+    PodcastPlaylist,
+    PodcastPlaylistItem,
 )
 from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.cover_resource_service import build_list_cover_url
@@ -18,8 +22,11 @@ from app.services.content.podcast.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
     calculate_progress_percent,
 )
-from app.core.datetime_utils import parse_datetime_string
+from app.core.datetime_utils import parse_datetime_string, utc_now
 from app.services.core.source_id import parse_source_id
+
+
+PODCAST_OPEN_SESSION_ACTIVE_SECONDS = 30 * 60
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -34,6 +41,28 @@ def _podcast_continue_cover_url(episode: PodcastEpisode, feed: PodcastFeed) -> s
     if episode.image_url or feed.image_url:
         return f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
     return None
+
+
+async def _has_recent_open_podcast_session(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    episode_id: int,
+) -> bool:
+    cutoff = utc_now() - timedelta(seconds=PODCAST_OPEN_SESSION_ACTIVE_SECONDS)
+    session_id = await db.scalar(
+        select(PodcastListeningSession.id)
+        .where(
+            PodcastListeningSession.user_id == user_id,
+            PodcastListeningSession.episode_id == episode_id,
+            PodcastListeningSession.listening_mode == "normal",
+            PodcastListeningSession.ended_at.is_(None),
+            PodcastListeningSession.last_server_ts >= cutoff,
+        )
+        .order_by(PodcastListeningSession.last_server_ts.desc())
+        .limit(1)
+    )
+    return session_id is not None
 
 
 def _clean_epub_chapter_title(value: Any, unit_index: int) -> str | None:
@@ -256,6 +285,9 @@ async def _build_podcast_continue_item(
     db: AsyncSession,
     user_id: str,
 ) -> Optional[dict[str, Any]]:
+    playback_context = await db.scalar(
+        select(PodcastPlaybackContext).where(PodcastPlaybackContext.user_id == user_id)
+    )
     podcast_activity_at = func.coalesce(
         PodcastEpisodeProgress.last_synced_at,
         PodcastEpisodeProgress.created_at,
@@ -279,10 +311,73 @@ async def _build_podcast_continue_item(
         PodcastFeed,
     ] | None = None
     podcast_progress_percent: float | None = None
+    podcast_updated_at: datetime | None = None
+
+    if playback_context and playback_context.current_episode_id:
+        context_row_result = await db.execute(
+            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
+            .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+            .join(
+                PodcastFeedSubscription,
+                PodcastFeedSubscription.feed_id == PodcastFeed.id,
+            )
+            .outerjoin(
+                PodcastEpisodeProgress,
+                and_(
+                    PodcastEpisodeProgress.episode_id == PodcastEpisode.id,
+                    PodcastEpisodeProgress.user_id == user_id,
+                ),
+            )
+            .where(
+                PodcastEpisode.id == playback_context.current_episode_id,
+                PodcastFeedSubscription.user_id == user_id,
+            )
+        )
+        context_row = context_row_result.first()
+        if context_row:
+            episode, feed, context_progress = context_row
+            is_context_progress_finished = bool(
+                context_progress and context_progress.is_finished
+            )
+            has_active_replay_session = (
+                await _has_recent_open_podcast_session(
+                    db,
+                    user_id=user_id,
+                    episode_id=episode.id,
+                )
+                if is_context_progress_finished
+                else False
+            )
+            if (
+                context_progress is None
+                or not is_context_progress_finished
+                or has_active_replay_session
+            ):
+                podcast_progress = context_progress
+                podcast_row = (episode, feed)
+                duration_base = (
+                    context_progress.duration_seconds
+                    if context_progress and context_progress.duration_seconds > 0
+                    else float(episode.duration_seconds or 0)
+                )
+                position = (
+                    float(context_progress.position_seconds or 0.0)
+                    if context_progress
+                    else 0.0
+                )
+                podcast_progress_percent = calculate_progress_percent(
+                    position,
+                    duration_base,
+                )
+                podcast_updated_at = (
+                    _podcast_activity_at(context_progress)
+                    if context_progress
+                    else playback_context.updated_at
+                )
 
     batch_size = 20
     offset = 0
-    while podcast_progress is None:
+    while podcast_row is None:
         podcast_result = await db.execute(
             podcast_query.offset(offset).limit(batch_size)
         )
@@ -329,23 +424,98 @@ async def _build_podcast_continue_item(
             podcast_progress = candidate_progress
             podcast_row = (episode, feed)
             podcast_progress_percent = candidate_progress_percent
+            podcast_updated_at = _podcast_activity_at(candidate_progress)
             break
 
-        if podcast_progress is not None or len(candidate_progress_rows) < batch_size:
+        if podcast_row is not None or len(candidate_progress_rows) < batch_size:
             break
         offset += batch_size
 
-    if not podcast_progress or not podcast_row:
+    if not podcast_row:
         return None
 
     episode, feed = podcast_row
     mode = (
         "podcast_intensive"
-        if podcast_progress.last_mode == "podcast_intensive"
+        if podcast_progress and podcast_progress.last_mode == "podcast_intensive"
         else "podcast_normal"
     )
 
     progress_percent = podcast_progress_percent
+    position_seconds = (
+        float(podcast_progress.position_seconds or 0.0) if podcast_progress else 0.0
+    )
+    is_finished = bool(podcast_progress.is_finished) if podcast_progress else False
+
+    playback_mode = "single"
+    playlist_id: str | None = None
+    playlist_name: str | None = None
+    next_episode_id: int | None = None
+    next_episode_title: str | None = None
+    path = (
+        f"/player/podcast/{episode.id}"
+        if mode == "podcast_intensive"
+        else f"/podcast/feed/{feed.id}?resume_episode={episode.id}"
+    )
+
+    if mode == "podcast_normal":
+        context = (
+            playback_context
+            if playback_context
+            and playback_context.mode == "playlist"
+            and playback_context.current_episode_id == episode.id
+            and playback_context.playlist_id
+            else None
+        )
+        if context is None:
+            context = await db.scalar(
+                select(PodcastPlaybackContext).where(
+                    PodcastPlaybackContext.user_id == user_id,
+                    PodcastPlaybackContext.mode == "playlist",
+                    PodcastPlaybackContext.current_episode_id == episode.id,
+                    PodcastPlaybackContext.playlist_id.is_not(None),
+                )
+            )
+        if context and context.playlist_id:
+            playlist_result = await db.execute(
+                select(PodcastPlaylist, PodcastPlaylistItem)
+                .join(
+                    PodcastPlaylistItem,
+                    PodcastPlaylistItem.playlist_id == PodcastPlaylist.id,
+                )
+                .where(
+                    PodcastPlaylist.id == context.playlist_id,
+                    PodcastPlaylist.user_id == user_id,
+                    PodcastPlaylistItem.episode_id == episode.id,
+                )
+                .limit(1)
+            )
+            playlist_row = playlist_result.first()
+            if playlist_row:
+                playlist, playlist_item = playlist_row
+                playback_mode = "playlist"
+                playlist_id = playlist.id
+                playlist_name = playlist.name
+                path = (
+                    f"/podcast/playlist/{quote(playlist.id, safe='')}"
+                    f"?resume_episode={episode.id}"
+                )
+                next_episode = await db.scalar(
+                    select(PodcastEpisode)
+                    .join(
+                        PodcastPlaylistItem,
+                        PodcastPlaylistItem.episode_id == PodcastEpisode.id,
+                    )
+                    .where(
+                        PodcastPlaylistItem.playlist_id == playlist.id,
+                        PodcastPlaylistItem.position > playlist_item.position,
+                    )
+                    .order_by(PodcastPlaylistItem.position.asc())
+                    .limit(1)
+                )
+                if next_episode:
+                    next_episode_id = next_episode.id
+                    next_episode_title = next_episode.title
 
     return {
         "id": f"podcast:{episode.id}",
@@ -361,16 +531,17 @@ async def _build_podcast_continue_item(
         ),
         "cover_image_url": _podcast_continue_cover_url(episode, feed),
         "progress_percent": progress_percent,
-        "position_seconds": podcast_progress.position_seconds,
-        "is_finished": bool(podcast_progress.is_finished),
-        "updated_at": _iso(_podcast_activity_at(podcast_progress)),
-        "path": (
-            f"/player/podcast/{episode.id}"
-            if mode == "podcast_intensive"
-            else f"/podcast/feed/{feed.id}?resume_episode={episode.id}"
-        ),
+        "position_seconds": position_seconds,
+        "is_finished": is_finished,
+        "updated_at": _iso(podcast_updated_at),
+        "path": path,
         "source_collection_id": "podcast",
         "source_card_id": f"podcast:{feed.id}",
+        "playback_mode": playback_mode,
+        "playlist_id": playlist_id,
+        "playlist_name": playlist_name,
+        "next_episode_id": next_episode_id,
+        "next_episode_title": next_episode_title,
     }
 
 

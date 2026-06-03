@@ -103,6 +103,7 @@ export interface PodcastPlaylistItem {
 export interface PodcastPlaylist {
   id: string;
   name: string;
+  is_default?: boolean;
   created_at: string;
   updated_at: string;
   items: PodcastPlaylistItem[];
@@ -122,6 +123,10 @@ export interface StartMobileTranscriptionJobOptions {
 }
 
 export type ListeningMode = "normal" | "intensive";
+
+export type PodcastPlaybackContext =
+  | { mode: "single" }
+  | { mode: "playlist"; playlistId: string };
 
 export type ListeningSnapshotReason =
   | "heartbeat"
@@ -371,6 +376,13 @@ export const podcastApi = {
     ) as Promise<PodcastPlaylist>;
   },
 
+  async appendEpisodeToPlayQueueForPlay(episodeId: number) {
+    return apiPost(
+      `/api/podcast/play-queue/episodes/${episodeId}/play`,
+      {},
+    ) as Promise<PodcastPlaylist>;
+  },
+
   async removeEpisodeFromPlaylist(playlistId: string, episodeId: number) {
     return apiDelete(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
@@ -457,10 +469,14 @@ export const podcastApi = {
     async startV2(
       episodeId: number,
       listeningMode: ListeningMode = "normal",
+      playbackContext: PodcastPlaybackContext = { mode: "single" },
     ) {
       return apiPost("/api/podcast/session/start-v2", {
         episode_id: episodeId,
         listening_mode: listeningMode,
+        playback_mode: playbackContext.mode,
+        playlist_id:
+          playbackContext.mode === "playlist" ? playbackContext.playlistId : null,
       }) as Promise<ListeningSessionStartV2Response>;
     },
 

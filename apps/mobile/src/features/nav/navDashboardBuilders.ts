@@ -375,7 +375,7 @@ export function buildContinueItems({
             ? "Visual Reading"
             : "Audiobook";
 
-    const modeBadge =
+    const defaultModeBadge =
       record.mode === "sentence_study"
         ? "Sentence"
         : record.mode === "podcast_intensive"
@@ -387,6 +387,16 @@ export function buildContinueItems({
               : record.mode === "visual_reading"
                 ? "Comic"
                 : undefined;
+
+    const isNormalPodcast =
+      record.source_type === "podcast" && record.mode === "podcast_normal";
+    const modeBadge = isNormalPodcast
+      ? record.playback_mode === "playlist"
+        ? "QUEUE"
+        : record.playback_mode === "single"
+          ? "SINGLE"
+          : defaultModeBadge
+      : defaultModeBadge;
 
     let chapterBadge: string | undefined;
     if (record.source_type === "epub" && typeof record.source_id === "string") {
@@ -400,12 +410,18 @@ export function buildContinueItems({
     }
 
     const displayText = getContinueDisplayText(record);
+    const subtitle =
+      isNormalPodcast &&
+      record.playback_mode === "playlist" &&
+      record.next_episode_title
+        ? `Next: ${record.next_episode_title}`
+        : displayText.subtitle;
 
     return {
       id: record.id,
       title: displayText.title,
       type: typeLabel,
-      subtitle: displayText.subtitle,
+      subtitle,
       modeBadge,
       chapterBadge,
       ...(typeof record.progress_percent === "number"

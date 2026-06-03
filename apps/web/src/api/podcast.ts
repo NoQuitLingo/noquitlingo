@@ -80,10 +80,15 @@ export interface PodcastPlaylistItemResponse {
 export interface PodcastPlaylistResponse {
   id: string;
   name: string;
+  is_default?: boolean;
   created_at: string;
   updated_at: string;
   items: PodcastPlaylistItemResponse[];
 }
+
+export type PodcastPlaybackContext =
+  | { mode: "single" }
+  | { mode: "playlist"; playlistId: string; playlistName?: string };
 
 export interface ListeningSnapshotIngestV2Response {
   accepted: boolean;
@@ -291,10 +296,14 @@ export async function exportOPML() {
 export async function startListeningSessionV2(
   episodeId: number,
   listeningMode: "normal" | "intensive" = "normal",
+  playbackContext: PodcastPlaybackContext = { mode: "single" },
 ): Promise<ListeningSessionStartV2Response> {
   return apiPost(`${BASE_URL}/session/start-v2`, {
     episode_id: episodeId,
     listening_mode: listeningMode,
+    playback_mode: playbackContext.mode,
+    playlist_id:
+      playbackContext.mode === "playlist" ? playbackContext.playlistId : null,
   });
 }
 
@@ -405,6 +414,12 @@ export async function addEpisodeToPodcastPlaylist(
 ) {
   return apiPost(
     `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
+  ) as Promise<PodcastPlaylistResponse>;
+}
+
+export async function appendEpisodeToPlayQueueForPlay(episodeId: number) {
+  return apiPost(
+    `${BASE_URL}/play-queue/episodes/${episodeId}/play`,
   ) as Promise<PodcastPlaylistResponse>;
 }
 

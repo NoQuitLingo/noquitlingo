@@ -81,7 +81,36 @@ async def test_playlists_are_scoped_to_current_user(client, db_session):
     app.dependency_overrides[get_current_user_id] = other_user_id
     other_user_list = await client.get("/api/podcast/playlists")
     assert other_user_list.status_code == 200
-    assert other_user_list.json() == []
+    other_user_playlists = other_user_list.json()
+    assert len(other_user_playlists) == 1
+    assert other_user_playlists[0]["name"] == "Play Queue"
+    assert other_user_playlists[0]["is_default"] is True
+    assert other_user_playlists[0]["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_delete_default_playlist_returns_400(client):
+    playlists = await client.get("/api/podcast/playlists")
+    default_playlist = playlists.json()[0]
+
+    response = await client.delete(f"/api/podcast/playlists/{default_playlist['id']}")
+
+    assert response.status_code == 400
+    assert "default playlist" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_rename_default_playlist_returns_400(client):
+    playlists = await client.get("/api/podcast/playlists")
+    default_playlist = playlists.json()[0]
+
+    response = await client.patch(
+        f"/api/podcast/playlists/{default_playlist['id']}",
+        json={"name": "Other name"},
+    )
+
+    assert response.status_code == 400
+    assert "default playlist" in response.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -116,4 +145,26 @@ async def test_import_legacy_playlists_preserves_ids_and_drops_missing_episodes(
     assert [item["episode_id"] for item in data[0]["items"]] == [episode.id]
 
     listed = await client.get("/api/podcast/playlists")
-    assert [item["id"] for item in listed.json()] == ["pl_legacy_1"]
+    listed_playlists = listed.json()
+    assert listed_playlists[0]["name"] == "Play Queue"
+    assert listed_playlists[0]["is_default"] is True
+    assert [item["id"] for item in listed_playlists[1:]] == ["pl_legacy_1"]
+
+
+@pytest.mark.asyncio
+async def test_play_queue_play_endpoint_moves_existing_episode_to_end(client, db_session):
+    first = await _create_episode(db_session, title="queue-first")
+    second = await _create_episode(db_session, title="queue-second")
+
+    first_add = await client.post(f"/api/podcast/play-queue/episodes/{first.id}/play")
+    assert first_add.status_code == 200
+    assert first_add.json()["name"] == "Play Queue"
+
+    await client.post(f"/api/podcast/play-queue/episodes/{second.id}/play")
+    moved = await client.post(f"/api/podcast/play-queue/episodes/{first.id}/play")
+
+    assert moved.status_code == 200
+    assert [item["episode_id"] for item in moved.json()["items"]] == [
+        second.id,
+        first.id,
+    ]

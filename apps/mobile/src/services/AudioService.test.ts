@@ -48,6 +48,8 @@ vi.mock("@lumoralingo/api", () => ({
     removeItem: vi.fn(),
   },
   podcastApi: {
+    appendEpisodeToPlayQueueForPlay: vi.fn(),
+    getEpisodesBatch: vi.fn(),
     session: {
       start: vi.fn(),
       update: vi.fn(),
@@ -135,11 +137,42 @@ function createMedia3Status(overrides: Record<string, any> = {}) {
   };
 }
 
+async function flushMicrotasksUntil(
+  predicate: () => boolean,
+  maxIterations = 10,
+) {
+  for (let i = 0; i < maxIterations && !predicate(); i += 1) {
+    await Promise.resolve();
+  }
+}
+
 describe("AudioService playback state", () => {
   let player: Record<string, any>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked((podcastApi as any).appendEpisodeToPlayQueueForPlay).mockImplementation(
+      (episodeId: number) =>
+        Promise.resolve({
+          id: "pl_default_queue_test",
+          name: "Play Queue",
+          is_default: true,
+          items: [{ episode_id: episodeId }],
+        }),
+    );
+    vi.mocked((podcastApi as any).getEpisodesBatch).mockImplementation(
+      (episodeIds: number[]) =>
+        Promise.resolve(
+          episodeIds.map((episodeId) => ({
+            episode: {
+              id: episodeId,
+              title: `Episode ${episodeId}`,
+              audio_url: `https://example.com/${episodeId}.mp3`,
+              duration_seconds: 60,
+            },
+          })),
+        ),
+    );
     vi.mocked(podcastApi.syncPosition).mockResolvedValue(undefined as any);
     vi.mocked((podcastApi.session as any).end).mockResolvedValue(
       undefined as any,
@@ -195,6 +228,8 @@ describe("AudioService playback state", () => {
     (audioService as any).currentPlaybackAudioUri = null;
     (audioService as any).currentPlaybackScopeId = null;
     (audioService as any).hasMarkedCurrentEpisodeFinished = false;
+    (audioService as any).playbackContext = { mode: "single" };
+    (audioService as any).lockScreenControlsUnavailable = false;
     (audioService as any).media3PlaybackDurationSeconds = 0;
     (audioService as any).media3PlaybackGeneration = 0;
     (audioService as any).media3PlaybackPositionSeconds = 0;
@@ -518,6 +553,54 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("pauses the existing native player before waiting for direct Play Queue persistence", async () => {
+    vi.useFakeTimers();
+    try {
+      usePodcastStore.getState().setEpisode({
+        id: 41,
+        title: "Current episode",
+        audio_url: "https://example.com/current.mp3",
+        duration_seconds: 60,
+      } as any);
+      usePodcastStore.getState().setIsPlaying(true);
+      (audioService as any).player = player;
+      (audioService as any).isLoaded = true;
+
+      let resolvePlayQueue: ((value: unknown) => void) | null = null;
+      vi.mocked((podcastApi as any).appendEpisodeToPlayQueueForPlay).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolvePlayQueue = resolve;
+        }),
+      );
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Next episode",
+        audio_url: "https://example.com/next.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await flushMicrotasksUntil(
+        () =>
+          vi.mocked((podcastApi as any).appendEpisodeToPlayQueueForPlay).mock
+            .calls.length > 0,
+      );
+
+      expect(player.pause).toHaveBeenCalledOnce();
+
+      resolvePlayQueue?.({
+        id: "pl_default_queue_test",
+        name: "Play Queue",
+        is_default: true,
+        items: [{ episode_id: 42 }],
+      });
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps direct remote uri when backend proxy playback is disabled", async () => {
     vi.useFakeTimers();
     try {
@@ -828,11 +911,7 @@ describe("AudioService playback state", () => {
         .mockReturnValueOnce(newerPlayer as any)
         .mockReturnValueOnce(olderPlayer as any);
       vi.mocked(InteractionManager.runAfterInteractions)
-        .mockImplementationOnce((work: () => void) => {
-          const timer = setTimeout(work, 20);
-          return { cancel: vi.fn(() => clearTimeout(timer)) } as any;
-        })
-        .mockImplementationOnce((work: () => void) => {
+        .mockImplementation((work: () => void) => {
           const timer = setTimeout(work, 0);
           return { cancel: vi.fn(() => clearTimeout(timer)) } as any;
         });
@@ -852,6 +931,11 @@ describe("AudioService playback state", () => {
         duration_seconds: 90,
       } as any);
 
+      await flushMicrotasksUntil(
+        () =>
+          vi.mocked(InteractionManager.runAfterInteractions).mock.calls.length >=
+          1,
+      );
       await vi.advanceTimersByTimeAsync(0);
       await secondPromise;
       await vi.advanceTimersByTimeAsync(20);
@@ -902,6 +986,11 @@ describe("AudioService playback state", () => {
         position_seconds: 10,
       } as any);
 
+      await flushMicrotasksUntil(
+        () =>
+          vi.mocked(InteractionManager.runAfterInteractions).mock.calls.length >=
+          1,
+      );
       await vi.advanceTimersByTimeAsync(0);
       for (let i = 0; i < 5 && vi.mocked(createAudioPlayer).mock.calls.length === 0; i += 1) {
         await Promise.resolve();
@@ -915,6 +1004,11 @@ describe("AudioService playback state", () => {
         duration_seconds: 90,
       } as any);
 
+      await flushMicrotasksUntil(
+        () =>
+          vi.mocked(InteractionManager.runAfterInteractions).mock.calls.length >=
+          2,
+      );
       await vi.advanceTimersByTimeAsync(0);
       await newerPromise;
       await vi.advanceTimersByTimeAsync(20);
@@ -1282,6 +1376,56 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("honors explicit zero start when replaying the current playlist episode", async () => {
+    vi.useFakeTimers();
+    try {
+      const currentEpisode = {
+        id: 42,
+        title: "Current playlist episode",
+        audio_url: "https://example.com/current-playlist.mp3",
+        duration_seconds: 100,
+        position_seconds: 100,
+        is_finished: true,
+      } as any;
+      const existingPlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 100,
+          duration: 100,
+          isBuffering: false,
+          playing: true,
+        },
+      });
+      const replayPlayer = createMockPlayer();
+      vi.mocked(createAudioPlayer).mockReturnValue(replayPlayer as any);
+      (audioService as any).player = existingPlayer;
+      (audioService as any).isLoaded = true;
+      usePodcastStore.getState().setEpisode(currentEpisode);
+      usePodcastStore.getState().setProgress(100_000, 100_000);
+      usePodcastStore.getState().setIsPlaying(true);
+
+      const replayPromise = audioService.playEpisode(currentEpisode, 0, "normal", {
+        mode: "playlist",
+        playlistId: "pl_queue",
+        playlistName: "Play Queue",
+        queue: [currentEpisode],
+      });
+
+      await vi.runOnlyPendingTimersAsync();
+      await replayPromise;
+
+      expect(existingPlayer.remove).toHaveBeenCalledOnce();
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "https://example.com/current-playlist.mp3" },
+        expect.objectContaining({ updateInterval: expect.any(Number) }),
+      );
+      expect(replayPlayer.seekTo).not.toHaveBeenCalled();
+      expect(replayPlayer.play).toHaveBeenCalledOnce();
+      expect(usePodcastStore.getState().position).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("commits v2 playback snapshots while a mobile podcast is playing", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
@@ -1302,6 +1446,7 @@ describe("AudioService playback state", () => {
       expect((podcastApi.session as any).startV2).toHaveBeenCalledWith(
         42,
         "normal",
+        { mode: "playlist", playlistId: "pl_default_queue_test" },
       );
       expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1571,6 +1716,227 @@ describe("AudioService playback state", () => {
       status: "finished",
       origin: "mobile",
     });
+  });
+
+  it("continues a playlist after near-end fallback completion", async () => {
+    vi.useFakeTimers();
+    try {
+      const currentEpisode = {
+        id: 42,
+        title: "Playlist current episode",
+        audio_url: "https://example.com/playlist-current.mp3",
+        duration_seconds: 100,
+        position_seconds: 0,
+        is_finished: false,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Playlist next episode",
+        audio_url: "https://example.com/playlist-next.mp3",
+        duration_seconds: 80,
+        position_seconds: 0,
+        is_finished: false,
+      } as any;
+      const nextPlayer = createMockPlayer();
+
+      vi.mocked(createAudioPlayer).mockReturnValue(nextPlayer as any);
+      usePodcastStore.getState().setEpisode(currentEpisode);
+      usePodcastStore.getState().setIsPlaying(true);
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+      (audioService as any).playbackContext = {
+        mode: "playlist",
+        playlistId: "pl_queue",
+        playlistName: "Play Queue",
+        queue: [currentEpisode, nextEpisode],
+      };
+      const finishPromise = (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 98,
+        didJustFinish: false,
+        duration: 100,
+        isLoaded: true,
+        isBuffering: false,
+        playing: true,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      await finishPromise;
+
+      expect(usePodcastStore.getState().currentEpisode?.id).toBe(43);
+      expect(nextPlayer.play).toHaveBeenCalledOnce();
+      expect(notifyContentProgressChanged).toHaveBeenCalledWith({
+        sourceType: "podcast",
+        contentId: "42",
+        status: "finished",
+        origin: "mobile",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("advances a playlist once when completion status repeats while finish is pending", async () => {
+    vi.useFakeTimers();
+    try {
+      const currentEpisode = {
+        id: 42,
+        title: "Playlist current episode",
+        audio_url: "https://example.com/playlist-current.mp3",
+        duration_seconds: 100,
+        position_seconds: 0,
+        is_finished: false,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Playlist next episode",
+        audio_url: "https://example.com/playlist-next.mp3",
+        duration_seconds: 80,
+        position_seconds: 0,
+        is_finished: false,
+      } as any;
+
+      usePodcastStore.getState().setEpisode(currentEpisode);
+      usePodcastStore.getState().setIsPlaying(true);
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+      (audioService as any).playbackContext = {
+        mode: "playlist",
+        playlistId: "pl_queue",
+        playlistName: "Play Queue",
+        queue: [currentEpisode, nextEpisode],
+      };
+      const playNextSpy = vi.spyOn(
+        audioService as any,
+        "playNextFromQueueIfAvailable",
+      );
+
+      let resolveEnd: ((value: unknown) => void) | null = null;
+      vi.mocked((podcastApi.session as any).endV2).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveEnd = resolve;
+        }),
+      );
+
+      const status = {
+        currentTime: 98,
+        didJustFinish: false,
+        duration: 100,
+        isLoaded: true,
+        isBuffering: false,
+        playing: true,
+      };
+
+      const firstFinish = (audioService as any).onPlaybackStatusUpdate(status);
+      await flushMicrotasksUntil(
+        () => vi.mocked((podcastApi.session as any).endV2).mock.calls.length > 0,
+      );
+
+      const secondFinish = (audioService as any).onPlaybackStatusUpdate(status);
+      await vi.runOnlyPendingTimersAsync();
+      await secondFinish;
+
+      resolveEnd?.({
+        accepted: true,
+        applied_delta_seconds: 1,
+        server_total_active_seconds: 6,
+        last_seq: 2,
+      });
+      await vi.runOnlyPendingTimersAsync();
+      await firstFinish;
+
+      expect(playNextSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not auto-advance after a stale finish resolves during explicit replay", async () => {
+    vi.useFakeTimers();
+    try {
+      const currentEpisode = {
+        id: 42,
+        title: "Playlist current episode",
+        audio_url: "https://example.com/playlist-current.mp3",
+        duration_seconds: 100,
+        position_seconds: 0,
+        is_finished: false,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Playlist next episode",
+        audio_url: "https://example.com/playlist-next.mp3",
+        duration_seconds: 80,
+        position_seconds: 0,
+        is_finished: false,
+      } as any;
+      const replayPlayer = createMockPlayer();
+
+      usePodcastStore.getState().setEpisode(currentEpisode);
+      usePodcastStore.getState().setIsPlaying(true);
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+      (audioService as any).playbackContext = {
+        mode: "playlist",
+        playlistId: "pl_queue",
+        playlistName: "Play Queue",
+        queue: [currentEpisode, nextEpisode],
+      };
+
+      let resolveEnd: ((value: unknown) => void) | null = null;
+      vi.mocked((podcastApi.session as any).endV2).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveEnd = resolve;
+        }),
+      );
+      vi.mocked((podcastApi.session as any).startV2).mockResolvedValueOnce({
+        session_id: 456,
+        session_token: "token-456",
+        tracking_version: 2,
+        started_at: "2026-01-01T00:00:01Z",
+      });
+      vi.mocked(createAudioPlayer).mockReturnValue(replayPlayer as any);
+
+      const finishPromise = (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 98,
+        didJustFinish: false,
+        duration: 100,
+        isLoaded: true,
+        isBuffering: false,
+        playing: true,
+      });
+      await flushMicrotasksUntil(
+        () => vi.mocked((podcastApi.session as any).endV2).mock.calls.length > 0,
+      );
+
+      const replayPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_queue",
+          playlistName: "Play Queue",
+          queue: [currentEpisode, nextEpisode],
+        },
+      );
+      await vi.runOnlyPendingTimersAsync();
+      await replayPromise;
+
+      resolveEnd?.({
+        accepted: true,
+        applied_delta_seconds: 1,
+        server_total_active_seconds: 6,
+        last_seq: 2,
+      });
+      await vi.runOnlyPendingTimersAsync();
+      await finishPromise;
+
+      expect(usePodcastStore.getState().currentEpisode?.id).toBe(42);
+      expect(usePodcastStore.getState().position).toBe(0);
+      expect(replayPlayer.play).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not finish Media3 paused near the end without native completion", async () => {
@@ -2179,6 +2545,49 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("stops retrying lock screen activation after expo-audio service binding fails", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const failedPlayer = createMockPlayer({
+        setActiveForLockScreen: vi.fn(() => {
+          throw new Error("service binding failed");
+        }),
+      });
+      const secondPlayer = createMockPlayer();
+      vi.mocked(createAudioPlayer)
+        .mockReturnValueOnce(failedPlayer as any)
+        .mockReturnValueOnce(secondPlayer as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const firstPlay = audioService.playEpisode({
+        id: 44,
+        title: "Status bar episode",
+        audio_url: "https://example.com/status.mp3",
+        duration_seconds: 60,
+      } as any);
+      await vi.runOnlyPendingTimersAsync();
+      await firstPlay;
+
+      const secondPlay = audioService.playEpisode({
+        id: 45,
+        title: "Next status bar episode",
+        audio_url: "https://example.com/status-next.mp3",
+        duration_seconds: 60,
+      } as any);
+      await vi.runOnlyPendingTimersAsync();
+      await secondPlay;
+
+      expect(failedPlayer.setActiveForLockScreen).toHaveBeenCalledOnce();
+      expect(secondPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+      expect(secondPlayer.play).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("refreshes lock screen metadata when an active episode gains cover art", () => {
     usePodcastStore.getState().setEpisode({
       id: 44,
@@ -2199,6 +2608,33 @@ describe("AudioService playback state", () => {
         title: "Status bar episode",
       }),
     );
+  });
+
+  it("stops retrying lock screen metadata updates after service connection fails", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      player.updateLockScreenMetadata = vi.fn(() => {
+        throw new Error("service not connected enableBackgroundPlayback");
+      });
+      usePodcastStore.getState().setEpisode({
+        id: 44,
+        title: "Status bar episode",
+        audio_url: "https://example.com/status.mp3",
+      } as any);
+
+      const episode = {
+        id: 44,
+        title: "Status bar episode",
+        audio_url: "https://example.com/status.mp3",
+        image_url: "https://example.com/status.jpg",
+      } as any;
+      audioService.updateEpisodeMetadata(episode);
+      audioService.updateEpisodeMetadata(episode);
+
+      expect(player.updateLockScreenMetadata).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("replaces feed fallback artwork when same episode later has specific artwork", async () => {

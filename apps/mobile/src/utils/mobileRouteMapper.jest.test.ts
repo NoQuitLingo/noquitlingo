@@ -28,4 +28,10 @@ describe("mapBackendRouteToMobile under Jest", () => {
       "/podcast/player?episodeId=42&resume=1",
     );
   });
+
+  it("keeps podcast playlist continue routes on native playlist detail", () => {
+    expect(
+      mapBackendRouteToMobile("/podcast/playlist/play queue?resume_episode=42"),
+    ).toBe("/podcast/playlist/play%20queue?resume_episode=42");
+  });
 });

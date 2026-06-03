@@ -6,6 +6,7 @@ import {
   getPodcastPlaylist,
   getPodcastPlaylists,
   importPodcastPlaylists,
+  appendEpisodeToPlayQueueForPlay as appendEpisodeToPlayQueueForPlayApi,
   moveEpisodeInPodcastPlaylist,
   removeEpisodeFromPodcastPlaylist,
   renamePodcastPlaylist,
@@ -22,6 +23,7 @@ export interface PodcastPlaylist {
   name: string;
   createdAt: string;
   updatedAt: string;
+  isDefault?: boolean;
   items: PodcastPlaylistItem[];
 }
 
@@ -51,6 +53,7 @@ function fromServerPlaylist(playlist: PodcastPlaylistResponse): PodcastPlaylist 
     name: playlist.name,
     createdAt: playlist.created_at,
     updatedAt: playlist.updated_at,
+    isDefault: Boolean(playlist.is_default),
     items: playlist.items.map((item) => ({
       episodeId: item.episode_id,
       addedAt: item.added_at,
@@ -62,6 +65,7 @@ function toServerPlaylist(playlist: PodcastPlaylist): PodcastPlaylistResponse {
   return {
     id: playlist.id,
     name: playlist.name,
+    is_default: Boolean(playlist.isDefault),
     created_at: playlist.createdAt,
     updated_at: playlist.updatedAt,
     items: playlist.items.map((item) => ({
@@ -73,6 +77,7 @@ function toServerPlaylist(playlist: PodcastPlaylist): PodcastPlaylistResponse {
 
 function sortPlaylists(playlists: PodcastPlaylist[]): PodcastPlaylist[] {
   return playlists.sort((a, b) => {
+    if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
     const aTime = new Date(a.updatedAt).getTime();
     const bTime = new Date(b.updatedAt).getTime();
     return bTime - aTime;
@@ -139,6 +144,14 @@ export async function addEpisodeToPlaylist(
 ): Promise<PodcastPlaylist> {
   return fromServerPlaylist(
     await addEpisodeToPodcastPlaylist(playlistId, episodeId),
+  );
+}
+
+export async function appendEpisodeToPlayQueueForPlay(
+  episodeId: number,
+): Promise<PodcastPlaylist> {
+  return fromServerPlaylist(
+    await appendEpisodeToPlayQueueForPlayApi(episodeId),
   );
 }
 

@@ -89,6 +89,15 @@ interface PlaybackQueueItem {
   feed: PodcastFeed;
 }
 
+type PodcastPlaybackContext =
+  | { mode: "single" }
+  | { mode: "playlist"; playlistId: string; playlistName?: string };
+
+interface EpisodeBatchItem {
+  episode: PodcastEpisode;
+  feed: PodcastFeed;
+}
+
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
   currentFeed: PodcastFeed | null;
@@ -109,6 +118,7 @@ interface PodcastContextValue {
     feed: PodcastFeed,
     startPosition?: number | null,
     queue?: PlaybackQueueItem[] | null,
+    playbackContext?: PodcastPlaybackContext,
   ) => Promise<void>;
   togglePlayPause: () => void;
   seek: (seconds: number) => void;
@@ -197,9 +207,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const resumePendingRef = useRef(false);
   const userPauseInFlightRef = useRef(false);
   const finalizeEpisodePlaybackRef = useRef<
-    ((reason: "ended" | "near-end") => Promise<void>) | null
+    ((reason: "ended" | "near-end") => Promise<boolean>) | null
   >(null);
   const playbackQueueRef = useRef<PlaybackQueueItem[] | null>(null);
+  const playbackContextRef = useRef<PodcastPlaybackContext>({ mode: "single" });
   const queueIndexRef = useRef(-1);
   const playNextInQueueRef = useRef<(() => Promise<void>) | null>(null);
   const pendingLoadedMetadataHandlerRef = useRef<(() => void) | null>(null);
@@ -292,10 +303,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     async (reason: "ended" | "near-end") => {
       const audio = audioRef.current;
       const episode = currentEpisodeRef.current;
-      if (!audio || !episode) return;
+      if (!audio || !episode) return false;
 
       // Prevent double-finalize (e.g. near-end fallback + ended event)
-      if (finalizedEpisodeIdRef.current === episode.id) return;
+      if (finalizedEpisodeIdRef.current === episode.id) return false;
       finalizedEpisodeIdRef.current = episode.id;
 
       isFinishingRef.current = true;
@@ -335,33 +346,33 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Best-effort server updates (may fail offline)
       const tracker = sessionTrackerRef.current;
       if (tracker) {
-        tracker
-          .end(true)
-          .then(() => {
+        try {
+          await tracker.end(true);
+          if (sessionTrackerRef.current === tracker) {
             sessionTrackerRef.current = null;
             setSessionId(null);
-            notifyFinishedProgress();
-            console.log(`[Podcast] Episode marked completed (${reason})`);
-          })
-          .catch((error) => {
-            console.error("Failed to mark episode finished:", error);
-          });
+          }
+          tracker.dispose();
+          notifyFinishedProgress();
+          console.log(`[Podcast] Episode marked completed (${reason})`);
+        } catch (error) {
+          console.error("Failed to mark episode finished:", error);
+        }
       }
 
       const localPos = await getLocalPosition(episode.id);
       if (localPos) {
-        podcastApi
-          .syncPosition(episode.id, {
+        try {
+          await podcastApi.syncPosition(episode.id, {
             ...localPos,
             duration: Math.round(dur || finalPosition),
-          })
-          .then(() => {
-            notifyFinishedProgress();
-          })
-          .catch((error) =>
-            console.warn("Failed to sync final position/duration:", error),
-          );
+          });
+          notifyFinishedProgress();
+        } catch (error) {
+          console.warn("Failed to sync final position/duration:", error);
+        }
       }
+      return true;
     },
     [],
   );
@@ -464,7 +475,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
               dur,
               "), finalizing (no auto-pause)",
             );
-            await finalizeEpisodePlaybackRef.current?.("near-end");
+            const didFinalize = await finalizeEpisodePlaybackRef.current?.(
+              "near-end",
+            );
+            if (didFinalize) {
+              await playNextInQueueRef.current?.();
+            }
           }
         })();
       });
@@ -476,8 +492,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           resumePendingRef.current = false;
           setIsPlaying(false);
 
-          await finalizeEpisodePlaybackRef.current?.("ended");
-          await playNextInQueueRef.current?.();
+          const didFinalize = await finalizeEpisodePlaybackRef.current?.("ended");
+          if (didFinalize) {
+            await playNextInQueueRef.current?.();
+          }
         })();
       });
 
@@ -805,8 +823,51 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       feed: PodcastFeed,
       startPosition: number | null = null,
       queue: PlaybackQueueItem[] | null = null,
+      playbackContext?: PodcastPlaybackContext,
     ) => {
       if (!episode?.audio_url) return;
+
+      const activeAudio = audioRef.current;
+      if (activeAudio && !activeAudio.paused) {
+        activeAudio.pause();
+        setIsPlaying(false);
+      }
+
+      let effectiveQueue = queue;
+      let effectivePlaybackContext: PodcastPlaybackContext = playbackContext ?? {
+        mode: "single",
+      };
+
+      if (!queue && !playbackContext) {
+        try {
+          const playQueue = await podcastApi.appendEpisodeToPlayQueueForPlay(
+            episode.id,
+          );
+          effectivePlaybackContext = {
+            mode: "playlist",
+            playlistId: playQueue.id,
+            playlistName: playQueue.name,
+          };
+          const queueEpisodeIds = playQueue.items.map((item) => item.episode_id);
+          const batch = (await podcastApi.getEpisodesBatch(
+            queueEpisodeIds,
+          )) as EpisodeBatchItem[];
+          const batchById = new Map(
+            batch.map((item) => [item.episode.id, item] as const),
+          );
+          effectiveQueue = queueEpisodeIds
+            .map((episodeId) => batchById.get(episodeId))
+            .filter((item): item is EpisodeBatchItem => Boolean(item))
+            .map((item) => ({ episode: item.episode, feed: item.feed }));
+          if (effectiveQueue.length === 0) {
+            effectiveQueue = [{ episode, feed }];
+          }
+        } catch (error) {
+          console.warn("Failed to update Play Queue before playback:", error);
+          effectiveQueue = null;
+          effectivePlaybackContext = { mode: "single" };
+        }
+      }
 
       await realtimeCaptionControllerRef.current?.dispose();
       realtimeCaptionControllerRef.current = null;
@@ -841,16 +902,17 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       activeListeningSinceRef.current = null;
       finalizedEpisodeIdRef.current = null;
 
-      if (queue && queue.length > 0) {
-        const currentIndex = queue.findIndex(
+      if (effectiveQueue && effectiveQueue.length > 0) {
+        const currentIndex = effectiveQueue.findIndex(
           (item) => item.episode.id === episode.id,
         );
-        playbackQueueRef.current = queue;
+        playbackQueueRef.current = currentIndex >= 0 ? effectiveQueue : null;
         queueIndexRef.current = currentIndex;
       } else {
         playbackQueueRef.current = null;
         queueIndexRef.current = -1;
       }
+      playbackContextRef.current = effectivePlaybackContext;
 
       // Get resume position (use provided startPosition or fetch from API)
       let resumePosition = startPosition;
@@ -901,6 +963,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           const tracker = new PodcastSessionTracker({
             episodeId: episode.id,
             listeningMode: "normal",
+            playbackContext: effectivePlaybackContext,
             getSnapshot: () => {
               const node = audioRef.current;
               return {
@@ -1023,7 +1086,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     }
 
     const nextItem = queue[nextIndex];
-    await playEpisode(nextItem.episode, nextItem.feed, 0, queue);
+    await playEpisode(
+      nextItem.episode,
+      nextItem.feed,
+      0,
+      queue,
+      playbackContextRef.current,
+    );
   }, [playEpisode]);
 
   useEffect(() => {

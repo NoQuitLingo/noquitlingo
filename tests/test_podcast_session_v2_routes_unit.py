@@ -13,7 +13,14 @@ from app.models.content.podcast_schemas import (
 
 @pytest.mark.asyncio
 async def test_v2_start_ingest_end_routes(monkeypatch):
-    async def fake_start(db, user_id, episode_id, listening_mode):
+    async def fake_start(
+        db,
+        user_id,
+        episode_id,
+        listening_mode,
+        playback_mode="single",
+        playlist_id=None,
+    ):
         return (
             SimpleNamespace(id=33, started_at=datetime(2026, 3, 27, tzinfo=UTC)),
             "token-33",

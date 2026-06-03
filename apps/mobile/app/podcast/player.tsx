@@ -61,7 +61,10 @@ import {
   STYLE_TINT_DANGER,
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
-import { getPodcastPlayerCollapseFallback } from "../../src/navigation/routes";
+import {
+  getPodcastPlayerCollapseFallback,
+  mobileRoutes,
+} from "../../src/navigation/routes";
 import {
   getPodcastLiveCaptionButtonText,
   getPodcastPlayerStatusLabel,
@@ -78,6 +81,7 @@ import {
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
 import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
+import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/playerRouteSync";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import {
@@ -305,6 +309,10 @@ export default function PodcastPlayerScreen() {
   const isMountedRef = useRef(true);
   const activeEpisodeIdRef = useRef(id);
   activeEpisodeIdRef.current = id;
+  const routeSyncRef = useRef({
+    hasInitializedRoute: false,
+    routeEpisodeId: id,
+  });
   const playlistCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const liveCaptionReanchorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -444,21 +452,43 @@ export default function PodcastPlayerScreen() {
 
   // Initialize Audio if needed
   useEffect(() => {
-    // Use displayEpisode which includes download.episode fallback
-    if (!displayEpisode) return;
+    const routeChanged = routeSyncRef.current.routeEpisodeId !== id;
+    if (routeChanged) {
+      routeSyncRef.current = {
+        hasInitializedRoute: false,
+        routeEpisodeId: id,
+      };
+    }
 
-    // If no episode playing, or playing different episode, start this one
-    if (!currentEpisode || currentEpisode.id !== displayEpisode.id) {
+    const action = resolvePodcastPlayerRouteSyncAction({
+      currentEpisodeId: currentEpisode?.id,
+      displayEpisodeId: displayEpisode?.id,
+      hasInitializedRoute: routeSyncRef.current.hasInitializedRoute,
+      routeChanged,
+      routeEpisodeId: id,
+    });
+
+    if (action === "wait" || !displayEpisode) return;
+
+    if (action === "replace-route-with-current" && currentEpisode?.id) {
+      router.replace(mobileRoutes.podcastPlayer(currentEpisode.id, returnTo) as never);
+      return;
+    }
+
+    if (action === "start-route-episode") {
+      routeSyncRef.current.hasInitializedRoute = true;
       audioService.playEpisode(displayEpisode);
       return;
     }
+
+    routeSyncRef.current.hasInitializedRoute = true;
 
     if (shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)) {
       const episodeWithArtwork = withFeedImageFallback(displayEpisode);
       usePodcastStore.getState().setEpisode(episodeWithArtwork);
       audioService.updateEpisodeMetadata(episodeWithArtwork);
     }
-  }, [displayEpisode, currentEpisode]);
+  }, [currentEpisode, displayEpisode, id, returnTo, router]);
 
   useEffect(() => {
     setFavoriteOverride(null);

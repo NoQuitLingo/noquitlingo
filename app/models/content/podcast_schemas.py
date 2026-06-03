@@ -116,6 +116,8 @@ class FeedDetailResponse(BaseModel):
 class ListeningSessionRequest(BaseModel):
     episode_id: int
     listening_mode: Literal["normal", "intensive"] = "normal"
+    playback_mode: Literal["single", "playlist"] = "single"
+    playlist_id: Optional[str] = None
 
 
 class BatchEpisodesRequest(BaseModel):
@@ -185,6 +187,7 @@ class PodcastPlaylistItemResponse(BaseModel):
 class PodcastPlaylistResponse(BaseModel):
     id: str
     name: str
+    is_default: bool = False
     created_at: datetime
     updated_at: datetime
     items: List[PodcastPlaylistItemResponse]

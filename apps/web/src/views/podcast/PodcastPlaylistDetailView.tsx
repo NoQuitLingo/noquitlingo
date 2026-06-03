@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowDown,
   ArrowUp,
-  Check,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -52,9 +51,11 @@ interface EpisodeBatchItem {
 
 export default function PodcastPlaylistDetailView() {
   const { playlistId = "" } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { addToast } = useToast();
   const { playEpisode, currentEpisode, isPlaying } = usePodcast();
+  const autoResumeKeyRef = useRef<string | null>(null);
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
@@ -71,6 +72,12 @@ export default function PodcastPlaylistDetailView() {
     () => items.map((item) => ({ episode: item.episode, feed: item.feed })),
     [items],
   );
+  const resumeEpisodeId = useMemo(() => {
+    const raw = searchParams.get("resume_episode");
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }, [searchParams]);
 
   const loadPlaylist = useCallback(async () => {
     setPlaylistLoaded(false);
@@ -169,6 +176,42 @@ export default function PodcastPlaylistDetailView() {
     await refreshPlaylist();
   }
 
+  const handlePlayFromItem = useCallback(async (
+    item: EpisodeBatchItem,
+    startPosition: number | null = 0,
+  ) => {
+    if (!playlist) return;
+    await playEpisode(item.episode, item.feed, startPosition, playbackQueue, {
+      mode: "playlist",
+      playlistId: playlist.id,
+      playlistName: playlist.name,
+    });
+  }, [playEpisode, playbackQueue, playlist]);
+
+  useEffect(() => {
+    if (!playlist || loading || !resumeEpisodeId || items.length === 0) return;
+    const resumeKey = `${playlist.id}:${resumeEpisodeId}`;
+    if (autoResumeKeyRef.current === resumeKey) return;
+
+    const item = items.find((entry) => entry.episode.id === resumeEpisodeId);
+    if (!item) return;
+
+    autoResumeKeyRef.current = resumeKey;
+    void handlePlayFromItem(item, null).then(() => {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("resume_episode");
+      setSearchParams(nextParams, { replace: true });
+    });
+  }, [
+    handlePlayFromItem,
+    items,
+    loading,
+    playlist,
+    resumeEpisodeId,
+    searchParams,
+    setSearchParams,
+  ]);
+
   if (!playlistLoaded) {
     return (
       <PodcastLayout title="Playlist">
@@ -204,16 +247,20 @@ export default function PodcastPlaylistDetailView() {
           Back
         </button>
 
-        <button
-          onClick={() => {
-            setRenameValue(playlist.name);
-            setIsRenameOpen(true);
-          }}
-          className="inline-flex items-center gap-2 rounded-lg border border-border-default px-3 py-2 text-text-muted hover:text-text-primary"
-        >
-          <Pencil className="w-4 h-4" />
-          Rename
-        </button>
+        <div className="flex items-center gap-2">
+          {!playlist.isDefault && (
+            <button
+              onClick={() => {
+                setRenameValue(playlist.name);
+                setIsRenameOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-lg border border-border-default px-3 py-2 text-text-muted hover:text-text-primary"
+            >
+              <Pencil className="w-4 h-4" />
+              Rename
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (
@@ -231,41 +278,45 @@ export default function PodcastPlaylistDetailView() {
               resolveListCoverImageUrl(item.episode) ||
               resolveListCoverImageUrl(item.feed);
 
-            return (
-              <div
-                key={item.episode.id}
-                className="flex items-center gap-3 rounded-xl border border-border-default bg-surface-card p-3"
-              >
-                <span className="w-6 text-center text-xs text-text-muted">
-                  {index + 1}
-                </span>
+              return (
+                <div
+                  key={item.episode.id}
+                  aria-current={isCurrent ? "true" : undefined}
+                  className={`flex items-center gap-3 rounded-xl border p-3 transition-colors ${
+                    isCurrent
+                      ? "border-action-primary-bg/40 bg-action-primary-bg/10 shadow-sm"
+                      : "border-border-default bg-surface-card"
+                  }`}
+                >
+                  <span
+                    className={`w-6 text-center text-xs ${
+                      isCurrent ? "text-action-primary-bg" : "text-text-muted"
+                    }`}
+                  >
+                    {index + 1}
+                  </span>
                 <PodcastCoverPlayButton
                   imageUrl={coverImageUrl}
                   isCurrent={isCurrent}
                   isPlaying={isCurrentAndPlaying}
-                  onClick={() =>
-                    playEpisode(item.episode, item.feed, null, playbackQueue)
-                  }
+                  onClick={() => void handlePlayFromItem(item, 0)}
                   sizeClassName="w-12 h-12"
                   iconClassName="w-3.5 h-3.5"
                   fallbackIconClassName="w-4 h-4"
                 />
 
                 <div className="flex-1 min-w-0">
-                  <p className="truncate text-sm text-text-primary">
+                  <p
+                    className={`truncate text-sm ${
+                      isCurrent ? "text-action-primary-bg" : "text-text-primary"
+                    }`}
+                  >
                     {item.episode.title}
                   </p>
                   <p className="truncate text-xs text-text-muted">
                     {item.feed.title}
                   </p>
                 </div>
-
-                {isCurrent && (
-                  <span className="px-2 py-1 rounded-md text-[10px] font-mono text-action-primary-bg border border-action-primary-bg/30 bg-action-primary-bg/10">
-                    <Check className="w-3 h-3 inline mr-1" />
-                    NOW
-                  </span>
-                )}
 
                 <button
                   onClick={() => void handleMove(item.episode.id, "up")}

@@ -65,12 +65,17 @@ async def start_session_v2(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    session, session_token = await podcast_service.start_listening_session_v2(
-        db,
-        user_id,
-        req.episode_id,
-        listening_mode=req.listening_mode,
-    )
+    try:
+        session, session_token = await podcast_service.start_listening_session_v2(
+            db,
+            user_id,
+            req.episode_id,
+            listening_mode=req.listening_mode,
+            playback_mode=req.playback_mode,
+            playlist_id=req.playlist_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
         "session_id": session.id,
         "session_token": session_token,

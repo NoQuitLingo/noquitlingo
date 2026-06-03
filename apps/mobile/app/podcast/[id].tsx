@@ -27,8 +27,11 @@ import {
 } from "@lumoralingo/store";
 import {
   addEpisodeToPlaylist,
+  createPlaylistWithEpisode,
   getPlaylists,
+  type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
+import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
@@ -82,6 +85,17 @@ export default function PodcastDetailScreen() {
   const [favoriteLoading, setFavoriteLoading] = useState<
     Record<number, boolean>
   >({});
+  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const [playlistTargetEpisodeId, setPlaylistTargetEpisodeId] = useState<
+    number | null
+  >(null);
+  const [playlistSaving, setPlaylistSaving] = useState(false);
+  const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
+  const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
+    "success" | "error" | "info"
+  >("success");
+  const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
+  const playlistCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { ids: favoriteIds } = useFavoriteEpisodeIds(podcastQueryOptions);
   const favoriteIdSet = useMemo(
     () => new Set(Array.isArray(favoriteIds) ? favoriteIds : []),
@@ -176,6 +190,10 @@ export default function PodcastDetailScreen() {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (playlistCloseTimer.current) {
+        clearTimeout(playlistCloseTimer.current);
+        playlistCloseTimer.current = null;
+      }
     };
   }, []);
 
@@ -293,29 +311,90 @@ export default function PodcastDetailScreen() {
   };
 
   const handleAddToPlaylist = async (episodeId: number) => {
-    const playlists = await getPlaylists();
-    if (playlists.length === 0) {
-      Alert.alert(
-        "No playlists",
-        "Create a playlist first from Podcast > Playlists.",
-      );
-      return;
+    if (playlistCloseTimer.current) {
+      clearTimeout(playlistCloseTimer.current);
+      playlistCloseTimer.current = null;
     }
+    setPlaylistTargetEpisodeId(episodeId);
+    setPlaylistFeedback(null);
+    setPlaylistFeedbackTone("success");
+    setPlaylists(await getPlaylists());
+    setPlaylistModalOpen(true);
+  };
 
-    Alert.alert(
-      "Add to playlist",
-      "Choose destination",
-      [
-        ...playlists.slice(0, 6).map((playlist) => ({
-          text: playlist.name,
-          onPress: async () => {
-            await addEpisodeToPlaylist(playlist.id, episodeId);
-          },
-        })),
-        { text: "Cancel", style: "cancel" as const },
-      ],
-      { cancelable: true },
-    );
+  const handleClosePlaylistModal = () => {
+    if (playlistCloseTimer.current) {
+      clearTimeout(playlistCloseTimer.current);
+      playlistCloseTimer.current = null;
+    }
+    setPlaylistFeedback(null);
+    setPlaylistModalOpen(false);
+  };
+
+  const schedulePlaylistModalClose = () => {
+    if (playlistCloseTimer.current) {
+      clearTimeout(playlistCloseTimer.current);
+    }
+    playlistCloseTimer.current = setTimeout(() => {
+      setPlaylistFeedback(null);
+      setPlaylistModalOpen(false);
+      playlistCloseTimer.current = null;
+    }, 650);
+  };
+
+  const handleSelectPlaylist = async (playlistId: string) => {
+    if (playlistSaving || playlistTargetEpisodeId == null) return;
+
+    try {
+      setPlaylistSaving(true);
+      const latestPlaylists = await getPlaylists();
+      const existingPlaylist = latestPlaylists.find(
+        (playlist) => playlist.id === playlistId,
+      );
+      const alreadyAdded = existingPlaylist?.items.some(
+        (item) => item.episodeId === playlistTargetEpisodeId,
+      );
+      if (existingPlaylist && alreadyAdded) {
+        setPlaylists(latestPlaylists);
+        setPlaylistFeedbackTone("info");
+        setPlaylistFeedback(`Already in ${existingPlaylist.name}`);
+        return;
+      }
+
+      const playlist = await addEpisodeToPlaylist(
+        playlistId,
+        playlistTargetEpisodeId,
+      );
+      setPlaylists(await getPlaylists());
+      setPlaylistFeedbackTone("success");
+      setPlaylistFeedback(`Added to ${playlist.name}`);
+      schedulePlaylistModalClose();
+    } catch (e) {
+      console.error(e);
+      setPlaylistFeedbackTone("error");
+      setPlaylistFeedback("Could not add this episode. Try again.");
+    } finally {
+      setPlaylistSaving(false);
+    }
+  };
+
+  const handleCreatePlaylistFromModal = async (name: string) => {
+    if (playlistSaving || playlistTargetEpisodeId == null) return;
+
+    try {
+      setPlaylistSaving(true);
+      const playlist = await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
+      setPlaylists(await getPlaylists());
+      setPlaylistFeedbackTone("success");
+      setPlaylistFeedback(`Added to ${playlist.name}`);
+      schedulePlaylistModalClose();
+    } catch (e) {
+      console.error(e);
+      setPlaylistFeedbackTone("error");
+      setPlaylistFeedback("Could not create the playlist. Try again.");
+    } finally {
+      setPlaylistSaving(false);
+    }
   };
 
   const handleToggleFavorite = async (
@@ -397,6 +476,17 @@ export default function PodcastDetailScreen() {
         favoriteLoading={favoriteLoading}
         onToggleFavorite={handleToggleFavorite}
         onAddToPlaylist={handleAddToPlaylist}
+      />
+      <PodcastPlaylistModal
+        visible={playlistModalOpen}
+        episodeId={playlistTargetEpisodeId ?? undefined}
+        playlists={playlists}
+        isSaving={playlistSaving}
+        feedbackMessage={playlistFeedback}
+        feedbackTone={playlistFeedbackTone}
+        onClose={handleClosePlaylistModal}
+        onCreatePlaylist={handleCreatePlaylistFromModal}
+        onSelectPlaylist={handleSelectPlaylist}
       />
     </SafeAreaView>
   );

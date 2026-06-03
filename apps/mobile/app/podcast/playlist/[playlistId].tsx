@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -19,7 +19,8 @@ import {
   Pencil,
   Check,
 } from "lucide-react-native";
-import { podcastApi } from "@lumoralingo/api";
+import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { usePodcastStore, selectCurrentEpisode } from "@lumoralingo/store";
 import {
   getPlaylistById,
   moveEpisodeInPlaylist,
@@ -27,9 +28,11 @@ import {
   renamePlaylist,
   type PodcastPlaylist,
 } from "../../../src/utils/podcastPlaylists";
+import { audioService } from "../../../src/services/AudioService";
 import {
   STYLE_BORDER_BOTTOM_DEFAULT,
   STYLE_BORDER_DEFAULT,
+  STYLE_CURRENT_EPISODE_CARD,
   STYLE_TINT_PRIMARY,
 } from "../../../src/components/podcast/podcastStyles";
 import { surfaceStyles } from "../../../src/styles/surfaces";
@@ -40,11 +43,7 @@ const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
 
 interface EpisodeBatchItem {
-  episode: {
-    id: number;
-    title: string;
-    image_url?: string | null;
-  };
+  episode: PodcastEpisode;
   feed: {
     id: number;
     title: string;
@@ -53,11 +52,17 @@ interface EpisodeBatchItem {
 }
 
 export default function PodcastPlaylistDetailScreen() {
-  const { playlistId = "" } = useLocalSearchParams<{ playlistId: string }>();
+  const { playlistId = "", resume_episode } = useLocalSearchParams<{
+    playlistId: string;
+    resume_episode?: string;
+  }>();
   const router = useRouter();
+  const currentEpisode = usePodcastStore(selectCurrentEpisode);
+  const autoResumeKeyRef = useRef<string | null>(null);
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
+  const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [itemsLoading, setItemsLoading] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState("");
 
@@ -65,10 +70,26 @@ export default function PodcastPlaylistDetailScreen() {
     () => playlist?.items.map((item) => item.episodeId) ?? [],
     [playlist],
   );
+  const resumeEpisodeId = useMemo(() => {
+    if (!resume_episode) return null;
+    const parsed = Number(resume_episode);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }, [resume_episode]);
 
   const loadPlaylist = useCallback(async () => {
-    const current = await getPlaylistById(playlistId);
-    setPlaylist(current);
+    setPlaylistLoaded(false);
+    try {
+      const current = await getPlaylistById(playlistId);
+      setItems([]);
+      setItemsLoading(Boolean(current?.items.length));
+      setPlaylist(current);
+    } catch {
+      setItems([]);
+      setItemsLoading(false);
+      setPlaylist(null);
+    } finally {
+      setPlaylistLoaded(true);
+    }
   }, [playlistId]);
 
   useEffect(() => {
@@ -79,11 +100,11 @@ export default function PodcastPlaylistDetailScreen() {
     const loadItems = async () => {
       if (!playlist || episodeIds.length === 0) {
         setItems([]);
-        setLoading(false);
+        setItemsLoading(false);
         return;
       }
 
-      setLoading(true);
+      setItemsLoading(true);
       try {
         const data = (await podcastApi.getEpisodesBatch(
           episodeIds,
@@ -97,7 +118,7 @@ export default function PodcastPlaylistDetailScreen() {
         );
         setItems(sorted);
       } finally {
-        setLoading(false);
+        setItemsLoading(false);
       }
     };
 
@@ -127,6 +148,47 @@ export default function PodcastPlaylistDetailScreen() {
     await moveEpisodeInPlaylist(playlist.id, episodeId, direction);
     await refresh();
   };
+
+  const handlePlayFromItem = useCallback(async (
+    item: EpisodeBatchItem,
+    startPosition?: number,
+  ) => {
+    if (!playlist) return;
+    await audioService.playEpisode(item.episode, startPosition, "normal", {
+      mode: "playlist",
+      playlistId: playlist.id,
+      playlistName: playlist.name,
+      queue: items.map((entry) => entry.episode),
+    });
+    router.push({
+      pathname: "/podcast/player",
+      params: { episodeId: item.episode.id.toString() },
+    });
+  }, [items, playlist, router]);
+
+  useEffect(() => {
+    if (!playlist || itemsLoading || !resumeEpisodeId || items.length === 0) return;
+    const resumeKey = `${playlist.id}:${resumeEpisodeId}`;
+    if (autoResumeKeyRef.current === resumeKey) return;
+
+    const item = items.find((entry) => entry.episode.id === resumeEpisodeId);
+    if (!item) return;
+
+    autoResumeKeyRef.current = resumeKey;
+    void handlePlayFromItem(item, undefined);
+  }, [handlePlayFromItem, items, itemsLoading, playlist, resumeEpisodeId]);
+
+  if (!playlistLoaded) {
+    return (
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas items-center justify-center px-6"
+        style={surfaceStyles.page}
+      >
+        <ActivityIndicator size="large" color={ICON_PRIMARY} />
+        <Text className="text-text-secondary mt-4">Loading playlist...</Text>
+      </SafeAreaView>
+    );
+  }
 
   if (!playlist) {
     return (
@@ -161,18 +223,20 @@ export default function PodcastPlaylistDetailScreen() {
         <Text className="text-text-primary font-bold flex-1" numberOfLines={1}>
           {playlist.name}
         </Text>
-        <TouchableOpacity
-          onPress={() => {
-            setRenameValue(playlist.name);
-            setRenameOpen(true);
-          }}
-          className="p-2"
-        >
-          <Pencil size={16} color={ICON_MUTED} />
-        </TouchableOpacity>
+        {!playlist.isDefault && (
+          <TouchableOpacity
+            onPress={() => {
+              setRenameValue(playlist.name);
+              setRenameOpen(true);
+            }}
+            className="p-2"
+          >
+            <Pencil size={16} color={ICON_MUTED} />
+          </TouchableOpacity>
+        )}
       </View>
 
-      {loading ? (
+      {itemsLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={ICON_PRIMARY} />
         </View>
@@ -186,54 +250,65 @@ export default function PodcastPlaylistDetailScreen() {
               <Text className="text-text-muted">This playlist is empty.</Text>
             </View>
           }
-          renderItem={({ item, index }) => (
-            <View
-              className="bg-surface-card border border-border-default rounded-xl p-3 mb-3 flex-row items-center"
-              style={STYLE_BORDER_DEFAULT}
-            >
-              <Text className="text-text-muted text-xs font-mono w-6">
-                {index + 1}
-              </Text>
-              <TouchableOpacity
-                className="flex-1"
-                onPress={() =>
-                  router.push({
-                    pathname: "/podcast/player",
-                    params: { episodeId: item.episode.id.toString() },
-                  })
-                }
-              >
-                <Text className="text-text-primary text-sm" numberOfLines={2}>
-                  {item.episode.title}
-                </Text>
-                <Text
-                  className="text-text-muted text-xs mt-1"
-                  numberOfLines={1}
-                >
-                  {item.feed.title}
-                </Text>
-              </TouchableOpacity>
+          renderItem={({ item, index }) => {
+            const isCurrent = currentEpisode?.id === item.episode.id;
 
-              <TouchableOpacity
-                onPress={() => handleMove(item.episode.id, "up")}
-                className="p-2"
+            return (
+              <View
+                className="bg-surface-card border border-border-default rounded-xl p-3 mb-3 flex-row items-center"
+                style={[
+                  STYLE_BORDER_DEFAULT,
+                  isCurrent ? STYLE_CURRENT_EPISODE_CARD : undefined,
+                ]}
               >
-                <ArrowUp size={16} color={ICON_MUTED} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => handleMove(item.episode.id, "down")}
-                className="p-2"
-              >
-                <ArrowDown size={16} color={ICON_MUTED} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => handleRemove(item.episode.id)}
-                className="p-2"
-              >
-                <Trash2 size={16} color={ICON_DANGER} />
-              </TouchableOpacity>
-            </View>
-          )}
+                <Text
+                  className={`text-xs font-mono w-6 ${
+                    isCurrent ? "text-action-primary-bg" : "text-text-muted"
+                  }`}
+                >
+                  {index + 1}
+                </Text>
+                <TouchableOpacity
+                  className="flex-1"
+                  onPress={() => void handlePlayFromItem(item, 0)}
+                >
+                  <Text
+                    className={`text-sm ${
+                      isCurrent ? "text-action-primary-bg" : "text-text-primary"
+                    }`}
+                    numberOfLines={2}
+                  >
+                    {item.episode.title}
+                  </Text>
+                  <Text
+                    className="text-text-muted text-xs mt-1"
+                    numberOfLines={1}
+                  >
+                    {item.feed.title}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => handleMove(item.episode.id, "up")}
+                  className="p-2"
+                >
+                  <ArrowUp size={16} color={ICON_MUTED} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handleMove(item.episode.id, "down")}
+                  className="p-2"
+                >
+                  <ArrowDown size={16} color={ICON_MUTED} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handleRemove(item.episode.id)}
+                  className="p-2"
+                >
+                  <Trash2 size={16} color={ICON_DANGER} />
+                </TouchableOpacity>
+              </View>
+            );
+          }}
         />
       )}
 

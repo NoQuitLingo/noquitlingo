@@ -1133,6 +1133,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/play-queue/episodes/{episode_id}/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append Episode To Play Queue For Play */
+        post: operations["append_episode_to_play_queue_for_play_api_podcast_play_queue_episodes__episode_id__play_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/playlists/{playlist_id}": {
         parameters: {
             query?: never;
@@ -1321,6 +1338,23 @@ export interface paths {
         options?: never;
         /** Download Episode Head */
         head: operations["download_episode_head_api_podcast_episode__episode_id__download_head"];
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/episode/{episode_id}/playback-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Podcast Playback Token */
+        get: operations["get_podcast_playback_token_api_podcast_episode__episode_id__playback_token_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -5686,6 +5720,14 @@ export interface components {
              * @enum {string}
              */
             listening_mode: "normal" | "intensive";
+            /**
+             * Playback Mode
+             * @default single
+             * @enum {string}
+             */
+            playback_mode: "single" | "playlist";
+            /** Playlist Id */
+            playlist_id?: string | null;
         };
         /** ListeningSessionStartV2Response */
         ListeningSessionStartV2Response: {
@@ -6064,6 +6106,11 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
             /**
              * Created At
              * Format: date-time
@@ -9663,6 +9710,37 @@ export interface operations {
             };
         };
     };
+    append_episode_to_play_queue_for_play_api_podcast_play_queue_episodes__episode_id__play_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaylistResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_podcast_playlist_api_podcast_playlists__playlist_id__get: {
         parameters: {
             query?: never;
@@ -10082,12 +10160,18 @@ export interface operations {
     };
     download_episode_api_podcast_episode__episode_id__download_get: {
         parameters: {
-            query?: never;
+            query?: {
+                token?: string | null;
+                access_token?: string | null;
+                media_token?: string | null;
+            };
             header?: never;
             path: {
                 episode_id: number;
             };
-            cookie?: never;
+            cookie?: {
+                refresh_token?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -10113,12 +10197,54 @@ export interface operations {
     };
     download_episode_head_api_podcast_episode__episode_id__download_head: {
         parameters: {
-            query?: never;
+            query?: {
+                token?: string | null;
+                access_token?: string | null;
+                media_token?: string | null;
+            };
             header?: never;
             path: {
                 episode_id: number;
             };
-            cookie?: never;
+            cookie?: {
+                refresh_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_podcast_playback_token_api_podcast_episode__episode_id__playback_token_get: {
+        parameters: {
+            query?: {
+                token?: string | null;
+                access_token?: string | null;
+            };
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: {
+                refresh_token?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -13008,6 +13134,9 @@ export interface operations {
                 word: string;
                 limit?: number;
                 exclude_sentence?: string | null;
+                source_type?: string | null;
+                source_id?: string | null;
+                scope?: "all" | "current_book";
             };
             header?: never;
             path?: never;

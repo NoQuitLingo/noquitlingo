@@ -35,6 +35,9 @@ from app.services.content.podcast.podcast_feed_service import (
 from app.services.content.podcast.podcast_playback_state_service import (
     PodcastPlaybackStateService,
 )
+from app.services.content.podcast.podcast_playback_context_service import (
+    podcast_playback_context_service,
+)
 from app.services.content.podcast.podcast_session_service import PodcastSessionService
 from app.services.content.podcast.podcast_trending import podcast_trending_service
 
@@ -667,7 +670,23 @@ class PodcastService:
         user_id: str,
         episode_id: int,
         listening_mode: str = "normal",
+        playback_mode: str = "single",
+        playlist_id: str | None = None,
     ) -> Tuple[PodcastListeningSession, str]:
+        if listening_mode == "normal":
+            if playback_mode == "playlist" and playlist_id:
+                await podcast_playback_context_service.record_playlist_playback(
+                    db,
+                    user_id=user_id,
+                    playlist_id=playlist_id,
+                    episode_id=episode_id,
+                )
+            else:
+                await podcast_playback_context_service.record_single_playback(
+                    db,
+                    user_id=user_id,
+                    episode_id=episode_id,
+                )
         return await self.sessions.start_listening_session_v2(
             db=db,
             user_id=user_id,

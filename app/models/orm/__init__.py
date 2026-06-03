@@ -42,6 +42,7 @@ from app.models.learning.content_review_orm import (
 from app.models.aui.aui_orm import AUIInputRecord
 from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
+    PodcastPlaybackContext,
     PodcastPlaylist,
     PodcastPlaylistItem,
 )
@@ -84,6 +85,7 @@ __all__ = [
     "ContentReviewSession",
     "AUIInputRecord",
     "PodcastEpisodeProgress",
+    "PodcastPlaybackContext",
     "PodcastPlaylist",
     "PodcastPlaylistItem",
 ]

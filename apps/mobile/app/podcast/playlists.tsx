@@ -3,20 +3,20 @@ import {
   View,
   Text,
   TouchableOpacity,
-  FlatList,
   TextInput,
   Modal,
   StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { ChevronLeft, Plus, ListMusic, Trash2, X } from "lucide-react-native";
+import { ChevronLeft, Plus, X } from "lucide-react-native";
 import {
   createPlaylist,
   deletePlaylist,
   getPlaylists,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
+import { PodcastPlaylistList } from "../../src/features/podcast/PodcastPlaylistList";
 import {
   STYLE_BORDER_BOTTOM_DEFAULT,
   STYLE_BORDER_DEFAULT,
@@ -26,7 +26,6 @@ import {
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 
-const ICON_DANGER = colorTokens.status.error;
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -91,41 +90,10 @@ export default function PodcastPlaylistsScreen() {
         </TouchableOpacity>
       </View>
 
-      <FlatList
-        data={playlists}
-        keyExtractor={(item) => item.id}
+      <PodcastPlaylistList
+        playlists={playlists}
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
-        ListEmptyComponent={
-          <View className="items-center py-20">
-            <ListMusic size={40} color={ICON_MUTED} />
-            <Text className="text-text-muted mt-3">No playlists yet</Text>
-          </View>
-        }
-        renderItem={({ item }) => (
-          <View
-            className="bg-surface-card border border-border-default rounded-xl p-4 mb-3 flex-row items-center"
-            style={STYLE_BORDER_DEFAULT}
-          >
-            <TouchableOpacity
-              className="flex-1"
-              onPress={() => router.push(`/podcast/playlist/${item.id}`)}
-            >
-              <Text className="text-text-primary font-bold" numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text className="text-text-muted text-xs mt-1">
-                {item.items.length} episodes
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              className="p-2"
-              onPress={() => setDeleteTarget(item)}
-            >
-              <Trash2 size={16} color={ICON_DANGER} />
-            </TouchableOpacity>
-          </View>
-        )}
+        onDeletePlaylist={setDeleteTarget}
       />
 
       <Modal visible={createOpen} transparent animationType="fade">

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ListMusic, Plus, Trash2 } from "lucide-react";
+import { ListMusic, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
+import * as podcastApi from "../../api/podcast";
+import { usePodcast } from "../../context/PodcastContext";
 import {
   createPlaylist,
   deletePlaylist,
@@ -11,9 +13,36 @@ import {
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 
+interface EpisodeBatchItem {
+  episode: {
+    id: number;
+    title: string;
+    audio_url: string;
+    image_url?: string | null;
+    artwork?: {
+      thumbnail_url?: string | null;
+      image_url?: string | null;
+      version?: string | null;
+    } | null;
+    published_at?: string | null;
+    position_seconds?: number;
+  };
+  feed: {
+    id: number;
+    title: string;
+    image_url?: string | null;
+    artwork?: {
+      thumbnail_url?: string | null;
+      image_url?: string | null;
+      version?: string | null;
+    } | null;
+  };
+}
+
 export default function PodcastPlaylistsView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const { playEpisode } = usePodcast();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -21,6 +50,7 @@ export default function PodcastPlaylistsView() {
   const [deleteTarget, setDeleteTarget] = useState<PodcastPlaylist | null>(
     null,
   );
+  const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null);
 
   const loadPlaylists = useCallback(async () => {
     try {
@@ -60,6 +90,43 @@ export default function PodcastPlaylistsView() {
     addToast("Playlist deleted", "info");
   }
 
+  async function handlePlayFromTop(playlist: PodcastPlaylist) {
+    if (playingPlaylistId || playlist.items.length === 0) return;
+
+    try {
+      setPlayingPlaylistId(playlist.id);
+      const episodeIds = playlist.items.map((item) => item.episodeId);
+      const data = (await podcastApi.getEpisodesBatch(
+        episodeIds,
+      )) as EpisodeBatchItem[];
+      const indexMap = new Map<number, number>();
+      episodeIds.forEach((id, index) => indexMap.set(id, index));
+      const sorted = [...data].sort(
+        (a, b) =>
+          (indexMap.get(a.episode.id) ?? Number.MAX_SAFE_INTEGER) -
+          (indexMap.get(b.episode.id) ?? Number.MAX_SAFE_INTEGER),
+      );
+      const firstItem = sorted[0];
+      if (!firstItem) return;
+
+      await playEpisode(
+        firstItem.episode,
+        firstItem.feed,
+        0,
+        sorted.map((item) => ({ episode: item.episode, feed: item.feed })),
+        {
+          mode: "playlist",
+          playlistId: playlist.id,
+          playlistName: playlist.name,
+        },
+      );
+    } catch (error: unknown) {
+      addToast("Failed to play playlist: " + getErrorMessage(error), "error");
+    } finally {
+      setPlayingPlaylistId(null);
+    }
+  }
+
   return (
     <PodcastLayout title="Playlists">
       <div className="flex items-center justify-between mb-6">
@@ -96,19 +163,41 @@ export default function PodcastPlaylistsView() {
               >
                 <p className="truncate font-medium text-text-primary">
                   {playlist.name}
+                  {playlist.isDefault && (
+                    <span className="ml-2 rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-mono uppercase text-action-primary-bg">
+                      Default queue
+                    </span>
+                  )}
                 </p>
                 <p className="mt-1 text-xs text-text-muted">
                   {playlist.items.length} episodes
                 </p>
               </button>
 
-              <button
-                onClick={() => setDeleteTarget(playlist)}
-                className="p-2 rounded-lg text-status-error-fg hover:bg-status-error-fg/10"
-                title="Delete playlist"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {playlist.items.length > 0 && (
+                <button
+                  onClick={() => void handlePlayFromTop(playlist)}
+                  disabled={playingPlaylistId !== null}
+                  className="rounded-lg p-2 text-action-primary-bg hover:bg-action-primary-bg/10 disabled:opacity-50"
+                  title="Play from top"
+                >
+                  {playingPlaylistId === playlist.id ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Play className="w-4 h-4" />
+                  )}
+                </button>
+              )}
+
+              {!playlist.isDefault && (
+                <button
+                  onClick={() => setDeleteTarget(playlist)}
+                  className="p-2 rounded-lg text-status-error-fg hover:bg-status-error-fg/10"
+                  title="Delete playlist"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
           ))}
         </div>

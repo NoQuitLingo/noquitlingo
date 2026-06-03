@@ -1,5 +1,9 @@
 export type PodcastListeningMode = "normal" | "intensive";
 
+export type PodcastPlaybackContext =
+  | { mode: "single" }
+  | { mode: "playlist"; playlistId: string; playlistName?: string };
+
 export type PodcastListeningSnapshotReason =
   | "heartbeat"
   | "pause"
@@ -46,6 +50,7 @@ export interface PodcastSessionSnapshot {
 export interface PodcastSessionTrackerOptions {
   episodeId: number;
   listeningMode: PodcastListeningMode;
+  playbackContext?: PodcastPlaybackContext;
   getSnapshot: () => PodcastSessionSnapshot;
   onCommitted?: (response: PodcastListeningSnapshotIngestV2Response) => void;
 }
@@ -54,6 +59,7 @@ export interface PodcastSessionTrackerApi {
   startListeningSessionV2: (
     episodeId: number,
     listeningMode: PodcastListeningMode,
+    playbackContext?: PodcastPlaybackContext,
   ) => Promise<PodcastListeningSessionStartV2Response>;
   ingestListeningSessionV2: (
     payload: PodcastListeningSnapshotIngestV2Request,
@@ -66,6 +72,7 @@ export interface PodcastSessionTrackerApi {
 export class PodcastSessionTrackerCore {
   private readonly episodeId: number;
   private readonly listeningMode: PodcastListeningMode;
+  private readonly playbackContext?: PodcastPlaybackContext;
   protected readonly getSnapshot: () => PodcastSessionSnapshot;
   private readonly onCommitted?: (
     response: PodcastListeningSnapshotIngestV2Response,
@@ -82,6 +89,7 @@ export class PodcastSessionTrackerCore {
   ) {
     this.episodeId = options.episodeId;
     this.listeningMode = options.listeningMode;
+    this.playbackContext = options.playbackContext;
     this.getSnapshot = options.getSnapshot;
     this.onCommitted = options.onCommitted;
     this.api = api;
@@ -100,10 +108,13 @@ export class PodcastSessionTrackerCore {
   }
 
   async start(): Promise<PodcastListeningSessionStartV2Response> {
-    const response = await this.api.startListeningSessionV2(
-      this.episodeId,
-      this.listeningMode,
-    );
+    const response = this.playbackContext
+      ? await this.api.startListeningSessionV2(
+          this.episodeId,
+          this.listeningMode,
+          this.playbackContext,
+        )
+      : await this.api.startListeningSessionV2(this.episodeId, this.listeningMode);
     this.sessionIdValue = response.session_id;
     this.sessionTokenValue = response.session_token;
     this.seq = 0;

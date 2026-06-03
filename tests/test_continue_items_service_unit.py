@@ -7,6 +7,10 @@ from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
     PodcastFeed,
     PodcastFeedSubscription,
+    PodcastListeningSession,
+    PodcastPlaybackContext,
+    PodcastPlaylist,
+    PodcastPlaylistItem,
 )
 from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core import continue_items_service
@@ -432,6 +436,217 @@ async def test_podcast_continue_uses_backend_episode_artwork_thumbnail(db_sessio
     assert item["cover_image_url"] == (
         f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
     )
+
+
+@pytest.mark.asyncio
+async def test_podcast_continue_marks_normal_playback_single_without_context(db_session):
+    feed = PodcastFeed(
+        rss_url="https://example.com/single-continue.xml",
+        title="Single Continue Feed",
+    )
+    episode = PodcastEpisode(
+        feed=feed,
+        guid="single-continue-guid",
+        title="Single Continue Episode",
+        audio_url="https://example.com/single-continue.mp3",
+        duration_seconds=600,
+        transcript_status="none",
+    )
+    db_session.add(feed)
+    db_session.add(episode)
+    await db_session.flush()
+
+    db_session.add(PodcastFeedSubscription(user_id="u1", feed_id=feed.id))
+    db_session.add(
+        PodcastEpisodeProgress(
+            user_id="u1",
+            episode_id=episode.id,
+            position_seconds=120,
+            duration_seconds=600,
+            is_finished=False,
+            last_mode="podcast_normal",
+        )
+    )
+    await db_session.commit()
+
+    item = await _build_podcast_continue_item(db_session, "u1")
+
+    assert item is not None
+    assert item["playback_mode"] == "single"
+    assert item["path"] == f"/podcast/feed/{feed.id}?resume_episode={episode.id}"
+    assert item.get("playlist_id") is None
+    assert item.get("next_episode_id") is None
+
+
+@pytest.mark.asyncio
+async def test_podcast_continue_includes_playlist_context_and_next_episode(db_session):
+    feed = PodcastFeed(
+        rss_url="https://example.com/queue-continue.xml",
+        title="Queue Continue Feed",
+    )
+    current_episode = PodcastEpisode(
+        feed=feed,
+        guid="queue-current-guid",
+        title="Queue Current Episode",
+        audio_url="https://example.com/queue-current.mp3",
+        duration_seconds=600,
+        transcript_status="none",
+    )
+    next_episode = PodcastEpisode(
+        feed=feed,
+        guid="queue-next-guid",
+        title="Queue Next Episode",
+        audio_url="https://example.com/queue-next.mp3",
+        duration_seconds=480,
+        transcript_status="none",
+    )
+    playlist = PodcastPlaylist(
+        id="pl_queue_continue",
+        user_id="u1",
+        name="Play Queue",
+    )
+    db_session.add(feed)
+    db_session.add(current_episode)
+    db_session.add(next_episode)
+    db_session.add(playlist)
+    await db_session.flush()
+
+    db_session.add(PodcastFeedSubscription(user_id="u1", feed_id=feed.id))
+    db_session.add_all(
+        [
+            PodcastPlaylistItem(
+                playlist_id=playlist.id,
+                episode_id=current_episode.id,
+                position=0,
+            ),
+            PodcastPlaylistItem(
+                playlist_id=playlist.id,
+                episode_id=next_episode.id,
+                position=1,
+            ),
+        ]
+    )
+    db_session.add(
+        PodcastPlaybackContext(
+            user_id="u1",
+            mode="playlist",
+            playlist_id=playlist.id,
+            current_episode_id=current_episode.id,
+        )
+    )
+    db_session.add(
+        PodcastEpisodeProgress(
+            user_id="u1",
+            episode_id=current_episode.id,
+            position_seconds=120,
+            duration_seconds=600,
+            is_finished=False,
+            last_mode="podcast_normal",
+        )
+    )
+    await db_session.commit()
+
+    item = await _build_podcast_continue_item(db_session, "u1")
+
+    assert item is not None
+    assert item["playback_mode"] == "playlist"
+    assert item["playlist_id"] == playlist.id
+    assert item["playlist_name"] == "Play Queue"
+    assert item["next_episode_id"] == next_episode.id
+    assert item["next_episode_title"] == "Queue Next Episode"
+    assert item["path"] == (
+        f"/podcast/playlist/{playlist.id}?resume_episode={current_episode.id}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_podcast_continue_uses_active_context_for_replayed_finished_episode(
+    db_session,
+):
+    feed = PodcastFeed(
+        rss_url="https://example.com/replayed-finished.xml",
+        title="Replay Feed",
+    )
+    old_episode = PodcastEpisode(
+        feed=feed,
+        guid="replay-old-guid",
+        title="Old Continue Episode",
+        audio_url="https://example.com/replay-old.mp3",
+        duration_seconds=600,
+        transcript_status="none",
+    )
+    replayed_episode = PodcastEpisode(
+        feed=feed,
+        guid="replay-current-guid",
+        title="Replayed Finished Episode",
+        audio_url="https://example.com/replay-current.mp3",
+        duration_seconds=600,
+        transcript_status="none",
+    )
+    playlist = PodcastPlaylist(
+        id="pl_replayed_finished",
+        user_id="u1",
+        name="Play Queue",
+    )
+    now = datetime(2026, 6, 2, 14, 0, tzinfo=UTC)
+    db_session.add_all([feed, old_episode, replayed_episode, playlist])
+    await db_session.flush()
+
+    db_session.add(PodcastFeedSubscription(user_id="u1", feed_id=feed.id))
+    db_session.add_all(
+        [
+            PodcastPlaylistItem(
+                playlist_id=playlist.id,
+                episode_id=replayed_episode.id,
+                position=0,
+            ),
+            PodcastPlaybackContext(
+                user_id="u1",
+                mode="playlist",
+                playlist_id=playlist.id,
+                current_episode_id=replayed_episode.id,
+                updated_at=now,
+            ),
+            PodcastListeningSession(
+                user_id="u1",
+                episode_id=replayed_episode.id,
+                listening_mode="normal",
+                tracking_version=2,
+                session_token_hash="hash",
+                started_at=now,
+                last_server_ts=now,
+                last_position_seconds=156,
+                last_is_playing=False,
+                last_playback_rate=1,
+            ),
+            PodcastEpisodeProgress(
+                user_id="u1",
+                episode_id=old_episode.id,
+                position_seconds=120,
+                duration_seconds=600,
+                is_finished=False,
+                last_mode="podcast_normal",
+                last_synced_at=datetime(2026, 6, 2, 13, 0, tzinfo=UTC),
+            ),
+            PodcastEpisodeProgress(
+                user_id="u1",
+                episode_id=replayed_episode.id,
+                position_seconds=156,
+                duration_seconds=600,
+                is_finished=True,
+                last_mode="podcast_normal",
+                last_synced_at=now,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    item = await _build_podcast_continue_item(db_session, "u1")
+
+    assert item is not None
+    assert item["content_id"] == str(replayed_episode.id)
+    assert item["playback_mode"] == "playlist"
+    assert item["playlist_id"] == playlist.id
 
 
 @pytest.mark.asyncio

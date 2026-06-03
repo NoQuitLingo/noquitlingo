@@ -289,6 +289,38 @@ class PodcastPlaylistItem(Base):
     episode: Mapped["PodcastEpisode"] = relationship("PodcastEpisode")
 
 
+class PodcastPlaybackContext(Base):
+    """Per-user podcast playback mode for Continue Learning queue resume."""
+
+    __tablename__ = "podcast_playback_contexts"
+    __table_args__ = (
+        Index("idx_podcast_playback_context_playlist", "playlist_id"),
+        Index("idx_podcast_playback_context_episode", "current_episode_id"),
+    )
+
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    mode: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="single",
+        server_default="single",
+    )
+    playlist_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("podcast_playlists.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    current_episode_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("podcast_episodes.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
 class PodcastListeningSession(Base):
     """
     Tracks listening sessions for performance metrics and analytics.

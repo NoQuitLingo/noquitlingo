@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
 from typing import Iterable
 from uuid import uuid4
 
@@ -16,9 +17,20 @@ from app.models.content.podcast_orm import (
 )
 
 
+DEFAULT_PLAYLIST_NAME = "Play Queue"
+PLAY_QUEUE_MAX_ITEMS = 100
+
+
 class PodcastPlaylistService:
     def _new_playlist_id(self) -> str:
         return f"pl_{uuid4().hex}"
+
+    def _default_playlist_id(self, user_id: str) -> str:
+        digest = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:32]
+        return f"pl_default_queue_{digest}"
+
+    def _is_default_playlist_id(self, user_id: str, playlist_id: str) -> bool:
+        return playlist_id == self._default_playlist_id(user_id)
 
     def _normalize_name(self, name: str) -> str:
         trimmed = name.strip()
@@ -61,11 +73,44 @@ class PodcastPlaylistService:
         )
         return set(result.scalars().all())
 
-    def _serialize_playlist(self, playlist: PodcastPlaylist) -> dict:
+    async def ensure_default_playlist(
+        self,
+        db: AsyncSession,
+        user_id: str,
+    ) -> PodcastPlaylist:
+        playlist_id = self._default_playlist_id(user_id)
+        playlist = await self._load_playlist(db, user_id, playlist_id)
+        if playlist is not None:
+            if playlist.name != DEFAULT_PLAYLIST_NAME:
+                playlist.name = DEFAULT_PLAYLIST_NAME
+                playlist.updated_at = utc_now()
+                await db.commit()
+                reloaded = await self._load_playlist(db, user_id, playlist_id)
+                assert reloaded is not None
+                return reloaded
+            return playlist
+
+        now = utc_now()
+        playlist = PodcastPlaylist(
+            id=playlist_id,
+            user_id=user_id,
+            name=DEFAULT_PLAYLIST_NAME,
+            created_at=now,
+            updated_at=now,
+            items=[],
+        )
+        db.add(playlist)
+        await db.commit()
+        reloaded = await self._load_playlist(db, user_id, playlist_id)
+        assert reloaded is not None
+        return reloaded
+
+    def _serialize_playlist(self, playlist: PodcastPlaylist, user_id: str) -> dict:
         items = sorted(playlist.items, key=lambda item: item.position)
         return {
             "id": playlist.id,
             "name": playlist.name,
+            "is_default": self._is_default_playlist_id(user_id, playlist.id),
             "created_at": playlist.created_at,
             "updated_at": playlist.updated_at,
             "items": [
@@ -78,6 +123,7 @@ class PodcastPlaylistService:
         }
 
     async def list_playlists(self, db: AsyncSession, user_id: str) -> list[dict]:
+        await self.ensure_default_playlist(db, user_id)
         result = await db.execute(
             select(PodcastPlaylist)
             .options(selectinload(PodcastPlaylist.items))
@@ -87,7 +133,10 @@ class PodcastPlaylistService:
                 PodcastPlaylist.created_at.desc(),
             )
         )
-        return [self._serialize_playlist(item) for item in result.scalars().all()]
+        serialized = [
+            self._serialize_playlist(item, user_id) for item in result.scalars().all()
+        ]
+        return sorted(serialized, key=lambda item: not item["is_default"])
 
     async def get_playlist(
         self,
@@ -98,7 +147,7 @@ class PodcastPlaylistService:
         playlist = await self._load_playlist(db, user_id, playlist_id)
         if playlist is None:
             return None
-        return self._serialize_playlist(playlist)
+        return self._serialize_playlist(playlist, user_id)
 
     async def create_playlist(
         self,
@@ -122,7 +171,7 @@ class PodcastPlaylistService:
         await db.commit()
         reloaded = await self._load_playlist(db, user_id, playlist.id)
         assert reloaded is not None
-        return self._serialize_playlist(reloaded)
+        return self._serialize_playlist(reloaded, user_id)
 
     async def rename_playlist(
         self,
@@ -134,12 +183,14 @@ class PodcastPlaylistService:
         playlist = await self._load_playlist(db, user_id, playlist_id)
         if playlist is None:
             return None
+        if self._is_default_playlist_id(user_id, playlist_id):
+            raise ValueError("Cannot rename the default playlist")
         playlist.name = self._normalize_name(name)
         playlist.updated_at = utc_now()
         await db.commit()
         reloaded = await self._load_playlist(db, user_id, playlist_id)
         assert reloaded is not None
-        return self._serialize_playlist(reloaded)
+        return self._serialize_playlist(reloaded, user_id)
 
     async def delete_playlist(
         self,
@@ -150,6 +201,8 @@ class PodcastPlaylistService:
         playlist = await self._load_playlist(db, user_id, playlist_id)
         if playlist is None:
             return False
+        if self._is_default_playlist_id(user_id, playlist_id):
+            raise ValueError("Cannot delete the default playlist")
         await db.delete(playlist)
         await db.commit()
         return True
@@ -168,7 +221,7 @@ class PodcastPlaylistService:
 
         items = sorted(playlist.items, key=lambda item: item.position)
         if any(item.episode_id == episode_id for item in items):
-            return self._serialize_playlist(playlist)
+            return self._serialize_playlist(playlist, user_id)
 
         playlist.items.append(
             PodcastPlaylistItem(
@@ -182,7 +235,54 @@ class PodcastPlaylistService:
         await db.commit()
         reloaded = await self._load_playlist(db, user_id, playlist_id)
         assert reloaded is not None
-        return self._serialize_playlist(reloaded)
+        return self._serialize_playlist(reloaded, user_id)
+
+    async def append_episode_to_play_queue_for_play(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        episode_id: int,
+    ) -> dict | None:
+        playlist = await self.ensure_default_playlist(db, user_id)
+        if not await self._episode_exists(db, episode_id):
+            return None
+
+        now = utc_now()
+        items = sorted(playlist.items, key=lambda item: item.position)
+        target = next((item for item in items if item.episode_id == episode_id), None)
+        remaining = [item for item in items if item.episode_id != episode_id]
+
+        for index, item in enumerate(remaining):
+            item.position = index
+
+        if target is None:
+            target = PodcastPlaylistItem(
+                playlist_id=playlist.id,
+                episode_id=episode_id,
+                position=len(remaining),
+                added_at=now,
+            )
+            playlist.items.append(target)
+        else:
+            target.position = len(remaining)
+            target.added_at = now
+
+        queue_items = [*remaining, target]
+        overflow_count = max(0, len(queue_items) - PLAY_QUEUE_MAX_ITEMS)
+        for stale_item in queue_items[:overflow_count]:
+            await db.delete(stale_item)
+            if stale_item in playlist.items:
+                playlist.items.remove(stale_item)
+
+        kept_items = queue_items[overflow_count:]
+        for index, item in enumerate(kept_items):
+            item.position = index
+
+        playlist.updated_at = now
+        await db.commit()
+        reloaded = await self._load_playlist(db, user_id, playlist.id)
+        assert reloaded is not None
+        return self._serialize_playlist(reloaded, user_id)
 
     async def remove_episode(
         self,
@@ -200,7 +300,7 @@ class PodcastPlaylistService:
             None,
         )
         if target is None:
-            return self._serialize_playlist(playlist)
+            return self._serialize_playlist(playlist, user_id)
 
         await db.delete(target)
         playlist.items.remove(target)
@@ -211,7 +311,7 @@ class PodcastPlaylistService:
         await db.commit()
         reloaded = await self._load_playlist(db, user_id, playlist_id)
         assert reloaded is not None
-        return self._serialize_playlist(reloaded)
+        return self._serialize_playlist(reloaded, user_id)
 
     async def move_episode(
         self,
@@ -233,7 +333,7 @@ class PodcastPlaylistService:
             return None
         next_index = index - 1 if direction == "up" else index + 1
         if next_index < 0 or next_index >= len(items):
-            return self._serialize_playlist(playlist)
+            return self._serialize_playlist(playlist, user_id)
 
         items[index].position, items[next_index].position = (
             items[next_index].position,
@@ -243,7 +343,7 @@ class PodcastPlaylistService:
         await db.commit()
         reloaded = await self._load_playlist(db, user_id, playlist_id)
         assert reloaded is not None
-        return self._serialize_playlist(reloaded)
+        return self._serialize_playlist(reloaded, user_id)
 
     async def import_playlists(
         self,
@@ -303,7 +403,7 @@ class PodcastPlaylistService:
             await db.flush()
             reloaded = await self._load_playlist(db, user_id, playlist.id)
             assert reloaded is not None
-            imported.append(self._serialize_playlist(reloaded))
+            imported.append(self._serialize_playlist(reloaded, user_id))
 
         await db.commit()
         return imported

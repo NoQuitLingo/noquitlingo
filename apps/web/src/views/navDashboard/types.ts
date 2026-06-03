@@ -148,6 +148,11 @@ export interface ContinueApiItem {
   path: string;
   source_collection_id?: CollectionId;
   source_card_id?: string;
+  playback_mode?: "single" | "playlist" | null;
+  playlist_id?: string | null;
+  playlist_name?: string | null;
+  next_episode_id?: number | null;
+  next_episode_title?: string | null;
 }
 
 export interface SourceCard {
