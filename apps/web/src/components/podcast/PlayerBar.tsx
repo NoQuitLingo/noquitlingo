@@ -17,7 +17,7 @@ import {
   ChevronLeft,
   ListMusic,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { isAuthRoutePath, shouldRenderPlayerBar } from "./playerBarVisibility";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
@@ -215,7 +215,7 @@ function CurrentPodcastListPanel({
   onSelect: (item: PodcastCurrentListItem) => void;
 }) {
   return (
-    <div className={className}>
+    <div className={className} role="dialog" aria-label="Current podcast list">
       <div className="flex items-center justify-between border-b border-border-default/70 bg-surface-raised/70 px-3 py-2">
         <div className="min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-wider text-action-primary-bg">
@@ -367,6 +367,7 @@ export function PlayerBarSurface({
   const [mobileHubView, setMobileHubView] = useState<MobileHubView>(
     initialMobileHubView,
   );
+  const currentListLoadSeqRef = useRef(0);
 
   const [isHoveringProgress, setIsHoveringProgress] = useState(false);
   const episode = currentEpisode;
@@ -396,9 +397,58 @@ export function PlayerBarSurface({
     }
   };
 
+  const loadCurrentListForPanel = async ({
+    openAfterLoad,
+    showLoading,
+  }: {
+    openAfterLoad: boolean;
+    showLoading: boolean;
+  }) => {
+    const requestSeq = currentListLoadSeqRef.current + 1;
+    currentListLoadSeqRef.current = requestSeq;
+    if (showLoading) {
+      setIsCurrentListLoading(true);
+    }
+    setCurrentListError(null);
+    try {
+      const list = await loadCurrentList();
+      if (currentListLoadSeqRef.current !== requestSeq) return;
+      setCurrentList(list);
+      if (openAfterLoad) {
+        setIsCurrentListOpen(true);
+      }
+    } catch (error: unknown) {
+      if (currentListLoadSeqRef.current !== requestSeq) return;
+      if (showLoading || !currentList) {
+        setCurrentListError(
+          error instanceof Error ? error.message : "Failed to load current list",
+        );
+      }
+      if (openAfterLoad) {
+        setIsCurrentListOpen(true);
+      }
+    } finally {
+      if (currentListLoadSeqRef.current === requestSeq) {
+        setIsCurrentListLoading(false);
+      }
+    }
+  };
+
   const handleOpenCurrentList = () => {
-    setIsCurrentListOpen((open) => !open);
+    if (isCurrentListOpen) {
+      setIsCurrentListOpen(false);
+      return;
+    }
     setShowSpeedMenu(false);
+    if (currentList) {
+      setIsCurrentListOpen(true);
+      void loadCurrentListForPanel({ openAfterLoad: false, showLoading: false });
+      return;
+    }
+    if (isCurrentListLoading) {
+      return;
+    }
+    void loadCurrentListForPanel({ openAfterLoad: true, showLoading: true });
   };
 
   const handleSelectCurrentListItem = async (item: PodcastCurrentListItem) => {
@@ -420,38 +470,6 @@ export function PlayerBarSurface({
   useEffect(() => {
     setShowSpeedMenu(false);
   }, [pathname]);
-
-  useEffect(() => {
-    if (!isCurrentListOpen) {
-      return;
-    }
-
-    let cancelled = false;
-    setIsCurrentListLoading(true);
-    setCurrentListError(null);
-    void loadCurrentList()
-      .then((list) => {
-        if (!cancelled) {
-          setCurrentList(list);
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setCurrentListError(
-            error instanceof Error ? error.message : "Failed to load current list",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsCurrentListLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isCurrentListOpen, loadCurrentList]);
 
   useEffect(() => {
     if (!isAuthRoute) {
