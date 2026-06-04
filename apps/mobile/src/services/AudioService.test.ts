@@ -57,6 +57,7 @@ vi.mock("@lumoralingo/api", () => ({
       startV2: vi.fn(),
       ingestV2: vi.fn(),
       endV2: vi.fn(),
+      getCurrentList: vi.fn(),
       getCurrentListNext: vi.fn(),
     },
     syncPosition: vi.fn(),
@@ -196,6 +197,23 @@ describe("AudioService playback state", () => {
     vi.mocked((podcastApi.session as any).getCurrentListNext).mockResolvedValue(
       null,
     );
+    vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+      current_episode: {
+        episode: {
+          id: -1,
+          title: "No current list match",
+          audio_url: "https://example.com/no-current-list-match.mp3",
+          duration_seconds: 60,
+        },
+        feed: { id: -1, title: "No current list feed" },
+      },
+      current_episode_id: -1,
+      is_complete: true,
+      items: [],
+      order_mode: "ordered",
+      source_type: "single",
+      upcoming: [],
+    });
     vi.mocked(authService.getAccessToken).mockResolvedValue(null);
     vi.mocked(authService.getBaseUrl).mockReturnValue("https://api.example.com");
     vi.mocked(authService.authFetch).mockResolvedValue({
@@ -229,6 +247,9 @@ describe("AudioService playback state", () => {
     (audioService as any).media3PlaybackGeneration = 0;
     (audioService as any).media3PlaybackPositionSeconds = 0;
     (audioService as any).media3PlaybackSession = null;
+    (audioService as any).media3PlaybackSourceGeneration = null;
+    (audioService as any).media3LedgerReconciliationInFlight = null;
+    (audioService as any).lastMedia3LedgerReconcileAtMs = 0;
     (audioService as any).media3TapLiveCaptionControls = null;
     (audioService as any).media3TapLiveCaptionPlayer = null;
     (audioService as any).media3TapLiveCaptionPositionSeconds = null;

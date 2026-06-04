@@ -50,6 +50,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.math.min
+import org.json.JSONArray
+import org.json.JSONObject
 
 class LumoraMedia3AudioModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
@@ -130,6 +132,20 @@ class LumoraMedia3AudioModule : Module() {
 
     Function("getStats") {
       LumoraMedia3AudioPlaybackBridge.getStats()
+    }
+
+    AsyncFunction("getPlaybackLedgerEventsSince") { lastSeq: Double ->
+      Media3PlaybackLedger.getSince(
+        resolveContext().applicationContext,
+        max(0.0, lastSeq).toLong()
+      )
+    }
+
+    AsyncFunction("ackPlaybackLedgerEvents") { maxSeq: Double ->
+      Media3PlaybackLedger.ack(
+        resolveContext().applicationContext,
+        max(0.0, maxSeq).toLong()
+      )
     }
 
     AsyncFunction("getPlaybackCacheInfo") {
@@ -348,6 +364,94 @@ private object Media3PodcastPlaybackCache {
   }
 }
 
+private object Media3PlaybackLedger {
+  private const val KEY_EVENTS = "events"
+  private const val KEY_NEXT_SEQ = "next_seq"
+  private const val MAX_EVENTS = 200
+  private const val PREFS_NAME = "lumora_media3_playback_ledger"
+
+  @Synchronized
+  fun record(
+    context: Context,
+    nativeRunId: String,
+    sourceGeneration: Int,
+    type: String,
+    payload: Map<String, Any?> = emptyMap()
+  ) {
+    val prefs = prefs(context)
+    val nextSeq = prefs.getLong(KEY_NEXT_SEQ, 0L) + 1L
+    val events = readEvents(prefs)
+    val event = JSONObject()
+    event.put("nativeSeq", nextSeq)
+    event.put("nativeRunId", nativeRunId)
+    event.put("sourceGeneration", sourceGeneration)
+    event.put("type", type)
+    event.put("atElapsedRealtimeMs", SystemClock.elapsedRealtime())
+    event.put("atWallClockMs", System.currentTimeMillis())
+    payload.forEach { (key, value) -> event.put(key, value ?: JSONObject.NULL) }
+    events.put(event)
+    while (events.length() > MAX_EVENTS) {
+      events.remove(0)
+    }
+    prefs.edit()
+      .putLong(KEY_NEXT_SEQ, nextSeq)
+      .putString(KEY_EVENTS, events.toString())
+      .apply()
+  }
+
+  @Synchronized
+  fun getSince(context: Context, lastSeq: Long): List<Map<String, Any?>> {
+    val events = readEvents(prefs(context))
+    val result = mutableListOf<Map<String, Any?>>()
+    for (index in 0 until events.length()) {
+      val event = events.optJSONObject(index) ?: continue
+      if (event.optLong("nativeSeq", 0L) > lastSeq) {
+        result.add(event.toMap())
+      }
+    }
+    return result.sortedBy { (it["nativeSeq"] as? Number)?.toLong() ?: 0L }
+  }
+
+  @Synchronized
+  fun ack(context: Context, maxSeq: Long): Map<String, Any?> {
+    val prefs = prefs(context)
+    val events = readEvents(prefs)
+    val retained = JSONArray()
+    for (index in 0 until events.length()) {
+      val event = events.optJSONObject(index) ?: continue
+      if (event.optLong("nativeSeq", 0L) > maxSeq) {
+        retained.put(event)
+      }
+    }
+    prefs.edit().putString(KEY_EVENTS, retained.toString()).apply()
+    return mapOf("ackedSeq" to maxSeq, "retainedCount" to retained.length())
+  }
+
+  private fun prefs(context: Context) = context.getSharedPreferences(
+    PREFS_NAME,
+    Context.MODE_PRIVATE
+  )
+
+  private fun readEvents(prefs: android.content.SharedPreferences): JSONArray {
+    return try {
+      JSONArray(prefs.getString(KEY_EVENTS, "[]") ?: "[]")
+    } catch (_: Throwable) {
+      JSONArray()
+    }
+  }
+
+  private fun JSONObject.toMap(): Map<String, Any?> {
+    val result = mutableMapOf<String, Any?>()
+    val keys = keys()
+    while (keys.hasNext()) {
+      val key = keys.next()
+      val value = opt(key)
+      result[key] = if (value == JSONObject.NULL) null else value
+    }
+    return result
+  }
+}
+
 private object LumoraMedia3AudioPlaybackBridge {
   const val ACTION_START_SERVICE = "expo.modules.lumoramedia3audio.START_SERVICE"
 
@@ -432,6 +536,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private val statusRunnable = object : Runnable {
     override fun run() {
       emitPlaybackStatus("tick")
+      player?.let { activePlayer -> maybeRecordProgressCheckpoint(activePlayer) }
       if (player != null) {
         mainHandler.postDelayed(this, STATUS_UPDATE_INTERVAL_MS)
       }
@@ -440,8 +545,11 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private var callbacks: Media3AudioPlaybackCallbacks? = null
   private var listener: Player.Listener? = null
   private var mediaSession: MediaSession? = null
+  private var nativeRunId = ""
   private var player: ExoPlayer? = null
   private var sourceGeneration = 0
+  private var lastProgressLedgerAtElapsedMs = 0L
+  private var lastKnownMediaId: String? = null
   private var tap: Media3PcmTap? = null
 
   override fun onCreate() {
@@ -476,6 +584,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     val serviceContext = applicationContext
     sourceGeneration = request.sourceGeneration
+    nativeRunId = "${request.sourceGeneration}:${SystemClock.elapsedRealtime()}"
+    lastProgressLedgerAtElapsedMs = 0L
     val activeCallbacks = callbacks
     val activeTap = Media3PcmTap(
       sourceGeneration = request.sourceGeneration,
@@ -515,6 +625,18 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       )
     }
     activePlayer.setMediaItems(queueItems.map { buildMediaItem(it) }, 0, request.startPositionMs)
+    lastKnownMediaId = activePlayer.currentMediaItem?.mediaId ?: queueItems.firstOrNull()?.episodeId
+    recordPlaybackLedgerEvent(
+      "queue_seeded",
+      activePlayer,
+      mapOf(
+        "suppliedQueueCount" to request.suppliedQueueCount,
+        "parsedQueueCount" to request.queue.size,
+        "mediaIds" to queueItems.map { queueItem -> queueItem.episodeId ?: queueItem.uri }.take(25),
+        "nextMediaItemIndex" to activePlayer.nextMediaItemIndex
+      ),
+      request.sourceGeneration
+    )
     activeCallbacks?.emitProbeEvent?.invoke(
       "queue_seeded",
       mapOf(
@@ -608,6 +730,14 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     override fun onPlaybackStateChanged(playbackState: Int) {
       emitPlaybackStatus("playback_state")
+      if (playbackState == Player.STATE_ENDED) {
+        recordPlaybackLedgerEvent(
+          "playback_state",
+          player,
+          mapOf("reason" to "ended"),
+          sourceGeneration
+        )
+      }
       callbacks?.emitProbeEvent?.invoke(
         "playback_state",
         mapOf(
@@ -641,8 +771,21 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+      val previousMediaId = lastKnownMediaId.takeIf { it != mediaItem?.mediaId }
+      lastKnownMediaId = mediaItem?.mediaId
       tap.markDiscontinuity("media_item_transition:$reason")
       emitPlaybackStatus("media_item_transition")
+      recordPlaybackLedgerEvent(
+        "media_item_transition",
+        player,
+        mapOf(
+          "currentMediaId" to mediaItem?.mediaId,
+          "nextMediaItemIndex" to player.nextMediaItemIndex,
+          "previousMediaId" to previousMediaId,
+          "reason" to reason
+        ),
+        sourceGeneration
+      )
       callbacks?.emitProbeEvent?.invoke(
         "media_item_transition",
         mapOf(
@@ -672,6 +815,16 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     override fun onPlayerError(error: PlaybackException) {
       emitPlaybackStatus("player_error")
+      recordPlaybackLedgerEvent(
+        "player_error",
+        player,
+        mapOf(
+          "errorCode" to error.errorCode,
+          "errorClass" to error::class.java.name,
+          "errorMessage" to (error.message ?: "Media3 playback error")
+        ),
+        sourceGeneration
+      )
       callbacks?.emitProbeEvent?.invoke(
         "player_error",
         mapOf(
@@ -749,7 +902,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     if (isRemoteUri(item.uri)) {
       mediaItemBuilder.setCustomCacheKey(
-        Media3PodcastPlaybackCache.cacheKeyForUri(item.uri)
+        item.episodeId?.takeIf { it.isNotBlank() }?.let { "podcast_episode:$it" }
+          ?: Media3PodcastPlaybackCache.cacheKeyForUri(item.uri)
       )
     }
 
@@ -764,6 +918,43 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
   private fun stopStatusUpdates() {
     mainHandler.removeCallbacks(statusRunnable)
+  }
+
+  private fun maybeRecordProgressCheckpoint(activePlayer: ExoPlayer) {
+    if (!activePlayer.isPlaying) return
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastProgressLedgerAtElapsedMs < PROGRESS_LEDGER_INTERVAL_MS) return
+    lastProgressLedgerAtElapsedMs = now
+    recordPlaybackLedgerEvent("progress_checkpoint", activePlayer)
+  }
+
+  private fun recordPlaybackLedgerEvent(
+    type: String,
+    activePlayer: ExoPlayer? = player,
+    payload: Map<String, Any?> = emptyMap(),
+    eventSourceGeneration: Int = sourceGeneration
+  ) {
+    if (nativeRunId.isBlank() || eventSourceGeneration <= 0) return
+    val durationMs = activePlayer?.duration?.takeIf { it != C.TIME_UNSET }
+    val eventPayload = mutableMapOf<String, Any?>()
+    if (activePlayer != null) {
+      eventPayload["currentIndex"] = activePlayer.currentMediaItemIndex
+      eventPayload["currentMediaId"] = activePlayer.currentMediaItem?.mediaId
+      eventPayload["durationMs"] = durationMs
+      eventPayload["isPlaying"] = activePlayer.isPlaying
+      eventPayload["mediaItemCount"] = activePlayer.mediaItemCount
+      eventPayload["playbackState"] = activePlayer.playbackState
+      eventPayload["playWhenReady"] = activePlayer.playWhenReady
+      eventPayload["positionMs"] = max(0L, activePlayer.currentPosition)
+    }
+    eventPayload.putAll(payload)
+    Media3PlaybackLedger.record(
+      applicationContext,
+      nativeRunId,
+      eventSourceGeneration,
+      type,
+      eventPayload
+    )
   }
 
   private fun emitPlaybackStatus(reason: String) {
@@ -803,6 +994,9 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     mediaSession = null
     tap = null
     sourceGeneration = 0
+    nativeRunId = ""
+    lastProgressLedgerAtElapsedMs = 0L
+    lastKnownMediaId = null
     stopStatusUpdates()
 
     if (activePlayer != null && activeListener != null) {
@@ -826,6 +1020,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   }
 
   companion object {
+    private const val PROGRESS_LEDGER_INTERVAL_MS = 30_000L
     private const val STATUS_UPDATE_INTERVAL_MS = 500L
   }
 }

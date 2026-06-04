@@ -68,6 +68,28 @@ export type Media3AudioQueueItem = {
   uri: string;
 };
 
+export type Media3PlaybackLedgerEvent = {
+  atElapsedRealtimeMs?: number;
+  atWallClockMs?: number;
+  currentIndex?: number;
+  currentMediaId?: string;
+  durationMs?: number;
+  errorClass?: string;
+  errorCode?: string | number;
+  errorMessage?: string;
+  isPlaying?: boolean;
+  mediaItemCount?: number;
+  nativeRunId?: string;
+  nativeSeq: number;
+  playbackState?: number;
+  playWhenReady?: boolean;
+  positionMs?: number;
+  previousMediaId?: string;
+  reason?: number | string;
+  sourceGeneration?: number;
+  type: string;
+};
+
 export type Media3PodcastPlaybackCacheInfo = {
   available: boolean;
   cacheInitialized?: boolean;
@@ -98,6 +120,10 @@ export type Media3AudioListeners = {
 };
 
 export type Media3AudioSession = {
+  ackPlaybackLedgerEvents: (maxSeq: number) => Promise<void>;
+  getPlaybackLedgerEventsSince: (
+    lastSeq: number,
+  ) => Promise<Media3PlaybackLedgerEvent[]>;
   getStats: () => Media3AudioStats | null;
   pause: () => void;
   remove: () => void;
@@ -120,9 +146,13 @@ type LumoraMedia3AudioNativeModule = {
   clearPlaybackCache?: () =>
     | Promise<Media3PodcastPlaybackCacheInfo>
     | Media3PodcastPlaybackCacheInfo;
+  ackPlaybackLedgerEvents?: (maxSeq: number) => Promise<unknown> | unknown;
   getPlaybackCacheInfo?: () =>
     | Promise<Media3PodcastPlaybackCacheInfo>
     | Media3PodcastPlaybackCacheInfo;
+  getPlaybackLedgerEventsSince?: (
+    lastSeq: number,
+  ) => Promise<Media3PlaybackLedgerEvent[]> | Media3PlaybackLedgerEvent[];
   getStats?: () => Media3AudioStats;
   isAvailable?: () => boolean;
   pause?: () => void;
@@ -256,7 +286,6 @@ export async function startMedia3Audio(
       episodeId: options.queue?.[0]?.episodeId,
       message,
       queueLength: options.queue?.length ?? 0,
-      uri: options.uri,
     });
     listeners.onEvent?.({
       message,
@@ -276,6 +305,15 @@ export async function startMedia3Audio(
 
   let removed = false;
   return {
+    ackPlaybackLedgerEvents: async (maxSeq: number) => {
+      if (nativeModule.ackPlaybackLedgerEvents) {
+        await nativeModule.ackPlaybackLedgerEvents(Math.max(0, maxSeq));
+      }
+    },
+    getPlaybackLedgerEventsSince: async (lastSeq: number) => {
+      if (!nativeModule.getPlaybackLedgerEventsSince) return [];
+      return nativeModule.getPlaybackLedgerEventsSince(Math.max(0, lastSeq));
+    },
     getStats: () => nativeModule.getStats?.() ?? null,
     pause: () => nativeModule.pause?.(),
     remove: () => {
