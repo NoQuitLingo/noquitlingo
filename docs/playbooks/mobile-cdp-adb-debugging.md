@@ -1,5 +1,7 @@
 # Mobile CDP And ADB Debugging Playbook
 
+For Android podcast Media3 queue, session, and ledger verification, use the focused [Mobile Podcast Android Media3 Automation Playbook](mobile-podcast-android-media3-automation.md) after the general CDP/ADB setup below.
+
 ## 1. Check Device And Services
 
 ```powershell
