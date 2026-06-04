@@ -1,0 +1,287 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const createAudioPlayerMock = vi.hoisted(() => vi.fn());
+const isMedia3AudioAvailableMock = vi.hoisted(() => vi.fn(() => false));
+const startMedia3AudioMock = vi.hoisted(() => vi.fn());
+const startMedia3PcmTapMock = vi.hoisted(() => vi.fn());
+
+vi.mock("expo-audio", () => ({
+  createAudioPlayer: createAudioPlayerMock,
+}));
+
+vi.mock("../features/podcast/media3Audio", () => ({
+  isMedia3AudioAvailable: isMedia3AudioAvailableMock,
+  startMedia3Audio: startMedia3AudioMock,
+  startMedia3PcmTap: startMedia3PcmTapMock,
+}));
+
+import {
+  ExpoAudioPodcastBackend,
+  Media3PodcastBackend,
+  getExpoAudioPodcastBackendCapabilities,
+  getMedia3PodcastBackendCapabilities,
+  resolvePodcastPlaybackBackendId,
+} from "./podcastPlaybackBackend";
+
+function createMockEpisode(overrides: Record<string, unknown> = {}) {
+  return {
+    audio_url: "https://cdn.example.test/episode.mp3",
+    duration_seconds: 60,
+    guid: "episode-guid",
+    id: 42,
+    is_finished: false,
+    position_seconds: 0,
+    title: "Backend Episode",
+    transcript_status: "not_started",
+    ...overrides,
+  } as any;
+}
+
+function createMockPlayer(overrides: Record<string, any> = {}) {
+  const subscription = { remove: vi.fn() };
+  return {
+    addListener: vi.fn(
+      (_eventName: string, _listener: (status: Record<string, unknown>) => void) =>
+        subscription,
+    ),
+    clearLockScreenControls: vi.fn(),
+    currentStatus: {
+      currentTime: 0,
+      duration: 60,
+      isLoaded: true,
+    },
+    currentTime: 0,
+    duration: 60,
+    pause: vi.fn(),
+    play: vi.fn(),
+    remove: vi.fn(),
+    seekTo: vi.fn().mockResolvedValue(undefined),
+    setPlaybackRate: vi.fn(),
+    shouldCorrectPitch: false,
+    updateLockScreenMetadata: vi.fn(),
+    ...overrides,
+    subscription,
+  };
+}
+
+function createMedia3Session() {
+  return {
+    getStats: vi.fn(() => null),
+    pause: vi.fn(),
+    remove: vi.fn(),
+    resume: vi.fn(),
+    seek: vi.fn(),
+    setPcmEnabled: vi.fn(),
+    setPlaybackRate: vi.fn(),
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  isMedia3AudioAvailableMock.mockReturnValue(false);
+  startMedia3AudioMock.mockResolvedValue(null);
+  startMedia3PcmTapMock.mockResolvedValue(null);
+});
+
+describe("podcast playback backend selection", () => {
+  it("uses expo-audio outside Android even when Media3 is available", () => {
+    expect(
+      resolvePodcastPlaybackBackendId({
+        isMedia3Available: () => true,
+        platformOS: "ios",
+      }),
+    ).toBe("expo-audio");
+  });
+
+  it("falls back to expo-audio on Android when Media3 is unavailable", () => {
+    expect(
+      resolvePodcastPlaybackBackendId({
+        isMedia3Available: () => false,
+        platformOS: "android",
+      }),
+    ).toBe("expo-audio");
+  });
+
+  it("uses Media3 on Android when the native module is available", () => {
+    expect(
+      resolvePodcastPlaybackBackendId({
+        isMedia3Available: () => true,
+        platformOS: "android",
+      }),
+    ).toBe("media3");
+  });
+});
+
+describe("podcast playback backend capabilities", () => {
+  it("does not expose Android expo-audio visualizer samples as Live CC PCM", () => {
+    expect(getExpoAudioPodcastBackendCapabilities("android")).toEqual(
+      expect.objectContaining({
+        liveCaptionSource: null,
+        supportsRemotePlaybackCache: false,
+      }),
+    );
+  });
+
+  it("keeps iOS Live CC on the expo-audio sample path", () => {
+    expect(getExpoAudioPodcastBackendCapabilities("ios")).toEqual(
+      expect.objectContaining({
+        liveCaptionSource: "expo-audio-sample",
+        supportsLockScreenMetadataUpdates: true,
+      }),
+    );
+  });
+
+  it("advertises Media3 Android playback capabilities", () => {
+    expect(getMedia3PodcastBackendCapabilities()).toEqual({
+      liveCaptionSource: "media3-pcm-tap",
+      supportsLockScreenMetadataUpdates: false,
+      supportsNativeQueue: true,
+      supportsRemotePlaybackCache: true,
+    });
+  });
+});
+
+describe("ExpoAudioPodcastBackend", () => {
+  it("starts expo-audio playback and normalizes status events", async () => {
+    const player = createMockPlayer();
+    createAudioPlayerMock.mockReturnValue(player);
+    const onStatus = vi.fn();
+    const backend = new ExpoAudioPodcastBackend();
+
+    const handle = await backend.start({
+      episode: createMockEpisode(),
+      onStatus,
+      playbackRate: 1.5,
+      startPositionSeconds: 12,
+      uri: "https://cdn.example.test/episode.mp3",
+    });
+
+    expect(createAudioPlayerMock).toHaveBeenCalledWith(
+      { uri: "https://cdn.example.test/episode.mp3" },
+      { updateInterval: 500 },
+    );
+    expect(player.shouldCorrectPitch).toBe(true);
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5, "medium");
+    expect(player.seekTo).toHaveBeenCalledWith(12);
+    expect(player.play).toHaveBeenCalledOnce();
+
+    const statusListener = player.addListener.mock.calls[0]?.[1];
+    statusListener?.({
+      currentTime: 7.25,
+      didJustFinish: false,
+      duration: 60,
+      isBuffering: false,
+      isLoaded: true,
+      playing: true,
+    });
+
+    expect(onStatus).toHaveBeenCalledWith({
+      backendId: "expo-audio",
+      currentTime: 7.25,
+      didJustFinish: false,
+      duration: 60,
+      durationMillis: 60_000,
+      isBuffering: false,
+      isLoaded: true,
+      playing: true,
+      positionMillis: 7_250,
+    });
+
+    handle.pause();
+    handle.resume();
+    await handle.seek(20);
+    handle.setPlaybackRate(1.25);
+    handle.remove();
+
+    expect(player.pause).toHaveBeenCalledOnce();
+    expect(player.play).toHaveBeenCalledTimes(2);
+    expect(player.seekTo).toHaveBeenLastCalledWith(20);
+    expect(player.setPlaybackRate).toHaveBeenLastCalledWith(1.25, "medium");
+    expect(player.subscription.remove).toHaveBeenCalledOnce();
+    expect(player.remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Media3PodcastBackend", () => {
+  it("starts Media3 playback and normalizes status events", async () => {
+    const session = createMedia3Session();
+    startMedia3AudioMock.mockResolvedValue(session);
+    const onStatus = vi.fn();
+    const onEvent = vi.fn();
+    const backend = new Media3PodcastBackend();
+
+    const handle = await backend.start({
+      episode: createMockEpisode({
+        feed_title: "Feed Title",
+        image_url: "https://cdn.example.test/art.jpg",
+      }),
+      onEvent,
+      onStatus,
+      playbackRate: 1.25,
+      startPositionSeconds: 5,
+      uri: "https://cdn.example.test/media3.mp3",
+    });
+
+    expect(startMedia3AudioMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        artist: "Feed Title",
+        artworkUrl: "https://cdn.example.test/art.jpg",
+        durationSeconds: 60,
+        emitPcm: false,
+        isPlaying: true,
+        playbackRate: 1.25,
+        startPositionSeconds: 5,
+        title: "Backend Episode",
+        uri: "https://cdn.example.test/media3.mp3",
+      }),
+      expect.objectContaining({
+        onEvent: expect.any(Function),
+        onStatus: expect.any(Function),
+      }),
+    );
+
+    const listeners = startMedia3AudioMock.mock.calls[0]?.[1];
+    listeners.onEvent({ timestampMs: 1, type: "cache_enabled" });
+    listeners.onStatus({
+      currentTime: 14.5,
+      didJustFinish: false,
+      duration: 90,
+      durationMillis: 90_000,
+      isBuffering: false,
+      isLoaded: true,
+      playbackState: 3,
+      playing: true,
+      positionMillis: 14_500,
+      reason: "ready",
+      sourceGeneration: 4,
+    });
+
+    expect(onEvent).toHaveBeenCalledWith({ timestampMs: 1, type: "cache_enabled" });
+    expect(onStatus).toHaveBeenCalledWith({
+      backendId: "media3",
+      currentTime: 14.5,
+      didJustFinish: false,
+      duration: 90,
+      durationMillis: 90_000,
+      isBuffering: false,
+      isLoaded: true,
+      playbackState: 3,
+      playing: true,
+      positionMillis: 14_500,
+      reason: "ready",
+      sourceGeneration: 4,
+    });
+
+    handle.pause();
+    handle.resume();
+    await handle.seek(25);
+    handle.setPlaybackRate(1.75);
+    handle.remove();
+
+    expect(session.pause).toHaveBeenCalledOnce();
+    expect(session.resume).toHaveBeenCalledOnce();
+    expect(session.seek).toHaveBeenCalledWith(25);
+    expect(session.setPlaybackRate).toHaveBeenCalledWith(1.75);
+    expect(session.remove).toHaveBeenCalledOnce();
+  });
+});

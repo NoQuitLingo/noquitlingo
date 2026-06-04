@@ -126,8 +126,20 @@ export type ListeningMode = "normal" | "intensive";
 
 export type PodcastPlaybackContext =
   | { mode: "single"; sourceName?: string }
-  | { mode: "channel"; feedId: number; feedTitle?: string; sourceName?: string }
-  | { mode: "playlist"; playlistId: string; playlistName?: string; sourceName?: string };
+  | {
+      mode: "channel";
+      feedId: number;
+      feedTitle?: string;
+      sourceName?: string;
+      queue?: PodcastEpisode[];
+    }
+  | {
+      mode: "playlist";
+      playlistId: string;
+      playlistName?: string;
+      sourceName?: string;
+      queue?: PodcastEpisode[];
+    };
 
 export interface PodcastCurrentListItem {
   episode: PodcastEpisode;

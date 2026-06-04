@@ -1,0 +1,335 @@
+import {
+  createAudioPlayer,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
+import type { PodcastEpisode } from "@lumoralingo/api";
+import type { Platform } from "react-native";
+
+import {
+  startMedia3Audio,
+  type Media3AudioEvent,
+  type Media3AudioSession,
+  type Media3PcmPlaybackStatus,
+} from "../features/podcast/media3Audio";
+import {
+  buildMedia3PodcastMetadata,
+  getDurationMillis,
+  normalizePlaybackRate,
+} from "./audioServiceHelpers";
+
+export type PodcastPlaybackBackendId = "expo-audio" | "media3";
+
+export type PodcastLiveCaptionSource =
+  | "expo-audio-sample"
+  | "media3-pcm-tap"
+  | null;
+
+export type PodcastPlaybackBackendCapabilities = {
+  liveCaptionSource: PodcastLiveCaptionSource;
+  supportsLockScreenMetadataUpdates: boolean;
+  supportsNativeQueue: boolean;
+  supportsRemotePlaybackCache: boolean;
+};
+
+type PlatformOS = typeof Platform.OS;
+
+const PODCAST_AUDIO_UPDATE_INTERVAL_MS = 500;
+const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
+
+export type PodcastPlaybackStatus = {
+  backendId: PodcastPlaybackBackendId;
+  currentTime: number;
+  didJustFinish: boolean;
+  duration: number;
+  durationMillis: number;
+  error?: unknown;
+  isBuffering: boolean;
+  isLoaded: boolean;
+  mediaId?: string;
+  mediaItemIndex?: number;
+  playbackState?: number;
+  playing: boolean;
+  positionMillis: number;
+  reason?: string;
+  sourceGeneration?: number;
+};
+
+export type PodcastPlaybackQueueItem = {
+  episode: PodcastEpisode;
+  uri: string;
+};
+
+export type StartPodcastPlaybackOptions = {
+  episode: PodcastEpisode;
+  onAudioPlayerCreated?: (player: AudioPlayer) => void;
+  onBeforeRemove?: (player: AudioPlayer) => void;
+  onEvent?: (event: Media3AudioEvent) => void;
+  onStatus: (status: PodcastPlaybackStatus) => void;
+  playbackRate: number;
+  queue?: PodcastPlaybackQueueItem[];
+  startPositionSeconds: number;
+  uri: string;
+};
+
+export type PodcastPlaybackHandle = {
+  capabilities: PodcastPlaybackBackendCapabilities;
+  getDurationSeconds: () => number;
+  getExpoAudioPlayer?: () => AudioPlayer | null;
+  getMedia3Session?: () => Media3AudioSession | null;
+  getPositionSeconds: () => number;
+  id: PodcastPlaybackBackendId;
+  pause: () => void;
+  remove: () => void;
+  resume: () => void;
+  seek: (seconds: number) => Promise<void> | void;
+  setPlaybackRate: (rate: number) => void;
+};
+
+export function getExpoAudioPodcastBackendCapabilities(
+  platformOS: PlatformOS,
+): PodcastPlaybackBackendCapabilities {
+  return {
+    liveCaptionSource:
+      platformOS === "ios" ? "expo-audio-sample" : null,
+    supportsLockScreenMetadataUpdates: true,
+    supportsNativeQueue: false,
+    supportsRemotePlaybackCache: false,
+  };
+}
+
+export function getMedia3PodcastBackendCapabilities(): PodcastPlaybackBackendCapabilities {
+  return {
+    liveCaptionSource: "media3-pcm-tap",
+    supportsLockScreenMetadataUpdates: false,
+    supportsNativeQueue: true,
+    supportsRemotePlaybackCache: true,
+  };
+}
+
+export function resolvePodcastPlaybackBackendId({
+  isMedia3Available,
+  platformOS,
+}: {
+  isMedia3Available: () => boolean;
+  platformOS: PlatformOS;
+}): PodcastPlaybackBackendId {
+  if (platformOS === "android" && isMedia3Available()) {
+    return "media3";
+  }
+
+  return "expo-audio";
+}
+
+function positiveFiniteSeconds(value: unknown) {
+  const seconds = Number(value ?? 0);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+}
+
+function positiveFiniteMillis(value: unknown) {
+  const millis = Number(value ?? 0);
+  return Number.isFinite(millis) && millis > 0 ? millis : 0;
+}
+
+function getPlayerPositionSeconds(player: AudioPlayer) {
+  const position = player.currentStatus?.currentTime ?? player.currentTime;
+  return Number.isFinite(position) ? Math.max(0, Number(position)) : 0;
+}
+
+function getPlayerDurationSeconds(player: AudioPlayer) {
+  const duration = player.currentStatus?.duration ?? player.duration;
+  return Number.isFinite(duration) ? Math.max(0, Number(duration)) : 0;
+}
+
+export function normalizeExpoAudioPlaybackStatus(
+  status: AudioStatus,
+): PodcastPlaybackStatus {
+  if (!status.isLoaded) {
+    return {
+      backendId: "expo-audio",
+      currentTime: 0,
+      didJustFinish: false,
+      duration: 0,
+      durationMillis: 0,
+      error: (status as { error?: unknown }).error,
+      isBuffering: false,
+      isLoaded: false,
+      playing: false,
+      positionMillis: 0,
+    };
+  }
+
+  const currentTime = positiveFiniteSeconds(status.currentTime);
+  const duration = positiveFiniteSeconds(status.duration);
+  return {
+    backendId: "expo-audio",
+    currentTime,
+    didJustFinish: Boolean(status.didJustFinish),
+    duration,
+    durationMillis: getDurationMillis(duration),
+    isBuffering: Boolean(status.isBuffering),
+    isLoaded: true,
+    playing: Boolean(status.playing),
+    positionMillis: currentTime * 1000,
+  };
+}
+
+export function normalizeMedia3PlaybackStatus(
+  status: Media3PcmPlaybackStatus,
+): PodcastPlaybackStatus {
+  const currentTime = positiveFiniteSeconds(status.currentTime);
+  const duration = positiveFiniteSeconds(status.duration);
+  return {
+    backendId: "media3",
+    currentTime,
+    didJustFinish: Boolean(status.didJustFinish),
+    duration,
+    durationMillis: positiveFiniteMillis(status.durationMillis),
+    isBuffering: Boolean(status.isBuffering),
+    isLoaded: true,
+    ...(status.mediaId ? { mediaId: status.mediaId } : {}),
+    ...(typeof status.mediaItemIndex === "number"
+      ? { mediaItemIndex: status.mediaItemIndex }
+      : {}),
+    playbackState: status.playbackState,
+    playing: Boolean(status.playing),
+    positionMillis: positiveFiniteMillis(status.positionMillis),
+    reason: status.reason,
+    sourceGeneration: status.sourceGeneration,
+  };
+}
+
+export class ExpoAudioPodcastBackend {
+  readonly capabilities: PodcastPlaybackBackendCapabilities;
+  readonly id = "expo-audio" as const;
+
+  constructor(platformOS: PlatformOS = "ios") {
+    this.capabilities = getExpoAudioPodcastBackendCapabilities(platformOS);
+  }
+
+  async start({
+    onAudioPlayerCreated,
+    onBeforeRemove,
+    onStatus,
+    playbackRate,
+    startPositionSeconds,
+    uri,
+  }: StartPodcastPlaybackOptions): Promise<PodcastPlaybackHandle> {
+    const player = createAudioPlayer(
+      { uri },
+      { updateInterval: PODCAST_AUDIO_UPDATE_INTERVAL_MS },
+    );
+    onAudioPlayerCreated?.(player);
+    const subscription = player.addListener("playbackStatusUpdate", (status) => {
+      onStatus(normalizeExpoAudioPlaybackStatus(status));
+    });
+
+    try {
+      player.shouldCorrectPitch = true;
+      player.setPlaybackRate(
+        normalizePlaybackRate(playbackRate),
+        PODCAST_PITCH_CORRECTION_QUALITY,
+      );
+      if (startPositionSeconds > 0) {
+        await player.seekTo(startPositionSeconds);
+      }
+      player.play();
+    } catch (error) {
+      subscription.remove();
+      try {
+        onBeforeRemove?.(player);
+        player.remove();
+      } catch {
+        // Ignore cleanup failures after startup errors.
+      }
+      throw error;
+    }
+
+    let removed = false;
+    return {
+      capabilities: this.capabilities,
+      getDurationSeconds: () => getPlayerDurationSeconds(player),
+      getExpoAudioPlayer: () => player,
+      getPositionSeconds: () => getPlayerPositionSeconds(player),
+      id: this.id,
+      pause: () => player.pause(),
+      remove: () => {
+        if (removed) return;
+        removed = true;
+        subscription.remove();
+        onBeforeRemove?.(player);
+        player.remove();
+      },
+      resume: () => player.play(),
+      seek: (seconds) => player.seekTo(Math.max(0, seconds)),
+      setPlaybackRate: (rate) => {
+        player.shouldCorrectPitch = true;
+        player.setPlaybackRate(
+          normalizePlaybackRate(rate),
+          PODCAST_PITCH_CORRECTION_QUALITY,
+        );
+      },
+    };
+  }
+}
+
+export class Media3PodcastBackend {
+  readonly capabilities = getMedia3PodcastBackendCapabilities();
+  readonly id = "media3" as const;
+
+  async start({
+    episode,
+    onEvent,
+    onStatus,
+    playbackRate,
+    queue,
+    startPositionSeconds,
+    uri,
+  }: StartPodcastPlaybackOptions): Promise<PodcastPlaybackHandle | null> {
+    const session = await startMedia3Audio(
+      {
+        ...buildMedia3PodcastMetadata(episode),
+        emitPcm: false,
+        isPlaying: true,
+        playbackRate: normalizePlaybackRate(playbackRate),
+        queue: queue?.map((item) => ({
+          ...buildMedia3PodcastMetadata(item.episode),
+          episodeId: String(item.episode.id),
+          uri: item.uri,
+        })),
+        startPositionSeconds: Math.max(0, startPositionSeconds),
+        uri,
+      },
+      {
+        onEvent,
+        onStatus: (status) => {
+          onStatus(normalizeMedia3PlaybackStatus(status));
+        },
+      },
+    );
+
+    if (!session) {
+      return null;
+    }
+
+    let positionSeconds = Math.max(0, startPositionSeconds);
+    let durationSeconds = positiveFiniteSeconds(episode.duration_seconds);
+    return {
+      capabilities: this.capabilities,
+      getDurationSeconds: () => durationSeconds,
+      getMedia3Session: () => session,
+      getPositionSeconds: () => positionSeconds,
+      id: this.id,
+      pause: () => session.pause(),
+      remove: () => session.remove(),
+      resume: () => session.resume(),
+      seek: (seconds) => {
+        positionSeconds = Math.max(0, seconds);
+        session.seek(positionSeconds);
+      },
+      setPlaybackRate: (rate) => {
+        session.setPlaybackRate(normalizePlaybackRate(rate));
+      },
+    };
+  }
+}

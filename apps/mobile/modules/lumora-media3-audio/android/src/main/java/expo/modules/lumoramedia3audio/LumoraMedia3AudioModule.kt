@@ -19,6 +19,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
@@ -70,11 +71,12 @@ class LumoraMedia3AudioModule : Module() {
       val playbackRate = options.getDouble("playbackRate", 1.0).coerceIn(0.25, 4.0)
       val isPlaying = options.getBoolean("isPlaying", true)
       val emitPcm = options.getBoolean("emitPcm", true)
+      val queueParse = parseQueue(options)
 
       runOnMain {
         LumoraMedia3AudioPlaybackBridge.start(
           context = resolveContext().applicationContext,
-            request = Media3AudioPlaybackRequest(
+          request = Media3AudioPlaybackRequest(
             uri = uri,
             startPositionMs = (startPositionSeconds * MILLIS_PER_SECOND).toLong(),
             playbackRate = playbackRate,
@@ -85,7 +87,9 @@ class LumoraMedia3AudioModule : Module() {
             artworkUrl = options.getString("artworkUrl", null),
             durationMs = (options.getDouble("durationSeconds", 0.0) * MILLIS_PER_SECOND)
               .toLong()
-              .takeIf { it > 0 }
+              .takeIf { it > 0 },
+            queue = queueParse.items,
+            suppliedQueueCount = queueParse.suppliedCount
           ),
           callbacks = createCallbacks()
         )
@@ -157,6 +161,36 @@ class LumoraMedia3AudioModule : Module() {
     }
   }
 
+  private fun parseQueue(options: ReadableArguments): Media3AudioQueueParseResult {
+    val rawQueue = options.getList("queue", emptyList<Any>()) ?: emptyList<Any>()
+    val parsed = rawQueue.mapNotNull { rawItem ->
+      val item = rawItem as? Map<*, *> ?: return@mapNotNull null
+      val uri = (item["uri"] as? String)?.takeIf { it.isNotBlank() }
+        ?: return@mapNotNull null
+      val durationSeconds = (item["durationSeconds"] as? Number)?.toDouble() ?: 0.0
+      Media3AudioQueueItem(
+        episodeId = readQueueString(item, "episodeId"),
+        uri = uri,
+        title = item["title"] as? String,
+        artist = item["artist"] as? String,
+        artworkUrl = item["artworkUrl"] as? String,
+        durationMs = (durationSeconds * MILLIS_PER_SECOND).toLong().takeIf { it > 0 }
+      )
+    }
+    require(rawQueue.isEmpty() || parsed.size == rawQueue.size) {
+      "Invalid Media3 queue: supplied=${rawQueue.size}, parsed=${parsed.size}"
+    }
+    return Media3AudioQueueParseResult(rawQueue.size, parsed)
+  }
+
+  private fun readQueueString(item: Map<*, *>, key: String): String? {
+    return when (val value = item[key]) {
+      is String -> value.takeIf { it.isNotBlank() }
+      is Number -> value.toLong().toString()
+      else -> null
+    }
+  }
+
   private fun createCallbacks() = Media3AudioPlaybackCallbacks(
     emitChunk = { payload -> sendEvent("onPcmChunk", payload) },
     emitProbeEvent = ::emitProbeEvent,
@@ -190,7 +224,23 @@ internal data class Media3AudioPlaybackRequest(
   val artist: String?,
   val artworkUrl: String?,
   val durationMs: Long?,
+  val queue: List<Media3AudioQueueItem> = emptyList(),
+  val suppliedQueueCount: Int = 0,
   val sourceGeneration: Int = 0
+)
+
+internal data class Media3AudioQueueParseResult(
+  val suppliedCount: Int,
+  val items: List<Media3AudioQueueItem>
+)
+
+internal data class Media3AudioQueueItem(
+  val episodeId: String?,
+  val uri: String,
+  val title: String?,
+  val artist: String?,
+  val artworkUrl: String?,
+  val durationMs: Long?
 )
 
 internal data class Media3AudioPlaybackCallbacks(
@@ -448,10 +498,35 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       .setAudioAttributes(audioAttributes, true)
       .setHandleAudioBecomingNoisy(true)
       .build()
+    activePlayer.setWakeMode(C.WAKE_MODE_NETWORK)
     val activeListener = createPlayerListener(activePlayer, activeTap, request.sourceGeneration)
     activePlayer.addListener(activeListener)
     activePlayer.setPlaybackParameters(PlaybackParameters(request.playbackRate.toFloat(), 1f))
-    activePlayer.setMediaItem(buildMediaItem(request), request.startPositionMs)
+    val queueItems = request.queue.ifEmpty {
+      listOf(
+        Media3AudioQueueItem(
+          episodeId = null,
+          uri = request.uri,
+          title = request.title,
+          artist = request.artist,
+          artworkUrl = request.artworkUrl,
+          durationMs = request.durationMs
+        )
+      )
+    }
+    activePlayer.setMediaItems(queueItems.map { buildMediaItem(it) }, 0, request.startPositionMs)
+    activeCallbacks?.emitProbeEvent?.invoke(
+      "queue_seeded",
+      mapOf(
+        "suppliedQueueCount" to request.suppliedQueueCount,
+        "parsedQueueCount" to request.queue.size,
+        "mediaItemCount" to activePlayer.mediaItemCount,
+        "mediaIds" to queueItems.map { queueItem -> queueItem.episodeId ?: queueItem.uri }.take(5),
+        "currentMediaItemIndex" to activePlayer.currentMediaItemIndex,
+        "nextMediaItemIndex" to activePlayer.nextMediaItemIndex,
+        "sourceGeneration" to request.sourceGeneration
+      )
+    )
 
     val activeSession = MediaSession.Builder(this, activePlayer)
       .setId("lumora-media3-audio")
@@ -517,11 +592,29 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     tap: Media3PcmTap,
     sourceGeneration: Int
   ) = object : Player.Listener {
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+      callbacks?.emitProbeEvent?.invoke(
+        "timeline_changed",
+        mapOf(
+          "mediaItemCount" to player.mediaItemCount,
+          "currentMediaItemIndex" to player.currentMediaItemIndex,
+          "nextMediaItemIndex" to player.nextMediaItemIndex,
+          "reason" to reason,
+          "sourceGeneration" to sourceGeneration,
+          "tapGeneration" to tap.tapGeneration
+        )
+      )
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
       emitPlaybackStatus("playback_state")
       callbacks?.emitProbeEvent?.invoke(
         "playback_state",
         mapOf(
+          "mediaId" to player.currentMediaItem?.mediaId,
+          "mediaItemCount" to player.mediaItemCount,
+          "currentMediaItemIndex" to player.currentMediaItemIndex,
+          "nextMediaItemIndex" to player.nextMediaItemIndex,
           "playbackState" to playbackState,
           "positionMs" to player.currentPosition,
           "sourceGeneration" to sourceGeneration,
@@ -535,6 +628,10 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       callbacks?.emitProbeEvent?.invoke(
         "is_playing_changed",
         mapOf(
+          "mediaId" to player.currentMediaItem?.mediaId,
+          "mediaItemCount" to player.mediaItemCount,
+          "currentMediaItemIndex" to player.currentMediaItemIndex,
+          "nextMediaItemIndex" to player.nextMediaItemIndex,
           "isPlaying" to isPlayingNow,
           "positionMs" to player.currentPosition,
           "sourceGeneration" to sourceGeneration,
@@ -545,6 +642,20 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
       tap.markDiscontinuity("media_item_transition:$reason")
+      emitPlaybackStatus("media_item_transition")
+      callbacks?.emitProbeEvent?.invoke(
+        "media_item_transition",
+        mapOf(
+          "mediaId" to mediaItem?.mediaId,
+          "mediaItemCount" to player.mediaItemCount,
+          "mediaItemIndex" to player.currentMediaItemIndex,
+          "nextMediaItemIndex" to player.nextMediaItemIndex,
+          "positionMs" to player.currentPosition,
+          "reason" to reason,
+          "sourceGeneration" to sourceGeneration,
+          "tapGeneration" to tap.tapGeneration
+        )
+      )
     }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
@@ -564,6 +675,12 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       callbacks?.emitProbeEvent?.invoke(
         "player_error",
         mapOf(
+          "errorCode" to error.errorCode,
+          "errorCodeName" to error.errorCodeName,
+          "mediaId" to player.currentMediaItem?.mediaId,
+          "mediaItemCount" to player.mediaItemCount,
+          "currentMediaItemIndex" to player.currentMediaItemIndex,
+          "nextMediaItemIndex" to player.nextMediaItemIndex,
           "message" to (error.message ?: "Media3 playback error"),
           "sourceGeneration" to sourceGeneration,
           "tapGeneration" to tap.tapGeneration
@@ -614,24 +731,25 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     return DefaultMediaSourceFactory(cacheDataSourceFactory)
   }
 
-  private fun buildMediaItem(request: Media3AudioPlaybackRequest): MediaItem {
+  private fun buildMediaItem(item: Media3AudioQueueItem): MediaItem {
     val metadataBuilder = MediaMetadata.Builder()
-      .setTitle(request.title?.takeIf { it.isNotBlank() } ?: "Podcast Episode")
-      .setArtist(request.artist?.takeIf { it.isNotBlank() } ?: "LumoraLingo Podcast")
+      .setTitle(item.title?.takeIf { it.isNotBlank() } ?: "Podcast Episode")
+      .setArtist(item.artist?.takeIf { it.isNotBlank() } ?: "LumoraLingo Podcast")
       .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
 
-    request.artworkUrl
+    item.artworkUrl
       ?.takeIf { it.isNotBlank() }
       ?.let { metadataBuilder.setArtworkUri(Uri.parse(it)) }
-    request.durationMs?.let { metadataBuilder.setDurationMs(it) }
+    item.durationMs?.let { metadataBuilder.setDurationMs(it) }
 
     val mediaItemBuilder = MediaItem.Builder()
-      .setUri(request.uri)
+      .setMediaId(item.episodeId?.takeIf { it.isNotBlank() } ?: item.uri)
+      .setUri(item.uri)
       .setMediaMetadata(metadataBuilder.build())
 
-    if (isRemoteUri(request.uri)) {
+    if (isRemoteUri(item.uri)) {
       mediaItemBuilder.setCustomCacheKey(
-        Media3PodcastPlaybackCache.cacheKeyForUri(request.uri)
+        Media3PodcastPlaybackCache.cacheKeyForUri(item.uri)
       )
     }
 
@@ -653,12 +771,15 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val durationMs = activePlayer.duration.takeIf { it != C.TIME_UNSET } ?: 0L
     val positionMs = max(0L, activePlayer.currentPosition)
     val playbackState = activePlayer.playbackState
+    val currentMediaItem = activePlayer.currentMediaItem
     callbacks?.emitStatus?.invoke(
       mapOf(
         "duration" to (durationMs.toDouble() / 1000.0),
         "durationMillis" to durationMs,
         "isBuffering" to (playbackState == Player.STATE_BUFFERING),
         "isLoaded" to true,
+        "mediaId" to currentMediaItem?.mediaId,
+        "mediaItemIndex" to activePlayer.currentMediaItemIndex,
         "playbackState" to playbackState,
         "playing" to activePlayer.isPlaying,
         "positionMillis" to positionMs,

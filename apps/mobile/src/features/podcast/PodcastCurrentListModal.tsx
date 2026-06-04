@@ -30,6 +30,7 @@ import {
   STYLE_PLAYER_FLOATING_SURFACE,
 } from "../../components/podcast/podcastStyles";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
 
 const STYLE_MODAL_BACKDROP: ViewStyle = {
   backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.55),
@@ -126,11 +127,14 @@ function CurrentPlayingBarsIcon() {
 export function buildPodcastPlaybackContextFromCurrentList(
   list: PodcastCurrentListResponse,
 ): PodcastPlaybackContext {
+  const queue = getPodcastCurrentListModalItems(list).map((item) => item.episode);
+
   if (list.source_type === "playlist" && list.source_id) {
     return {
       mode: "playlist",
       playlistId: list.source_id,
       playlistName: list.source_name ?? undefined,
+      queue,
       sourceName: list.source_name ?? undefined,
     };
   }
@@ -140,6 +144,7 @@ export function buildPodcastPlaybackContextFromCurrentList(
       mode: "channel",
       feedId: Number(list.source_id) || 0,
       feedTitle: list.source_name ?? undefined,
+      queue,
       sourceName: list.source_name ?? undefined,
     };
   }
@@ -187,7 +192,7 @@ export function PodcastCurrentListModal({
     let cancelled = false;
     setIsLoading(true);
     setError(null);
-    void loadCurrentList(25)
+    void loadPodcastCurrentListWithRetry(loadCurrentList, 25)
       .then((list) => {
         if (!cancelled) {
           setCurrentList(list);

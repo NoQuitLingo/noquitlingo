@@ -88,6 +88,11 @@ vi.mock("expo-router", async () => {
   };
 });
 
+vi.mock("expo-audio", () => ({
+  createAudioPlayer: vi.fn(),
+  setAudioModeAsync: vi.fn(),
+}));
+
 vi.mock("@lumoralingo/shared", () => ({
   formatDuration: (value: number) => String(value),
   usePodcastFavorites: () => ({ items: [], isLoading: false }),

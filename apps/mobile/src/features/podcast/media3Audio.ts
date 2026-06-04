@@ -50,11 +50,22 @@ export type Media3PcmPlaybackStatus = {
   durationMillis: number;
   isBuffering: boolean;
   isLoaded: true;
+  mediaId?: string;
+  mediaItemIndex?: number;
   playbackState: number;
   playing: boolean;
   positionMillis: number;
   reason: string;
   sourceGeneration: number;
+};
+
+export type Media3AudioQueueItem = {
+  artist?: string;
+  artworkUrl?: string;
+  durationSeconds?: number;
+  episodeId: string;
+  title?: string;
+  uri: string;
 };
 
 export type Media3PodcastPlaybackCacheInfo = {
@@ -74,6 +85,7 @@ export type Media3AudioOptions = {
   emitPcm?: boolean;
   isPlaying?: boolean;
   playbackRate?: number;
+  queue?: Media3AudioQueueItem[];
   startPositionSeconds?: number;
   title?: string;
   uri: string;
@@ -238,7 +250,19 @@ export async function startMedia3Audio(
 
   try {
     await nativeModule.start(options);
-  } catch {
+  } catch (error) {
+    const message = errorMessage(error, "Failed to start Android Media3 playback.");
+    console.error("[Media3Audio] Native start failed", {
+      episodeId: options.queue?.[0]?.episodeId,
+      message,
+      queueLength: options.queue?.length ?? 0,
+      uri: options.uri,
+    });
+    listeners.onEvent?.({
+      message,
+      timestampMs: Date.now(),
+      type: "start_failed",
+    });
     chunkSubscription.remove();
     probeSubscription.remove();
     statusSubscription.remove();
