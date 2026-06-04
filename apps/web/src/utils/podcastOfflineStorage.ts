@@ -16,14 +16,23 @@ import {
   clearDesktopExportedAudioPaths,
   getDesktopExportedAudioPathAsync,
   getValidatedDesktopExportedAudioPath,
+  isDesktopPodcastFileNameCompatibleWithEpisodeTitle,
   listDesktopExportedAudioEpisodeIdsAsync,
   listDesktopExportedAudioRecordsAsync,
   pruneInvalidDesktopExportedAudioRecords,
   removeDesktopExportedAudioPath,
+  restoreDesktopExportedAudioPathsFromSearchDirectories,
   setDesktopExportedAudioPath,
 } from "./desktopAudioLibrary";
 
 type ProgressCallback = (received: number, total: number) => void;
+
+type EpisodeBatchResponseItem = {
+  episode?: {
+    id?: unknown;
+    title?: unknown;
+  };
+};
 
 export type PodcastOfflineEpisodeInput = {
   id: number;
@@ -33,6 +42,96 @@ export type PodcastOfflineEpisodeInput = {
 };
 
 const episodeLocks = new Map<number, Promise<void>>();
+
+function getFileNameFromPath(filePath: string): string {
+  return filePath.trim().split(/[\\/]/).pop() || filePath.trim();
+}
+
+async function fetchCurrentBackendEpisodeTitleMap(
+  episodeIds: number[],
+): Promise<Map<number, string> | null> {
+  const uniqueIds = Array.from(
+    new Set(
+      episodeIds.filter((id) => Number.isFinite(id) && id > 0),
+    ),
+  );
+  if (uniqueIds.length === 0) {
+    return new Map();
+  }
+
+  try {
+    const response = await authFetch("/api/podcast/episodes/batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ episode_ids: uniqueIds }),
+    });
+    if (!response.ok) {
+      return null;
+    }
+
+    const payload = (await response.json().catch(() => null)) as
+      | EpisodeBatchResponseItem[]
+      | null;
+    if (!Array.isArray(payload)) {
+      return null;
+    }
+
+    const titleByEpisodeId = new Map<number, string>();
+    for (const item of payload) {
+      const rawId = item?.episode?.id;
+      const rawTitle = item?.episode?.title;
+      const episodeId = typeof rawId === "number" ? rawId : Number(rawId);
+      const title = typeof rawTitle === "string" ? rawTitle.trim() : "";
+      if (Number.isFinite(episodeId) && episodeId > 0 && title) {
+        titleByEpisodeId.set(episodeId, title);
+      }
+    }
+    return titleByEpisodeId;
+  } catch {
+    return null;
+  }
+}
+
+async function removeDesktopRecordsMismatchingCurrentBackend(): Promise<boolean> {
+  const records = await listDesktopExportedAudioRecordsAsync();
+  const unverifiedRecords = records.filter(({ record }) => !record.sourceTitle);
+  if (unverifiedRecords.length === 0) {
+    return false;
+  }
+
+  const titleByEpisodeId = await fetchCurrentBackendEpisodeTitleMap(
+    unverifiedRecords.map(({ episodeId }) => episodeId),
+  );
+  if (!titleByEpisodeId) {
+    return false;
+  }
+
+  let removed = false;
+  for (const { episodeId, record } of unverifiedRecords) {
+    const title = titleByEpisodeId.get(episodeId);
+    const fileName = getFileNameFromPath(record.path);
+    if (
+      !title ||
+      !isDesktopPodcastFileNameCompatibleWithEpisodeTitle(
+        fileName,
+        episodeId,
+        title,
+      )
+    ) {
+      await removeDesktopExportedAudioPath(episodeId);
+      removed = true;
+      continue;
+    }
+
+    await setDesktopExportedAudioPath(episodeId, record.path, {
+      size: record.size,
+      mtimeMs: record.mtimeMs,
+      sourceTitle: title,
+    });
+  }
+
+  return removed;
+}
 
 async function downloadDesktopEpisodeBlob(
   episodeId: number,
@@ -146,6 +245,16 @@ export async function loadOfflineEpisodeIds(
 ): Promise<number[]> {
   if (desktopRuntime) {
     await pruneInvalidDesktopExportedAudioRecords();
+    await removeDesktopRecordsMismatchingCurrentBackend();
+    const indexedIds = await listDesktopExportedAudioEpisodeIdsAsync();
+    if (indexedIds.length > 0) {
+      return indexedIds;
+    }
+
+    await restoreDesktopExportedAudioPathsFromSearchDirectories({
+      resolveExpectedTitles: async (episodeIds) =>
+        (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
+    });
     return listDesktopExportedAudioEpisodeIdsAsync();
   }
   return getOfflineEpisodeIds();
@@ -192,6 +301,7 @@ export async function downloadEpisodeForRuntime(
       await setDesktopExportedAudioPath(episode.id, candidatePath, {
         size: candidateStat.size,
         mtimeMs: candidateStat.mtimeMs,
+        sourceTitle: episode.title,
       });
       console.info(
         `[Offline] Re-indexed existing desktop episode ${episode.id} from ${candidatePath}`,
@@ -230,6 +340,7 @@ export async function downloadEpisodeForRuntime(
     await setDesktopExportedAudioPath(episode.id, result.savedPath, {
       size: savedStat?.size,
       mtimeMs: savedStat?.mtimeMs,
+      sourceTitle: episode.title,
     });
     console.info(
       `[Offline] Saved desktop episode ${episode.id} to ${result.savedPath}`,

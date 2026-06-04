@@ -86,8 +86,8 @@ describe("PodcastDownloadsView", () => {
       storageInfo: {
         used: 1048576,
         quota: 10485760,
-        usedMB: "1.0 MB",
-        quotaMB: "10.0 MB",
+        usedMB: "1.0",
+        quotaMB: "10.0",
       },
       startDownload: vi.fn(),
       removeDownload: vi.fn(),
@@ -127,6 +127,8 @@ describe("PodcastDownloadsView", () => {
     });
 
     expect(status).toHaveTextContent("1 Episode");
+    expect(status).toHaveTextContent("1.0 MB used");
+    expect(status).not.toHaveTextContent("1.0 used");
     expect(status).not.toHaveTextContent("Offline downloads");
     expect(status.className).toContain("justify-center");
     expect(status.className).not.toContain("rounded-2xl");
@@ -134,6 +136,9 @@ describe("PodcastDownloadsView", () => {
     expect(status.className).not.toContain("bg-surface-card");
     expect(
       screen.queryByRole("button", { name: "Refresh downloads" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Clear" }),
     ).not.toBeInTheDocument();
   });
 

@@ -100,6 +100,15 @@ interface EpisodeBatchItem {
   transcript_status?: string;
 }
 
+function formatStorageUsedLabel(usedMB: string): string {
+  const value = usedMB.trim();
+  if (!value) {
+    return "Storage used";
+  }
+  const valueWithUnit = /[a-z]/i.test(value) ? value : `${value} MB`;
+  return `${valueWithUnit} used`;
+}
+
 interface ConfirmAction {
   isOpen: boolean;
   title: string;
@@ -124,7 +133,6 @@ export default function PodcastDownloadsView() {
     storageInfo,
     startDownload,
     removeDownload,
-    clearAllDownloads,
     downloadState,
     cancelDownload,
     finishedEpisodes,
@@ -138,8 +146,6 @@ export default function PodcastDownloadsView() {
   const [loading, setLoading] = useState(true);
   // storageInfo is now from context
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
-  const [clearing, setClearing] = useState(false);
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
     null,
   );
@@ -554,28 +560,6 @@ export default function PodcastDownloadsView() {
     }
   };
 
-  const handleClearAll = () => {
-    setShowClearConfirm(true);
-  };
-
-  const performClearAll = async () => {
-    setClearing(true);
-    setShowClearConfirm(false);
-    try {
-      const success = await clearAllDownloads();
-      if (success) {
-        setEpisodes([]);
-        addToast("All downloads cleared", "success");
-      } else {
-        addToast("Failed to clear cache", "error");
-      }
-    } catch (e: unknown) {
-      addToast("Failed to clear cache: " + getErrorMessage(e), "error");
-    } finally {
-      setClearing(false);
-    }
-  };
-
   // Handle intensive listening mode button click
   const handleIntensiveListening = useCallback(
     async (episode: PodcastEpisode, forceRestart = false) => {
@@ -857,7 +841,7 @@ export default function PodcastDownloadsView() {
             {storageInfo && (
               <>
                 <span className="h-1 w-1 rounded-full bg-text-muted/40" />
-                <span>{storageInfo.usedMB} used</span>
+                <span>{formatStorageUsedLabel(storageInfo.usedMB)}</span>
               </>
             )}
             {storagePercent !== null && (
@@ -868,24 +852,6 @@ export default function PodcastDownloadsView() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
-            {episodes.length > 0 && (
-              <button
-                type="button"
-                onClick={handleClearAll}
-                disabled={clearing}
-                className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-status-error-fg transition-colors hover:bg-status-error-fg/10 active:scale-95 disabled:opacity-60"
-                title="Clear all downloads"
-              >
-                {clearing ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3.5 w-3.5" />
-                )}
-                <span>Clear</span>
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Episode list */}
@@ -1268,30 +1234,6 @@ export default function PodcastDownloadsView() {
           }
         >
           <p>{confirmAction?.message}</p>
-        </Dialog>
-
-        <Dialog
-          isOpen={showClearConfirm}
-          onClose={() => setShowClearConfirm(false)}
-          title="Clear All Downloads"
-          footer={
-            <>
-              <DialogButton
-                variant="ghost"
-                onClick={() => setShowClearConfirm(false)}
-              >
-                Cancel
-              </DialogButton>
-              <DialogButton variant="danger" onClick={performClearAll}>
-                Clear All
-              </DialogButton>
-            </>
-          }
-        >
-          <p>
-            Are you sure you want to remove all downloaded episodes? This cannot
-            be undone.
-          </p>
         </Dialog>
 
         <PlaylistPickerDialog

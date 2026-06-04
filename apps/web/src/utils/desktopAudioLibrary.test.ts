@@ -40,6 +40,8 @@ vi.mock("./desktopFileSystem", () => ({
 import {
   getDesktopExportedAudioPath,
   getValidatedDesktopExportedAudioPath,
+  listDesktopExportedAudioEpisodeIdsAsync,
+  restoreDesktopExportedAudioPathsFromSearchDirectories,
   resolveDesktopExportedAudioPathForPlayback,
   setDesktopExportedAudioPath,
 } from "./desktopAudioLibrary";
@@ -122,5 +124,91 @@ describe("desktopAudioLibrary", () => {
 
     expect(resolved).toBe(localPath);
     expect(getDesktopExportedAudioPath(episodeId)).toBe(localPath);
+  });
+
+  it("restores desktop podcast downloads from the configured directory", async () => {
+    isDesktopRuntimeMock.mockReturnValue(true);
+    getDesktopSystemPathMock.mockResolvedValue("C:/Users/demo/Downloads");
+
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        desktopContentDownloadDir: "C:/content/nce-content-download-test",
+      }),
+    );
+
+    const localPath =
+      "C:/content/nce-content-download-test/downloads/podcasts/20599_knowing when to quit.mp3";
+    listDesktopDirectoryMock.mockImplementation(
+      async (directoryPath: string) => {
+        if (
+          directoryPath.includes("nce-content-download-test/downloads/podcasts")
+        ) {
+          return [
+            {
+              name: "20599_knowing when to quit.mp3",
+              path: localPath,
+              isDirectory: false,
+              size: 4096,
+              mtimeMs: 99,
+            },
+            {
+              name: "AEE 2579 Don't Undermine Your English Listen Today!.mp3",
+              path: `${directoryPath}/AEE 2579 Don't Undermine Your English Listen Today!.mp3`,
+              isDirectory: false,
+              size: 4096,
+              mtimeMs: 100,
+            },
+          ];
+        }
+        return [];
+      },
+    );
+
+    const restored = await restoreDesktopExportedAudioPathsFromSearchDirectories({
+      resolveExpectedTitles: async () => new Map([[20599, "knowing when to quit"]]),
+    });
+
+    expect(restored).toEqual([20599]);
+    expect(await listDesktopExportedAudioEpisodeIdsAsync()).toEqual([20599]);
+    expect(getDesktopExportedAudioPath(20599)).toBe(localPath);
+  });
+
+  it("does not restore local files whose names do not match the current backend episode", async () => {
+    isDesktopRuntimeMock.mockReturnValue(true);
+    getDesktopSystemPathMock.mockResolvedValue("C:/Users/demo/Downloads");
+
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        desktopContentDownloadDir: "C:/content/nce-content-download-test",
+      }),
+    );
+
+    listDesktopDirectoryMock.mockImplementation(async (directoryPath: string) => {
+      if (
+        directoryPath.includes("nce-content-download-test/downloads/podcasts")
+      ) {
+        return [
+          {
+            name: "20599_knowing when to quit.mp3",
+            path: `${directoryPath}/20599_knowing when to quit.mp3`,
+            isDirectory: false,
+            size: 4096,
+            mtimeMs: 99,
+          },
+        ];
+      }
+      return [];
+    });
+
+    const restored = await restoreDesktopExportedAudioPathsFromSearchDirectories({
+      resolveExpectedTitles: async () =>
+        new Map([[20599, "Boos, Rivalries and Records: Inside the 2026 Olympics"]]),
+    });
+
+    expect(restored).toEqual([]);
+    expect(await listDesktopExportedAudioEpisodeIdsAsync()).toEqual([]);
+    expect(getDesktopExportedAudioPath(20599)).toBeNull();
   });
 });

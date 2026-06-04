@@ -22,6 +22,7 @@ export type DesktopAudioRecord = {
   size: number;
   mtimeMs: number;
   updatedAt: string;
+  sourceTitle?: string;
 };
 
 type LegacyDesktopAudioMap = Record<string, string | DesktopAudioRecord>;
@@ -32,6 +33,19 @@ type UserSettingsSnapshot = {
 };
 
 const cachedDesktopMapFilePathByScope = new Map<string, string | null>();
+const PODCAST_AUDIO_FILE_EXTENSIONS = new Set([
+  "aac",
+  "flac",
+  "m4a",
+  "mp3",
+  "mp4",
+  "mpeg",
+  "oga",
+  "ogg",
+  "opus",
+  "wav",
+  "webm",
+]);
 
 async function getDesktopMapFilePath(
   scopeHash: string,
@@ -86,6 +100,10 @@ function normalizeRecord(value: unknown): DesktopAudioRecord | null {
       typeof raw.updatedAt === "string" && raw.updatedAt.trim()
         ? raw.updatedAt
         : new Date().toISOString(),
+    sourceTitle:
+      typeof raw.sourceTitle === "string" && raw.sourceTitle.trim()
+        ? raw.sourceTitle.trim()
+        : undefined,
   };
 }
 
@@ -193,6 +211,42 @@ function appendPodcastDownloadSubdirectory(basePath: string): string {
   return `${normalized}/downloads/podcasts`;
 }
 
+function parsePodcastEpisodeIdFromFileName(fileName: string): number | null {
+  const match = fileName.trim().match(/^(\d+)_/);
+  if (!match) {
+    return null;
+  }
+
+  const episodeId = Number.parseInt(match[1], 10);
+  return Number.isFinite(episodeId) && episodeId > 0 ? episodeId : null;
+}
+
+function hasPodcastAudioExtension(fileName: string): boolean {
+  const match = fileName.trim().toLowerCase().match(/\.([a-z0-9]+)$/);
+  return Boolean(match?.[1] && PODCAST_AUDIO_FILE_EXTENSIONS.has(match[1]));
+}
+
+export function normalizePodcastDownloadTitleForFileName(title: string): string {
+  return title
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+}
+
+export function isDesktopPodcastFileNameCompatibleWithEpisodeTitle(
+  fileName: string,
+  episodeId: number,
+  episodeTitle: string,
+): boolean {
+  const safeTitle = normalizePodcastDownloadTitleForFileName(episodeTitle);
+  if (!safeTitle) {
+    return false;
+  }
+  const expectedPrefix = `${episodeId}_${safeTitle}`.toLowerCase();
+  return fileName.trim().toLowerCase().startsWith(expectedPrefix);
+}
+
 function readConfiguredPodcastDirectoryFromSettings(): string | null {
   if (typeof localStorage === "undefined") {
     return null;
@@ -238,7 +292,7 @@ async function listPodcastSearchDirectories(): Promise<string[]> {
 export function setDesktopExportedAudioPath(
   episodeId: number,
   filePath: string,
-  metadata?: { size?: number; mtimeMs?: number },
+  metadata?: { size?: number; mtimeMs?: number; sourceTitle?: string },
 ): Promise<void> {
   const map = readMap();
   map[String(episodeId)] = {
@@ -246,6 +300,7 @@ export function setDesktopExportedAudioPath(
     size: normalizeStatNumber(metadata?.size),
     mtimeMs: normalizeStatNumber(metadata?.mtimeMs),
     updatedAt: new Date().toISOString(),
+    sourceTitle: metadata?.sourceTitle?.trim() || undefined,
   };
   writeMap(map);
   return persistDesktopMap(map);
@@ -305,6 +360,105 @@ export async function listDesktopExportedAudioRecordsAsync(): Promise<
   }
 
   return rows;
+}
+
+type RestoreDesktopAudioOptions = {
+  resolveExpectedTitles?: (episodeIds: number[]) => Promise<Map<number, string>>;
+};
+
+export async function restoreDesktopExportedAudioPathsFromSearchDirectories(
+  options: RestoreDesktopAudioOptions = {},
+): Promise<number[]> {
+  if (!isDesktopRuntime()) {
+    return [];
+  }
+
+  const map = await getMergedDesktopMap();
+  const searchDirs = await listPodcastSearchDirectories();
+  if (searchDirs.length === 0) {
+    return [];
+  }
+
+  const candidates = new Map<string, DesktopAudioRecord>();
+  const updatedAt = new Date().toISOString();
+
+  for (const directoryPath of searchDirs) {
+    const entries = await listDesktopDirectory(directoryPath);
+    for (const entry of entries) {
+      if (entry.isDirectory || entry.size <= 0) {
+        continue;
+      }
+      if (!hasPodcastAudioExtension(entry.name)) {
+        continue;
+      }
+
+      const episodeId = parsePodcastEpisodeIdFromFileName(entry.name);
+      if (!episodeId) {
+        continue;
+      }
+
+      const key = String(episodeId);
+      if (map[key]) {
+        continue;
+      }
+
+      const nextRecord: DesktopAudioRecord = {
+        path: entry.path,
+        size: normalizeStatNumber(entry.size),
+        mtimeMs: normalizeStatNumber(entry.mtimeMs),
+        updatedAt,
+      };
+      const existingCandidate = candidates.get(key);
+      if (
+        !existingCandidate ||
+        nextRecord.mtimeMs > existingCandidate.mtimeMs
+      ) {
+        candidates.set(key, nextRecord);
+      }
+    }
+  }
+
+  const candidateIds = Array.from(candidates.keys())
+    .map((key) => Number.parseInt(key, 10))
+    .filter((value) => Number.isFinite(value) && value > 0)
+    .sort((a, b) => a - b);
+
+  if (candidateIds.length === 0 || !options.resolveExpectedTitles) {
+    return [];
+  }
+
+  const expectedTitleByEpisodeId = await options.resolveExpectedTitles(
+    candidateIds,
+  );
+  const restoredIds = candidateIds.filter((episodeId) => {
+    const record = candidates.get(String(episodeId));
+    const expectedTitle = expectedTitleByEpisodeId.get(episodeId);
+    if (!record || !expectedTitle) {
+      return false;
+    }
+    const fileName = record.path.split(/[\\/]/).pop() || record.path;
+    return isDesktopPodcastFileNameCompatibleWithEpisodeTitle(
+      fileName,
+      episodeId,
+      expectedTitle,
+    );
+  });
+
+  if (restoredIds.length === 0) {
+    return [];
+  }
+
+  for (const episodeId of restoredIds) {
+    const record = candidates.get(String(episodeId));
+    if (record) {
+      record.sourceTitle = expectedTitleByEpisodeId.get(episodeId);
+      map[String(episodeId)] = record;
+    }
+  }
+
+  writeMap(map);
+  await persistDesktopMap(map);
+  return restoredIds;
 }
 
 export async function getValidatedDesktopExportedAudioPath(

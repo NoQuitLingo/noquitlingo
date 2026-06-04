@@ -1,5 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+type DesktopAudioRecordRow = {
+  episodeId: number;
+  record: {
+    path: string;
+    size: number;
+    mtimeMs: number;
+    updatedAt: string;
+    sourceTitle?: string;
+  };
+};
+
 const {
   downloadEpisodeMock,
   authFetchMock,
@@ -7,6 +18,11 @@ const {
   statDesktopPathMock,
   setDesktopExportedAudioPathMock,
   getValidatedDesktopExportedAudioPathMock,
+  listDesktopExportedAudioEpisodeIdsAsyncMock,
+  listDesktopExportedAudioRecordsAsyncMock,
+  pruneInvalidDesktopExportedAudioRecordsMock,
+  removeDesktopExportedAudioPathMock,
+  restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
 } = vi.hoisted(() => ({
   downloadEpisodeMock: vi.fn(),
   authFetchMock: vi.fn(),
@@ -14,6 +30,17 @@ const {
   statDesktopPathMock: vi.fn(),
   setDesktopExportedAudioPathMock: vi.fn(),
   getValidatedDesktopExportedAudioPathMock: vi.fn(),
+  listDesktopExportedAudioEpisodeIdsAsyncMock: vi.fn<() => Promise<number[]>>(
+    async () => [],
+  ),
+  listDesktopExportedAudioRecordsAsyncMock: vi.fn<
+    () => Promise<DesktopAudioRecordRow[]>
+  >(async () => []),
+  pruneInvalidDesktopExportedAudioRecordsMock: vi.fn(async () => []),
+  removeDesktopExportedAudioPathMock: vi.fn(async () => undefined),
+  restoreDesktopExportedAudioPathsFromSearchDirectoriesMock: vi.fn<
+    (options?: unknown) => Promise<number[]>
+  >(async () => []),
 }));
 
 vi.mock("../api/auth", () => ({
@@ -35,10 +62,19 @@ vi.mock("./desktopAudioLibrary", () => ({
   getValidatedDesktopExportedAudioPath:
     getValidatedDesktopExportedAudioPathMock,
   getDesktopExportedAudioPathAsync: vi.fn(),
-  listDesktopExportedAudioEpisodeIdsAsync: vi.fn(async () => []),
-  listDesktopExportedAudioRecordsAsync: vi.fn(async () => []),
-  pruneInvalidDesktopExportedAudioRecords: vi.fn(async () => []),
-  removeDesktopExportedAudioPath: vi.fn(async () => undefined),
+  listDesktopExportedAudioEpisodeIdsAsync:
+    listDesktopExportedAudioEpisodeIdsAsyncMock,
+  listDesktopExportedAudioRecordsAsync: listDesktopExportedAudioRecordsAsyncMock,
+  pruneInvalidDesktopExportedAudioRecords:
+    pruneInvalidDesktopExportedAudioRecordsMock,
+  restoreDesktopExportedAudioPathsFromSearchDirectories:
+    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
+  isDesktopPodcastFileNameCompatibleWithEpisodeTitle: (
+    fileName: string,
+    episodeId: number,
+    episodeTitle: string,
+  ) => fileName.startsWith(`${episodeId}_${episodeTitle}`),
+  removeDesktopExportedAudioPath: removeDesktopExportedAudioPathMock,
   clearDesktopExportedAudioPaths: vi.fn(async () => undefined),
 }));
 
@@ -50,7 +86,10 @@ vi.mock("./offline", () => ({
   removeOfflineEpisode: vi.fn(async () => true),
 }));
 
-import { downloadEpisodeForRuntime } from "./podcastOfflineStorage";
+import {
+  downloadEpisodeForRuntime,
+  loadOfflineEpisodeIds,
+} from "./podcastOfflineStorage";
 
 describe("downloadEpisodeForRuntime", () => {
   beforeEach(() => {
@@ -96,6 +135,87 @@ describe("downloadEpisodeForRuntime", () => {
     });
     setDesktopExportedAudioPathMock.mockResolvedValue(undefined);
     getValidatedDesktopExportedAudioPathMock.mockResolvedValue(null);
+    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([]);
+    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([]);
+    pruneInvalidDesktopExportedAudioRecordsMock.mockResolvedValue([]);
+    removeDesktopExportedAudioPathMock.mockResolvedValue(undefined);
+    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue(
+      [],
+    );
+  });
+
+  it("restores desktop podcast file indexes when the current index is empty", async () => {
+    listDesktopExportedAudioEpisodeIdsAsyncMock
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([20599]);
+    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue([
+      20599,
+    ]);
+
+    const ids = await loadOfflineEpisodeIds(true);
+
+    expect(pruneInvalidDesktopExportedAudioRecordsMock).toHaveBeenCalledTimes(1);
+    expect(
+      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
+    ).toHaveBeenCalledTimes(1);
+    expect(ids).toEqual([20599]);
+  });
+
+  it("does not scan desktop podcast directories when indexed downloads exist", async () => {
+    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([20599]);
+    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
+      {
+        episodeId: 20599,
+        record: {
+          path: "D:/Downloads/podcasts/20599_knowing when to quit.mp3",
+          size: 4096,
+          mtimeMs: 99,
+          updatedAt: "2026-06-04T00:00:00.000Z",
+          sourceTitle: "knowing when to quit",
+        },
+      },
+    ]);
+
+    const ids = await loadOfflineEpisodeIds(true);
+
+    expect(pruneInvalidDesktopExportedAudioRecordsMock).toHaveBeenCalledTimes(1);
+    expect(
+      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
+    ).not.toHaveBeenCalled();
+    expect(ids).toEqual([20599]);
+  });
+
+  it("removes indexed desktop downloads whose file name mismatches the current backend episode", async () => {
+    listDesktopExportedAudioEpisodeIdsAsyncMock
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
+      {
+        episodeId: 20599,
+        record: {
+          path: "D:/Downloads/podcasts/20599_knowing when to quit.mp3",
+          size: 4096,
+          mtimeMs: 99,
+          updatedAt: "2026-06-04T00:00:00.000Z",
+        },
+      },
+    ]);
+    authFetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        {
+          episode: {
+            id: 20599,
+            title: "Boos, Rivalries and Records: Inside the 2026 Olympics",
+          },
+        },
+      ],
+    });
+
+    const ids = await loadOfflineEpisodeIds(true);
+
+    expect(removeDesktopExportedAudioPathMock).toHaveBeenCalledWith(20599);
+    expect(ids).toEqual([]);
   });
 
   it("skips network download when desktop episode already exists locally", async () => {
@@ -143,6 +263,7 @@ describe("downloadEpisodeForRuntime", () => {
       {
         size: 2048,
         mtimeMs: 88,
+        sourceTitle: "Missing Index Episode",
       },
     );
     expect(saveBlobToDesktopPathMock).not.toHaveBeenCalled();
