@@ -7,7 +7,7 @@ import {
 import { createAudioPlayer } from "expo-audio";
 import { authService, podcastApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import { InteractionManager, Platform } from "react-native";
+import { AppState, InteractionManager, Platform } from "react-native";
 import {
   ackMedia3PodcastProgressSnapshots,
   getPendingMedia3PodcastProgressSnapshots,
@@ -22,6 +22,9 @@ import {
 } from "../lib/persistenceScope";
 
 const asyncStorageMockStore = vi.hoisted(() => new Map<string, string>());
+const appStateListeners = vi.hoisted(
+  () => new Set<(state: string) => void>(),
+);
 
 vi.mock("expo-audio", () => ({
   createAudioPlayer: vi.fn(),
@@ -51,6 +54,16 @@ vi.mock("expo-crypto", () => ({
 }));
 
 vi.mock("react-native", () => ({
+  AppState: {
+    addEventListener: vi.fn((_event: string, listener: (state: string) => void) => {
+      appStateListeners.add(listener);
+      return {
+        remove: vi.fn(() => {
+          appStateListeners.delete(listener);
+        }),
+      };
+    }),
+  },
   InteractionManager: {
     runAfterInteractions: vi.fn((work: () => void) => {
       setTimeout(work, 0);
@@ -330,8 +343,10 @@ describe("AudioService playback state", () => {
     (audioService as any).playbackHandle = null;
     (audioService as any).queuedSessionSync = null;
     (audioService as any).syncSessionInFlight = null;
+    (audioService as any).appStateSubscription = null;
     (audioService as any).playerGeneration = 0;
     (audioService as any).audioCommandId = 0;
+    appStateListeners.clear();
     const resumeProbe = (audioService as any).resumeProbe;
     if (resumeProbe) {
       if (resumeProbe.softTimer) clearTimeout(resumeProbe.softTimer);
@@ -346,6 +361,28 @@ describe("AudioService playback state", () => {
     await audioService.pause();
 
     expect(usePodcastStore.getState().isPlaying).toBe(false);
+  });
+
+  it("checkpoints native podcast facts when the app returns active", async () => {
+    const checkpointSpy = vi
+      .spyOn(audioService, "checkpoint")
+      .mockResolvedValue(undefined);
+
+    await audioService.init();
+    expect(AppState.addEventListener).toHaveBeenCalledWith(
+      "change",
+      expect.any(Function),
+    );
+
+    const listener = [...appStateListeners][0];
+    expect(listener).toBeDefined();
+    listener?.("background");
+    expect(checkpointSpy).not.toHaveBeenCalled();
+
+    listener?.("active");
+    expect(checkpointSpy).toHaveBeenCalledTimes(1);
+
+    checkpointSpy.mockRestore();
   });
 
   it("subscribes the active audio player to sample events for Live CC", async () => {
@@ -3942,6 +3979,91 @@ describe("AudioService playback state", () => {
         syncScopeId: "test-native-scope",
       }),
     );
+  });
+
+  it("reconciles Media3 ledger on checkpoint after native playlist completion clears loading", async () => {
+    const firstEpisode = {
+      id: 42,
+      title: "Checkpoint ledger first",
+      audio_url: "https://example.com/checkpoint-first.mp3",
+      duration_seconds: 10,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const finalEpisode = {
+      id: 43,
+      title: "Checkpoint ledger final",
+      audio_url: "https://example.com/checkpoint-final.mp3",
+      duration_seconds: 10,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const ackPlaybackLedgerEvents = vi.fn().mockResolvedValue(undefined);
+    (audioService as any).media3PlaybackSession = {
+      ackPlaybackLedgerEvents,
+      getPlaybackLedgerEventsSince: vi.fn().mockResolvedValue([
+        {
+          nativeSeq: 1,
+          nativeRunId: "run-checkpoint-ledger",
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "media_item_transition",
+          currentMediaId: "43",
+          currentIndex: 1,
+          positionMs: 0,
+          durationMs: 10_000,
+          isPlaying: true,
+        },
+        {
+          nativeSeq: 2,
+          nativeRunId: "run-checkpoint-ledger",
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "item_completed",
+          currentMediaId: "43",
+          currentIndex: 1,
+          positionMs: 10_000,
+          durationMs: 10_000,
+          reason: "playlist_ended",
+          isPlaying: false,
+        },
+      ]),
+      remove: vi.fn(),
+    };
+    (audioService as any).isLoaded = true;
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    (audioService as any).media3PlaybackDurationSeconds = 10;
+    (audioService as any).sessionId = null;
+    (audioService as any).sessionToken = null;
+    (audioService as any).sessionEpisodeId = null;
+    (audioService as any).playbackContext = {
+      mode: "channel",
+      feedId: 9,
+      feedTitle: "Checkpoint Ledger Feed",
+      queue: [firstEpisode, finalEpisode],
+    };
+    usePodcastStore.getState().setEpisode(firstEpisode);
+    usePodcastStore.getState().setBuffering(true);
+    vi.mocked((podcastApi.session as any).startV2).mockResolvedValueOnce({
+      session_id: 456,
+      session_token: "token-456",
+      tracking_version: 2,
+      started_at: "2026-01-01T00:00:01Z",
+    });
+
+    await audioService.checkpoint();
+
+    expect(usePodcastStore.getState().currentEpisode).toEqual(
+      expect.objectContaining({
+        id: 43,
+        is_finished: true,
+        position_seconds: 10,
+      }),
+    );
+    expect(usePodcastStore.getState().isBuffering).toBe(false);
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+    expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(2);
   });
 
   it("replays Media3 ledger item_completed by episode id before acking", async () => {

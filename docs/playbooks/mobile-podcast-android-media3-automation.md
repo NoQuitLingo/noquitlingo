@@ -241,6 +241,33 @@ Use CDP diagnostics when available:
 })()
 ```
 
+## Background Completion And Foreground Reconciliation
+
+Android Media3 can finish a seeded native queue while React Native JS is suspended or no longer has an active podcast session token. Treat foreground return as a reconciliation boundary, not merely a UI resume event.
+
+Evidence that background completion survived JS suspension:
+
+- Startup logs show one `[AudioService] Starting Media3 podcast playback` with a multi-item `nativeQueueEpisodeIds` list before the app is backgrounded.
+- Native logs show `item_completed` for each queued media id, with the last item using `reason: playlist_ended` or MediaSession state ending/stopped.
+- `GET /api/podcast/episode/{episode_id}/position` returns `is_finished=true`, `progress_percent=100`, and a duration/position close to native duration for every queued episode.
+- Foreground UI settles to a non-loading terminal state such as `PAUSED`; `LOADING` after `playlist_ended` means JS/store buffering was not cleared during ledger/snapshot reconciliation.
+- The displayed current episode should advance to the native final media id after foreground reconciliation; a stale first item plus completed backend rows indicates the native facts were persisted but JS UI state did not catch up.
+
+Short controlled feeds are useful, but avoid making episodes so short that foreground/background timing becomes ambiguous. A 2-second item at `2.0x` can complete before the app is actually suspended; around 10 seconds per item gives enough time to prove native background auto-advance while keeping verification bounded.
+
+A practical bounded real-device test shape:
+
+- Serve a temporary RSS feed plus small WAV files from the dev machine on the LAN. Use unique feed title/GUIDs so backend parsing creates fresh episodes and does not reuse old progress rows.
+- Use three short episodes, preferably around 10 seconds each, and subscribe through the authenticated podcast API instead of changing app data or database rows directly.
+- Open the new feed in the dev-client, start the first listed episode, and wait for logcat evidence that one Media3 start seeded all three native queue ids.
+- Send the app to background only after the queue is seeded, then wait long enough for the native queue to finish without JS taps.
+- Bring the app foreground and verify both surfaces: UIAutomator text should leave `LOADING`, and `/api/podcast/episode/{id}/position` should report `is_finished=true` / `progress_percent=100` for every queued episode.
+- Clean up the temporary subscription and stop the LAN feed server after verification so user-facing podcast lists are not polluted.
+
+`AudioService.checkpoint()` should reconcile Media3 native snapshots and playback ledger whenever a Media3 session exists, even when the JS listening session has already ended. The session heartbeat is conditional on `sessionId`; ledger/snapshot reconciliation is not.
+
+When testing updated JS in an installed dev-client, do not assume `curl http://127.0.0.1:8081/reload` refreshed the native client. In this repo it can return the web HTML shell. If UI behavior still reflects old JS, restart the dev-client with the Expo dev-client URL and confirm the app process loaded the Metro bundle again.
+
 ## Pitfalls
 
 - Do not use ADB screenshots during automated agent flows.
@@ -251,6 +278,8 @@ Use CDP diagnostics when available:
 - Do not confuse current-list tail position with a lookahead bug.
 - Do not treat a JS-triggered `Starting Media3 podcast playback` restart as native-only auto-next evidence.
 - `events=[]` can mean events were acked, not that native ledger did nothing.
+- `LOADING` after native `playlist_ended` is not a Media3 buffering symptom if `dumpsys media_session` shows stopped/ended state; it usually means foreground reconciliation did not clear `isBuffering`.
+- Backend finished rows alone do not prove the mobile UI reconciled; pair API assertions with UIAutomator text showing the player left `LOADING`.
 - CDP on Windows can print harmless WebSocket shutdown assertions after returning usable JSON.
 - Hermes CDP eval may reject some `async` function expressions; use Promise chains.
 - `globalThis.__r("module-name")` may fail; inspect `globalThis.__r.getModules()` for module ids and `verboseName`.

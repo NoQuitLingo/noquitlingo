@@ -23,7 +23,7 @@ import {
 import { getInfoAsync } from "expo-file-system/legacy";
 import * as Crypto from "expo-crypto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { InteractionManager, Platform } from "react-native";
+import { AppState, InteractionManager, Platform } from "react-native";
 import {
   getActiveMobilePersistenceScope,
   getActiveNativePodcastSyncScopeIdSync,
@@ -180,6 +180,7 @@ class AudioService {
   private playbackHandle: PodcastPlaybackHandle | null = null;
   private playbackContext: PodcastPlaybackContext = { mode: "single" };
   private lockScreenControlsUnavailable = false;
+  private appStateSubscription: { remove: () => void } | null = null;
 
   async init() {
     try {
@@ -193,6 +194,14 @@ class AudioService {
       });
     } catch (e) {
       console.error("AudioService init failed:", e);
+    }
+
+    if (!this.appStateSubscription) {
+      this.appStateSubscription = AppState.addEventListener("change", (nextAppState) => {
+        if (nextAppState === "active") {
+          void this.checkpoint();
+        }
+      });
     }
   }
 
@@ -1603,10 +1612,12 @@ class AudioService {
   async checkpoint() {
     await this.reconcileMedia3NativeProgressSnapshots("checkpoint");
 
-    if (this.media3PlaybackSession && this.isLoaded && this.sessionId) {
+    if (this.media3PlaybackSession && this.isLoaded) {
       try {
         await this.reconcileMedia3PlaybackLedger(this.media3PlaybackGeneration, true);
-        await this.syncSession(this.media3PlaybackPositionSeconds);
+        if (this.sessionId) {
+          await this.syncSession(this.media3PlaybackPositionSeconds);
+        }
       } catch (e) {
         console.warn("[AudioService] Checkpoint failed:", e);
       }
@@ -1986,11 +1997,14 @@ class AudioService {
     this.sessionSeq = 0;
     this.lastApiSyncTimestamp = Date.now();
     this.hasMarkedCurrentEpisodeFinished = false;
-    usePodcastStore.getState().setEpisode({
+    const nextStore = usePodcastStore.getState();
+    nextStore.setEpisode({
       ...nextEpisode,
       is_finished: false,
       position_seconds: positionSeconds,
     });
+    nextStore.setIsPlaying(this.getEffectiveIsPlaying(status.playing));
+    nextStore.setBuffering(false);
     await this.startPodcastListeningSession({
       episode: nextEpisode,
       listeningMode: "normal",
@@ -2204,6 +2218,11 @@ class AudioService {
       positionSeconds,
       durationSeconds,
     );
+    if (event.reason === "playlist_ended" || event.isPlaying === false) {
+      const store = usePodcastStore.getState();
+      store.setIsPlaying(false);
+      store.setBuffering(false);
+    }
     this.processedMedia3CompletionKeys.add(completionKey);
     return true;
   }
@@ -3166,6 +3185,8 @@ class AudioService {
       is_finished: true,
     };
 
+    store.setIsPlaying(false);
+    store.setBuffering(false);
     store.setEpisode(finishedEpisode);
     this.saveLocalPodcastPosition(finishedEpisode, safePositionSeconds);
     useDownloadStore.getState().updateDownloadEpisode(
