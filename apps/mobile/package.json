@@ -45,7 +45,7 @@
     "expo": "~55.0.26",
     "expo-audio": "~55.0.14",
     "expo-constants": "^55.0.16",
-    "expo-crypto": "^56.0.4",
+    "expo-crypto": "~55.0.15",
     "expo-dev-client": "~55.0.35",
     "expo-device": "~55.0.17",
     "expo-document-picker": "55.0.13",
