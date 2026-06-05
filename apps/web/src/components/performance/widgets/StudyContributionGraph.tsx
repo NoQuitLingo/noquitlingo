@@ -66,7 +66,7 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
     weekColumns,
     blockMargin: 3,
     minSize: 8,
-    maxSize: 15,
+    maxSize: 17,
   });
 
   const autoScrollKey = `${activityData[0]?.date ?? "none"}-${activityData[activityData.length - 1]?.date ?? "none"}-${activityData.length}-${blockSize}`;
