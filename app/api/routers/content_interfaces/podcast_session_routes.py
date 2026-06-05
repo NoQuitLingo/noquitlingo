@@ -18,8 +18,12 @@ from app.models.content.podcast_schemas import (
     ListeningSessionStartV2Response,
     ListeningSnapshotIngestV2Request,
     ListeningSnapshotIngestV2Response,
+    PodcastCompletionSyncRequest,
     PositionSyncRequest,
     PositionSyncResponse,
+    PodcastPositionState,
+    PodcastPositionSyncResponse,
+    PodcastProgressRepairRequest,
 )
 from app.services.content.podcast.podcast_playback_context_service import (
     podcast_playback_context_service,
@@ -131,6 +135,32 @@ async def get_current_list(
     return result
 
 
+def _position_state_response(state) -> PodcastPositionState:
+    return PodcastPositionState(
+        exists=bool(getattr(state, "exists", False)),
+        position_seconds=float(getattr(state, "position_seconds", 0.0) or 0.0),
+        duration_seconds=float(getattr(state, "duration_seconds", 0.0) or 0.0),
+        is_finished=bool(getattr(state, "is_finished", False)),
+        last_synced_at=getattr(state, "last_synced_at", None),
+        server_timestamp=float(getattr(state, "server_timestamp", time.time() * 1000)),
+        progress_version=getattr(state, "progress_version", None),
+        progress_percent=getattr(state, "progress_percent", None),
+    )
+
+
+def _typed_sync_response(result) -> PodcastPositionSyncResponse:
+    return PodcastPositionSyncResponse(
+        success=bool(getattr(result, "success", True)),
+        outcome=getattr(result, "outcome", "ignored"),
+        applied=bool(getattr(result, "applied", False)),
+        equivalent=bool(getattr(result, "equivalent", False)),
+        conflict=bool(getattr(result, "conflict", False)),
+        state=_position_state_response(getattr(result, "state", None)),
+        message=getattr(result, "message", None),
+        progress_percent=getattr(getattr(result, "state", None), "progress_percent", None),
+    )
+
+
 @router.get("/current-list/next", response_model=PodcastCurrentListItemResponse | None)
 async def get_current_list_next_episode(
     finished_episode_id: int | None = None,
@@ -206,24 +236,63 @@ async def end_session_v2(
     return result
 
 
-@router.get("/episode/{episode_id}/position")
+@router.get("/episode/{episode_id}/position", response_model=PodcastPositionState)
 async def get_episode_position(
     episode_id: int,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    state = await podcast_service.get_episode_state(db, user_id, episode_id)
-    if state is None:
-        return {
-            "position_seconds": 0.0,
-            "progress_percent": None,
-            "is_finished": False,
-        }
-    return {
-        "position_seconds": _position_seconds(state),
-        "progress_percent": _progress_percent(state),
-        "is_finished": bool(getattr(state, "is_finished", False)),
-    }
+    state = await podcast_service.get_position_state(db, user_id, episode_id)
+    return _position_state_response(state)
+
+
+@router.post(
+    "/episode/{episode_id}/position/completion-sync",
+    response_model=PodcastPositionSyncResponse,
+)
+async def sync_completion_position(
+    episode_id: int,
+    request: PodcastCompletionSyncRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    timestamp = datetime.fromtimestamp(request.timestamp / 1000, tz=timezone.utc)
+    result = await podcast_service.sync_completion_position(
+        db,
+        user_id=user_id,
+        episode_id=episode_id,
+        position_seconds=request.position_seconds,
+        duration_seconds=request.duration_seconds,
+        timestamp=timestamp,
+        device_id=request.device_id,
+        device_type=request.device_type,
+        playback_rate=request.playback_rate,
+    )
+    return _typed_sync_response(result)
+
+
+@router.post(
+    "/episode/{episode_id}/position/progress-repair",
+    response_model=PodcastPositionSyncResponse,
+)
+async def repair_position(
+    episode_id: int,
+    request: PodcastProgressRepairRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await podcast_service.repair_progress_if_unchanged(
+        db,
+        user_id=user_id,
+        episode_id=episode_id,
+        position_seconds=request.position_seconds,
+        duration_seconds=request.duration_seconds,
+        device_id=request.device_id,
+        device_type=request.device_type,
+        playback_rate=request.playback_rate,
+        expected=request.expected.model_dump(),
+    )
+    return _typed_sync_response(result)
 
 
 @router.post("/episode/{episode_id}/position/sync")

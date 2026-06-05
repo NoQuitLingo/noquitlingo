@@ -57,6 +57,7 @@ export type Media3PcmPlaybackStatus = {
   positionMillis: number;
   reason: string;
   sourceGeneration: number;
+  syncScopeId?: string;
 };
 
 export type Media3AudioQueueItem = {
@@ -93,7 +94,61 @@ export type Media3PlaybackLedgerEvent = {
   previousMediaId?: string;
   reason?: number | string;
   sourceGeneration?: number;
+  syncScopeId?: string;
   type: string;
+};
+
+export type NativePodcastProgressFact = {
+  fact: "progress";
+  syncScopeId: string;
+  episodeId: number;
+  reason: "playing_checkpoint" | "pause" | "seek" | "release";
+  isPlaying: boolean;
+  replayRunId?: string;
+  startedFromFinished?: boolean;
+  positionSeconds: number;
+  durationSeconds?: number;
+  updatedAtMs: number;
+  nativeRunId: string;
+  snapshotSeq: number;
+  playbackRate?: number;
+  sourceGeneration: number;
+};
+
+export type NativePodcastCompletionFact = {
+  fact: "completion";
+  syncScopeId: string;
+  episodeId: number;
+  reason: "auto_transition" | "item_completed" | "playlist_ended";
+  isPlaying: false;
+  completedAtMs: number;
+  updatedAtMs: number;
+  completedPositionSeconds: number;
+  completedDurationSeconds?: number;
+  nativeRunId: string;
+  snapshotSeq: number;
+  playbackRate?: number;
+  sourceGeneration: number;
+};
+
+export type NativePodcastProgressSnapshot = {
+  syncScopeId: string;
+  episodeId: number;
+  progress?: NativePodcastProgressFact;
+  completion?: NativePodcastCompletionFact;
+};
+
+export type NativePodcastProgressAck = {
+  syncScopeId: string;
+  episodeId: number;
+  fact: "progress" | "completion";
+  snapshotSeq: number;
+};
+
+export type NativePodcastProgressAckResult = NativePodcastProgressAck & {
+  status: "acked" | "already_absent" | "kept_newer" | "failed";
+  currentSnapshotSeq?: number;
+  error?: string;
 };
 
 export type Media3PodcastPlaybackCacheInfo = {
@@ -115,7 +170,10 @@ export type Media3AudioOptions = {
   isPlaying?: boolean;
   playbackRate?: number;
   queue?: Media3AudioQueueItem[];
+  replayRunId?: string;
   startPositionSeconds?: number;
+  startedFromFinished?: boolean;
+  syncScopeId?: string;
   title?: string;
   uri: string;
 };
@@ -136,7 +194,7 @@ export type Media3AudioSession = {
   ) => Promise<Media3PlaybackLedgerEvent[]>;
   getStats: () => Media3AudioStats | null;
   pause: () => void;
-  remove: () => void;
+  remove: () => Promise<void>;
   resume: () => void;
   seek: (seconds: number) => void;
   setPcmEnabled: (enabled: boolean) => void;
@@ -163,6 +221,12 @@ type LumoraMedia3AudioNativeModule = {
   getPlaybackLedgerEventsSince?: (
     lastSeq: number,
   ) => Promise<Media3PlaybackLedgerEvent[]> | Media3PlaybackLedgerEvent[];
+  getPendingMedia3PodcastProgressSnapshots?: () =>
+    | Promise<NativePodcastProgressSnapshot[]>
+    | NativePodcastProgressSnapshot[];
+  ackMedia3PodcastProgressSnapshots?: (options: {
+    acks: NativePodcastProgressAck[];
+  }) => Promise<NativePodcastProgressAckResult[]> | NativePodcastProgressAckResult[];
   getStats?: () => Media3AudioStats;
   appendQueue?: (
     options: { queue: Media3AudioQueueItem[] },
@@ -272,6 +336,32 @@ export async function clearMedia3PodcastPlaybackCache(): Promise<Media3PodcastPl
   }
 }
 
+export async function getPendingMedia3PodcastProgressSnapshots(): Promise<NativePodcastProgressSnapshot[]> {
+  if (
+    Platform.OS !== "android" ||
+    !nativeModule?.getPendingMedia3PodcastProgressSnapshots
+  ) {
+    return [];
+  }
+  return nativeModule.getPendingMedia3PodcastProgressSnapshots();
+}
+
+export async function ackMedia3PodcastProgressSnapshots(
+  acks: NativePodcastProgressAck[],
+): Promise<NativePodcastProgressAckResult[]> {
+  if (
+    Platform.OS !== "android" ||
+    !nativeModule?.ackMedia3PodcastProgressSnapshots
+  ) {
+    return acks.map((ack) => ({
+      ...ack,
+      status: "failed" as const,
+      error: "Android Media3 podcast progress snapshots are unavailable.",
+    }));
+  }
+  return nativeModule.ackMedia3PodcastProgressSnapshots({ acks });
+}
+
 export async function startMedia3Audio(
   options: Media3AudioOptions,
   listeners: Media3AudioListeners = {},
@@ -335,13 +425,13 @@ export async function startMedia3Audio(
       return nativeModule.appendQueue({ queue });
     },
     pause: () => nativeModule.pause?.(),
-    remove: () => {
+    remove: async () => {
       if (removed) return;
       removed = true;
       chunkSubscription.remove();
       probeSubscription.remove();
       statusSubscription.remove();
-      void nativeModule.stop();
+      await nativeModule.stop();
     },
     resume: () => nativeModule.resume?.(),
     seek: (seconds) => nativeModule.seekTo?.(seconds),

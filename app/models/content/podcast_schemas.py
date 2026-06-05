@@ -3,7 +3,7 @@ Podcast Pydantic Schemas.
 Moved from app/api/routers/podcast.py to separate concerns.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 
@@ -24,6 +24,68 @@ class PositionSyncResponse(BaseModel):
     is_finished: bool = False
     server_timestamp: float
     conflict_resolved: bool
+    message: Optional[str] = None
+    progress_percent: Optional[float] = None
+
+
+class PodcastPositionState(BaseModel):
+    exists: bool
+    position_seconds: float
+    duration_seconds: float
+    is_finished: bool = False
+    last_synced_at: Optional[datetime] = None
+    server_timestamp: float
+    progress_version: Optional[int] = None
+    progress_percent: Optional[float] = None
+
+
+class PodcastCompletionSyncRequest(BaseModel):
+    sync_kind: Literal["completion"] = "completion"
+    is_finished: Literal[True] = True
+    position_seconds: float
+    duration_seconds: float
+    timestamp: float
+    device_id: str
+    device_type: Optional[str] = "mobile"
+    playback_rate: float = 1.0
+
+
+class PodcastProgressRepairExpectedState(BaseModel):
+    exists: bool
+    progress_version: Optional[int] = None
+    position_seconds: Optional[float] = None
+    is_finished: Optional[bool] = None
+
+    @model_validator(mode="after")
+    def validate_expected_state(self):
+        if self.exists:
+            if self.progress_version is None:
+                raise ValueError("progress_version is required when exists is true")
+            if self.position_seconds is None:
+                raise ValueError("position_seconds is required when exists is true")
+            if self.is_finished is None:
+                raise ValueError("is_finished is required when exists is true")
+        return self
+
+
+class PodcastProgressRepairRequest(BaseModel):
+    sync_kind: Literal["progress_repair"] = "progress_repair"
+    position_seconds: float
+    duration_seconds: float
+    device_id: str
+    device_type: Optional[str] = "mobile"
+    playback_rate: float = 1.0
+    progress_update_policy: Literal["repair_if_unchanged"] = "repair_if_unchanged"
+    expected: PodcastProgressRepairExpectedState
+
+
+class PodcastPositionSyncResponse(BaseModel):
+    success: bool
+    outcome: Literal["applied", "equivalent", "conflict", "ignored"]
+    applied: bool
+    equivalent: bool
+    conflict: bool
+    state: PodcastPositionState
     message: Optional[str] = None
     progress_percent: Optional[float] = None
 

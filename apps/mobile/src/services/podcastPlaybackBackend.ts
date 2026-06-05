@@ -69,7 +69,10 @@ export type StartPodcastPlaybackOptions = {
   onStatus: (status: PodcastPlaybackStatus) => void;
   playbackRate: number;
   queue?: PodcastPlaybackQueueItem[];
+  replayRunId?: string;
   startPositionSeconds: number;
+  startedFromFinished?: boolean;
+  syncScopeId?: string;
   uri: string;
 };
 
@@ -84,7 +87,7 @@ export type PodcastPlaybackHandle = {
   getPositionSeconds: () => number;
   id: PodcastPlaybackBackendId;
   pause: () => void;
-  remove: () => void;
+  remove: () => Promise<void> | void;
   resume: () => void;
   seek: (seconds: number) => Promise<void> | void;
   setPlaybackRate: (rate: number) => void;
@@ -287,7 +290,10 @@ export class Media3PodcastBackend {
     onStatus,
     playbackRate,
     queue,
+    replayRunId,
     startPositionSeconds,
+    startedFromFinished,
+    syncScopeId,
     uri,
   }: StartPodcastPlaybackOptions): Promise<PodcastPlaybackHandle | null> {
     const session = await startMedia3Audio(
@@ -302,7 +308,10 @@ export class Media3PodcastBackend {
           episodeId: String(item.episode.id),
           uri: item.uri,
         })),
+        replayRunId,
         startPositionSeconds: Math.max(0, startPositionSeconds),
+        startedFromFinished,
+        syncScopeId,
         uri,
       },
       {

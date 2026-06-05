@@ -18,6 +18,7 @@ export type LumoraMedia3AudioProbeEvent = {
   positionMs?: number;
   reason?: number | string;
   sourceGeneration?: number;
+  syncScopeId?: string;
   tapGeneration?: number;
   timestampMs: number;
   type: string;
@@ -63,6 +64,27 @@ export type LumoraMedia3AudioPlaybackStatusEvent = {
   positionMillis: number;
   reason: string;
   sourceGeneration: number;
+  syncScopeId?: string;
+};
+
+export type LumoraMedia3PodcastProgressAck = {
+  syncScopeId: string;
+  episodeId: number;
+  fact: 'progress' | 'completion';
+  snapshotSeq: number;
+};
+
+export type LumoraMedia3PodcastProgressAckResult = LumoraMedia3PodcastProgressAck & {
+  status: 'acked' | 'already_absent' | 'kept_newer' | 'failed';
+  currentSnapshotSeq?: number;
+  error?: string;
+};
+
+export type LumoraMedia3PodcastProgressSnapshot = {
+  syncScopeId: string;
+  episodeId: number;
+  progress?: Record<string, unknown>;
+  completion?: Record<string, unknown>;
 };
 
 export type LumoraMedia3AudioPlaybackCacheInfo = {

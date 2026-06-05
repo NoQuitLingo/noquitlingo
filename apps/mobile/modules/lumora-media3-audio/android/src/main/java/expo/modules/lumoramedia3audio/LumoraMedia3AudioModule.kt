@@ -86,6 +86,9 @@ class LumoraMedia3AudioModule : Module() {
             isPlaying = isPlaying,
             emitPcm = emitPcm,
             episodeId = options.getString("episodeId", null),
+            syncScopeId = options.getString("syncScopeId", null),
+            replayRunId = options.getString("replayRunId", null),
+            startedFromFinished = options.getBoolean("startedFromFinished", false),
             title = options.getString("title", null),
             artist = options.getString("artist", null),
             artworkUrl = options.getString("artworkUrl", null),
@@ -157,6 +160,15 @@ class LumoraMedia3AudioModule : Module() {
       )
     }
 
+    AsyncFunction("getPendingMedia3PodcastProgressSnapshots") {
+      PodcastProgressSnapshotStore.getPending(resolveContext().applicationContext)
+    }
+
+    AsyncFunction("ackMedia3PodcastProgressSnapshots") { options: ReadableArguments ->
+      val rawAcks = options.getList("acks", emptyList<Any>()) ?: emptyList<Any>()
+      PodcastProgressSnapshotStore.ack(resolveContext().applicationContext, rawAcks)
+    }
+
     AsyncFunction("getPlaybackCacheInfo") {
       Media3PodcastPlaybackCache.info(resolveContext().applicationContext)
     }
@@ -166,7 +178,7 @@ class LumoraMedia3AudioModule : Module() {
     }
 
     AsyncFunction("stop") {
-      runOnMain {
+      runOnMainForResult {
         LumoraMedia3AudioPlaybackBridge.stop(resolveContext().applicationContext)
       }
     }
@@ -271,6 +283,9 @@ internal data class Media3AudioPlaybackRequest(
   val isPlaying: Boolean,
   val emitPcm: Boolean,
   val episodeId: String?,
+  val syncScopeId: String?,
+  val replayRunId: String?,
+  val startedFromFinished: Boolean,
   val title: String?,
   val artist: String?,
   val artworkUrl: String?,
@@ -487,6 +502,312 @@ private object Media3PlaybackLedger {
   }
 }
 
+private object PodcastProgressSnapshotStore {
+  private const val KEY_NEXT_SEQ = "next_snapshot_seq"
+  private const val KEY_SNAPSHOTS = "snapshots"
+  private const val KEY_SCHEMA_VERSION = "schema_version"
+  private const val MAX_SNAPSHOTS = 128
+  private const val PREFS_NAME = "lumora_media3_podcast_progress_snapshots"
+  private const val SCHEMA_VERSION = 1
+
+  @Synchronized
+  fun recordProgress(
+    context: Context,
+    syncScopeId: String?,
+    mediaId: String?,
+    reason: String,
+    isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long?,
+    nativeRunId: String,
+    sourceGeneration: Int,
+    playbackRate: Float?,
+    startedFromFinished: Boolean,
+    replayRunId: String?,
+    durable: Boolean = false
+  ): Map<String, Any?>? {
+    val scope = syncScopeId?.takeIf { it.isNotBlank() } ?: return null
+    val episodeId = parsePodcastEpisodeId(mediaId) ?: return null
+    val prefs = prefs(context)
+    val seq = prefs.getLong(KEY_NEXT_SEQ, 0L) + 1L
+    val snapshots = readSnapshots(prefs)
+    val snapshot = findOrCreateSnapshot(snapshots, scope, episodeId)
+    val fact = JSONObject()
+    fact.put("fact", "progress")
+    fact.put("syncScopeId", scope)
+    fact.put("episodeId", episodeId)
+    fact.put("reason", reason)
+    fact.put("isPlaying", isPlaying)
+    fact.put("positionSeconds", millisToSeconds(max(0L, positionMs)))
+    durationMs?.takeIf { it >= 0L }?.let { fact.put("durationSeconds", millisToSeconds(it)) }
+    fact.put("updatedAtMs", System.currentTimeMillis())
+    fact.put("nativeRunId", nativeRunId)
+    fact.put("snapshotSeq", seq)
+    playbackRate?.let { fact.put("playbackRate", it.toDouble()) }
+    fact.put("sourceGeneration", sourceGeneration)
+    if (startedFromFinished) fact.put("startedFromFinished", true)
+    replayRunId?.takeIf { it.isNotBlank() }?.let { fact.put("replayRunId", it) }
+    snapshot.put("progress", fact)
+    trimSnapshots(snapshots)
+    persist(prefs, snapshots, seq, durable)
+    return fact.toMap()
+  }
+
+  @Synchronized
+  fun recordCompletion(
+    context: Context,
+    syncScopeId: String?,
+    mediaId: String?,
+    reason: String,
+    positionMs: Long,
+    durationMs: Long?,
+    nativeRunId: String,
+    sourceGeneration: Int,
+    playbackRate: Float?
+  ): Map<String, Any?>? {
+    val scope = syncScopeId?.takeIf { it.isNotBlank() } ?: return null
+    val episodeId = parsePodcastEpisodeId(mediaId) ?: return null
+    val safeDurationMs = durationMs?.takeIf { it >= 0L }
+    val completionPositionMs = if (safeDurationMs != null && safeDurationMs > positionMs) {
+      safeDurationMs
+    } else {
+      max(0L, positionMs)
+    }
+    val prefs = prefs(context)
+    val seq = prefs.getLong(KEY_NEXT_SEQ, 0L) + 1L
+    val snapshots = readSnapshots(prefs)
+    val snapshot = findOrCreateSnapshot(snapshots, scope, episodeId)
+    val fact = JSONObject()
+    fact.put("fact", "completion")
+    fact.put("syncScopeId", scope)
+    fact.put("episodeId", episodeId)
+    fact.put("reason", reason)
+    fact.put("isPlaying", false)
+    fact.put("completedAtMs", System.currentTimeMillis())
+    fact.put("updatedAtMs", System.currentTimeMillis())
+    fact.put("completedPositionSeconds", millisToSeconds(completionPositionMs))
+    safeDurationMs?.let { fact.put("completedDurationSeconds", millisToSeconds(it)) }
+    fact.put("nativeRunId", nativeRunId)
+    fact.put("snapshotSeq", seq)
+    playbackRate?.let { fact.put("playbackRate", it.toDouble()) }
+    fact.put("sourceGeneration", sourceGeneration)
+    snapshot.put("completion", fact)
+
+    val progress = JSONObject()
+    progress.put("fact", "progress")
+    progress.put("syncScopeId", scope)
+    progress.put("episodeId", episodeId)
+    progress.put("reason", "playing_checkpoint")
+    progress.put("isPlaying", false)
+    progress.put("positionSeconds", millisToSeconds(completionPositionMs))
+    safeDurationMs?.let { progress.put("durationSeconds", millisToSeconds(it)) }
+    progress.put("updatedAtMs", System.currentTimeMillis())
+    progress.put("nativeRunId", nativeRunId)
+    progress.put("snapshotSeq", seq)
+    playbackRate?.let { progress.put("playbackRate", it.toDouble()) }
+    progress.put("sourceGeneration", sourceGeneration)
+    snapshot.put("progress", progress)
+
+    trimSnapshots(snapshots)
+    persist(prefs, snapshots, seq, durable = true)
+    return fact.toMap()
+  }
+
+  @Synchronized
+  fun getPending(context: Context): List<Map<String, Any?>> {
+    val snapshots = readSnapshots(prefs(context))
+    val result = mutableListOf<Map<String, Any?>>()
+    for (index in 0 until snapshots.length()) {
+      val snapshot = snapshots.optJSONObject(index) ?: continue
+      val item = mutableMapOf<String, Any?>()
+      item["syncScopeId"] = snapshot.optString("syncScopeId")
+      item["episodeId"] = snapshot.optLong("episodeId")
+      snapshot.optJSONObject("progress")?.let { item["progress"] = it.toMap() }
+      snapshot.optJSONObject("completion")?.let { item["completion"] = it.toMap() }
+      if (item.containsKey("progress") || item.containsKey("completion")) {
+        result.add(item)
+      }
+    }
+    return result
+  }
+
+  @Synchronized
+  fun ack(context: Context, rawAcks: List<*>): List<Map<String, Any?>> {
+    val prefs = prefs(context)
+    val snapshots = readSnapshots(prefs)
+    val results = mutableListOf<Map<String, Any?>>()
+    var changed = false
+    rawAcks.forEach { raw ->
+      val ack = raw as? Map<*, *>
+      val scope = ack?.get("syncScopeId") as? String
+      val episodeId = (ack?.get("episodeId") as? Number)?.toLong()
+      val factName = ack?.get("fact") as? String
+      val snapshotSeq = (ack?.get("snapshotSeq") as? Number)?.toLong()
+      val validScope = scope?.takeIf { it.isNotBlank() }
+      val validFactName = factName?.takeIf { it == "progress" || it == "completion" }
+      if (validScope == null || episodeId == null || validFactName == null || snapshotSeq == null) {
+        results.add(
+          mapOf(
+            "syncScopeId" to scope,
+            "episodeId" to episodeId,
+            "fact" to factName,
+            "snapshotSeq" to snapshotSeq,
+            "status" to "failed",
+            "error" to "Invalid snapshot ack payload."
+          )
+        )
+        return@forEach
+      }
+      val index = findSnapshotIndex(snapshots, validScope, episodeId)
+      if (index < 0) {
+        results.add(resultForAck(validScope, episodeId, validFactName, snapshotSeq, "already_absent"))
+        return@forEach
+      }
+      val snapshot = snapshots.optJSONObject(index)
+      val currentFact = snapshot?.optJSONObject(validFactName)
+      if (currentFact == null) {
+        results.add(resultForAck(validScope, episodeId, validFactName, snapshotSeq, "already_absent"))
+        return@forEach
+      }
+      val currentSeq = currentFact.optLong("snapshotSeq", 0L)
+      if (currentSeq > snapshotSeq) {
+        results.add(
+          resultForAck(validScope, episodeId, validFactName, snapshotSeq, "kept_newer")
+            .plus("currentSnapshotSeq" to currentSeq)
+        )
+        return@forEach
+      }
+      snapshot.remove(validFactName)
+      if (!snapshot.has("progress") && !snapshot.has("completion")) {
+        snapshots.remove(index)
+      }
+      changed = true
+      results.add(resultForAck(validScope, episodeId, validFactName, snapshotSeq, "acked"))
+    }
+    if (changed) {
+      prefs.edit().putString(KEY_SNAPSHOTS, snapshots.toString()).apply()
+    }
+    return results
+  }
+
+  private fun resultForAck(
+    syncScopeId: String,
+    episodeId: Long,
+    fact: String,
+    snapshotSeq: Long,
+    status: String
+  ) = mapOf(
+    "syncScopeId" to syncScopeId,
+    "episodeId" to episodeId,
+    "fact" to fact,
+    "snapshotSeq" to snapshotSeq,
+    "status" to status
+  )
+
+  private fun findOrCreateSnapshot(
+    snapshots: JSONArray,
+    syncScopeId: String,
+    episodeId: Long
+  ): JSONObject {
+    val index = findSnapshotIndex(snapshots, syncScopeId, episodeId)
+    if (index >= 0) return snapshots.getJSONObject(index)
+    val snapshot = JSONObject()
+    snapshot.put("syncScopeId", syncScopeId)
+    snapshot.put("episodeId", episodeId)
+    snapshots.put(snapshot)
+    return snapshot
+  }
+
+  private fun findSnapshotIndex(
+    snapshots: JSONArray,
+    syncScopeId: String,
+    episodeId: Long
+  ): Int {
+    for (index in 0 until snapshots.length()) {
+      val snapshot = snapshots.optJSONObject(index) ?: continue
+      if (
+        snapshot.optString("syncScopeId") == syncScopeId &&
+        snapshot.optLong("episodeId") == episodeId
+      ) {
+        return index
+      }
+    }
+    return -1
+  }
+
+  private fun trimSnapshots(snapshots: JSONArray) {
+    while (snapshots.length() > MAX_SNAPSHOTS) {
+      val progressOnlyIndex = (0 until snapshots.length()).firstOrNull { index ->
+        val snapshot = snapshots.optJSONObject(index)
+        snapshot != null && snapshot.has("progress") && !snapshot.has("completion")
+      }
+      snapshots.remove(progressOnlyIndex ?: 0)
+    }
+  }
+
+  private fun persist(
+    prefs: android.content.SharedPreferences,
+    snapshots: JSONArray,
+    nextSeq: Long,
+    durable: Boolean
+  ) {
+    val editor = prefs.edit()
+      .putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
+      .putLong(KEY_NEXT_SEQ, nextSeq)
+      .putString(KEY_SNAPSHOTS, snapshots.toString())
+    if (durable) {
+      editor.commit()
+    } else {
+      editor.apply()
+    }
+  }
+
+  private fun prefs(context: Context) = context.getSharedPreferences(
+    PREFS_NAME,
+    Context.MODE_PRIVATE
+  )
+
+  private fun readSnapshots(prefs: android.content.SharedPreferences): JSONArray {
+    if (prefs.getInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION) != SCHEMA_VERSION) {
+      prefs.edit().clear().putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION).apply()
+      return JSONArray()
+    }
+    val raw = prefs.getString(KEY_SNAPSHOTS, "[]") ?: "[]"
+    return try {
+      JSONArray(raw)
+    } catch (error: Throwable) {
+      val backupKey = "corrupt_backup_${System.currentTimeMillis()}"
+      prefs.edit()
+        .putString(backupKey, raw.take(8192))
+        .putString(KEY_SNAPSHOTS, "[]")
+        .apply()
+      JSONArray()
+    }
+  }
+
+  private fun parsePodcastEpisodeId(mediaId: String?): Long? {
+    val value = mediaId?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    return value.toLongOrNull()?.takeIf { it > 0L }
+  }
+
+  private fun millisToSeconds(value: Long): Double = value.toDouble() / 1000.0
+
+  private fun JSONObject.toMap(): Map<String, Any?> {
+    val result = mutableMapOf<String, Any?>()
+    val keys = keys()
+    while (keys.hasNext()) {
+      val key = keys.next()
+      val value = opt(key)
+      result[key] = when (value) {
+        JSONObject.NULL -> null
+        is JSONObject -> value.toMap()
+        else -> value
+      }
+    }
+    return result
+  }
+}
+
 private object LumoraMedia3AudioPlaybackBridge {
   const val ACTION_START_SERVICE = "expo.modules.lumoramedia3audio.START_SERVICE"
 
@@ -590,6 +911,9 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private var mediaSession: MediaSession? = null
   private var nativeRunId = ""
   private var player: ExoPlayer? = null
+  private var currentSyncScopeId: String? = null
+  private var currentReplayRunId: String? = null
+  private var currentStartedFromFinished = false
   private var sourceGeneration = 0
   private var lastProgressLedgerAtElapsedMs = 0L
   private var lastKnownMediaId: String? = null
@@ -628,6 +952,9 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val serviceContext = applicationContext
     sourceGeneration = request.sourceGeneration
     nativeRunId = "${request.sourceGeneration}:${SystemClock.elapsedRealtime()}"
+    currentSyncScopeId = request.syncScopeId?.takeIf { it.isNotBlank() }
+    currentReplayRunId = request.replayRunId?.takeIf { it.isNotBlank() }
+    currentStartedFromFinished = request.startedFromFinished
     lastProgressLedgerAtElapsedMs = 0L
     val activeCallbacks = callbacks
     val activeTap = Media3PcmTap(
@@ -709,6 +1036,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       "started",
       mapOf(
         "positionMs" to request.startPositionMs,
+        "syncScopeId" to currentSyncScopeId,
         "sourceGeneration" to request.sourceGeneration,
         "tapGeneration" to activeTap.tapGeneration
       )
@@ -717,6 +1045,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
   internal fun pausePlayback() {
     tap?.markDiscontinuity("pause")
+    recordPodcastProgressSnapshot("pause", durable = true)
     player?.pause()
   }
 
@@ -884,6 +1213,9 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         ),
         sourceGeneration
       )
+      if (!playWhenReady) {
+        recordPodcastProgressSnapshot("pause", player, durable = true)
+      }
       callbacks?.emitProbeEvent?.invoke(
         "play_when_ready_changed",
         mapOf(
@@ -983,6 +1315,15 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
           oldPosition.mediaItem?.mediaMetadata?.durationMs ?: C.TIME_UNSET,
           "auto_transition",
           sourceGeneration
+        )
+      } else if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+        recordPodcastProgressSnapshot(
+          "seek",
+          player,
+          mediaId = newPosition.mediaItem?.mediaId,
+          positionMs = newPosition.positionMs,
+          durationMs = newPosition.mediaItem?.mediaMetadata?.durationMs ?: C.TIME_UNSET,
+          durable = true
         )
       }
       recordPlaybackLedgerEvent(
@@ -1133,6 +1474,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     if (now - lastProgressLedgerAtElapsedMs < PROGRESS_LEDGER_INTERVAL_MS) return
     lastProgressLedgerAtElapsedMs = now
     recordPlaybackLedgerEvent("progress_checkpoint", activePlayer)
+    recordPodcastProgressSnapshot("playing_checkpoint", activePlayer)
   }
 
   private fun recordMediaItemCompleted(
@@ -1156,8 +1498,45 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       "reason" to reason,
       "sourceGeneration" to eventSourceGeneration
     )
+    PodcastProgressSnapshotStore.recordCompletion(
+      applicationContext,
+      currentSyncScopeId,
+      mediaId,
+      reason,
+      safePositionMs,
+      safeDurationMs,
+      nativeRunId,
+      eventSourceGeneration,
+      activePlayer.playbackParameters.speed
+    )
     recordPlaybackLedgerEvent("item_completed", activePlayer, payload, eventSourceGeneration)
     callbacks?.emitProbeEvent?.invoke("item_completed", payload)
+  }
+
+  private fun recordPodcastProgressSnapshot(
+    reason: String,
+    activePlayer: ExoPlayer? = player,
+    mediaId: String? = activePlayer?.currentMediaItem?.mediaId,
+    positionMs: Long = activePlayer?.currentPosition ?: 0L,
+    durationMs: Long? = activePlayer?.duration,
+    durable: Boolean = false
+  ) {
+    if (nativeRunId.isBlank() || sourceGeneration <= 0) return
+    PodcastProgressSnapshotStore.recordProgress(
+      applicationContext,
+      currentSyncScopeId,
+      mediaId,
+      reason,
+      activePlayer?.isPlaying == true,
+      max(0L, positionMs.takeIf { it != C.TIME_UNSET } ?: 0L),
+      durationMs?.takeIf { it != C.TIME_UNSET && it >= 0L },
+      nativeRunId,
+      sourceGeneration,
+      activePlayer?.playbackParameters?.speed,
+      currentStartedFromFinished,
+      currentReplayRunId,
+      durable
+    )
   }
 
   private fun recordPlaybackLedgerEvent(
@@ -1169,6 +1548,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     if (nativeRunId.isBlank() || eventSourceGeneration <= 0) return
     val durationMs = activePlayer?.duration?.takeIf { it != C.TIME_UNSET }
     val eventPayload = mutableMapOf<String, Any?>()
+    eventPayload["syncScopeId"] = currentSyncScopeId
     if (activePlayer != null) {
       eventPayload["currentIndex"] = activePlayer.currentMediaItemIndex
       eventPayload["currentMediaId"] = activePlayer.currentMediaItem?.mediaId
@@ -1207,6 +1587,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         "playing" to activePlayer.isPlaying,
         "positionMillis" to positionMs,
         "reason" to reason,
+        "syncScopeId" to currentSyncScopeId,
         "sourceGeneration" to sourceGeneration,
         "currentTime" to (positionMs.toDouble() / 1000.0),
         "didJustFinish" to (playbackState == Player.STATE_ENDED)
@@ -1220,6 +1601,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val activeSession = mediaSession
     val activeTap = tap
     val stoppedSourceGeneration = sourceGeneration
+    recordPodcastProgressSnapshot("release", activePlayer, durable = true)
 
     player = null
     listener = null
@@ -1227,6 +1609,9 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     tap = null
     sourceGeneration = 0
     nativeRunId = ""
+    currentSyncScopeId = null
+    currentReplayRunId = null
+    currentStartedFromFinished = false
     lastProgressLedgerAtElapsedMs = 0L
     lastKnownMediaId = null
     stopStatusUpdates()

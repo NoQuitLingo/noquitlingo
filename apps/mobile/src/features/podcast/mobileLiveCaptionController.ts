@@ -38,7 +38,7 @@ export type MobileLiveCaptionAudioInput =
 
 export type MobileLiveCaptionSampleSubscription = {
   pause?: () => void;
-  remove: () => void;
+  remove: () => void | Promise<void>;
   resume?: () => void;
   seek?: (seconds: number) => void;
   setCaptionLookaheadSeconds?: (seconds: number) => void;
@@ -416,7 +416,7 @@ export class MobileLiveCaptionController {
 
   async dispose(): Promise<void> {
     this.disposed = true;
-    this.sampleSubscription?.remove();
+    await this.sampleSubscription?.remove();
     this.sampleSubscription = null;
 
     const socket = this.socket;

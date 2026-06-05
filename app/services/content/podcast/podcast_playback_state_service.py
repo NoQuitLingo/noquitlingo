@@ -119,6 +119,59 @@ class PodcastPlaybackStateService:
     ) -> Optional[PodcastEpisodeProgress]:
         return await podcast_progress_service.get_progress(db, user_id, episode_id)
 
+    async def get_position_state(self, db: AsyncSession, user_id: str, episode_id: int):
+        return await podcast_progress_service.get_position_state(db, user_id, episode_id)
+
+    async def sync_completion_position(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        episode_id: int,
+        position_seconds: float,
+        duration_seconds: float,
+        timestamp: datetime,
+        device_id: str,
+        device_type: Optional[str] = None,
+        playback_rate: float = 1.0,
+    ):
+        return await podcast_progress_service.sync_completion_position(
+            db,
+            user_id=user_id,
+            episode_id=episode_id,
+            position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
+            timestamp=timestamp,
+            device_id=device_id,
+            device_type=device_type,
+            playback_rate=playback_rate,
+        )
+
+    async def repair_progress_if_unchanged(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        episode_id: int,
+        position_seconds: float,
+        duration_seconds: float,
+        device_id: str,
+        device_type: Optional[str] = None,
+        playback_rate: float = 1.0,
+        expected: dict[str, Any],
+    ):
+        return await podcast_progress_service.repair_progress_if_unchanged(
+            db,
+            user_id=user_id,
+            episode_id=episode_id,
+            position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
+            device_id=device_id,
+            device_type=device_type,
+            playback_rate=playback_rate,
+            expected=expected,
+        )
+
     async def get_last_position(
         self, db: AsyncSession, user_id: str, episode_id: int
     ) -> float:

@@ -182,6 +182,12 @@ class PodcastEpisodeProgress(Base):
     position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
     duration_seconds: Mapped[float] = mapped_column(Float, default=0.0)
     is_finished: Mapped[bool] = mapped_column(Boolean, default=False)
+    progress_version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default="1",
+    )
     last_mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     device_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     device_type: Mapped[Optional[str]] = mapped_column(String, nullable=True)

@@ -27,7 +27,10 @@ import {
 } from "@lumoralingo/store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
-import { invalidateMobilePersistenceScopeCache } from "./persistenceScope";
+import {
+  invalidateMobilePersistenceScopeCache,
+  refreshActiveNativePodcastSyncScopeId,
+} from "./persistenceScope";
 import {
   invalidateAuthenticatedSseHeader,
   warmAuthenticatedSseHeader,
@@ -147,6 +150,9 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   const resolvedApiBaseUrl = await syncApiBaseUrlFromRuntime();
+  await refreshActiveNativePodcastSyncScopeId().catch((error) => {
+    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+  });
   void warmAuthenticatedSseHeader();
   return resolvedApiBaseUrl;
 }
@@ -162,6 +168,9 @@ export async function activateMobileAccountById(
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  await refreshActiveNativePodcastSyncScopeId().catch((error) => {
+    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+  });
   void warmAuthenticatedSseHeader();
   return registry;
 }
@@ -173,6 +182,9 @@ export async function removeMobileAccountById(
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  await refreshActiveNativePodcastSyncScopeId().catch((error) => {
+    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+  });
   void warmAuthenticatedSseHeader();
   return registry;
 }
@@ -188,6 +200,9 @@ export async function beginMobileLoginAccountAttempt(input: {
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  await refreshActiveNativePodcastSyncScopeId().catch((error) => {
+    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+  });
   return attempt;
 }
 
@@ -198,6 +213,9 @@ export async function rollbackMobileLoginAccountAttempt(
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  await refreshActiveNativePodcastSyncScopeId().catch((error) => {
+    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+  });
   void warmAuthenticatedSseHeader();
 }
 
@@ -233,7 +251,7 @@ export function initializePlatformAdapters() {
   console.log("[Platform] Adapters initialized for React Native");
 
   // 3. Resolve API base URL from account-aware runtime state.
-  void syncApiBaseUrlFromRuntime();
+  void syncApiBaseUrlFromRuntime().then(() => refreshActiveNativePodcastSyncScopeId());
 
   settingsStoreUnsubscribe?.();
   settingsStoreUnsubscribe = useSettingsStore.subscribe((state) => {

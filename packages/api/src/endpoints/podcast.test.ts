@@ -70,6 +70,121 @@ describe("podcastApi", () => {
     );
   });
 
+  it("reads typed episode position preflight state", async () => {
+    const state = {
+      exists: true,
+      position_seconds: 12.5,
+      duration_seconds: 100,
+      is_finished: false,
+      last_synced_at: "2026-06-05T10:00:00Z",
+      server_timestamp: 1780653600000,
+      progress_version: 3,
+      progress_percent: 12.5,
+    };
+    apiGetMock.mockResolvedValue(state);
+
+    await expect(podcastApi.getPositionPreflight(42)).resolves.toEqual(state);
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/podcast/episode/42/position",
+    );
+  });
+
+  it("sends typed completion sync payload shape", async () => {
+    apiPostMock.mockResolvedValue({
+      success: true,
+      outcome: "applied",
+      applied: true,
+      equivalent: false,
+      conflict: false,
+      state: {
+        exists: true,
+        position_seconds: 99,
+        duration_seconds: 100,
+        is_finished: true,
+        server_timestamp: 1780653600000,
+        progress_version: 4,
+      },
+    });
+
+    const response = await podcastApi.syncCompletionPosition(42, {
+      position_seconds: 99,
+      duration_seconds: 100,
+      timestamp: 1780653600000,
+      device_id: "android",
+      device_type: "mobile",
+      playback_rate: 1.25,
+    });
+
+    expect(response.applied).toBe(true);
+    expect(response.state.is_finished).toBe(true);
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/podcast/episode/42/position/completion-sync",
+      {
+        sync_kind: "completion",
+        is_finished: true,
+        position_seconds: 99,
+        duration_seconds: 100,
+        timestamp: 1780653600000,
+        device_id: "android",
+        device_type: "mobile",
+        playback_rate: 1.25,
+      },
+    );
+  });
+
+  it("requires CAS expected state for typed progress repair", async () => {
+    apiPostMock.mockResolvedValue({
+      success: true,
+      outcome: "conflict",
+      applied: false,
+      equivalent: false,
+      conflict: true,
+      state: {
+        exists: true,
+        position_seconds: 50,
+        duration_seconds: 100,
+        is_finished: false,
+        server_timestamp: 1780653600000,
+        progress_version: 5,
+      },
+    });
+
+    const response = await podcastApi.repairPositionConditional(42, {
+      position_seconds: 60,
+      duration_seconds: 100,
+      device_id: "android",
+      device_type: "mobile",
+      playback_rate: 1,
+      expected: {
+        exists: true,
+        progress_version: 4,
+        position_seconds: 40,
+        is_finished: false,
+      },
+    });
+
+    expect(response.conflict).toBe(true);
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/podcast/episode/42/position/progress-repair",
+      {
+        sync_kind: "progress_repair",
+        position_seconds: 60,
+        duration_seconds: 100,
+        device_id: "android",
+        device_type: "mobile",
+        playback_rate: 1,
+        progress_update_policy: "repair_if_unchanged",
+        expected: {
+          exists: true,
+          progress_version: 4,
+          position_seconds: 40,
+          is_finished: false,
+        },
+      },
+    );
+  });
+
   it("starts a production-owned podcast transcription job", async () => {
     apiPostMock.mockResolvedValue({
       status: "pending",

@@ -228,6 +228,63 @@ export interface ListeningSnapshotIngestV2Response {
   last_seq: number;
 }
 
+export interface PodcastPositionState {
+  exists: boolean;
+  position_seconds: number;
+  duration_seconds: number;
+  is_finished: boolean;
+  last_synced_at?: string | null;
+  server_timestamp: number;
+  progress_version: number | null;
+  progress_percent?: number | null;
+}
+
+export type PodcastPositionSyncOutcome =
+  | "applied"
+  | "equivalent"
+  | "conflict"
+  | "ignored";
+
+export interface PositionSyncResponse {
+  success: boolean;
+  outcome: PodcastPositionSyncOutcome;
+  applied: boolean;
+  equivalent: boolean;
+  conflict: boolean;
+  state: PodcastPositionState;
+  message?: string | null;
+  progress_percent?: number | null;
+}
+
+export interface PodcastCompletionSyncPayload {
+  position_seconds: number;
+  duration_seconds: number;
+  timestamp: number;
+  device_id: string;
+  device_type?: string | null;
+  playback_rate?: number;
+}
+
+export type PodcastProgressRepairExpectedState =
+  | {
+      exists: true;
+      progress_version: number;
+      position_seconds: number;
+      is_finished: boolean;
+    }
+  | {
+      exists: false;
+    };
+
+export interface PodcastProgressRepairPayload {
+  position_seconds: number;
+  duration_seconds: number;
+  device_id: string;
+  device_type?: string | null;
+  playback_rate?: number;
+  expected: PodcastProgressRepairExpectedState;
+}
+
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
   feed: {
@@ -519,6 +576,44 @@ export const podcastApi = {
       device_type: deviceType,
       playback_rate: 1,
     });
+  },
+
+  async getPositionPreflight(episodeId: number) {
+    return apiGet(
+      `/api/podcast/episode/${episodeId}/position`,
+    ) as Promise<PodcastPositionState>;
+  },
+
+  async syncCompletionPosition(
+    episodeId: number,
+    payload: PodcastCompletionSyncPayload,
+  ) {
+    return apiPost(`/api/podcast/episode/${episodeId}/position/completion-sync`, {
+      sync_kind: "completion",
+      is_finished: true,
+      position_seconds: payload.position_seconds,
+      duration_seconds: payload.duration_seconds,
+      timestamp: payload.timestamp,
+      device_id: payload.device_id,
+      device_type: payload.device_type ?? "mobile",
+      playback_rate: payload.playback_rate ?? 1,
+    }) as Promise<PositionSyncResponse>;
+  },
+
+  async repairPositionConditional(
+    episodeId: number,
+    payload: PodcastProgressRepairPayload,
+  ) {
+    return apiPost(`/api/podcast/episode/${episodeId}/position/progress-repair`, {
+      sync_kind: "progress_repair",
+      position_seconds: payload.position_seconds,
+      duration_seconds: payload.duration_seconds,
+      device_id: payload.device_id,
+      device_type: payload.device_type ?? "mobile",
+      playback_rate: payload.playback_rate ?? 1,
+      progress_update_policy: "repair_if_unchanged",
+      expected: payload.expected,
+    }) as Promise<PositionSyncResponse>;
   },
 
   // Session Management

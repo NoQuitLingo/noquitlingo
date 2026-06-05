@@ -652,6 +652,15 @@ class PodcastService:
     ) -> Optional[PodcastEpisodeProgress]:
         return await self.playback.get_episode_state(db, user_id, episode_id)
 
+    async def get_position_state(self, db: AsyncSession, user_id: str, episode_id: int):
+        return await self.playback.get_position_state(db, user_id, episode_id)
+
+    async def sync_completion_position(self, db: AsyncSession, **kwargs):
+        return await self.playback.sync_completion_position(db, **kwargs)
+
+    async def repair_progress_if_unchanged(self, db: AsyncSession, **kwargs):
+        return await self.playback.repair_progress_if_unchanged(db, **kwargs)
+
     async def get_last_position(
         self, db: AsyncSession, user_id: str, episode_id: int
     ) -> float:
