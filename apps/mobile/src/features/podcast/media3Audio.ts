@@ -68,6 +68,12 @@ export type Media3AudioQueueItem = {
   uri: string;
 };
 
+export type Media3AppendQueueResult = {
+  appended: boolean;
+  mediaItemCount?: number;
+  reason?: "service_missing" | "player_missing" | "empty" | "error";
+};
+
 export type Media3PlaybackLedgerEvent = {
   atElapsedRealtimeMs?: number;
   atWallClockMs?: number;
@@ -105,6 +111,7 @@ export type Media3AudioOptions = {
   artworkUrl?: string;
   durationSeconds?: number;
   emitPcm?: boolean;
+  episodeId?: string;
   isPlaying?: boolean;
   playbackRate?: number;
   queue?: Media3AudioQueueItem[];
@@ -121,6 +128,9 @@ export type Media3AudioListeners = {
 
 export type Media3AudioSession = {
   ackPlaybackLedgerEvents: (maxSeq: number) => Promise<void>;
+  appendQueue: (
+    queue: Media3AudioQueueItem[],
+  ) => Promise<Media3AppendQueueResult>;
   getPlaybackLedgerEventsSince: (
     lastSeq: number,
   ) => Promise<Media3PlaybackLedgerEvent[]>;
@@ -154,6 +164,9 @@ type LumoraMedia3AudioNativeModule = {
     lastSeq: number,
   ) => Promise<Media3PlaybackLedgerEvent[]> | Media3PlaybackLedgerEvent[];
   getStats?: () => Media3AudioStats;
+  appendQueue?: (
+    options: { queue: Media3AudioQueueItem[] },
+  ) => Promise<Media3AppendQueueResult> | Media3AppendQueueResult;
   isAvailable?: () => boolean;
   pause?: () => void;
   resume?: () => void;
@@ -315,6 +328,12 @@ export async function startMedia3Audio(
       return nativeModule.getPlaybackLedgerEventsSince(Math.max(0, lastSeq));
     },
     getStats: () => nativeModule.getStats?.() ?? null,
+    appendQueue: async (queue: Media3AudioQueueItem[]) => {
+      if (!nativeModule.appendQueue) {
+        return { appended: false, reason: "service_missing" };
+      }
+      return nativeModule.appendQueue({ queue });
+    },
     pause: () => nativeModule.pause?.(),
     remove: () => {
       if (removed) return;

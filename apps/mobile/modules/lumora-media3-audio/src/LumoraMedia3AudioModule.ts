@@ -1,12 +1,17 @@
 import { NativeModule, requireNativeModule } from 'expo-modules-core';
 
 import type {
+  LumoraMedia3AudioAppendQueueResult,
   LumoraMedia3AudioModuleEvents,
   LumoraMedia3AudioPlaybackCacheInfo,
+  LumoraMedia3AudioQueueItem,
   LumoraMedia3AudioStats,
 } from './LumoraMedia3Audio.types';
 
 declare class LumoraMedia3AudioModule extends NativeModule<LumoraMedia3AudioModuleEvents> {
+  appendQueue(options: {
+    queue: LumoraMedia3AudioQueueItem[];
+  }): Promise<LumoraMedia3AudioAppendQueueResult>;
   clearPlaybackCache(): Promise<LumoraMedia3AudioPlaybackCacheInfo>;
   getPlaybackCacheInfo(): Promise<LumoraMedia3AudioPlaybackCacheInfo>;
   getStats(): LumoraMedia3AudioStats;
@@ -21,8 +26,10 @@ declare class LumoraMedia3AudioModule extends NativeModule<LumoraMedia3AudioModu
     artworkUrl?: string;
     durationSeconds?: number;
     emitPcm?: boolean;
+    episodeId?: string;
     isPlaying?: boolean;
     playbackRate?: number;
+    queue?: LumoraMedia3AudioQueueItem[];
     startPositionSeconds?: number;
     title?: string;
     uri: string;

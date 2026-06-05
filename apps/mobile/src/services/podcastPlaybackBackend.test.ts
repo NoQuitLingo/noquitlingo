@@ -66,6 +66,7 @@ function createMockPlayer(overrides: Record<string, any> = {}) {
 
 function createMedia3Session() {
   return {
+    appendQueue: vi.fn(),
     getStats: vi.fn(() => null),
     pause: vi.fn(),
     remove: vi.fn(),
@@ -283,5 +284,72 @@ describe("Media3PodcastBackend", () => {
     expect(session.seek).toHaveBeenCalledWith(25);
     expect(session.setPlaybackRate).toHaveBeenCalledWith(1.75);
     expect(session.remove).toHaveBeenCalledOnce();
+  });
+
+  it("appends Media3 queue items without restarting playback", async () => {
+    const session = createMedia3Session();
+    session.appendQueue.mockResolvedValue({ appended: true, mediaItemCount: 3 });
+    startMedia3AudioMock.mockResolvedValue(session);
+    const backend = new Media3PodcastBackend();
+
+    const handle = await backend.start({
+      episode: createMockEpisode(),
+      onStatus: vi.fn(),
+      playbackRate: 1,
+      startPositionSeconds: 0,
+      uri: "https://cdn.example.test/media3.mp3",
+    });
+
+    const result = await handle?.appendQueue?.([
+      {
+        episode: createMockEpisode({
+          feed_title: "Next Feed",
+          id: 43,
+          image_url: "https://cdn.example.test/next.jpg",
+          title: "Next Episode",
+        }),
+        uri: "https://cdn.example.test/next.mp3",
+      },
+    ]);
+
+    expect(result).toEqual({ appended: true, mediaItemCount: 3 });
+    expect(session.appendQueue).toHaveBeenCalledWith([
+      expect.objectContaining({
+        artist: "Next Feed",
+        artworkUrl: "https://cdn.example.test/next.jpg",
+        durationSeconds: 60,
+        episodeId: "43",
+        title: "Next Episode",
+        uri: "https://cdn.example.test/next.mp3",
+      }),
+    ]);
+    expect(startMedia3AudioMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the native Media3 append failure result", async () => {
+    const session = createMedia3Session();
+    session.appendQueue.mockResolvedValue({
+      appended: false,
+      reason: "service_missing",
+    });
+    startMedia3AudioMock.mockResolvedValue(session);
+    const backend = new Media3PodcastBackend();
+
+    const handle = await backend.start({
+      episode: createMockEpisode(),
+      onStatus: vi.fn(),
+      playbackRate: 1,
+      startPositionSeconds: 0,
+      uri: "https://cdn.example.test/media3.mp3",
+    });
+
+    await expect(
+      handle?.appendQueue?.([
+        {
+          episode: createMockEpisode({ id: 43 }),
+          uri: "https://cdn.example.test/next.mp3",
+        },
+      ]),
+    ).resolves.toEqual({ appended: false, reason: "service_missing" });
   });
 });

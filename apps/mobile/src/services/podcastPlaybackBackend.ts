@@ -8,6 +8,7 @@ import type { Platform } from "react-native";
 
 import {
   startMedia3Audio,
+  type Media3AppendQueueResult,
   type Media3AudioEvent,
   type Media3AudioSession,
   type Media3PcmPlaybackStatus,
@@ -73,6 +74,9 @@ export type StartPodcastPlaybackOptions = {
 };
 
 export type PodcastPlaybackHandle = {
+  appendQueue?: (
+    queue: PodcastPlaybackQueueItem[],
+  ) => Promise<Media3AppendQueueResult>;
   capabilities: PodcastPlaybackBackendCapabilities;
   getDurationSeconds: () => number;
   getExpoAudioPlayer?: () => AudioPlayer | null;
@@ -290,6 +294,7 @@ export class Media3PodcastBackend {
       {
         ...buildMedia3PodcastMetadata(episode),
         emitPcm: false,
+        episodeId: String(episode.id),
         isPlaying: true,
         playbackRate: normalizePlaybackRate(playbackRate),
         queue: queue?.map((item) => ({
@@ -315,6 +320,14 @@ export class Media3PodcastBackend {
     let positionSeconds = Math.max(0, startPositionSeconds);
     let durationSeconds = positiveFiniteSeconds(episode.duration_seconds);
     return {
+      appendQueue: (items) =>
+        session.appendQueue(
+          items.map((item) => ({
+            ...buildMedia3PodcastMetadata(item.episode),
+            episodeId: String(item.episode.id),
+            uri: item.uri,
+          })),
+        ),
       capabilities: this.capabilities,
       getDurationSeconds: () => durationSeconds,
       getMedia3Session: () => session,

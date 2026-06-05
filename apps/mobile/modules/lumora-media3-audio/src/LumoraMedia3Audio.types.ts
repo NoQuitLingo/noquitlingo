@@ -34,6 +34,21 @@ export type LumoraMedia3AudioStats = {
   unsupportedPacketCount: number;
 };
 
+export type LumoraMedia3AudioQueueItem = {
+  artist?: string;
+  artworkUrl?: string;
+  durationSeconds?: number;
+  episodeId: string;
+  title?: string;
+  uri: string;
+};
+
+export type LumoraMedia3AudioAppendQueueResult = {
+  appended: boolean;
+  mediaItemCount?: number;
+  reason?: 'service_missing' | 'player_missing' | 'empty' | 'error';
+};
+
 export type LumoraMedia3AudioPlaybackStatusEvent = {
   currentTime: number;
   didJustFinish: boolean;
@@ -41,6 +56,8 @@ export type LumoraMedia3AudioPlaybackStatusEvent = {
   durationMillis: number;
   isBuffering: boolean;
   isLoaded: true;
+  mediaId?: string;
+  mediaItemIndex?: number;
   playbackState: number;
   playing: boolean;
   positionMillis: number;
