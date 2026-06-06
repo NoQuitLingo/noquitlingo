@@ -1,23 +1,35 @@
 import type { PodcastEpisode } from "@lumoralingo/api";
 
 import { resolveAssetUrl } from "../../utils/navHelpers";
-import { resolvePodcastArtworkImageUrl } from "./podcastHomeHelpers";
+import { resolvePodcastEpisodeArtworkImageUrl } from "./podcastHomeHelpers";
 
 export function withFeedImageFallback(
   episode: PodcastEpisode,
   feedImageUrl?: string,
+  feedImageSourceUrl?: string,
 ): PodcastEpisode {
-  const episodeImage = resolvePodcastArtworkImageUrl(episode, resolveAssetUrl);
   const fallback = feedImageUrl?.trim();
+  const feed = fallback || feedImageSourceUrl?.trim()
+    ? {
+        image_url: feedImageSourceUrl || fallback,
+        artwork:
+          fallback && feedImageSourceUrl
+            ? { thumbnail_url: fallback, image_url: feedImageSourceUrl }
+            : undefined,
+      }
+    : undefined;
+  const episodeImage = resolvePodcastEpisodeArtworkImageUrl(
+    episode,
+    feed,
+    resolveAssetUrl,
+  );
   if (episodeImage) {
     return episodeImage === episode.image_url
       ? episode
       : { ...episode, image_url: episodeImage };
   }
   if (!fallback) {
-    return episodeImage === episode.image_url
-      ? episode
-      : { ...episode, image_url: episodeImage };
+    return episode;
   }
   return { ...episode, image_url: fallback };
 }

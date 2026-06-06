@@ -107,6 +107,29 @@ describe("PodcastDetailView episode card presentation", () => {
     );
   });
 
+  it("reuses feed artwork when episode artwork source matches feed source", () => {
+    const episode = {
+      id: 1,
+      title: "Episode with shared artwork",
+      audio_url: "https://example.com/audio.mp3",
+      image_url: "https://example.com/shared.jpg",
+      artwork: {
+        thumbnail_url: "/api/podcast/episode/1/artwork?variant=thumb",
+        image_url: "https://example.com/shared.jpg",
+      },
+    } as any;
+
+    const playableEpisode = withFeedImageFallback(
+      episode,
+      "http://127.0.0.1:8000/api/podcast/feed/7/artwork?variant=thumb",
+      "https://example.com/shared.jpg",
+    );
+
+    expect(playableEpisode.image_url).toBe(
+      "http://127.0.0.1:8000/api/podcast/feed/7/artwork?variant=thumb",
+    );
+  });
+
   it("refreshes metadata when episode artwork replaces a feed fallback", () => {
     const currentEpisode = {
       id: 1,

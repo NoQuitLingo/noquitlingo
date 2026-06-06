@@ -18,6 +18,12 @@ import type {
 import { formatDate, formatDuration, formatFileSize } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
+const cleanOptionalString = (value: unknown): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed || undefined;
+};
+
 export interface PodcastEpisodeListItemEpisode {
   id: number;
   title: string;
@@ -36,6 +42,7 @@ export interface PodcastEpisodeListItemEpisode {
 interface PodcastEpisodeListItemProps {
   episode: PodcastEpisodeListItemEpisode;
   feedImageUrl?: string | null;
+  feedImageSourceUrl?: string | null;
   itemRef?: Ref<HTMLDivElement>;
   isCurrentEpisode: boolean;
   isPlaying: boolean;
@@ -65,6 +72,7 @@ interface PodcastEpisodeListItemProps {
 export default function PodcastEpisodeListItem({
   episode,
   feedImageUrl,
+  feedImageSourceUrl,
   itemRef,
   isCurrentEpisode,
   isPlaying,
@@ -90,7 +98,16 @@ export default function PodcastEpisodeListItem({
   intensiveListeningButton,
   downloadButton,
 }: PodcastEpisodeListItemProps) {
+  const episodeImageSource =
+    cleanOptionalString(episode.artwork?.image_url) ||
+    cleanOptionalString(episode.image_url);
+  const feedImageSource =
+    cleanOptionalString(feedImageSourceUrl) || cleanOptionalString(feedImageUrl);
+  const usesFeedImage = Boolean(
+    episodeImageSource && feedImageSource && episodeImageSource === feedImageSource,
+  );
   const imageUrl =
+    (usesFeedImage ? resolveListCoverImageUrl({ image_url: feedImageUrl }) : undefined) ||
     resolveListCoverImageUrl(episode) ||
     resolveListCoverImageUrl({ image_url: feedImageUrl });
 

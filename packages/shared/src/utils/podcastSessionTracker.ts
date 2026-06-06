@@ -67,6 +67,20 @@ export interface PodcastSessionSnapshot {
   clientTsMs?: number;
 }
 
+const isMissingPodcastSessionError = (error: unknown): boolean => {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const candidate = error as { status?: unknown; message?: unknown; details?: unknown };
+  if (candidate.status !== 404) {
+    return false;
+  }
+  const values = [candidate.message, candidate.details]
+    .filter((value): value is string => typeof value === "string")
+    .map((value) => value.toLowerCase());
+  return values.some((value) => value.includes("session not found"));
+};
+
 export interface PodcastSessionTrackerOptions {
   episodeId: number;
   listeningMode: PodcastListeningMode;
@@ -148,7 +162,16 @@ export class PodcastSessionTrackerCore {
     const payload = this.buildPayload(reason, isFinished);
     if (!payload) return null;
 
-    const response = await this.api.ingestListeningSessionV2(payload);
+    let response: PodcastListeningSnapshotIngestV2Response;
+    try {
+      response = await this.api.ingestListeningSessionV2(payload);
+    } catch (error) {
+      if (isMissingPodcastSessionError(error)) {
+        this.clearSessionState();
+        return null;
+      }
+      throw error;
+    }
     this.onCommitted?.(response);
     return response;
   }
@@ -159,11 +182,24 @@ export class PodcastSessionTrackerCore {
     const payload = this.buildPayload("end", isFinished);
     if (!payload) return null;
 
-    const response = await this.api.endListeningSessionV2(payload);
+    let response: PodcastListeningSnapshotIngestV2Response;
+    try {
+      response = await this.api.endListeningSessionV2(payload);
+    } catch (error) {
+      if (isMissingPodcastSessionError(error)) {
+        this.clearSessionState();
+        return null;
+      }
+      throw error;
+    }
     this.onCommitted?.(response);
+    this.clearSessionState();
+    return response;
+  }
+
+  private clearSessionState(): void {
     this.sessionIdValue = null;
     this.sessionTokenValue = null;
-    return response;
   }
 
   protected buildPayload(

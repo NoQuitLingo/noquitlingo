@@ -229,4 +229,46 @@ describe("PodcastSessionTracker", () => {
       reason: "manual",
     });
   });
+
+  it("clears stale session state after backend reports the session is missing", async () => {
+    const ingestMock = vi.fn(async () => {
+      throw Object.assign(new Error("Session not found"), { status: 404 });
+    });
+
+    const tracker = new PodcastSessionTracker(
+      {
+        episodeId: 42,
+        listeningMode: "normal",
+        getSnapshot: () => ({
+          positionSeconds: 10,
+          playbackRate: 1,
+          isPlaying: true,
+          clientTsMs: 1_700_000_300_000,
+        }),
+      },
+      {
+        startListeningSessionV2: vi.fn(async () => ({
+          session_id: 99,
+          session_token: "token-99",
+          tracking_version: 2,
+          started_at: new Date().toISOString(),
+        })),
+        ingestListeningSessionV2: ingestMock,
+        endListeningSessionV2: vi.fn(async () => ({
+          accepted: true,
+          applied_delta_seconds: 0,
+          server_total_active_seconds: 0,
+          last_seq: 1,
+        })),
+      },
+    );
+
+    await tracker.start();
+    await expect(tracker.ingest("heartbeat")).resolves.toBeNull();
+    await expect(tracker.ingest("heartbeat")).resolves.toBeNull();
+
+    expect(tracker.sessionId).toBeNull();
+    expect(tracker.sessionToken).toBeNull();
+    expect(ingestMock).toHaveBeenCalledTimes(1);
+  });
 });

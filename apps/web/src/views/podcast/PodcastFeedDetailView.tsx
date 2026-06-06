@@ -225,6 +225,7 @@ export default function PodcastFeedDetailView() {
   const autoResumedEpisodeRef = useRef<number | null>(null);
   const resumeResolveInFlightRef = useRef<number | null>(null);
   const episodeCardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const skipEpisodeQueryLoadFeedIdRef = useRef<number | null>(null);
   const loadFeedRef = useRef<
     (
       reset?: boolean,
@@ -277,6 +278,7 @@ export default function PodcastFeedDetailView() {
   const [showSwipeHint] = useState(shouldShowSwipeHint);
 
   useEffect(() => {
+    skipEpisodeQueryLoadFeedIdRef.current = feedId;
     setSearchInput("");
     setEpisodeQuery("");
     setDescriptionExpanded(false);
@@ -286,6 +288,12 @@ export default function PodcastFeedDetailView() {
   }, [feedId]);
 
   useEffect(() => {
+    if (skipEpisodeQueryLoadFeedIdRef.current === feedId) {
+      if (!episodeQuery.trim()) {
+        skipEpisodeQueryLoadFeedIdRef.current = null;
+      }
+      return;
+    }
     if (!feedId) return;
     void loadFeedRef.current(false, episodeQuery, progressFilter);
   }, [episodeQuery, feedId]);
@@ -1558,6 +1566,7 @@ export default function PodcastFeedDetailView() {
                   key={episode.id}
                   episode={episode}
                   feedImageUrl={feedArtworkUrl}
+                  feedImageSourceUrl={feed.image_url}
                   itemRef={(node) => {
                     if (node) {
                       episodeCardRefs.current.set(episode.id, node);

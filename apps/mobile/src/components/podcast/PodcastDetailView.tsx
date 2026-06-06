@@ -45,7 +45,10 @@ import {
   selectScopedPodcastDownloads,
 } from "../../features/podcast/downloadScope";
 import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
-import { resolvePodcastArtworkImageUrl } from "../../features/podcast/podcastHomeHelpers";
+import {
+  resolvePodcastArtworkImageUrl,
+  resolvePodcastArtworkSourceUrl,
+} from "../../features/podcast/podcastHomeHelpers";
 import * as Linking from "expo-linking";
 import { resolveTranscriptStatus } from "./transcriptStatus";
 import { resolveAssetUrl } from "../../utils/navHelpers";
@@ -121,6 +124,7 @@ interface EpisodeDownloadState {
 interface PodcastEpisodeRowProps {
   item: PodcastEpisode;
   feedImageUrl?: string;
+  feedImageSourceUrl?: string;
   transcriptStatus?: string;
   isCurrentEpisode: boolean;
   isCurrentEpisodePlaying: boolean;
@@ -293,6 +297,7 @@ function EpisodeCoverPlayButton({
 export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   item,
   feedImageUrl,
+  feedImageSourceUrl,
   transcriptStatus,
   isCurrentEpisode,
   isCurrentEpisodePlaying,
@@ -308,7 +313,11 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   onToggleFavorite,
   onAddToPlaylist,
 }: PodcastEpisodeRowProps) {
-  const playableEpisode = withFeedImageFallback(item, feedImageUrl);
+  const playableEpisode = withFeedImageFallback(
+    item,
+    feedImageUrl,
+    feedImageSourceUrl,
+  );
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
   const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
@@ -438,9 +447,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       <View className={cardPresentation.className} style={cardPresentation.style}>
         <View className="flex-row items-center gap-3">
           <EpisodeCoverPlayButton
-            imageUrl={
-              resolvePodcastArtworkImageUrl(item, resolveAssetUrl) || feedImageUrl
-            }
+            imageUrl={playableEpisode.image_url || feedImageUrl}
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisodePlaying}
             isBuffering={isCurrentEpisodeBuffering}
@@ -559,6 +566,7 @@ function areEpisodeRowsEqual(
   return (
     prev.item === next.item &&
     prev.feedImageUrl === next.feedImageUrl &&
+    prev.feedImageSourceUrl === next.feedImageSourceUrl &&
     prev.transcriptStatus === next.transcriptStatus &&
     prev.isCurrentEpisode === next.isCurrentEpisode &&
     prev.isCurrentEpisodePlaying === next.isCurrentEpisodePlaying &&
@@ -602,6 +610,7 @@ export const PodcastDetailView = ({
 }: Props) => {
   const { feed, episodes, is_subscribed } = data;
   const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed, resolveAssetUrl);
+  const feedImageSourceUrl = resolvePodcastArtworkSourceUrl(feed);
   const [localSearchInput, setLocalSearchInput] = useState("");
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const offlineDownloads = useDownloadStore((s) => s.downloads);
@@ -870,6 +879,7 @@ export const PodcastDetailView = ({
         <PodcastEpisodeRow
           item={item}
           feedImageUrl={feedArtworkUrl}
+          feedImageSourceUrl={feedImageSourceUrl}
           transcriptStatus={transcriptStatus?.[item.id]}
           isCurrentEpisode={isCurrentEpisode}
           isCurrentEpisodePlaying={
@@ -904,6 +914,7 @@ export const PodcastDetailView = ({
       favoriteEpisodeIds,
       favoriteLoading,
       feedArtworkUrl,
+      feedImageSourceUrl,
       isCurrentEpisodePlaying,
       offlineEpisodeIds,
       onAddToPlaylist,

@@ -8,6 +8,7 @@ import {
   isSamePodcastEpisodeIdentity,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
+  resolvePodcastEpisodeArtworkImageUrl,
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkImageUrls,
   resolveDownloadedEpisodeCoverImageUrl,
@@ -107,6 +108,41 @@ describe("podcastHomeHelpers under Jest", () => {
     );
   });
 
+  it("reuses feed thumbnail when recently played episode artwork source matches feed", () => {
+    const resolver = (value?: string | null) =>
+      value?.startsWith("/") ? `https://api.test${value}` : value?.trim();
+
+    const normalized = normalizeRecentlyPlayedItems(
+      [
+        {
+          episode: {
+            id: 1,
+            title: "Episode",
+            image_url: "https://cdn.example.com/shared.jpg",
+            artwork: {
+              thumbnail_url: "/api/podcast/episode/1/artwork?variant=thumb",
+              image_url: "https://cdn.example.com/shared.jpg",
+            },
+          },
+          feed: {
+            id: 10,
+            title: "Feed",
+            image_url: "https://cdn.example.com/shared.jpg",
+            artwork: {
+              thumbnail_url: "/api/podcast/feed/10/artwork?variant=thumb",
+              image_url: "https://cdn.example.com/shared.jpg",
+            },
+          },
+        },
+      ],
+      resolver,
+    );
+
+    expect(normalized[0]?.episode.image_url).toBe(
+      "https://api.test/api/podcast/feed/10/artwork?variant=thumb",
+    );
+  });
+
   it("computes recently played progress", () => {
     expect(
       getRecentlyPlayedProgressPercent({
@@ -187,6 +223,29 @@ describe("podcastHomeHelpers under Jest", () => {
     expect(metadata.image_url).toBe("/api/podcast/episode/42/artwork?variant=thumb");
   });
 
+  it("uses feed thumbnail for downloaded metadata when episode artwork source matches feed", () => {
+    const metadata = normalizeDownloadEpisodeMetadata({
+      episode: {
+        id: 42,
+        title: "Downloaded episode",
+        image_url: "https://example.com/shared.jpg",
+        artwork: {
+          thumbnail_url: "  /api/podcast/episode/42/artwork?variant=thumb  ",
+          image_url: "https://example.com/shared.jpg",
+        },
+      } as any,
+      feed: {
+        image_url: "https://example.com/shared.jpg",
+        artwork: {
+          thumbnail_url: "  /api/podcast/feed/7/artwork?variant=thumb  ",
+          image_url: "https://example.com/shared.jpg",
+        },
+      } as any,
+    });
+
+    expect(metadata.image_url).toBe("/api/podcast/feed/7/artwork?variant=thumb");
+  });
+
   it("prefers structured feed thumbnail artwork for download cover maps", () => {
     const coverMap = buildDownloadCoverImageMap([
       {
@@ -219,6 +278,27 @@ describe("podcastHomeHelpers under Jest", () => {
         },
       }),
     ).toBe("/api/podcast/feed/7/artwork?variant=thumb");
+  });
+
+  it("keeps episode thumbnail when episode artwork source differs from feed", () => {
+    expect(
+      resolvePodcastEpisodeArtworkImageUrl(
+        {
+          image_url: "https://cdn.example.com/episode.jpg",
+          artwork: {
+            thumbnail_url: "/api/podcast/episode/42/artwork?variant=thumb",
+            image_url: "https://cdn.example.com/episode.jpg",
+          },
+        },
+        {
+          image_url: "https://cdn.example.com/feed.jpg",
+          artwork: {
+            thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+            image_url: "https://cdn.example.com/feed.jpg",
+          },
+        },
+      ),
+    ).toBe("/api/podcast/episode/42/artwork?variant=thumb");
   });
 
   it("builds an ordered unique artwork fallback chain from thumbnail to originals", () => {
