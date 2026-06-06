@@ -71,8 +71,10 @@ The project follows a **Monorepo** structure using `pnpm workspaces` and `Turbor
 │   │   └── platform/       # 平台兼容性处理
 │   ├── store/              # 全局状态管理 (Zustand stores)
 │   │   └── src/
-│   └── ui-tokens/          # 共享设计令牌 (颜色、字体、间距)
-│       └── src/
+│   └── ui-tokens/          # 共享设计令牌 source/generator/generated outputs
+│       ├── tokens/         # DTCG-style primitive/semantic/component/engineering token sources
+│       ├── scripts/        # validation/build/freshness guardrails
+│       └── generated/      # committed generated outputs
 ├── app/                    # Python 后端 (FastAPI)
 │   └── AGENTS.md           # 后端所有文件的结构和功能说明文档
 ├── scripts/                # 工具脚本
@@ -129,6 +131,19 @@ uv run python scripts/clear_collocation_cache.py --yes
 
 This clears DB cache table `sentence_collocation_cache`; restart backend to clear in-memory cache too.
 
+### 5. Design Tokens Single Source Of Truth
+
+Detailed project contract: [Design Tokens Single Source Playbook](docs/playbooks/design-tokens-best-practices.md)
+
+- `packages/ui-tokens/tokens/{primitive,semantic,component,engineering}` is the only editable design-token source of truth.
+- `packages/ui-tokens/generated/**` is committed generated output; never hand-edit it.
+- `tokens/platform/**` and root `tokens/*.json` are forbidden. Platform differences belong in token metadata, transforms, or formats.
+- Legacy Cyber-Noir material may exist only under `packages/ui-tokens/tokens/legacy/cyber-noir/**` and must not enter default outputs.
+- Web must import generated CSS before app CSS and consume the generated Tailwind preset; PWA manifest colors derive from generated tokens.
+- Mobile must keep `nativewind/preset`, consume generated NativeWind/RN outputs through thin wrappers, and keep NativeWind fallback generated output as a plain object while app wrappers call `StyleSheet.create`.
+- New hardcoded colors and high-risk NativeWind alpha utilities are blocked by guards; existing Mobile debt is time-boxed/count-based in `packages/ui-tokens/token-migration-allowlist.json` and should only shrink.
+- After token changes run `pnpm tokens:build`, `pnpm tokens:check-generated`, and `pnpm lint:design-system`.
+
 ## Shortcuts (Windows)
 
 ```powershell
@@ -137,11 +152,6 @@ This clears DB cache table `sentence_collocation_cache`; restart backend to clea
 ./scripts/test.ps1       # Run JS/Web/Mobile fast gate + backend unit tests
 pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
-
-test environment account:
-
-- username: `admin@test.com`
-- password: `111admin@test.com`
 
 - Desktop detailed runbook moved to `docs/playbooks/desktop-runtime-release.md`.
 - Memory contract (keep in mind):
@@ -185,7 +195,7 @@ Use `scripts/user_admin.py` for user management (create, migrate, reset password
   - Backend default pytest setup currently forces SQLite in `tests/conftest.py` before app import; do not treat the default gate as PostgreSQL-specific integration coverage.
   - Services that open independent `AsyncSessionLocal()` sessions can bypass request-scoped test transactions; avoid those flows in fast integration tests unless a fixture seam explicitly handles isolation.
   - Web UI behavior tests should use Testing Library in `apps/web/src/**/*.behavior.test.{ts,tsx}` and run with `pnpm --filter @lumoralingo/web test:ui`; keep plain Vitest for logic/contract/guard tests.
-  - Mobile UI behavior tests should use React Native Testing Library through the shared `apps/mobile/src/test/` helpers; import RNTL from `@testing-library/react-native/pure`, use `renderWithProviders` when shared providers are needed, and avoid adding new behavior tests with direct `react-test-renderer` tree assertions.
+  - Mobile UI behavior tests should use React Native Testing Library; formal Jest/RNTL (`*.jest.test.{ts,tsx}` with `@testing-library/react-native`) owns migrated user-facing UI and route behavior, while Vitest stays for pure logic, scripts, guardrails, and explicit adapter-contract tests. Use `renderWithProviders` when shared providers are needed, and do not reintroduce `react-test-renderer`, `renderWithAct`, or renderer-warning suppression helpers under `apps/mobile/src`.
   - Mobile RNTL tests rely on `apps/mobile/src/test/setupRntl.ts` because RNTL internals use CommonJS `require("react-native")`; Vite aliases alone do not intercept that path, so do not remove the CJS loader patch unless the full mobile suite proves it unnecessary.
   - Playwright owns Web SPA runtime smoke coverage under `apps/web/e2e/`; route mocks must be explicit and unexpected `/api/**` calls should fail.
   - Maestro owns native mobile launch smoke coverage under `apps/mobile/maestro/`; it targets native app id `com.lumoralingo.practice` (not Expo Go), should tolerate logged-out or already-logged-in state through stable login/tab-shell text, and is manual/nightly until CI has stable native build/device provisioning.
@@ -303,6 +313,7 @@ Detailed runtime/architecture guide moved to `docs/playbooks/dictionary-runtime.
   - Theme contracts remain token-driven (`bg`/`semantic`/`chart` split), and performance heatmap keeps dedicated 365-day data contract.
   - Study-time timezone contract: timestamps use UTC semantics (`TIMESTAMPTZ`); `/api/performance/study-time` uses IANA timezone (`tz` query) with invalid fallback to `UTC`; daily output prunes future local-day buckets.
   - Web media/resource URL resolution must be centralized in `apps/web/src/utils/mediaUrl.ts`; use `resolveBackendResourceUrl` / `buildContentAssetUrl` / `resolveCoverImageUrl`, avoid ad-hoc `/api/...` strings. Content asset URLs use `accessTokenFallback: auto` for cross-origin desktop; guardrail: `pnpm --filter @lumoralingo/web run lint:asset-url`.
+  - List/card cover contract: clients should prefer structured thumbnails (`artwork.thumbnail_url`, `cover.thumbnail_url`, flat `thumbnail_url`) and avoid rendering inline `data:image` payloads in lists. Backend list payloads should not send inline base64 covers; old remote Reading base64 covers are repaired into cached `/api/content/cover-asset` thumbnails on read/asset access.
 
 ### Vocabulary Context History
 
@@ -342,12 +353,16 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
 - Detailed runtime/transcription rules moved to `docs/playbooks/podcast-system-runtime.md`.
 - Memory contract (keep in mind):
   - Favorites remain server-backed (`podcast_favorite_episodes` + `/api/podcast/favorites*`).
+  - Podcast playlists are server-backed per account (`podcast_playlists` + `podcast_playlist_items` + `/api/podcast/playlists*`); Web/Mobile legacy local playlist stores should only be used as one-time import sources.
+  - Podcast playlists are saved user collections only. The current podcast playback list is player-owned (`Current List` / `Current Podcast List`) and must not appear as a playlist in Podcast tabs or add-to-playlist surfaces.
+  - User-facing `Play Queue` is superseded; direct channel playback should use channel source context, playlist playback should use playlist source context, and completion should resolve next episodes from source context rather than a default playlist or static client-side upcoming-list snapshot.
   - Podcast progress authority is `podcast_episode_progress`: `position_seconds` is the only saved playback position; `is_finished` is independent and sticky. Do not reintroduce progress authority through `content_progress_cursors` or `user_episode_states`.
   - Podcast completion must be explicit from native playback completion or active-playing near-end fallback; paused/error position sync must not infer `is_finished` solely from near-end position.
   - Mobile v2 session snapshots should include native `duration_seconds` when known; backend progress duration may increase from client-observed duration to avoid stale RSS/enclosure durations making progress look complete too early.
   - Session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
   - Performance aggregation is version-aware: v2 from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, v1 from `podcast_listening_sessions.total_active_seconds` fallback (no double count).
   - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics).
+  - Backend proxy playback URLs must use scoped podcast media tokens (`media_token`) instead of normal 15-minute access tokens; browser and native media elements may issue delayed Range requests after background/network interruptions.
   - Podcast web playback/session URL sinks must go through `resolveBackendResourceUrl` in `apps/web/src/utils/mediaUrl.ts` so backend override applies consistently.
   - Podcast offline scope must derive from active account context (account-bound backend origin + active-account token).
   - Downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
@@ -411,6 +426,7 @@ Detailed contract moved to `docs/playbooks/content-protocol-epub.md`.
   - Desktop web settings now use one unified content root (`desktopContentDownloadDir`) injected as backend `CONTENT_ROOT`; podcast offline audio is stored under `CONTENT_ROOT/downloads/podcasts`.
   - Built-in local subscriptions (`builtin:reading:local`, `builtin:audiobook:local`) are always active and non-unsubscribable; local-library directories stay isolated from remote download storage.
   - Built-in local Reading scans `CONTENT_ROOT/library/books` for Calibre-style book folders; EPUB/MOBI/AZW/AZW3 materialize to the managed `CONTENT_ROOT/cache/converted-epub` cache through Calibre `ebook-convert`, and PDF remains catalog-visible but unsupported.
+  - Default production Docker app images include Calibre `ebook-convert` for out-of-the-box local MOBI/AZW/AZW3 conversion; custom slim/manual runtimes must provide `ebook-convert` on PATH or configure `EBOOK_CONVERT_BINARY`.
   - Persistent content index ownership: `source_items` stores item-level metadata, `source_item_units` stores chapter/page/track metadata, and nav-facing continue/source-summary/catalog/units/progress metadata paths should read the index instead of provider filesystem scans. Manual rebuild: `uv run python scripts/rebuild_content_index.py --scope all`.
   - Podcast-in-library view must reuse channel discovery UI (`PodcastChannelDiscovery`) and keep `/podcast/search` behavior aligned.
   - Discover fetch remains GitHub-token-aware with TTL cache + stale-while-refresh single-flight behavior, and discover tab avoids duplicate bootstrap fetches.
@@ -529,6 +545,7 @@ Windows testing conflicts, Tailwind CSS variable issues, NativeWind alpha syntax
 
 - JSON payload persistence pitfall: when writing Pydantic objects into SQLAlchemy `JSON/JSONB` columns (e.g., study basket payloads), use `model_dump(mode="json")` instead of plain `model_dump()` to avoid `datetime` serialization failures at DB commit.
 - Multi-account desktop/web pitfall: if podcast downloads badge count differs from downloads list, first verify offline scope source (`active account backend/token`) before backend debugging; mixed scopes can show foreign episode IDs and seemingly random titles.
+- Mobile podcast artwork pitfall: keep cover image container geometry stable across active/inactive states; changing `borderWidth`, padding, or size around `expo-image`/RN image nodes can trigger Android native image re-layout where `onLoad` succeeds but the bitmap renders blank. Prefer fixed border widths with color-only state changes.
 - Expo SDK 54 mobile pitfall: `expo` bundles native `react-native-worklets@0.5.1`; under `pnpm`, permissive peer resolution from `react-native-reanimated` can float JS `react-native-worklets` to `0.7.x` and crash at startup with `WorkletsError` version mismatch. Keep `apps/mobile/package.json` pinned to `react-native-worklets: 0.5.1` unless the native shell/SDK is upgraded in sync.
 - Android emulator/dev-client startup pitfall: if the app gets stuck on an endless loading screen at launch, or if the focused app stops emitting expected React Native/logcat events such as `/reading-benchmark` `[ReadingBenchmark]` logs, a practical recovery is to close the app, fully close the Android emulator, then restart the emulator and open the app again; this often clears the stuck dev-client/runtime state without code changes.
 - Android ADB screenshot pitfall: avoid using `adb exec-out screencap -p > ...` during automated agent flows (for example writing `reading-benchmark.png` under the temp opencode directory), because capturing/reading screenshots can interrupt the whole workflow. Prefer logcat/text-based verification unless the user explicitly asks for image capture.
@@ -561,7 +578,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
   - `CollocationLevelSwitch.tsx` remains the shared UI for `collocationDisplayLevel` across reading/sentence-study/podcast/audiobook mobile flows.
   - Settings parity with web is strict (`podcastSpeed`, `transcriptionRemote*` key semantics and provider-specific parameter mapping).
   - Mobile audio playback and recording should use `expo-audio`; `expo-av` has been removed and `apps/mobile/src/utils/noExpoAvDependency.test.ts` guards against reintroducing it.
-  - Mobile parity card shells must keep critical visuals in RN `StyleSheet`; foundation alpha backgrounds (`bg-bg-base/xx`, etc.) are banned, use explicit `rgba(...)`.
+  - Mobile parity card shells must keep critical visuals in RN `StyleSheet`; foundation alpha backgrounds (`bg-bg-base/xx`, etc.) are banned. Use generated `colorTokens` / `rgbaToken` / `nativeWindFallbacks` instead of raw hardcoded colors.
   - Mobile style guardrail: `pnpm --filter @lumoralingo/mobile run lint:styles`.
   - Mobile podcast Live CC belongs only to normal playback; Intensive Listening remains transcript-backed.
 
@@ -569,13 +586,15 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 
 以下 Playbook 模块包含详细操作指南，需要时按需加载：
 
+如果经过重复验证发现 Playbook 流程、命令或注意事项需要更新，应直接更新对应位置，保持文档与实际操作一致。
+
 | Playbook                       | 路径                                                                                                                 | 何时使用                                                                                                                                                                       |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Enhanced API Client**        | [docs/playbooks/api-client.md](docs/playbooks/api-client.md)                                                         | **HTTP 请求** - 便利方法、错误处理、流式响应、超时控制                                                                                                                         |
 | **Content Renderer**           | [docs/playbooks/content-renderer.md](docs/playbooks/content-renderer.md)                                             | **内容渲染** - SentenceBlock、Collocation、Renderer 架构                                                                                                                       |
 | **Content Review Queues**      | [docs/playbooks/content-review-queues.md](docs/playbooks/content-review-queues.md)                                   | **内容复习** - Reading/Podcast 复习 enrollment、session 生命周期、进度持久化与 scheduling                                                                                      |
 | **Mobile Architecture**        | [docs/playbooks/mobile-architecture.md](docs/playbooks/mobile-architecture.md)                                       | **移动端开发** - 架构契约、跨端内容流与设置一致性                                                                                                                              |
-| **Mobile Dev Pitfalls**        | [docs/playbooks/mobile-dev-pitfalls.md](docs/playbooks/mobile-dev-pitfalls.md)                                       | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className                                                                                                               |
+| **Mobile Dev Pitfalls**        | [docs/playbooks/mobile-dev-pitfalls.md](docs/playbooks/mobile-dev-pitfalls.md)                                       | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className、小型连续动画卡顿                                                                                             |
 | Mobile React Profiler          | [docs/playbooks/mobile-react-profiler.md](docs/playbooks/mobile-react-profiler.md)                                   | **移动端性能排查** - React DevTools Profiler 导出解析、commit/fiber 热点定位、Reading/List 首屏渲染优化                                                                        |
 | Mobile Viewport Pitfalls       | [docs/playbooks/mobile-viewport-pitfalls.md](docs/playbooks/mobile-viewport-pitfalls.md)                             | **Web 全屏页面** - dvh/vh 冲突、地址栏手势、控件紧凑化                                                                                                                         |
 | Mobile Quick Reference         | [docs/MOBILE_QUICK_REFERENCE.md](docs/MOBILE_QUICK_REFERENCE.md)                                                     | **移动端开发** - 快速参考与代码模板                                                                                                                                            |
@@ -589,6 +608,8 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Dictionary Maintenance         | [docs/playbooks/dictionary-maintenance.md](docs/playbooks/dictionary-maintenance.md)                                 | **词典维护** - Parser Golden Standard 测试                                                                                                                                     |
 | Log Bridge                     | [docs/playbooks/log-bridge.md](docs/playbooks/log-bridge.md)                                                         | **统一日志** - 前后端日志桥接、分类与 `unified.log` 调试入口                                                                                                                   |
 | Mobile Voice Debugging         | [docs/playbooks/mobile-voice-debugging.md](docs/playbooks/mobile-voice-debugging.md)                                 | **移动端调试** - HTTPS 证书与远程调试                                                                                                                                          |
+| Mobile CDP And ADB Debugging   | [docs/playbooks/mobile-cdp-adb-debugging.md](docs/playbooks/mobile-cdp-adb-debugging.md)                             | **移动端调试** - RN DevTools CDP、ADB/logcat、Network、Performance entries、gfxinfo 与 UI hierarchy 验证                                                                       |
+| Chrome MCP Performance And E2E | [docs/playbooks/chrome-mcp-performance-e2e.md](docs/playbooks/chrome-mcp-performance-e2e.md)                         | **性能排查/E2E 验证** - Chrome MCP trace、Network、Performance API 与页面流程验证                                                                                              |
 | Frontend And Mobile Testing    | [docs/playbooks/frontend-mobile-testing.md](docs/playbooks/frontend-mobile-testing.md)                               | **前端/移动端测试** - Vitest、Testing Library、RNTL、Playwright、Maestro 分层与 CI 门禁                                                                                        |
 | Backend Testing                | [docs/playbooks/backend-testing.md](docs/playbooks/backend-testing.md)                                               | **后端测试** - pytest 分层、fast integration、markers、默认 gate 与 SQLite/Postgres 边界                                                                                       |
 | Post-Change Verification       | [docs/playbooks/post-change-verification.md](docs/playbooks/post-change-verification.md)                             | **代码变更后、通知用户前** - 自动验证变更是否有问题                                                                                                                            |
@@ -610,4 +631,4 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Review Debugging               | [docs/playbooks/review-debugging.md](docs/playbooks/review-debugging.md)                                             | **复习调试** - SM-2 schedule、memory curve、debug endpoint 与 undo 契约                                                                                                        |
 | SDK Debugging                  | [docs/playbooks/sdk-debugging.md](docs/playbooks/sdk-debugging.md)                                                   | 第三方 SDK 调用失败的诊断方法                                                                                                                                                  |
 | API Docs Query                 | [docs/playbooks/api-docs-query.md](docs/playbooks/api-docs-query.md)                                                 | 查询 ElevenLabs/Deepgram 离线 API 文档                                                                                                                                         |
-| Design Tokens Best Practices   | [docs/playbooks/design-tokens-best-practices.md](docs/playbooks/design-tokens-best-practices.md)                     | **设计系统开发** - DTCG 标准、Style Dictionary、多平台输出                                                                                                                     |
+| Design Tokens Single Source    | [docs/playbooks/design-tokens-best-practices.md](docs/playbooks/design-tokens-best-practices.md)                     | **设计系统开发** - 当前工程 design-token 单一来源、generated outputs、Web/Mobile 消费方式与 guardrails                                                                         |

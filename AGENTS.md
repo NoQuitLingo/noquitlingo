@@ -153,11 +153,6 @@ Detailed project contract: [Design Tokens Single Source Playbook](docs/playbooks
 pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
 
-test environment account:
-
-- username: `admin@test.com`
-- password: `111admin@test.com`
-
 - Desktop detailed runbook moved to `docs/playbooks/desktop-runtime-release.md`.
 - Memory contract (keep in mind):
   - Runtime mode default is `sidecar` and sidecar build is part of desktop `dist:*` pipeline.
