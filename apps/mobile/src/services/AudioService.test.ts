@@ -950,6 +950,90 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("accepts Media3 startup status emitted before native start resolves", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockImplementation(async (_options, listeners) => {
+        listeners.onStatus?.(
+          createMedia3Status({
+            currentTime: 12,
+            duration: 60,
+            mediaId: "42",
+            positionMillis: 12_000,
+          }) as any,
+        );
+        return media3Session as any;
+      });
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Early status Media3 episode",
+        audio_url: "https://cdn.example.com/early-status.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+      await flushMicrotasksUntil(
+        () => usePodcastStore.getState().isBuffering === false,
+      );
+
+      const store = usePodcastStore.getState();
+      expect(store.isBuffering).toBe(false);
+      expect(store.isPlaying).toBe(true);
+      expect(store.position).toBe(12_000);
+      expect(store.duration).toBe(60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears Media3 resume loading state even before the next native status", async () => {
+    const media3Session = {
+      pause: vi.fn(),
+      remove: vi.fn(),
+      resume: vi.fn(),
+      seek: vi.fn(),
+      setPlaybackRate: vi.fn(),
+    };
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Resume Media3 episode",
+      audio_url: "https://cdn.example.com/resume-media3.mp3",
+      duration_seconds: 60,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setProgress(12_000, 60_000);
+    usePodcastStore.getState().setIsPlaying(false);
+    usePodcastStore.getState().setBuffering(false);
+    (audioService as any).media3PlaybackSession = media3Session;
+    (audioService as any).media3PlaybackGeneration = 7;
+    (audioService as any).media3PlaybackPositionSeconds = 12;
+    (audioService as any).media3PlaybackDurationSeconds = 60;
+
+    await audioService.resume();
+
+    expect(media3Session.resume).toHaveBeenCalledOnce();
+    const store = usePodcastStore.getState();
+    expect(store.isBuffering).toBe(false);
+    expect(store.isPlaying).toBe(true);
+    expect(store.position).toBe(12_000);
+    expect(store.duration).toBe(60_000);
+  });
+
   it("passes finished replay metadata to Media3 native playback", async () => {
     vi.useFakeTimers();
     try {
@@ -3954,6 +4038,66 @@ describe("AudioService playback state", () => {
       expect.objectContaining({ playlistId: "pl_learning" }),
     );
     expect((audioService as any).sessionId).toBe(456);
+  });
+
+  it("preserves explicit channel source order when starting a v2 session", async () => {
+    vi.useFakeTimers();
+    try {
+      const currentEpisode = {
+        id: 42,
+        guid: "guid-filtered-current",
+        title: "Filtered current episode",
+        audio_url: "https://example.com/filtered-current.mp3",
+        duration_seconds: 60,
+        position_seconds: 0,
+        is_finished: false,
+        transcript_status: "none",
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        guid: "guid-filtered-next",
+        title: "Filtered next episode",
+        audio_url: "https://example.com/filtered-next.mp3",
+        duration_seconds: 60,
+        position_seconds: 0,
+        is_finished: false,
+        transcript_status: "none",
+      } as any;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "channel",
+          feedId: 7,
+          feedTitle: "Filtered Feed",
+          sourceOrder: {
+            progress_filter: "unfinished",
+            query: "focus",
+          },
+          queue: [currentEpisode, nextEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect((podcastApi.session as any).startV2).toHaveBeenCalledWith(
+        42,
+        "normal",
+        expect.objectContaining({
+          feedId: 7,
+          mode: "channel",
+          sourceOrder: {
+            progress_filter: "unfinished",
+            query: "focus",
+          },
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("preserves sync scope on Media3 statuses rebuilt from ledger events", () => {

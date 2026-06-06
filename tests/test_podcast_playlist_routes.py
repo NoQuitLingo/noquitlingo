@@ -4,20 +4,31 @@ import pytest
 
 from app.api.deps.auth import get_current_user_id
 from app.main import app
-from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.models.content.podcast_orm import (
+    PodcastEpisode,
+    PodcastEpisodeProgress,
+    PodcastFeed,
+)
 
 
-async def _create_episode(db_session, *, title: str = "Episode") -> PodcastEpisode:
-    feed = PodcastFeed(
-        rss_url=f"https://example.com/{title}.xml",
-        title=f"Feed {title}",
-        description=None,
-        author=None,
-        image_url=None,
-        website_url=None,
-    )
-    db_session.add(feed)
-    await db_session.flush()
+async def _create_episode(
+    db_session,
+    *,
+    title: str = "Episode",
+    feed: PodcastFeed | None = None,
+    published_at: datetime | None = None,
+) -> PodcastEpisode:
+    if feed is None:
+        feed = PodcastFeed(
+            rss_url=f"https://example.com/{title}.xml",
+            title=f"Feed {title}",
+            description=None,
+            author=None,
+            image_url=None,
+            website_url=None,
+        )
+        db_session.add(feed)
+        await db_session.flush()
     episode = PodcastEpisode(
         feed_id=feed.id,
         guid=f"guid-{title}",
@@ -27,7 +38,7 @@ async def _create_episode(db_session, *, title: str = "Episode") -> PodcastEpiso
         file_size=None,
         duration_seconds=120,
         image_url=None,
-        published_at=datetime.now(timezone.utc),
+        published_at=published_at or datetime.now(timezone.utc),
         transcript_status="none",
     )
     db_session.add(episode)
@@ -180,3 +191,71 @@ async def test_current_list_preview_includes_items_before_current_episode(client
         third.id,
     ]
     assert [item["episode"]["id"] for item in data["upcoming"]] == [third.id]
+
+
+@pytest.mark.asyncio
+async def test_current_list_channel_source_order_honors_unfinished_filter(
+    client, db_session
+):
+    feed = PodcastFeed(
+        rss_url="https://example.com/filter-feed.xml",
+        title="Filter Feed",
+        description=None,
+        author=None,
+        image_url=None,
+        website_url=None,
+    )
+    db_session.add(feed)
+    await db_session.flush()
+    newest_unfinished = await _create_episode(
+        db_session,
+        title="newest-unfinished",
+        feed=feed,
+        published_at=datetime(2026, 1, 3, tzinfo=timezone.utc),
+    )
+    finished = await _create_episode(
+        db_session,
+        title="finished-between",
+        feed=feed,
+        published_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )
+    oldest_unfinished = await _create_episode(
+        db_session,
+        title="oldest-unfinished",
+        feed=feed,
+        published_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    db_session.add(
+        PodcastEpisodeProgress(
+            user_id="default_user",
+            episode_id=finished.id,
+            position_seconds=120,
+            duration_seconds=120,
+            is_finished=True,
+        )
+    )
+    await db_session.flush()
+
+    started = await client.post(
+        "/api/podcast/session/start-v2",
+        json={
+            "episode_id": oldest_unfinished.id,
+            "listening_mode": "normal",
+            "playback_mode": "channel",
+            "source_type": "channel",
+            "source_id": str(feed.id),
+            "order_mode": "ordered",
+            "source_order": {"progress_filter": "unfinished"},
+        },
+    )
+    assert started.status_code == 200
+
+    response = await client.get("/api/podcast/current-list?limit=25")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["episode"]["id"] for item in data["items"]] == [
+        newest_unfinished.id,
+        oldest_unfinished.id,
+    ]
+    assert finished.id not in [item["episode"]["id"] for item in data["items"]]

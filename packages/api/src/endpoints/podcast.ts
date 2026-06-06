@@ -124,6 +124,16 @@ export interface StartMobileTranscriptionJobOptions {
 
 export type ListeningMode = "normal" | "intensive";
 
+export type PodcastEpisodeProgressFilter =
+  | "all"
+  | "unfinished"
+  | "finished";
+
+export interface PodcastPlaybackSourceOrder {
+  progress_filter?: PodcastEpisodeProgressFilter;
+  query?: string;
+}
+
 export type PodcastPlaybackContext =
   | { mode: "single"; sourceName?: string }
   | {
@@ -131,6 +141,7 @@ export type PodcastPlaybackContext =
       feedId: number;
       feedTitle?: string;
       sourceName?: string;
+      sourceOrder?: PodcastPlaybackSourceOrder;
       queue?: PodcastEpisode[];
     }
   | {
@@ -138,6 +149,7 @@ export type PodcastPlaybackContext =
       playlistId: string;
       playlistName?: string;
       sourceName?: string;
+      sourceOrder?: PodcastPlaybackSourceOrder;
       queue?: PodcastEpisode[];
     };
 
@@ -150,6 +162,7 @@ export interface PodcastCurrentListResponse {
   source_type: "single" | "channel" | "playlist";
   source_id?: string | null;
   source_name?: string | null;
+  source_order?: PodcastPlaybackSourceOrder | null;
   order_mode: "ordered" | "shuffle";
   current_episode_id?: number | null;
   current_episode: PodcastCurrentListItem;
@@ -162,6 +175,7 @@ function toSessionPlaybackPayload(
   episodeId: number,
   context: PodcastPlaybackContext,
 ) {
+  const sourceOrder = normalizePlaybackSourceOrder(context);
   if (context.mode === "playlist") {
     return {
       playback_mode: "playlist",
@@ -170,6 +184,7 @@ function toSessionPlaybackPayload(
       source_id: context.playlistId,
       source_name: context.sourceName ?? context.playlistName ?? null,
       order_mode: "ordered",
+      ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
   if (context.mode === "channel") {
@@ -180,6 +195,7 @@ function toSessionPlaybackPayload(
       source_id: String(context.feedId),
       source_name: context.sourceName ?? context.feedTitle ?? null,
       order_mode: "ordered",
+      ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
   return {
@@ -190,6 +206,27 @@ function toSessionPlaybackPayload(
     source_name: context.sourceName ?? null,
     order_mode: "ordered",
   };
+}
+
+function normalizePlaybackSourceOrder(context: PodcastPlaybackContext) {
+  if (context.mode !== "playlist" && context.mode !== "channel") {
+    return undefined;
+  }
+  const sourceOrder = context.sourceOrder;
+  if (!sourceOrder) return undefined;
+
+  const payload: PodcastPlaybackSourceOrder = {};
+  if (
+    sourceOrder.progress_filter &&
+    sourceOrder.progress_filter !== "all"
+  ) {
+    payload.progress_filter = sourceOrder.progress_filter;
+  }
+  const query = sourceOrder.query?.trim();
+  if (query) {
+    payload.query = query;
+  }
+  return Object.keys(payload).length > 0 ? payload : undefined;
 }
 
 export type ListeningSnapshotReason =
@@ -293,11 +330,6 @@ interface EpisodeBatchItem {
     image_url?: string | null;
   };
 }
-
-export type PodcastEpisodeProgressFilter =
-  | "all"
-  | "unfinished"
-  | "finished";
 
 export const podcastApi = {
   async search(query: string, limit = 20) {

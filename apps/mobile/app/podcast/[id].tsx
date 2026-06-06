@@ -101,6 +101,16 @@ export default function PodcastDetailScreen() {
     () => new Set(Array.isArray(favoriteIds) ? favoriteIds : []),
     [favoriteIds],
   );
+  const playbackSourceOrder = useMemo(() => {
+    const normalizedQuery = debouncedQuery.trim();
+    if (progressFilter === "all" && !normalizedQuery) {
+      return undefined;
+    }
+    return {
+      ...(progressFilter !== "all" ? { progress_filter: progressFilter } : {}),
+      ...(normalizedQuery ? { query: normalizedQuery } : {}),
+    };
+  }, [debouncedQuery, progressFilter]);
 
   const {
     data,
@@ -465,6 +475,7 @@ export default function PodcastDetailScreen() {
             mode: "channel",
             feedId,
             feedTitle: data.feed.title,
+            sourceOrder: playbackSourceOrder,
             sourceName: data.feed.title,
             queue: data.episodes,
           });

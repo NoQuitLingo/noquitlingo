@@ -295,7 +295,12 @@ export default function PodcastPlayerScreen() {
     sourceName?: string;
   }>();
   const router = useRouter();
-  const id = parseInt(episodeId, 10);
+  const parsedEpisodeId = Number.parseInt(
+    typeof episodeId === "string" ? episodeId : "",
+    10,
+  );
+  const isInvalidEpisodeId = !Number.isFinite(parsedEpisodeId);
+  const id = isInvalidEpisodeId ? 0 : parsedEpisodeId;
   const collapseTarget = getPodcastPlayerCollapseFallback(returnTo);
   const [activeAdjustment, setActiveAdjustment] =
     useState<AdjustmentMode>(null);
@@ -365,26 +370,6 @@ export default function PodcastPlayerScreen() {
     return undefined;
   }, [sourceId, sourceName, sourceType]);
 
-  // Guard against invalid ID
-  if (!episodeId || isNaN(id)) {
-    return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas items-center justify-center px-4"
-        style={surfaceStyles.page}
-      >
-        <Text className="text-action-destructive-bg text-center mb-4">
-          Invalid episode ID
-        </Text>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          className="bg-surface-card px-6 py-3 rounded-xl"
-        >
-          <Text className="text-text-primary">Go Back</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
-    );
-  }
-
   // Fetch Episode Details (ensure we have full data)
   const {
     data: episode,
@@ -395,7 +380,7 @@ export default function PodcastPlayerScreen() {
   } = useQuery({
     queryKey: ["podcast", "episode", id],
     queryFn: () => podcastApi.getEpisode(id),
-    enabled: true, // Always enabled since we validated ID above
+    enabled: !isInvalidEpisodeId,
   });
 
   // Global State
@@ -1046,6 +1031,25 @@ export default function PodcastPlayerScreen() {
     }
     router.replace(collapseTarget as never);
   };
+
+  if (isInvalidEpisodeId) {
+    return (
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas items-center justify-center px-4"
+        style={surfaceStyles.page}
+      >
+        <Text className="text-action-destructive-bg text-center mb-4">
+          Invalid episode ID
+        </Text>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          className="bg-surface-card px-6 py-3 rounded-xl"
+        >
+          <Text className="text-text-primary">Go Back</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
 
   if (isLoading && !displayEpisode) {
     return (

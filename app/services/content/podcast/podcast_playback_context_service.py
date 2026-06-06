@@ -44,6 +44,8 @@ def _build_episode_artwork_dict(
 
 
 class PodcastPlaybackContextService:
+    _VALID_PROGRESS_FILTERS = {"all", "unfinished", "finished"}
+
     def _legacy_default_playlist_id(self, user_id: str) -> str:
         digest = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:32]
         return f"pl_default_queue_{digest}"
@@ -441,6 +443,7 @@ class PodcastPlaybackContextService:
         if current_episode is None:
             return [current_item]
 
+        episode_filters = self._channel_episode_filters(context, feed_id)
         current_published_at = current_episode[1]
         if current_published_at is None:
             previous_position_clause = and_(
@@ -468,7 +471,7 @@ class PodcastPlaybackContextService:
                 ),
             )
             .where(
-                PodcastEpisode.feed_id == feed_id,
+                *episode_filters,
                 previous_position_clause,
             )
             .order_by(PodcastEpisode.published_at.desc().nulls_last(), PodcastEpisode.id.desc())
@@ -559,6 +562,7 @@ class PodcastPlaybackContextService:
         if current_episode is None:
             return []
 
+        episode_filters = self._channel_episode_filters(context, feed_id)
         current_published_at = current_episode[1]
         if current_published_at is None:
             next_position_clause = and_(
@@ -586,13 +590,49 @@ class PodcastPlaybackContextService:
                 ),
             )
             .where(
-                PodcastEpisode.feed_id == feed_id,
+                *episode_filters,
                 next_position_clause,
             )
             .order_by(PodcastEpisode.published_at.desc().nulls_last(), PodcastEpisode.id.desc())
             .limit(limit)
         )
         return [self._serialize_episode_item(*row) for row in rows.all()]
+
+    def _channel_episode_filters(
+        self,
+        context: PodcastPlaybackContext,
+        feed_id: int,
+    ) -> list:
+        filters = [PodcastEpisode.feed_id == feed_id]
+        query = self._source_order_query(context)
+        if query:
+            filters.append(PodcastEpisode.title.ilike(f"%{query}%"))
+
+        progress_filter = self._source_order_progress_filter(context)
+        if progress_filter == "finished":
+            filters.append(PodcastEpisodeProgress.is_finished.is_(True))
+        elif progress_filter == "unfinished":
+            filters.append(
+                or_(
+                    PodcastEpisodeProgress.id.is_(None),
+                    PodcastEpisodeProgress.is_finished.is_(False),
+                )
+            )
+        return filters
+
+    def _source_order_progress_filter(self, context: PodcastPlaybackContext) -> str:
+        source_order = (
+            context.source_order if isinstance(context.source_order, dict) else {}
+        )
+        value = source_order.get("progress_filter")
+        return value if value in self._VALID_PROGRESS_FILTERS else "all"
+
+    def _source_order_query(self, context: PodcastPlaybackContext) -> str:
+        source_order = (
+            context.source_order if isinstance(context.source_order, dict) else {}
+        )
+        value = source_order.get("query")
+        return value.strip() if isinstance(value, str) else ""
 
     async def _load_episode_item(
         self,

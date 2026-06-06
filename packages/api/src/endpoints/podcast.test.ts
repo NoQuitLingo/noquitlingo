@@ -295,4 +295,44 @@ describe("podcastApi", () => {
       message: "Uploaded audio queued for transcription.",
     });
   });
+
+  it("serializes channel source order for filtered current-list playback", async () => {
+    apiPostMock.mockResolvedValue({ session_id: 123 });
+
+    await podcastApi.session.startV2(42, "normal", {
+      mode: "channel",
+      feedId: 7,
+      feedTitle: "Filtered Feed",
+      sourceOrder: {
+        progress_filter: "unfinished",
+        query: "focus",
+      },
+      queue: [
+        {
+          id: 42,
+          guid: "guid-42",
+          title: "Episode 42",
+          audio_url: "https://example.com/42.mp3",
+          transcript_status: "none",
+          position_seconds: 0,
+          is_finished: false,
+        },
+      ],
+    });
+
+    expect(apiPostMock).toHaveBeenCalledWith("/api/podcast/session/start-v2", {
+      episode_id: 42,
+      listening_mode: "normal",
+      order_mode: "ordered",
+      playback_mode: "channel",
+      playlist_id: null,
+      source_id: "7",
+      source_name: "Filtered Feed",
+      source_order: {
+        progress_filter: "unfinished",
+        query: "focus",
+      },
+      source_type: "channel",
+    });
+  });
 });

@@ -135,6 +135,7 @@ export function buildPodcastPlaybackContextFromCurrentList(
       playlistId: list.source_id,
       playlistName: list.source_name ?? undefined,
       queue,
+      sourceOrder: list.source_order ?? undefined,
       sourceName: list.source_name ?? undefined,
     };
   }
@@ -145,6 +146,7 @@ export function buildPodcastPlaybackContextFromCurrentList(
       feedId: Number(list.source_id) || 0,
       feedTitle: list.source_name ?? undefined,
       queue,
+      sourceOrder: list.source_order ?? undefined,
       sourceName: list.source_name ?? undefined,
     };
   }

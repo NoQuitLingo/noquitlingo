@@ -2,7 +2,10 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { podcastApi } from "@lumoralingo/api";
 
-import { PodcastCurrentListModal } from "./PodcastCurrentListModal";
+import {
+  buildPodcastPlaybackContextFromCurrentList,
+  PodcastCurrentListModal,
+} from "./PodcastCurrentListModal";
 
 jest.mock("lucide-react-native", () => ({
   ListMusic: "ListMusic",
@@ -92,5 +95,28 @@ describe("PodcastCurrentListModal under Jest", () => {
     fireEvent.press(screen.getByTestId("current-list-backdrop"));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves source order when building playback context", () => {
+    expect(
+      buildPodcastPlaybackContextFromCurrentList({
+        ...currentList,
+        source_type: "channel",
+        source_id: "7",
+        source_order: {
+          progress_filter: "unfinished",
+          query: "focus",
+        },
+      } as any),
+    ).toEqual(
+      expect.objectContaining({
+        mode: "channel",
+        feedId: 7,
+        sourceOrder: {
+          progress_filter: "unfinished",
+          query: "focus",
+        },
+      }),
+    );
   });
 });

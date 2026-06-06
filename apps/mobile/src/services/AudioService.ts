@@ -245,6 +245,7 @@ class AudioService {
         mode: "playlist" as const,
         playlistId: context.playlistId,
         playlistName: context.playlistName,
+        sourceOrder: context.sourceOrder,
         sourceName: context.sourceName,
       };
     }
@@ -253,6 +254,7 @@ class AudioService {
         mode: "channel" as const,
         feedId: context.feedId,
         feedTitle: context.feedTitle,
+        sourceOrder: context.sourceOrder,
         sourceName: context.sourceName,
       };
     }
@@ -1075,6 +1077,27 @@ class AudioService {
       uriKind: localAudioUri ? "local" : "remote",
     });
     let handle: PodcastPlaybackHandle | null;
+    const media3NativeQueueEpisodes = nativeQueue?.length
+      ? nativeQueue.map((item) => item.episode)
+      : [episode];
+    this.media3PlaybackGeneration = playbackGeneration;
+    this.media3PlaybackSyncScopeId = syncScopeId;
+    this.media3PlaybackPositionSeconds = resolvedStartPosition;
+    this.media3PlaybackDurationSeconds = Math.max(
+      0,
+      Number(episode.duration_seconds || 0),
+    );
+    this.media3NativeQueueEpisodeIds = media3NativeQueueEpisodes.map(
+      (queuedEpisode) => queuedEpisode.id,
+    );
+    this.media3NativeQueueEpisodesById = new Map(
+      media3NativeQueueEpisodes.map((queuedEpisode) => [
+        queuedEpisode.id,
+        queuedEpisode,
+      ]),
+    );
+    this.media3PlaybackSourceGeneration = null;
+    this.lastMedia3LedgerReconcileAtMs = 0;
     try {
       handle = await backend.start({
         episode,
@@ -1109,6 +1132,7 @@ class AudioService {
         uri,
       });
     } catch (error) {
+      this.clearPendingMedia3PlaybackStartup(playbackGeneration);
       console.warn(
         "[AudioService] Media3 podcast playback failed, falling back to Expo:",
         this.describeSyncError(error),
@@ -1117,6 +1141,7 @@ class AudioService {
     }
 
     if (!handle) {
+      this.clearPendingMedia3PlaybackStartup(playbackGeneration);
       console.warn("[AudioService] Media3 podcast backend returned no handle; falling back to Expo", {
         episodeId: episode.id,
         nativeQueueLength: nativeQueue?.length ?? 0,
@@ -1127,6 +1152,7 @@ class AudioService {
     const session = handle.getMedia3Session?.();
     if (!session) {
       await handle.remove();
+      this.clearPendingMedia3PlaybackStartup(playbackGeneration);
       return false;
     }
 
@@ -1137,24 +1163,11 @@ class AudioService {
 
     this.playbackHandle = handle;
     this.media3PlaybackSession = session;
-    this.media3PlaybackSyncScopeId = syncScopeId;
-    this.media3PlaybackGeneration = playbackGeneration;
     this.media3PlaybackPositionSeconds = resolvedStartPosition;
-    this.media3PlaybackDurationSeconds = handle.getDurationSeconds();
-    const media3NativeQueueEpisodes = nativeQueue?.length
-      ? nativeQueue.map((item) => item.episode)
-      : [episode];
-    this.media3NativeQueueEpisodeIds = media3NativeQueueEpisodes.map(
-      (queuedEpisode) => queuedEpisode.id,
+    this.media3PlaybackDurationSeconds = Math.max(
+      this.media3PlaybackDurationSeconds,
+      handle.getDurationSeconds(),
     );
-    this.media3NativeQueueEpisodesById = new Map(
-      media3NativeQueueEpisodes.map((queuedEpisode) => [
-        queuedEpisode.id,
-        queuedEpisode,
-      ]),
-    );
-    this.media3PlaybackSourceGeneration = null;
-    this.lastMedia3LedgerReconcileAtMs = 0;
     this.currentLocalAudioUri = localAudioUri;
     this.currentPlaybackAudioUri = uri;
     this.isLoaded = true;
@@ -1168,6 +1181,23 @@ class AudioService {
     });
 
     return true;
+  }
+
+  private clearPendingMedia3PlaybackStartup(playbackGeneration: number) {
+    if (
+      this.media3PlaybackGeneration !== playbackGeneration ||
+      this.media3PlaybackSession
+    ) {
+      return;
+    }
+    this.media3PlaybackSyncScopeId = null;
+    this.media3PlaybackDurationSeconds = 0;
+    this.media3PlaybackGeneration = 0;
+    this.media3NativeQueueEpisodeIds = [];
+    this.media3NativeQueueEpisodesById.clear();
+    this.media3PlaybackPositionSeconds = 0;
+    this.media3PlaybackSourceGeneration = null;
+    this.lastMedia3LedgerReconcileAtMs = 0;
   }
 
   private async startPodcastListeningSession({
@@ -1386,6 +1416,19 @@ class AudioService {
       store.setIsPlaying(false);
       void this.reconcileMedia3PlaybackLedger(this.media3PlaybackGeneration, true);
       this.media3PlaybackSession.resume();
+      const durationSeconds =
+        this.media3PlaybackDurationSeconds ||
+        (store.duration > 1 ? store.duration / 1000 : 0);
+      const durationMillis = durationSeconds > 0 ? durationSeconds * 1000 : 1;
+      const positionMillis =
+        durationSeconds > 0
+          ? Math.min(this.media3PlaybackPositionSeconds * 1000, durationMillis)
+          : 0;
+      store.setProgress(positionMillis, durationMillis);
+      store.setIsPlaying(true);
+      store.setBuffering(false);
+      this.pendingInitialPlayback = false;
+      this.playbackIntent = null;
       return;
     }
 
@@ -1784,7 +1827,6 @@ class AudioService {
     status: Media3PcmPlaybackStatus,
     playerGeneration = this.media3PlaybackGeneration,
   ) => {
-    if (!this.media3PlaybackSession) return;
     if (playerGeneration !== this.media3PlaybackGeneration) return;
     if (!this.isMedia3StatusScopeCurrent(status)) {
       void this.reconcileMedia3NativeProgressSnapshots("media3-status-scope-mismatch");

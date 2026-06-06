@@ -54,6 +54,7 @@ export type PodcastPlaybackStatus = {
   positionMillis: number;
   reason?: string;
   sourceGeneration?: number;
+  syncScopeId?: string;
 };
 
 export type PodcastPlaybackQueueItem = {
@@ -203,6 +204,7 @@ export function normalizeMedia3PlaybackStatus(
     positionMillis: positiveFiniteMillis(status.positionMillis),
     reason: status.reason,
     sourceGeneration: status.sourceGeneration,
+    syncScopeId: status.syncScopeId,
   };
 }
 
