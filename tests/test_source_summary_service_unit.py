@@ -9,7 +9,13 @@ from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
     SourceCollectionSummary,
 )
-from app.models.orm import ContentSource, DownloadRecord, SourceItem, UserSourceSubscription
+from app.models.orm import (
+    ContentIndexState,
+    ContentSource,
+    DownloadRecord,
+    SourceItem,
+    UserSourceSubscription,
+)
 from app.services.content.reading import remote_reading_cover_cache_service
 from app.services.content.subscription import source_summary_service
 from app.services.content.reading import visual_reading_library_service
@@ -112,7 +118,11 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
     assert response.collections["reading"].count == 99
     assert build_calls == [("refresh-db", "u1", 2, "reading")]
     assert swr.refresh_calls == [
-        ("content:source-summary:u:u1:ver:11:preview:2:collection:reading", 30, 900)
+        (
+            "content:source-summary:cover-repair-v1:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
+            30,
+            900,
+        )
     ]
 
 
@@ -156,11 +166,64 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     assert second.collections["reading"].count == 1
     assert build_calls == [(request_db, "u1", 3, None)]
     assert swr.get_calls == [
-        "content:source-summary:u:u1:ver:7:preview:3:collection:all",
-        "content:source-summary:u:u1:ver:7:preview:3:collection:all",
+        "content:source-summary:cover-repair-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:cover-repair-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
     ]
     assert swr.set_calls == [
-        ("content:source-summary:u:u1:ver:7:preview:3:collection:all", 30, 900)
+        (
+            "content:source-summary:cover-repair-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+            30,
+            900,
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_cache_key_includes_visual_reading_generation(
+    db_session, monkeypatch
+):
+    build_calls = []
+
+    class FakeCacheService:
+        async def get_version(self, domain, user_id):
+            return 3
+
+        def namespaced(self, *parts):
+            return ":".join(parts)
+
+    swr = _CachingSwrCache()
+
+    async def fake_build(db, *, user_id, preview_limit=3, collection=None):
+        build_calls.append((user_id, preview_limit, collection))
+        return ContentSourceSummaryResponse(
+            collections={"visual-reading": SourceCollectionSummary(count=len(build_calls))}
+        )
+
+    state = ContentIndexState(scope="visual-reading", generation=1, status="idle")
+    db_session.add(state)
+    await db_session.flush()
+    monkeypatch.setattr(source_summary_service, "cache_service", FakeCacheService())
+    monkeypatch.setattr(source_summary_service, "swr_cache", swr)
+    monkeypatch.setattr(source_summary_service, "_build_content_source_summary", fake_build)
+
+    first = await source_summary_service.get_content_source_summary(
+        db_session,
+        user_id="u1",
+        collection="visual-reading",
+    )
+    state.generation = 2
+    await db_session.flush()
+    second = await source_summary_service.get_content_source_summary(
+        db_session,
+        user_id="u1",
+        collection="visual-reading",
+    )
+
+    assert first.collections["visual-reading"].count == 1
+    assert second.collections["visual-reading"].count == 2
+    assert swr.get_calls == [
+        "content:source-summary:cover-repair-v1:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
+        "content:source-summary:cover-repair-v1:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
     ]
 
 
@@ -259,6 +322,52 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     assert response.collections["visual-reading"].count == 1
     assert response.collections["visual-reading"].previews[0].title == "Summary Comic"
     assert response.collections["visual-reading"].previews[0].stat == "9 pages"
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_marks_visual_reading_problem_preview(db_session):
+    visual_source = ContentSource(
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        title="Local Comic Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    db_session.add(visual_source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=visual_source.id,
+            item_id="bad-cbr",
+            title="Bad CBR",
+            item_type="comic_book",
+            status="active",
+            summary="CBR/RAR support is unavailable in this runtime",
+            detail_json={
+                "format": "cbr",
+                "page_count": 0,
+                "index_status": "unreadable",
+                "metadata": {
+                    "problem_label": "CBR/RAR support unavailable",
+                    "problem_detail": "CBR/RAR support is unavailable in this runtime",
+                },
+            },
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="visual-reading",
+    )
+
+    preview = response.collections["visual-reading"].previews[0]
+    assert preview.is_problem is True
+    assert preview.problem_label == "CBR/RAR support unavailable"
+    assert preview.problem_detail == "CBR/RAR support is unavailable in this runtime"
+    assert preview.stat == "CBR/RAR support unavailable"
 
 
 @pytest.mark.asyncio

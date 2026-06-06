@@ -384,7 +384,8 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 - Detailed contract moved to `docs/playbooks/comic-content-protocol.md`.
 - Memory contract (keep in mind):
-  - Provider supports ZIP/CBZ only; do not add RAR/7z/PDF/MOBI/OCR without dependency and threat-model review.
+  - Provider supports ZIP/CBZ, CBR/RAR through a bounded 7-Zip-style backend, and image-page EPUB under `library/comics`; do not add 7z/PDF/MOBI/OCR without dependency and threat-model review.
+  - Default production Docker app images use Debian `p7zip-full` for Visual Reading CBR/RAR support; Bookworm `7zip` alone installs `7zz` without `Rar`/`Rar5` support, so keep final-image probes checking both formats.
   - `ComicManifest` is the single backend source of truth for catalog, units, bundle, asset, and progress metadata.
   - Clients must treat comic page assets as opaque `pages/{index}` paths; do not expose raw archive entry names.
   - Comic completion is durable on `content_progress.is_completed` + `completed_at`; rereading may move saved page backward without clearing completion.

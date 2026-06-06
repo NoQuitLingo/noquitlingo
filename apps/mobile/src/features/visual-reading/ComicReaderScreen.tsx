@@ -214,6 +214,7 @@ function PageProgressPill({
 
 function ScrollComicPage({
   page,
+  pageCount,
   width,
   sourceId,
   imageAuthToken,
@@ -222,12 +223,13 @@ function ScrollComicPage({
   onImageError,
 }: {
   page: ComicPage;
+  pageCount: number;
   width: number;
   sourceId: string;
   imageAuthToken: string | null;
   assetRetryKey: number;
   isLoaded: boolean;
-  onImageError: () => void;
+  onImageError: (pageIndex: number) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const height = getPageDisplayHeight(page, width);
@@ -251,11 +253,22 @@ function ScrollComicPage({
           transition={150}
           onError={() => {
             setFailed(true);
-            onImageError();
+            onImageError(page.index);
           }}
         />
       ) : (
-        <View style={[StyleSheet.absoluteFill, styles.pagePlaceholder]} />
+        <View style={[StyleSheet.absoluteFill, styles.pagePlaceholder]}>
+          {failed ? (
+            <View className="flex-1 items-center justify-center px-4">
+              <Text className="text-text-primary text-center text-sm font-bold">
+                Page image failed to load
+              </Text>
+              <Text className="text-text-muted mt-1 text-center text-xs">
+                {formatComicPageLabel(page.index, pageCount)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       )}
     </View>
   );
@@ -479,8 +492,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     [flushProgress],
   );
 
-  const trackImageLoadFailure = useCallback(() => {
-    const pageIndex = currentPageRef.current;
+  const trackImageLoadFailure = useCallback((pageIndex = currentPageRef.current) => {
     if (imageFailureTrackedRef.current.has(pageIndex)) return;
     imageFailureTrackedRef.current.add(pageIndex);
     trackEvent({
@@ -570,11 +582,14 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   );
 
   const handleComicImageLoadError = useCallback(
-    async ({ showPagedError = false }: { showPagedError?: boolean } = {}) => {
+    async ({
+      showPagedError = false,
+      pageIndex = currentPageRef.current,
+    }: { showPagedError?: boolean; pageIndex?: number } = {}) => {
       if (showPagedError) {
         setImageError(true);
       }
-      trackImageLoadFailure();
+      trackImageLoadFailure(pageIndex);
 
       const now = Date.now();
       if (now - lastImageAuthRefreshAtRef.current < 10_000) {
@@ -905,13 +920,14 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
               renderItem={({ item, index }) => (
                 <ScrollComicPage
                   page={item}
+                  pageCount={pageCount}
                   width={canvasWidth}
                   sourceId={sourceId}
                   imageAuthToken={imageAuthToken}
                   assetRetryKey={assetRetryKey}
                   isLoaded={scrollLoadedPageIndexes.has(index)}
-                  onImageError={() => {
-                    void handleComicImageLoadError();
+                  onImageError={(pageIndex) => {
+                    void handleComicImageLoadError({ pageIndex });
                   }}
                 />
               )}

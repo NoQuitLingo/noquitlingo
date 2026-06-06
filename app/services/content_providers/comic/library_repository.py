@@ -2,19 +2,32 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from zipfile import is_zipfile
 
+from app.config import settings
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.comic.comic_cover_service import (
     build_comic_cover_thumbnail_url,
     generate_comic_cover_metadata,
 )
-from app.services.content_providers.comic.archive_reader import ComicArchiveError
-from app.services.content_providers.comic.manifest import build_comic_manifest
+from app.services.content_providers.comic.archive_reader import (
+    ComicArchiveError,
+    list_rar_pages,
+)
+from app.services.content_providers.comic.archive_tool import (
+    ArchiveToolConfig,
+    resolve_archive_tool,
+)
+from app.services.content_providers.comic.epub_comic_adapter import build_epub_comic_manifest
+from app.services.content_providers.comic.manifest import (
+    build_comic_manifest,
+    build_comic_manifest_from_pages,
+)
 from app.services.content_providers.comic.manifest_cache import comic_manifest_cache
 from app.services.content_providers.comic.types import ComicManifest
 
 
-SUPPORTED_COMIC_ARCHIVE_EXTENSIONS = {".cbz", ".zip"}
+SUPPORTED_COMIC_ARCHIVE_EXTENSIONS = {".cbz", ".zip", ".cbr", ".rar", ".epub"}
 
 
 class ComicLibraryRepository:
@@ -63,7 +76,54 @@ class ComicLibraryRepository:
         item_id = self.compute_book_id(path)
         return comic_manifest_cache.get_or_build(
             path,
-            lambda: build_comic_manifest(archive_path=path, filename=filename, item_id=item_id),
+            lambda: self._build_manifest_for_path(path, filename, item_id),
+        )
+
+    def _build_manifest_for_path(
+        self, path: Path, filename: str, item_id: str
+    ) -> ComicManifest:
+        suffix = path.suffix.lower()
+        if suffix == ".epub":
+            return build_epub_comic_manifest(
+                archive_path=path,
+                filename=filename,
+                item_id=item_id,
+            )
+        if suffix in {".zip", ".cbz"} or is_zipfile(path):
+            return build_comic_manifest(
+                archive_path=path,
+                filename=filename,
+                item_id=item_id,
+            )
+        if suffix in {".cbr", ".rar"}:
+            tool = resolve_archive_tool(
+                ArchiveToolConfig(
+                    explicit_tool=settings.COMIC_ARCHIVE_TOOL,
+                    bundled_tool=settings.COMIC_ARCHIVE_BUNDLED_TOOL,
+                )
+            )
+            if tool is None:
+                raise ComicArchiveError(
+                    "CBR/RAR support is unavailable in this runtime",
+                    diagnostic_code="rar_backend_unavailable",
+                )
+            pages = list_rar_pages(
+                path,
+                tool_command=tool.command,
+                timeout_seconds=settings.COMIC_ARCHIVE_TIMEOUT_SECONDS,
+                max_list_output_bytes=settings.COMIC_ARCHIVE_MAX_LIST_OUTPUT_BYTES,
+                max_pages=settings.COMIC_ARCHIVE_MAX_PAGES,
+            )
+            return build_comic_manifest_from_pages(
+                archive_path=path,
+                filename=filename,
+                item_id=item_id,
+                pages=pages,
+                metadata=None,
+            )
+        raise ComicArchiveError(
+            "Unsupported comic archive format",
+            diagnostic_code="unsupported_format",
         )
 
     def _catalog_item_from_manifest(self, manifest: ComicManifest) -> dict:
@@ -104,7 +164,7 @@ class ComicLibraryRepository:
             "page_count": 0,
             "cover_asset_path": None,
             "thumbnail_url": None,
-            "metadata": {"error": str(exc)},
+            "metadata": _problem_metadata(exc),
             "size_bytes": stat.st_size,
             "modified_at": stat.st_mtime,
         }
@@ -145,3 +205,43 @@ class ComicLibraryRepository:
             if book.get("id") == item_reference:
                 return str(book.get("filename"))
         return None
+
+
+def _problem_metadata(exc: ComicArchiveError) -> dict:
+    diagnostic_code = getattr(exc, "diagnostic_code", "comic_archive_error")
+    label, action = _problem_copy(diagnostic_code)
+    detail = str(exc) or label
+    return {
+        "error": detail,
+        "diagnostic_code": diagnostic_code,
+        "problem_label": label,
+        "problem_detail": detail,
+        "recommended_action": action,
+    }
+
+
+def _problem_copy(diagnostic_code: str) -> tuple[str, str]:
+    if diagnostic_code == "rar_backend_unavailable":
+        return (
+            "CBR/RAR support unavailable",
+            "Install or bundle a 7-Zip compatible archive tool, then refresh Visual Reading.",
+        )
+    if diagnostic_code == "archive_encrypted":
+        return (
+            "Encrypted archive",
+            "Use an unencrypted comic archive or convert it to CBZ.",
+        )
+    if diagnostic_code == "no_readable_pages":
+        return (
+            "No readable image pages",
+            "Check that the archive contains JPG, PNG, WEBP, GIF, or AVIF pages.",
+        )
+    if diagnostic_code == "unsupported_format":
+        return (
+            "Unsupported comic format",
+            "Use CBZ, ZIP, CBR, or RAR for Visual Reading.",
+        )
+    return (
+        "Unreadable archive",
+        "Check the file and refresh Visual Reading after replacing it.",
+    )

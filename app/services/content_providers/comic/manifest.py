@@ -53,14 +53,62 @@ def _page_dimensions(path: Path, pages: list[ComicPageEntry]) -> dict[str, tuple
     return dimensions
 
 
+def build_comic_manifest_from_pages(
+    *,
+    archive_path: Path,
+    filename: str,
+    item_id: str,
+    pages: list[ComicPageEntry],
+    title: str | None = None,
+    metadata: ComicMetadata | None = None,
+    format_name: str | None = None,
+) -> ComicManifest:
+    if not pages:
+        raise ComicArchiveError(
+            "Comic archive contains no supported image pages",
+            diagnostic_code="no_readable_pages",
+        )
+    resolved_metadata = metadata or ComicMetadata()
+    cover_index = _cover_index(pages)
+    normalized_pages = tuple(
+        ComicPageEntry(
+            index=page.index,
+            entry_name=page.entry_name,
+            asset_path=page.asset_path,
+            media_type=page.media_type,
+            byte_size=page.byte_size,
+            width=page.width,
+            height=page.height,
+            roles=tuple((*page.roles, "cover")) if page.index == cover_index else page.roles,
+        )
+        for page in pages
+    )
+    resolved_title = title or resolved_metadata.title or resolved_metadata.series or archive_path.stem
+    cover_asset_path = f"pages/{cover_index}" if cover_index is not None else None
+    return ComicManifest(
+        item_id=item_id,
+        filename=filename,
+        title=resolved_title,
+        archive_path=archive_path,
+        fingerprint=build_fingerprint(archive_path),
+        format=(format_name or archive_path.suffix.lower().lstrip(".")),
+        page_count=len(normalized_pages),
+        pages=normalized_pages,
+        cover_asset_path=cover_asset_path,
+        metadata=resolved_metadata,
+    )
+
+
 def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> ComicManifest:
     raw_pages = list_zip_pages(archive_path)
     if not raw_pages:
-        raise ComicArchiveError("Comic archive contains no supported image pages")
+        raise ComicArchiveError(
+            "Comic archive contains no supported image pages",
+            diagnostic_code="no_readable_pages",
+        )
     metadata = _load_comic_info(archive_path)
-    cover_index = _cover_index(raw_pages)
     dimensions = _page_dimensions(archive_path, raw_pages)
-    pages = tuple(
+    pages = [
         ComicPageEntry(
             index=page.index,
             entry_name=page.entry_name,
@@ -69,21 +117,14 @@ def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> 
             byte_size=page.byte_size,
             width=dimensions[page.entry_name][0] if page.entry_name in dimensions else None,
             height=dimensions[page.entry_name][1] if page.entry_name in dimensions else None,
-            roles=tuple((*page.roles, "cover")) if page.index == cover_index else page.roles,
+            roles=page.roles,
         )
         for page in raw_pages
-    )
-    title = metadata.title or metadata.series or archive_path.stem
-    cover_asset_path = f"pages/{cover_index}" if cover_index is not None else None
-    return ComicManifest(
-        item_id=item_id,
-        filename=filename,
-        title=title,
+    ]
+    return build_comic_manifest_from_pages(
         archive_path=archive_path,
-        fingerprint=build_fingerprint(archive_path),
-        format=archive_path.suffix.lower().lstrip("."),
-        page_count=len(pages),
+        filename=filename,
+        item_id=item_id,
         pages=pages,
-        cover_asset_path=cover_asset_path,
         metadata=metadata,
     )

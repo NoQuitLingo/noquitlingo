@@ -1,4 +1,4 @@
-import { apiGet, contentProgressApi } from "@lumoralingo/api";
+import { apiGet, apiPost, contentProgressApi } from "@lumoralingo/api";
 import type { ContentProgressResponse } from "@lumoralingo/api";
 import { getComicSourceId } from "./comicReaderState";
 
@@ -59,6 +59,12 @@ export interface ComicCatalogItemWithProgress extends ComicCatalogItem {
 
 export const listComics = async () =>
   apiGet("/api/content/catalog/comic") as Promise<ComicCatalogResponse>;
+
+export const refreshVisualReadingIndex = async () =>
+  apiPost(
+    "/api/content/index/refresh?scope=visual-reading&wait=true",
+    {},
+  ) as Promise<unknown>;
 
 export const getComicBundle = async (sourceId: string) =>
   apiGet(

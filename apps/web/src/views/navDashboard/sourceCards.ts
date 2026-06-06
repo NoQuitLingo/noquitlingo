@@ -255,6 +255,14 @@ export const buildComicSourceCards = (
     const pageCount = Number.isFinite(item.page_count) ? item.page_count || 0 : 0;
     const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
     const error = typeof metadata.error === "string" ? metadata.error.trim() : "";
+    const problemLabel =
+      typeof metadata.problem_label === "string" && metadata.problem_label.trim()
+        ? metadata.problem_label.trim()
+        : "Unreadable archive";
+    const problemDetail =
+      typeof metadata.problem_detail === "string" && metadata.problem_detail.trim()
+        ? metadata.problem_detail.trim()
+        : error;
     const isProblem = pageCount <= 0 || Boolean(error);
 
     return {
@@ -263,9 +271,9 @@ export const buildComicSourceCards = (
       itemId,
       collectionId: "visual-reading" as const,
       title: safeTitle(item.title || item.filename, "Untitled comic"),
-      subtitle: isProblem ? "Unreadable archive" : `${format} comic`,
+      subtitle: isProblem ? problemLabel : `${format} comic`,
       summary: isProblem
-        ? "LumoraLingo found this archive, but it cannot be opened as a readable ZIP/CBZ comic."
+        ? problemDetail || "LumoraLingo found this file, but it cannot be opened as a readable Visual Reading comic."
         : "Image-based story with saved page progress.",
       stat: isProblem
         ? "Needs attention"
@@ -274,8 +282,8 @@ export const buildComicSourceCards = (
       coverTone: withTone(index + 3),
       coverImage: resolveListCoverImageUrl(item),
       isProblem,
-      problemLabel: isProblem ? "Unreadable archive" : undefined,
-      problemDetail: error || undefined,
+      problemLabel: isProblem ? problemLabel : undefined,
+      problemDetail: problemDetail || undefined,
     };
   });
 

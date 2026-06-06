@@ -20,6 +20,10 @@ extraResources:
     to: icons
     filter:
       - "**/*"
+  - from: resources/archive-tools
+    to: archive-tools
+    filter:
+      - "**/*"
 asar: true
 win:
   icon: assets/icons/app-icon.ico

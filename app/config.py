@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     CONTENT_ROOT: str = ""
     EBOOK_CONVERT_BINARY: str = ""
     EBOOK_CONVERT_TIMEOUT_SECONDS: int = 300
+    COMIC_ARCHIVE_TOOL: str = ""
+    COMIC_ARCHIVE_BUNDLED_TOOL: str = ""
+    COMIC_ARCHIVE_TIMEOUT_SECONDS: int = 30
+    COMIC_ARCHIVE_MAX_PAGES: int = 3000
+    COMIC_ARCHIVE_MAX_PAGE_BYTES: int = 50 * 1024 * 1024
+    COMIC_ARCHIVE_MAX_LIST_OUTPUT_BYTES: int = 2 * 1024 * 1024
 
     # LLM Settings
     LLM_PROVIDER: str = "deepseek"

@@ -3,7 +3,13 @@ from io import BytesIO
 from PIL import Image
 
 from app.services.content.comic import comic_cover_service
-from app.services.content_providers.comic.library_repository import ComicLibraryRepository
+from app.services.content_providers.comic.archive_tool import ResolvedArchiveTool
+from app.services.content_providers.comic.library_repository import (
+    SUPPORTED_COMIC_ARCHIVE_EXTENSIONS,
+    ComicLibraryRepository,
+)
+from app.services.content_providers.comic.manifest import build_comic_manifest_from_pages
+from app.services.content_providers.comic.types import ComicPageEntry
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
 
 
@@ -98,3 +104,91 @@ def test_list_books_keeps_zero_page_archive_with_error_metadata(tmp_path):
     assert books[0]["page_count"] == 0
     assert books[0]["metadata"]["error"]
     assert repo.resolve_item_reference(books[0]["id"]) is None
+
+
+def test_supported_comic_extensions_include_rar_and_cbr():
+    assert ".cbr" in SUPPORTED_COMIC_ARCHIVE_EXTENSIONS
+    assert ".rar" in SUPPORTED_COMIC_ARCHIVE_EXTENSIONS
+    assert ".epub" in SUPPORTED_COMIC_ARCHIVE_EXTENSIONS
+
+
+def test_list_books_builds_cbr_manifest_with_archive_tool(monkeypatch, tmp_path):
+    main = tmp_path / "main"
+    main.mkdir()
+    (main / "book.cbr").write_bytes(b"rar")
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.resolve_archive_tool",
+        lambda config: ResolvedArchiveTool("7z", "explicit", "7z"),
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.list_rar_pages",
+        lambda *args, **kwargs: [
+            ComicPageEntry(0, "001.jpg", "pages/0", "image/jpeg", 10),
+            ComicPageEntry(1, "002.jpg", "pages/1", "image/jpeg", 20),
+        ],
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.generate_comic_cover_metadata",
+        lambda manifest: None,
+    )
+    repo = ComicLibraryRepository(main_dir=main, local_dir=tmp_path / "local")
+
+    [book] = repo.list_books()
+
+    assert book["filename"] == "book.cbr"
+    assert book["format"] == "cbr"
+    assert book["page_count"] == 2
+    assert book["metadata"]["title"] is None
+
+
+def test_list_books_keeps_cbr_problem_item_when_tool_unavailable(monkeypatch, tmp_path):
+    main = tmp_path / "main"
+    main.mkdir()
+    (main / "book.cbr").write_bytes(b"rar")
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.resolve_archive_tool",
+        lambda config: None,
+    )
+    repo = ComicLibraryRepository(main_dir=main, local_dir=tmp_path / "local")
+
+    [book] = repo.list_books()
+
+    assert book["filename"] == "book.cbr"
+    assert book["page_count"] == 0
+    assert book["metadata"]["diagnostic_code"] == "rar_backend_unavailable"
+    assert book["metadata"]["problem_label"] == "CBR/RAR support unavailable"
+
+
+def test_list_books_builds_epub_visual_reading_manifest(monkeypatch, tmp_path):
+    main = tmp_path / "main"
+    main.mkdir()
+    epub = main / "comic.epub"
+    epub.write_bytes(b"epub")
+
+    def fake_build_epub_comic_manifest(*, archive_path, filename, item_id):
+        return build_comic_manifest_from_pages(
+            archive_path=archive_path,
+            filename=filename,
+            item_id=item_id,
+            pages=[ComicPageEntry(0, "images/1.png", "pages/0", "image/png", 10)],
+            title="EPUB Comic",
+            metadata=None,
+            format_name="epub",
+        )
+
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.build_epub_comic_manifest",
+        fake_build_epub_comic_manifest,
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.generate_comic_cover_metadata",
+        lambda manifest: None,
+    )
+    repo = ComicLibraryRepository(main_dir=main, local_dir=tmp_path / "local")
+
+    [book] = repo.list_books()
+
+    assert book["filename"] == "comic.epub"
+    assert book["format"] == "epub"
+    assert book["title"] == "EPUB Comic"
+    assert book["page_count"] == 1

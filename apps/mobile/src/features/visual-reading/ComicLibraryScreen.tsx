@@ -30,6 +30,7 @@ import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { buildComicImageSource } from "./comicAssetUrl";
 import {
   fetchComicCatalogWithProgress,
+  refreshVisualReadingIndex,
   type ComicCatalogItemWithProgress,
 } from "./comicApi";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
@@ -71,6 +72,16 @@ const stateLabel: Record<VisualReadingCardState, string> = {
 const getActionLabel = (state: VisualReadingCardState) =>
   state === "completed" ? "Reread" : state === "continue" ? "Resume" : "Start reader";
 
+const getProblemCopy = (item: ComicCatalogItemWithProgress) => {
+  const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+  const parts = [
+    getVisualReadingProblemText(item),
+    typeof metadata.problem_detail === "string" ? metadata.problem_detail : null,
+    typeof metadata.recommended_action === "string" ? metadata.recommended_action : null,
+  ];
+  return [...new Set(parts.filter((part): part is string => Boolean(part?.trim())))].join(" · ");
+};
+
 function ComicLibraryCard({
   item,
   imageAuthToken,
@@ -84,7 +95,7 @@ function ComicLibraryCard({
   const itemId = getComicItemId(item);
   const pageCount = Number(item.page_count || 0);
   const state = deriveVisualReadingCardState(item);
-  const problemText = getVisualReadingProblemText(item);
+  const problemText = getProblemCopy(item);
   const progress = getVisualReadingProgressInfo(item);
   const coverUrl = resolveAssetUrl(item.thumbnail_url);
   const imageSource = buildComicImageSource(coverUrl, imageAuthToken);
@@ -229,7 +240,13 @@ export default function ComicLibraryScreen() {
       source_type: "comic",
       content_id: "visual-reading",
     });
-    void comicsQuery.refetch();
+    void (async () => {
+      try {
+        await refreshVisualReadingIndex();
+      } finally {
+        await comicsQuery.refetch();
+      }
+    })();
   }, [comicsQuery.refetch]);
 
   return (
@@ -276,7 +293,7 @@ export default function ComicLibraryScreen() {
             Comics
           </Text>
           <Text className="text-text-muted mt-2 text-sm leading-6">
-            ZIP/CBZ image stories with shared Web and Mobile page progress.
+            CBZ, ZIP, CBR, RAR, and image-page EPUB stories with shared Web and Mobile page progress.
           </Text>
         </View>
 
@@ -323,8 +340,7 @@ export default function ComicLibraryScreen() {
               No comics yet
             </Text>
             <Text className="text-text-muted mt-2 text-sm leading-6">
-              Add ZIP or CBZ comics to the local Visual Reading library on your backend.
-              Remote comic sources and extra formats are not part of this phase.
+              Add CBZ, ZIP, CBR, RAR, or image-page EPUB files to the local Visual Reading library on your backend, then refresh to scan them.
             </Text>
           </View>
         ) : (

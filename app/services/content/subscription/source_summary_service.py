@@ -9,7 +9,7 @@ from app.models.content.source_subscription_schemas import (
     SourceCollectionPreviewItem,
     SourceCollectionSummary,
 )
-from app.models.orm import SourceItem
+from app.models.orm import ContentIndexState, SourceItem
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
 )
@@ -25,6 +25,11 @@ from app.services.core.swr_cache import swr_cache
 COLLECTION_IDS = ("reading", "podcast", "audiobook", "visual-reading")
 SOURCE_SUMMARY_CACHE_FRESH_SECONDS = 30
 SOURCE_SUMMARY_CACHE_STALE_SECONDS = 15 * 60
+SOURCE_SUMMARY_INDEX_SCOPES = {
+    "reading": ("reading",),
+    "audiobook": ("audiobook",),
+    "visual-reading": ("visual-reading",),
+}
 
 
 def _empty_collections() -> dict[str, SourceCollectionSummary]:
@@ -98,6 +103,29 @@ def _failed_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | Non
     }
 
 
+def _visual_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | None:
+    page_count = detail.get("page_count")
+    metadata = detail.get("metadata") if isinstance(detail.get("metadata"), dict) else {}
+    is_unreadable = detail.get("index_status") == "unreadable" or (
+        isinstance(page_count, int) and page_count <= 0
+    )
+    if not is_unreadable:
+        return None
+
+    label = _safe_title(metadata.get("problem_label"), "Unreadable archive")
+    problem_detail = _safe_title(
+        metadata.get("problem_detail"),
+        _safe_title(metadata.get("error"), "This Visual Reading file cannot be opened."),
+    )
+    return {
+        "summary": problem_detail,
+        "stat": label,
+        "is_problem": True,
+        "problem_label": label,
+        "problem_detail": problem_detail,
+    }
+
+
 async def get_content_source_summary(
     db: AsyncSession,
     *,
@@ -109,6 +137,10 @@ async def get_content_source_summary(
         raise ValueError(f"Unsupported collection: {collection}")
 
     content_ver = await cache_service.get_version("content", user_id)
+    index_generation_parts = await _content_index_generation_cache_parts(
+        db,
+        collection=collection,
+    )
     cache_key = cache_service.namespaced(
         "content",
         "source-summary",
@@ -117,6 +149,7 @@ async def get_content_source_summary(
         user_id,
         "ver",
         str(content_ver),
+        *index_generation_parts,
         "preview",
         str(preview_limit),
         "collection",
@@ -155,6 +188,31 @@ async def get_content_source_summary(
         stale_seconds=SOURCE_SUMMARY_CACHE_STALE_SECONDS,
     )
     return response
+
+
+async def _content_index_generation_cache_parts(
+    db: AsyncSession,
+    *,
+    collection: str | None,
+) -> tuple[str, str]:
+    if not hasattr(db, "execute"):
+        return ("idx", "unavailable")
+
+    if collection is None:
+        scopes = tuple(sorted(scope for values in SOURCE_SUMMARY_INDEX_SCOPES.values() for scope in values))
+    else:
+        scopes = SOURCE_SUMMARY_INDEX_SCOPES.get(collection, ())
+    if not scopes:
+        return ("idx", "none")
+
+    result = await db.execute(
+        select(ContentIndexState.scope, ContentIndexState.generation).where(
+            ContentIndexState.scope.in_(scopes)
+        )
+    )
+    generations = {scope: int(generation or 0) for scope, generation in result.all()}
+    token = ",".join(f"{scope}:{generations.get(scope, 0)}" for scope in scopes)
+    return ("idx", token)
 
 
 async def _build_content_source_summary_in_new_session(
@@ -270,6 +328,7 @@ async def _build_content_source_summary(
         if source_type == "visual-reading":
             for item in items:
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                problem = _visual_reading_item_problem(detail) or {}
                 collections["visual-reading"].count += 1
                 if _preview_limit(collections["visual-reading"].previews, preview_limit):
                     page_count = detail.get("page_count")
@@ -281,13 +340,17 @@ async def _build_content_source_summary(
                             title=_safe_title(item.title, "Untitled comic"),
                             subtitle=_safe_title(detail.get("format"), "comic").upper(),
                             cover_url=item.cover_url,
-                            summary=item.summary
+                            summary=problem.get("summary")
+                            or item.summary
                             or "Image-based story with saved page progress.",
-                            stat=(
+                            stat=problem.get("stat") or (
                                 f"{page_count} pages"
                                 if isinstance(page_count, int)
                                 else None
                             ),
+                            is_problem=bool(problem.get("is_problem")),
+                            problem_label=problem.get("problem_label"),
+                            problem_detail=problem.get("problem_detail"),
                         )
                     )
 

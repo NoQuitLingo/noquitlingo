@@ -104,13 +104,13 @@ export function VisualReadingCollectionPanel({
             <Images className="h-6 w-6" />
           </div>
           <p className="text-base font-bold text-text-primary">
-            Add local ZIP or CBZ comics to start visual reading.
+            Add local comics to start visual reading.
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-muted">
-            LumoraLingo currently supports local ZIP/CBZ comic archives and will save your page progress across sessions.
+            LumoraLingo scans your local Visual Reading library and saves page progress across Web and Mobile.
           </p>
           <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
-            Supported formats: .cbz, .zip
+            Supported formats: .cbz, .zip, .cbr, .rar, image-page .epub
           </p>
         </div>
       }

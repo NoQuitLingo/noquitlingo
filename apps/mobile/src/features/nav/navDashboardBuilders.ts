@@ -242,10 +242,19 @@ export function buildCollectionSources({
 
       const pageCount = Number(item.page_count || 0);
       const format = safeTitle(item.format, "zip").toUpperCase();
-      const problemText =
-        item.metadata && typeof item.metadata.error === "string"
-          ? item.metadata.error
+      const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+      const problemLabel =
+        typeof metadata.problem_label === "string" && metadata.problem_label.trim()
+          ? metadata.problem_label.trim()
+          : "Unreadable archive";
+      const problemDetail =
+        typeof metadata.problem_detail === "string" && metadata.problem_detail.trim()
+          ? metadata.problem_detail.trim()
           : undefined;
+      const problemText =
+        problemDetail || (typeof metadata.error === "string"
+          ? metadata.error
+          : undefined);
       const isProblem = pageCount <= 0 || Boolean(problemText);
 
       return {
@@ -254,17 +263,18 @@ export function buildCollectionSources({
         itemId,
         collectionId: "visual-reading" as const,
         title: safeTitle(item.title || item.filename, "Untitled comic"),
-        subtitle: isProblem ? "Unreadable archive" : `${format} comic`,
+        subtitle: isProblem ? problemLabel : `${format} comic`,
         summary: isProblem
           ? problemText || "LumoraLingo found this archive, but it has no readable image pages."
           : "Image-based stories and comics with saved page progress.",
         stat: isProblem
-          ? "Unreadable archive"
+          ? problemLabel
           : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`,
         coverGlyph: titleGlyph(item.title || item.filename),
         coverImage: assetUrlResolver(item.thumbnail_url) || undefined,
         toneIndex: index + 3,
         isProblem,
+        problemTitle: isProblem ? problemLabel : undefined,
         problemText,
       };
     })

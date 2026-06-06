@@ -176,12 +176,36 @@ function readDesktopSettingsSnapshot(): Record<string, unknown> | null {
 function getManagedBackendEnv(): NodeJS.ProcessEnv {
   const snapshot = readDesktopSettingsSnapshot();
   const contentDownloadDir = normalizeContentDownloadDirFromSettings(snapshot);
-  const env = buildManagedBackendContentEnv(process.env, contentDownloadDir);
+  const env = buildManagedBackendContentEnv(
+    process.env,
+    contentDownloadDir,
+    resolveBundledComicArchiveToolPath(),
+  );
   env.DICTIONARY_QUERY_MODE = "remote";
   env.DICTIONARY_SERVICE_MANAGED = "false";
   env.DICTIONARY_SERVICE_BASE_URL =
     managedDictionaryServiceController.getDictionaryBaseUrl();
   return env;
+}
+
+function resolveBundledComicArchiveToolPath(): string {
+  const archiveToolsRoot = join(process.resourcesPath, "archive-tools");
+  const candidates =
+    process.platform === "win32"
+      ? [join(archiveToolsRoot, "7z.exe"), join(archiveToolsRoot, "7za.exe")]
+      : [
+          join(archiveToolsRoot, "7zz"),
+          join(archiveToolsRoot, "7z"),
+          join(archiveToolsRoot, "7za"),
+        ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return "";
 }
 
 function getManagedDictionaryEnv(): NodeJS.ProcessEnv {

@@ -4,7 +4,18 @@ from zipfile import ZipFile
 
 from app.models.content.content_schemas import ContentBundle, SourceType
 from app.services.content_providers.base import BaseContentProvider
-from app.services.content_providers.comic.archive_reader import ComicArchiveError
+from app.config import settings
+from app.services.content_providers.comic.archive_reader import (
+    ComicArchiveError,
+    read_rar_page_bytes,
+)
+from app.services.content_providers.comic.archive_tool import (
+    ArchiveToolConfig,
+    resolve_archive_tool,
+)
+from app.services.content_providers.comic.epub_comic_adapter import (
+    read_epub_comic_page_bytes,
+)
 from app.services.content.comic.comic_cover_service import (
     get_or_create_comic_cover_thumbnail_asset,
 )
@@ -82,6 +93,27 @@ class ComicProvider(BaseContentProvider):
         page = next((page for page in manifest.pages if page.asset_path == image_path), None)
         if page is None:
             raise ComicArchiveError("Invalid comic page asset path")
+        if manifest.format in {"cbr", "rar"}:
+            tool = resolve_archive_tool(
+                ArchiveToolConfig(
+                    explicit_tool=settings.COMIC_ARCHIVE_TOOL,
+                    bundled_tool=settings.COMIC_ARCHIVE_BUNDLED_TOOL,
+                )
+            )
+            if tool is None:
+                raise ComicArchiveError(
+                    "CBR/RAR support is unavailable in this runtime",
+                    diagnostic_code="rar_backend_unavailable",
+                )
+            return read_rar_page_bytes(
+                manifest.archive_path,
+                page.entry_name,
+                tool_command=tool.command,
+                timeout_seconds=settings.COMIC_ARCHIVE_TIMEOUT_SECONDS,
+                max_page_bytes=settings.COMIC_ARCHIVE_MAX_PAGE_BYTES,
+            )
+        if manifest.format == "epub":
+            return read_epub_comic_page_bytes(manifest, image_path)
         with ZipFile(manifest.archive_path) as zf:
             return zf.read(page.entry_name), page.media_type
 

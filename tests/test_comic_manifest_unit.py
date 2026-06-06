@@ -5,7 +5,11 @@ from PIL import Image
 import pytest
 
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
-from app.services.content_providers.comic.manifest import build_comic_manifest
+from app.services.content_providers.comic.manifest import (
+    build_comic_manifest,
+    build_comic_manifest_from_pages,
+)
+from app.services.content_providers.comic.types import ComicPageEntry
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
 
 
@@ -88,3 +92,37 @@ def test_build_comic_manifest_rejects_archives_without_supported_pages(tmp_path)
 
     with pytest.raises(ComicArchiveError):
         build_comic_manifest(archive_path=archive, filename="empty.cbz", item_id="id")
+
+
+def test_build_comic_manifest_from_pages_preserves_comic_contract(tmp_path):
+    archive = tmp_path / "sample.cbr"
+    archive.write_bytes(b"rar")
+
+    manifest = build_comic_manifest_from_pages(
+        archive_path=archive,
+        filename="sample.cbr",
+        item_id="comic-id",
+        pages=[
+            ComicPageEntry(
+                index=0,
+                entry_name="001.jpg",
+                asset_path="pages/0",
+                media_type="image/jpeg",
+                byte_size=10,
+            ),
+            ComicPageEntry(
+                index=1,
+                entry_name="002.jpg",
+                asset_path="pages/1",
+                media_type="image/jpeg",
+                byte_size=20,
+            ),
+        ],
+        title="Sample",
+        metadata=None,
+    )
+
+    assert manifest.format == "cbr"
+    assert manifest.page_count == 2
+    assert manifest.cover_asset_path == "pages/0"
+    assert manifest.pages[0].roles == ("cover",)

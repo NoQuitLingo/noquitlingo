@@ -2,7 +2,9 @@ import pytest
 
 from app.models.content.content_schemas import SourceType
 from app.services.content.core.content_service import ContentService
+from app.services.content_providers.comic.archive_tool import ResolvedArchiveTool
 from app.services.content_providers.comic.provider import ComicProvider
+from app.services.content_providers.comic.types import ComicPageEntry
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
 
 
@@ -20,6 +22,39 @@ async def test_comic_provider_fetches_single_archive_bundle(tmp_path):
 
 def test_comic_provider_serves_page_asset(tmp_path):
     write_comic_zip_fixture(tmp_path / "comic.cbz", {"1.jpg": b"one"})
+    provider = ComicProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+    item = provider.list_books()[0]
+
+    data, media_type = provider.get_image(item["filename"], "pages/0")
+
+    assert data == b"one"
+    assert media_type == "image/jpeg"
+
+
+def test_comic_provider_serves_rar_page_asset(monkeypatch, tmp_path):
+    (tmp_path / "comic.cbr").write_bytes(b"rar")
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.resolve_archive_tool",
+        lambda config: ResolvedArchiveTool("7z", "explicit", "7z"),
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.provider.resolve_archive_tool",
+        lambda config: ResolvedArchiveTool("7z", "explicit", "7z"),
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.list_rar_pages",
+        lambda *args, **kwargs: [
+            ComicPageEntry(0, "1.jpg", "pages/0", "image/jpeg", 10),
+        ],
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.generate_comic_cover_metadata",
+        lambda manifest: None,
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.provider.read_rar_page_bytes",
+        lambda *args, **kwargs: (b"one", "image/jpeg"),
+    )
     provider = ComicProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
     item = provider.list_books()[0]
 

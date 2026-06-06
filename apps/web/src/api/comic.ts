@@ -59,6 +59,13 @@ export const listComics = async () => {
   }>;
 };
 
+export const refreshVisualReadingIndex = async () => {
+  return apiPost(
+    "/api/content/index/refresh?scope=visual-reading&wait=true",
+    {},
+  ) as Promise<unknown>;
+};
+
 export const getComicBundle = async (sourceId: string) => {
   return apiGet(
     `/api/content/bundle?source_id=${encodeURIComponent(sourceId)}`,

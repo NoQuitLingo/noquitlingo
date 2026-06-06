@@ -9,7 +9,11 @@ import {
   type VisualReadingCardState,
 } from "@lumoralingo/shared";
 
-import { listComics, type ComicCatalogItem } from "../../api/comic";
+import {
+  listComics,
+  refreshVisualReadingIndex,
+  type ComicCatalogItem,
+} from "../../api/comic";
 import AppTopNav from "../../components/layout/AppTopNav";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { navigateBackOr } from "../../utils/navigation";
@@ -35,6 +39,16 @@ const formatLastRead = (value?: string | null) => {
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
+};
+
+const getProblemCopy = (item: ComicCatalogItem) => {
+  const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+  const parts = [
+    getVisualReadingProblemText(item),
+    typeof metadata.problem_detail === "string" ? metadata.problem_detail : null,
+    typeof metadata.recommended_action === "string" ? metadata.recommended_action : null,
+  ];
+  return [...new Set(parts.filter((part): part is string => Boolean(part?.trim())))].join(" · ");
 };
 
 const stateLabel: Record<VisualReadingCardState, string> = {
@@ -82,6 +96,9 @@ export default function ComicLibraryView() {
     setLoading(true);
     setError(null);
     try {
+      if (reason === "retry") {
+        await refreshVisualReadingIndex();
+      }
       const payload = await listComics();
       setItems(Array.isArray(payload.items) ? payload.items : []);
     } catch (err) {
@@ -159,7 +176,7 @@ export default function ComicLibraryView() {
               className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh
+              Refresh library
             </button>
           </div>
 
@@ -202,10 +219,10 @@ export default function ComicLibraryView() {
                 <Images className="h-6 w-6" />
               </div>
               <p className="text-base font-bold text-text-primary">
-                Add local ZIP or CBZ comics to start visual reading.
+                Add local comics to start visual reading.
               </p>
               <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                LumoraLingo watches the local Visual Reading library and saves page progress across Web and Mobile.
+                Put CBZ, ZIP, CBR, RAR, or image-page EPUB files in the local Visual Reading library, then refresh to scan them.
               </p>
             </div>
           ) : (
@@ -231,7 +248,7 @@ export default function ComicLibraryView() {
                         const id = getComicItemId(item, index);
                         const title = item.title || item.filename || "Untitled comic";
                         const state = deriveVisualReadingCardState(item);
-                        const problemText = getVisualReadingProblemText(item);
+                        const problemText = getProblemCopy(item);
                         const progress = getVisualReadingProgressInfo(item);
                         const coverUrl = resolveCoverImageUrl(item.thumbnail_url);
                         const lastRead = formatLastRead(

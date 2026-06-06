@@ -1,6 +1,6 @@
 # Comic Content Protocol
 
-This snapshot freezes the client-visible protocol for ZIP/CBZ comics exposed through the unified content APIs. Backend internals may change archive paths, manifest caching, metadata extraction, and storage layout as long as this contract remains stable.
+This snapshot freezes the client-visible protocol for ZIP/CBZ, CBR/RAR, and image-page EPUB comics exposed through the unified content APIs. Backend internals may change archive paths, manifest caching, metadata extraction, and storage layout as long as this contract remains stable.
 
 ## Stable Identifiers
 
@@ -153,7 +153,7 @@ GET /api/content/asset?source_id=comic:{item_id}:0&path=pages/{index}
 Rules:
 
 - `path` must come from `page_ref.asset_path` or block `image_path`.
-- Clients must not send ZIP entry names or local filesystem paths.
+- Clients must not send archive entry names or local filesystem paths.
 - Successful responses return raw image bytes with an image content type when known.
 - Missing pages, unsafe paths, or invalid archives return controlled errors.
 - Browser URL sinks must use centralized backend-origin helpers.
@@ -216,10 +216,10 @@ Rules:
 
 ## Client Rules
 
-- Do not use ZIP entry names in clients.
+- Do not use archive entry names in clients.
 - Do not build asset URLs outside central media URL helpers.
 - Do not assume dimensions are present.
 - Do not assume `item_id` equals filename.
 - Do not infer page count from local files.
 - Do not implement text learning overlays for comic image pages in this phase.
-- Do not add RAR, 7z, PDF, MOBI, or OCR behavior under this protocol.
+- Do not add 7z archive, PDF, MOBI, or OCR behavior under this protocol without dependency and threat-model review.

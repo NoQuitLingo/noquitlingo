@@ -124,6 +124,8 @@ interface ComicScrollPagesProps {
     index: number,
     event: SyntheticEvent<HTMLImageElement>,
   ) => void;
+  onImageError: (index: number) => void;
+  onRetryImage: () => void;
 }
 
 interface ComicScrollPageProps {
@@ -138,6 +140,8 @@ interface ComicScrollPageProps {
     index: number,
     event: SyntheticEvent<HTMLImageElement>,
   ) => void;
+  onImageError: (index: number) => void;
+  onRetryImage: () => void;
 }
 
 interface ComicProgressSeekPillProps {
@@ -217,11 +221,15 @@ const ComicScrollPage = memo(function ComicScrollPage({
   isLoaded,
   onPageElement,
   onImageLoad,
+  onImageError,
+  onRetryImage,
 }: ComicScrollPageProps) {
   const [imageReady, setImageReady] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => {
     setImageReady(false);
+    setImageFailed(false);
   }, [isLoaded, page.assetPath]);
 
   return (
@@ -234,13 +242,33 @@ const ComicScrollPage = memo(function ComicScrollPage({
           className="relative w-full overflow-hidden bg-surface-canvas"
           style={{ aspectRatio: getComicPageAspectRatio(page) }}
         >
-          {!imageReady ? (
+          {!imageReady && !imageFailed ? (
             <div
               aria-hidden="true"
               className={COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS}
             />
           ) : null}
-            <img
+          {imageFailed ? (
+            <div className="absolute inset-0 flex items-center justify-center bg-surface-raised p-6 text-center">
+              <div>
+                <p className="text-sm font-bold text-text-primary">
+                  Page image failed to load
+                </p>
+                <p className="mt-1 text-xs text-text-muted">
+                  {formatComicPageLabel(index, pageCount)}
+                </p>
+                <button
+                  type="button"
+                  onClick={onRetryImage}
+                  className="mt-3 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-3 py-1.5 text-xs font-semibold text-text-inverse"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Retry page
+                </button>
+              </div>
+            </div>
+          ) : null}
+          <img
             src={getPageImageUrl(page)}
             alt={page.alt || formatComicPageLabel(index, pageCount)}
             width={page.width || undefined}
@@ -252,8 +280,13 @@ const ComicScrollPage = memo(function ComicScrollPage({
               setImageReady(true);
               onImageLoad(page, index, event);
             }}
+            onError={() => {
+              setImageReady(false);
+              setImageFailed(true);
+              onImageError(index);
+            }}
             className={`${COMIC_SCROLL_IMAGE_FILL_CLASS} ${
-              imageReady ? "opacity-100" : "opacity-0"
+              imageReady && !imageFailed ? "opacity-100" : "opacity-0"
             }`}
           />
         </div>
@@ -276,6 +309,8 @@ const ComicScrollPages = memo(function ComicScrollPages({
   loadedPageIndexes,
   onPageElement,
   onImageLoad,
+  onImageError,
+  onRetryImage,
 }: ComicScrollPagesProps) {
   return (
     <div className="mx-auto w-full max-w-5xl bg-surface-canvas leading-none">
@@ -289,6 +324,8 @@ const ComicScrollPages = memo(function ComicScrollPages({
           isLoaded={loadedPageIndexes.has(index)}
           onPageElement={onPageElement}
           onImageLoad={onImageLoad}
+          onImageError={onImageError}
+          onRetryImage={onRetryImage}
         />
       ))}
     </div>
@@ -1100,6 +1137,8 @@ export function ComicReaderShell({
                   loadedPageIndexes={scrollLoadedPageIndexes}
                   onPageElement={onPageElement}
                   onImageLoad={onScrollImageLoad}
+                  onImageError={onImageError}
+                  onRetryImage={onRetryImage}
                 />
               </div>
 
