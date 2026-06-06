@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -160,6 +161,7 @@ export function usePodcastFeedDetailQuery(
         progressFilter,
       ),
     enabled: !!feedId && isQueryEnabled(options),
+    placeholderData: keepPreviousData,
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => {
       const loadedCount = allPages.reduce(

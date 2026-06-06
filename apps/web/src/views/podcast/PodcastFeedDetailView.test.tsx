@@ -1,11 +1,55 @@
 // @vitest-environment jsdom
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PodcastFeedDetailView from "./PodcastFeedDetailView";
+
+function createDeferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const feedDetailResponse = {
+  feed: {
+    id: 2,
+    title: "6 Minute English",
+    rss_url: "https://podcasts.example.com/feed.rss",
+    image_url: "https://cdn.example.com/feed.jpg",
+    artwork: {
+      thumbnail_url: "/api/podcast/feed/2/artwork?variant=thumb",
+      image_url: "https://cdn.example.com/feed.jpg",
+    },
+  },
+  episodes: [
+    {
+      id: 101,
+      title: "Episode 101",
+      audio_url: "https://cdn.example.com/101.mp3",
+      image_url: "https://cdn.example.com/feed.jpg",
+      artwork: {
+        thumbnail_url: "/api/podcast/episode/101/artwork?variant=thumb",
+        image_url: "https://cdn.example.com/feed.jpg",
+      },
+      published_at: "2026-06-06T00:00:00Z",
+      duration_seconds: 360,
+      file_size: 1000,
+      position_seconds: 0,
+      progress_percent: 0,
+      is_finished: false,
+      transcript_status: "missing",
+    },
+  ],
+  is_subscribed: true,
+  total_episodes: 1,
+};
 
 const mocks = vi.hoisted(() => ({
   getFeedDetail: vi.fn(),
@@ -72,39 +116,7 @@ describe("PodcastFeedDetailView", () => {
     window.localStorage.clear();
     window.scrollTo = vi.fn();
     mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
-    mocks.getFeedDetail.mockResolvedValue({
-      feed: {
-        id: 2,
-        title: "6 Minute English",
-        rss_url: "https://podcasts.example.com/feed.rss",
-        image_url: "https://cdn.example.com/feed.jpg",
-        artwork: {
-          thumbnail_url: "/api/podcast/feed/2/artwork?variant=thumb",
-          image_url: "https://cdn.example.com/feed.jpg",
-        },
-      },
-      episodes: [
-        {
-          id: 101,
-          title: "Episode 101",
-          audio_url: "https://cdn.example.com/101.mp3",
-          image_url: "https://cdn.example.com/feed.jpg",
-          artwork: {
-            thumbnail_url: "/api/podcast/episode/101/artwork?variant=thumb",
-            image_url: "https://cdn.example.com/feed.jpg",
-          },
-          published_at: "2026-06-06T00:00:00Z",
-          duration_seconds: 360,
-          file_size: 1000,
-          position_seconds: 0,
-          progress_percent: 0,
-          is_finished: false,
-          transcript_status: "missing",
-        },
-      ],
-      is_subscribed: true,
-      total_episodes: 1,
-    });
+    mocks.getFeedDetail.mockResolvedValue(feedDetailResponse);
     mocks.usePodcast.mockReturnValue({
       currentEpisode: null,
       playbackErrorEpisodeId: null,
@@ -138,5 +150,31 @@ describe("PodcastFeedDetailView", () => {
 
     expect(mocks.getFeedDetail).toHaveBeenCalledTimes(1);
     expect(mocks.getFeedDetail).toHaveBeenCalledWith(2, 50, 0, "", "all");
+  });
+
+  it("keeps the current detail view visible while a progress filter reload is in flight", async () => {
+    const pendingFilteredLoad = createDeferred<typeof feedDetailResponse>();
+    mocks.getFeedDetail
+      .mockResolvedValueOnce(feedDetailResponse)
+      .mockReturnValueOnce(pendingFilteredLoad.promise);
+
+    render(
+      <MemoryRouter initialEntries={["/podcast/feed/2"]}>
+        <Routes>
+          <Route path="/podcast/feed/:feedId" element={<PodcastFeedDetailView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Episode 101")).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Finished" })[0]!);
+
+    await waitFor(() => expect(mocks.getFeedDetail).toHaveBeenCalledTimes(2));
+
+    expect(screen.getByText("Episode 101")).toBeTruthy();
+    expect(screen.queryByText(/Loading podcast/i)).toBeNull();
+
+    pendingFilteredLoad.resolve(feedDetailResponse);
   });
 });

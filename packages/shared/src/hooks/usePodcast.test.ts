@@ -2,17 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   fetchNextPageMock,
+  keepPreviousDataMock,
   podcastGetFeedMock,
   refetchMock,
   useInfiniteQueryMock,
 } = vi.hoisted(() => ({
   fetchNextPageMock: vi.fn(),
+  keepPreviousDataMock: vi.fn(),
   podcastGetFeedMock: vi.fn(),
   refetchMock: vi.fn(),
   useInfiniteQueryMock: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
+  keepPreviousData: keepPreviousDataMock,
   useInfiniteQuery: useInfiniteQueryMock,
   useMutation: vi.fn(),
   useQuery: vi.fn(),
@@ -72,5 +75,16 @@ describe("usePodcastFeedDetailQuery", () => {
       "focus",
       "unfinished",
     );
+  });
+
+  it("keeps previous feed detail data while query keys change", () => {
+    usePodcastFeedDetailQuery(7, "focus", 50, {
+      scopeKey: "mobile-account-a",
+      progressFilter: "finished",
+    } as any);
+
+    const options = useInfiniteQueryMock.mock.calls[0]?.[0];
+
+    expect(options.placeholderData).toBe(keepPreviousDataMock);
   });
 });

@@ -304,7 +304,7 @@ export default function PodcastFeedDetailView() {
       return;
     }
     if (!feedId) return;
-    void loadFeedRef.current(true, episodeQuery, progressFilter);
+    void loadFeedRef.current(false, episodeQuery, progressFilter);
   }, [progressFilter]);
 
   useEffect(() => {
