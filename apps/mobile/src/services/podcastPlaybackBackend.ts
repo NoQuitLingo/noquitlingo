@@ -37,6 +37,7 @@ type PlatformOS = typeof Platform.OS;
 
 const PODCAST_AUDIO_UPDATE_INTERVAL_MS = 500;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
+const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
 
 export type PodcastPlaybackStatus = {
   backendId: PodcastPlaybackBackendId;
@@ -147,6 +148,25 @@ function getPlayerPositionSeconds(player: AudioPlayer) {
 function getPlayerDurationSeconds(player: AudioPlayer) {
   const duration = player.currentStatus?.duration ?? player.duration;
   return Number.isFinite(duration) ? Math.max(0, Number(duration)) : 0;
+}
+
+function getQueuedEpisodeStartPositionSeconds(episode: PodcastEpisode) {
+  const positionSeconds = Number(
+    episode.position_seconds ?? (episode as any).current_position ?? 0,
+  );
+  if (!Number.isFinite(positionSeconds) || positionSeconds <= 0) {
+    return undefined;
+  }
+
+  const durationSeconds = Number(episode.duration_seconds ?? 0);
+  const shouldReplayFinishedFromBeginning =
+    Boolean(episode.is_finished) &&
+    Number.isFinite(durationSeconds) &&
+    durationSeconds > 0 &&
+    positionSeconds >= durationSeconds - PODCAST_REPLAY_END_EPSILON_SECONDS;
+  return shouldReplayFinishedFromBeginning
+    ? undefined
+    : Math.max(0, positionSeconds);
 }
 
 export function normalizeExpoAudioPlaybackStatus(
@@ -308,6 +328,7 @@ export class Media3PodcastBackend {
         queue: queue?.map((item) => ({
           ...buildMedia3PodcastMetadata(item.episode),
           episodeId: String(item.episode.id),
+          startPositionSeconds: getQueuedEpisodeStartPositionSeconds(item.episode),
           uri: item.uri,
         })),
         replayRunId,
@@ -336,6 +357,7 @@ export class Media3PodcastBackend {
           items.map((item) => ({
             ...buildMedia3PodcastMetadata(item.episode),
             episodeId: String(item.episode.id),
+            startPositionSeconds: getQueuedEpisodeStartPositionSeconds(item.episode),
             uri: item.uri,
           })),
         ),

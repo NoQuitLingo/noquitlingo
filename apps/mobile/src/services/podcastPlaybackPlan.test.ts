@@ -55,6 +55,7 @@ describe("buildPodcastPlaybackPlan", () => {
       order_mode: "ordered",
       source_id: "pl_2",
       source_name: "Current List",
+      source_order: { progress_filter: "unfinished", query: "focus" },
       source_type: "playlist",
       upcoming: [{ episode: next, feed: { id: 7, title: "Feed" } }],
     });
@@ -74,6 +75,7 @@ describe("buildPodcastPlaybackPlan", () => {
       expect.objectContaining({
         mode: "playlist",
         playlistId: "pl_2",
+        sourceOrder: { progress_filter: "unfinished", query: "focus" },
       }),
     );
     expect(plan.items.map((item) => item.episode.id)).toEqual([42, 43]);

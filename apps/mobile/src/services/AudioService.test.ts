@@ -1162,6 +1162,7 @@ describe("AudioService playback state", () => {
         title: "Queue next episode",
         audio_url: "https://cdn.example.com/next.mp3",
         duration_seconds: 80,
+        position_seconds: 37.5,
       } as any;
       const thirdEpisode = {
         id: 44,
@@ -1200,6 +1201,7 @@ describe("AudioService playback state", () => {
             }),
             expect.objectContaining({
               episodeId: "43",
+              startPositionSeconds: 37.5,
               title: "Queue next episode",
               uri: "https://cdn.example.com/next.mp3",
             }),

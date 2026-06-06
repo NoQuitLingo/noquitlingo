@@ -65,6 +65,7 @@ export type Media3AudioQueueItem = {
   artworkUrl?: string;
   durationSeconds?: number;
   episodeId: string;
+  startPositionSeconds?: number;
   title?: string;
   uri: string;
 };

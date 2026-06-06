@@ -230,13 +230,17 @@ class LumoraMedia3AudioModule : Module() {
       val uri = (item["uri"] as? String)?.takeIf { it.isNotBlank() }
         ?: return@mapNotNull null
       val durationSeconds = (item["durationSeconds"] as? Number)?.toDouble() ?: 0.0
+      val startPositionSeconds = (item["startPositionSeconds"] as? Number)?.toDouble() ?: 0.0
       Media3AudioQueueItem(
         episodeId = readQueueString(item, "episodeId"),
         uri = uri,
         title = item["title"] as? String,
         artist = item["artist"] as? String,
         artworkUrl = item["artworkUrl"] as? String,
-        durationMs = (durationSeconds * MILLIS_PER_SECOND).toLong().takeIf { it > 0 }
+        durationMs = (durationSeconds * MILLIS_PER_SECOND).toLong().takeIf { it > 0 },
+        startPositionMs = (max(0.0, startPositionSeconds) * MILLIS_PER_SECOND)
+          .toLong()
+          .takeIf { it > 0 }
       )
     }
     require(rawQueue.isEmpty() || parsed.size == rawQueue.size) {
@@ -306,7 +310,8 @@ internal data class Media3AudioQueueItem(
   val title: String?,
   val artist: String?,
   val artworkUrl: String?,
-  val durationMs: Long?
+  val durationMs: Long?,
+  val startPositionMs: Long?
 )
 
 internal data class Media3AudioPlaybackCallbacks(
@@ -918,6 +923,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private var lastProgressLedgerAtElapsedMs = 0L
   private var lastKnownMediaId: String? = null
   private var tap: Media3PcmTap? = null
+  private val queuedStartPositionMsByMediaId = mutableMapOf<String, Long>()
 
   override fun onCreate() {
     super.onCreate()
@@ -990,10 +996,13 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
           title = request.title,
           artist = request.artist,
           artworkUrl = request.artworkUrl,
-          durationMs = request.durationMs
+          durationMs = request.durationMs,
+          startPositionMs = request.startPositionMs.takeIf { it > 0 }
         )
       )
     }
+    queuedStartPositionMsByMediaId.clear()
+    registerQueuedStartPositions(queueItems)
     activePlayer.setMediaItems(queueItems.map { buildMediaItem(it) }, 0, request.startPositionMs)
     lastKnownMediaId = activePlayer.currentMediaItem?.mediaId ?: queueItems.firstOrNull()?.episodeId
     recordPlaybackLedgerEvent(
@@ -1083,6 +1092,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     return try {
       activePlayer.addMediaItems(items.map { buildMediaItem(it) })
+      registerQueuedStartPositions(items)
       if (activePlayer.playbackState == Player.STATE_ENDED) {
         activePlayer.prepare()
         activePlayer.play()
@@ -1259,6 +1269,14 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       val previousMediaId = lastKnownMediaId.takeIf { it != mediaItem?.mediaId }
       lastKnownMediaId = mediaItem?.mediaId
       tap.markDiscontinuity("media_item_transition:$reason")
+      if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+        seekToQueuedStartPosition(
+          player,
+          mediaItem?.mediaId,
+          "media_item_transition",
+          sourceGeneration
+        )
+      }
       emitPlaybackStatus("media_item_transition")
       recordPlaybackLedgerEvent(
         "media_item_transition",
@@ -1314,6 +1332,12 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
           oldPosition.positionMs,
           oldPosition.mediaItem?.mediaMetadata?.durationMs ?: C.TIME_UNSET,
           "auto_transition",
+          sourceGeneration
+        )
+        seekToQueuedStartPosition(
+          player,
+          newPosition.mediaItem?.mediaId,
+          "position_discontinuity",
           sourceGeneration
         )
       } else if (reason == Player.DISCONTINUITY_REASON_SEEK) {
@@ -1456,6 +1480,46 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     return mediaItemBuilder.build()
+  }
+
+  private fun mediaItemIdForQueueItem(item: Media3AudioQueueItem): String {
+    return item.episodeId?.takeIf { it.isNotBlank() } ?: item.uri
+  }
+
+  private fun registerQueuedStartPositions(items: List<Media3AudioQueueItem>) {
+    items.forEach { item ->
+      val startPositionMs = item.startPositionMs?.takeIf { it > 0 } ?: return@forEach
+      queuedStartPositionMsByMediaId[mediaItemIdForQueueItem(item)] = startPositionMs
+    }
+  }
+
+  private fun seekToQueuedStartPosition(
+    activePlayer: ExoPlayer,
+    mediaId: String?,
+    reason: String,
+    eventSourceGeneration: Int
+  ) {
+    val safeMediaId = mediaId?.takeIf { it.isNotBlank() } ?: return
+    val startPositionMs = queuedStartPositionMsByMediaId[safeMediaId]?.takeIf { it > 0 }
+      ?: return
+    queuedStartPositionMsByMediaId.remove(safeMediaId)
+
+    val currentPositionMs = max(0L, activePlayer.currentPosition.takeIf { it != C.TIME_UNSET } ?: 0L)
+    if (currentPositionMs >= startPositionMs - QUEUED_RESUME_SEEK_TOLERANCE_MS) {
+      return
+    }
+
+    activePlayer.seekTo(activePlayer.currentMediaItemIndex, startPositionMs)
+    val payload = mapOf(
+      "mediaId" to safeMediaId,
+      "mediaItemIndex" to activePlayer.currentMediaItemIndex,
+      "positionMs" to currentPositionMs,
+      "resumePositionMs" to startPositionMs,
+      "reason" to reason,
+      "sourceGeneration" to eventSourceGeneration
+    )
+    recordPlaybackLedgerEvent("queued_resume_seek", activePlayer, payload, eventSourceGeneration)
+    callbacks?.emitProbeEvent?.invoke("queued_resume_seek", payload)
   }
 
   private fun startStatusUpdates() {
@@ -1614,6 +1678,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     currentStartedFromFinished = false
     lastProgressLedgerAtElapsedMs = 0L
     lastKnownMediaId = null
+    queuedStartPositionMsByMediaId.clear()
     stopStatusUpdates()
 
     if (activePlayer != null && activeListener != null) {
@@ -1638,6 +1703,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
   companion object {
     private const val PROGRESS_LEDGER_INTERVAL_MS = 30_000L
+    private const val QUEUED_RESUME_SEEK_TOLERANCE_MS = 500L
     private const val STATUS_UPDATE_INTERVAL_MS = 500L
   }
 }
