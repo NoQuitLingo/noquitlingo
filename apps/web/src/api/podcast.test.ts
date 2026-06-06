@@ -18,7 +18,9 @@ import {
   importPodcastPlaylists,
   renamePodcastPlaylist,
   resetPodcastApiRequestCacheForTest,
+  startListeningSessionV2,
 } from "./podcast";
+import type { PodcastPlaybackSourceOrder } from "./podcast";
 
 const mockedApiDelete = vi.mocked(apiDelete);
 const mockedApiGet = vi.mocked(apiGet);
@@ -130,5 +132,60 @@ describe("podcast API request dedupe", () => {
     expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/playlists/import", {
       playlists: legacy,
     });
+  });
+
+  it("serializes channel playback source order", async () => {
+    const response = {
+      session_id: 1,
+      session_token: "token",
+      tracking_version: 2,
+      started_at: "2026-06-06T00:00:00Z",
+    };
+    mockedApiPost.mockResolvedValueOnce(response);
+
+    await expect(
+      startListeningSessionV2(42, "normal", {
+        mode: "channel",
+        feedId: 7,
+        feedTitle: "Focus Feed",
+        sourceOrder: { progress_filter: "unfinished", query: "focus" },
+      }),
+    ).resolves.toEqual(response);
+
+    expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/session/start-v2", {
+      episode_id: 42,
+      listening_mode: "normal",
+      playback_mode: "channel",
+      playlist_id: null,
+      source_type: "channel",
+      source_id: "7",
+      source_name: "Focus Feed",
+      order_mode: "ordered",
+      source_order: { progress_filter: "unfinished", query: "focus" },
+    });
+  });
+
+  it("ignores invalid runtime source order values", async () => {
+    const response = {
+      session_id: 1,
+      session_token: "token",
+      tracking_version: 2,
+      started_at: "2026-06-06T00:00:00Z",
+    };
+    const unsafeSourceOrder = {
+      progress_filter: "stale-filter",
+      query: 42,
+    } as unknown as PodcastPlaybackSourceOrder;
+    mockedApiPost.mockResolvedValueOnce(response);
+
+    await expect(
+      startListeningSessionV2(42, "normal", {
+        mode: "channel",
+        feedId: 7,
+        sourceOrder: unsafeSourceOrder,
+      }),
+    ).resolves.toEqual(response);
+
+    expect(mockedApiPost.mock.calls[0][1]).not.toHaveProperty("source_order");
   });
 });

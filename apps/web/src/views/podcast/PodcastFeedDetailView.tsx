@@ -62,7 +62,7 @@ import {
   type TranscriptConfirmRequest,
 } from "./transcriptActionBehavior";
 import {
-  matchesEpisodeProgressFilter,
+  filterPodcastEpisodesForPlaybackQueue,
   resolveEpisodeProgressSnapshot,
   type EpisodeProgressFilter,
 } from "./podcastFeedProgressFilter";
@@ -607,6 +607,40 @@ export default function PodcastFeedDetailView() {
     [],
   );
 
+  const visibleEpisodes = useMemo(
+    () =>
+      filterPodcastEpisodesForPlaybackQueue({
+        episodes,
+        currentEpisodeId: currentEpisode?.id,
+        currentTime,
+        duration,
+        localProgress,
+        finishedEpisodes,
+        progressFilter,
+      }),
+    [
+      currentEpisode?.id,
+      currentTime,
+      duration,
+      episodes,
+      finishedEpisodes,
+      localProgress,
+      progressFilter,
+    ],
+  );
+
+  const playbackSourceOrder = useMemo<
+    podcastApi.PodcastPlaybackSourceOrder | undefined
+  >(() => {
+    const normalizedQuery = episodeQuery.trim();
+    if (progressFilter === "all" && !normalizedQuery) return undefined;
+
+    return {
+      ...(progressFilter !== "all" ? { progress_filter: progressFilter } : {}),
+      ...(normalizedQuery ? { query: normalizedQuery } : {}),
+    };
+  }, [episodeQuery, progressFilter]);
+
   function handlePlayEpisode(episode: PodcastEpisode) {
     const action = resolvePodcastEpisodePlayAction({
       clickedEpisodeId: episode.id,
@@ -618,17 +652,28 @@ export default function PodcastFeedDetailView() {
       togglePlayPause();
     } else {
       const resumePosition = currentEpisode?.id === episode.id ? currentTime : null;
+      const playbackQueueEpisodes = visibleEpisodes.some(
+        (entry) => entry.id === episode.id,
+      )
+        ? visibleEpisodes
+        : [episode];
+      const playbackContext = {
+        mode: "channel",
+        feedId,
+        feedTitle: (feed as PodcastFeed).title,
+        sourceName: (feed as PodcastFeed).title,
+        ...(playbackSourceOrder ? { sourceOrder: playbackSourceOrder } : {}),
+      } satisfies NonNullable<Parameters<typeof playEpisode>[4]>;
+
       playEpisode(
         episode,
         feed as PodcastFeed,
         resumePosition,
-        episodes.map((entry) => ({ episode: entry, feed: feed as PodcastFeed })),
-        {
-          mode: "channel",
-          feedId,
-          feedTitle: (feed as PodcastFeed).title,
-          sourceName: (feed as PodcastFeed).title,
-        },
+        playbackQueueEpisodes.map((entry) => ({
+          episode: entry,
+          feed: feed as PodcastFeed,
+        })),
+        playbackContext,
       );
     }
   }
@@ -698,31 +743,6 @@ export default function PodcastFeedDetailView() {
           ) === "completed",
       )?.id ?? null,
     [episodes, resolveEpisodeTranscriptStatus],
-  );
-  const visibleEpisodes = useMemo(
-    () =>
-      episodes.filter((episode) => {
-        const isCurrentEpisode = currentEpisode?.id === episode.id;
-        const isFinished = resolveEpisodeProgressSnapshot({
-          episode,
-          isCurrentEpisode,
-          currentTime,
-          duration,
-          localState: localProgress[episode.id],
-          finishedEpisodes,
-        }).isFinished;
-
-        return matchesEpisodeProgressFilter(progressFilter, isFinished);
-      }),
-    [
-      currentEpisode?.id,
-      currentTime,
-      duration,
-      episodes,
-      finishedEpisodes,
-      localProgress,
-      progressFilter,
-    ],
   );
   const emptyEpisodeMessage = getEmptyEpisodeMessage(
     episodeQuery,

@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -121,7 +122,16 @@ class MockAudio {
   paused = true;
   playbackRate = 1;
   preload = "";
-  src = "";
+  private _src = "";
+
+  get src() {
+    return this._src;
+  }
+
+  set src(value: string) {
+    this._src = value;
+    this.currentTime = 0;
+  }
 
   private listeners = new Map<string, Listener[]>();
 
@@ -194,7 +204,11 @@ let audio: MockAudio;
 
 function Harness() {
   const podcast = usePodcast();
-  latestPodcast = podcast;
+
+  useEffect(() => {
+    latestPodcast = podcast;
+  }, [podcast]);
+
   return (
     <div>
       <span data-testid="current-episode">
@@ -299,6 +313,25 @@ describe("PodcastProvider playlist completion", () => {
     expect(screen.getByTestId("current-episode")).toHaveTextContent("2");
     expect(firstTracker.end).not.toHaveBeenCalledWith(false);
     expect(screen.getByTestId("finished-episodes")).toHaveTextContent("1");
+  });
+
+  it("resumes the next queued episode from saved progress after auto-advancing", async () => {
+    await startPlaylist();
+    mocks.getLatestPosition.mockResolvedValueOnce({
+      position: 37.5,
+      isFinished: false,
+    });
+
+    await act(async () => {
+      audio.currentTime = 60;
+      audio.ended = true;
+      audio.dispatch("ended");
+      await flushPromises();
+    });
+    await finishMetadataLoad();
+
+    expect(mocks.getLatestPosition).toHaveBeenCalledWith(secondEpisode.id);
+    expect(audio.currentTime).toBe(37.5);
   });
 
   it("continues the playlist after near-end fallback when ended is missed", async () => {

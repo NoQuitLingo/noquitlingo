@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { PlayerBarSurface } from "./PlayerBar";
-import type { PodcastCurrentListResponse } from "../../api/podcast";
+import type {
+  PodcastCurrentListResponse,
+  PodcastPlaybackSourceOrder,
+} from "../../api/podcast";
 
 const episode = {
   id: 1,
@@ -45,7 +48,10 @@ function makeCurrentList(): PodcastCurrentListResponse {
   };
 }
 
-function renderSurface(loadCurrentList: () => Promise<PodcastCurrentListResponse>) {
+function renderSurface(
+  loadCurrentList: () => Promise<PodcastCurrentListResponse>,
+  playEpisode = vi.fn(),
+) {
   return render(
     <PlayerBarSurface
       pathname="/library"
@@ -68,7 +74,7 @@ function renderSurface(loadCurrentList: () => Promise<PodcastCurrentListResponse
       seek={vi.fn()}
       stop={vi.fn()}
       setPlaybackRate={vi.fn()}
-      playEpisode={vi.fn()}
+      playEpisode={playEpisode}
       loadCurrentList={loadCurrentList}
       startLiveCaptions={vi.fn()}
       stopLiveCaptions={vi.fn()}
@@ -155,4 +161,34 @@ describe("PlayerBar current list behavior", () => {
     expect(within(rerenderedPanel).getByText("Episode one")).toBeInTheDocument();
     expect(screen.queryByText("Loading current list...")).not.toBeInTheDocument();
   });
+
+  it("preserves current-list source order in channel playback context when selecting an item", async () => {
+    const user = userEvent.setup();
+    const playEpisode = vi.fn();
+    const sourceOrder = {
+      progress_filter: "unfinished",
+      query: "focus",
+    } satisfies PodcastPlaybackSourceOrder;
+    const loadCurrentList = vi.fn(async (): Promise<PodcastCurrentListResponse> => ({
+      ...makeCurrentList(),
+      source_order: sourceOrder,
+    }));
+
+    renderSurface(loadCurrentList, playEpisode);
+
+    await user.click(screen.getByRole("button", { name: "Open current podcast list" }));
+    const panel = await screen.findByRole("dialog", {
+      name: "Current podcast list",
+    });
+    await user.click(within(panel).getByRole("button", { name: /Episode two/ }));
+
+    expect(playEpisode).toHaveBeenCalledTimes(1);
+    expect(playEpisode.mock.calls[0][4]).toEqual(
+      expect.objectContaining({
+        mode: "channel",
+        sourceOrder,
+      }),
+    );
+  });
+
 });

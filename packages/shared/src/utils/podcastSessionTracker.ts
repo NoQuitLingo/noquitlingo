@@ -1,9 +1,28 @@
 export type PodcastListeningMode = "normal" | "intensive";
 
+export type PodcastEpisodeProgressFilter = "all" | "unfinished" | "finished";
+
+export interface PodcastPlaybackSourceOrder {
+  progress_filter?: PodcastEpisodeProgressFilter;
+  query?: string;
+}
+
 export type PodcastPlaybackContext =
   | { mode: "single"; sourceName?: string }
-  | { mode: "channel"; feedId: number; feedTitle?: string; sourceName?: string }
-  | { mode: "playlist"; playlistId: string; playlistName?: string; sourceName?: string };
+  | {
+      mode: "channel";
+      feedId: number;
+      feedTitle?: string;
+      sourceName?: string;
+      sourceOrder?: PodcastPlaybackSourceOrder;
+    }
+  | {
+      mode: "playlist";
+      playlistId: string;
+      playlistName?: string;
+      sourceName?: string;
+      sourceOrder?: PodcastPlaybackSourceOrder;
+    };
 
 export type PodcastListeningSnapshotReason =
   | "heartbeat"

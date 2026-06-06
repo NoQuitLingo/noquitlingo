@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  filterPodcastEpisodesForPlaybackQueue,
   matchesEpisodeProgressFilter,
   resolveEpisodeProgressSnapshot,
   resolveEpisodeFinishedState,
@@ -92,5 +93,23 @@ describe("podcastFeedProgressFilter", () => {
 
     expect(snapshot.progressPercent).toBe(99.6);
     expect(snapshot.isFinished).toBe(false);
+  });
+
+  it("excludes finished episodes from the playback queue for unfinished feeds", () => {
+    const queue = filterPodcastEpisodesForPlaybackQueue({
+      episodes: [
+        { id: 1, is_finished: false, duration_seconds: 100 },
+        { id: 2, is_finished: true, duration_seconds: 100 },
+        { id: 3, is_finished: false, duration_seconds: 100 },
+      ],
+      currentEpisodeId: null,
+      currentTime: 0,
+      duration: 0,
+      localProgress: {},
+      finishedEpisodes: new Set<number>([3]),
+      progressFilter: "unfinished",
+    });
+
+    expect(queue.map((episode) => episode.id)).toEqual([1]);
   });
 });

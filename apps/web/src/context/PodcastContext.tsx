@@ -91,8 +91,20 @@ interface PlaybackQueueItem {
 
 type PodcastPlaybackContext =
   | { mode: "single"; sourceName?: string }
-  | { mode: "channel"; feedId: number; feedTitle?: string; sourceName?: string }
-  | { mode: "playlist"; playlistId: string; playlistName?: string; sourceName?: string };
+  | {
+      mode: "channel";
+      feedId: number;
+      feedTitle?: string;
+      sourceName?: string;
+      sourceOrder?: podcastApi.PodcastPlaybackSourceOrder;
+    }
+  | {
+      mode: "playlist";
+      playlistId: string;
+      playlistName?: string;
+      sourceName?: string;
+      sourceOrder?: podcastApi.PodcastPlaybackSourceOrder;
+    };
 
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
@@ -1056,7 +1068,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           currentEpisodeRef.current?.id,
         );
         if (nextItem?.episode && nextItem.feed) {
-          await playEpisode(nextItem.episode, nextItem.feed, 0, null, context);
+          await playEpisode(nextItem.episode, nextItem.feed, null, null, context);
         }
       } catch (error) {
         console.warn("Failed to resolve next podcast source item:", error);
@@ -1070,7 +1082,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       await playEpisode(
         nextItem.episode,
         nextItem.feed,
-        0,
+        null,
         queue,
         playbackContextRef.current,
       );
@@ -1092,7 +1104,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         queueIndexRef.current = -1;
         return;
       }
-      await playEpisode(nextItem.episode, nextItem.feed, 0, null, context);
+      await playEpisode(nextItem.episode, nextItem.feed, null, null, context);
     } catch (error) {
       console.warn("Failed to resolve next podcast source item:", error);
       playbackQueueRef.current = null;

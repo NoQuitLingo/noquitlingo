@@ -59,6 +59,19 @@ export type ListeningSnapshotReason =
   | "end"
   | "manual";
 
+export type PodcastEpisodeProgressFilter = "all" | "unfinished" | "finished";
+
+export interface PodcastPlaybackSourceOrder {
+  progress_filter?: PodcastEpisodeProgressFilter;
+  query?: string;
+}
+
+function isPodcastEpisodeProgressFilter(
+  value: unknown,
+): value is PodcastEpisodeProgressFilter {
+  return value === "all" || value === "unfinished" || value === "finished";
+}
+
 export interface ListeningSnapshotIngestV2Request {
   session_id: number;
   session_token?: string;
@@ -88,8 +101,20 @@ export interface PodcastPlaylistResponse {
 
 export type PodcastPlaybackContext =
   | { mode: "single"; sourceName?: string }
-  | { mode: "channel"; feedId: number; feedTitle?: string; sourceName?: string }
-  | { mode: "playlist"; playlistId: string; playlistName?: string; sourceName?: string };
+  | {
+      mode: "channel";
+      feedId: number;
+      feedTitle?: string;
+      sourceName?: string;
+      sourceOrder?: PodcastPlaybackSourceOrder;
+    }
+  | {
+      mode: "playlist";
+      playlistId: string;
+      playlistName?: string;
+      sourceName?: string;
+      sourceOrder?: PodcastPlaybackSourceOrder;
+    };
 
 export interface PodcastCurrentListItem {
   episode: {
@@ -122,6 +147,7 @@ export interface PodcastCurrentListResponse {
   source_type: "single" | "channel" | "playlist";
   source_id?: string | null;
   source_name?: string | null;
+  source_order?: PodcastPlaybackSourceOrder | null;
   order_mode: "ordered" | "shuffle";
   current_episode_id?: number | null;
   current_episode: PodcastCurrentListItem;
@@ -130,11 +156,37 @@ export interface PodcastCurrentListResponse {
   is_complete: boolean;
 }
 
+function normalizePodcastPlaybackSourceOrder(
+  sourceOrder?: PodcastPlaybackSourceOrder,
+): PodcastPlaybackSourceOrder | undefined {
+  if (!sourceOrder) return undefined;
+
+  const normalized: PodcastPlaybackSourceOrder = {};
+  const progressFilter = sourceOrder.progress_filter;
+  if (
+    isPodcastEpisodeProgressFilter(progressFilter) &&
+    progressFilter !== "all"
+  ) {
+    normalized.progress_filter = progressFilter;
+  }
+
+  const query =
+    typeof sourceOrder.query === "string" ? sourceOrder.query.trim() : "";
+  if (query) {
+    normalized.query = query;
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
 function toSessionPlaybackPayload(
   episodeId: number,
   playbackContext: PodcastPlaybackContext,
 ) {
   if (playbackContext.mode === "playlist") {
+    const sourceOrder = normalizePodcastPlaybackSourceOrder(
+      playbackContext.sourceOrder,
+    );
     return {
       playback_mode: "playlist",
       playlist_id: playbackContext.playlistId,
@@ -142,9 +194,13 @@ function toSessionPlaybackPayload(
       source_id: playbackContext.playlistId,
       source_name: playbackContext.sourceName ?? playbackContext.playlistName ?? null,
       order_mode: "ordered",
+      ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
   if (playbackContext.mode === "channel") {
+    const sourceOrder = normalizePodcastPlaybackSourceOrder(
+      playbackContext.sourceOrder,
+    );
     return {
       playback_mode: "channel",
       playlist_id: null,
@@ -152,6 +208,7 @@ function toSessionPlaybackPayload(
       source_id: String(playbackContext.feedId),
       source_name: playbackContext.sourceName ?? playbackContext.feedTitle ?? null,
       order_mode: "ordered",
+      ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
   return {

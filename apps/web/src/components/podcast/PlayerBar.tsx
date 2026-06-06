@@ -164,12 +164,14 @@ function LiveCaptionPanel({
 function buildPlaybackContextFromCurrentList(
   list: PodcastCurrentListResponse,
 ): PodcastPlaybackContext {
+  const sourceOrder = list.source_order ?? undefined;
   if (list.source_type === "playlist" && list.source_id) {
     return {
       mode: "playlist",
       playlistId: list.source_id,
       playlistName: list.source_name ?? undefined,
       sourceName: list.source_name ?? undefined,
+      sourceOrder,
     };
   }
 
@@ -179,6 +181,7 @@ function buildPlaybackContextFromCurrentList(
       feedId: Number(list.source_id) || 0,
       feedTitle: list.source_name ?? undefined,
       sourceName: list.source_name ?? undefined,
+      sourceOrder,
     };
   }
 

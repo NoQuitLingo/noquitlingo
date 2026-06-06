@@ -22,6 +22,18 @@ interface ResolveEpisodeFinishedStateArgs {
   finishedEpisodes: Set<number>;
 }
 
+interface FilterPodcastEpisodesForPlaybackQueueArgs<
+  Episode extends EpisodeProgressLike,
+> {
+  episodes: readonly Episode[];
+  currentEpisodeId?: number | null;
+  currentTime: number;
+  duration: number;
+  localProgress: Record<number, EpisodeLocalProgressState | undefined>;
+  finishedEpisodes: Set<number>;
+  progressFilter: EpisodeProgressFilter;
+}
+
 function normalizeNumber(value: number | null | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -96,4 +108,29 @@ export function matchesEpisodeProgressFilter(
     return !isFinished;
   }
   return true;
+}
+
+export function filterPodcastEpisodesForPlaybackQueue<
+  Episode extends EpisodeProgressLike,
+>({
+  episodes,
+  currentEpisodeId,
+  currentTime,
+  duration,
+  localProgress,
+  finishedEpisodes,
+  progressFilter,
+}: FilterPodcastEpisodesForPlaybackQueueArgs<Episode>): Episode[] {
+  return episodes.filter((episode) => {
+    const isFinished = resolveEpisodeProgressSnapshot({
+      episode,
+      isCurrentEpisode: currentEpisodeId === episode.id,
+      currentTime,
+      duration,
+      localState: localProgress[episode.id],
+      finishedEpisodes,
+    }).isFinished;
+
+    return matchesEpisodeProgressFilter(progressFilter, isFinished);
+  });
 }
