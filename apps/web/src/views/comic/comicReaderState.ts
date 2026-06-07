@@ -16,6 +16,11 @@ export interface ComicPageShape {
   height?: number | null;
 }
 
+export interface ComicPageMeasuredShape {
+  width?: number | null;
+  height?: number | null;
+}
+
 export interface ComicScrollPageMetric {
   index: number;
   offsetTop: number;
@@ -256,14 +261,22 @@ export const getComicProgressSaveDelay = (
   }: { pagedDelayMs?: number; scrollDelayMs?: number } = {},
 ) => (readerMode === "scroll" ? scrollDelayMs : pagedDelayMs);
 
-export const getComicPageAspectRatio = (page: ComicPageShape) => {
-  const width = Number(page.width || 0);
-  const height = Number(page.height || 0);
+const formatComicPageAspectRatio = (shape: ComicPageShape) => {
+  const width = Number(shape.width || 0);
+  const height = Number(shape.height || 0);
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    return "1 / 1";
+    return null;
   }
   return `${Math.floor(width)} / ${Math.floor(height)}`;
 };
+
+export const getComicPageAspectRatio = (
+  page: ComicPageShape,
+  measuredShape?: ComicPageMeasuredShape | null,
+) =>
+  formatComicPageAspectRatio(page) ??
+  (measuredShape ? formatComicPageAspectRatio(measuredShape) : null) ??
+  "1 / 1";
 
 export const shouldFlushComicProgress = ({
   isHydrated,

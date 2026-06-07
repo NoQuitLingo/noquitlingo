@@ -5,6 +5,7 @@ import {
   getBoundedComicPageIndex,
   getComicPageIndexFromProgressRatio,
   getComicPageIndexesToLoad,
+  getComicPageAspectRatio,
   getComicProgressSaveDelay,
   getComicReaderModeStorageKey,
   getComicSourceId,
@@ -81,5 +82,14 @@ describe("mobile comic reader state under Jest", () => {
     expect(getComicProgressSaveDelay("paged")).toBeLessThan(
       getComicProgressSaveDelay("scroll"),
     );
+  });
+
+  it("uses measured natural image dimensions when comic page metadata is missing", () => {
+    expect(
+      getComicPageAspectRatio(
+        { width: null, height: null },
+        { width: 960, height: 1440 },
+      ),
+    ).toBe(960 / 1440);
   });
 });

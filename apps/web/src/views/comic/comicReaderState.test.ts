@@ -187,6 +187,15 @@ describe("comicReaderState", () => {
     expect(getComicPageAspectRatio({ width: null, height: null })).toBe("1 / 1");
   });
 
+  it("uses measured natural image dimensions when comic page metadata is missing", () => {
+    expect(
+      getComicPageAspectRatio(
+        { width: null, height: null },
+        { width: 960, height: 1440 },
+      ),
+    ).toBe("960 / 1440");
+  });
+
   it("fills scroll page boxes with loaded images", () => {
     expect(COMIC_SCROLL_IMAGE_FILL_CLASS).toContain("h-full");
     expect(COMIC_SCROLL_IMAGE_FILL_CLASS).toContain("w-full");

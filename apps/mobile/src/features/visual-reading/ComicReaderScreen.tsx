@@ -54,6 +54,7 @@ import {
   getInitialComicReaderMode,
   shouldFlushComicProgress,
   type ComicFitMode,
+  type ComicPageMeasuredShape,
   type ComicReaderMode,
 } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
@@ -76,6 +77,8 @@ type ComicPage = {
   height?: number | null;
   alt?: string | null;
 };
+
+type ComicMeasuredPageDimensions = { width: number; height: number };
 
 const styles = StyleSheet.create({
   canvas: {
@@ -138,8 +141,35 @@ const normalizeComicPages = (bundle: ComicBundle): ComicPage[] => {
     .sort((a, b) => a.index - b.index);
 };
 
-const getPageDisplayHeight = (page: ComicPage, width: number) => {
-  const aspectRatio = getComicPageAspectRatio(page);
+const getImageLoadDimensions = (
+  event: unknown,
+): ComicMeasuredPageDimensions | null => {
+  const candidate = event as
+    | {
+        source?: { width?: unknown; height?: unknown };
+        nativeEvent?: {
+          width?: unknown;
+          height?: unknown;
+          source?: { width?: unknown; height?: unknown };
+        };
+      }
+    | null
+    | undefined;
+  const source = candidate?.source ?? candidate?.nativeEvent?.source ?? candidate?.nativeEvent;
+  const width = Number(source?.width || 0);
+  const height = Number(source?.height || 0);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return { width, height };
+};
+
+const getPageDisplayHeight = (
+  page: ComicPage,
+  width: number,
+  measuredShape?: ComicPageMeasuredShape | null,
+) => {
+  const aspectRatio = getComicPageAspectRatio(page, measuredShape);
   if (!Number.isFinite(aspectRatio) || aspectRatio <= 0) return width;
   return width / aspectRatio;
 };
@@ -220,6 +250,8 @@ function ScrollComicPage({
   imageAuthToken,
   assetRetryKey,
   isLoaded,
+  measuredShape,
+  onImageLoad,
   onImageError,
 }: {
   page: ComicPage;
@@ -229,10 +261,12 @@ function ScrollComicPage({
   imageAuthToken: string | null;
   assetRetryKey: number;
   isLoaded: boolean;
+  measuredShape?: ComicPageMeasuredShape | null;
+  onImageLoad: (assetPath: string, event: unknown) => void;
   onImageError: (pageIndex: number) => void;
 }) {
   const [failed, setFailed] = useState(false);
-  const height = getPageDisplayHeight(page, width);
+  const height = getPageDisplayHeight(page, width, measuredShape);
   const imageUrl = appendComicAssetRetryParam(
     buildMobileContentAssetUrl(sourceId, page.assetPath),
     assetRetryKey,
@@ -249,8 +283,9 @@ function ScrollComicPage({
         <Image
           source={imageSource}
           style={{ width, height }}
-          contentFit="fill"
+          contentFit={page.width && page.height ? "fill" : measuredShape ? "fill" : "contain"}
           transition={150}
+          onLoad={(event) => onImageLoad(page.assetPath, event)}
           onError={() => {
             setFailed(true);
             onImageError(page.index);
@@ -301,6 +336,9 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   const [imageRetryKey, setImageRetryKey] = useState(0);
   const [assetRetryKey, setAssetRetryKey] = useState(0);
   const [saveWarningCount, setSaveWarningCount] = useState(0);
+  const [measuredPageShapes, setMeasuredPageShapes] = useState<
+    Record<string, ComicMeasuredPageDimensions>
+  >({});
 
   const flatListRef = useRef<FlatList<ComicPage> | null>(null);
   const currentPageRef = useRef(0);
@@ -505,6 +543,21 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     });
   }, [itemId]);
 
+  const rememberMeasuredPageShape = useCallback(
+    (assetPath: string, event: unknown) => {
+      const shape = getImageLoadDimensions(event);
+      if (!shape) return;
+      setMeasuredPageShapes((previous) => {
+        const current = previous[assetPath];
+        if (current?.width === shape.width && current.height === shape.height) {
+          return previous;
+        }
+        return { ...previous, [assetPath]: shape };
+      });
+    },
+    [],
+  );
+
   const scrollToPage = useCallback(
     (pageIndex: number, animated = true) => {
       const bounded = getBoundedComicPageIndex(pageIndex, pages.length);
@@ -621,6 +674,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     setImageError(false);
     setImageRetryKey(0);
     setAssetRetryKey(0);
+    setMeasuredPageShapes({});
     progressHydratedRef.current = false;
     dirtyProgressRef.current = false;
     currentPageRef.current = 0;
@@ -758,16 +812,24 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   const scrollLayouts = useMemo(() => {
     let offset = 0;
     return pages.map((page) => {
-      const length = getPageDisplayHeight(page, canvasWidth);
+      const length = getPageDisplayHeight(
+        page,
+        canvasWidth,
+        measuredPageShapes[page.assetPath],
+      );
       const layout = { length, offset };
       offset += length;
       return layout;
     });
-  }, [canvasWidth, pages]);
+  }, [canvasWidth, measuredPageShapes, pages]);
 
   const renderPagedContent = () => {
     if (!currentPageData || !currentImageSource) return null;
-    const pageImageHeight = getPageDisplayHeight(currentPageData, canvasWidth);
+    const pageImageHeight = getPageDisplayHeight(
+      currentPageData,
+      canvasWidth,
+      measuredPageShapes[currentPageData.assetPath],
+    );
     const fitWidthHeight = Math.max(120, pageImageHeight);
     const fitPageHeight = Math.max(240, viewportHeight - 240);
 
@@ -810,6 +872,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
             style={{ width: canvasWidth - 24, height: fitWidthHeight }}
             contentFit="contain"
             transition={150}
+            onLoad={(event) => rememberMeasuredPageShape(currentPageData.assetPath, event)}
             onError={() => {
               void handleComicImageLoadError({ showPagedError: true });
             }}
@@ -825,6 +888,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         style={{ width: canvasWidth - 24, height: fitPageHeight }}
         contentFit="contain"
         transition={150}
+        onLoad={(event) => rememberMeasuredPageShape(currentPageData.assetPath, event)}
         onError={() => {
           void handleComicImageLoadError({ showPagedError: true });
         }}
@@ -926,6 +990,8 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
                   imageAuthToken={imageAuthToken}
                   assetRetryKey={assetRetryKey}
                   isLoaded={scrollLoadedPageIndexes.has(index)}
+                  measuredShape={measuredPageShapes[item.assetPath]}
+                  onImageLoad={rememberMeasuredPageShape}
                   onImageError={(pageIndex) => {
                     void handleComicImageLoadError({ pageIndex });
                   }}

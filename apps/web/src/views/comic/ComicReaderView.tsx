@@ -43,6 +43,7 @@ import {
   shouldRefreshComicScrollLoadWindow,
   shouldFlushComicProgress,
   type ComicScrollPageMetric,
+  type ComicPageMeasuredShape,
   type ComicReaderMode,
 } from "./comicReaderState";
 
@@ -118,7 +119,9 @@ interface ComicScrollPagesProps {
   pageCount: number;
   getPageImageUrl: ComicPageImageUrlResolver;
   loadedPageIndexes: Set<number>;
+  measuredPageShapes: Record<string, ComicPageMeasuredShape>;
   onPageElement: (index: number, element: HTMLDivElement | null) => void;
+  onPageMeasure: (page: ComicPage, image: HTMLImageElement) => void;
   onImageLoad: (
     page: ComicPage,
     index: number,
@@ -134,7 +137,9 @@ interface ComicScrollPageProps {
   pageCount: number;
   getPageImageUrl: ComicPageImageUrlResolver;
   isLoaded: boolean;
+  measuredShape?: ComicPageMeasuredShape | null;
   onPageElement: (index: number, element: HTMLDivElement | null) => void;
+  onPageMeasure: (page: ComicPage, image: HTMLImageElement) => void;
   onImageLoad: (
     page: ComicPage,
     index: number,
@@ -219,7 +224,9 @@ const ComicScrollPage = memo(function ComicScrollPage({
   pageCount,
   getPageImageUrl,
   isLoaded,
+  measuredShape,
   onPageElement,
+  onPageMeasure,
   onImageLoad,
   onImageError,
   onRetryImage,
@@ -232,6 +239,8 @@ const ComicScrollPage = memo(function ComicScrollPage({
     setImageFailed(false);
   }, [isLoaded, page.assetPath]);
 
+  const aspectRatio = getComicPageAspectRatio(page, measuredShape);
+
   return (
     <div
       ref={(element) => onPageElement(index, element)}
@@ -240,7 +249,7 @@ const ComicScrollPage = memo(function ComicScrollPage({
       {isLoaded ? (
         <div
           className="relative w-full overflow-hidden bg-surface-canvas"
-          style={{ aspectRatio: getComicPageAspectRatio(page) }}
+          style={{ aspectRatio }}
         >
           {!imageReady && !imageFailed ? (
             <div
@@ -277,8 +286,9 @@ const ComicScrollPage = memo(function ComicScrollPage({
             decoding="async"
             loading="lazy"
             onLoad={(event) => {
+              onPageMeasure(page, event.currentTarget);
               setImageReady(true);
-              onImageLoad(page, index, event);
+              window.requestAnimationFrame(() => onImageLoad(page, index, event));
             }}
             onError={() => {
               setImageReady(false);
@@ -293,7 +303,7 @@ const ComicScrollPage = memo(function ComicScrollPage({
       ) : (
         <div
           className="relative w-full bg-surface-canvas"
-          style={{ aspectRatio: getComicPageAspectRatio(page) }}
+          style={{ aspectRatio }}
         >
           <div aria-hidden="true" className="absolute inset-0 bg-surface-canvas" />
         </div>
@@ -307,7 +317,9 @@ const ComicScrollPages = memo(function ComicScrollPages({
   pageCount,
   getPageImageUrl,
   loadedPageIndexes,
+  measuredPageShapes,
   onPageElement,
+  onPageMeasure,
   onImageLoad,
   onImageError,
   onRetryImage,
@@ -322,7 +334,9 @@ const ComicScrollPages = memo(function ComicScrollPages({
           pageCount={pageCount}
           getPageImageUrl={getPageImageUrl}
           isLoaded={loadedPageIndexes.has(index)}
+          measuredShape={measuredPageShapes[page.assetPath]}
           onPageElement={onPageElement}
+          onPageMeasure={onPageMeasure}
           onImageLoad={onImageLoad}
           onImageError={onImageError}
           onRetryImage={onRetryImage}
@@ -995,12 +1009,37 @@ export function ComicReaderShell({
   const currentImageUrl = currentPageData
     ? addRetryParam(resolvePageImageUrl(currentPageData), imageRetryKey)
     : "";
+  const [measuredPageShapes, setMeasuredPageShapes] = useState<
+    Record<string, ComicPageMeasuredShape>
+  >({});
   const adjacentPages = getAdjacentComicPageIndexes(currentPage, pageCount)
     .filter((index) => index !== currentPage)
     .map((index) => pages[index])
     .filter((page): page is ComicPage => Boolean(page));
   const pageLabel = formatComicPageLabel(currentPage, pageCount);
   const progressPercent = pageCount > 0 ? ((currentPage + 1) / pageCount) * 100 : 0;
+
+  useEffect(() => {
+    setMeasuredPageShapes({});
+  }, [sourceId]);
+
+  const rememberMeasuredPageShape = useCallback(
+    (page: ComicPage, image: HTMLImageElement) => {
+      const { naturalWidth, naturalHeight } = image;
+      if (naturalWidth <= 0 || naturalHeight <= 0) return;
+      setMeasuredPageShapes((previous) => {
+        const current = previous[page.assetPath];
+        if (current?.width === naturalWidth && current.height === naturalHeight) {
+          return previous;
+        }
+        return {
+          ...previous,
+          [page.assetPath]: { width: naturalWidth, height: naturalHeight },
+        };
+      });
+    },
+    [],
+  );
 
   return (
     <div className={COMIC_READER_ROOT_CLASS}>
@@ -1135,7 +1174,9 @@ export function ComicReaderShell({
                   pageCount={pageCount}
                   getPageImageUrl={resolvePageImageUrl}
                   loadedPageIndexes={scrollLoadedPageIndexes}
+                  measuredPageShapes={measuredPageShapes}
                   onPageElement={onPageElement}
+                  onPageMeasure={rememberMeasuredPageShape}
                   onImageLoad={onScrollImageLoad}
                   onImageError={onImageError}
                   onRetryImage={onRetryImage}
@@ -1206,6 +1247,9 @@ export function ComicReaderShell({
                     alt={currentPageData.alt || pageLabel}
                     draggable={false}
                     decoding="async"
+                    onLoad={(event) =>
+                      rememberMeasuredPageShape(currentPageData, event.currentTarget)
+                    }
                     onError={() => onImageError(currentPage)}
                     className={
                       fitMode === "width"

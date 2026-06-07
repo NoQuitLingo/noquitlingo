@@ -8,6 +8,11 @@ export interface ComicPageShape {
   height?: number | null;
 }
 
+export interface ComicPageMeasuredShape {
+  width?: number | null;
+  height?: number | null;
+}
+
 export const getComicSourceId = (itemId: string) => `comic:${itemId}:0`;
 
 export const getComicReaderModeStorageKey = (itemId: string) =>
@@ -175,16 +180,24 @@ export const buildComicProgressRequest = (
   anchor: { kind: "page", index: getBoundedComicPageIndex(pageIndex, pageIndex + 1) },
 });
 
-export const getComicPageAspectRatio = (page: ComicPageShape) => {
-  const width = Number(page.width || 0);
-  const height = Number(page.height || 0);
+const getValidComicPageAspectRatio = (shape: ComicPageShape) => {
+  const width = Number(shape.width || 0);
+  const height = Number(shape.height || 0);
   if (
     !Number.isFinite(width) ||
     !Number.isFinite(height) ||
     width <= 0 ||
     height <= 0
   ) {
-    return 1;
+    return null;
   }
   return width / height;
 };
+
+export const getComicPageAspectRatio = (
+  page: ComicPageShape,
+  measuredShape?: ComicPageMeasuredShape | null,
+) =>
+  getValidComicPageAspectRatio(page) ??
+  (measuredShape ? getValidComicPageAspectRatio(measuredShape) : null) ??
+  1;
