@@ -1,11 +1,21 @@
 import pytest
+from PIL import Image
 
 from app.models.content.content_schemas import SourceType
+from app.services.content.comic import comic_page_variant_service
 from app.services.content.core.content_service import ContentService
 from app.services.content_providers.comic.archive_tool import ResolvedArchiveTool
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.comic.types import ComicPageEntry
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
+
+
+def _jpeg_bytes(size=(2400, 1600), color="orange") -> bytes:
+    from io import BytesIO
+
+    output = BytesIO()
+    Image.new("RGB", size, color).save(output, format="JPEG", quality=95)
+    return output.getvalue()
 
 
 @pytest.mark.asyncio
@@ -54,6 +64,57 @@ def test_comic_provider_serves_page_asset(tmp_path):
 
     assert data == b"one"
     assert media_type == "image/jpeg"
+
+
+def test_comic_provider_serves_configured_optimized_page(
+    monkeypatch,
+    tmp_path,
+):
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    write_comic_zip_fixture(tmp_path / "comic.cbz", {"1.jpg": _jpeg_bytes()})
+    monkeypatch.setattr(
+        comic_page_variant_service,
+        "content_paths",
+        SimpleNamespace(comic_page_cache=tmp_path / "cache"),
+    )
+    monkeypatch.setattr(
+        comic_page_variant_service.settings,
+        "COMIC_PAGE_OPTIMIZATION_ENABLED",
+        True,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        comic_page_variant_service.settings,
+        "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH",
+        800,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        comic_page_variant_service.settings,
+        "COMIC_PAGE_OPTIMIZATION_FORMAT",
+        "webp",
+        raising=False,
+    )
+    monkeypatch.setattr(
+        comic_page_variant_service.settings,
+        "COMIC_PAGE_OPTIMIZATION_QUALITY",
+        75,
+        raising=False,
+    )
+    provider = ComicProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+    item = provider.list_books()[0]
+
+    data, media_type = provider.get_image(
+        item["filename"],
+        "pages/0",
+        item_id=item["id"],
+    )
+
+    assert media_type == "image/webp"
+    with Image.open(BytesIO(data)) as image:
+        assert image.width == 800
 
 
 def test_comic_provider_get_image_uses_supplied_item_id_without_hashing_archive(

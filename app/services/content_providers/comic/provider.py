@@ -19,6 +19,9 @@ from app.services.content_providers.comic.epub_comic_adapter import (
 from app.services.content.comic.comic_cover_service import (
     get_or_create_comic_cover_thumbnail_asset,
 )
+from app.services.content.comic.comic_page_variant_service import (
+    get_optimized_comic_page_asset,
+)
 from app.services.content_providers.comic.library_repository import ComicLibraryRepository
 from app.services.content_providers.comic.manifest_builder import (
     build_comic_bundle_from_manifest,
@@ -115,17 +118,20 @@ class ComicProvider(BaseContentProvider):
                     "CBR/RAR support is unavailable in this runtime",
                     diagnostic_code="rar_backend_unavailable",
                 )
-            return read_rar_page_bytes(
+            data, media_type = read_rar_page_bytes(
                 manifest.archive_path,
                 page.entry_name,
                 tool_command=tool.command,
                 timeout_seconds=settings.COMIC_ARCHIVE_TIMEOUT_SECONDS,
                 max_page_bytes=settings.COMIC_ARCHIVE_MAX_PAGE_BYTES,
             )
+            return get_optimized_comic_page_asset(manifest, page, data, media_type)
         if manifest.format == "epub":
-            return read_epub_comic_page_bytes(manifest, image_path)
+            data, media_type = read_epub_comic_page_bytes(manifest, image_path)
+            return get_optimized_comic_page_asset(manifest, page, data, media_type)
         with ZipFile(manifest.archive_path) as zf:
-            return zf.read(page.entry_name), page.media_type
+            data = zf.read(page.entry_name)
+        return get_optimized_comic_page_asset(manifest, page, data, page.media_type)
 
     def get_cover_thumbnail(
         self,
