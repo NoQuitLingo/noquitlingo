@@ -50,6 +50,25 @@ def test_resolve_archive_tool_uses_bundled_only_after_path(tmp_path):
     assert resolved.source == "path"
 
 
+def test_resolve_archive_tool_prefers_7zz_over_7z_on_path(tmp_path):
+    path_dir = tmp_path / "path"
+    path_dir.mkdir()
+    old_tool = path_dir / "7z.exe"
+    old_tool.write_text("fake", encoding="utf-8")
+    old_tool.chmod(0o755)
+    official_tool = path_dir / "7zz.exe"
+    official_tool.write_text("fake", encoding="utf-8")
+    official_tool.chmod(0o755)
+
+    resolved = resolve_archive_tool(
+        ArchiveToolConfig(explicit_tool="", search_path=str(path_dir)),
+    )
+
+    assert resolved is not None
+    assert Path(resolved.command) == official_tool
+    assert resolved.source == "path"
+
+
 def test_resolve_archive_tool_checks_common_locations_before_bundled(
     tmp_path, monkeypatch
 ):
@@ -72,6 +91,31 @@ def test_resolve_archive_tool_checks_common_locations_before_bundled(
 
     assert resolved is not None
     assert resolved.command == str(common_tool)
+    assert resolved.source == "common-path"
+
+
+def test_resolve_archive_tool_prefers_official_common_7zz_over_usr_bin_7z(
+    tmp_path, monkeypatch
+):
+    old_dir = tmp_path / "usr" / "bin"
+    old_dir.mkdir(parents=True)
+    old_tool = old_dir / "7z"
+    old_tool.write_text("fake", encoding="utf-8")
+    official_dir = tmp_path / "usr" / "local" / "bin"
+    official_dir.mkdir(parents=True)
+    official_tool = official_dir / "7zz"
+    official_tool.write_text("fake", encoding="utf-8")
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.archive_tool._common_archive_tool_paths",
+        lambda: (str(old_tool), str(official_tool)),
+    )
+
+    resolved = resolve_archive_tool(
+        ArchiveToolConfig(explicit_tool="", search_path=""),
+    )
+
+    assert resolved is not None
+    assert resolved.command == str(official_tool)
     assert resolved.source == "common-path"
 
 

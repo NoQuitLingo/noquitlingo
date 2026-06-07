@@ -135,8 +135,8 @@ ARG INSTALL_DICTIONARY_TOOLCHAIN=false
 # Calibre provides ebook-convert for local MOBI/AZW/AZW3 materialization.
 # Enabled by default, but avoid the full GUI/WebEngine dependency chain.
 ARG INSTALL_EBOOK_CONVERT=true
-# Debian Bookworm's p7zip-full package provides /usr/bin/7z with Rar/Rar5 support.
-# The 7zip package alone installs /usr/bin/7zz without RAR support in Bookworm.
+# Install official 7-Zip because Debian p7zip can report Rar/Rar5 support while
+# still failing on newer RAR5 compression methods used by some CBR files.
 ARG INSTALL_COMIC_ARCHIVE_TOOL=true
 ARG SEVEN_ZIP_VERSION=2601
 ARG SEVEN_ZIP_URL=https://github.com/ip7z/7zip/releases/download/26.01/7z${SEVEN_ZIP_VERSION}-linux-x64.tar.xz
@@ -184,18 +184,14 @@ RUN set -eux; \
     fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then \
       official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/26.01/7z2601-linux-x64.tar.xz}"; \
-      curl -fsSL "$official_7z_url" -o /tmp/7z.tar.xz || true; \
-      if [ -f /tmp/7z.tar.xz ] && [ -s /tmp/7z.tar.xz ]; then \
-        mkdir -p /tmp/7z-install; \
-        tar -xJf /tmp/7z.tar.xz -C /tmp/7z-install || true; \
-        if [ -f /tmp/7z-install/7zz ]; then \
-          cp /tmp/7z-install/7zz /usr/local/bin/7zz; \
-          chmod +x /usr/local/bin/7zz; \
-        fi; \
-        rm -rf /tmp/7z-install /tmp/7z.tar.xz; \
-      fi; \
-      archive_tool="$(command -v 7zz || command -v 7z || command -v 7za || true)"; \
-      test -n "$archive_tool"; \
+      curl -fsSL "$official_7z_url" -o /tmp/7z.tar.xz; \
+      mkdir -p /tmp/7z-install; \
+      tar -xJf /tmp/7z.tar.xz -C /tmp/7z-install; \
+      test -f /tmp/7z-install/7zz; \
+      cp /tmp/7z-install/7zz /usr/local/bin/7zz; \
+      chmod +x /usr/local/bin/7zz; \
+      rm -rf /tmp/7z-install /tmp/7z.tar.xz; \
+      archive_tool="/usr/local/bin/7zz"; \
       "$archive_tool" i > /tmp/comic-archive-tool-info.txt; \
       grep -qiE '(^|[[:space:]])Rar([[:space:]]|$)' /tmp/comic-archive-tool-info.txt; \
       grep -qiE '(^|[[:space:]])Rar5([[:space:]]|$)' /tmp/comic-archive-tool-info.txt; \

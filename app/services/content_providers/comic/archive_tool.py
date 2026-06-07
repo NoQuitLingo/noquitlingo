@@ -7,7 +7,7 @@ import re
 import shutil
 
 
-ARCHIVE_TOOL_NAMES = ("7zz", "7z", "7z.exe", "7zz.exe", "7za", "7za.exe")
+ARCHIVE_TOOL_NAMES = ("7zz", "7zz.exe", "7z", "7z.exe", "7za", "7za.exe")
 
 
 @dataclass(frozen=True)
@@ -42,10 +42,14 @@ def resolve_archive_tool(config: ArchiveToolConfig) -> ResolvedArchiveTool | Non
         if found:
             return ResolvedArchiveTool(found, "path", _tool_kind(name))
 
-    for candidate in _common_archive_tool_paths():
-        found = _existing_executable(candidate)
-        if found:
-            return ResolvedArchiveTool(found, "common-path", _tool_kind(found))
+    common_tools = [
+        found
+        for candidate in _common_archive_tool_paths()
+        if (found := _existing_executable(candidate))
+    ]
+    if common_tools:
+        found = sorted(common_tools, key=_tool_priority)[0]
+        return ResolvedArchiveTool(found, "common-path", _tool_kind(found))
 
     bundled = _existing_executable(config.bundled_tool)
     if bundled:
@@ -61,19 +65,27 @@ def _tool_kind(command: str) -> str:
     return "unknown"
 
 
+def _tool_priority(command: str) -> int:
+    name = Path(command).name.lower()
+    try:
+        return ARCHIVE_TOOL_NAMES.index(name)
+    except ValueError:
+        return len(ARCHIVE_TOOL_NAMES)
+
+
 def _common_archive_tool_paths() -> tuple[str, ...]:
     return (
+        "/usr/local/bin/7zz",
+        "/usr/local/bin/7z",
+        "/usr/local/bin/7za",
+        "/usr/bin/7zz",
+        "/usr/bin/7z",
+        "/usr/bin/7za",
+        "/opt/homebrew/bin/7zz",
+        "/opt/homebrew/bin/7z",
+        "/opt/homebrew/bin/7za",
         r"C:\Program Files\7-Zip\7z.exe",
         r"C:\Program Files (x86)\7-Zip\7z.exe",
-        "/usr/bin/7z",
-        "/usr/bin/7zz",
-        "/usr/bin/7za",
-        "/usr/local/bin/7z",
-        "/usr/local/bin/7zz",
-        "/usr/local/bin/7za",
-        "/opt/homebrew/bin/7z",
-        "/opt/homebrew/bin/7zz",
-        "/opt/homebrew/bin/7za",
     )
 
 
