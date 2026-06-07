@@ -7688,8 +7688,8 @@ export const tokens = [
       "reading"
     ],
     type: "color",
-    value: "{color.hue.yellow.600}",
-    resolvedValue: "#ca8a04",
+    value: "{color.hue.yellow.500}",
+    resolvedValue: "#eab308",
     description: "",
     extensions: {}
   },
@@ -7744,8 +7744,8 @@ export const tokens = [
       "review"
     ],
     type: "color",
-    value: "{color.hue.okabeIto.orange}",
-    resolvedValue: "#e69f00",
+    value: "{color.neutral.700}",
+    resolvedValue: "#4b5563",
     description: "",
     extensions: {}
   },

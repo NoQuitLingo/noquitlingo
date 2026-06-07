@@ -540,47 +540,45 @@ test("semantic color taxonomy uses V2 namespaces", async () => {
   }
 });
 
-test("study-time podcast colors preserve normal color and swap intensive with reading", async () => {
+test("study-time colors keep seven activity series visually distinct", async () => {
   const model = await loadTokenModel();
   const generatedFiles = buildGeneratedFiles(model);
+  const expectedStudyTimeColors = [
+    ["reading", "{color.hue.yellow.500}", "#eab308", "studyTimeReading"],
+    ["sentence", "{color.hue.okabeIto.green}", "#009e73", "studyTimeSentence"],
+    ["visual", "{color.hue.okabeIto.vermillion}", "#d55e00", "studyTimeVisual"],
+    ["voice", "{color.hue.okabeIto.purple}", "#cc79a7", "studyTimeVoice"],
+    ["review", "{color.neutral.700}", "#4b5563", "studyTimeReview"],
+    ["podcast", "{color.hue.okabeIto.skyBlue}", "#56b4e9", "studyTimePodcast"],
+    [
+      "podcastIntensive",
+      "{color.hue.okabeIto.blue}",
+      "#0072b2",
+      "studyTimePodcastIntensive",
+    ],
+  ];
 
-  assert.equal(
-    model.byName.get("color.data.studyTime.reading")?.value,
-    "{color.hue.yellow.600}",
-  );
-  assert.equal(
-    model.byName.get("color.data.studyTime.podcast")?.value,
-    "{color.hue.okabeIto.skyBlue}",
-  );
-  assert.equal(
-    model.byName.get("color.data.studyTime.podcastIntensive")?.value,
-    "{color.hue.okabeIto.blue}",
-  );
+  for (const [series, alias, hex, rnName] of expectedStudyTimeColors) {
+    assert.equal(model.byName.get(`color.data.studyTime.${series}`)?.value, alias);
+    assert.match(
+      generatedFiles.get("css/variables.css"),
+      new RegExp(`--color-data-studyTime-${series}: ${hex};`),
+    );
+    assert.match(
+      generatedFiles.get("rn/index.js"),
+      new RegExp(`${rnName}: "${hex}"`),
+    );
+  }
+
+  assert.equal(new Set(expectedStudyTimeColors.map(([, , hex]) => hex)).size, 7);
+  assert.ok(rgbDistance("#eab308", "#d55e00") >= 80);
+  for (const [series, , hex] of expectedStudyTimeColors) {
+    if (series !== "review") {
+      assert.ok(rgbDistance("#4b5563", hex) >= 80, series);
+    }
+  }
+  assert.ok(contrastRatio("#4b5563", "#ffffff") >= 4.5);
   assert.ok(contrastRatio("#0072b2", "#ffffff") >= 4.5);
-  assert.match(
-    generatedFiles.get("css/variables.css"),
-    /--color-data-studyTime-reading: #ca8a04;/,
-  );
-  assert.match(
-    generatedFiles.get("css/variables.css"),
-    /--color-data-studyTime-podcast: #56b4e9;/,
-  );
-  assert.match(
-    generatedFiles.get("css/variables.css"),
-    /--color-data-studyTime-podcastIntensive: #0072b2;/,
-  );
-  assert.match(
-    generatedFiles.get("rn/index.js"),
-    /studyTimeReading: "#ca8a04"/,
-  );
-  assert.match(
-    generatedFiles.get("rn/index.js"),
-    /studyTimePodcast: "#56b4e9"/,
-  );
-  assert.match(
-    generatedFiles.get("rn/index.js"),
-    /studyTimePodcastIntensive: "#0072b2"/,
-  );
 });
 
 test("generated files include web, tailwind, rn, nativewind, and docs outputs", async () => {
@@ -803,6 +801,17 @@ function contrastRatio(foreground, background) {
   const lighter = Math.max(fg, bg);
   const darker = Math.min(fg, bg);
   return (lighter + 0.05) / (darker + 0.05);
+}
+
+function rgbDistance(first, second) {
+  const firstRgb = hexToRgb(first);
+  const secondRgb = hexToRgb(second);
+  return Math.sqrt(
+    firstRgb.reduce((sum, channel, index) => {
+      const difference = channel - secondRgb[index];
+      return sum + difference ** 2;
+    }, 0),
+  );
 }
 
 function relativeLuminance([r, g, b]) {
