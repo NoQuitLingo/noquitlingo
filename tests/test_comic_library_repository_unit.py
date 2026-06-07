@@ -1,4 +1,5 @@
 from io import BytesIO
+from zipfile import ZipFile
 
 from PIL import Image
 
@@ -17,6 +18,40 @@ def _jpeg_bytes(color: str = "orange") -> bytes:
     output = BytesIO()
     Image.new("RGB", (720, 1080), color).save(output, format="JPEG")
     return output.getvalue()
+
+
+def _write_epub_comic_fixture(path, image_data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(path, "w") as zf:
+        zf.writestr(
+            "META-INF/container.xml",
+            """
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml" /></rootfiles>
+</container>
+""".strip(),
+        )
+        zf.writestr(
+            "EPUB/package.opf",
+            """
+<package version="3.0" xmlns="http://www.idpf.org/2007/opf">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>EPUB Comic</dc:title>
+    <meta property="rendition:layout">pre-paginated</meta>
+  </metadata>
+  <manifest>
+    <item id="page1" href="text/page1.xhtml" media-type="application/xhtml+xml" />
+    <item id="img1" href="images/cover.jpg" media-type="image/jpeg" />
+  </manifest>
+  <spine><itemref idref="page1" /></spine>
+</package>
+""".strip(),
+        )
+        zf.writestr(
+            "EPUB/text/page1.xhtml",
+            '<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="../images/cover.jpg" /></body></html>',
+        )
+        zf.writestr("EPUB/images/cover.jpg", image_data)
 
 
 def test_list_books_reads_main_and_local_roots(tmp_path):
@@ -51,6 +86,79 @@ def test_list_books_uses_cached_cover_thumbnail_url(monkeypatch, tmp_path):
         f"&path=cover-thumb&v={book['cover']['version']}"
     )
     assert book["cover"]["thumbnail_asset_key"].startswith("comic/")
+    assert (comic_cover_service.content_paths.cover_cache / book["cover"]["thumbnail_asset_key"]).is_file()
+
+
+def test_list_books_uses_cached_cbr_cover_thumbnail_url(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        comic_cover_service,
+        "content_paths",
+        type("Paths", (), {"cover_cache": tmp_path / "cache" / "covers"})(),
+    )
+    main = tmp_path / "main"
+    main.mkdir()
+    (main / "book.cbr").write_bytes(b"rar")
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.archive_tool.resolve_archive_tool",
+        lambda config: ResolvedArchiveTool("7z", "explicit", "7z"),
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.resolve_archive_tool",
+        lambda config: ResolvedArchiveTool("7z", "explicit", "7z"),
+    )
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.library_repository.list_rar_pages",
+        lambda *args, **kwargs: [
+            ComicPageEntry(0, "001.jpg", "pages/0", "image/jpeg", 10),
+        ],
+    )
+    monkeypatch.setattr(
+        "app.services.content.comic.comic_cover_service.read_rar_page_bytes",
+        lambda *args, **kwargs: (_jpeg_bytes(), "image/jpeg"),
+    )
+    repo = ComicLibraryRepository(main_dir=main, local_dir=tmp_path / "local")
+
+    [book] = repo.list_books()
+
+    assert book["thumbnail_url"] == (
+        f"/api/content/asset?source_id=comic:{book['id']}:0"
+        f"&path=cover-thumb&v={book['cover']['version']}"
+    )
+    assert book["cover"]["thumbnail_asset_key"].startswith("comic/")
+    assert "path=pages/0" not in book["thumbnail_url"]
+    assert (comic_cover_service.content_paths.cover_cache / book["cover"]["thumbnail_asset_key"]).is_file()
+
+
+def test_list_books_uses_cached_epub_cover_thumbnail_url(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        comic_cover_service,
+        "content_paths",
+        type("Paths", (), {"cover_cache": tmp_path / "cache" / "covers"})(),
+    )
+    main = tmp_path / "main"
+    _write_epub_comic_fixture(main / "comic.epub", _jpeg_bytes())
+    read_calls = []
+
+    def fake_read_epub_comic_page_bytes(manifest, asset_path):
+        read_calls.append((manifest.format, asset_path))
+        return _jpeg_bytes("blue"), "image/jpeg"
+
+    monkeypatch.setattr(
+        "app.services.content.comic.comic_cover_service.read_epub_comic_page_bytes",
+        fake_read_epub_comic_page_bytes,
+        raising=False,
+    )
+    repo = ComicLibraryRepository(main_dir=main, local_dir=tmp_path / "local")
+
+    [book] = repo.list_books()
+
+    assert read_calls == [("epub", "pages/0")]
+    assert book["thumbnail_url"] == (
+        f"/api/content/asset?source_id=comic:{book['id']}:0"
+        f"&path=cover-thumb&v={book['cover']['version']}"
+    )
+    assert book["cover"]["thumbnail_asset_key"].startswith("comic/")
+    assert "path=pages/0" not in book["thumbnail_url"]
     assert (comic_cover_service.content_paths.cover_cache / book["cover"]["thumbnail_asset_key"]).is_file()
 
 

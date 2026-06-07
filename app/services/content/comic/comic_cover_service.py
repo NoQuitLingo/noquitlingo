@@ -9,7 +9,11 @@ from zipfile import ZipFile
 
 from PIL import Image, ImageOps
 
+from app.config import settings
 from app.services.content.core.resource_paths import content_paths
+from app.services.content_providers.comic import archive_tool as comic_archive_tool
+from app.services.content_providers.comic.archive_reader import read_rar_page_bytes
+from app.services.content_providers.comic.epub_comic_adapter import read_epub_comic_page_bytes
 from app.services.content_providers.comic.types import ComicManifest
 
 
@@ -26,8 +30,7 @@ def generate_comic_cover_metadata(manifest: ComicManifest) -> dict[str, Any] | N
     if page is None:
         return None
     try:
-        with ZipFile(manifest.archive_path) as zf:
-            image_data = zf.read(page.entry_name)
+        image_data = _read_cover_page_bytes(manifest, page.entry_name)
         thumbnail_data, width, height = _build_thumbnail_bytes(image_data)
     except Exception:
         return None
@@ -80,6 +83,36 @@ def get_or_create_comic_cover_thumbnail_asset(
 ) -> tuple[bytes, str] | None:
     metadata = generate_comic_cover_metadata(manifest)
     return get_comic_cover_thumbnail_asset(metadata)
+
+
+def _read_cover_page_bytes(manifest: ComicManifest, entry_name: str) -> bytes:
+    if manifest.format == "epub":
+        image_data, _media_type = read_epub_comic_page_bytes(
+            manifest,
+            manifest.cover_asset_path or entry_name,
+        )
+        return image_data
+
+    if manifest.format in {"cbr", "rar"}:
+        tool = comic_archive_tool.resolve_archive_tool(
+            comic_archive_tool.ArchiveToolConfig(
+                explicit_tool=settings.COMIC_ARCHIVE_TOOL,
+                bundled_tool=settings.COMIC_ARCHIVE_BUNDLED_TOOL,
+            )
+        )
+        if tool is None:
+            raise RuntimeError("CBR/RAR cover thumbnail support is unavailable")
+        image_data, _media_type = read_rar_page_bytes(
+            manifest.archive_path,
+            entry_name,
+            tool_command=tool.command,
+            timeout_seconds=settings.COMIC_ARCHIVE_TIMEOUT_SECONDS,
+            max_page_bytes=settings.COMIC_ARCHIVE_MAX_PAGE_BYTES,
+        )
+        return image_data
+
+    with ZipFile(manifest.archive_path) as zf:
+        return zf.read(entry_name)
 
 
 def _build_thumbnail_bytes(image_data: bytes) -> tuple[bytes, int, int]:
