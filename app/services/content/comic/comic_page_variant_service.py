@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import time
 import re
 from dataclasses import dataclass
 from io import BytesIO
@@ -15,6 +17,14 @@ from app.services.content_providers.comic.types import ComicManifest, ComicPageE
 
 COMIC_PAGE_VARIANT_GENERATOR = "comic-page-variant-v1"
 SUPPORTED_OUTPUT_FORMATS = {"webp", "jpeg"}
+
+
+@dataclass(frozen=True)
+class ComicPageCacheCleanupStats:
+    scanned_files: int = 0
+    deleted_files: int = 0
+    deleted_bytes: int = 0
+    retained_bytes: int = 0
 
 
 @dataclass(frozen=True)
@@ -49,7 +59,9 @@ def get_optimized_comic_page_asset(
     config = _current_config()
     cache_path = _safe_page_variant_cache_path(manifest, page, config)
     if config.cache_enabled and cache_path is not None and cache_path.is_file():
-        return cache_path.read_bytes(), config.media_type
+        data = cache_path.read_bytes()
+        _refresh_cache_file_mtime(cache_path)
+        return data, config.media_type
 
     try:
         optimized = _build_optimized_page_bytes(original_data, config)
@@ -64,6 +76,62 @@ def get_optimized_comic_page_asset(
         if not cache_path.is_file():
             cache_path.write_bytes(optimized)
     return optimized, config.media_type
+
+
+def cleanup_comic_page_cache(
+    *,
+    max_age_days: int | None = None,
+    max_bytes: int | None = None,
+    now: float | None = None,
+) -> ComicPageCacheCleanupStats:
+    root = content_paths.comic_page_cache
+    if not root.exists():
+        return ComicPageCacheCleanupStats()
+
+    current_time = time.time() if now is None else now
+    age_days = (
+        int(settings.COMIC_PAGE_CACHE_MAX_AGE_DAYS or 0)
+        if max_age_days is None
+        else int(max_age_days or 0)
+    )
+    byte_cap = (
+        int(settings.COMIC_PAGE_CACHE_MAX_BYTES or 0)
+        if max_bytes is None
+        else int(max_bytes or 0)
+    )
+
+    entries = _collect_cache_files(root)
+    scanned_files = len(entries)
+    deleted_files = 0
+    deleted_bytes = 0
+    retained: list[tuple[Path, int, float]] = []
+    cutoff = current_time - age_days * 24 * 60 * 60 if age_days > 0 else None
+
+    for path, size, mtime in entries:
+        if cutoff is not None and mtime < cutoff:
+            if _delete_cache_file(path):
+                deleted_files += 1
+                deleted_bytes += size
+            continue
+        retained.append((path, size, mtime))
+
+    retained_bytes = sum(size for _path, size, _mtime in retained)
+    if byte_cap > 0 and retained_bytes > byte_cap:
+        for path, size, _mtime in sorted(retained, key=lambda item: (item[2], str(item[0]))):
+            if retained_bytes <= byte_cap:
+                break
+            if _delete_cache_file(path):
+                deleted_files += 1
+                deleted_bytes += size
+                retained_bytes -= size
+
+    _remove_empty_cache_dirs(root)
+    return ComicPageCacheCleanupStats(
+        scanned_files=scanned_files,
+        deleted_files=deleted_files,
+        deleted_bytes=deleted_bytes,
+        retained_bytes=retained_bytes,
+    )
 
 
 def _current_config() -> ComicPageVariantConfig:
@@ -103,6 +171,48 @@ def _build_optimized_page_bytes(
             save_options["method"] = 4
         normalized.save(output, format=config.pillow_format, **save_options)
         return output.getvalue()
+
+
+def _collect_cache_files(root: Path) -> list[tuple[Path, int, float]]:
+    entries: list[tuple[Path, int, float]] = []
+    for path in root.rglob("*"):
+        try:
+            if not path.is_file():
+                continue
+            stat = path.stat()
+        except OSError:
+            continue
+        entries.append((path, int(stat.st_size), float(stat.st_mtime)))
+    return entries
+
+
+def _delete_cache_file(path: Path) -> bool:
+    try:
+        path.unlink()
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return False
+
+
+def _remove_empty_cache_dirs(root: Path) -> None:
+    if not root.exists():
+        return
+    directories = [path for path in root.rglob("*") if path.is_dir()]
+    for directory in sorted(directories, key=lambda path: len(path.parts), reverse=True):
+        try:
+            directory.rmdir()
+        except OSError:
+            continue
+
+
+def _refresh_cache_file_mtime(path: Path) -> None:
+    try:
+        now = time.time()
+        os.utime(path, (now, now))
+    except OSError:
+        return
 
 
 def _jpeg_ready_image(image: Image.Image) -> Image.Image:

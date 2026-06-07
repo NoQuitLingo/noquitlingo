@@ -67,6 +67,9 @@ async def lifespan(app: FastAPI):
     from app.services.learning.sentence_study_service import sentence_study_service
     from app.services.core.cache_service import cache_service
     from app.services.learning.sentence_study_service import sweep_in_memory_caches
+    from app.services.content.comic.comic_page_variant_service import (
+        cleanup_comic_page_cache,
+    )
 
     # Delete orphaned .partial files from previous process runs.
     # Completed .bin files are preserved across restarts.
@@ -180,6 +183,47 @@ async def lifespan(app: FastAPI):
 
     cache_sweep_task = asyncio.create_task(run_cache_sweep())
     background_tasks.append(("cache_sweep", cache_sweep_task))
+
+    comic_page_cache_cleanup_interval = int(
+        settings.COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS or 0
+    )
+    if (
+        settings.COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED
+        or comic_page_cache_cleanup_interval > 0
+    ):
+
+        async def run_comic_page_cache_cleanup():
+            if settings.COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED:
+                await asyncio.sleep(120)
+            elif comic_page_cache_cleanup_interval > 0:
+                await asyncio.sleep(comic_page_cache_cleanup_interval)
+
+            while True:
+                try:
+                    stats = await asyncio.to_thread(cleanup_comic_page_cache)
+                    if stats.deleted_files or stats.deleted_bytes:
+                        logger.info(
+                            "Comic page cache cleanup finished: scanned=%s deleted=%s bytes=%s retained_bytes=%s",
+                            stats.scanned_files,
+                            stats.deleted_files,
+                            stats.deleted_bytes,
+                            stats.retained_bytes,
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    logger.warning("Comic page cache cleanup failed: %s", e)
+
+                if comic_page_cache_cleanup_interval <= 0:
+                    break
+                await asyncio.sleep(comic_page_cache_cleanup_interval)
+
+        comic_page_cache_cleanup_task = asyncio.create_task(
+            run_comic_page_cache_cleanup()
+        )
+        background_tasks.append(
+            ("comic_page_cache_cleanup", comic_page_cache_cleanup_task)
+        )
 
     if settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
         retention_days = max(int(settings.EXPLAIN_CACHE_RETENTION_DAYS or 14), 1)

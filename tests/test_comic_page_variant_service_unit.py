@@ -1,4 +1,5 @@
 from io import BytesIO
+import os
 from types import SimpleNamespace
 
 from PIL import Image
@@ -114,6 +115,27 @@ def test_optimized_comic_page_uses_cached_variant_before_reencoding(
     assert second == first
 
 
+def test_optimized_comic_page_cache_hit_refreshes_mtime(monkeypatch, tmp_path):
+    cache_root = tmp_path / "cache"
+    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False)
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False)
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False)
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False)
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False)
+    manifest = _manifest(tmp_path)
+    page = manifest.pages[0]
+    original = _jpeg_bytes()
+    service.get_optimized_comic_page_asset(manifest, page, original, "image/jpeg")
+    [cached_path] = list(cache_root.rglob("*.webp"))
+    old_timestamp = 1_700_000_000
+    os.utime(cached_path, (old_timestamp, old_timestamp))
+
+    service.get_optimized_comic_page_asset(manifest, page, original, "image/jpeg")
+
+    assert cached_path.stat().st_mtime > old_timestamp
+
+
 def test_optimized_comic_page_disabled_returns_original(monkeypatch, tmp_path):
     cache_root = tmp_path / "cache"
     monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
@@ -176,3 +198,55 @@ def test_optimized_comic_page_invalid_image_falls_back(monkeypatch, tmp_path):
 
     assert data == b"not an image"
     assert media_type == "image/jpeg"
+
+
+def test_cleanup_comic_page_cache_deletes_files_older_than_max_age(monkeypatch, tmp_path):
+    cache_root = tmp_path / "cache"
+    old_file = cache_root / "comic" / "old.webp"
+    fresh_file = cache_root / "comic" / "fresh.webp"
+    old_file.parent.mkdir(parents=True)
+    old_file.write_bytes(b"old")
+    fresh_file.write_bytes(b"fresh")
+    now = 1_800_000_000.0
+    os.utime(old_file, (now - 40 * 86400, now - 40 * 86400))
+    os.utime(fresh_file, (now - 2 * 86400, now - 2 * 86400))
+    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
+
+    stats = service.cleanup_comic_page_cache(max_age_days=30, max_bytes=0, now=now)
+
+    assert stats.deleted_files == 1
+    assert stats.deleted_bytes == 3
+    assert not old_file.exists()
+    assert fresh_file.exists()
+
+
+def test_cleanup_comic_page_cache_prunes_oldest_files_to_size_cap(monkeypatch, tmp_path):
+    cache_root = tmp_path / "cache"
+    paths = [cache_root / "comic" / f"page-{index}.webp" for index in range(3)]
+    paths[0].parent.mkdir(parents=True)
+    now = 1_800_000_000.0
+    for index, path in enumerate(paths):
+        path.write_bytes(bytes([index]) * 10)
+        timestamp = now - (3 - index) * 10
+        os.utime(path, (timestamp, timestamp))
+    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
+
+    stats = service.cleanup_comic_page_cache(max_age_days=0, max_bytes=20, now=now)
+
+    assert stats.deleted_files == 1
+    assert stats.deleted_bytes == 10
+    assert not paths[0].exists()
+    assert paths[1].exists()
+    assert paths[2].exists()
+    assert stats.retained_bytes == 20
+
+
+def test_cleanup_comic_page_cache_missing_root_is_noop(monkeypatch, tmp_path):
+    cache_root = tmp_path / "missing"
+    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
+
+    stats = service.cleanup_comic_page_cache(max_age_days=30, max_bytes=100, now=1.0)
+
+    assert stats.scanned_files == 0
+    assert stats.deleted_files == 0
+    assert stats.deleted_bytes == 0

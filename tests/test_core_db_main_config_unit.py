@@ -139,6 +139,15 @@ def test_content_index_settings_defaults():
     assert settings.CONTENT_INDEX_STARTUP_DELAY_SECONDS == 3
 
 
+def test_comic_page_cache_cleanup_settings_defaults():
+    settings = Settings()
+
+    assert settings.COMIC_PAGE_CACHE_MAX_BYTES == 10 * 1024 * 1024 * 1024
+    assert settings.COMIC_PAGE_CACHE_MAX_AGE_DAYS == 30
+    assert settings.COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS == 24 * 60 * 60
+    assert settings.COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED is True
+
+
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     fake_settings = types.SimpleNamespace(
         SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32"
