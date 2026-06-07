@@ -230,10 +230,10 @@ def _safe_page_variant_cache_path(
     page: ComicPageEntry,
     config: ComicPageVariantConfig,
 ) -> Path | None:
-    fingerprint = _variant_fingerprint(manifest, page, config)
+    fingerprint = _variant_set_fingerprint(manifest, config)
     asset_key = (
         f"comic/{_safe_cache_segment(manifest.item_id)}/"
-        f"{fingerprint}/pages/{page.index}.{config.extension}"
+        f"{fingerprint}/pages/{_page_cache_filename(page, config)}"
     )
     relative = Path(asset_key)
     if relative.is_absolute() or any(part in {"", ".."} for part in relative.parts):
@@ -247,9 +247,8 @@ def _safe_page_variant_cache_path(
     return target
 
 
-def _variant_fingerprint(
+def _variant_set_fingerprint(
     manifest: ComicManifest,
-    page: ComicPageEntry,
     config: ComicPageVariantConfig,
 ) -> str:
     fingerprint = manifest.fingerprint
@@ -260,8 +259,6 @@ def _variant_fingerprint(
             str(fingerprint.size_bytes),
             str(fingerprint.modified_ns),
             manifest.item_id,
-            page.asset_path,
-            page.entry_name,
             str(config.max_width),
             config.output_format,
             str(config.quality),
@@ -272,3 +269,7 @@ def _variant_fingerprint(
 
 def _safe_cache_segment(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", value).strip("._") or "comic"
+
+
+def _page_cache_filename(page: ComicPageEntry, config: ComicPageVariantConfig) -> str:
+    return f"{max(int(page.index), 0):04d}.{config.extension}"

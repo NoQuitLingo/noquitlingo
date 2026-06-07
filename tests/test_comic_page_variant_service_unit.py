@@ -1,3 +1,4 @@
+from dataclasses import replace
 from io import BytesIO
 import os
 from types import SimpleNamespace
@@ -75,6 +76,54 @@ def test_optimized_comic_page_resizes_reencodes_and_caches(monkeypatch, tmp_path
     cached_files = list(cache_root.rglob("*.webp"))
     assert len(cached_files) == 1
     assert cached_files[0].read_bytes() == data
+
+
+def test_optimized_comic_page_cache_groups_pages_under_one_variant_set(
+    monkeypatch,
+    tmp_path,
+):
+    cache_root = tmp_path / "cache"
+    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False)
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False)
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False)
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False)
+    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False)
+    first_manifest = _manifest(tmp_path)
+    second_page = ComicPageEntry(
+        index=1,
+        entry_name="002.jpg",
+        asset_path="pages/1",
+        media_type="image/jpeg",
+        byte_size=123,
+        width=2400,
+        height=1600,
+    )
+    manifest = replace(
+        first_manifest,
+        page_count=2,
+        pages=(first_manifest.pages[0], second_page),
+    )
+    original = _jpeg_bytes()
+
+    service.get_optimized_comic_page_asset(
+        manifest,
+        manifest.pages[0],
+        original,
+        "image/jpeg",
+    )
+    service.get_optimized_comic_page_asset(
+        manifest,
+        manifest.pages[1],
+        original,
+        "image/jpeg",
+    )
+
+    item_dir = cache_root / "comic" / "comic-id"
+    variant_dirs = [path for path in item_dir.iterdir() if path.is_dir()]
+    assert len(variant_dirs) == 1
+    pages_dir = variant_dirs[0] / "pages"
+    assert sorted(path.name for path in pages_dir.iterdir()) == ["0000.webp", "0001.webp"]
 
 
 def test_optimized_comic_page_uses_cached_variant_before_reencoding(
