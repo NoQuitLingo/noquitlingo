@@ -191,7 +191,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
 
         <div
           ref={scrollContainerRef}
-          className="overflow-x-auto overscroll-x-contain pb-1"
+          className="no-scrollbar overflow-x-auto overscroll-x-contain pb-1"
           onScroll={() => setHoverTooltip(null)}
         >
           <div

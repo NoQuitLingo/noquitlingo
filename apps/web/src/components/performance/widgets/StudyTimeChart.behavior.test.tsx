@@ -5,7 +5,7 @@ import StudyTimeChart from "./StudyTimeChart";
 
 describe("StudyTimeChart", () => {
   it("renders normal and intensive podcast study time separately", () => {
-    render(
+    const { container } = render(
       <StudyTimeChart
         dailyData={[
           {
@@ -27,5 +27,8 @@ describe("StudyTimeChart", () => {
     expect(screen.getAllByText("Podcast Normal").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Intensive").length).toBeGreaterThan(0);
     expect(screen.queryByText("Podcast")).toBeNull();
+    expect(container.querySelector(".overflow-x-auto")).toHaveClass(
+      "no-scrollbar",
+    );
   });
 });

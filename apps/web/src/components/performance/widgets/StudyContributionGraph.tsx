@@ -150,7 +150,7 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
       <div ref={containerRef} className="w-full">
         <div
           ref={scrollContainerRef}
-          className="w-full overflow-x-auto overscroll-x-contain pb-1"
+          className="no-scrollbar w-full overflow-x-auto overscroll-x-contain pb-1"
         >
           <div className="w-max min-w-full">
             <ActivityCalendar
