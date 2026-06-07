@@ -1,6 +1,7 @@
 from app.services.core.source_id import (
     get_source_type,
     parse_epub_source_id,
+    parse_strict_source_id,
     parse_source_id,
 )
 
@@ -21,6 +22,29 @@ def test_parse_source_id_ignores_extra_parts_after_index():
     assert parsed.source_type == "epub"
     assert parsed.item_id == "book.epub"
     assert parsed.unit_index == 3
+
+
+def test_parse_strict_source_id_accepts_exact_canonical_shape():
+    parsed = parse_strict_source_id("comic:comic-item:0")
+
+    assert parsed is not None
+    assert parsed.source_type == "comic"
+    assert parsed.item_id == "comic-item"
+    assert parsed.unit_index == 0
+
+
+def test_parse_strict_source_id_rejects_extra_or_malformed_parts():
+    invalid_values = [
+        "",
+        "comic:comic-item",
+        "comic:comic-item:0:extra",
+        ":comic-item:0",
+        "comic::0",
+        "comic:comic-item:not-a-number",
+    ]
+
+    for value in invalid_values:
+        assert parse_strict_source_id(value) is None
 
 
 def test_parse_source_id_normalizes_epub_v2_item_marker():

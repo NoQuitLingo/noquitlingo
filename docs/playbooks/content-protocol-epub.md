@@ -45,6 +45,24 @@ Callers should not access private EPUB internals outside the provider:
 - Image-heavy and fixed-layout units must not be offered as Sentence Study prose.
 - EPUB bundles may expose stable anchors such as `block_id`, `anchor_id`, and per-block sentence coordinates.
 - New Reading and Sentence Study progress writes should include typed `content_progress_cursors.locator` data while preserving legacy sentence progress fields.
+- OCR may be advertised additively under `metadata.capabilities.ocr` for image-backed profiles only; it must not replace EPUB prose extraction, content assets, or progress locator semantics.
+
+### EPUB OCR Reservation
+
+EPUB OCR is protocol-reserved but not implemented in Content OCR v1.
+
+Allowed future targets:
+
+- `image_pages` and `fixed_layout` units may expose page/image targets with `presentation_profile="image_overlay"`.
+- `mixed` units may expose explicit image block targets only; prose blocks should not default to OCR.
+- Target identity should use bundle/block ids or stable provider target ids, never raw manifest hrefs or EPUB container paths.
+
+V1 exclusions:
+
+- No EPUB OCR resolver in the first Comic-only implementation.
+- No `manual_item_batch` for EPUB until safe target enumeration and durable jobs exist.
+- No PDF or screenshot OCR through the EPUB provider.
+- No OCR response should expose normalized manifest hrefs, raw archive paths, filesystem paths, or provider-private internals.
 
 ## Source ID Parsing
 
@@ -90,3 +108,4 @@ These return chapter or unit lists keyed by stable item id.
 
 - Providers expose `get_capabilities()`.
 - Capability flags are included under `ContentBundle.metadata.capabilities`.
+- OCR capability metadata, when present, should use `metadata.capabilities.ocr` with triggers such as `manual_current_target`; v1 product code may still reject EPUB OCR targets until an EPUB resolver is implemented.

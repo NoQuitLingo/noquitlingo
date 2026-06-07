@@ -1,6 +1,6 @@
 # Comic Content Protocol
 
-This snapshot freezes the client-visible protocol for ZIP/CBZ, CBR/RAR, and image-page EPUB comics exposed through the unified content APIs. Backend internals may change archive paths, manifest caching, metadata extraction, and storage layout as long as this contract remains stable.
+This snapshot freezes the client-visible protocol for ZIP/CBZ, CBR/RAR, and image-page EPUB comics exposed through the unified content APIs. Backend internals may change archive paths, manifest caching, metadata extraction, and storage layout as long as this contract remains stable. OCR is an optional additive unified Content capability; it must not change the image-page protocol, expose archive paths, or replace page-based progress.
 
 ## Stable Identifiers
 
@@ -96,7 +96,16 @@ Required top-level shape:
     "content_profile": "image_pages",
     "progress_unit": "page",
     "page_count": 24,
-    "capabilities": {},
+    "capabilities": {
+      "ocr": {
+        "supported": true,
+        "targets": ["page"],
+        "default_trigger": "manual_current_target",
+        "allowed_triggers": ["manual_current_target"],
+        "presentation_profile": "image_overlay",
+        "direct_word_tap": "requires_provider_geometry"
+      }
+    },
     "page_refs": []
   },
   "highlights": [],
@@ -134,6 +143,27 @@ Required image block shape:
 ```
 
 Stable optional image block fields are `image_width`, `image_height`, and `caption`.
+
+## Optional OCR Capability
+
+OCR is exposed through the unified Content OCR API, not through comic asset URLs or raw archive entries. The Comic protocol supports OCR only as optional metadata under `metadata.capabilities.ocr`.
+
+V1 rules:
+
+- Supported target kind is `page` only.
+- Canonical target identity is the same stable source id plus a 0-based page index from `metadata.page_refs`.
+- The normal trigger is `manual_current_target`; whole-comic scanning is not part of v1.
+- OCR results may render an image overlay only when normalized geometry is trusted in original-image pixel coordinates.
+- Region/line OCR must use a token chooser before dictionary lookup; direct word taps require provider-backed word geometry.
+- OCR lookup logging starts only after an explicit token or phrase selection and uses the real Comic `source_type` / `source_id` provenance.
+
+Exclusions:
+
+- No whole-item OCR batch in v1.
+- No direct word taps from estimated or recognizer-derived boxes.
+- No client screenshot OCR under the Comic content target cache.
+- No archive entry names, filesystem paths, or provider-local paths in OCR requests or responses.
+- No change to Comic page progress or completion semantics.
 
 Rules:
 
@@ -221,5 +251,5 @@ Rules:
 - Do not assume dimensions are present.
 - Do not assume `item_id` equals filename.
 - Do not infer page count from local files.
-- Do not implement text learning overlays for comic image pages in this phase.
-- Do not add 7z archive, PDF, MOBI, or OCR behavior under this protocol without dependency and threat-model review.
+- Do not implement OCR outside the unified Content OCR capability and access-control path.
+- Do not add 7z archive, PDF, MOBI, or non-v1 OCR behavior under this protocol without dependency and threat-model review.

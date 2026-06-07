@@ -1,0 +1,226 @@
+import pytest
+
+from app.models.content.content_schemas import ContentOcrTarget
+from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
+from app.services.content.ocr.content_ocr_service import (
+    ContentOcrBadRequest,
+    ContentOcrNotFound,
+    ContentOcrService,
+)
+from app.services.content.ocr.providers import FakeContentOcrProvider
+
+
+class _ComicProvider:
+    def __init__(self):
+        self.reads: list[tuple[str, str, str | None]] = []
+
+    def resolve_item_reference(self, item_reference: str) -> str | None:
+        return "comic.cbz" if item_reference == "comic-id" else None
+
+    def get_image(self, filename: str, image_path: str, *, item_id: str | None = None):
+        self.reads.append((filename, image_path, item_id))
+        return b"fake-image", "image/jpeg"
+
+
+class _NoTextOcrProvider:
+    async def scan_image(self, *_args, **_kwargs):
+        from app.services.content.ocr.providers import ContentOcrProviderResult
+
+        return ContentOcrProviderResult(
+            image_width=1200,
+            image_height=1800,
+            regions=[],
+            engine_signature="fake-no-text:v1",
+            latency_ms=0,
+        )
+
+
+class _EmptyScalarResult:
+    def scalar_one_or_none(self):
+        return None
+
+
+class _DbWithNoIndexedComic:
+    async def execute(self, _stmt):
+        return _EmptyScalarResult()
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_status_returns_missing_after_comic_access_check():
+    service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    response = await service.get_status(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        user_id="u1",
+        db=object(),
+    )
+
+    assert response.status == "missing"
+    assert response.source_id == "comic:comic-id:0"
+    assert response.target.kind == "page"
+    assert response.target.index == 0
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_rejects_non_canonical_or_unsupported_source_ids():
+    service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    with pytest.raises(ContentOcrBadRequest):
+        await service.get_status(
+            source_id="comic:comic-id:0:extra",
+            target=ContentOcrTarget(kind="page", id="0"),
+            user_id="u1",
+            db=object(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_rejects_prefetch_trigger_in_v1():
+    service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    with pytest.raises(ContentOcrBadRequest):
+        await service.scan(
+            source_id="comic:comic-id:0",
+            target=ContentOcrTarget(kind="page", id="0"),
+            trigger="prefetch_adjacent",
+            user_id="u1",
+            db=object(),
+        )
+
+    with pytest.raises(ContentOcrBadRequest):
+        await service.scan(
+            source_id="comic:comic-id:0",
+            target=ContentOcrTarget(kind="page", id="0"),
+            trigger="on_overlay_enabled",
+            user_id="u1",
+            db=object(),
+        )
+
+    with pytest.raises(ContentOcrBadRequest):
+        await service.get_status(
+            source_id="epub:book:0",
+            target=ContentOcrTarget(kind="page", id="0"),
+            user_id="u1",
+            db=object(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_scan_reads_opaque_comic_page_and_returns_fake_result():
+    provider = _ComicProvider()
+    service = ContentOcrService(
+        comic_provider_factory=lambda: provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    response = await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+
+    assert response.status == "ready"
+    assert response.result is not None
+    assert response.result.schema_version == "content-ocr-v1"
+    assert response.result.source_type == "comic"
+    assert response.result.source_id == "comic:comic-id:0"
+    assert response.result.target.index == 0
+    assert response.result.regions[0].text == "Hello from OCR."
+    assert provider.reads == [("comic.cbz", "pages/0", "comic-id")]
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_scan_reuses_ready_cache_without_duplicate_provider_read():
+    provider = _ComicProvider()
+    service = ContentOcrService(
+        comic_provider_factory=lambda: provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    first = await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+    second = await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+
+    assert first.status == "ready"
+    assert second.status == "ready"
+    assert len(provider.reads) == 1
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_cache_preserves_no_text_status():
+    provider = _ComicProvider()
+    service = ContentOcrService(
+        comic_provider_factory=lambda: provider,
+        ocr_provider=_NoTextOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    first = await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+    second = await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+
+    assert first.status == "no_text"
+    assert second.status == "no_text"
+    assert second.result is not None
+    assert second.result.status == "no_text"
+    assert len(provider.reads) == 1
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_requires_indexed_comic_when_database_is_available():
+    class _Provider(_ComicProvider):
+        def resolve_item_reference(self, item_reference: str) -> str | None:
+            raise AssertionError("OCR access must not scan provider fallback with DB")
+
+    service = ContentOcrService(
+        comic_provider_factory=_Provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    with pytest.raises(ContentOcrNotFound):
+        await service.get_status(
+            source_id="comic:comic-id:0",
+            target=ContentOcrTarget(kind="page", id="0"),
+            user_id="u1",
+            db=_DbWithNoIndexedComic(),
+        )

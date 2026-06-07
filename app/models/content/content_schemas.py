@@ -1,5 +1,5 @@
 from enum import Enum
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from datetime import date, datetime
 from typing import Literal, Optional, List, Dict, Any
 
@@ -39,6 +39,178 @@ class ContentActivityRequest(BaseModel):
     mode: Literal["reading", "sentence_study"]
     local_date: date
     active_seconds_delta: int = Field(gt=0, le=300)
+
+
+class ContentOcrTarget(BaseModel):
+    kind: Literal[
+        "page",
+        "image_block",
+        "image_asset",
+        "fixed_layout_page",
+        "client_capture",
+    ]
+    id: str
+    index: Optional[int] = Field(default=None, ge=0)
+    label: Optional[str] = None
+
+
+class ContentOcrScanRequest(BaseModel):
+    source_id: str
+    target: ContentOcrTarget
+    trigger: Literal["manual_current_target"] = "manual_current_target"
+
+
+class ContentOcrBBox(BaseModel):
+    x: float = Field(ge=0)
+    y: float = Field(ge=0)
+    width: float = Field(gt=0)
+    height: float = Field(gt=0)
+
+
+class ContentOcrWord(BaseModel):
+    id: str
+    text: str
+    bbox: Optional[ContentOcrBBox] = None
+    polygon: List[List[float]] = Field(default_factory=list)
+    confidence: Optional[float] = Field(default=None, ge=0, le=1)
+    geometry_quality: Literal["provider", "estimated", "untrusted", "none"] = "none"
+    geometry_source: Literal[
+        "word_detector",
+        "recognizer_derived_word",
+        "estimated_from_line",
+        "none",
+    ] = "none"
+
+
+class ContentOcrLine(BaseModel):
+    id: str
+    text: str
+    reading_order: int = Field(ge=0)
+    bbox: Optional[ContentOcrBBox] = None
+    polygon: List[List[float]] = Field(default_factory=list)
+    confidence: Optional[float] = Field(default=None, ge=0, le=1)
+    geometry_quality: Literal["provider", "estimated", "untrusted", "none"] = "none"
+    geometry_source: Literal[
+        "line_detector",
+        "layout_block",
+        "estimated_from_line",
+        "none",
+    ] = "none"
+    words: List[ContentOcrWord] = Field(default_factory=list)
+
+
+class ContentOcrRegion(BaseModel):
+    id: str
+    text: str
+    reading_order: int = Field(ge=0)
+    reading_order_path: List[int] = Field(default_factory=list)
+    bbox: Optional[ContentOcrBBox] = None
+    polygon: List[List[float]] = Field(default_factory=list)
+    confidence: Optional[float] = Field(default=None, ge=0, le=1)
+    detection_confidence: Optional[float] = Field(default=None, ge=0, le=1)
+    recognition_confidence: Optional[float] = Field(default=None, ge=0, le=1)
+    recognition_quality: Literal["provider", "normalized", "unknown"] = "provider"
+    geometry_quality: Literal["provider", "estimated", "untrusted", "none"] = "none"
+    geometry_source: Literal[
+        "line_detector",
+        "layout_block",
+        "word_detector",
+        "recognizer_derived_word",
+        "estimated_from_line",
+        "none",
+    ] = "none"
+    provider_granularity: Literal["region", "line", "word", "text"] = "line"
+    interaction_granularity: Literal[
+        "region_token_chooser",
+        "line_token_chooser",
+        "direct_word",
+        "text_only",
+    ] = "region_token_chooser"
+    text_consistency: Literal["normalized", "provider_inconsistent", "unknown"] = "normalized"
+    lines: List[ContentOcrLine] = Field(default_factory=list)
+    words: List[ContentOcrWord] = Field(default_factory=list)
+
+
+class ContentOcrTriggerPolicy(BaseModel):
+    default: Literal[
+        "manual_current_target",
+        "on_overlay_enabled",
+        "prefetch_adjacent",
+        "manual_item_batch",
+    ] = "manual_current_target"
+    allowed: List[
+        Literal[
+            "manual_current_target",
+            "on_overlay_enabled",
+            "prefetch_adjacent",
+            "manual_item_batch",
+        ]
+    ] = Field(default_factory=lambda: ["manual_current_target"])
+    phase2_allowed: List[Literal["manual_item_batch"]] = Field(default_factory=list)
+
+
+class ContentOcrDiagnostics(BaseModel):
+    latency_ms: Optional[int] = Field(default=None, ge=0)
+    dropped_invalid_region_count: int = Field(default=0, ge=0)
+    truncated: bool = False
+
+
+class ContentOcrResult(BaseModel):
+    source_type: str
+    source_id: str
+    target: ContentOcrTarget
+    status: Literal["ready", "no_text"] = "ready"
+    image_width: int = Field(gt=0)
+    image_height: int = Field(gt=0)
+    schema_version: Literal["content-ocr-v1"] = "content-ocr-v1"
+    engine_signature: str
+    normalization_signature: str
+    generated_at: datetime
+    presentation_profile: Literal[
+        "image_overlay",
+        "token_chooser_only",
+        "text_layer",
+        "capture_overlay",
+        "debug_overlay",
+    ] = "image_overlay"
+    trigger_policy: ContentOcrTriggerPolicy = Field(
+        default_factory=ContentOcrTriggerPolicy
+    )
+    source_context: Optional[Dict[str, Any]] = None
+    coordinate_space: Literal["original_image_pixels", "preprocessed_image_pixels", "unknown"] = (
+        "original_image_pixels"
+    )
+    coordinate_origin: Literal["top_left"] = "top_left"
+    coordinate_unit: Literal["pixel", "relative", "unknown"] = "pixel"
+    geometry_backprojected: bool = True
+    preprocessing_applied: List[str] = Field(default_factory=list)
+    transform_history: List[str] = Field(default_factory=lambda: ["none"])
+    diagnostics: ContentOcrDiagnostics = Field(default_factory=ContentOcrDiagnostics)
+    regions: List[ContentOcrRegion] = Field(default_factory=list)
+
+
+class ContentOcrResponse(BaseModel):
+    status: Literal[
+        "missing",
+        "queued",
+        "scanning",
+        "ready",
+        "no_text",
+        "failed",
+        "unavailable",
+    ]
+    source_id: str
+    target: ContentOcrTarget
+    result: Optional[ContentOcrResult] = None
+    job_id: Optional[str] = None
+    error_code: Optional[str] = None
+    retry_eligible: bool = False
+
+    @model_validator(mode="after")
+    def _validate_result_for_status(self) -> "ContentOcrResponse":
+        if self.status == "ready" and self.result is None:
+            raise ValueError("ready OCR responses require a result")
+        return self
 
 
 class BlockType(str, Enum):

@@ -1,0 +1,1 @@
+"""Content OCR service boundary."""

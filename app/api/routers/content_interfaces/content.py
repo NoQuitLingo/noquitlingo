@@ -15,6 +15,11 @@ from .content_bundle import (
     router as bundle_router,
 )
 from .content_continue import get_continue_items, router as continue_router
+from .content_ocr import (
+    get_content_ocr,
+    router as ocr_router,
+    scan_content_ocr,
+)
 from .content_progress import (
     get_content_progress,
     post_content_activity,
@@ -36,6 +41,7 @@ router = APIRouter()
 router.include_router(catalog_router)
 router.include_router(bundle_router)
 router.include_router(continue_router)
+router.include_router(ocr_router)
 router.include_router(progress_router)
 
 __all__ = [
@@ -52,6 +58,8 @@ __all__ = [
     "get_epub_image",
     "get_article_status",
     "get_continue_items",
+    "get_content_ocr",
+    "scan_content_ocr",
     "get_content_progress",
     "put_content_progress",
     "post_content_activity",

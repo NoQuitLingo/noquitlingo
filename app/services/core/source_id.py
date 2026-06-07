@@ -30,6 +30,26 @@ def parse_source_id(source_id: str) -> Optional[ParsedSourceId]:
         return None
 
 
+def parse_strict_source_id(source_id: str) -> Optional[ParsedSourceId]:
+    parts = (source_id or "").split(":")
+    if len(parts) != 3:
+        return None
+
+    source_type, item_id, unit_index_raw = parts
+    if not source_type or not item_id:
+        return None
+    if source_type == "epub" and item_id.endswith("@u2"):
+        item_id = item_id[: -len("@u2")]
+
+    try:
+        return ParsedSourceId(
+            source_type=source_type,
+            item_id=item_id,
+            unit_index=int(unit_index_raw),
+        )
+    except (TypeError, ValueError):
+        return None
+
 def get_source_type(
     source_id: Optional[str],
     default: Optional[str] = None,

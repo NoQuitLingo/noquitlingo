@@ -1,0 +1,20 @@
+from __future__ import annotations
+
+from app.models.content.content_schemas import ContentOcrResult
+
+
+class InMemoryContentOcrCacheStore:
+    def __init__(self) -> None:
+        self._results: dict[str, ContentOcrResult] = {}
+
+    def build_key(self, *, source_id: str, target_kind: str, target_id: str) -> str:
+        return "|".join([source_id, target_kind, target_id])
+
+    async def get(self, cache_key: str) -> ContentOcrResult | None:
+        return self._results.get(cache_key)
+
+    async def set(self, cache_key: str, result: ContentOcrResult) -> None:
+        self._results[cache_key] = result
+
+    def clear(self) -> None:
+        self._results.clear()

@@ -1097,6 +1097,111 @@
         }
       }
     },
+    "/api/content/ocr": {
+      "get": {
+        "summary": "Get Content Ocr",
+        "operationId": "get_content_ocr_api_content_ocr_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "target_kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Target Kind"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentOcrResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/ocr/scan": {
+      "post": {
+        "summary": "Scan Content Ocr",
+        "operationId": "scan_content_ocr_api_content_ocr_scan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentOcrScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentOcrResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/content/progress": {
       "get": {
         "summary": "Get Content Progress",
@@ -3862,7 +3967,123 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastPositionState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcast/episode/{episode_id}/position/completion-sync": {
+      "post": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Sync Completion Position",
+        "operationId": "sync_completion_position_api_podcast_episode__episode_id__position_completion_sync_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PodcastCompletionSyncRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastPositionSyncResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcast/episode/{episode_id}/position/progress-repair": {
+      "post": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Repair Position",
+        "operationId": "repair_position_api_podcast_episode__episode_id__position_progress_repair_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PodcastProgressRepairRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastPositionSyncResponse"
+                }
               }
             }
           },
@@ -12525,6 +12746,720 @@
         ],
         "title": "ContentAnchor"
       },
+      "ContentOcrBBox": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Y"
+          },
+          "width": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Width"
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Height"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "ContentOcrBBox"
+      },
+      "ContentOcrDiagnostics": {
+        "properties": {
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "dropped_invalid_region_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Dropped Invalid Region Count",
+            "default": 0
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ContentOcrDiagnostics"
+      },
+      "ContentOcrLine": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "reading_order": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reading Order"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentOcrBBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "polygon": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Polygon"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "geometry_quality": {
+            "type": "string",
+            "enum": [
+              "provider",
+              "estimated",
+              "untrusted",
+              "none"
+            ],
+            "title": "Geometry Quality",
+            "default": "none"
+          },
+          "geometry_source": {
+            "type": "string",
+            "enum": [
+              "line_detector",
+              "layout_block",
+              "estimated_from_line",
+              "none"
+            ],
+            "title": "Geometry Source",
+            "default": "none"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/ContentOcrWord"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "reading_order"
+        ],
+        "title": "ContentOcrLine"
+      },
+      "ContentOcrRegion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "reading_order": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reading Order"
+          },
+          "reading_order_path": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Reading Order Path"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentOcrBBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "polygon": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Polygon"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "detection_confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detection Confidence"
+          },
+          "recognition_confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recognition Confidence"
+          },
+          "recognition_quality": {
+            "type": "string",
+            "enum": [
+              "provider",
+              "normalized",
+              "unknown"
+            ],
+            "title": "Recognition Quality",
+            "default": "provider"
+          },
+          "geometry_quality": {
+            "type": "string",
+            "enum": [
+              "provider",
+              "estimated",
+              "untrusted",
+              "none"
+            ],
+            "title": "Geometry Quality",
+            "default": "none"
+          },
+          "geometry_source": {
+            "type": "string",
+            "enum": [
+              "line_detector",
+              "layout_block",
+              "word_detector",
+              "recognizer_derived_word",
+              "estimated_from_line",
+              "none"
+            ],
+            "title": "Geometry Source",
+            "default": "none"
+          },
+          "provider_granularity": {
+            "type": "string",
+            "enum": [
+              "region",
+              "line",
+              "word",
+              "text"
+            ],
+            "title": "Provider Granularity",
+            "default": "line"
+          },
+          "interaction_granularity": {
+            "type": "string",
+            "enum": [
+              "region_token_chooser",
+              "line_token_chooser",
+              "direct_word",
+              "text_only"
+            ],
+            "title": "Interaction Granularity",
+            "default": "region_token_chooser"
+          },
+          "text_consistency": {
+            "type": "string",
+            "enum": [
+              "normalized",
+              "provider_inconsistent",
+              "unknown"
+            ],
+            "title": "Text Consistency",
+            "default": "normalized"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ContentOcrLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/ContentOcrWord"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "reading_order"
+        ],
+        "title": "ContentOcrRegion"
+      },
+      "ContentOcrResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "queued",
+              "scanning",
+              "ready",
+              "no_text",
+              "failed",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ContentOcrTarget"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentOcrResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "retry_eligible": {
+            "type": "boolean",
+            "title": "Retry Eligible",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "source_id",
+          "target"
+        ],
+        "title": "ContentOcrResponse"
+      },
+      "ContentOcrResult": {
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ContentOcrTarget"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "no_text"
+            ],
+            "title": "Status",
+            "default": "ready"
+          },
+          "image_width": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Image Width"
+          },
+          "image_height": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Image Height"
+          },
+          "schema_version": {
+            "type": "string",
+            "const": "content-ocr-v1",
+            "title": "Schema Version",
+            "default": "content-ocr-v1"
+          },
+          "engine_signature": {
+            "type": "string",
+            "title": "Engine Signature"
+          },
+          "normalization_signature": {
+            "type": "string",
+            "title": "Normalization Signature"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "presentation_profile": {
+            "type": "string",
+            "enum": [
+              "image_overlay",
+              "token_chooser_only",
+              "text_layer",
+              "capture_overlay",
+              "debug_overlay"
+            ],
+            "title": "Presentation Profile",
+            "default": "image_overlay"
+          },
+          "trigger_policy": {
+            "$ref": "#/components/schemas/ContentOcrTriggerPolicy"
+          },
+          "source_context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Context"
+          },
+          "coordinate_space": {
+            "type": "string",
+            "enum": [
+              "original_image_pixels",
+              "preprocessed_image_pixels",
+              "unknown"
+            ],
+            "title": "Coordinate Space",
+            "default": "original_image_pixels"
+          },
+          "coordinate_origin": {
+            "type": "string",
+            "const": "top_left",
+            "title": "Coordinate Origin",
+            "default": "top_left"
+          },
+          "coordinate_unit": {
+            "type": "string",
+            "enum": [
+              "pixel",
+              "relative",
+              "unknown"
+            ],
+            "title": "Coordinate Unit",
+            "default": "pixel"
+          },
+          "geometry_backprojected": {
+            "type": "boolean",
+            "title": "Geometry Backprojected",
+            "default": true
+          },
+          "preprocessing_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Preprocessing Applied"
+          },
+          "transform_history": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Transform History"
+          },
+          "diagnostics": {
+            "$ref": "#/components/schemas/ContentOcrDiagnostics"
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/components/schemas/ContentOcrRegion"
+            },
+            "type": "array",
+            "title": "Regions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_type",
+          "source_id",
+          "target",
+          "image_width",
+          "image_height",
+          "engine_signature",
+          "normalization_signature",
+          "generated_at"
+        ],
+        "title": "ContentOcrResult"
+      },
+      "ContentOcrScanRequest": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ContentOcrTarget"
+          },
+          "trigger": {
+            "type": "string",
+            "const": "manual_current_target",
+            "title": "Trigger",
+            "default": "manual_current_target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "target"
+        ],
+        "title": "ContentOcrScanRequest"
+      },
+      "ContentOcrTarget": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "page",
+              "image_block",
+              "image_asset",
+              "fixed_layout_page",
+              "client_capture"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ContentOcrTarget"
+      },
+      "ContentOcrTriggerPolicy": {
+        "properties": {
+          "default": {
+            "type": "string",
+            "enum": [
+              "manual_current_target",
+              "on_overlay_enabled",
+              "prefetch_adjacent",
+              "manual_item_batch"
+            ],
+            "title": "Default",
+            "default": "manual_current_target"
+          },
+          "allowed": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "manual_current_target",
+                "on_overlay_enabled",
+                "prefetch_adjacent",
+                "manual_item_batch"
+              ]
+            },
+            "type": "array",
+            "title": "Allowed"
+          },
+          "phase2_allowed": {
+            "items": {
+              "type": "string",
+              "const": "manual_item_batch"
+            },
+            "type": "array",
+            "title": "Phase2 Allowed"
+          }
+        },
+        "type": "object",
+        "title": "ContentOcrTriggerPolicy"
+      },
+      "ContentOcrWord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentOcrBBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "polygon": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Polygon"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "geometry_quality": {
+            "type": "string",
+            "enum": [
+              "provider",
+              "estimated",
+              "untrusted",
+              "none"
+            ],
+            "title": "Geometry Quality",
+            "default": "none"
+          },
+          "geometry_source": {
+            "type": "string",
+            "enum": [
+              "word_detector",
+              "recognizer_derived_word",
+              "estimated_from_line",
+              "none"
+            ],
+            "title": "Geometry Source",
+            "default": "none"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "ContentOcrWord"
+      },
       "ContentProgressRequest": {
         "properties": {
           "source_type": {
@@ -16024,6 +16959,63 @@
         "type": "object",
         "title": "PodcastArtworkResource"
       },
+      "PodcastCompletionSyncRequest": {
+        "properties": {
+          "sync_kind": {
+            "type": "string",
+            "const": "completion",
+            "title": "Sync Kind",
+            "default": "completion"
+          },
+          "is_finished": {
+            "type": "boolean",
+            "const": true,
+            "title": "Is Finished",
+            "default": true
+          },
+          "position_seconds": {
+            "type": "number",
+            "title": "Position Seconds"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "timestamp": {
+            "type": "number",
+            "title": "Timestamp"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "device_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Type",
+            "default": "mobile"
+          },
+          "playback_rate": {
+            "type": "number",
+            "title": "Playback Rate",
+            "default": 1.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_seconds",
+          "duration_seconds",
+          "timestamp",
+          "device_id"
+        ],
+        "title": "PodcastCompletionSyncRequest"
+      },
       "PodcastCurrentListItemResponse": {
         "properties": {
           "episode": {
@@ -16540,6 +17532,240 @@
           "items"
         ],
         "title": "PodcastPlaylistResponse"
+      },
+      "PodcastPositionState": {
+        "properties": {
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          },
+          "position_seconds": {
+            "type": "number",
+            "title": "Position Seconds"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "is_finished": {
+            "type": "boolean",
+            "title": "Is Finished",
+            "default": false
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "server_timestamp": {
+            "type": "number",
+            "title": "Server Timestamp"
+          },
+          "progress_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Version"
+          },
+          "progress_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exists",
+          "position_seconds",
+          "duration_seconds",
+          "server_timestamp"
+        ],
+        "title": "PodcastPositionState"
+      },
+      "PodcastPositionSyncResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "equivalent",
+              "conflict",
+              "ignored"
+            ],
+            "title": "Outcome"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied"
+          },
+          "equivalent": {
+            "type": "boolean",
+            "title": "Equivalent"
+          },
+          "conflict": {
+            "type": "boolean",
+            "title": "Conflict"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PodcastPositionState"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "progress_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "outcome",
+          "applied",
+          "equivalent",
+          "conflict",
+          "state"
+        ],
+        "title": "PodcastPositionSyncResponse"
+      },
+      "PodcastProgressRepairExpectedState": {
+        "properties": {
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          },
+          "progress_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Version"
+          },
+          "position_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Seconds"
+          },
+          "is_finished": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Finished"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exists"
+        ],
+        "title": "PodcastProgressRepairExpectedState"
+      },
+      "PodcastProgressRepairRequest": {
+        "properties": {
+          "sync_kind": {
+            "type": "string",
+            "const": "progress_repair",
+            "title": "Sync Kind",
+            "default": "progress_repair"
+          },
+          "position_seconds": {
+            "type": "number",
+            "title": "Position Seconds"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "device_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Type",
+            "default": "mobile"
+          },
+          "playback_rate": {
+            "type": "number",
+            "title": "Playback Rate",
+            "default": 1.0
+          },
+          "progress_update_policy": {
+            "type": "string",
+            "const": "repair_if_unchanged",
+            "title": "Progress Update Policy",
+            "default": "repair_if_unchanged"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/PodcastProgressRepairExpectedState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_seconds",
+          "duration_seconds",
+          "device_id",
+          "expected"
+        ],
+        "title": "PodcastProgressRepairRequest"
       },
       "PodcastReviewProgressState": {
         "properties": {

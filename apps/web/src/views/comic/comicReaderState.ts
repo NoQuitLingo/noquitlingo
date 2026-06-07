@@ -285,3 +285,111 @@ export const shouldFlushComicProgress = ({
   isHydrated: boolean;
   hasDirtyProgress: boolean;
 }) => isHydrated && hasDirtyProgress;
+
+export interface ComicOcrBBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ComicOcrRenderedRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export const getComicOcrOverlayRect = ({
+  bbox,
+  imageWidth,
+  imageHeight,
+  renderedWidth,
+  renderedHeight,
+  offsetX = 0,
+  offsetY = 0,
+}: {
+  bbox: ComicOcrBBox;
+  imageWidth: number;
+  imageHeight: number;
+  renderedWidth: number;
+  renderedHeight: number;
+  offsetX?: number;
+  offsetY?: number;
+}): ComicOcrRenderedRect | null => {
+  if (
+    !Number.isFinite(imageWidth) ||
+    !Number.isFinite(imageHeight) ||
+    !Number.isFinite(renderedWidth) ||
+    !Number.isFinite(renderedHeight) ||
+    imageWidth <= 0 ||
+    imageHeight <= 0 ||
+    renderedWidth <= 0 ||
+    renderedHeight <= 0 ||
+    bbox.width <= 0 ||
+    bbox.height <= 0
+  ) {
+    return null;
+  }
+
+  const left = Math.max(0, Math.min(imageWidth, bbox.x));
+  const top = Math.max(0, Math.min(imageHeight, bbox.y));
+  const right = Math.max(0, Math.min(imageWidth, bbox.x + bbox.width));
+  const bottom = Math.max(0, Math.min(imageHeight, bbox.y + bbox.height));
+  if (right <= left || bottom <= top) return null;
+
+  const scaleX = renderedWidth / imageWidth;
+  const scaleY = renderedHeight / imageHeight;
+  return {
+    left: offsetX + left * scaleX,
+    top: offsetY + top * scaleY,
+    width: (right - left) * scaleX,
+    height: (bottom - top) * scaleY,
+  };
+};
+
+export const isComicOcrGeometryInteractive = ({
+  coordinateSpace,
+  coordinateUnit,
+  geometryBackprojected,
+  imageWidth,
+  imageHeight,
+  pageWidth,
+  pageHeight,
+  tolerance = 2,
+}: {
+  coordinateSpace?: string | null;
+  coordinateUnit?: string | null;
+  geometryBackprojected?: boolean | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  pageWidth?: number | null;
+  pageHeight?: number | null;
+  tolerance?: number;
+}) => {
+  if (
+    coordinateSpace !== "original_image_pixels" ||
+    coordinateUnit !== "pixel" ||
+    geometryBackprojected !== true ||
+    !Number.isFinite(imageWidth) ||
+    !Number.isFinite(imageHeight) ||
+    Number(imageWidth) <= 0 ||
+    Number(imageHeight) <= 0
+  ) {
+    return false;
+  }
+
+  if (
+    Number.isFinite(pageWidth) &&
+    Math.abs(Number(pageWidth) - Number(imageWidth)) > tolerance
+  ) {
+    return false;
+  }
+  if (
+    Number.isFinite(pageHeight) &&
+    Math.abs(Number(pageHeight) - Number(imageHeight)) > tolerance
+  ) {
+    return false;
+  }
+  return true;
+};

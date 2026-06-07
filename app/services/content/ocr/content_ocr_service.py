@@ -1,0 +1,236 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Literal
+
+from fastapi.concurrency import run_in_threadpool
+
+from app.core.datetime_utils import utc_now
+from app.models.content.content_schemas import (
+    ContentOcrDiagnostics,
+    ContentOcrResponse,
+    ContentOcrResult,
+    ContentOcrTarget,
+    ContentOcrTriggerPolicy,
+    SourceType,
+)
+from app.services.content.comic.comic_asset_service import resolve_indexed_comic_filename
+from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
+from app.services.content.ocr.providers import FakeContentOcrProvider
+from app.services.content_providers.comic.archive_reader import ComicArchiveError
+from app.services.content_providers.comic.provider import ComicProvider
+from app.services.core.source_id import parse_strict_source_id
+
+
+class ContentOcrError(Exception):
+    status_code = 500
+
+
+class ContentOcrBadRequest(ContentOcrError):
+    status_code = 400
+
+
+class ContentOcrNotFound(ContentOcrError):
+    status_code = 404
+
+
+class ContentOcrUnavailable(ContentOcrError):
+    status_code = 503
+
+
+@dataclass(frozen=True)
+class ResolvedComicOcrTarget:
+    source_id: str
+    item_id: str
+    filename: str
+    provider_item_id: str | None
+    page_index: int
+    target: ContentOcrTarget
+
+    @property
+    def asset_path(self) -> str:
+        return f"pages/{self.page_index}"
+
+
+class ContentOcrService:
+    def __init__(
+        self,
+        *,
+        comic_provider_factory: Callable[[], object] = ComicProvider,
+        ocr_provider=None,
+        cache_store: InMemoryContentOcrCacheStore | None = None,
+    ) -> None:
+        self._comic_provider_factory = comic_provider_factory
+        self._ocr_provider = ocr_provider or FakeContentOcrProvider()
+        self._cache_store = cache_store or InMemoryContentOcrCacheStore()
+
+    async def get_status(
+        self,
+        *,
+        source_id: str,
+        target: ContentOcrTarget,
+        user_id: str,
+        db,
+    ) -> ContentOcrResponse:
+        _ = user_id
+        resolved = await self._resolve_comic_target(source_id, target, db)
+        cached = await self._cache_store.get(self._cache_key(resolved))
+        if cached is not None:
+            return ContentOcrResponse(
+                status=cached.status,
+                source_id=resolved.source_id,
+                target=resolved.target,
+                result=cached,
+            )
+        return ContentOcrResponse(
+            status="missing",
+            source_id=resolved.source_id,
+            target=resolved.target,
+        )
+
+    async def scan(
+        self,
+        *,
+        source_id: str,
+        target: ContentOcrTarget,
+        trigger: Literal[
+            "manual_current_target",
+            "on_overlay_enabled",
+            "prefetch_adjacent",
+            "manual_item_batch",
+        ],
+        user_id: str,
+        db,
+    ) -> ContentOcrResponse:
+        _ = user_id
+        if trigger != "manual_current_target":
+            raise ContentOcrBadRequest("Only current-target OCR scans are available in v1")
+        resolved = await self._resolve_comic_target(source_id, target, db)
+        cache_key = self._cache_key(resolved)
+        cached = await self._cache_store.get(cache_key)
+        if cached is not None:
+            return ContentOcrResponse(
+                status=cached.status,
+                source_id=resolved.source_id,
+                target=resolved.target,
+                result=cached,
+            )
+
+        provider = self._comic_provider_factory()
+        try:
+            image_bytes, media_type = await run_in_threadpool(
+                provider.get_image,
+                resolved.filename,
+                resolved.asset_path,
+                item_id=resolved.provider_item_id,
+            )
+        except (ComicArchiveError, FileNotFoundError, ValueError) as exc:
+            raise ContentOcrBadRequest(str(exc)) from exc
+
+        provider_result = await self._ocr_provider.scan_image(
+            image_bytes,
+            media_type,
+            language_hint=None,
+            mode="ocr",
+        )
+        result_status = "ready" if provider_result.regions else "no_text"
+        result = ContentOcrResult(
+            source_type=SourceType.COMIC.value,
+            source_id=resolved.source_id,
+            target=resolved.target,
+            status=result_status,
+            image_width=provider_result.image_width,
+            image_height=provider_result.image_height,
+            engine_signature=provider_result.engine_signature,
+            normalization_signature="content-ocr-normalizer:v1",
+            generated_at=utc_now(),
+            trigger_policy=ContentOcrTriggerPolicy(
+                default="manual_current_target",
+                allowed=["manual_current_target"],
+                phase2_allowed=["manual_item_batch"],
+            ),
+            source_context={
+                "source_type": SourceType.COMIC.value,
+                "source_id": resolved.source_id,
+                "anchor": {"kind": "page", "index": resolved.page_index},
+            },
+            diagnostics=ContentOcrDiagnostics(
+                latency_ms=provider_result.latency_ms,
+                dropped_invalid_region_count=0,
+                truncated=False,
+            ),
+            preprocessing_applied=provider_result.preprocessing_applied,
+            transform_history=provider_result.transform_history,
+            regions=provider_result.regions,
+        )
+        await self._cache_store.set(cache_key, result)
+        return ContentOcrResponse(
+            status=result_status,
+            source_id=resolved.source_id,
+            target=resolved.target,
+            result=result,
+        )
+
+    async def _resolve_comic_target(
+        self,
+        source_id: str,
+        target: ContentOcrTarget,
+        db,
+    ) -> ResolvedComicOcrTarget:
+        parsed = parse_strict_source_id(source_id)
+        if parsed is None:
+            raise ContentOcrBadRequest("Invalid source_id format")
+        if parsed.source_type != SourceType.COMIC.value:
+            raise ContentOcrBadRequest("Content OCR v1 supports comic targets only")
+        if parsed.unit_index != 0:
+            raise ContentOcrBadRequest("Comic OCR targets require unit index 0")
+        if target.kind != "page":
+            raise ContentOcrBadRequest("Content OCR v1 supports page targets only")
+
+        try:
+            page_index = int(target.id)
+        except (TypeError, ValueError) as exc:
+            raise ContentOcrBadRequest("Comic OCR page target id must be an integer") from exc
+        if page_index < 0:
+            raise ContentOcrBadRequest("Comic OCR page target id must be non-negative")
+        if target.index is not None and target.index != page_index:
+            raise ContentOcrBadRequest("Comic OCR target id/index mismatch")
+
+        provider = self._comic_provider_factory()
+        resolved_filename = await resolve_indexed_comic_filename(
+            db,
+            item_id=parsed.item_id,
+            provider=provider,
+        )
+        if resolved_filename is None:
+            if hasattr(db, "execute"):
+                raise ContentOcrNotFound("Comic not found or not accessible")
+            resolved_filename = await run_in_threadpool(
+                provider.resolve_item_reference,
+                parsed.item_id,
+            )
+        if not resolved_filename:
+            raise ContentOcrNotFound("Comic not found or not accessible")
+
+        normalized_target = ContentOcrTarget(
+            kind="page",
+            id=str(page_index),
+            index=page_index,
+            label=f"Page {page_index + 1}",
+        )
+        provider_item_id = parsed.item_id if parsed.item_id != resolved_filename else None
+        return ResolvedComicOcrTarget(
+            source_id=f"comic:{parsed.item_id}:0",
+            item_id=parsed.item_id,
+            filename=resolved_filename,
+            provider_item_id=provider_item_id,
+            page_index=page_index,
+            target=normalized_target,
+        )
+
+    def _cache_key(self, resolved: ResolvedComicOcrTarget) -> str:
+        return self._cache_store.build_key(
+            source_id=resolved.source_id,
+            target_kind=resolved.target.kind,
+            target_id=resolved.target.id,
+        )
