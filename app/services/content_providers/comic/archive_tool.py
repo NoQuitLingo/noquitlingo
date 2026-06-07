@@ -7,7 +7,7 @@ import re
 import shutil
 
 
-ARCHIVE_TOOL_NAMES = ("7z", "7zz", "7za", "7z.exe", "7zz.exe", "7za.exe")
+ARCHIVE_TOOL_NAMES = ("7zz", "7z", "7z.exe", "7zz.exe", "7za", "7za.exe")
 
 
 @dataclass(frozen=True)

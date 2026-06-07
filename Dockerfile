@@ -138,6 +138,8 @@ ARG INSTALL_EBOOK_CONVERT=true
 # Debian Bookworm's p7zip-full package provides /usr/bin/7z with Rar/Rar5 support.
 # The 7zip package alone installs /usr/bin/7zz without RAR support in Bookworm.
 ARG INSTALL_COMIC_ARCHIVE_TOOL=true
+ARG SEVEN_ZIP_VERSION=2601
+ARG SEVEN_ZIP_URL=https://github.com/ip7z/7zip/releases/download/26.01/7z${SEVEN_ZIP_VERSION}-linux-x64.tar.xz
 ARG APT_MIRROR=default
 ARG APT_FORCE_IPV4=true
 ARG HTTP_PROXY=
@@ -169,7 +171,7 @@ RUN set -eux; \
     apt-get $apt_args update; \
     pkgs="curl"; \
     if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-2"; fi; \
-    if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full"; fi; \
+    if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
       pkgs="$pkgs calibre-bin fonts-liberation2 libjpeg-turbo-progs libjxr-tools optipng poppler-utils python3-apsw python3-bs4 python3-chm python3-css-parser python3-cssselect python3-dateutil python3-feedparser python3-html2text python3-html5-parser python3-html5lib python3-jeepney python3-lxml python3-markdown python3-mechanize python3-msgpack python3-netifaces python3-pil python3-pkg-resources python3-py7zr python3-pycryptodome python3-pygments python3-pyparsing python3-pyqt6 python3-pyqt6.qtsvg python3-regex python3-routes python3-zeroconf xdg-utils"; \
     fi; \
@@ -181,7 +183,18 @@ RUN set -eux; \
       rm -rf /usr/lib/x86_64-linux-gnu/dri /usr/lib/x86_64-linux-gnu/libLLVM-15.so* /usr/lib/x86_64-linux-gnu/libz3.so*; \
     fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then \
-      archive_tool="$(command -v 7z || command -v 7zz || command -v 7za || true)"; \
+      official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/26.01/7z2601-linux-x64.tar.xz}"; \
+      curl -fsSL "$official_7z_url" -o /tmp/7z.tar.xz || true; \
+      if [ -f /tmp/7z.tar.xz ] && [ -s /tmp/7z.tar.xz ]; then \
+        mkdir -p /tmp/7z-install; \
+        tar -xJf /tmp/7z.tar.xz -C /tmp/7z-install || true; \
+        if [ -f /tmp/7z-install/7zz ]; then \
+          cp /tmp/7z-install/7zz /usr/local/bin/7zz; \
+          chmod +x /usr/local/bin/7zz; \
+        fi; \
+        rm -rf /tmp/7z-install /tmp/7z.tar.xz; \
+      fi; \
+      archive_tool="$(command -v 7zz || command -v 7z || command -v 7za || true)"; \
       test -n "$archive_tool"; \
       "$archive_tool" i > /tmp/comic-archive-tool-info.txt; \
       grep -qiE '(^|[[:space:]])Rar([[:space:]]|$)' /tmp/comic-archive-tool-info.txt; \
