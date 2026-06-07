@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import StudyTimeChart from "./StudyTimeChart";
@@ -30,5 +30,40 @@ describe("StudyTimeChart", () => {
     expect(container.querySelector(".overflow-x-auto")).toHaveClass(
       "no-scrollbar",
     );
+  });
+
+  it("keeps long tooltip labels separated from values", () => {
+    render(
+      <StudyTimeChart
+        dailyData={[
+          {
+            date: "2026-06-07",
+            total: 333 * 60,
+            reading: 0,
+            visual_reading: 3 * 60,
+            sentence_study: 0,
+            voice: 0,
+            review: 0,
+            podcast: 330 * 60,
+            podcast_normal: 330 * 60,
+            podcast_intensive: 0,
+          } as any,
+        ]}
+      />,
+    );
+
+    fireEvent.mouseEnter(
+      screen.getByRole("button", { name: /view study details/i }),
+    );
+
+    const tooltipLabel = screen
+      .getAllByText("Podcast Intensive")
+      .find((node) => node.closest('[aria-hidden="true"]'));
+    const tooltipValue = screen
+      .getAllByText("0m")
+      .find((node) => node.closest('[aria-hidden="true"]'));
+
+    expect(tooltipLabel?.closest("div")).toHaveClass("gap-3");
+    expect(tooltipValue).toHaveClass("tabular-nums");
   });
 });

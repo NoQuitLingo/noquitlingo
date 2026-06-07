@@ -46,6 +46,11 @@ const getPodcastNormalSeconds = (day: DailyStudyItem) =>
 const getPodcastIntensiveSeconds = (day: DailyStudyItem) =>
   day.podcast_intensive ?? 0;
 
+const TOOLTIP_ROW_CLASS =
+  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3";
+const TOOLTIP_LABEL_CLASS = "min-w-0 whitespace-nowrap";
+const TOOLTIP_VALUE_CLASS = "text-right tabular-nums";
+
 const StudyTimeTooltip = ({
   day,
   position,
@@ -58,43 +63,61 @@ const StudyTimeTooltip = ({
     className="hidden md:block fixed z-[9999] -translate-x-1/2 pointer-events-none"
     style={{ left: position.left, top: position.top }}
   >
-    <div className="bg-surface-card backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
+    <div className="bg-surface-card backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[176px]">
       <div className="font-bold text-action-primary-bg mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
         {day.label || day.date}
       </div>
       <div className="space-y-1.5 font-mono">
-        <div className="flex justify-between items-center text-text-primary font-bold">
-          <span>TOTAL</span>
-          <span>{Math.round(day.total / 60)}m</span>
+        <div className={`${TOOLTIP_ROW_CLASS} text-text-primary font-bold`}>
+          <span className={TOOLTIP_LABEL_CLASS}>TOTAL</span>
+          <span className={TOOLTIP_VALUE_CLASS}>
+            {Math.round(day.total / 60)}m
+          </span>
         </div>
         <div className="h-px bg-border w-full" />
-        <div className="flex justify-between text-data-studyTime-reading">
-          <span>Reading</span>
-          <span>{Math.round(day.reading / 60)}m</span>
+        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-reading`}>
+          <span className={TOOLTIP_LABEL_CLASS}>Reading</span>
+          <span className={TOOLTIP_VALUE_CLASS}>
+            {Math.round(day.reading / 60)}m
+          </span>
         </div>
-        <div className="flex justify-between text-data-studyTime-sentence">
-          <span>Sentence</span>
-          <span>{Math.round(day.sentence_study / 60)}m</span>
+        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-sentence`}>
+          <span className={TOOLTIP_LABEL_CLASS}>Sentence</span>
+          <span className={TOOLTIP_VALUE_CLASS}>
+            {Math.round(day.sentence_study / 60)}m
+          </span>
         </div>
-        <div className="flex justify-between text-data-studyTime-visual">
-          <span>Visual</span>
-          <span>{Math.round((day.visual_reading || 0) / 60)}m</span>
+        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-visual`}>
+          <span className={TOOLTIP_LABEL_CLASS}>Visual</span>
+          <span className={TOOLTIP_VALUE_CLASS}>
+            {Math.round((day.visual_reading || 0) / 60)}m
+          </span>
         </div>
-        <div className="flex justify-between text-data-studyTime-voice">
-          <span>Voice</span>
-          <span>{Math.round(day.voice / 60)}m</span>
+        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-voice`}>
+          <span className={TOOLTIP_LABEL_CLASS}>Voice</span>
+          <span className={TOOLTIP_VALUE_CLASS}>
+            {Math.round(day.voice / 60)}m
+          </span>
         </div>
-        <div className="flex justify-between text-data-studyTime-review">
-          <span>Review</span>
-          <span>{Math.round((day.review || 0) / 60)}m</span>
+        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-review`}>
+          <span className={TOOLTIP_LABEL_CLASS}>Review</span>
+          <span className={TOOLTIP_VALUE_CLASS}>
+            {Math.round((day.review || 0) / 60)}m
+          </span>
         </div>
-        <div className="flex justify-between text-data-studyTime-podcast">
-          <span>Podcast Normal</span>
-          <span>{Math.round(getPodcastNormalSeconds(day) / 60)}m</span>
+        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-podcast`}>
+          <span className={TOOLTIP_LABEL_CLASS}>Podcast Normal</span>
+          <span className={TOOLTIP_VALUE_CLASS}>
+            {Math.round(getPodcastNormalSeconds(day) / 60)}m
+          </span>
         </div>
-        <div className="flex justify-between text-data-studyTime-podcastIntensive">
-          <span>Podcast Intensive</span>
-          <span>{Math.round(getPodcastIntensiveSeconds(day) / 60)}m</span>
+        <div
+          className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-podcastIntensive`}
+        >
+          <span className={TOOLTIP_LABEL_CLASS}>Podcast Intensive</span>
+          <span className={TOOLTIP_VALUE_CLASS}>
+            {Math.round(getPodcastIntensiveSeconds(day) / 60)}m
+          </span>
         </div>
       </div>
     </div>
