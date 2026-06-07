@@ -90,7 +90,13 @@ vi.mock("../api/podcast", () => ({
 }));
 
 vi.mock("../components/layout/AppTopNav", () => ({
-  default: () => <nav aria-label="Primary navigation" />,
+  default: ({ onHomeClick }: { onHomeClick: () => void }) => (
+    <nav aria-label="Primary navigation">
+      <button type="button" onClick={onHomeClick}>
+        Home
+      </button>
+    </nav>
+  ),
 }));
 
 vi.mock("./navDashboard/podcastRoutePreload", () => ({
@@ -270,6 +276,62 @@ describe("NavDashboard behavior", () => {
     );
     expect(cover).toHaveAttribute("loading", "eager");
     expect(cover).toHaveAttribute("fetchpriority", "high");
+  });
+
+  it("reloads home data before showing stale continue covers when returning home", async () => {
+    const user = userEvent.setup();
+    const windowScrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    const reloadContinue = createDeferred<{ items: unknown[] }>();
+    navMocks.getContinueItems
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: "continue-with-stale-cover",
+            source_type: "epub",
+            content_id: "atlantic",
+            source_id: "epub:065eafb32f935ab9:0",
+            mode: "reading",
+            title: "Atlantic March 2026",
+            chapter_title: "Chapter 1",
+            progress_percent: 12,
+            path: "/reading?source_id=epub%3A065eafb32f935ab9%3A0",
+            cover_image_url:
+              "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=stale-cover.jpg",
+          },
+        ],
+      })
+      .mockReturnValueOnce(reloadContinue.promise);
+
+    const { container } = render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Atlantic March 2026");
+    expect(
+      container.querySelector<HTMLImageElement>('img[src*="stale-cover"]'),
+    ).not.toBeNull();
+
+    await user.click(
+      screen.getByRole("button", { name: /Reading Sources/i }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Home" }));
+
+    expect(navMocks.getContinueItems).toHaveBeenCalledTimes(2);
+    expect(
+      screen.getByRole("status", { name: /loading home dashboard/i }),
+    ).toBeVisible();
+    expect(
+      container.querySelector<HTMLImageElement>('img[src*="stale-cover"]'),
+    ).toBeNull();
+    windowScrollTo.mockRestore();
   });
 
   it("prioritizes the first reading collection cover on direct collection load", async () => {
