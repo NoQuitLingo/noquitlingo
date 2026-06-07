@@ -21,6 +21,8 @@ interface DailyStudyItem {
   voice: number;
   review?: number;
   podcast?: number;
+  podcast_normal?: number;
+  podcast_intensive?: number;
 }
 
 /**
@@ -37,6 +39,12 @@ interface StudyTimeTooltipState {
   left: number;
   top: number;
 }
+
+const getPodcastNormalSeconds = (day: DailyStudyItem) =>
+  day.podcast_normal ?? day.podcast ?? 0;
+
+const getPodcastIntensiveSeconds = (day: DailyStudyItem) =>
+  day.podcast_intensive ?? 0;
 
 const StudyTimeTooltip = ({
   day,
@@ -81,8 +89,12 @@ const StudyTimeTooltip = ({
           <span>{Math.round((day.review || 0) / 60)}m</span>
         </div>
         <div className="flex justify-between text-data-studyTime-podcast">
-          <span>Podcast</span>
-          <span>{Math.round((day.podcast || 0) / 60)}m</span>
+          <span>Podcast Normal</span>
+          <span>{Math.round(getPodcastNormalSeconds(day) / 60)}m</span>
+        </div>
+        <div className="flex justify-between text-data-studyTime-podcastIntensive">
+          <span>Podcast Intensive</span>
+          <span>{Math.round(getPodcastIntensiveSeconds(day) / 60)}m</span>
         </div>
       </div>
     </div>
@@ -239,7 +251,13 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                     <div
                       className="w-full bg-data-studyTime-podcast"
                       style={{
-                        height: `${((d.podcast || 0) / safeTotal) * 100}%`,
+                        height: `${(getPodcastNormalSeconds(d) / safeTotal) * 100}%`,
+                      }}
+                    ></div>
+                    <div
+                      className="w-full bg-data-studyTime-podcastIntensive"
+                      style={{
+                        height: `${(getPodcastIntensiveSeconds(d) / safeTotal) * 100}%`,
                       }}
                     ></div>
                   </div>
@@ -291,8 +309,14 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
               <span>{Math.round((activeDay.review || 0) / 60)}m</span>
             </div>
             <div className="flex items-center justify-between text-data-studyTime-podcast">
-              <span>Podcast</span>
-              <span>{Math.round((activeDay.podcast || 0) / 60)}m</span>
+              <span>Podcast Normal</span>
+              <span>{Math.round(getPodcastNormalSeconds(activeDay) / 60)}m</span>
+            </div>
+            <div className="flex items-center justify-between text-data-studyTime-podcastIntensive">
+              <span>Podcast Intensive</span>
+              <span>
+                {Math.round(getPodcastIntensiveSeconds(activeDay) / 60)}m
+              </span>
             </div>
           </div>
         </div>
@@ -331,7 +355,13 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
         <div className="flex items-center gap-2">
           <div className="w-3 h-3 bg-data-studyTime-podcast"></div>
           <span className="text-text-muted uppercase tracking-wide">
-            Podcast
+            Podcast Normal
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 bg-data-studyTime-podcastIntensive"></div>
+          <span className="text-text-muted uppercase tracking-wide">
+            Podcast Intensive
           </span>
         </div>
       </div>

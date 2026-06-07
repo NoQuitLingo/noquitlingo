@@ -431,12 +431,13 @@
   --color-data-series-6-rgb: 86 180 233;
   --color-data-series-7-rgb: 240 228 66;
   --color-data-series-8-rgb: 0 0 0;
-  --color-data-studyTime-reading-rgb: 0 114 178;
+  --color-data-studyTime-reading-rgb: 202 138 4;
   --color-data-studyTime-sentence-rgb: 0 158 115;
   --color-data-studyTime-visual-rgb: 213 94 0;
   --color-data-studyTime-voice-rgb: 204 121 167;
   --color-data-studyTime-review-rgb: 230 159 0;
   --color-data-studyTime-podcast-rgb: 86 180 233;
+  --color-data-studyTime-podcastIntensive-rgb: 0 114 178;
   --color-data-positive-rgb: 22 163 74;
   --color-data-negative-rgb: 220 38 38;
   --color-data-neutral-rgb: 107 114 128;

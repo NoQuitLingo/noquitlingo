@@ -199,7 +199,9 @@ describe("StatsScreen", () => {
           sentence_study: 180,
           voice: 60,
           review: 60,
-          podcast: 0,
+          podcast: 180,
+          podcast_normal: 60,
+          podcast_intensive: 120,
         },
       ],
       podcast_channels: [],
@@ -221,8 +223,8 @@ describe("StatsScreen", () => {
     );
     expect(csv).toBe(
       [
-        "Period,Total (min),Reading (min),Visual Reading (min),Sentence (min),Voice (min),Review (min),Podcast (min)",
-        "Today,12,5,2,3,1,1,0",
+        "Period,Total (min),Reading (min),Visual Reading (min),Sentence (min),Voice (min),Review (min),Podcast Normal (min),Podcast Intensive (min)",
+        "Today,12,5,2,3,1,1,1,2",
       ].join("\n"),
     );
     expect(options).toEqual({ encoding: "utf8" });

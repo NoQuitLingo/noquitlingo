@@ -44,6 +44,8 @@ interface DailyStudyEntry {
   voice: number;
   review?: number;
   podcast?: number;
+  podcast_normal?: number;
+  podcast_intensive?: number;
 }
 
 interface StudyTimeDetailData {
@@ -323,7 +325,8 @@ const PerformanceReport = () => {
                           "Sentence (min)",
                           "Voice (min)",
                           "Review (min)",
-                          "Podcast (min)",
+                          "Podcast Normal (min)",
+                          "Podcast Intensive (min)",
                         ];
                         const rows = data.map((d) => [
                           d.label || d.date,
@@ -333,7 +336,8 @@ const PerformanceReport = () => {
                           Math.round(d.sentence_study / 60),
                           Math.round(d.voice / 60),
                           Math.round((d.review || 0) / 60),
-                          Math.round((d.podcast || 0) / 60),
+                          Math.round(((d.podcast_normal ?? d.podcast) || 0) / 60),
+                          Math.round((d.podcast_intensive || 0) / 60),
                         ]);
                         const csv = [
                           headers.join(","),

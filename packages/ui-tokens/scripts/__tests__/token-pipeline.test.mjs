@@ -540,6 +540,49 @@ test("semantic color taxonomy uses V2 namespaces", async () => {
   }
 });
 
+test("study-time podcast colors preserve normal color and swap intensive with reading", async () => {
+  const model = await loadTokenModel();
+  const generatedFiles = buildGeneratedFiles(model);
+
+  assert.equal(
+    model.byName.get("color.data.studyTime.reading")?.value,
+    "{color.hue.yellow.600}",
+  );
+  assert.equal(
+    model.byName.get("color.data.studyTime.podcast")?.value,
+    "{color.hue.okabeIto.skyBlue}",
+  );
+  assert.equal(
+    model.byName.get("color.data.studyTime.podcastIntensive")?.value,
+    "{color.hue.okabeIto.blue}",
+  );
+  assert.ok(contrastRatio("#0072b2", "#ffffff") >= 4.5);
+  assert.match(
+    generatedFiles.get("css/variables.css"),
+    /--color-data-studyTime-reading: #ca8a04;/,
+  );
+  assert.match(
+    generatedFiles.get("css/variables.css"),
+    /--color-data-studyTime-podcast: #56b4e9;/,
+  );
+  assert.match(
+    generatedFiles.get("css/variables.css"),
+    /--color-data-studyTime-podcastIntensive: #0072b2;/,
+  );
+  assert.match(
+    generatedFiles.get("rn/index.js"),
+    /studyTimeReading: "#ca8a04"/,
+  );
+  assert.match(
+    generatedFiles.get("rn/index.js"),
+    /studyTimePodcast: "#56b4e9"/,
+  );
+  assert.match(
+    generatedFiles.get("rn/index.js"),
+    /studyTimePodcastIntensive: "#0072b2"/,
+  );
+});
+
 test("generated files include web, tailwind, rn, nativewind, and docs outputs", async () => {
   const model = await loadTokenModel();
   const generatedFiles = buildGeneratedFiles(model);
@@ -752,6 +795,35 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
 
 function token($value, $type = "color") {
   return { $value, $type };
+}
+
+function contrastRatio(foreground, background) {
+  const fg = relativeLuminance(hexToRgb(foreground));
+  const bg = relativeLuminance(hexToRgb(background));
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function relativeLuminance([r, g, b]) {
+  return [r, g, b]
+    .map((channel) => {
+      const value = channel / 255;
+      return value <= 0.03928
+        ? value / 12.92
+        : ((value + 0.055) / 1.055) ** 2.4;
+    })
+    .reduce(
+      (sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index],
+      0,
+    );
+}
+
+function hexToRgb(hex) {
+  const normalized = hex.replace("#", "");
+  return [0, 2, 4].map((offset) =>
+    Number.parseInt(normalized.slice(offset, offset + 2), 16),
+  );
 }
 
 async function createFixtureTokenRoot(options = {}) {

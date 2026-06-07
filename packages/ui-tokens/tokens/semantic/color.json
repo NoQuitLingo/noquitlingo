@@ -176,12 +176,13 @@
         "8": { "$value": "{color.hue.okabeIto.black}", "$type": "color" }
       },
       "studyTime": {
-        "reading": { "$value": "{color.hue.okabeIto.blue}", "$type": "color" },
+        "reading": { "$value": "{color.hue.yellow.600}", "$type": "color" },
         "sentence": { "$value": "{color.hue.okabeIto.green}", "$type": "color" },
         "visual": { "$value": "{color.hue.okabeIto.vermillion}", "$type": "color" },
         "voice": { "$value": "{color.hue.okabeIto.purple}", "$type": "color" },
         "review": { "$value": "{color.hue.okabeIto.orange}", "$type": "color" },
-        "podcast": { "$value": "{color.hue.okabeIto.skyBlue}", "$type": "color" }
+        "podcast": { "$value": "{color.hue.okabeIto.skyBlue}", "$type": "color" },
+        "podcastIntensive": { "$value": "{color.hue.okabeIto.blue}", "$type": "color" }
       },
       "positive": { "$value": "{color.hue.green.600}", "$type": "color" },
       "negative": { "$value": "{color.hue.red.600}", "$type": "color" },

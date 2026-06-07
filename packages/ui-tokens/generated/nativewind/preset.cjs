@@ -125,7 +125,8 @@ module.exports = {
             visual: "rgb(var(--color-data-studyTime-visual-rgb) / <alpha-value>)",
             voice: "rgb(var(--color-data-studyTime-voice-rgb) / <alpha-value>)",
             review: "rgb(var(--color-data-studyTime-review-rgb) / <alpha-value>)",
-            podcast: "rgb(var(--color-data-studyTime-podcast-rgb) / <alpha-value>)"
+            podcast: "rgb(var(--color-data-studyTime-podcast-rgb) / <alpha-value>)",
+            podcastIntensive: "rgb(var(--color-data-studyTime-podcastIntensive-rgb) / <alpha-value>)"
           },
           positive: "rgb(var(--color-data-positive-rgb) / <alpha-value>)",
           negative: "rgb(var(--color-data-negative-rgb) / <alpha-value>)",

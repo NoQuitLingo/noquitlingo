@@ -7688,8 +7688,8 @@ export const tokens = [
       "reading"
     ],
     type: "color",
-    value: "{color.hue.okabeIto.blue}",
-    resolvedValue: "#0072b2",
+    value: "{color.hue.yellow.600}",
+    resolvedValue: "#ca8a04",
     description: "",
     extensions: {}
   },
@@ -7760,6 +7760,20 @@ export const tokens = [
     type: "color",
     value: "{color.hue.okabeIto.skyBlue}",
     resolvedValue: "#56b4e9",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-data-studyTime-podcastIntensive",
+    path: [
+      "color",
+      "data",
+      "studyTime",
+      "podcastIntensive"
+    ],
+    type: "color",
+    value: "{color.hue.okabeIto.blue}",
+    resolvedValue: "#0072b2",
     description: "",
     extensions: {}
   },

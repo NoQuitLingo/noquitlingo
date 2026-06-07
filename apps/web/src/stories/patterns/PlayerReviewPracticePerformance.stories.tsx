@@ -576,7 +576,9 @@ const studyTimeData = Array.from({ length: 18 }, (_, index) => {
   const day = index + 1;
   const reading = (index % 4) * 420;
   const sentence = (index % 5) * 300;
-  const podcast = index % 3 === 0 ? 900 : 240;
+  const podcastNormal = index % 3 === 0 ? 540 : 180;
+  const podcastIntensive = index % 4 === 0 ? 360 : 60;
+  const podcast = podcastNormal + podcastIntensive;
   const review = index % 2 === 0 ? 180 : 60;
   const voice = index % 6 === 0 ? 600 : 120;
   const visual = index % 7 === 0 ? 360 : 0;
@@ -590,6 +592,8 @@ const studyTimeData = Array.from({ length: 18 }, (_, index) => {
     voice,
     review,
     podcast,
+    podcast_normal: podcastNormal,
+    podcast_intensive: podcastIntensive,
   };
 });
 
@@ -602,7 +606,9 @@ const contributionData = Array.from({ length: 42 }, (_, index) => {
     sentence_study: ((index * 5) % 14) * 60,
     voice: ((index * 2) % 8) * 60,
     review: ((index * 4) % 9) * 60,
-    podcast: ((index * 6) % 20) * 60,
+    podcast_normal: ((index * 4) % 12) * 60,
+    podcast_intensive: ((index * 2) % 8) * 60,
+    podcast: (((index * 4) % 12) + ((index * 2) % 8)) * 60,
   };
 });
 

@@ -42,7 +42,9 @@ const dailyTrendData: DailyStudyEntry[] = Array.from({ length: 14 }).map(
     const sentenceStudy = (5 + (index % 3) * 4) * 60;
     const voice = (index % 5) * 2 * 60;
     const review = (index % 2) * 6 * 60;
-    const podcast = (index % 4) * 7 * 60;
+    const podcastNormal = (index % 4) * 4 * 60;
+    const podcastIntensive = (index % 3) * 3 * 60;
+    const podcast = podcastNormal + podcastIntensive;
     const visualReading = (index % 3) * 3 * 60;
 
     return {
@@ -55,6 +57,8 @@ const dailyTrendData: DailyStudyEntry[] = Array.from({ length: 14 }).map(
       voice,
       review,
       podcast,
+      podcast_normal: podcastNormal,
+      podcast_intensive: podcastIntensive,
     };
   },
 );
@@ -71,6 +75,8 @@ const heatmapData: DailyStudyEntry[] = [
     sentence_study: total * 0.22,
     voice: total * 0.08,
     review: total * 0.1,
+    podcast_normal: total * 0.1,
+    podcast_intensive: total * 0.05,
     podcast: total * 0.15,
   };
 });

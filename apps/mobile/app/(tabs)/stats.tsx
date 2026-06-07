@@ -89,7 +89,8 @@ const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
     "Sentence (min)",
     "Voice (min)",
     "Review (min)",
-    "Podcast (min)",
+    "Podcast Normal (min)",
+    "Podcast Intensive (min)",
   ];
   const rows = dailyData.map((d) => [
     d.label || d.date,
@@ -99,7 +100,8 @@ const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
     Math.round(d.sentence_study / 60),
     Math.round(d.voice / 60),
     Math.round((d.review || 0) / 60),
-    Math.round((d.podcast || 0) / 60),
+    Math.round(((d.podcast_normal ?? d.podcast) || 0) / 60),
+    Math.round((d.podcast_intensive || 0) / 60),
   ]);
 
   return [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");

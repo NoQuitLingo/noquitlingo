@@ -37,6 +37,8 @@ export interface DailyStudyEntry {
   voice: number;
   review?: number;
   podcast?: number;
+  podcast_normal?: number;
+  podcast_intensive?: number;
 }
 
 export interface PodcastChannelEntry {
@@ -59,6 +61,7 @@ export const CHART_COLORS = {
   sentence: colorTokens.data.studyTimeSentence,
   voice: colorTokens.data.studyTimeVoice,
   podcast: colorTokens.data.studyTimePodcast,
+  podcastIntensive: colorTokens.data.studyTimePodcastIntensive,
   visual: colorTokens.data.studyTimeVisual,
 };
 
@@ -123,6 +126,12 @@ const formatSeconds = (seconds: number): string => {
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${minutes}m`;
 };
+
+const getPodcastNormalSeconds = (day: DailyStudyEntry) =>
+  day.podcast_normal ?? day.podcast ?? 0;
+
+const getPodcastIntensiveSeconds = (day: DailyStudyEntry) =>
+  day.podcast_intensive ?? 0;
 
 const getContributionLevel = (totalSeconds: number): 0 | 1 | 2 | 3 | 4 => {
   const minutes = Math.max(0, Math.round(totalSeconds / 60));
@@ -313,8 +322,14 @@ export const DailyTrendChart = ({
                     />
                     <View
                       style={{
-                        height: `${((d.podcast || 0) / safeTotal) * 100}%`,
+                        height: `${(getPodcastNormalSeconds(d) / safeTotal) * 100}%`,
                         backgroundColor: CHART_COLORS.podcast,
+                      }}
+                    />
+                    <View
+                      style={{
+                        height: `${(getPodcastIntensiveSeconds(d) / safeTotal) * 100}%`,
+                        backgroundColor: CHART_COLORS.podcastIntensive,
                       }}
                     />
                   </View>
@@ -345,7 +360,16 @@ export const DailyTrendChart = ({
               ["Voice", activeDay.voice, CHART_COLORS.voice],
               ["Visual", activeDay.visual_reading || 0, CHART_COLORS.visual],
               ["Review", activeDay.review || 0, CHART_COLORS.review],
-              ["Podcast", activeDay.podcast || 0, CHART_COLORS.podcast],
+              [
+                "Podcast Normal",
+                getPodcastNormalSeconds(activeDay),
+                CHART_COLORS.podcast,
+              ],
+              [
+                "Podcast Intensive",
+                getPodcastIntensiveSeconds(activeDay),
+                CHART_COLORS.podcastIntensive,
+              ],
             ].map(([label, seconds, color]) => (
               <View
                 key={String(label)}
@@ -370,7 +394,8 @@ export const DailyTrendChart = ({
           { label: "Visual", color: CHART_COLORS.visual },
           { label: "Voice", color: CHART_COLORS.voice },
           { label: "Review", color: CHART_COLORS.review },
-          { label: "Podcast", color: CHART_COLORS.podcast },
+          { label: "Podcast Normal", color: CHART_COLORS.podcast },
+          { label: "Podcast Intensive", color: CHART_COLORS.podcastIntensive },
         ].map((legend) => (
           <View key={legend.label} className="flex-row items-center gap-1.5">
             <View

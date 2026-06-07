@@ -489,6 +489,7 @@ export const tokenPaths = [
   "color.data.studyTime.voice",
   "color.data.studyTime.review",
   "color.data.studyTime.podcast",
+  "color.data.studyTime.podcastIntensive",
   "color.data.positive",
   "color.data.negative",
   "color.data.neutral",

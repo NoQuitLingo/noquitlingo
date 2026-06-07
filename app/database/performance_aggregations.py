@@ -236,6 +236,8 @@ _STUDY_TIME_FIELDS = (
     "visual_reading",
     "voice",
     "review",
+    "podcast_normal",
+    "podcast_intensive",
     "podcast",
     "total",
 )
@@ -292,6 +294,44 @@ def _day_trunc_tz(user_tz: str, col):
     # Study-time event columns are TIMESTAMPTZ; timezone(tz, col) returns the
     # user's local wall-clock timestamp for correct local-day bucketing.
     return func.date_trunc("day", func.timezone(user_tz, col))
+
+
+def _result_row_value(row, attr: str, index: int, default=None):
+    value = getattr(row, attr, None)
+    if value is not None:
+        return value
+    try:
+        return row[index]
+    except (IndexError, KeyError, TypeError):
+        return default
+
+
+def _normalize_podcast_listening_mode(mode: Any) -> str:
+    return "intensive" if str(mode or "").lower() == "intensive" else "normal"
+
+
+def _add_podcast_day_seconds(
+    row,
+    *,
+    podcast_normal_days: dict[str, int],
+    podcast_intensive_days: dict[str, int],
+):
+    day = _result_row_value(row, "day", 0)
+    if day is None:
+        return
+
+    raw_mode = _result_row_value(row, "listening_mode", 1, "normal")
+    mode = _normalize_podcast_listening_mode(raw_mode)
+    seconds_index = 2 if isinstance(raw_mode, str) else 1
+    seconds = int(_result_row_value(row, "total_seconds", seconds_index, 0) or 0)
+    day_key = day.date().isoformat()
+
+    if mode == "intensive":
+        podcast_intensive_days[day_key] = (
+            podcast_intensive_days.get(day_key, 0) + seconds
+        )
+    else:
+        podcast_normal_days[day_key] = podcast_normal_days.get(day_key, 0) + seconds
 
 
 async def fetch_daily_study_data(
@@ -399,7 +439,10 @@ async def fetch_daily_study_data(
     podcast_v1_stmt = (
         select(
             _day_trunc_tz(user_tz, PodcastListeningSession.started_at).label("day"),
-            func.sum(PodcastListeningSession.total_active_seconds),
+            PodcastListeningSession.listening_mode.label("listening_mode"),
+            func.sum(PodcastListeningSession.total_active_seconds).label(
+                "total_seconds"
+            ),
         )
         .where(
             and_(
@@ -408,16 +451,24 @@ async def fetch_daily_study_data(
                 PodcastListeningSession.tracking_version == 1,
             )
         )
-        .group_by("day")
+        .group_by("day", PodcastListeningSession.listening_mode)
         .order_by("day")
     )
     podcast_v1_res = await session.execute(podcast_v1_stmt)
-    podcast_days = {row[0].date().isoformat(): row[1] or 0 for row in podcast_v1_res}
+    podcast_normal_days: dict[str, int] = {}
+    podcast_intensive_days: dict[str, int] = {}
+    for row in podcast_v1_res:
+        _add_podcast_day_seconds(
+            row,
+            podcast_normal_days=podcast_normal_days,
+            podcast_intensive_days=podcast_intensive_days,
+        )
 
     podcast_v2_stmt = (
         select(
             _day_trunc_tz(user_tz, PodcastListeningDelta.occurred_at).label("day"),
-            func.sum(PodcastListeningDelta.delta_seconds),
+            PodcastListeningSession.listening_mode.label("listening_mode"),
+            func.sum(PodcastListeningDelta.delta_seconds).label("total_seconds"),
         )
         .join(
             PodcastListeningSession,
@@ -430,13 +481,16 @@ async def fetch_daily_study_data(
                 PodcastListeningSession.tracking_version == 2,
             )
         )
-        .group_by("day")
+        .group_by("day", PodcastListeningSession.listening_mode)
         .order_by("day")
     )
     podcast_v2_res = await session.execute(podcast_v2_stmt)
     for row in podcast_v2_res:
-        day_key = row[0].date().isoformat()
-        podcast_days[day_key] = podcast_days.get(day_key, 0) + (row[1] or 0)
+        _add_podcast_day_seconds(
+            row,
+            podcast_normal_days=podcast_normal_days,
+            podcast_intensive_days=podcast_intensive_days,
+        )
 
     podcast_channel_v1_stmt = (
         select(
@@ -528,7 +582,8 @@ async def fetch_daily_study_data(
                 + list(visual_reading_days.keys())
                 + list(voice_days.keys())
                 + list(review_days.keys())
-                + list(podcast_days.keys())
+                + list(podcast_normal_days.keys())
+                + list(podcast_intensive_days.keys())
             )
         )
     )
@@ -540,7 +595,9 @@ async def fetch_daily_study_data(
         vr_sec = visual_reading_days.get(date_str, 0)
         v_sec = voice_days.get(date_str, 0)
         rv_sec = review_days.get(date_str, 0)
-        p_sec = podcast_days.get(date_str, 0)
+        p_normal_sec = podcast_normal_days.get(date_str, 0)
+        p_intensive_sec = podcast_intensive_days.get(date_str, 0)
+        p_sec = p_normal_sec + p_intensive_sec
         daily_data.append(
             {
                 "date": date_str,
@@ -549,6 +606,8 @@ async def fetch_daily_study_data(
                 "visual_reading": vr_sec,
                 "voice": v_sec,
                 "review": rv_sec,
+                "podcast_normal": p_normal_sec,
+                "podcast_intensive": p_intensive_sec,
                 "podcast": p_sec,
                 "total": s_sec + r_sec + vr_sec + v_sec + rv_sec + p_sec,
             }
