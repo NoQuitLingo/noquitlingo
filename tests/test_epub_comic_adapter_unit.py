@@ -9,7 +9,14 @@ from app.services.content_providers.comic.epub_comic_adapter import (
 )
 
 
-def _write_epub(path, *, body_items: dict[str, str], images: dict[str, bytes], layout: str = "pre-paginated"):
+def _write_epub(
+    path,
+    *,
+    body_items: dict[str, str],
+    images: dict[str, bytes],
+    layout: str = "pre-paginated",
+    title: str = "Tokyo Ghost",
+):
     manifest_items = []
     spine_items = []
     for index, (name, _body) in enumerate(body_items.items(), start=1):
@@ -39,7 +46,7 @@ def _write_epub(path, *, body_items: dict[str, str], images: dict[str, bytes], l
             f"""
 <package version="3.0" xmlns="http://www.idpf.org/2007/opf">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:title>Tokyo Ghost</dc:title>
+    <dc:title>{title}</dc:title>
     <meta property="rendition:layout">{layout}</meta>
   </metadata>
   <manifest>{''.join(manifest_items)}</manifest>
@@ -75,6 +82,27 @@ def test_build_epub_comic_manifest_uses_spine_image_order(tmp_path):
     assert manifest.page_count == 2
     assert [page.entry_name for page in manifest.pages] == ["EPUB/images/002.png", "EPUB/images/001.png"]
     assert [page.asset_path for page in manifest.pages] == ["pages/0", "pages/1"]
+
+
+def test_build_epub_comic_manifest_prettifies_compact_metadata_title(tmp_path):
+    epub = tmp_path / "Tokyo_Ghost_(Color)01_The_Atomic_Garden.epub"
+    _write_epub(
+        epub,
+        body_items={
+            "page1.xhtml": '<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="../images/001.png" /></body></html>',
+        },
+        images={"images/001.png": b"one"},
+        title="TokyoGhost - 01TheAtomicGarden",
+    )
+
+    manifest = build_epub_comic_manifest(
+        archive_path=epub,
+        filename=epub.name,
+        item_id="epub-id",
+    )
+
+    assert manifest.title == "Tokyo Ghost - 01 The Atomic Garden"
+    assert manifest.metadata.title == "Tokyo Ghost - 01 The Atomic Garden"
 
 
 def test_read_epub_comic_page_bytes_reads_stored_page_entry(tmp_path):

@@ -73,6 +73,7 @@ export function CollectionSourceGrid({
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {sources.map((source, index) => {
+            const isComicSource = source.sourceType === "comic";
             const cardBody = (
               <>
                 {renderer.renderSourceCard ? (
@@ -89,8 +90,8 @@ export function CollectionSourceGrid({
                     }
                   />
                 )}
-                <div className="mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
-                  <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm sm:line-clamp-1">
+                <div className={`mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] ${isComicSource ? "sm:min-h-[60px]" : "sm:min-h-[44px]"}`}>
+                  <p className={`line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm ${isComicSource ? "sm:line-clamp-2" : "sm:line-clamp-1"}`}>
                     {source.title}
                   </p>
                   <p className="line-clamp-1 text-[11px] text-text-muted [@media(max-width:360px)]:hidden sm:text-xs">
@@ -107,7 +108,11 @@ export function CollectionSourceGrid({
             );
 
             return source.isProblem ? (
-              <div key={source.id} className="group text-left opacity-90">
+              <div
+                key={source.id}
+                className="group text-left opacity-90"
+                title={isComicSource ? source.title : undefined}
+              >
                 {cardBody}
               </div>
             ) : (
@@ -116,6 +121,7 @@ export function CollectionSourceGrid({
                 type="button"
                 onClick={() => onOpenSource(source)}
                 className="group text-left"
+                title={isComicSource ? source.title : undefined}
               >
                 {cardBody}
               </button>

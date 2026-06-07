@@ -1,0 +1,74 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { CollectionSourceGrid } from "./CollectionSourceGrid";
+import type { CollectionRenderer } from "./collectionRenderers";
+import type { SourceCard } from "./types";
+
+const renderer: CollectionRenderer = {
+  LoadingSkeleton: () => <div>Loading sources</div>,
+};
+
+const comicSource: SourceCard = {
+  id: "comic:tokyo-ghost-01",
+  sourceType: "comic",
+  itemId: "tokyo-ghost-01",
+  collectionId: "visual-reading",
+  title: "Tokyo Ghost - 01 The Atomic Garden",
+  subtitle: "EPUB comic",
+  summary: "Image-based story with saved page progress.",
+  stat: "141 pages",
+  coverGlyph: "TG",
+  coverTone: "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
+  coverImage: "https://example.com/tokyo-ghost.jpg",
+};
+
+describe("CollectionSourceGrid", () => {
+  it("keeps Visual Reading comic titles readable with two desktop lines", () => {
+    render(
+      <CollectionSourceGrid
+        collectionDescription="Image-based stories and comics with saved page progress."
+        collectionTitle="Visual Reading"
+        emptyContent={null}
+        error={null}
+        loading={false}
+        onBack={vi.fn()}
+        onOpenSource={vi.fn()}
+        onRetry={vi.fn()}
+        renderer={renderer}
+        sources={[comicSource]}
+        sourcesLoaded={true}
+      />,
+    );
+
+    const title = screen.getByText("Tokyo Ghost - 01 The Atomic Garden");
+
+    expect(title.className).toContain("line-clamp-2");
+    expect(title.className).toContain("sm:line-clamp-2");
+    expect(title.className).not.toContain("sm:line-clamp-1");
+  });
+
+  it("exposes the full Visual Reading comic title on hover", () => {
+    render(
+      <CollectionSourceGrid
+        collectionDescription="Image-based stories and comics with saved page progress."
+        collectionTitle="Visual Reading"
+        emptyContent={null}
+        error={null}
+        loading={false}
+        onBack={vi.fn()}
+        onOpenSource={vi.fn()}
+        onRetry={vi.fn()}
+        renderer={renderer}
+        sources={[comicSource]}
+        sourcesLoaded={true}
+      />,
+    );
+
+    const card = screen.getByRole("button", {
+      name: /tokyo ghost - 01 the atomic garden/i,
+    });
+
+    expect(card).toHaveAttribute("title", "Tokyo Ghost - 01 The Atomic Garden");
+  });
+});

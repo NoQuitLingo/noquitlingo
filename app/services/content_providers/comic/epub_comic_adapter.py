@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import posixpath
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
@@ -61,13 +62,14 @@ def build_epub_comic_manifest(
         )
         for index, path in enumerate(image_paths)
     ]
+    display_title = _display_title(package.title, filename)
     return build_comic_manifest_from_pages(
         archive_path=archive_path,
         filename=filename,
         item_id=item_id,
         pages=pages,
-        title=package.title,
-        metadata=ComicMetadata(title=package.title),
+        title=display_title,
+        metadata=ComicMetadata(title=display_title),
         format_name="epub",
     )
 
@@ -184,6 +186,23 @@ def _media_type_for_resource(package: EpubPackage, path: str) -> str:
     if suffix == ".svg":
         return "image/svg+xml"
     return "application/octet-stream"
+
+
+def _display_title(package_title: str | None, filename: str) -> str | None:
+    raw_title = (package_title or "").strip()
+    if raw_title:
+        return _prettify_compact_title(raw_title)
+
+    filename_title = PurePosixPath(filename).stem.replace("_", " ").strip()
+    return _prettify_compact_title(filename_title) or None
+
+
+def _prettify_compact_title(value: str) -> str:
+    title = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", value)
+    title = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", title)
+    title = re.sub(r"(?<=[A-Za-z)])(?=\d)", " ", title)
+    title = re.sub(r"(?<=\d)(?=[A-Za-z])", " ", title)
+    return re.sub(r"\s+", " ", title).strip()
 
 
 def _is_image_resource(resource: EpubManifestResource | None) -> bool:
