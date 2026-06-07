@@ -20,12 +20,61 @@ async def test_comic_provider_fetches_single_archive_bundle(tmp_path):
     assert bundle.metadata["page_count"] == 1
 
 
+@pytest.mark.asyncio
+async def test_comic_provider_fetch_uses_supplied_item_id_without_hashing_archive(
+    monkeypatch,
+    tmp_path,
+):
+    write_comic_zip_fixture(tmp_path / "comic.cbz", {"1.jpg": b"one"})
+    provider = ComicProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+    monkeypatch.setattr(
+        provider.repository,
+        "compute_book_id",
+        lambda _path: (_ for _ in ()).throw(
+            AssertionError("indexed comic fetch must not hash archive")
+        ),
+    )
+
+    bundle = await provider.fetch(
+        filename="comic.cbz",
+        unit_index=0,
+        item_id="stable-id",
+    )
+
+    assert bundle.id == "comic:stable-id:0"
+    assert bundle.metadata["page_count"] == 1
+
+
 def test_comic_provider_serves_page_asset(tmp_path):
     write_comic_zip_fixture(tmp_path / "comic.cbz", {"1.jpg": b"one"})
     provider = ComicProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
     item = provider.list_books()[0]
 
     data, media_type = provider.get_image(item["filename"], "pages/0")
+
+    assert data == b"one"
+    assert media_type == "image/jpeg"
+
+
+def test_comic_provider_get_image_uses_supplied_item_id_without_hashing_archive(
+    monkeypatch,
+    tmp_path,
+):
+    write_comic_zip_fixture(tmp_path / "comic.cbz", {"1.jpg": b"one"})
+    provider = ComicProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+    monkeypatch.setattr(
+        provider.repository,
+        "compute_book_id",
+        lambda _path: (_ for _ in ()).throw(
+            AssertionError("indexed comic asset must not hash archive")
+        ),
+    )
+
+    data, media_type = provider.get_image(
+        "comic.cbz",
+        "pages/0",
+        item_id="stable-id",
+    )
 
     assert data == b"one"
     assert media_type == "image/jpeg"

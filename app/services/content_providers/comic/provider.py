@@ -76,18 +76,28 @@ class ComicProvider(BaseContentProvider):
 
     async def fetch(self, *args: Any, **kwargs: Any) -> ContentBundle:
         filename = kwargs.get("filename")
+        item_id = kwargs.get("item_id")
         unit_index = int(kwargs.get("unit_index") or kwargs.get("chapter_index") or 0)
         if not filename:
             raise ValueError("Comic filename is required")
         if unit_index != 0:
             raise IndexError("Comic MVP supports only unit index 0")
-        manifest = self.repository.get_manifest(str(filename))
+        manifest = self.repository.get_manifest_for_item(
+            str(filename),
+            str(item_id) if isinstance(item_id, str) and item_id.strip() else None,
+        )
         if manifest is None:
             raise FileNotFoundError(f"Comic not found: {filename}")
         return build_comic_bundle_from_manifest(manifest)
 
-    def get_image(self, filename: str, image_path: str) -> tuple[bytes, str]:
-        manifest = self.repository.get_manifest(filename)
+    def get_image(
+        self,
+        filename: str,
+        image_path: str,
+        *,
+        item_id: str | None = None,
+    ) -> tuple[bytes, str]:
+        manifest = self.repository.get_manifest_for_item(filename, item_id)
         if manifest is None:
             raise FileNotFoundError(f"Comic not found: {filename}")
         page = next((page for page in manifest.pages if page.asset_path == image_path), None)
@@ -117,8 +127,13 @@ class ComicProvider(BaseContentProvider):
         with ZipFile(manifest.archive_path) as zf:
             return zf.read(page.entry_name), page.media_type
 
-    def get_cover_thumbnail(self, filename: str) -> tuple[bytes, str] | None:
-        manifest = self.repository.get_manifest(filename)
+    def get_cover_thumbnail(
+        self,
+        filename: str,
+        *,
+        item_id: str | None = None,
+    ) -> tuple[bytes, str] | None:
+        manifest = self.repository.get_manifest_for_item(filename, item_id)
         if manifest is None:
             return None
         return get_or_create_comic_cover_thumbnail_asset(manifest)

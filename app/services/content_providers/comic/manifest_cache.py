@@ -18,12 +18,22 @@ class ComicManifestCache:
         self.ttl_seconds = ttl_seconds
         self._entries: OrderedDict[str, tuple[float, ComicManifest]] = OrderedDict()
 
-    def _key(self, archive_path: Path) -> str:
+    def _key(self, archive_path: Path, item_id: str | None = None) -> str:
         fp = build_fingerprint(archive_path)
-        return f"{MANIFEST_BUILDER_VERSION}|{fp.resolved_path}|{fp.size_bytes}|{fp.modified_ns}"
+        stable_item_id = (item_id or "").strip()
+        return (
+            f"{MANIFEST_BUILDER_VERSION}|{fp.resolved_path}|"
+            f"{fp.size_bytes}|{fp.modified_ns}|{stable_item_id}"
+        )
 
-    def get_or_build(self, archive_path: Path, builder: Callable[[], ComicManifest]) -> ComicManifest:
-        key = self._key(archive_path)
+    def get_or_build(
+        self,
+        archive_path: Path,
+        builder: Callable[[], ComicManifest],
+        *,
+        item_id: str | None = None,
+    ) -> ComicManifest:
+        key = self._key(archive_path, item_id=item_id)
         now = time.time()
         cached = self._entries.get(key)
         if cached and now - cached[0] <= self.ttl_seconds:

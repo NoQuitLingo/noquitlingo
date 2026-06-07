@@ -18,6 +18,7 @@ from app.services.content.reading.local_book_cover_service import (
 )
 from app.services.content.comic.comic_asset_service import (
     get_indexed_comic_cover_thumbnail_asset,
+    resolve_indexed_comic_filename,
 )
 from app.services.content.reading.remote_reading_cover_cache_service import (
     generate_remote_reading_cover_metadata,
@@ -152,6 +153,10 @@ def _get_progress_total_from_bundle_payload(payload: dict) -> int:
     return max(int(sentence_count or 0), 0)
 
 
+def _comic_provider_item_id(item_id: str, filename: str) -> str | None:
+    return item_id if item_id != filename else None
+
+
 @router.get("/api/content/bundle")
 async def get_content_bundle(
     source_id: str,
@@ -169,15 +174,30 @@ async def get_content_bundle(
 
     if parsed.source_type == SourceType.COMIC.value:
         provider = ComicProvider()
-        resolved = provider.resolve_item_reference(parsed.item_id)
+        resolved = await resolve_indexed_comic_filename(
+            db,
+            item_id=parsed.item_id,
+            provider=provider,
+        )
+        if resolved is None:
+            resolved = await run_in_threadpool(
+                provider.resolve_item_reference,
+                parsed.item_id,
+            )
         if not resolved:
             raise HTTPException(
                 status_code=404, detail="Comic not found or not accessible"
             )
+        provider_item_id = _comic_provider_item_id(parsed.item_id, resolved)
+        content_params = {
+            "filename": resolved,
+            "unit_index": parsed.unit_index,
+        }
+        if provider_item_id is not None:
+            content_params["item_id"] = provider_item_id
         bundle = await content_service.get_content(
             SourceType.COMIC,
-            filename=resolved,
-            unit_index=parsed.unit_index,
+            **content_params,
         )
         return _build_core_bundle_payload(bundle, include_sentences=False)
 
@@ -225,16 +245,27 @@ async def get_content_asset(
                 )
 
         provider = ComicProvider()
-        resolved = await run_in_threadpool(
-            provider.resolve_item_reference,
-            parsed.item_id,
+        resolved = await resolve_indexed_comic_filename(
+            db,
+            item_id=parsed.item_id,
+            provider=provider,
         )
+        if resolved is None:
+            resolved = await run_in_threadpool(
+                provider.resolve_item_reference,
+                parsed.item_id,
+            )
         if not resolved:
             raise HTTPException(
                 status_code=404, detail="Comic not found or not accessible"
             )
+        provider_item_id = _comic_provider_item_id(parsed.item_id, resolved)
         if path == "cover-thumb":
-            result = await run_in_threadpool(provider.get_cover_thumbnail, resolved)
+            result = await run_in_threadpool(
+                provider.get_cover_thumbnail,
+                resolved,
+                item_id=provider_item_id,
+            )
             if result is None:
                 raise HTTPException(status_code=404, detail="Comic cover not found")
             image_data, content_type = result
@@ -248,6 +279,7 @@ async def get_content_asset(
                 provider.get_image,
                 resolved,
                 path,
+                item_id=provider_item_id,
             )
         except ComicArchiveError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

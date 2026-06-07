@@ -69,14 +69,22 @@ class ComicLibraryRepository:
         return hasher.hexdigest()[:16]
 
     def get_manifest(self, filename: str) -> ComicManifest | None:
+        return self.get_manifest_for_item(filename)
+
+    def get_manifest_for_item(
+        self,
+        filename: str,
+        item_id: str | None = None,
+    ) -> ComicManifest | None:
         resolved = self.resolve_scoped_filepath(filename)
         if not resolved:
             return None
         path, _prefix = resolved
-        item_id = self.compute_book_id(path)
+        resolved_item_id = (item_id or "").strip() or self.compute_book_id(path)
         return comic_manifest_cache.get_or_build(
             path,
-            lambda: self._build_manifest_for_path(path, filename, item_id),
+            lambda: self._build_manifest_for_path(path, filename, resolved_item_id),
+            item_id=resolved_item_id,
         )
 
     def _build_manifest_for_path(
