@@ -54,3 +54,5 @@ opencode.json
 .ocx/
 
 docs/evals
+
+.claude/git add .gitignore
