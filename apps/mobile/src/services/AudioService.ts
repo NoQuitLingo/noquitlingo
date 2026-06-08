@@ -157,6 +157,15 @@ class AudioService {
     softTimer: ReturnType<typeof setTimeout> | null;
     hardTimer: ReturnType<typeof setTimeout> | null;
   } | null = null;
+  private media3ResumeProbe: {
+    playbackGeneration: number;
+    session: Media3AudioSession;
+    initialPosition: number;
+    sawAdvancement: boolean;
+    sawBuffering: boolean;
+    softTimer: ReturnType<typeof setTimeout> | null;
+    hardTimer: ReturnType<typeof setTimeout> | null;
+  } | null = null;
   private currentLocalAudioUri: string | null = null;
   private currentPlaybackAudioUri: string | null = null;
   private currentPlaybackScopeId: string | null = null;
@@ -583,6 +592,7 @@ class AudioService {
     ++this.audioCommandId;
     this.clearPendingSessionSync();
     this.clearResumeProbe();
+    this.clearMedia3ResumeProbe();
     this.currentPlaybackScopeId = null;
     this.hasMarkedCurrentEpisodeFinished = false;
     this.sessionEpisodeId = null;
@@ -1325,6 +1335,7 @@ class AudioService {
       this.pendingInitialPlayback = false;
       this.playbackIntent = false;
       this.clearResumeProbe();
+      this.clearMedia3ResumeProbe();
       store.setIsPlaying(false);
       store.setBuffering(false);
       this.media3PlaybackSession.pause();
@@ -1409,13 +1420,29 @@ class AudioService {
     }
 
     if (this.media3PlaybackSession) {
+      if (this.isMedia3PlaybackSessionStaleForResume()) {
+        await this.rebuildMedia3PlaybackAfterStaleResume();
+        return;
+      }
+      const session = this.media3PlaybackSession;
+      const playbackGeneration = this.media3PlaybackGeneration;
       this.clearResumeProbe();
+      this.clearMedia3ResumeProbe();
       this.pendingInitialPlayback = true;
       this.playbackIntent = true;
       store.setBuffering(true);
       store.setIsPlaying(false);
-      void this.reconcileMedia3PlaybackLedger(this.media3PlaybackGeneration, true);
-      this.media3PlaybackSession.resume();
+      void this.reconcileMedia3PlaybackLedger(playbackGeneration, true);
+      try {
+        session.resume();
+      } catch (error) {
+        console.warn(
+          "[AudioService] Media3 resume failed, rebuilding playback:",
+          this.describeSyncError(error),
+        );
+        await this.rebuildMedia3PlaybackAfterStaleResume();
+        return;
+      }
       const durationSeconds =
         this.media3PlaybackDurationSeconds ||
         (store.duration > 1 ? store.duration / 1000 : 0);
@@ -1425,10 +1452,7 @@ class AudioService {
           ? Math.min(this.media3PlaybackPositionSeconds * 1000, durationMillis)
           : 0;
       store.setProgress(positionMillis, durationMillis);
-      store.setIsPlaying(true);
-      store.setBuffering(false);
-      this.pendingInitialPlayback = false;
-      this.playbackIntent = null;
+      this.startMedia3ResumeProbe(playbackGeneration, session);
       return;
     }
 
@@ -1528,6 +1552,42 @@ class AudioService {
     );
   }
 
+  private isMedia3PlaybackSessionStaleForResume() {
+    const stats = this.media3PlaybackSession?.getStats?.();
+    if (!stats) return false;
+    return Number(stats.sourceGeneration || 0) <= 0;
+  }
+
+  private async rebuildMedia3PlaybackAfterStaleResume() {
+    const store = usePodcastStore.getState();
+    const currentEpisode = store.currentEpisode;
+    if (!currentEpisode) {
+      this.pendingInitialPlayback = false;
+      this.playbackIntent = null;
+      store.setBuffering(false);
+      store.setIsPlaying(false);
+      return;
+    }
+
+    const startPosition = this.media3PlaybackPositionSeconds > 0
+      ? this.media3PlaybackPositionSeconds
+      : getStoredPositionSeconds(store.position);
+    console.warn("[AudioService] Rebuilding stale Media3 playback session on resume", {
+      episodeId: currentEpisode.id,
+      startPosition,
+    });
+    await this.unload();
+    if (usePodcastStore.getState().currentEpisode?.id !== currentEpisode.id) {
+      return;
+    }
+    await this.playEpisode(
+      currentEpisode,
+      startPosition,
+      "normal",
+      this.playbackContext,
+    );
+  }
+
   async seek(millis: number) {
     if (this.media3PlaybackSession) {
       const currentStore = usePodcastStore.getState();
@@ -1615,6 +1675,7 @@ class AudioService {
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
       this.clearResumeProbe();
+      this.clearMedia3ResumeProbe();
 
       if (shouldEndSession) {
         await this.endSession(finalPosition, false);
@@ -1835,6 +1896,7 @@ class AudioService {
     if (typeof status.sourceGeneration === "number") {
       this.media3PlaybackSourceGeneration = status.sourceGeneration;
     }
+    this.updateMedia3ResumeProbe(status);
 
     const store = usePodcastStore.getState();
     const nativeEpisodeId = this.getMedia3StatusEpisodeId(status);
@@ -1868,6 +1930,7 @@ class AudioService {
 
     if (hasConfirmedInitialPlayback) {
       this.pendingInitialPlayback = false;
+      this.playbackIntent = null;
       this.clearResumeProbe();
     }
 
@@ -1963,6 +2026,7 @@ class AudioService {
       if (!alreadyMarkedFinished) {
         store.setIsPlaying(false);
         this.clearResumeProbe();
+        this.clearMedia3ResumeProbe();
         if (finishedEpisodeId && !isCurrentStoreEpisode) {
           const completionKey = this.getMedia3StatusCompletionKey(
             status,
@@ -2916,6 +2980,95 @@ class AudioService {
   private applyPlaybackRate(player: AudioPlayer, rate: number) {
     player.shouldCorrectPitch = true;
     player.setPlaybackRate(rate, PODCAST_PITCH_CORRECTION_QUALITY);
+  }
+
+  private startMedia3ResumeProbe(
+    playbackGeneration: number,
+    session: Media3AudioSession,
+  ) {
+    this.clearMedia3ResumeProbe();
+    const probe: NonNullable<typeof this.media3ResumeProbe> = {
+      playbackGeneration,
+      session,
+      initialPosition: this.media3PlaybackPositionSeconds,
+      sawAdvancement: false,
+      sawBuffering: false,
+      softTimer: null,
+      hardTimer: null,
+    };
+    probe.softTimer = setTimeout(() => {
+      if (this.media3ResumeProbe !== probe) return;
+      this.handleMedia3ResumeProbeSoftCheck(probe);
+    }, RESUME_PROBE_SOFT_CHECK_MS);
+    probe.hardTimer = setTimeout(() => {
+      if (this.media3ResumeProbe !== probe) return;
+      this.handleMedia3ResumeProbeHardTimeout(probe);
+    }, RESUME_PROBE_HARD_TIMEOUT_MS);
+    this.media3ResumeProbe = probe;
+  }
+
+  private clearMedia3ResumeProbe() {
+    const probe = this.media3ResumeProbe;
+    if (!probe) return;
+    if (probe.softTimer) clearTimeout(probe.softTimer);
+    if (probe.hardTimer) clearTimeout(probe.hardTimer);
+    this.media3ResumeProbe = null;
+  }
+
+  private updateMedia3ResumeProbe(status: Media3PcmPlaybackStatus) {
+    const probe = this.media3ResumeProbe;
+    if (!probe || probe.session !== this.media3PlaybackSession) return;
+    if (probe.playbackGeneration !== this.media3PlaybackGeneration) return;
+    if (status.isBuffering) {
+      probe.sawBuffering = true;
+    }
+    const currentTime = status.currentTime;
+    if (
+      Number.isFinite(currentTime) &&
+      currentTime > probe.initialPosition + RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS
+    ) {
+      probe.sawAdvancement = true;
+      this.clearMedia3ResumeProbe();
+    }
+  }
+
+  private handleMedia3ResumeProbeSoftCheck(
+    probe: NonNullable<typeof this.media3ResumeProbe>,
+  ) {
+    if (
+      probe.playbackGeneration !== this.media3PlaybackGeneration ||
+      probe.session !== this.media3PlaybackSession
+    ) {
+      this.clearMedia3ResumeProbe();
+      return;
+    }
+    if (probe.sawAdvancement) {
+      this.clearMedia3ResumeProbe();
+      return;
+    }
+    if (probe.sawBuffering) {
+      return;
+    }
+    this.clearMedia3ResumeProbe();
+    void this.rebuildMedia3PlaybackAfterStaleResume();
+  }
+
+  private handleMedia3ResumeProbeHardTimeout(
+    probe: NonNullable<typeof this.media3ResumeProbe>,
+  ) {
+    if (
+      probe.playbackGeneration !== this.media3PlaybackGeneration ||
+      probe.session !== this.media3PlaybackSession
+    ) {
+      this.clearMedia3ResumeProbe();
+      return;
+    }
+    this.clearMedia3ResumeProbe();
+    if (probe.sawAdvancement) return;
+    console.warn(
+      "[AudioService] Media3 resume probe timed out without position advancement; rebuilding playback",
+    );
+    void this.rebuildMedia3PlaybackAfterStaleResume();
   }
 
   private startResumeProbe(commandId: number, player: AudioPlayer) {
