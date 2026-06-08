@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,6 +34,7 @@ def normalize_paddle_vl_payload(
     latency_ms: int | None = None,
 ) -> ContentOcrProviderResult:
     _ = provider
+    payload = _as_jsonable(payload)
     regions: list[ContentOcrRegion] = []
     dropped_invalid_region_count = 0
 
@@ -121,6 +123,31 @@ def _iter_blocks(value: Any):
     if isinstance(layout_results, list):
         for item in layout_results:
             yield from _iter_blocks(item)
+
+
+def _as_jsonable(value: Any) -> Any:
+    if hasattr(value, "tolist"):
+        try:
+            return _as_jsonable(value.tolist())
+        except TypeError:
+            pass
+    if isinstance(value, dict):
+        return {str(key): _as_jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_as_jsonable(item) for item in value]
+    if hasattr(value, "json"):
+        json_value = getattr(value, "json")
+        if callable(json_value):
+            try:
+                json_value = json_value()
+            except TypeError:
+                pass
+        return _as_jsonable(json_value)
+    if isinstance(value, Iterable) and not isinstance(value, (str, bytes, bytearray)):
+        return [_as_jsonable(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return repr(value)
 
 
 def _parse_block(value: Any) -> _Block | None:

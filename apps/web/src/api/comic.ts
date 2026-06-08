@@ -1,5 +1,55 @@
 import { apiGet, apiPost, apiPut } from "./auth";
 
+export interface ContentOcrBBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ContentOcrRegion {
+  id: string;
+  text: string;
+  reading_order: number;
+  bbox?: ContentOcrBBox | null;
+  confidence?: number | null;
+  recognition_confidence?: number | null;
+  geometry_quality: "provider" | "estimated" | "untrusted" | "none";
+  geometry_source:
+    | "line_detector"
+    | "layout_block"
+    | "word_detector"
+    | "recognizer_derived_word"
+    | "estimated_from_line"
+    | "none";
+}
+
+export interface ContentOcrResult {
+  source_id: string;
+  target: { kind: string; id: string; index?: number | null; label?: string | null };
+  status: "ready" | "no_text";
+  image_width: number;
+  image_height: number;
+  coordinate_space: "original_image_pixels" | "preprocessed_image_pixels" | "unknown";
+  coordinate_unit: "pixel" | "relative" | "unknown";
+  geometry_backprojected: boolean;
+  regions?: ContentOcrRegion[];
+}
+
+export interface ContentOcrResponse {
+  status:
+    | "missing"
+    | "queued"
+    | "scanning"
+    | "ready"
+    | "no_text"
+    | "failed"
+    | "unavailable";
+  source_id: string;
+  result?: ContentOcrResult | null;
+  error_code?: string | null;
+}
+
 export interface ComicCatalogItem {
   id?: string;
   filename?: string;
@@ -102,4 +152,33 @@ export const postComicActivity = async (
     local_date: localDate,
     active_seconds_delta: activeSecondsDelta,
   }) as Promise<{ status: "ok" }>;
+};
+
+export const getComicOcrStatus = async (
+  sourceId: string,
+  pageIndex: number,
+  options?: RequestInit,
+) => {
+  return apiGet(
+    `/api/content/ocr?source_id=${encodeURIComponent(
+      sourceId,
+    )}&target_kind=page&target_id=${encodeURIComponent(String(pageIndex))}`,
+    options,
+  ) as Promise<ContentOcrResponse>;
+};
+
+export const scanComicOcrPage = async (
+  sourceId: string,
+  pageIndex: number,
+  options?: RequestInit,
+) => {
+  return apiPost(
+    "/api/content/ocr/scan",
+    {
+      source_id: sourceId,
+      target: { kind: "page", id: String(pageIndex), index: pageIndex },
+      trigger: "manual_current_target",
+    },
+    options,
+  ) as Promise<ContentOcrResponse>;
 };

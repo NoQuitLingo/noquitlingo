@@ -14,13 +14,17 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { notifyContentProgressChanged, useWordExplainer } from "@lumoralingo/shared";
 
-import { apiPut } from "../../api/auth";
+import { ApiError, apiPut } from "../../api/auth";
 import {
   getComicBundle,
+  getComicOcrStatus,
   getComicProgress,
   postComicActivity,
+  scanComicOcrPage,
   putComicProgress,
   type ComicBundle,
+  type ContentOcrResponse,
+  type ContentOcrResult,
 } from "../../api/comic";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
@@ -88,6 +92,7 @@ export interface ComicOcrOverlayRegion {
 
 export interface ComicOcrOverlayResult {
   sourceId: string;
+  pageIndex: number;
   imageWidth: number;
   imageHeight: number;
   coordinateSpace: string;
@@ -95,6 +100,15 @@ export interface ComicOcrOverlayResult {
   geometryBackprojected: boolean;
   regions: ComicOcrOverlayRegion[];
 }
+
+export type ComicOcrUiStatus =
+  | "idle"
+  | "checking"
+  | "scanning"
+  | "ready"
+  | "no_text"
+  | "unavailable"
+  | "failed";
 
 export interface ComicOcrLookupPayload {
   word: string;
@@ -229,6 +243,9 @@ export interface ComicReaderShellProps {
   ) => void;
   ocrResult?: ComicOcrOverlayResult | null;
   ocrOverlayDefaultVisible?: boolean;
+  ocrStatus?: ComicOcrUiStatus;
+  ocrStatusMessage?: string | null;
+  onRequestOcrScan?: () => void;
   onOcrTokenLookup?: (payload: ComicOcrLookupPayload) => void;
 }
 
@@ -236,37 +253,51 @@ const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
 
 const splitOcrLookupTokens = (text: string) => text.match(OCR_TOKEN_PATTERN) ?? [];
 
-const createFakeComicOcrResult = (
-  sourceId: string,
-  page?: ComicPage | null,
+const mapContentOcrResultToComicOverlay = (
+  result?: ContentOcrResult | null,
 ): ComicOcrOverlayResult | null => {
-  if (!page) return null;
-  const imageWidth = Number(page.width || 1200);
-  const imageHeight = Number(page.height || 1800);
-  if (imageWidth <= 0 || imageHeight <= 0) return null;
-  return {
-    sourceId,
-    imageWidth,
-    imageHeight,
-    coordinateSpace: "original_image_pixels",
-    coordinateUnit: "pixel",
-    geometryBackprojected: true,
-    regions: [
-      {
-        id: `fake-r${page.index}`,
-        text: "Hello from OCR.",
-        bbox: {
-          x: Math.round(imageWidth * 0.1),
-          y: Math.round(imageHeight * 0.12),
-          width: Math.round(imageWidth * 0.34),
-          height: Math.round(imageHeight * 0.06),
-        },
-        confidence: 0.95,
-        geometryQuality: "provider",
-        geometrySource: "line_detector",
+  if (!result || result.status !== "ready") return null;
+  const regions = (result.regions ?? [])
+    .filter((region) => region.bbox && region.text.trim())
+    .map((region) => ({
+      id: region.id,
+      text: region.text,
+      bbox: {
+        x: region.bbox?.x ?? 0,
+        y: region.bbox?.y ?? 0,
+        width: region.bbox?.width ?? 0,
+        height: region.bbox?.height ?? 0,
       },
-    ],
+      confidence: region.confidence ?? region.recognition_confidence ?? null,
+      geometryQuality: region.geometry_quality,
+      geometrySource: region.geometry_source,
+    }))
+    .filter((region) => region.bbox.width > 0 && region.bbox.height > 0);
+
+  if (regions.length === 0) return null;
+
+  const pageIndex =
+    typeof result.target.index === "number" && Number.isFinite(result.target.index)
+      ? result.target.index
+      : Number.parseInt(result.target.id, 10);
+  if (!Number.isFinite(pageIndex) || pageIndex < 0) return null;
+
+  return {
+    sourceId: result.source_id,
+    pageIndex,
+    imageWidth: result.image_width,
+    imageHeight: result.image_height,
+    coordinateSpace: result.coordinate_space,
+    coordinateUnit: result.coordinate_unit,
+    geometryBackprojected: result.geometry_backprojected,
+    regions,
   };
+};
+
+const getOcrRequestErrorMessage = (error: unknown) => {
+  if (error instanceof ApiError && error.message.trim()) return error.message;
+  if (error instanceof Error && error.message.trim()) return error.message;
+  return "Content OCR request failed.";
 };
 
 function ComicOcrOverlay({
@@ -319,7 +350,7 @@ function ComicOcrOverlay({
               event.stopPropagation();
               onRegionClick(region);
             }}
-            className="pointer-events-auto absolute rounded-md border border-action-primary-bg/80 bg-action-primary-bg/15 shadow-[0_0_0_2px_rgba(255,255,255,0.18)] transition hover:bg-action-primary-bg/25 focus:outline-none focus:ring-2 focus:ring-action-primary-bg"
+            className="pointer-events-auto absolute rounded-md border border-action-primary-bg/80 bg-action-primary-bg/15 ring-2 ring-surface-canvas/25 transition hover:bg-action-primary-bg/25 focus:outline-none focus:ring-action-primary-bg"
             style={{
               left: `${rect.left}%`,
               top: `${rect.top}%`,
@@ -603,12 +634,13 @@ export default function ComicReaderView() {
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
   const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
+  const ocrRequestSeqRef = useRef(0);
 
   const pageCount = pages.length;
-  const currentOcrResult = useMemo(
-    () => createFakeComicOcrResult(sourceId, pages[currentPage]),
-    [currentPage, pages, sourceId],
-  );
+  const [currentOcrResult, setCurrentOcrResult] =
+    useState<ComicOcrOverlayResult | null>(null);
+  const [ocrStatus, setOcrStatus] = useState<ComicOcrUiStatus>("idle");
+  const [ocrStatusMessage, setOcrStatusMessage] = useState<string | null>(null);
 
   const {
     selectedWord,
@@ -640,9 +672,94 @@ export default function ComicReaderView() {
     pageCountRef.current = pageCount;
   }, [pageCount]);
 
+  const applyOcrResponse = useCallback(
+    (response: ContentOcrResponse, source: "status" | "scan") => {
+      if (response.status === "ready") {
+        const overlay = mapContentOcrResultToComicOverlay(response.result);
+        if (overlay) {
+          setCurrentOcrResult(overlay);
+          setOcrStatus("ready");
+          setOcrStatusMessage(null);
+          return;
+        }
+
+        setCurrentOcrResult(null);
+        setOcrStatus("no_text");
+        setOcrStatusMessage(
+          "OCR finished, but no clickable text geometry was returned.",
+        );
+        return;
+      }
+
+      setCurrentOcrResult(null);
+      if (response.status === "no_text") {
+        setOcrStatus("no_text");
+        setOcrStatusMessage(
+          source === "scan" ? "No text found on this page." : null,
+        );
+        return;
+      }
+
+      if (response.status === "missing") {
+        setOcrStatus("idle");
+        setOcrStatusMessage(null);
+        return;
+      }
+
+      if (response.status === "scanning" || response.status === "queued") {
+        setOcrStatus("checking");
+        setOcrStatusMessage("OCR is already running for this page.");
+        return;
+      }
+
+      setOcrStatus(response.status === "unavailable" ? "unavailable" : "failed");
+      setOcrStatusMessage(
+        response.error_code || "Content OCR is not available for this page.",
+      );
+    },
+    [],
+  );
+
   useEffect(() => {
     return () => stopAndReleaseTts(ttsPlaybackRef.current);
   }, []);
+
+  useEffect(() => {
+    if (loading || pageCount <= 0) {
+      ocrRequestSeqRef.current += 1;
+      setCurrentOcrResult(null);
+      setOcrStatus("idle");
+      setOcrStatusMessage(null);
+      return;
+    }
+
+    const requestSeq = ocrRequestSeqRef.current + 1;
+    ocrRequestSeqRef.current = requestSeq;
+    const controller = new AbortController();
+    setCurrentOcrResult(null);
+    setOcrStatus("checking");
+    setOcrStatusMessage(null);
+
+    void (async () => {
+      try {
+        const response = await getComicOcrStatus(sourceId, currentPage, {
+          signal: controller.signal,
+        });
+        if (ocrRequestSeqRef.current !== requestSeq) return;
+        applyOcrResponse(response, "status");
+      } catch (error) {
+        if (controller.signal.aborted || ocrRequestSeqRef.current !== requestSeq) {
+          return;
+        }
+        console.warn("[ComicReader] OCR status check failed", error);
+        setCurrentOcrResult(null);
+        setOcrStatus("idle");
+        setOcrStatusMessage(null);
+      }
+    })();
+
+    return () => controller.abort();
+  }, [applyOcrResponse, currentPage, loading, pageCount, sourceId]);
 
   useEffect(() => {
     scrollPageRefs.current = scrollPageRefs.current.slice(0, pages.length);
@@ -1018,6 +1135,10 @@ export default function ComicReaderView() {
     currentPageRef.current = 0;
     lastInteractionAtRef.current = null;
     pendingActivityMsRef.current = 0;
+    ocrRequestSeqRef.current += 1;
+    setCurrentOcrResult(null);
+    setOcrStatus("idle");
+    setOcrStatusMessage(null);
 
     void (async () => {
       try {
@@ -1196,6 +1317,29 @@ export default function ComicReaderView() {
     [handleInspectorWordClick],
   );
 
+  const handleRequestOcrScan = useCallback(async () => {
+    if (pageCountRef.current <= 0) return;
+    const pageIndex = currentPageRef.current;
+    const requestSeq = ocrRequestSeqRef.current + 1;
+    ocrRequestSeqRef.current = requestSeq;
+    setCurrentOcrResult(null);
+    setOcrStatus("scanning");
+    setOcrStatusMessage("Scanning current page with OCR...");
+
+    try {
+      const response = await scanComicOcrPage(sourceId, pageIndex);
+      if (ocrRequestSeqRef.current !== requestSeq) return;
+      applyOcrResponse(response, "scan");
+    } catch (error) {
+      if (ocrRequestSeqRef.current !== requestSeq) return;
+      setCurrentOcrResult(null);
+      setOcrStatus(
+        error instanceof ApiError && error.status === 503 ? "unavailable" : "failed",
+      );
+      setOcrStatusMessage(getOcrRequestErrorMessage(error));
+    }
+  }, [applyOcrResponse, sourceId]);
+
   const playOcrTtsAudio = useCallback(async (text: string) => {
     if (!text.trim()) return;
     try {
@@ -1240,6 +1384,10 @@ export default function ComicReaderView() {
         imageRetryKey={imageRetryKey}
         scrollLoadedPageIndexes={scrollLoadedPageIndexes}
         ocrResult={currentOcrResult}
+        ocrOverlayDefaultVisible={ocrStatus === "ready"}
+        ocrStatus={ocrStatus}
+        ocrStatusMessage={ocrStatusMessage}
+        onRequestOcrScan={handleRequestOcrScan}
         onOcrTokenLookup={handleOcrTokenLookup}
         onBack={() => navigateBackOr(navigate, "/nav?collection=visual-reading")}
         onBackToLibrary={() => navigate("/comic")}
@@ -1311,6 +1459,9 @@ export function ComicReaderShell({
   onScrollImageLoad = () => {},
   ocrResult = null,
   ocrOverlayDefaultVisible = false,
+  ocrStatus = "idle",
+  ocrStatusMessage = null,
+  onRequestOcrScan,
   onOcrTokenLookup,
 }: ComicReaderShellProps) {
   const pageCount = pages.length;
@@ -1335,7 +1486,8 @@ export function ComicReaderShell({
   );
   const [selectedOcrRegion, setSelectedOcrRegion] =
     useState<ComicOcrOverlayRegion | null>(null);
-  const activeOcrResult = ocrResult;
+  const activeOcrResult =
+    ocrResult && ocrResult.pageIndex === currentPage ? ocrResult : null;
   const ocrAvailableInMode = activeOcrResult !== null;
   const currentOcrInteractive = Boolean(
     ocrAvailableInMode &&
@@ -1350,6 +1502,21 @@ export function ComicReaderShell({
         pageHeight: currentPageData.height,
       }),
   );
+  const ocrBusy = ocrStatus === "checking" || ocrStatus === "scanning";
+  const showOcrControl = Boolean(
+    !loading && currentPageData && (onRequestOcrScan || ocrAvailableInMode),
+  );
+  const ocrButtonLabel = ocrBusy
+    ? ocrStatus === "checking"
+      ? "OCR..."
+      : "OCR Scanning"
+    : ocrAvailableInMode
+      ? `OCR ${ocrOverlayVisible ? "On" : "Off"}`
+      : ocrStatus === "failed" ||
+          ocrStatus === "unavailable" ||
+          ocrStatus === "no_text"
+        ? "OCR Retry"
+        : "OCR Scan";
 
   useEffect(() => {
     setMeasuredPageShapes({});
@@ -1389,15 +1556,19 @@ export function ComicReaderShell({
         }
         return;
       }
-      if (event.key.toLowerCase() === "o" && ocrAvailableInMode) {
+      if (event.key.toLowerCase() === "o" && showOcrControl && !ocrBusy) {
         event.preventDefault();
         setSelectedOcrRegion(null);
-        setOcrOverlayVisible((visible) => !visible);
+        if (ocrAvailableInMode) {
+          setOcrOverlayVisible((visible) => !visible);
+        } else {
+          onRequestOcrScan?.();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [ocrAvailableInMode, ocrOverlayVisible, selectedOcrRegion]);
+  }, [ocrAvailableInMode, ocrBusy, ocrOverlayVisible, onRequestOcrScan, selectedOcrRegion, showOcrControl]);
 
   const rememberMeasuredPageShape = useCallback(
     (page: ComicPage, image: HTMLImageElement) => {
@@ -1499,20 +1670,26 @@ export function ComicReaderShell({
             </div>
           ) : null}
 
-          {ocrAvailableInMode ? (
+          {showOcrControl ? (
             <button
               type="button"
+              disabled={ocrBusy}
               onClick={() => {
+                if (ocrBusy) return;
                 setSelectedOcrRegion(null);
-                setOcrOverlayVisible((visible) => !visible);
+                if (ocrAvailableInMode) {
+                  setOcrOverlayVisible((visible) => !visible);
+                } else {
+                  onRequestOcrScan?.();
+                }
               }}
               className={`rounded-full border px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider shadow-sm transition ${
                 ocrOverlayVisible
                   ? "border-action-primary-bg bg-action-primary-bg text-text-inverse"
                   : "border-border-default bg-surface-card text-text-secondary hover:bg-surface-raised hover:text-text-primary"
-              }`}
+              } ${ocrBusy ? "cursor-wait opacity-70" : ""}`}
             >
-              OCR {ocrOverlayVisible ? "On" : "Off"}
+              {ocrButtonLabel}
             </button>
           ) : null}
         </div>
@@ -1520,6 +1697,14 @@ export function ComicReaderShell({
 
       <main className="relative flex-1 min-h-0 overflow-hidden">
         <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
+        {ocrStatusMessage ? (
+          <div
+            role="status"
+            className="pointer-events-none absolute left-1/2 top-3 z-50 w-[min(92vw,34rem)] -translate-x-1/2 rounded-2xl border border-border-default bg-surface-canvas/95 px-4 py-2 text-center text-xs font-semibold text-text-secondary shadow-xl backdrop-blur-xl"
+          >
+            {ocrStatusMessage}
+          </div>
+        ) : null}
         <div className="absolute inset-x-4 top-4 bottom-4 overflow-hidden rounded-[1.75rem] border border-border-default bg-surface-card/90 shadow-2xl backdrop-blur-xl sm:inset-x-6 sm:top-5 sm:bottom-5 sm:rounded-[2rem]">
           {loading ? (
             <div className="flex h-full items-center justify-center">
@@ -1574,7 +1759,7 @@ export function ComicReaderShell({
                   onImageError={onImageError}
                   onRetryImage={onRetryImage}
                   currentOcrPageIndex={currentPage}
-                  ocrResult={ocrResult}
+                  ocrResult={activeOcrResult}
                   ocrOverlayVisible={ocrOverlayVisible && currentOcrInteractive}
                   onOcrRegionClick={setSelectedOcrRegion}
                 />
@@ -1583,7 +1768,7 @@ export function ComicReaderShell({
               {selectedOcrRegion ? (
                 <ComicOcrTokenChooser
                   region={selectedOcrRegion}
-                  sourceId={ocrResult?.sourceId ?? sourceId}
+                  sourceId={activeOcrResult?.sourceId ?? sourceId}
                   onClose={() => setSelectedOcrRegion(null)}
                   onLookup={onOcrTokenLookup}
                 />
@@ -1670,9 +1855,9 @@ export function ComicReaderShell({
                           : "mx-auto max-h-[calc(100dvh-9.5rem-var(--lumoralingo-titlebar-height,0px))] max-w-full rounded-lg bg-surface-canvas object-contain shadow-2xl"
                       }
                     />
-                    {ocrOverlayVisible && ocrResult ? (
+                    {ocrOverlayVisible && activeOcrResult ? (
                       <ComicOcrOverlay
-                        result={ocrResult}
+                        result={activeOcrResult}
                         page={currentPageData}
                         measuredShape={measuredPageShapes[currentPageData.assetPath]}
                         onRegionClick={setSelectedOcrRegion}
@@ -1685,7 +1870,7 @@ export function ComicReaderShell({
               {selectedOcrRegion ? (
                 <ComicOcrTokenChooser
                   region={selectedOcrRegion}
-                  sourceId={ocrResult?.sourceId ?? sourceId}
+                  sourceId={activeOcrResult?.sourceId ?? sourceId}
                   onClose={() => setSelectedOcrRegion(null)}
                   onLookup={onOcrTokenLookup}
                 />

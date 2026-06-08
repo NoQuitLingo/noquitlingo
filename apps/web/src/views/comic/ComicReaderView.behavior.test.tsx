@@ -6,6 +6,7 @@ import { ComicReaderShell, type ComicOcrOverlayResult } from "./ComicReaderView"
 
 const fakeOcr: ComicOcrOverlayResult = {
   sourceId: "comic:comic-id:0",
+  pageIndex: 0,
   imageWidth: 1200,
   imageHeight: 1800,
   coordinateSpace: "original_image_pixels",
@@ -60,6 +61,47 @@ const baseProps = {
 };
 
 describe("ComicReaderView OCR behavior", () => {
+  it("starts an OCR scan when no overlay result is available", async () => {
+    const user = userEvent.setup();
+    const onRequestOcrScan = vi.fn();
+
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        ocrResult={null}
+        onRequestOcrScan={onRequestOcrScan}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /ocr scan/i }));
+
+    expect(onRequestOcrScan).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows OCR scan progress without allowing duplicate requests", async () => {
+    const user = userEvent.setup();
+    const onRequestOcrScan = vi.fn();
+
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        ocrStatus="scanning"
+        ocrStatusMessage="Scanning current page with OCR..."
+        onRequestOcrScan={onRequestOcrScan}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: /ocr scanning/i });
+    expect(button).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Scanning current page with OCR...",
+    );
+
+    await user.click(button);
+
+    expect(onRequestOcrScan).not.toHaveBeenCalled();
+  });
+
   it("shows the OCR overlay after the user toggles it on in paged mode", async () => {
     const user = userEvent.setup();
     const onOcrTokenLookup = vi.fn();
@@ -87,6 +129,22 @@ describe("ComicReaderView OCR behavior", () => {
       regionId: "r0",
       sourceMeta: { sourceType: "comic", sourceId: "comic:comic-id:0" },
     });
+  });
+
+  it("does not render stale OCR regions from a different page", () => {
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        currentPage={1}
+        ocrResult={fakeOcr}
+        ocrOverlayDefaultVisible
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /ocr region hello from ocr/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /ocr on/i })).not.toBeInTheDocument();
   });
 
   it("opens token chooser from OCR overlay without turning the page", async () => {

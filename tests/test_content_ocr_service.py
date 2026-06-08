@@ -46,22 +46,45 @@ class _DbWithNoIndexedComic:
         return _EmptyScalarResult()
 
 
-class _SentinelOcrProvider:
-    async def scan_image(self, *_args, **_kwargs):
-        raise AssertionError("not used")
-
-
-def test_content_ocr_service_default_provider_comes_from_factory(monkeypatch):
+@pytest.mark.asyncio
+async def test_content_ocr_service_default_provider_comes_from_factory_lazily(monkeypatch):
     from app.services.content.ocr import provider_factory
 
-    sentinel = _SentinelOcrProvider()
-    monkeypatch.setattr(provider_factory, "create_content_ocr_provider", lambda: sentinel)
+    calls = 0
+    sentinel = FakeContentOcrProvider()
+
+    def create_provider():
+        nonlocal calls
+        calls += 1
+        return sentinel
+
+    monkeypatch.setattr(provider_factory, "create_content_ocr_provider", create_provider)
 
     service = ContentOcrService(
         comic_provider_factory=_ComicProvider,
         cache_store=InMemoryContentOcrCacheStore(),
     )
 
+    assert service._ocr_provider is None
+
+    await service.get_status(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        user_id="u1",
+        db=object(),
+    )
+
+    assert calls == 0
+
+    await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+
+    assert calls == 1
     assert service._ocr_provider is sentinel
 
 

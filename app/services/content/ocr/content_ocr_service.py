@@ -60,10 +60,6 @@ class ContentOcrService:
         cache_store: InMemoryContentOcrCacheStore | None = None,
     ) -> None:
         self._comic_provider_factory = comic_provider_factory
-        if ocr_provider is None:
-            from app.services.content.ocr.provider_factory import create_content_ocr_provider
-
-            ocr_provider = create_content_ocr_provider()
         self._ocr_provider = ocr_provider
         self._cache_store = cache_store or InMemoryContentOcrCacheStore()
 
@@ -130,7 +126,8 @@ class ContentOcrService:
         except (ComicArchiveError, FileNotFoundError, ValueError) as exc:
             raise ContentOcrBadRequest(str(exc)) from exc
 
-        provider_result = await self._ocr_provider.scan_image(
+        ocr_provider = self._get_ocr_provider()
+        provider_result = await ocr_provider.scan_image(
             image_bytes,
             media_type,
             language_hint=None,
@@ -237,3 +234,10 @@ class ContentOcrService:
             target_kind=resolved.target.kind,
             target_id=resolved.target.id,
         )
+
+    def _get_ocr_provider(self):
+        if self._ocr_provider is None:
+            from app.services.content.ocr.provider_factory import create_content_ocr_provider
+
+            self._ocr_provider = create_content_ocr_provider()
+        return self._ocr_provider

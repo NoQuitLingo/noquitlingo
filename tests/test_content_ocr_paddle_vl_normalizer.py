@@ -33,6 +33,27 @@ def test_normalizes_local_vl_parsing_blocks_to_region_token_chooser_result():
     assert result.regions[0].words == []
 
 
+def test_normalizes_paddle_result_objects_with_json_payloads():
+    class _PaddleResult:
+        json = {
+            "parsing_res_list": [
+                "label: text\nbbox: [10, 20, 110, 80]\ncontent: FROM OBJECT"
+            ]
+        }
+
+    result = normalize_paddle_vl_payload(
+        [_PaddleResult()],
+        image_width=200,
+        image_height=100,
+        provider="paddleocr-vl-1.6-local",
+        engine_signature="paddleocr-vl-1.6:local:gpu",
+        latency_ms=12,
+    )
+
+    assert result.status == "ready"
+    assert result.regions[0].text == "FROM OBJECT"
+
+
 def test_normalizes_official_api_jsonl_layout_results():
     records = [
         {
