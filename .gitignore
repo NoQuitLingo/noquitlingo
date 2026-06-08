@@ -52,3 +52,5 @@ apps/web/storybook-static/
 .opencode
 opencode.json
 .ocx/
+
+docs/evals

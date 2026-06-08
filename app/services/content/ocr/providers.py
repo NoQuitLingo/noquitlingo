@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from app.models.content.content_schemas import (
     ContentOcrBBox,
+    ContentOcrDiagnostics,
     ContentOcrLine,
     ContentOcrRegion,
 )
@@ -18,6 +19,11 @@ class ContentOcrProviderResult:
     latency_ms: int | None = None
     preprocessing_applied: list[str] = field(default_factory=list)
     transform_history: list[str] = field(default_factory=lambda: ["none"])
+    diagnostics: ContentOcrDiagnostics = field(default_factory=ContentOcrDiagnostics)
+
+    @property
+    def status(self) -> str:
+        return "ready" if self.regions else "no_text"
 
 
 class FakeContentOcrProvider:
@@ -60,4 +66,13 @@ class FakeContentOcrProvider:
             regions=[region],
             engine_signature="fake-content-ocr:v1",
             latency_ms=0,
+        )
+
+
+class DisabledContentOcrProvider:
+    async def scan_image(self, *_args, **_kwargs) -> ContentOcrProviderResult:
+        from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
+
+        raise ContentOcrUnavailable(
+            "Content OCR is disabled. Set CONTENT_OCR_PROVIDER=local or official_api to enable it."
         )

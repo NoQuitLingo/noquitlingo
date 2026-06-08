@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     COMIC_PAGE_CACHE_MAX_AGE_DAYS: int = 30
     COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS: int = 24 * 60 * 60
     COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED: bool = True
+    CONTENT_OCR_PROVIDER: str = "local"
+    BAIDU_AISTUDIO_ACCESS_TOKEN: str = ""
 
     # LLM Settings
     LLM_PROVIDER: str = "deepseek"

@@ -89,3 +89,25 @@ def test_content_ocr_route_maps_invalid_target_kind_to_client_error():
     )
 
     assert response.status_code == 400
+
+
+def test_scan_content_ocr_route_returns_503_when_provider_unavailable():
+    from app.services.content.ocr.providers import DisabledContentOcrProvider
+
+    app = FastAPI()
+    app.include_router(content_ocr.router)
+    content_ocr.content_ocr_service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=DisabledContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+    app.dependency_overrides[content_ocr.get_current_user_id] = lambda: "u1"
+    app.dependency_overrides[content_ocr.get_db] = lambda: object()
+
+    response = TestClient(app).post(
+        "/api/content/ocr/scan",
+        json={"source_id": "comic:comic-id:0", "target": {"kind": "page", "id": "0"}},
+    )
+
+    assert response.status_code == 503
+    assert "disabled" in response.json()["detail"]

@@ -16,7 +16,6 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.comic.comic_asset_service import resolve_indexed_comic_filename
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
-from app.services.content.ocr.providers import FakeContentOcrProvider
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.core.source_id import parse_strict_source_id
@@ -61,7 +60,11 @@ class ContentOcrService:
         cache_store: InMemoryContentOcrCacheStore | None = None,
     ) -> None:
         self._comic_provider_factory = comic_provider_factory
-        self._ocr_provider = ocr_provider or FakeContentOcrProvider()
+        if ocr_provider is None:
+            from app.services.content.ocr.provider_factory import create_content_ocr_provider
+
+            ocr_provider = create_content_ocr_provider()
+        self._ocr_provider = ocr_provider
         self._cache_store = cache_store or InMemoryContentOcrCacheStore()
 
     async def get_status(

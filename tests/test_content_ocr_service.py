@@ -5,6 +5,7 @@ from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrBadRequest,
     ContentOcrNotFound,
+    ContentOcrUnavailable,
     ContentOcrService,
 )
 from app.services.content.ocr.providers import FakeContentOcrProvider
@@ -43,6 +44,25 @@ class _EmptyScalarResult:
 class _DbWithNoIndexedComic:
     async def execute(self, _stmt):
         return _EmptyScalarResult()
+
+
+class _SentinelOcrProvider:
+    async def scan_image(self, *_args, **_kwargs):
+        raise AssertionError("not used")
+
+
+def test_content_ocr_service_default_provider_comes_from_factory(monkeypatch):
+    from app.services.content.ocr import provider_factory
+
+    sentinel = _SentinelOcrProvider()
+    monkeypatch.setattr(provider_factory, "create_content_ocr_provider", lambda: sentinel)
+
+    service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    assert service._ocr_provider is sentinel
 
 
 @pytest.mark.asyncio
@@ -223,4 +243,24 @@ async def test_content_ocr_requires_indexed_comic_when_database_is_available():
             target=ContentOcrTarget(kind="page", id="0"),
             user_id="u1",
             db=_DbWithNoIndexedComic(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_scan_surfaces_provider_unavailable():
+    from app.services.content.ocr.providers import DisabledContentOcrProvider
+
+    service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=DisabledContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    with pytest.raises(ContentOcrUnavailable, match="disabled"):
+        await service.scan(
+            source_id="comic:comic-id:0",
+            target=ContentOcrTarget(kind="page", id="0"),
+            trigger="manual_current_target",
+            user_id="u1",
+            db=object(),
         )

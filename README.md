@@ -65,6 +65,7 @@ LumoraLingo is a context-first English learning platform with a local-first appr
 Optional but recommended:
 
 - Local MDX or MDD dictionary support via `uv sync --extra dictionary`
+- Local CPU Content OCR via `uv sync --extra content-ocr-local-cpu`
 - Local dictionary assets under `resources/dictionaries/`
 - Calibre `ebook-convert` on the backend runtime `PATH` when running outside the default Docker image and local `MOBI`, `AZW`, or `AZW3` books should open in Reading/Sentence Study
 
@@ -135,6 +136,38 @@ uv run uvicorn dictionary_service.main:app --app-dir apps/services/dictionary-se
 ```
 
 More details: `apps/services/dictionary-service/README.md`
+
+## Content OCR
+
+Content OCR powers image-backed reading surfaces such as Comic current-page OCR. The default backend provider is local-first, but PaddleOCR-VL dependencies are optional and heavy.
+
+User-facing provider choices:
+
+- `CONTENT_OCR_PROVIDER=local`: private local PaddleOCR-VL 1.6. Requires local PaddleOCR/PaddlePaddle dependencies.
+- `CONTENT_OCR_PROVIDER=official_api`: remote PaddleOCR Official API. Requires `BAIDU_AISTUDIO_ACCESS_TOKEN`; current page images are sent to the provider.
+- `CONTENT_OCR_PROVIDER=disabled`: OCR is off.
+
+CPU local OCR for source/server installs:
+
+```bash
+uv sync --extra content-ocr-local-cpu
+```
+
+NVIDIA GPU local OCR is hardware/CUDA-specific and should be installed manually. CUDA 12.6 example:
+
+```bash
+uv sync
+uv pip install paddlepaddle-gpu==3.2.1 -i https://www.paddlepaddle.org.cn/packages/stable/cu126/
+uv pip install -U "paddleocr[doc-parser]>=3.6.0"
+```
+
+Do not install both `paddlepaddle` and `paddlepaddle-gpu` in the same environment. For CUDA versions other than 12.6, Apple Silicon, AMD GPU, Intel Arc, or other hardware, follow PaddleOCR-VL's official hardware guide before setting `CONTENT_OCR_PROVIDER=local`.
+
+Packaged desktop apps do not bundle PaddleOCR-VL in the standard sidecar backend. Use `official_api`, leave OCR disabled, or connect desktop to an external/managed backend where PaddleOCR is installed.
+
+Advanced self-hosted deployments may use the PaddleOCR CLI or a user-managed vLLM/Docker service, but vLLM only accelerates the VLM recognition stage. The PaddleOCR client still needs PaddleOCR/PaddlePaddle for layout analysis.
+
+More details: `docs/playbooks/content-ocr-runtime.md`
 
 ## Common Commands
 
