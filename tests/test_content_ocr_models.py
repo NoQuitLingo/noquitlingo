@@ -6,6 +6,8 @@ from pydantic import ValidationError
 from app.models.content.content_schemas import (
     ContentOcrBBox,
     ContentOcrDiagnostics,
+    ContentOcrJobCreateRequest,
+    ContentOcrJobResponse,
     ContentOcrLine,
     ContentOcrRegion,
     ContentOcrResponse,
@@ -134,3 +136,58 @@ def test_content_ocr_scan_request_accepts_current_page_trigger_only_by_default()
 def test_content_ocr_bbox_rejects_non_positive_dimensions():
     with pytest.raises(ValidationError):
         ContentOcrBBox(x=0, y=0, width=0, height=10)
+
+
+def test_content_ocr_job_create_request_accepts_item_batch():
+    request = ContentOcrJobCreateRequest(
+        source_id="comic:book-one:0",
+        scope="item",
+        trigger="manual_item_batch",
+    )
+
+    assert request.source_id == "comic:book-one:0"
+    assert request.scope == "item"
+    assert request.trigger == "manual_item_batch"
+
+
+def test_content_ocr_job_response_reports_progress_percent():
+    response = ContentOcrJobResponse(
+        job_id=7,
+        source_id="comic:book-one:0",
+        source_type="comic",
+        scope="item",
+        trigger="manual_item_batch",
+        status="processing",
+        total_targets=10,
+        processed_targets=4,
+        ready_targets=3,
+        no_text_targets=1,
+        failed_targets=0,
+    )
+
+    assert response.progress_percent == 40.0
+
+
+def test_content_ocr_job_model_table_name():
+    from app.models.orm import ContentOcrJob
+
+    assert ContentOcrJob.__tablename__ == "content_ocr_jobs"
+
+
+def test_content_ocr_result_model_table_name():
+    from app.models.orm import ContentOcrResultRecord
+
+    assert ContentOcrResultRecord.__tablename__ == "content_ocr_results"
+
+
+def test_content_ocr_result_model_has_generic_lookup_columns():
+    from app.models.orm import ContentOcrResultRecord
+
+    columns = ContentOcrResultRecord.__table__.columns
+    assert "user_id" in columns
+    assert "source_type" in columns
+    assert "source_id" in columns
+    assert "target_kind" in columns
+    assert "target_id" in columns
+    assert "target_index" in columns
+    assert "result_json" in columns

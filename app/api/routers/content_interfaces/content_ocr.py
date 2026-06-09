@@ -5,10 +5,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.content_schemas import (
+    ContentOcrJobCreateRequest,
+    ContentOcrJobResponse,
+    ContentOcrJobStatusResponse,
     ContentOcrResponse,
     ContentOcrScanRequest,
     ContentOcrTarget,
 )
+from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrError,
     ContentOcrService,
@@ -16,6 +20,7 @@ from app.services.content.ocr.content_ocr_service import (
 
 router = APIRouter()
 content_ocr_service = ContentOcrService()
+content_ocr_job_service = ContentOcrJobService(ocr_service=content_ocr_service)
 
 
 def _map_ocr_error(exc: ContentOcrError) -> HTTPException:
@@ -57,6 +62,43 @@ async def scan_content_ocr(
             trigger=request.trigger,
             user_id=user_id,
             db=db,
+        )
+    except ContentOcrError as exc:
+        raise _map_ocr_error(exc) from exc
+
+
+@router.post("/api/content/ocr/jobs", response_model=ContentOcrJobResponse)
+async def start_content_ocr_job(
+    request: ContentOcrJobCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        if request.scope != "item":
+            raise HTTPException(status_code=400, detail="Unsupported OCR job scope")
+        return await content_ocr_job_service.start_item_job(
+            db,
+            user_id=user_id,
+            source_id=request.source_id,
+        )
+    except ContentOcrError as exc:
+        raise _map_ocr_error(exc) from exc
+
+
+@router.get("/api/content/ocr/jobs", response_model=ContentOcrJobStatusResponse)
+async def get_content_ocr_job(
+    source_id: str,
+    scope: str = "item",
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        if scope != "item":
+            raise HTTPException(status_code=400, detail="Unsupported OCR job scope")
+        return await content_ocr_job_service.get_latest_item_job(
+            db,
+            user_id=user_id,
+            source_id=source_id,
         )
     except ContentOcrError as exc:
         raise _map_ocr_error(exc) from exc

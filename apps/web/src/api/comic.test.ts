@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { apiPost } from "./auth";
-import { refreshVisualReadingIndex } from "./comic";
+import { apiGet, apiPost } from "./auth";
+import {
+  getComicOcrItemJob,
+  refreshVisualReadingIndex,
+  startComicOcrItemJob,
+} from "./comic";
 
 vi.mock("./auth", () => ({
   apiGet: vi.fn(),
@@ -16,6 +20,25 @@ describe("comic api", () => {
     expect(apiPost).toHaveBeenCalledWith(
       "/api/content/index/refresh?scope=visual-reading&wait=true",
       {},
+    );
+  });
+
+  it("starts a comic OCR item job", async () => {
+    await startComicOcrItemJob("comic:book-one:0");
+
+    expect(apiPost).toHaveBeenCalledWith("/api/content/ocr/jobs", {
+      source_id: "comic:book-one:0",
+      scope: "item",
+      trigger: "manual_item_batch",
+    });
+  });
+
+  it("fetches the latest comic OCR item job", async () => {
+    await getComicOcrItemJob("comic:book-one:0", { signal: undefined });
+
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/content/ocr/jobs?source_id=comic%3Abook-one%3A0&scope=item",
+      { signal: undefined },
     );
   });
 });

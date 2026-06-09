@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Images } from "lucide-react";
+import { CheckCircle2, Images, Loader2, MoreHorizontal, RefreshCw, ScanText } from "lucide-react";
 
+import {
+  getComicOcrItemJob,
+  startComicOcrItemJob,
+  type ContentOcrJobResponse,
+} from "../../api/comic";
 import { getComicCatalog } from "../../api/navDashboard";
 import { visualReadingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
@@ -30,7 +35,13 @@ export function VisualReadingCollectionPanel({
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openOcrMenuSourceId, setOpenOcrMenuSourceId] = useState<string | null>(null);
+  const [ocrJobsBySourceId, setOcrJobsBySourceId] = useState<
+    Record<string, ContentOcrJobResponse | null>
+  >({});
+  const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<Record<string, boolean>>({});
   const requestVersionRef = useRef(0);
+  const ocrJobRequestsInFlightRef = useRef(new Set<string>());
 
   const loadData = useCallback(async (options?: { force?: boolean }) => {
     if (loaded && options?.force !== true) {
@@ -68,6 +79,83 @@ export function VisualReadingCollectionPanel({
     () => buildComicSourceCards(comicCatalog),
     [comicCatalog],
   );
+
+  const ocrSourceIds = useMemo(
+    () =>
+      sources
+        .filter((source) => source.sourceType === "comic" && !source.isProblem)
+        .map((source) => `comic:${source.itemId}:0`),
+    [sources],
+  );
+
+  const refreshOcrJob = useCallback(
+    async (sourceId: string, options?: RequestInit) => {
+      if (ocrJobRequestsInFlightRef.current.has(sourceId)) {
+        return null;
+      }
+      ocrJobRequestsInFlightRef.current.add(sourceId);
+      try {
+        const response = await getComicOcrItemJob(sourceId, options);
+        setOcrJobsBySourceId((current) => ({
+          ...current,
+          [sourceId]: response.job ?? null,
+        }));
+        return response.job ?? null;
+      } finally {
+        ocrJobRequestsInFlightRef.current.delete(sourceId);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!loaded || ocrSourceIds.length === 0) return;
+
+    const controller = new AbortController();
+    for (const sourceId of ocrSourceIds) {
+      void refreshOcrJob(sourceId, { signal: controller.signal }).catch((error) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      });
+    }
+    return () => controller.abort();
+  }, [loaded, ocrSourceIds, refreshOcrJob]);
+
+  const hasActiveOcrJob = useMemo(
+    () =>
+      Object.values(ocrJobsBySourceId).some(
+        (job) => job?.status === "queued" || job?.status === "processing",
+      ),
+    [ocrJobsBySourceId],
+  );
+
+  useEffect(() => {
+    if (!hasActiveOcrJob) return;
+
+    const intervalId = window.setInterval(() => {
+      for (const [sourceId, job] of Object.entries(ocrJobsBySourceId)) {
+        if (job?.status === "queued" || job?.status === "processing") {
+          void refreshOcrJob(sourceId).catch(() => undefined);
+        }
+      }
+    }, 2000);
+    return () => window.clearInterval(intervalId);
+  }, [hasActiveOcrJob, ocrJobsBySourceId, refreshOcrJob]);
+
+  const startOcrJob = useCallback(
+    async (source: SourceCard) => {
+      const ocrSourceId = `comic:${source.itemId}:0`;
+      setStartingOcrSourceIds((current) => ({ ...current, [ocrSourceId]: true }));
+      try {
+        const job = await startComicOcrItemJob(ocrSourceId);
+        setOcrJobsBySourceId((current) => ({ ...current, [ocrSourceId]: job }));
+        setOpenOcrMenuSourceId(null);
+      } finally {
+        setStartingOcrSourceIds((current) => ({ ...current, [ocrSourceId]: false }));
+      }
+    },
+    [],
+  );
+
   const activeSource = useMemo(
     () => findSourceCardById(sources, sourceId),
     [sourceId, sources],
@@ -119,6 +207,99 @@ export function VisualReadingCollectionPanel({
       onBack={onBack}
       onOpenSource={onOpenSource}
       onRetry={() => void loadData({ force: true })}
+      renderCardActions={(source) => {
+        if (source.sourceType !== "comic" || source.isProblem) return null;
+
+        const ocrSourceId = `comic:${source.itemId}:0`;
+        const job = ocrJobsBySourceId[ocrSourceId];
+        const isStarting = startingOcrSourceIds[ocrSourceId] === true;
+        const isOpen = openOcrMenuSourceId === source.id;
+        const actionLabel = job?.status === "failed" ? "Retry OCR" : "OCR all pages";
+
+        return (
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="Comic actions"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setOpenOcrMenuSourceId((current) =>
+                  current === source.id ? null : source.id,
+                );
+              }}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-md backdrop-blur transition hover:bg-surface-raised"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+            {isOpen ? (
+              <div className="absolute right-0 top-10 z-30 min-w-36 rounded-lg border border-border-default bg-surface-card p-1 shadow-xl">
+                <button
+                  type="button"
+                  disabled={isStarting}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void startOcrJob(source);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-text-primary transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isStarting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : job?.status === "failed" ? (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  ) : (
+                    <ScanText className="h-3.5 w-3.5" />
+                  )}
+                  <span>{actionLabel}</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
+        );
+      }}
+      renderCardOverlay={(source) => {
+        if (source.sourceType !== "comic" || source.isProblem) return null;
+
+        const ocrSourceId = `comic:${source.itemId}:0`;
+        const job = ocrJobsBySourceId[ocrSourceId];
+        if (!job) return null;
+
+        if (job.status === "completed") {
+          return (
+            <div className="absolute inset-x-3 bottom-3 flex items-center gap-1 rounded-full bg-status-success-bg/90 px-2 py-1 text-[11px] font-bold text-status-success-fg shadow-md backdrop-blur">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>OCR ready</span>
+            </div>
+          );
+        }
+
+        if (job.status === "failed") {
+          return (
+            <div className="absolute inset-x-3 bottom-3 rounded-full bg-status-danger-bg/90 px-2 py-1 text-[11px] font-bold text-status-danger-fg shadow-md backdrop-blur">
+              OCR failed
+            </div>
+          );
+        }
+
+        if (job.status !== "queued" && job.status !== "processing") return null;
+
+        const progress = Math.max(0, Math.min(100, Math.round(job.progress_percent || 0)));
+        return (
+          <div className="absolute inset-x-3 bottom-3 rounded-lg bg-surface-card/92 p-2 shadow-md backdrop-blur">
+            <div className="mb-1 flex items-center gap-1 text-[11px] font-bold text-text-primary">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>OCR {progress}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-border-subtle">
+              <div
+                className="h-full rounded-full bg-action-primary-bg"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        );
+      }}
       renderer={visualReadingCollectionRenderer}
       sources={sources}
       sourcesLoaded={loaded}

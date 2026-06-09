@@ -284,6 +284,90 @@ class ContentIndexState(Base):
     )
 
 
+class ContentOcrJob(Base):
+    """Persistent background OCR job progress for content items."""
+
+    __tablename__ = "content_ocr_jobs"
+    __table_args__ = (
+        Index("idx_content_ocr_jobs_user_source", "user_id", "source_id"),
+        Index("idx_content_ocr_jobs_user_status", "user_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False, default="comic")
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    target_scope: Mapped[str] = mapped_column(Text, nullable=False, default="item")
+    trigger: Mapped[str] = mapped_column(Text, nullable=False, default="manual_item_batch")
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="queued")
+    total_targets: Mapped[int] = mapped_column(Integer, default=0)
+    processed_targets: Mapped[int] = mapped_column(Integer, default=0)
+    ready_targets: Mapped[int] = mapped_column(Integer, default=0)
+    no_text_targets: Mapped[int] = mapped_column(Integer, default=0)
+    failed_targets: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ContentOcrResultRecord(Base):
+    """Durable OCR result for a content target."""
+
+    __tablename__ = "content_ocr_results"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_id",
+            "target_kind",
+            "target_id",
+            "schema_version",
+            "engine_signature",
+            "normalization_signature",
+            name="uq_content_ocr_results_versioned_target",
+        ),
+        Index(
+            "idx_content_ocr_results_lookup",
+            "user_id",
+            "source_id",
+            "target_kind",
+            "target_id",
+        ),
+        Index("idx_content_ocr_results_user_source", "user_id", "source_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    target_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    target_id: Mapped[str] = mapped_column(Text, nullable=False)
+    target_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    schema_version: Mapped[str] = mapped_column(Text, nullable=False)
+    engine_signature: Mapped[str] = mapped_column(Text, nullable=False)
+    normalization_signature: Mapped[str] = mapped_column(Text, nullable=False)
+    result_json: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class DownloadRecord(Base):
     """Unified download and derived artifact records."""
 

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
@@ -70,5 +70,41 @@ describe("CollectionSourceGrid", () => {
     });
 
     expect(card).toHaveAttribute("title", "Tokyo Ghost - 01 The Atomic Garden");
+  });
+
+  it("renders card actions without opening the source", () => {
+    const openSource = vi.fn();
+    const actionClick = vi.fn((event: React.MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+
+    render(
+      <CollectionSourceGrid
+        collectionDescription="Image-based stories and comics with saved page progress."
+        collectionTitle="Visual Reading"
+        emptyContent={null}
+        error={null}
+        loading={false}
+        onBack={vi.fn()}
+        onOpenSource={openSource}
+        onRetry={vi.fn()}
+        renderer={renderer}
+        renderCardActions={() => (
+          <button type="button" onClick={actionClick}>
+            OCR actions
+          </button>
+        )}
+        renderCardOverlay={() => <div>OCR 40%</div>}
+        sources={[comicSource]}
+        sourcesLoaded={true}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /ocr actions/i }));
+
+    expect(actionClick).toHaveBeenCalledTimes(1);
+    expect(openSource).not.toHaveBeenCalled();
+    expect(screen.getByText("OCR 40%")).toBeInTheDocument();
   });
 });

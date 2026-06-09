@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routers.content_interfaces import content_ocr
-from app.models.content.content_schemas import ContentOcrTarget
+from app.models.content.content_schemas import ContentOcrJobResponse, ContentOcrTarget
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.content_ocr_service import ContentOcrService
 from app.services.content.ocr.providers import FakeContentOcrProvider
@@ -19,6 +19,18 @@ class _ComicProvider:
         return b"fake-image", "image/jpeg"
 
 
+class _MemoryResultStore:
+    def __init__(self):
+        self.results = {}
+
+    async def get_latest(self, _db, *, user_id, resolved):
+        return self.results.get((user_id, resolved.source_id, resolved.target.kind, resolved.target.id))
+
+    async def save(self, _db, *, user_id, result):
+        self.results[(user_id, result.source_id, result.target.kind, result.target.id)] = result
+        return result
+
+
 def _client() -> TestClient:
     app = FastAPI()
     app.include_router(content_ocr.router)
@@ -28,10 +40,44 @@ def _client() -> TestClient:
         cache_store=InMemoryContentOcrCacheStore(),
     )
     content_ocr.content_ocr_service = service
+    content_ocr.content_ocr_job_service = _FakeOcrJobService()
 
     app.dependency_overrides[content_ocr.get_current_user_id] = lambda: "u1"
     app.dependency_overrides[content_ocr.get_db] = lambda: object()
     return TestClient(app)
+
+
+def test_content_ocr_job_service_uses_route_status_service_cache():
+    assert content_ocr.content_ocr_job_service._ocr_service is content_ocr.content_ocr_service
+
+
+class _FakeOcrJobService:
+    def __init__(self):
+        self.started: list[tuple[str, str]] = []
+
+    async def start_item_job(self, db, *, user_id: str, source_id: str):
+        assert db is not None
+        self.started.append((user_id, source_id))
+        return ContentOcrJobResponse(
+            job_id=11,
+            source_id=source_id,
+            status="queued",
+        )
+
+    async def get_latest_item_job(self, db, *, user_id: str, source_id: str):
+        from app.models.content.content_schemas import ContentOcrJobStatusResponse
+
+        assert db is not None
+        assert user_id == "u1"
+        return ContentOcrJobStatusResponse(
+            job=ContentOcrJobResponse(
+                job_id=11,
+                source_id=source_id,
+                status="processing",
+                total_targets=10,
+                processed_targets=4,
+            )
+        )
 
 
 def test_get_content_ocr_route_returns_missing_for_uncached_page():
@@ -63,6 +109,78 @@ def test_scan_content_ocr_route_returns_fake_ready_result():
     assert payload["status"] == "ready"
     assert payload["result"]["schema_version"] == "content-ocr-v1"
     assert payload["result"]["regions"][0]["text"] == "Hello from OCR."
+
+
+def test_content_ocr_route_reads_result_after_service_recreation():
+    app = FastAPI()
+    app.include_router(content_ocr.router)
+    result_store = _MemoryResultStore()
+    content_ocr.content_ocr_service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+        result_store=result_store,
+    )
+    content_ocr.content_ocr_job_service = _FakeOcrJobService()
+    app.dependency_overrides[content_ocr.get_current_user_id] = lambda: "u1"
+    app.dependency_overrides[content_ocr.get_db] = lambda: object()
+    client = TestClient(app)
+
+    scan_response = client.post(
+        "/api/content/ocr/scan",
+        json={
+            "source_id": "comic:comic-id:0",
+            "target": {"kind": "page", "id": "0"},
+            "trigger": "manual_current_target",
+        },
+    )
+    assert scan_response.status_code == 200, scan_response.text
+
+    content_ocr.content_ocr_service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+        result_store=result_store,
+    )
+    status_response = client.get(
+        "/api/content/ocr",
+        params={
+            "source_id": "comic:comic-id:0",
+            "target_kind": "page",
+            "target_id": "0",
+        },
+    )
+
+    assert status_response.status_code == 200, status_response.text
+    payload = status_response.json()
+    assert payload["status"] == "ready"
+    assert payload["result"]["regions"][0]["text"] == "Hello from OCR."
+
+
+def test_start_content_ocr_job_route_returns_queued_job():
+    response = _client().post(
+        "/api/content/ocr/jobs",
+        json={"source_id": "comic:comic-id:0", "scope": "item"},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["job_id"] == 11
+    assert payload["source_id"] == "comic:comic-id:0"
+    assert payload["status"] == "queued"
+
+
+def test_get_content_ocr_job_route_returns_latest_job():
+    response = _client().get(
+        "/api/content/ocr/jobs",
+        params={"source_id": "comic:comic-id:0", "scope": "item"},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["job"]["job_id"] == 11
+    assert payload["job"]["status"] == "processing"
+    assert payload["job"]["progress_percent"] == 40.0
 
 
 def test_content_ocr_route_rejects_unsupported_v1_target():

@@ -50,6 +50,32 @@ export interface ContentOcrResponse {
   error_code?: string | null;
 }
 
+export interface ContentOcrJobResponse {
+  schema_version?: string;
+  job_id: number;
+  source_id: string;
+  source_type: "comic";
+  scope: "item";
+  trigger: "manual_item_batch";
+  status: "queued" | "processing" | "completed" | "failed" | "cancelled";
+  total_targets: number;
+  processed_targets: number;
+  ready_targets: number;
+  no_text_targets: number;
+  failed_targets: number;
+  progress_percent: number;
+  last_error?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ContentOcrJobStatusResponse {
+  schema_version?: string;
+  job?: ContentOcrJobResponse | null;
+}
+
 export interface ComicCatalogItem {
   id?: string;
   filename?: string;
@@ -181,4 +207,22 @@ export const scanComicOcrPage = async (
     },
     options,
   ) as Promise<ContentOcrResponse>;
+};
+
+export const startComicOcrItemJob = async (sourceId: string) => {
+  return apiPost("/api/content/ocr/jobs", {
+    source_id: sourceId,
+    scope: "item",
+    trigger: "manual_item_batch",
+  }) as Promise<ContentOcrJobResponse>;
+};
+
+export const getComicOcrItemJob = async (
+  sourceId: string,
+  options?: RequestInit,
+) => {
+  return apiGet(
+    `/api/content/ocr/jobs?source_id=${encodeURIComponent(sourceId)}&scope=item`,
+    options,
+  ) as Promise<ContentOcrJobStatusResponse>;
 };

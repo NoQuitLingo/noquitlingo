@@ -213,6 +213,45 @@ class ContentOcrResponse(BaseModel):
         return self
 
 
+class ContentOcrJobCreateRequest(BaseModel):
+    source_id: str
+    scope: Literal["item"] = "item"
+    trigger: Literal["manual_item_batch"] = "manual_item_batch"
+
+
+class ContentOcrJobResponse(BaseModel):
+    schema_version: str = "1.0"
+    job_id: int
+    source_id: str
+    source_type: Literal["comic"] = "comic"
+    scope: Literal["item"] = "item"
+    trigger: Literal["manual_item_batch"] = "manual_item_batch"
+    status: Literal["queued", "processing", "completed", "failed", "cancelled"]
+    total_targets: int = Field(default=0, ge=0)
+    processed_targets: int = Field(default=0, ge=0)
+    ready_targets: int = Field(default=0, ge=0)
+    no_text_targets: int = Field(default=0, ge=0)
+    failed_targets: int = Field(default=0, ge=0)
+    progress_percent: float = 0.0
+    last_error: Optional[str] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    @model_validator(mode="after")
+    def _derive_progress_percent(self) -> "ContentOcrJobResponse":
+        if self.total_targets > 0:
+            percent = (self.processed_targets / self.total_targets) * 100
+            self.progress_percent = max(0.0, min(100.0, round(percent, 1)))
+        return self
+
+
+class ContentOcrJobStatusResponse(BaseModel):
+    schema_version: str = "1.0"
+    job: Optional[ContentOcrJobResponse] = None
+
+
 class BlockType(str, Enum):
     """Content block types for structured EPUB parsing."""
 

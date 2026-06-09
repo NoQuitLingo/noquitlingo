@@ -16,6 +16,7 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.comic.comic_asset_service import resolve_indexed_comic_filename
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
+from app.services.content.ocr.result_store import ContentOcrResultStore
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.core.source_id import parse_strict_source_id
@@ -58,10 +59,12 @@ class ContentOcrService:
         comic_provider_factory: Callable[[], object] = ComicProvider,
         ocr_provider=None,
         cache_store: InMemoryContentOcrCacheStore | None = None,
+        result_store: ContentOcrResultStore | None = None,
     ) -> None:
         self._comic_provider_factory = comic_provider_factory
         self._ocr_provider = ocr_provider
         self._cache_store = cache_store or InMemoryContentOcrCacheStore()
+        self._result_store = result_store or ContentOcrResultStore()
 
     async def get_status(
         self,
@@ -71,8 +74,16 @@ class ContentOcrService:
         user_id: str,
         db,
     ) -> ContentOcrResponse:
-        _ = user_id
         resolved = await self._resolve_comic_target(source_id, target, db)
+        stored = await self._result_store.get_latest(db, user_id=user_id, resolved=resolved)
+        if stored is not None:
+            await self._cache_store.set(self._cache_key(resolved), stored)
+            return ContentOcrResponse(
+                status=stored.status,
+                source_id=resolved.source_id,
+                target=resolved.target,
+                result=stored,
+            )
         cached = await self._cache_store.get(self._cache_key(resolved))
         if cached is not None:
             return ContentOcrResponse(
@@ -101,11 +112,59 @@ class ContentOcrService:
         user_id: str,
         db,
     ) -> ContentOcrResponse:
-        _ = user_id
         if trigger != "manual_current_target":
             raise ContentOcrBadRequest("Only current-target OCR scans are available in v1")
         resolved = await self._resolve_comic_target(source_id, target, db)
+        return await self._scan_resolved_target(
+            resolved,
+            user_id=user_id,
+            db=db,
+            trigger_policy=ContentOcrTriggerPolicy(
+                default="manual_current_target",
+                allowed=["manual_current_target"],
+                phase2_allowed=["manual_item_batch"],
+            ),
+        )
+
+    async def scan_page_for_job(
+        self,
+        *,
+        source_id: str,
+        page_index: int,
+        user_id: str,
+        db,
+    ) -> ContentOcrResponse:
+        target = ContentOcrTarget(kind="page", id=str(page_index), index=page_index)
+        resolved = await self._resolve_comic_target(source_id, target, db)
+        return await self._scan_resolved_target(
+            resolved,
+            user_id=user_id,
+            db=db,
+            trigger_policy=ContentOcrTriggerPolicy(
+                default="manual_item_batch",
+                allowed=["manual_current_target"],
+                phase2_allowed=["manual_item_batch"],
+            ),
+        )
+
+    async def _scan_resolved_target(
+        self,
+        resolved: ResolvedComicOcrTarget,
+        *,
+        user_id: str,
+        db,
+        trigger_policy: ContentOcrTriggerPolicy,
+    ) -> ContentOcrResponse:
         cache_key = self._cache_key(resolved)
+        stored = await self._result_store.get_latest(db, user_id=user_id, resolved=resolved)
+        if stored is not None:
+            await self._cache_store.set(cache_key, stored)
+            return ContentOcrResponse(
+                status=stored.status,
+                source_id=resolved.source_id,
+                target=resolved.target,
+                result=stored,
+            )
         cached = await self._cache_store.get(cache_key)
         if cached is not None:
             return ContentOcrResponse(
@@ -144,11 +203,7 @@ class ContentOcrService:
             engine_signature=provider_result.engine_signature,
             normalization_signature="content-ocr-normalizer:v1",
             generated_at=utc_now(),
-            trigger_policy=ContentOcrTriggerPolicy(
-                default="manual_current_target",
-                allowed=["manual_current_target"],
-                phase2_allowed=["manual_item_batch"],
-            ),
+            trigger_policy=trigger_policy,
             source_context={
                 "source_type": SourceType.COMIC.value,
                 "source_id": resolved.source_id,
@@ -163,6 +218,7 @@ class ContentOcrService:
             transform_history=provider_result.transform_history,
             regions=provider_result.regions,
         )
+        await self._result_store.save(db, user_id=user_id, result=result)
         await self._cache_store.set(cache_key, result)
         return ContentOcrResponse(
             status=result_status,
