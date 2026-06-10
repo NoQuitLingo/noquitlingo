@@ -206,7 +206,7 @@ describe("ComicReaderScreen OCR", () => {
     comicReaderMocks.accessToken = "image-token";
   });
 
-  it("opens a token chooser from ready OCR overlay regions and routes selected tokens to dictionary lookup", async () => {
+  it("opens an inline OCR text panel from ready overlay regions and routes selected words to dictionary lookup", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     renderWithProviders(<ComicReaderScreen itemId="book-one" />);
@@ -219,6 +219,7 @@ describe("ComicReaderScreen OCR", () => {
       fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
     });
 
+    expect(screen.getByTestId("comic-ocr-text-panel")).toBeTruthy();
     expect(screen.getByText("Hello from OCR")).toBeTruthy();
 
     await act(async () => {
@@ -240,6 +241,29 @@ describe("ComicReaderScreen OCR", () => {
         );
       }),
     ).toBe(true);
+  });
+
+  it("closes the OCR text panel on outside press while keeping overlay regions active", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("OCR On")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+    });
+
+    expect(screen.getByTestId("comic-ocr-text-panel")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("comic-ocr-text-panel-backdrop"));
+    });
+
+    expect(screen.queryByTestId("comic-ocr-text-panel")).toBeNull();
+    expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
   });
 
   it("renders ready OCR overlay regions in scroll mode", async () => {

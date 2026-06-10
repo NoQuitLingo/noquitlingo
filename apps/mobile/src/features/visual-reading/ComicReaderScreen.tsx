@@ -63,7 +63,6 @@ import {
   getComicPageAspectRatio,
   getComicPageIndexFromProgressRatio,
   getComicOcrOverlayRect,
-  getComicOcrTokens,
   getComicPageIndexesToLoad,
   getComicProgressSaveDelay,
   getComicReaderModeStorageKey,
@@ -125,7 +124,36 @@ const styles = StyleSheet.create({
     borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.72),
     borderWidth: StyleSheet.hairlineWidth,
   },
+  ocrTextBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 40,
+  },
+  ocrInlineToken: {
+    color: colorTokens.action.primaryBg,
+    fontWeight: "700",
+    textDecorationLine: "underline",
+  },
 });
+
+const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
+
+const splitOcrTextSegments = (text: string) => {
+  const segments: Array<{ text: string; token?: string }> = [];
+  let cursor = 0;
+  for (const match of text.matchAll(OCR_TOKEN_PATTERN)) {
+    const token = match[0];
+    const index = match.index ?? cursor;
+    if (index > cursor) {
+      segments.push({ text: text.slice(cursor, index) });
+    }
+    segments.push({ text: token, token });
+    cursor = index + token.length;
+  }
+  if (cursor < text.length) {
+    segments.push({ text: text.slice(cursor) });
+  }
+  return segments.length > 0 ? segments : [{ text }];
+};
 
 const getLocalDateString = (date = new Date()) => {
   const year = date.getFullYear();
@@ -265,7 +293,7 @@ const getOcrControlLabel = ({
   return "OCR Scan";
 };
 
-function ComicOcrTokenChooser({
+function ComicOcrTextPanel({
   region,
   onClose,
   onTokenPress,
@@ -274,38 +302,49 @@ function ComicOcrTokenChooser({
   onClose: () => void;
   onTokenPress: (token: string) => void;
 }) {
-  const tokens = useMemo(() => getComicOcrTokens(region.text), [region.text]);
+  const segments = useMemo(() => splitOcrTextSegments(region.text), [region.text]);
 
   return (
-    <View
-      className="absolute bottom-20 left-4 right-4 rounded-2xl border border-border-default bg-surface-card p-3"
-      style={[nativeWindFallbacks.borderDefault, { zIndex: 50 }]}
-    >
-      <View className="flex-row items-start justify-between gap-3">
-        <Text className="text-text-primary min-w-0 flex-1 text-sm font-semibold leading-5">
-          {region.text}
-        </Text>
-        <TouchableOpacity
-          accessibilityLabel="Close OCR token chooser"
-          className="h-8 w-8 items-center justify-center rounded-full bg-surface-raised"
-          onPress={onClose}
-        >
-          <X size={16} color={ICON_MUTED} />
-        </TouchableOpacity>
-      </View>
-      <View className="mt-3 flex-row flex-wrap gap-2">
-        {tokens.map((token, index) => (
+    <>
+      <Pressable
+        accessibilityLabel="Close OCR text panel"
+        testID="comic-ocr-text-panel-backdrop"
+        onPress={onClose}
+        style={styles.ocrTextBackdrop}
+      />
+      <View
+        testID="comic-ocr-text-panel"
+        className="absolute bottom-20 left-4 right-4 rounded-xl border border-border-default bg-surface-card p-3"
+        style={[nativeWindFallbacks.borderDefault, { zIndex: 50 }]}
+      >
+        <View className="flex-row items-start justify-between gap-3">
+          <Text className="text-text-primary min-w-0 flex-1 text-base font-semibold leading-7">
+            {segments.map((segment, index) => {
+              const token = segment.token;
+              return token ? (
+                <Text
+                  key={`${segment.text}:${index}`}
+                  accessibilityRole="button"
+                  onPress={() => onTokenPress(token)}
+                  style={styles.ocrInlineToken}
+                >
+                  {segment.text}
+                </Text>
+              ) : (
+                <Text key={`${segment.text}:${index}`}>{segment.text}</Text>
+              );
+            })}
+          </Text>
           <TouchableOpacity
-            key={`${token}:${index}`}
-            className="rounded-full border border-border-default bg-surface-raised px-3 py-2"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={() => onTokenPress(token)}
+            accessibilityLabel="Close OCR text panel"
+            className="h-8 w-8 items-center justify-center rounded-full bg-surface-raised"
+            onPress={onClose}
           >
-            <Text className="text-text-primary text-xs font-bold">{token}</Text>
+            <X size={16} color={ICON_MUTED} />
           </TouchableOpacity>
-        ))}
+        </View>
       </View>
-    </View>
+    </>
   );
 }
 
@@ -1498,7 +1537,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         </View>
 
         {activeOcrRegion ? (
-          <ComicOcrTokenChooser
+          <ComicOcrTextPanel
             region={activeOcrRegion}
             onClose={() => setActiveOcrRegion(null)}
             onTokenPress={handleComicOcrTokenPress}
