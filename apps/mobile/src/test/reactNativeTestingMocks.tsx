@@ -184,6 +184,10 @@ export function createReactNativeMock(ReactModule: ReactModule) {
       alert: () => undefined,
       prompt: () => undefined,
     },
+    AppState: {
+      addEventListener: () => createEventSubscription(),
+      currentState: "active",
+    },
     BackHandler: {
       addEventListener: () => createEventSubscription(),
       exitApp: () => undefined,

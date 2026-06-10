@@ -1,4 +1,4 @@
-import type { ContentProgressRequest } from "@lumoralingo/api";
+import type { ContentOcrResult, ContentProgressRequest } from "@lumoralingo/api";
 
 export type ComicReaderMode = "paged" | "scroll";
 export type ComicFitMode = "page" | "width";
@@ -12,6 +12,87 @@ export interface ComicPageMeasuredShape {
   width?: number | null;
   height?: number | null;
 }
+
+export interface ComicOcrBBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ComicOcrRenderedRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface ComicOcrOverlayRegion {
+  id: string;
+  text: string;
+  bbox: ComicOcrBBox;
+  confidence?: number | null;
+  geometryQuality?: string | null;
+  geometrySource?: string | null;
+}
+
+export interface ComicOcrOverlayResult {
+  sourceId: string;
+  pageIndex: number;
+  imageWidth: number;
+  imageHeight: number;
+  coordinateSpace: string;
+  coordinateUnit: string;
+  geometryBackprojected: boolean;
+  regions: ComicOcrOverlayRegion[];
+}
+
+const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
+
+export const getComicOcrTokens = (text: string) =>
+  text.match(OCR_TOKEN_PATTERN) ?? [];
+
+export const mapContentOcrResultToComicOverlay = (
+  result?: ContentOcrResult | null,
+): ComicOcrOverlayResult | null => {
+  if (!result || result.status !== "ready") return null;
+
+  const regions = (result.regions ?? [])
+    .filter((region) => region.bbox && region.text.trim())
+    .map((region) => ({
+      id: region.id,
+      text: region.text,
+      bbox: {
+        x: region.bbox?.x ?? 0,
+        y: region.bbox?.y ?? 0,
+        width: region.bbox?.width ?? 0,
+        height: region.bbox?.height ?? 0,
+      },
+      confidence: region.confidence ?? region.recognition_confidence ?? null,
+      geometryQuality: region.geometry_quality,
+      geometrySource: region.geometry_source,
+    }))
+    .filter((region) => region.bbox.width > 0 && region.bbox.height > 0);
+
+  if (regions.length === 0) return null;
+
+  const pageIndex =
+    typeof result.target.index === "number" && Number.isFinite(result.target.index)
+      ? result.target.index
+      : Number.parseInt(result.target.id, 10);
+  if (!Number.isFinite(pageIndex) || pageIndex < 0) return null;
+
+  return {
+    sourceId: result.source_id,
+    pageIndex,
+    imageWidth: result.image_width,
+    imageHeight: result.image_height,
+    coordinateSpace: result.coordinate_space,
+    coordinateUnit: result.coordinate_unit,
+    geometryBackprojected: result.geometry_backprojected,
+    regions,
+  };
+};
 
 export const getComicSourceId = (itemId: string) => `comic:${itemId}:0`;
 
@@ -170,6 +251,100 @@ export const shouldFlushComicProgress = ({
   isHydrated: boolean;
   hasDirtyProgress: boolean;
 }) => isHydrated && hasDirtyProgress;
+
+export const getComicOcrOverlayRect = ({
+  bbox,
+  imageWidth,
+  imageHeight,
+  renderedWidth,
+  renderedHeight,
+  offsetX = 0,
+  offsetY = 0,
+}: {
+  bbox: ComicOcrBBox;
+  imageWidth: number;
+  imageHeight: number;
+  renderedWidth: number;
+  renderedHeight: number;
+  offsetX?: number;
+  offsetY?: number;
+}): ComicOcrRenderedRect | null => {
+  if (
+    !Number.isFinite(imageWidth) ||
+    !Number.isFinite(imageHeight) ||
+    !Number.isFinite(renderedWidth) ||
+    !Number.isFinite(renderedHeight) ||
+    imageWidth <= 0 ||
+    imageHeight <= 0 ||
+    renderedWidth <= 0 ||
+    renderedHeight <= 0 ||
+    bbox.width <= 0 ||
+    bbox.height <= 0
+  ) {
+    return null;
+  }
+
+  const left = Math.max(0, Math.min(imageWidth, bbox.x));
+  const top = Math.max(0, Math.min(imageHeight, bbox.y));
+  const right = Math.max(0, Math.min(imageWidth, bbox.x + bbox.width));
+  const bottom = Math.max(0, Math.min(imageHeight, bbox.y + bbox.height));
+  if (right <= left || bottom <= top) return null;
+
+  const scaleX = renderedWidth / imageWidth;
+  const scaleY = renderedHeight / imageHeight;
+  return {
+    left: offsetX + left * scaleX,
+    top: offsetY + top * scaleY,
+    width: (right - left) * scaleX,
+    height: (bottom - top) * scaleY,
+  };
+};
+
+export const isComicOcrGeometryInteractive = ({
+  coordinateSpace,
+  coordinateUnit,
+  geometryBackprojected,
+  imageWidth,
+  imageHeight,
+  pageWidth,
+  pageHeight,
+  tolerance = 2,
+}: {
+  coordinateSpace?: string | null;
+  coordinateUnit?: string | null;
+  geometryBackprojected?: boolean | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  pageWidth?: number | null;
+  pageHeight?: number | null;
+  tolerance?: number;
+}) => {
+  if (
+    coordinateSpace !== "original_image_pixels" ||
+    coordinateUnit !== "pixel" ||
+    geometryBackprojected !== true ||
+    !Number.isFinite(imageWidth) ||
+    !Number.isFinite(imageHeight) ||
+    Number(imageWidth) <= 0 ||
+    Number(imageHeight) <= 0
+  ) {
+    return false;
+  }
+
+  if (
+    Number.isFinite(pageWidth) &&
+    Math.abs(Number(pageWidth) - Number(imageWidth)) > tolerance
+  ) {
+    return false;
+  }
+  if (
+    Number.isFinite(pageHeight) &&
+    Math.abs(Number(pageHeight) - Number(imageHeight)) > tolerance
+  ) {
+    return false;
+  }
+  return true;
+};
 
 export const buildComicProgressRequest = (
   sourceId: string,

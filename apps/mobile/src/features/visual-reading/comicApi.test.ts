@@ -6,11 +6,23 @@ const apiMocks = vi.hoisted(() => ({
   contentProgressApi: {
     getProgress: vi.fn(),
   },
+  contentOcrApi: {
+    getStatus: vi.fn(),
+    scan: vi.fn(),
+    startItemJob: vi.fn(),
+    getItemJob: vi.fn(),
+  },
 }));
 
 vi.mock("@lumoralingo/api", () => apiMocks);
 
-import { refreshVisualReadingIndex } from "./comicApi";
+import {
+  getComicOcrItemJob,
+  getComicOcrStatus,
+  refreshVisualReadingIndex,
+  scanComicOcrPage,
+  startComicOcrItemJob,
+} from "./comicApi";
 
 describe("mobile comic api", () => {
   beforeEach(() => {
@@ -23,6 +35,44 @@ describe("mobile comic api", () => {
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       "/api/content/index/refresh?scope=visual-reading&wait=true",
       {},
+    );
+  });
+
+  it("checks OCR status for a comic page through the shared content OCR API", async () => {
+    const abortController = new AbortController();
+    apiMocks.contentOcrApi.getStatus.mockResolvedValue({ status: "missing" });
+
+    await getComicOcrStatus("comic:book-one:0", 7, {
+      signal: abortController.signal,
+    });
+
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledWith(
+      "comic:book-one:0",
+      { kind: "page", id: "7" },
+      { signal: abortController.signal },
+    );
+  });
+
+  it("scans a comic page and starts item OCR jobs through shared content OCR API", async () => {
+    apiMocks.contentOcrApi.scan.mockResolvedValue({ status: "ready" });
+    apiMocks.contentOcrApi.startItemJob.mockResolvedValue({ status: "queued" });
+    apiMocks.contentOcrApi.getItemJob.mockResolvedValue({ job: null });
+
+    await scanComicOcrPage("comic:book-one:0", 3);
+    await startComicOcrItemJob("comic:book-one:0");
+    await getComicOcrItemJob("comic:book-one:0");
+
+    expect(apiMocks.contentOcrApi.scan).toHaveBeenCalledWith(
+      "comic:book-one:0",
+      { kind: "page", id: "3", index: 3 },
+      undefined,
+    );
+    expect(apiMocks.contentOcrApi.startItemJob).toHaveBeenCalledWith(
+      "comic:book-one:0",
+    );
+    expect(apiMocks.contentOcrApi.getItemJob).toHaveBeenCalledWith(
+      "comic:book-one:0",
+      undefined,
     );
   });
 });

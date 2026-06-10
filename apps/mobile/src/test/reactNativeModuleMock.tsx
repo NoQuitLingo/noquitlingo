@@ -6,6 +6,7 @@ const reactNativeMock = createReactNativeMock(React);
 export const ActivityIndicator = reactNativeMock.ActivityIndicator;
 export const Alert = reactNativeMock.Alert;
 export const Animated = reactNativeMock.Animated;
+export const AppState = reactNativeMock.AppState;
 export const BackHandler = reactNativeMock.BackHandler;
 export const Dimensions = reactNativeMock.Dimensions;
 export const FlatList = reactNativeMock.FlatList;

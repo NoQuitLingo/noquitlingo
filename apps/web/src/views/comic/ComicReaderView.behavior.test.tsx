@@ -178,6 +178,20 @@ describe("ComicReaderView OCR behavior", () => {
     });
   });
 
+  it("draws OCR overlay borders outside the recognized text box", () => {
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        ocrResult={fakeOcr}
+        ocrOverlayDefaultVisible
+      />,
+    );
+
+    const region = screen.getByRole("button", { name: /ocr region hello from ocr/i });
+    expect(region.className).toContain("outline-offset-[1px]");
+    expect(region.className).not.toContain(" border ");
+  });
+
   it("does not make untrusted OCR regions interactive", () => {
     render(
       <ComicReaderShell

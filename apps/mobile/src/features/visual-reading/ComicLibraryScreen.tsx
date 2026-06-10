@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -18,7 +18,7 @@ import {
   sortVisualReadingItems,
   type VisualReadingCardState,
 } from "@lumoralingo/shared";
-import { ArrowLeft, AlertTriangle, RefreshCw } from "lucide-react-native";
+import { ArrowLeft, AlertTriangle, RefreshCw, ScanText } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
 import { mobileRoutes } from "../../navigation/routes";
@@ -28,10 +28,14 @@ import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { resolveAssetUrl, titleGlyph } from "../../utils/navHelpers";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { buildComicImageSource } from "./comicAssetUrl";
+import { getComicSourceId } from "./comicReaderState";
 import {
   fetchComicCatalogWithProgress,
+  getComicOcrItemJob,
   refreshVisualReadingIndex,
+  startComicOcrItemJob,
   type ComicCatalogItemWithProgress,
+  type ContentOcrJobResponse,
 } from "./comicApi";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 
@@ -55,6 +59,13 @@ const styles = StyleSheet.create({
 
 const getComicItemId = (item: ComicCatalogItemWithProgress) =>
   String(item.id || item.filename || "").trim();
+
+const getComicItemSourceId = (item: ComicCatalogItemWithProgress) => {
+  const sourceId = String(item.source_id || "").trim();
+  if (sourceId) return sourceId;
+  const itemId = getComicItemId(item);
+  return itemId ? getComicSourceId(itemId) : "";
+};
 
 const getComicTitle = (item: ComicCatalogItemWithProgress) =>
   String(item.title || item.filename || "Untitled comic").trim();
@@ -82,14 +93,33 @@ const getProblemCopy = (item: ComicCatalogItemWithProgress) => {
   return [...new Set(parts.filter((part): part is string => Boolean(part?.trim())))].join(" · ");
 };
 
+const isActiveOcrJob = (job?: ContentOcrJobResponse | null) =>
+  job?.status === "queued" || job?.status === "processing";
+
+const getOcrJobLabel = (job?: ContentOcrJobResponse | null) => {
+  if (!job) return "OCR whole comic";
+  if (job.status === "queued") return "OCR queued";
+  if (job.status === "processing") return `OCR ${Math.round(job.progress_percent || 0)}%`;
+  if (job.status === "completed") return "OCR ready";
+  if (job.status === "failed") return "OCR failed";
+  if (job.status === "cancelled") return "OCR cancelled";
+  return "OCR whole comic";
+};
+
 function ComicLibraryCard({
   item,
   imageAuthToken,
+  ocrJob,
+  isStartingOcrJob,
   onOpen,
+  onStartOcrJob,
 }: {
   item: ComicCatalogItemWithProgress;
   imageAuthToken: string | null;
+  ocrJob?: ContentOcrJobResponse | null;
+  isStartingOcrJob?: boolean;
   onOpen: (item: ComicCatalogItemWithProgress) => void;
+  onStartOcrJob: (item: ComicCatalogItemWithProgress) => void;
 }) {
   const title = getComicTitle(item);
   const itemId = getComicItemId(item);
@@ -100,6 +130,8 @@ function ComicLibraryCard({
   const coverUrl = resolveAssetUrl(item.thumbnail_url);
   const imageSource = buildComicImageSource(coverUrl, imageAuthToken);
   const canOpen = Boolean(itemId) && state !== "unreadable";
+  const isOcrBusy = Boolean(isStartingOcrJob) || isActiveOcrJob(ocrJob);
+  const ocrProgressPercent = Math.max(0, Math.min(100, Math.round(ocrJob?.progress_percent || 0)));
 
   return (
     <TouchableOpacity
@@ -171,9 +203,46 @@ function ComicLibraryCard({
           ) : null}
 
           {canOpen ? (
-            <Text className="text-text-primary mt-auto pt-3 text-xs font-bold uppercase">
-              {getActionLabel(state)}
-            </Text>
+            <View className="mt-auto pt-3">
+              <Text className="text-text-primary text-xs font-bold uppercase">
+                {getActionLabel(state)}
+              </Text>
+              <TouchableOpacity
+                accessibilityLabel={`Start OCR for ${title}`}
+                className="mt-2 flex-row items-center self-start rounded-full border border-border-default bg-surface-raised px-3 py-2"
+                style={nativeWindFallbacks.borderDefault}
+                disabled={isOcrBusy}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onStartOcrJob(item);
+                }}
+              >
+                {isOcrBusy ? (
+                  <ActivityIndicator size="small" color={ICON_COLOR} />
+                ) : (
+                  <ScanText size={13} color={ICON_COLOR} />
+                )}
+                <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
+                  {getOcrJobLabel(ocrJob)}
+                </Text>
+              </TouchableOpacity>
+              {ocrJob ? (
+                <View className="mt-2">
+                  <View className="h-1.5 overflow-hidden rounded-full" style={styles.progressTrack}>
+                    <View
+                      className="h-full rounded-full"
+                      style={[
+                        styles.progressFill,
+                        { width: `${Math.max(ocrProgressPercent, isOcrBusy ? 4 : 0)}%` },
+                      ]}
+                    />
+                  </View>
+                  <Text className="text-text-muted mt-1 text-[10px]">
+                    {ocrJob.ready_targets} ready · {ocrJob.no_text_targets} no text · {ocrJob.failed_targets} failed
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           ) : null}
         </View>
       </View>
@@ -184,11 +253,67 @@ function ComicLibraryCard({
 export default function ComicLibraryScreen() {
   const router = useRouter();
   const { accessToken: imageAuthToken } = useComicImageAuthToken();
+  const [ocrJobs, setOcrJobs] = useState<Record<string, ContentOcrJobResponse | null>>(
+    {},
+  );
+  const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<Set<string>>(
+    new Set(),
+  );
   const comicsQuery = useQuery({
     queryKey: ["mobile-visual-reading", "comic-catalog"],
     queryFn: fetchComicCatalogWithProgress,
     staleTime: 30_000,
   });
+
+  const items = useMemo(
+    () => sortVisualReadingItems(comicsQuery.data || []),
+    [comicsQuery.data],
+  );
+  const sourceIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          items
+            .map(getComicItemSourceId)
+            .filter((sourceId): sourceId is string => Boolean(sourceId)),
+        ),
+      ),
+    [items],
+  );
+
+  const refreshOcrJobs = useCallback(async () => {
+    if (sourceIds.length === 0) return;
+    const entries = await Promise.all(
+      sourceIds.map(async (sourceId) => {
+        try {
+          const response = await getComicOcrItemJob(sourceId);
+          return [sourceId, response.job ?? null] as const;
+        } catch {
+          return [sourceId, null] as const;
+        }
+      }),
+    );
+    setOcrJobs((previous) => {
+      const next = { ...previous };
+      entries.forEach(([sourceId, job]) => {
+        next[sourceId] = job;
+      });
+      return next;
+    });
+  }, [sourceIds]);
+
+  useEffect(() => {
+    void refreshOcrJobs();
+  }, [refreshOcrJobs]);
+
+  useEffect(() => {
+    const hasActiveJob = Object.values(ocrJobs).some(isActiveOcrJob);
+    if (!hasActiveJob) return;
+    const timerId = setInterval(() => {
+      void refreshOcrJobs();
+    }, 2_000);
+    return () => clearInterval(timerId);
+  }, [ocrJobs, refreshOcrJobs]);
 
   useFocusEffect(
     useCallback(() => {
@@ -218,10 +343,31 @@ export default function ComicLibraryScreen() {
     [router],
   );
 
-  const items = useMemo(
-    () => sortVisualReadingItems(comicsQuery.data || []),
-    [comicsQuery.data],
-  );
+  const startOcrJob = useCallback(async (item: ComicCatalogItemWithProgress) => {
+    const itemId = getComicItemId(item);
+    const sourceId = getComicItemSourceId(item);
+    if (!itemId || !sourceId) return;
+    setStartingOcrSourceIds((previous) => new Set(previous).add(sourceId));
+    try {
+      const job = await startComicOcrItemJob(sourceId);
+      setOcrJobs((previous) => ({ ...previous, [sourceId]: job }));
+      trackEvent({
+        event_name: "visual_reading_start_comic_ocr_job",
+        module: "visual_reading",
+        action: "start_comic_ocr_job",
+        source_type: "comic",
+        content_id: itemId,
+        attributes: { status: job.status, total_targets: job.total_targets },
+      });
+    } finally {
+      setStartingOcrSourceIds((previous) => {
+        const next = new Set(previous);
+        next.delete(sourceId);
+        return next;
+      });
+    }
+  }, []);
+
   const continueCount = items.filter(
     (item) => deriveVisualReadingCardState(item) === "continue",
   ).length;
@@ -344,16 +490,22 @@ export default function ComicLibraryScreen() {
             </Text>
           </View>
         ) : (
-            <FlatList
-              data={items}
+          <FlatList
+            data={items}
             keyExtractor={(item, index) => getComicItemId(item) || `comic-${index}`}
-            renderItem={({ item }) => (
-              <ComicLibraryCard
-                item={item}
-                imageAuthToken={imageAuthToken}
-                onOpen={openComic}
-              />
-            )}
+            renderItem={({ item }) => {
+              const sourceId = getComicItemSourceId(item);
+              return (
+                <ComicLibraryCard
+                  item={item}
+                  imageAuthToken={imageAuthToken}
+                  ocrJob={sourceId ? ocrJobs[sourceId] : null}
+                  isStartingOcrJob={sourceId ? startingOcrSourceIds.has(sourceId) : false}
+                  onOpen={openComic}
+                  onStartOcrJob={startOcrJob}
+                />
+              );
+            }}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 120 }}
             ListHeaderComponent={
@@ -363,7 +515,10 @@ export default function ComicLibraryScreen() {
             }
             ListFooterComponent={
               problemCount > 0 ? (
-                <View className="mb-6 mt-1 flex-row rounded-2xl border border-border-default bg-surface-raised p-3" style={nativeWindFallbacks.borderDefault}>
+                <View
+                  className="mb-6 mt-1 flex-row rounded-2xl border border-border-default bg-surface-raised p-3"
+                  style={nativeWindFallbacks.borderDefault}
+                >
                   <AlertTriangle size={15} color={ICON_COLOR} />
                   <Text className="text-text-muted ml-2 flex-1 text-xs leading-5">
                     Problem cards stay visible so archive issues are easy to find.

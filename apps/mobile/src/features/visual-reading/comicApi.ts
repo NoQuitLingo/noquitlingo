@@ -1,5 +1,12 @@
-import { apiGet, apiPost, contentProgressApi } from "@lumoralingo/api";
-import type { ContentProgressResponse } from "@lumoralingo/api";
+import { apiGet, apiPost, contentOcrApi, contentProgressApi } from "@lumoralingo/api";
+import type {
+  ContentOcrJobResponse,
+  ContentOcrJobStatusResponse,
+  ContentOcrResponse,
+  ContentOcrResult,
+  ContentOcrRegion,
+  ContentProgressResponse,
+} from "@lumoralingo/api";
 import { getComicSourceId } from "./comicReaderState";
 
 export interface ComicCatalogItem {
@@ -52,6 +59,14 @@ export interface ComicBundle {
   };
 }
 
+export type {
+  ContentOcrJobResponse,
+  ContentOcrJobStatusResponse,
+  ContentOcrResponse,
+  ContentOcrResult,
+  ContentOcrRegion,
+};
+
 export interface ComicCatalogItemWithProgress extends ComicCatalogItem {
   source_id?: string;
   progress?: ContentProgressResponse | null;
@@ -73,6 +88,34 @@ export const getComicBundle = async (sourceId: string) =>
 
 export const getComicProgress = (sourceId: string) =>
   contentProgressApi.getProgress("comic", sourceId);
+
+export const getComicOcrStatus = (
+  sourceId: string,
+  pageIndex: number,
+  options?: RequestInit,
+) =>
+  contentOcrApi.getStatus(
+    sourceId,
+    { kind: "page", id: String(pageIndex) },
+    options,
+  );
+
+export const scanComicOcrPage = (
+  sourceId: string,
+  pageIndex: number,
+  options?: RequestInit,
+) =>
+  contentOcrApi.scan(
+    sourceId,
+    { kind: "page", id: String(pageIndex), index: pageIndex },
+    options,
+  );
+
+export const startComicOcrItemJob = (sourceId: string) =>
+  contentOcrApi.startItemJob(sourceId);
+
+export const getComicOcrItemJob = (sourceId: string, options?: RequestInit) =>
+  contentOcrApi.getItemJob(sourceId, options);
 
 export const fetchComicCatalogWithProgress = async () => {
   const catalog = await listComics();

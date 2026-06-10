@@ -1,0 +1,291 @@
+import React from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { StyleSheet } from "react-native";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+
+import { renderWithProviders } from "../../test/renderWithProviders";
+
+vi.hoisted(() => {
+  vi.stubGlobal("__DEV__", true);
+  process.env.EXPO_OS = "ios";
+  vi.stubGlobal("expo", {
+    EventEmitter: class MockExpoEventEmitter {},
+  });
+});
+
+vi.mock("expo-crypto", () => ({
+  randomUUID: vi.fn(() => "test-uuid"),
+}));
+
+const comicReaderMocks = vi.hoisted(() => ({
+  back: vi.fn(),
+  replace: vi.fn(),
+  getComicBundle: vi.fn(),
+  getComicProgress: vi.fn(),
+  getComicOcrStatus: vi.fn(),
+  scanComicOcrPage: vi.fn(),
+  accessToken: "image-token",
+  refreshAccessToken: vi.fn(),
+  handleWordClick: vi.fn(),
+  closeInspector: vi.fn(),
+  changeExplainStyle: vi.fn(),
+  generateImage: vi.fn(),
+  DictionaryModal: vi.fn((_props: any) => null),
+  trackEvent: vi.fn(),
+  trackScreenView: vi.fn(),
+}));
+
+vi.mock("expo-router", () => ({
+  useRouter: () => ({
+    back: comicReaderMocks.back,
+    replace: comicReaderMocks.replace,
+  }),
+}));
+
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: vi.fn().mockResolvedValue(null),
+    setItem: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+vi.mock("lucide-react-native", () => {
+  const Icon = () => null;
+  return {
+    ChevronLeft: Icon,
+    ChevronRight: Icon,
+    RotateCcw: Icon,
+    ScanText: Icon,
+    X: Icon,
+  };
+});
+
+vi.mock("@lumoralingo/api", () => ({
+  contentProgressApi: {
+    postActivity: vi.fn().mockResolvedValue({ status: "ok" }),
+    putProgress: vi.fn().mockResolvedValue({
+      source_type: "comic",
+      source_id: "comic:book-one:0",
+      anchor: { kind: "page", index: 0 },
+      updated_at: "2026-06-10T00:00:00Z",
+    }),
+  },
+  localStorageAdapter: {
+    getItem: vi.fn(() => null),
+    setItem: vi.fn(),
+    removeItem: vi.fn(),
+  },
+}));
+
+vi.mock("@lumoralingo/shared", () => ({
+  notifyContentProgressChanged: vi.fn(),
+}));
+
+vi.mock("../../components/DictionaryModal", () => ({
+  DictionaryModal: comicReaderMocks.DictionaryModal,
+}));
+
+vi.mock("../../hooks/useWordExplainer", () => ({
+  useWordExplainer: () => ({
+    selectedWord: "hello",
+    inspectorData: { word: "hello", found: true },
+    isInspecting: false,
+    isExplaining: false,
+    contextExplanation: "explanation",
+    currentSentenceContext: "Hello from OCR",
+    isPhrase: false,
+    explainStyle: "default",
+    generatedImage: null,
+    isGeneratingImage: false,
+    imagePrompt: null,
+    handleWordClick: comicReaderMocks.handleWordClick,
+    closeInspector: comicReaderMocks.closeInspector,
+    changeExplainStyle: comicReaderMocks.changeExplainStyle,
+    generateImage: comicReaderMocks.generateImage,
+  }),
+}));
+
+vi.mock("../../utils/ttsAudio", () => ({
+  playAuthenticatedTts: vi.fn(),
+  stopTtsPlayback: vi.fn(),
+}));
+
+vi.mock("../../utils/analyticsTracker", () => ({
+  trackEvent: comicReaderMocks.trackEvent,
+  trackScreenView: comicReaderMocks.trackScreenView,
+}));
+
+vi.mock("./useComicImageAuthToken", () => ({
+  useComicImageAuthToken: () => ({
+    accessToken: comicReaderMocks.accessToken,
+    refreshAccessToken: comicReaderMocks.refreshAccessToken,
+  }),
+}));
+
+vi.mock("./comicApi", () => ({
+  getComicBundle: comicReaderMocks.getComicBundle,
+  getComicProgress: comicReaderMocks.getComicProgress,
+  getComicOcrStatus: comicReaderMocks.getComicOcrStatus,
+  scanComicOcrPage: comicReaderMocks.scanComicOcrPage,
+}));
+
+const comicBundle = {
+  id: "book-one",
+  source_type: "comic" as const,
+  title: "Book One",
+  blocks: [
+    {
+      type: "image",
+      page_index: 0,
+      image_path: "pages/0",
+      image_width: 1200,
+      image_height: 1800,
+      alt: "Page 1",
+    },
+  ],
+};
+
+const readyOcrResponse = {
+  status: "ready" as const,
+  source_id: "comic:book-one:0",
+  target: { kind: "page" as const, id: "0", index: 0 },
+  result: {
+    source_type: "comic",
+    source_id: "comic:book-one:0",
+    target: { kind: "page" as const, id: "0", index: 0 },
+    status: "ready" as const,
+    image_width: 1200,
+    image_height: 1800,
+    coordinate_space: "original_image_pixels" as const,
+    coordinate_unit: "pixel" as const,
+    geometry_backprojected: true,
+    regions: [
+      {
+        id: "region-1",
+        text: "Hello from OCR",
+        reading_order: 0,
+        bbox: { x: 120, y: 180, width: 360, height: 90 },
+        confidence: 0.92,
+        geometry_quality: "provider" as const,
+        geometry_source: "line_detector" as const,
+      },
+    ],
+  },
+};
+
+const smallHeightOcrResponse = {
+  ...readyOcrResponse,
+  result: {
+    ...readyOcrResponse.result,
+    regions: [
+      {
+        ...readyOcrResponse.result.regions[0],
+        bbox: { x: 120, y: 0, width: 360, height: 30 },
+      },
+    ],
+  },
+};
+
+describe("ComicReaderScreen OCR", () => {
+  beforeEach(() => {
+    Object.values(comicReaderMocks).forEach((value) => {
+      if (typeof value === "function" && "mockReset" in value) {
+        value.mockReset();
+      }
+    });
+    comicReaderMocks.getComicBundle.mockResolvedValue(comicBundle);
+    comicReaderMocks.getComicProgress.mockResolvedValue({
+      source_type: "comic",
+      source_id: "comic:book-one:0",
+      anchor: { kind: "page", index: 0 },
+      updated_at: "2026-06-10T00:00:00Z",
+    });
+    comicReaderMocks.getComicOcrStatus.mockResolvedValue(readyOcrResponse);
+    comicReaderMocks.scanComicOcrPage.mockResolvedValue(readyOcrResponse);
+    comicReaderMocks.accessToken = "image-token";
+  });
+
+  it("opens a token chooser from ready OCR overlay regions and routes selected tokens to dictionary lookup", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("OCR On")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+    });
+
+    expect(screen.getByText("Hello from OCR")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Hello"));
+    });
+
+    expect(comicReaderMocks.handleWordClick).toHaveBeenCalledWith(
+      "Hello",
+      "Hello from OCR",
+      "Hello",
+      { sourceType: "comic", sourceId: "comic:book-one:0" },
+    );
+    expect(
+      comicReaderMocks.DictionaryModal.mock.calls.some(([props]) => {
+        return (
+          props.visible === true &&
+          props.lookupSourceMeta?.sourceType === "comic" &&
+          props.lookupSourceMeta?.sourceId === "comic:book-one:0"
+        );
+      }),
+    ).toBe(true);
+  });
+
+  it("renders ready OCR overlay regions in scroll mode", async () => {
+    vi.mocked(AsyncStorage.getItem).mockResolvedValueOnce("scroll");
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
+    });
+  });
+
+  it("does not enlarge OCR overlay regions below the mapped text box", async () => {
+    comicReaderMocks.getComicOcrStatus.mockResolvedValueOnce(smallHeightOcrResponse);
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    let region: ReturnType<typeof screen.getByLabelText>;
+    await waitFor(() => {
+      region = screen.getByLabelText("OCR region Hello from OCR");
+      expect(region).toBeTruthy();
+    });
+
+    const style = StyleSheet.flatten(region!.props.style) as Record<string, unknown>;
+    expect(style.minHeight).toBeUndefined();
+    expect(style.top).toBe(-1);
+    expect(style.height).toBeLessThan(18);
+  });
+
+  it("places OCR overlay borders outside the mapped text box", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    let region: ReturnType<typeof screen.getByLabelText>;
+    await waitFor(() => {
+      region = screen.getByLabelText("OCR region Hello from OCR");
+      expect(region).toBeTruthy();
+    });
+
+    const style = StyleSheet.flatten(region!.props.style) as Record<string, unknown>;
+    expect(style.left).toBeLessThan(33.4);
+    expect(style.top).toBeLessThan(50.1);
+    expect(style.width).toBeGreaterThan(100.2);
+    expect(style.height).toBeGreaterThan(25.05);
+  });
+});

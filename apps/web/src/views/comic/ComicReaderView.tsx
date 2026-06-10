@@ -350,7 +350,7 @@ function ComicOcrOverlay({
               event.stopPropagation();
               onRegionClick(region);
             }}
-            className="pointer-events-auto absolute rounded-md border border-action-primary-bg/80 bg-action-primary-bg/15 ring-2 ring-surface-canvas/25 transition hover:bg-action-primary-bg/25 focus:outline-none focus:ring-action-primary-bg"
+            className="pointer-events-auto absolute rounded-[2px] bg-action-primary-bg/[0.04] outline outline-1 outline-offset-[1px] outline-action-primary-bg/80 ring-1 ring-surface-canvas/20 transition hover:bg-action-primary-bg/10 focus:outline-2 focus:outline-action-primary-bg"
             style={{
               left: `${rect.left}%`,
               top: `${rect.top}%`,

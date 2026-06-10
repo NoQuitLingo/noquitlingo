@@ -11,3 +11,4 @@ export * from "./analytics";
 export * from "./user-settings";
 export * from "./content-review";
 export * from "./contentProgress";
+export * from "./contentOcr";
