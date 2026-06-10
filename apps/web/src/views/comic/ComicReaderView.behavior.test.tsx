@@ -238,6 +238,26 @@ describe("ComicReaderView OCR behavior", () => {
     });
   });
 
+  it("highlights OCR words that are in the user's unfamiliar word set", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        ocrResult={fakeOcr}
+        ocrOverlayDefaultVisible
+        studyWordSet={new Set(["hello"])}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+
+    const hello = screen.getByRole("button", { name: /^hello$/i });
+    expect(hello).toHaveClass("study-highlight");
+    expect(hello).toHaveClass("study-highlight-warm");
+    expect(hello).not.toHaveClass("underline");
+  });
+
   it("hides trailing hash noise from OCR text and lookup context", async () => {
     const user = userEvent.setup();
     const onOcrTokenLookup = vi.fn();

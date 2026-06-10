@@ -15,6 +15,7 @@ import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { notifyContentProgressChanged, useWordExplainer } from "@lumoralingo/shared";
 
 import { ApiError, apiPut } from "../../api/auth";
+import { getUnfamiliarItems } from "../../api/client";
 import {
   getComicBundle,
   getComicOcrStatus,
@@ -245,6 +246,7 @@ export interface ComicReaderShellProps {
   ocrOverlayDefaultVisible?: boolean;
   ocrStatus?: ComicOcrUiStatus;
   ocrStatusMessage?: string | null;
+  studyWordSet?: Set<string>;
   onRequestOcrScan?: () => void;
   onOcrTokenLookup?: (payload: ComicOcrLookupPayload) => void;
 }
@@ -254,6 +256,9 @@ const OCR_TRAILING_HASH_ARTIFACT_PATTERN = /\s*#{3,}\s*$/;
 
 const cleanOcrDisplayText = (text: string) =>
   text.replace(OCR_TRAILING_HASH_ARTIFACT_PATTERN, "").trim();
+
+const normalizeOcrStudyToken = (token: string) =>
+  token.replace(/[’]/g, "'").toLowerCase().trim();
 
 const splitOcrTextSegments = (text: string) => {
   const segments: Array<{ text: string; token?: string }> = [];
@@ -387,11 +392,13 @@ function ComicOcrOverlay({
 function ComicOcrTokenChooser({
   region,
   sourceId,
+  studyWordSet = new Set<string>(),
   onClose,
   onLookup,
 }: {
   region: ComicOcrOverlayRegion;
   sourceId: string;
+  studyWordSet?: Set<string>;
   onClose: () => void;
   onLookup?: (payload: ComicOcrLookupPayload) => void;
 }) {
@@ -416,6 +423,9 @@ function ComicOcrTokenChooser({
           <p className="min-w-0 flex-1 text-base font-semibold leading-7 text-text-primary">
             {segments.map((segment, index) => {
               const token = segment.token;
+              const isStudyWord = token
+                ? studyWordSet.has(normalizeOcrStudyToken(token))
+                : false;
               return token ? (
                 <button
                   key={`${segment.text}:${index}`}
@@ -429,7 +439,12 @@ function ComicOcrTokenChooser({
                     });
                     onClose();
                   }}
-                  className="rounded-[3px] px-0.5 font-semibold text-action-primary-bg underline decoration-action-primary-bg/35 underline-offset-4 transition hover:bg-action-primary-bg/10 hover:decoration-action-primary-bg focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50"
+                  className={
+                    isStudyWord
+                      ? "study-highlight study-highlight-warm rounded-[3px] px-0.5 font-semibold text-text-primary no-underline transition hover:bg-action-primary-bg/10 hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50"
+                      : "rounded-[3px] px-0.5 font-semibold text-action-primary-bg underline decoration-action-primary-bg/35 underline-offset-4 transition hover:bg-action-primary-bg/10 hover:decoration-action-primary-bg focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50"
+                  }
+                  title={isStudyWord ? "You looked this up during study" : undefined}
                 >
                   {segment.text}
                 </button>
@@ -675,6 +690,7 @@ export default function ComicReaderView() {
     useState<ComicOcrOverlayResult | null>(null);
   const [ocrStatus, setOcrStatus] = useState<ComicOcrUiStatus>("idle");
   const [ocrStatusMessage, setOcrStatusMessage] = useState<string | null>(null);
+  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(new Set());
 
   const {
     selectedWord,
@@ -705,6 +721,36 @@ export default function ComicReaderView() {
   useEffect(() => {
     pageCountRef.current = pageCount;
   }, [pageCount]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setStudyWordSet(new Set());
+
+    void getUnfamiliarItems("all", "recent", 500, 0)
+      .then((response) => {
+        if (cancelled) return;
+        const nextStudyWords = new Set<string>();
+
+        (response.items || []).forEach((item) => {
+          const normalized = normalizeOcrStudyToken(item.text || "");
+          if (!normalized || item.item_type === "phrase" || normalized.includes(" ")) {
+            return;
+          }
+          nextStudyWords.add(normalized);
+        });
+
+        setStudyWordSet(nextStudyWords);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("[ComicReaderView] Failed to load global highlights:", error);
+        setStudyWordSet(new Set());
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceId]);
 
   const applyOcrResponse = useCallback(
     (response: ContentOcrResponse, source: "status" | "scan") => {
@@ -1341,6 +1387,15 @@ export default function ComicReaderView() {
 
   const handleOcrTokenLookup = useCallback(
     (payload: ComicOcrLookupPayload) => {
+      const normalized = normalizeOcrStudyToken(payload.word);
+      if (normalized) {
+        setStudyWordSet((previous) => {
+          if (previous.has(normalized)) return previous;
+          const next = new Set(previous);
+          next.add(normalized);
+          return next;
+        });
+      }
       handleInspectorWordClick(
         payload.word,
         payload.contextSentence,
@@ -1388,9 +1443,15 @@ export default function ComicReaderView() {
 
   const handleMarkOcrWordKnown = useCallback(
     async (word: string) => {
-      const normalized = word.toLowerCase().trim();
+      const normalized = normalizeOcrStudyToken(word);
       if (!normalized) return;
       closeInspector();
+      setStudyWordSet((previous) => {
+        if (!previous.has(normalized)) return previous;
+        const next = new Set(previous);
+        next.delete(normalized);
+        return next;
+      });
       try {
         await apiPut("/api/proficiency/word", {
           word: normalized,
@@ -1421,6 +1482,7 @@ export default function ComicReaderView() {
         ocrOverlayDefaultVisible={ocrStatus === "ready"}
         ocrStatus={ocrStatus}
         ocrStatusMessage={ocrStatusMessage}
+        studyWordSet={studyWordSet}
         onRequestOcrScan={handleRequestOcrScan}
         onOcrTokenLookup={handleOcrTokenLookup}
         onBack={() => navigateBackOr(navigate, "/nav?collection=visual-reading")}
@@ -1495,6 +1557,7 @@ export function ComicReaderShell({
   ocrOverlayDefaultVisible = false,
   ocrStatus = "idle",
   ocrStatusMessage = null,
+  studyWordSet = new Set<string>(),
   onRequestOcrScan,
   onOcrTokenLookup,
 }: ComicReaderShellProps) {
@@ -1803,6 +1866,7 @@ export function ComicReaderShell({
                 <ComicOcrTokenChooser
                   region={selectedOcrRegion}
                   sourceId={activeOcrResult?.sourceId ?? sourceId}
+                  studyWordSet={studyWordSet}
                   onClose={() => setSelectedOcrRegion(null)}
                   onLookup={onOcrTokenLookup}
                 />
@@ -1905,6 +1969,7 @@ export function ComicReaderShell({
                 <ComicOcrTokenChooser
                   region={selectedOcrRegion}
                   sourceId={activeOcrResult?.sourceId ?? sourceId}
+                  studyWordSet={studyWordSet}
                   onClose={() => setSelectedOcrRegion(null)}
                   onLookup={onOcrTokenLookup}
                 />

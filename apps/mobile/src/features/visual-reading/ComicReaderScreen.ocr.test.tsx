@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
+import { colorTokens } from "../../styles/tokens";
 
 vi.hoisted(() => {
   vi.stubGlobal("__DEV__", true);
@@ -25,6 +26,7 @@ const comicReaderMocks = vi.hoisted(() => ({
   getComicProgress: vi.fn(),
   getComicOcrStatus: vi.fn(),
   scanComicOcrPage: vi.fn(),
+  apiGet: vi.fn(),
   accessToken: "image-token",
   refreshAccessToken: vi.fn(),
   handleWordClick: vi.fn(),
@@ -62,6 +64,7 @@ vi.mock("lucide-react-native", () => {
 });
 
 vi.mock("@lumoralingo/api", () => ({
+  apiGet: comicReaderMocks.apiGet,
   contentProgressApi: {
     postActivity: vi.fn().mockResolvedValue({ status: "ok" }),
     putProgress: vi.fn().mockResolvedValue({
@@ -187,6 +190,25 @@ const smallHeightOcrResponse = {
   },
 };
 
+const unfamiliarHighlightsResponse = {
+  items: [
+    {
+      text: "hello",
+      item_type: "word",
+      encounter_count: 1,
+      source_types: ["comic"],
+      in_review_queue: false,
+      review_repetition: 0,
+      exposure_count: 1,
+      huh_count: 0,
+      sample_contexts: [],
+    },
+  ],
+  total: 1,
+  limit: 500,
+  offset: 0,
+};
+
 describe("ComicReaderScreen OCR", () => {
   beforeEach(() => {
     Object.values(comicReaderMocks).forEach((value) => {
@@ -203,6 +225,7 @@ describe("ComicReaderScreen OCR", () => {
     });
     comicReaderMocks.getComicOcrStatus.mockResolvedValue(readyOcrResponse);
     comicReaderMocks.scanComicOcrPage.mockResolvedValue(readyOcrResponse);
+    comicReaderMocks.apiGet.mockImplementation(() => new Promise(() => undefined));
     comicReaderMocks.accessToken = "image-token";
   });
 
@@ -264,6 +287,32 @@ describe("ComicReaderScreen OCR", () => {
 
     expect(screen.queryByTestId("comic-ocr-text-panel")).toBeNull();
     expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
+  });
+
+  it("highlights unfamiliar OCR words without stacking a text underline", async () => {
+    comicReaderMocks.apiGet.mockResolvedValueOnce(unfamiliarHighlightsResponse);
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("OCR On")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+    });
+
+    await waitFor(() => {
+      const tokenStyle = StyleSheet.flatten(screen.getByText("Hello").props.style) as
+        | Record<string, unknown>
+        | undefined;
+      expect(tokenStyle?.borderBottomColor).toBe(
+        colorTokens.learning.wordHighlightBorder,
+      );
+      expect(tokenStyle?.borderBottomWidth).toBe(1.5);
+      expect(tokenStyle?.textDecorationLine).not.toBe("underline");
+    });
   });
 
   it("renders ready OCR overlay regions in scroll mode", async () => {

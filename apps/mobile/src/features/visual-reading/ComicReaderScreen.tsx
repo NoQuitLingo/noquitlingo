@@ -27,7 +27,7 @@ import {
 } from "react-native";
 import type { AudioPlayer } from "expo-audio";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { contentProgressApi } from "@lumoralingo/api";
+import { apiGet, contentProgressApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
@@ -133,9 +133,26 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textDecorationLine: "underline",
   },
+  ocrStudyInlineToken: {
+    backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.1),
+    borderBottomColor: colorTokens.learning.wordHighlightBorder,
+    borderBottomWidth: 1.5,
+    borderRadius: 4,
+    borderStyle: "solid",
+    color: colorTokens.text.primary,
+    fontWeight: "700",
+    paddingHorizontal: 2,
+  },
 });
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
+
+type UnfamiliarItemsResponse = {
+  items?: Array<{ text?: string | null; item_type?: string | null }>;
+};
+
+const normalizeOcrStudyToken = (token: string) =>
+  token.replace(/[’]/g, "'").toLowerCase().trim();
 
 const splitOcrTextSegments = (text: string) => {
   const segments: Array<{ text: string; token?: string }> = [];
@@ -295,10 +312,12 @@ const getOcrControlLabel = ({
 
 function ComicOcrTextPanel({
   region,
+  studyWordSet = new Set<string>(),
   onClose,
   onTokenPress,
 }: {
   region: ComicOcrOverlayRegion;
+  studyWordSet?: Set<string>;
   onClose: () => void;
   onTokenPress: (token: string) => void;
 }) {
@@ -321,12 +340,15 @@ function ComicOcrTextPanel({
           <Text className="text-text-primary min-w-0 flex-1 text-base font-semibold leading-7">
             {segments.map((segment, index) => {
               const token = segment.token;
+              const isStudyWord = token
+                ? studyWordSet.has(normalizeOcrStudyToken(token))
+                : false;
               return token ? (
                 <Text
                   key={`${segment.text}:${index}`}
                   accessibilityRole="button"
                   onPress={() => onTokenPress(token)}
-                  style={styles.ocrInlineToken}
+                  style={isStudyWord ? styles.ocrStudyInlineToken : styles.ocrInlineToken}
                 >
                   {segment.text}
                 </Text>
@@ -562,6 +584,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   const [activeOcrRegion, setActiveOcrRegion] = useState<ComicOcrOverlayRegion | null>(
     null,
   );
+  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(new Set());
 
   const flatListRef = useRef<FlatList<ComicPage> | null>(null);
   const currentPageRef = useRef(0);
@@ -623,6 +646,43 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   useEffect(() => {
     setActiveOcrRegion(null);
   }, [currentPage, readerMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams({
+      item_type: "all",
+      sort: "recent",
+      limit: "500",
+      offset: "0",
+    });
+    setStudyWordSet(new Set());
+
+    void apiGet(`/api/vocabulary/unfamiliar-items?${params.toString()}`)
+      .then((response) => {
+        if (cancelled) return;
+        const payload = response as UnfamiliarItemsResponse;
+        const nextStudyWords = new Set<string>();
+
+        (payload.items || []).forEach((item) => {
+          const normalized = normalizeOcrStudyToken(item.text || "");
+          if (!normalized || item.item_type === "phrase" || normalized.includes(" ")) {
+            return;
+          }
+          nextStudyWords.add(normalized);
+        });
+
+        setStudyWordSet(nextStudyWords);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.warn("[ComicReaderScreen] Failed to load OCR study highlights", error);
+        setStudyWordSet(new Set());
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceId]);
 
   useEffect(() => {
     return () => {
@@ -884,6 +944,15 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   const handleComicOcrTokenPress = useCallback(
     (token: string) => {
       if (!activeOcrRegion) return;
+      const normalized = normalizeOcrStudyToken(token);
+      if (normalized) {
+        setStudyWordSet((previous) => {
+          if (previous.has(normalized)) return previous;
+          const next = new Set(previous);
+          next.add(normalized);
+          return next;
+        });
+      }
       setActiveOcrRegion(null);
       handleWordClick(token, activeOcrRegion.text, token, {
         sourceType: "comic",
@@ -1539,6 +1608,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         {activeOcrRegion ? (
           <ComicOcrTextPanel
             region={activeOcrRegion}
+            studyWordSet={studyWordSet}
             onClose={() => setActiveOcrRegion(null)}
             onTokenPress={handleComicOcrTokenPress}
           />
