@@ -17,6 +17,7 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 ## Canonical Aggregation API
 
 - Endpoint: `GET /api/vocabulary/unfamiliar-items`
+- This is also the Weak Points dashboard source surface (`/weak-points`).
 - Aggregates from:
   - `SentenceLearningRecord.word_clicks` / `phrase_clicks`
   - `VocabLearningLog`
@@ -25,6 +26,14 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 - Response carries provenance-ready metadata:
   - `source_types`
   - `sample_contexts[]` with `source_type` and `source_id`
+
+## Vocabulary Context And Examples
+
+- Explicit lookup history endpoint: `GET /api/vocabulary/contexts?word=...`.
+- Context history comes from `VocabLearningLog` only; do not silently mix in inferred usage aggregation.
+- Include `source_title` / `source_label` so WordInspector can render source-aware context history.
+- Usage exploration stays centralized in `app/services/learning/vocabulary_service.py` through `GET /api/vocabulary/usages?...`.
+- Multi-example navigation for negotiation/word exploration is owned by `app/services/content/content_feeder.py`; callers should use `get_all_examples(word)` and preserve `WordExampleSet`-structured responses.
 
 ## Highlight Rendering Contract
 

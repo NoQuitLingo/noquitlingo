@@ -9,6 +9,12 @@ description: Patterns for using raw `httpx` API calls for ElevenLabs, Deepgram, 
 
 As of 2025-12-19, all voice provider integrations use **raw `httpx` API calls** instead of SDKs for better stability and control.
 
+## Local TTS
+
+- Built-in text-to-speech uses Edge-TTS through `app/services/voice/tts.py`.
+- Default voice: `en-US-AndrewMultilingualNeural`.
+- Keep generated API docs and client settings aligned with that default when changing it.
+
 ## ElevenLabs
 
 文件: `app/services/voice_lab.py`

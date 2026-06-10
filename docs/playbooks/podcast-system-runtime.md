@@ -95,6 +95,7 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 ## Playlists, Current Podcast List, and Downloads
 
 - Target product contract: user-created podcast playlists are saved collections; the current podcast playback list is player-owned and must not appear as a playlist in Podcast tabs.
+- Podcast playlists are server-backed per account (`podcast_playlists` + `podcast_playlist_items` + `/api/podcast/playlists*`). Web/Mobile legacy local playlist stores should only be used as one-time import sources.
 - User-facing `Play Queue` is superseded. If legacy/default queue rows still exist during migration, clients should hide them from playlist lists and add-to-playlist surfaces.
 - Direct normal podcast playback should start immediately and set source context to the current channel/feed when available; it should not block on current-list/source-context hydration or append to a default playlist before audio starts.
 - Playlist playback should set source context to the selected user playlist; tapping an item in a playlist should continue within that playlist context.
