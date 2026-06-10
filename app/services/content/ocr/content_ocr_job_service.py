@@ -51,16 +51,18 @@ class ContentOcrJobService:
         *,
         user_id: str,
         source_id: str,
+        force: bool = False,
     ) -> ContentOcrJobResponse:
         canonical_source_id = self._validate_comic_source_id(source_id)
-        existing = await self._find_latest_job(
-            db,
-            user_id=user_id,
-            source_id=canonical_source_id,
-            statuses=("queued", "processing"),
-        )
-        if existing is not None:
-            return self._to_response(existing)
+        if not force:
+            existing = await self._find_latest_job(
+                db,
+                user_id=user_id,
+                source_id=canonical_source_id,
+                statuses=("queued", "processing"),
+            )
+            if existing is not None:
+                return self._to_response(existing)
 
         job = ContentOcrJob(
             user_id=user_id,
@@ -74,6 +76,7 @@ class ContentOcrJobService:
             ready_targets=0,
             no_text_targets=0,
             failed_targets=0,
+            force_rescan=force,
         )
         db.add(job)
         await db.commit()
@@ -125,6 +128,7 @@ class ContentOcrJobService:
                         page_index=page_index,
                         user_id=job.user_id,
                         db=db,
+                        force=job.force_rescan,
                     )
                     if response.status == "ready":
                         job.ready_targets += 1
@@ -232,6 +236,7 @@ class ContentOcrJobService:
             ready_targets=job.ready_targets or 0,
             no_text_targets=job.no_text_targets or 0,
             failed_targets=job.failed_targets or 0,
+            force_rescan=bool(job.force_rescan),
             last_error=job.last_error,
             started_at=job.started_at,
             completed_at=job.completed_at,

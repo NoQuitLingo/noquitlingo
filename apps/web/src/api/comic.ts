@@ -200,13 +200,14 @@ export const scanComicOcrPage = async (
 ) => {
   return apiPost(
     "/api/content/ocr/scan",
-    {
-      source_id: sourceId,
-      target: { kind: "page", id: String(pageIndex), index: pageIndex },
-      trigger: "manual_current_target",
-    },
-    options,
-  ) as Promise<ContentOcrResponse>;
+      {
+        source_id: sourceId,
+        target: { kind: "page", id: String(pageIndex), index: pageIndex },
+        trigger: "manual_current_target",
+        force: true,
+      },
+      options,
+    ) as Promise<ContentOcrResponse>;
 };
 
 export const startComicOcrItemJob = async (sourceId: string) => {
@@ -214,6 +215,7 @@ export const startComicOcrItemJob = async (sourceId: string) => {
     source_id: sourceId,
     scope: "item",
     trigger: "manual_item_batch",
+    force: true,
   }) as Promise<ContentOcrJobResponse>;
 };
 

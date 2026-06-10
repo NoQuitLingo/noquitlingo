@@ -396,6 +396,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/ocr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Ocr */
+        get: operations["get_content_ocr_api_content_ocr_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/ocr/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan Content Ocr */
+        post: operations["scan_content_ocr_api_content_ocr_scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/ocr/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Ocr Job */
+        get: operations["get_content_ocr_job_api_content_ocr_jobs_get"];
+        put?: never;
+        /** Start Content Ocr Job */
+        post: operations["start_content_ocr_job_api_content_ocr_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/progress": {
         parameters: {
             query?: never;
@@ -1300,6 +1352,40 @@ export interface paths {
         get: operations["get_episode_position_api_podcast_episode__episode_id__position_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/episode/{episode_id}/position/completion-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Completion Position */
+        post: operations["sync_completion_position_api_podcast_episode__episode_id__position_completion_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/episode/{episode_id}/position/progress-repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Repair Position */
+        post: operations["repair_position_api_podcast_episode__episode_id__position_progress_repair_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4523,6 +4609,394 @@ export interface components {
             /** Index */
             index: number;
         };
+        /** ContentOcrBBox */
+        ContentOcrBBox: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** ContentOcrDiagnostics */
+        ContentOcrDiagnostics: {
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /**
+             * Dropped Invalid Region Count
+             * @default 0
+             */
+            dropped_invalid_region_count: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /** ContentOcrJobCreateRequest */
+        ContentOcrJobCreateRequest: {
+            /** Source Id */
+            source_id: string;
+            /**
+             * Scope
+             * @default item
+             * @constant
+             */
+            scope: "item";
+            /**
+             * Trigger
+             * @default manual_item_batch
+             * @constant
+             */
+            trigger: "manual_item_batch";
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /** ContentOcrJobResponse */
+        ContentOcrJobResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Job Id */
+            job_id: number;
+            /** Source Id */
+            source_id: string;
+            /**
+             * Source Type
+             * @default comic
+             * @constant
+             */
+            source_type: "comic";
+            /**
+             * Scope
+             * @default item
+             * @constant
+             */
+            scope: "item";
+            /**
+             * Trigger
+             * @default manual_item_batch
+             * @constant
+             */
+            trigger: "manual_item_batch";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "processing" | "completed" | "failed" | "cancelled";
+            /**
+             * Total Targets
+             * @default 0
+             */
+            total_targets: number;
+            /**
+             * Processed Targets
+             * @default 0
+             */
+            processed_targets: number;
+            /**
+             * Ready Targets
+             * @default 0
+             */
+            ready_targets: number;
+            /**
+             * No Text Targets
+             * @default 0
+             */
+            no_text_targets: number;
+            /**
+             * Failed Targets
+             * @default 0
+             */
+            failed_targets: number;
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
+            /**
+             * Force Rescan
+             * @default false
+             */
+            force_rescan: boolean;
+            /** Last Error */
+            last_error?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** ContentOcrJobStatusResponse */
+        ContentOcrJobStatusResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            job?: components["schemas"]["ContentOcrJobResponse"] | null;
+        };
+        /** ContentOcrLine */
+        ContentOcrLine: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /** Reading Order */
+            reading_order: number;
+            bbox?: components["schemas"]["ContentOcrBBox"] | null;
+            /** Polygon */
+            polygon?: number[][];
+            /** Confidence */
+            confidence?: number | null;
+            /**
+             * Geometry Quality
+             * @default none
+             * @enum {string}
+             */
+            geometry_quality: "provider" | "estimated" | "untrusted" | "none";
+            /**
+             * Geometry Source
+             * @default none
+             * @enum {string}
+             */
+            geometry_source: "line_detector" | "layout_block" | "estimated_from_line" | "none";
+            /** Words */
+            words?: components["schemas"]["ContentOcrWord"][];
+        };
+        /** ContentOcrRegion */
+        ContentOcrRegion: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /** Reading Order */
+            reading_order: number;
+            /** Reading Order Path */
+            reading_order_path?: number[];
+            bbox?: components["schemas"]["ContentOcrBBox"] | null;
+            /** Polygon */
+            polygon?: number[][];
+            /** Confidence */
+            confidence?: number | null;
+            /** Detection Confidence */
+            detection_confidence?: number | null;
+            /** Recognition Confidence */
+            recognition_confidence?: number | null;
+            /**
+             * Recognition Quality
+             * @default provider
+             * @enum {string}
+             */
+            recognition_quality: "provider" | "normalized" | "unknown";
+            /**
+             * Geometry Quality
+             * @default none
+             * @enum {string}
+             */
+            geometry_quality: "provider" | "estimated" | "untrusted" | "none";
+            /**
+             * Geometry Source
+             * @default none
+             * @enum {string}
+             */
+            geometry_source: "line_detector" | "layout_block" | "word_detector" | "recognizer_derived_word" | "estimated_from_line" | "none";
+            /**
+             * Provider Granularity
+             * @default line
+             * @enum {string}
+             */
+            provider_granularity: "region" | "line" | "word" | "text";
+            /**
+             * Interaction Granularity
+             * @default region_token_chooser
+             * @enum {string}
+             */
+            interaction_granularity: "region_token_chooser" | "line_token_chooser" | "direct_word" | "text_only";
+            /**
+             * Text Consistency
+             * @default normalized
+             * @enum {string}
+             */
+            text_consistency: "normalized" | "provider_inconsistent" | "unknown";
+            /** Lines */
+            lines?: components["schemas"]["ContentOcrLine"][];
+            /** Words */
+            words?: components["schemas"]["ContentOcrWord"][];
+        };
+        /** ContentOcrResponse */
+        ContentOcrResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "missing" | "queued" | "scanning" | "ready" | "no_text" | "failed" | "unavailable";
+            /** Source Id */
+            source_id: string;
+            target: components["schemas"]["ContentOcrTarget"];
+            result?: components["schemas"]["ContentOcrResult"] | null;
+            /** Job Id */
+            job_id?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Retry Eligible
+             * @default false
+             */
+            retry_eligible: boolean;
+        };
+        /** ContentOcrResult */
+        ContentOcrResult: {
+            /** Source Type */
+            source_type: string;
+            /** Source Id */
+            source_id: string;
+            target: components["schemas"]["ContentOcrTarget"];
+            /**
+             * Status
+             * @default ready
+             * @enum {string}
+             */
+            status: "ready" | "no_text";
+            /** Image Width */
+            image_width: number;
+            /** Image Height */
+            image_height: number;
+            /**
+             * Schema Version
+             * @default content-ocr-v1
+             * @constant
+             */
+            schema_version: "content-ocr-v1";
+            /** Engine Signature */
+            engine_signature: string;
+            /** Normalization Signature */
+            normalization_signature: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Presentation Profile
+             * @default image_overlay
+             * @enum {string}
+             */
+            presentation_profile: "image_overlay" | "token_chooser_only" | "text_layer" | "capture_overlay" | "debug_overlay";
+            trigger_policy?: components["schemas"]["ContentOcrTriggerPolicy"];
+            /** Source Context */
+            source_context?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Coordinate Space
+             * @default original_image_pixels
+             * @enum {string}
+             */
+            coordinate_space: "original_image_pixels" | "preprocessed_image_pixels" | "unknown";
+            /**
+             * Coordinate Origin
+             * @default top_left
+             * @constant
+             */
+            coordinate_origin: "top_left";
+            /**
+             * Coordinate Unit
+             * @default pixel
+             * @enum {string}
+             */
+            coordinate_unit: "pixel" | "relative" | "unknown";
+            /**
+             * Geometry Backprojected
+             * @default true
+             */
+            geometry_backprojected: boolean;
+            /** Preprocessing Applied */
+            preprocessing_applied?: string[];
+            /** Transform History */
+            transform_history?: string[];
+            diagnostics?: components["schemas"]["ContentOcrDiagnostics"];
+            /** Regions */
+            regions?: components["schemas"]["ContentOcrRegion"][];
+        };
+        /** ContentOcrScanRequest */
+        ContentOcrScanRequest: {
+            /** Source Id */
+            source_id: string;
+            target: components["schemas"]["ContentOcrTarget"];
+            /**
+             * Trigger
+             * @default manual_current_target
+             * @constant
+             */
+            trigger: "manual_current_target";
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /** ContentOcrTarget */
+        ContentOcrTarget: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "page" | "image_block" | "image_asset" | "fixed_layout_page" | "client_capture";
+            /** Id */
+            id: string;
+            /** Index */
+            index?: number | null;
+            /** Label */
+            label?: string | null;
+        };
+        /** ContentOcrTriggerPolicy */
+        ContentOcrTriggerPolicy: {
+            /**
+             * Default
+             * @default manual_current_target
+             * @enum {string}
+             */
+            default: "manual_current_target" | "on_overlay_enabled" | "prefetch_adjacent" | "manual_item_batch";
+            /** Allowed */
+            allowed?: ("manual_current_target" | "on_overlay_enabled" | "prefetch_adjacent" | "manual_item_batch")[];
+            /** Phase2 Allowed */
+            phase2_allowed?: "manual_item_batch"[];
+        };
+        /** ContentOcrWord */
+        ContentOcrWord: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            bbox?: components["schemas"]["ContentOcrBBox"] | null;
+            /** Polygon */
+            polygon?: number[][];
+            /** Confidence */
+            confidence?: number | null;
+            /**
+             * Geometry Quality
+             * @default none
+             * @enum {string}
+             */
+            geometry_quality: "provider" | "estimated" | "untrusted" | "none";
+            /**
+             * Geometry Source
+             * @default none
+             * @enum {string}
+             */
+            geometry_source: "word_detector" | "recognizer_derived_word" | "estimated_from_line" | "none";
+        };
         /** ContentProgressRequest */
         ContentProgressRequest: {
             /**
@@ -6097,6 +6571,39 @@ export interface components {
             /** Version */
             version?: string | null;
         };
+        /** PodcastCompletionSyncRequest */
+        PodcastCompletionSyncRequest: {
+            /**
+             * Sync Kind
+             * @default completion
+             * @constant
+             */
+            sync_kind: "completion";
+            /**
+             * Is Finished
+             * @default true
+             * @constant
+             */
+            is_finished: true;
+            /** Position Seconds */
+            position_seconds: number;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /** Timestamp */
+            timestamp: number;
+            /** Device Id */
+            device_id: string;
+            /**
+             * Device Type
+             * @default mobile
+             */
+            device_type: string | null;
+            /**
+             * Playback Rate
+             * @default 1
+             */
+            playback_rate: number;
+        };
         /** PodcastCurrentListItemResponse */
         PodcastCurrentListItemResponse: {
             episode: components["schemas"]["EpisodeResponse"];
@@ -6284,6 +6791,92 @@ export interface components {
             updated_at: string;
             /** Items */
             items: components["schemas"]["PodcastPlaylistItemResponse"][];
+        };
+        /** PodcastPositionState */
+        PodcastPositionState: {
+            /** Exists */
+            exists: boolean;
+            /** Position Seconds */
+            position_seconds: number;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /**
+             * Is Finished
+             * @default false
+             */
+            is_finished: boolean;
+            /** Last Synced At */
+            last_synced_at?: string | null;
+            /** Server Timestamp */
+            server_timestamp: number;
+            /** Progress Version */
+            progress_version?: number | null;
+            /** Progress Percent */
+            progress_percent?: number | null;
+        };
+        /** PodcastPositionSyncResponse */
+        PodcastPositionSyncResponse: {
+            /** Success */
+            success: boolean;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "applied" | "equivalent" | "conflict" | "ignored";
+            /** Applied */
+            applied: boolean;
+            /** Equivalent */
+            equivalent: boolean;
+            /** Conflict */
+            conflict: boolean;
+            state: components["schemas"]["PodcastPositionState"];
+            /** Message */
+            message?: string | null;
+            /** Progress Percent */
+            progress_percent?: number | null;
+        };
+        /** PodcastProgressRepairExpectedState */
+        PodcastProgressRepairExpectedState: {
+            /** Exists */
+            exists: boolean;
+            /** Progress Version */
+            progress_version?: number | null;
+            /** Position Seconds */
+            position_seconds?: number | null;
+            /** Is Finished */
+            is_finished?: boolean | null;
+        };
+        /** PodcastProgressRepairRequest */
+        PodcastProgressRepairRequest: {
+            /**
+             * Sync Kind
+             * @default progress_repair
+             * @constant
+             */
+            sync_kind: "progress_repair";
+            /** Position Seconds */
+            position_seconds: number;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /** Device Id */
+            device_id: string;
+            /**
+             * Device Type
+             * @default mobile
+             */
+            device_type: string | null;
+            /**
+             * Playback Rate
+             * @default 1
+             */
+            playback_rate: number;
+            /**
+             * Progress Update Policy
+             * @default repair_if_unchanged
+             * @constant
+             */
+            progress_update_policy: "repair_if_unchanged";
+            expected: components["schemas"]["PodcastProgressRepairExpectedState"];
         };
         /** PodcastReviewProgressState */
         PodcastReviewProgressState: {
@@ -8485,6 +9078,137 @@ export interface operations {
             };
         };
     };
+    get_content_ocr_api_content_ocr_get: {
+        parameters: {
+            query: {
+                source_id: string;
+                target_kind: string;
+                target_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentOcrResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_content_ocr_api_content_ocr_scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentOcrScanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentOcrResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_ocr_job_api_content_ocr_jobs_get: {
+        parameters: {
+            query: {
+                source_id: string;
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentOcrJobStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_content_ocr_job_api_content_ocr_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentOcrJobCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentOcrJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_content_progress_api_content_progress_get: {
         parameters: {
             query: {
@@ -10279,7 +11003,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PodcastPositionState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_completion_position_api_podcast_episode__episode_id__position_completion_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastCompletionSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPositionSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repair_position_api_podcast_episode__episode_id__position_progress_repair_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastProgressRepairRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPositionSyncResponse"];
                 };
             };
             /** @description Validation Error */

@@ -254,6 +254,35 @@ async def test_content_ocr_scan_reuses_ready_cache_without_duplicate_provider_re
 
 
 @pytest.mark.asyncio
+async def test_content_ocr_force_scan_bypasses_ready_cache_for_manual_rescan():
+    provider = _ComicProvider()
+    service = ContentOcrService(
+        comic_provider_factory=lambda: provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+    response = await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+        force=True,
+    )
+
+    assert response.status == "ready"
+    assert len(provider.reads) == 2
+
+
+@pytest.mark.asyncio
 async def test_content_ocr_status_reads_durable_result_after_service_recreation():
     provider = _ComicProvider()
     result_store = _MemoryResultStore()

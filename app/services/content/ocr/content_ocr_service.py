@@ -111,6 +111,7 @@ class ContentOcrService:
         ],
         user_id: str,
         db,
+        force: bool = False,
     ) -> ContentOcrResponse:
         if trigger != "manual_current_target":
             raise ContentOcrBadRequest("Only current-target OCR scans are available in v1")
@@ -119,6 +120,7 @@ class ContentOcrService:
             resolved,
             user_id=user_id,
             db=db,
+            force=force,
             trigger_policy=ContentOcrTriggerPolicy(
                 default="manual_current_target",
                 allowed=["manual_current_target"],
@@ -133,6 +135,7 @@ class ContentOcrService:
         page_index: int,
         user_id: str,
         db,
+        force: bool = False,
     ) -> ContentOcrResponse:
         target = ContentOcrTarget(kind="page", id=str(page_index), index=page_index)
         resolved = await self._resolve_comic_target(source_id, target, db)
@@ -140,6 +143,7 @@ class ContentOcrService:
             resolved,
             user_id=user_id,
             db=db,
+            force=force,
             trigger_policy=ContentOcrTriggerPolicy(
                 default="manual_item_batch",
                 allowed=["manual_current_target"],
@@ -154,25 +158,27 @@ class ContentOcrService:
         user_id: str,
         db,
         trigger_policy: ContentOcrTriggerPolicy,
+        force: bool = False,
     ) -> ContentOcrResponse:
         cache_key = self._cache_key(resolved)
-        stored = await self._result_store.get_latest(db, user_id=user_id, resolved=resolved)
-        if stored is not None:
-            await self._cache_store.set(cache_key, stored)
-            return ContentOcrResponse(
-                status=stored.status,
-                source_id=resolved.source_id,
-                target=resolved.target,
-                result=stored,
-            )
-        cached = await self._cache_store.get(cache_key)
-        if cached is not None:
-            return ContentOcrResponse(
-                status=cached.status,
-                source_id=resolved.source_id,
-                target=resolved.target,
-                result=cached,
-            )
+        if not force:
+            stored = await self._result_store.get_latest(db, user_id=user_id, resolved=resolved)
+            if stored is not None:
+                await self._cache_store.set(cache_key, stored)
+                return ContentOcrResponse(
+                    status=stored.status,
+                    source_id=resolved.source_id,
+                    target=resolved.target,
+                    result=stored,
+                )
+            cached = await self._cache_store.get(cache_key)
+            if cached is not None:
+                return ContentOcrResponse(
+                    status=cached.status,
+                    source_id=resolved.source_id,
+                    target=resolved.target,
+                    result=cached,
+                )
 
         provider = self._comic_provider_factory()
         try:

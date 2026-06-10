@@ -58,6 +58,7 @@ class ContentOcrScanRequest(BaseModel):
     source_id: str
     target: ContentOcrTarget
     trigger: Literal["manual_current_target"] = "manual_current_target"
+    force: bool = False
 
 
 class ContentOcrBBox(BaseModel):
@@ -217,6 +218,7 @@ class ContentOcrJobCreateRequest(BaseModel):
     source_id: str
     scope: Literal["item"] = "item"
     trigger: Literal["manual_item_batch"] = "manual_item_batch"
+    force: bool = False
 
 
 class ContentOcrJobResponse(BaseModel):
@@ -233,6 +235,7 @@ class ContentOcrJobResponse(BaseModel):
     no_text_targets: int = Field(default=0, ge=0)
     failed_targets: int = Field(default=0, ge=0)
     progress_percent: float = 0.0
+    force_rescan: bool = False
     last_error: Optional[str] = None
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None

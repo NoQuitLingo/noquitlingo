@@ -65,9 +65,10 @@ class _ReadyOcrService:
     def __init__(self):
         self.pages: list[int] = []
 
-    async def scan_page_for_job(self, *, source_id, page_index, user_id, db):
+    async def scan_page_for_job(self, *, source_id, page_index, user_id, db, force=False):
         from app.models.content.content_schemas import ContentOcrResponse, ContentOcrTarget
 
+        assert force is False
         self.pages.append(page_index)
         return ContentOcrResponse(
             status="no_text",
@@ -184,3 +185,43 @@ async def test_content_ocr_job_service_reuses_durable_result_without_rescanning(
     assert response.processed_targets == 1
     assert response.ready_targets == 1
     assert provider.reads == [("comic.cbz", "pages/0", "comic-id")]
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_job_service_force_rescans_durable_result(db_session):
+    provider = _ComicProvider()
+    await _seed_indexed_comic(db_session)
+    result_store = _MemoryResultStore()
+    ocr_service = ContentOcrService(
+        comic_provider_factory=lambda: provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+        result_store=result_store,
+    )
+    await ocr_service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=db_session,
+    )
+    service = ContentOcrJobService(
+        schedule_background=False,
+        ocr_service=ocr_service,
+        page_count_resolver=lambda *_args, **_kwargs: 1,
+    )
+    created = await service.start_item_job(
+        db_session,
+        user_id="u1",
+        source_id="comic:comic-id:0",
+        force=True,
+    )
+
+    response = await service.process_job_with_session(db_session, created.job_id)
+
+    assert response.status == "completed"
+    assert response.ready_targets == 1
+    assert provider.reads == [
+        ("comic.cbz", "pages/0", "comic-id"),
+        ("comic.cbz", "pages/0", "comic-id"),
+    ]

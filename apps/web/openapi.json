@@ -1202,6 +1202,101 @@
         ]
       }
     },
+    "/api/content/ocr/jobs": {
+      "post": {
+        "summary": "Start Content Ocr Job",
+        "operationId": "start_content_ocr_job_api_content_ocr_jobs_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentOcrJobCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentOcrJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Get Content Ocr Job",
+        "operationId": "get_content_ocr_job_api_content_ocr_jobs_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "item",
+              "title": "Scope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentOcrJobStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/progress": {
       "get": {
         "summary": "Get Content Progress",
@@ -12807,6 +12902,209 @@
         "type": "object",
         "title": "ContentOcrDiagnostics"
       },
+      "ContentOcrJobCreateRequest": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "scope": {
+            "type": "string",
+            "const": "item",
+            "title": "Scope",
+            "default": "item"
+          },
+          "trigger": {
+            "type": "string",
+            "const": "manual_item_batch",
+            "title": "Trigger",
+            "default": "manual_item_batch"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id"
+        ],
+        "title": "ContentOcrJobCreateRequest"
+      },
+      "ContentOcrJobResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1.0"
+          },
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "source_type": {
+            "type": "string",
+            "const": "comic",
+            "title": "Source Type",
+            "default": "comic"
+          },
+          "scope": {
+            "type": "string",
+            "const": "item",
+            "title": "Scope",
+            "default": "item"
+          },
+          "trigger": {
+            "type": "string",
+            "const": "manual_item_batch",
+            "title": "Trigger",
+            "default": "manual_item_batch"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "processing",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "total_targets": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Targets",
+            "default": 0
+          },
+          "processed_targets": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Processed Targets",
+            "default": 0
+          },
+          "ready_targets": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Ready Targets",
+            "default": 0
+          },
+          "no_text_targets": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "No Text Targets",
+            "default": 0
+          },
+          "failed_targets": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Failed Targets",
+            "default": 0
+          },
+          "progress_percent": {
+            "type": "number",
+            "title": "Progress Percent",
+            "default": 0.0
+          },
+          "force_rescan": {
+            "type": "boolean",
+            "title": "Force Rescan",
+            "default": false
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "source_id",
+          "status"
+        ],
+        "title": "ContentOcrJobResponse"
+      },
+      "ContentOcrJobStatusResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1.0"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentOcrJobResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ContentOcrJobStatusResponse"
+      },
       "ContentOcrLine": {
         "properties": {
           "id": {
@@ -13292,6 +13590,11 @@
             "const": "manual_current_target",
             "title": "Trigger",
             "default": "manual_current_target"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "default": false
           }
         },
         "type": "object",

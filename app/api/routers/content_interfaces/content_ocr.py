@@ -60,6 +60,7 @@ async def scan_content_ocr(
             source_id=request.source_id,
             target=request.target,
             trigger=request.trigger,
+            force=request.force,
             user_id=user_id,
             db=db,
         )
@@ -80,6 +81,7 @@ async def start_content_ocr_job(
             db,
             user_id=user_id,
             source_id=request.source_id,
+            force=request.force,
         )
     except ContentOcrError as exc:
         raise _map_ocr_error(exc) from exc

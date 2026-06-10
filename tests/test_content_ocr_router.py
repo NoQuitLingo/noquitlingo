@@ -53,11 +53,18 @@ def test_content_ocr_job_service_uses_route_status_service_cache():
 
 class _FakeOcrJobService:
     def __init__(self):
-        self.started: list[tuple[str, str]] = []
+        self.started: list[tuple[str, str, bool]] = []
 
-    async def start_item_job(self, db, *, user_id: str, source_id: str):
+    async def start_item_job(
+        self,
+        db,
+        *,
+        user_id: str,
+        source_id: str,
+        force: bool = False,
+    ):
         assert db is not None
-        self.started.append((user_id, source_id))
+        self.started.append((user_id, source_id, force))
         return ContentOcrJobResponse(
             job_id=11,
             source_id=source_id,
@@ -168,6 +175,33 @@ def test_start_content_ocr_job_route_returns_queued_job():
     assert payload["job_id"] == 11
     assert payload["source_id"] == "comic:comic-id:0"
     assert payload["status"] == "queued"
+
+
+def test_start_content_ocr_job_route_passes_force_rescan():
+    app = FastAPI()
+    app.include_router(content_ocr.router)
+    fake_job_service = _FakeOcrJobService()
+    content_ocr.content_ocr_service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+    content_ocr.content_ocr_job_service = fake_job_service
+    app.dependency_overrides[content_ocr.get_current_user_id] = lambda: "u1"
+    app.dependency_overrides[content_ocr.get_db] = lambda: object()
+
+    response = TestClient(app).post(
+        "/api/content/ocr/jobs",
+        json={
+            "source_id": "comic:comic-id:0",
+            "scope": "item",
+            "trigger": "manual_item_batch",
+            "force": True,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert fake_job_service.started == [("u1", "comic:comic-id:0", True)]
 
 
 def test_get_content_ocr_job_route_returns_latest_job():

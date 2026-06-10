@@ -35,7 +35,7 @@ describe("contentOcrApi", () => {
     const target = { kind: "page" as const, id: "2", index: 2 };
     apiPostMock.mockResolvedValue({ status: "ready" });
 
-    await contentOcrApi.scan("comic:book-one:0", target);
+    await contentOcrApi.scan("comic:book-one:0", target, undefined, { force: true });
 
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/content/ocr/scan",
@@ -43,6 +43,7 @@ describe("contentOcrApi", () => {
         source_id: "comic:book-one:0",
         target,
         trigger: "manual_current_target",
+        force: true,
       },
       undefined,
     );
@@ -52,13 +53,14 @@ describe("contentOcrApi", () => {
     apiPostMock.mockResolvedValue({ job_id: 4, status: "queued" });
     apiGetMock.mockResolvedValue({ job: { job_id: 4, status: "queued" } });
 
-    await contentOcrApi.startItemJob("comic:book-one:0");
+    await contentOcrApi.startItemJob("comic:book-one:0", { force: true });
     await contentOcrApi.getItemJob("comic:book one:0");
 
     expect(apiPostMock).toHaveBeenCalledWith("/api/content/ocr/jobs", {
       source_id: "comic:book-one:0",
       scope: "item",
       trigger: "manual_item_batch",
+      force: true,
     });
     expect(apiGetMock).toHaveBeenCalledWith(
       "/api/content/ocr/jobs?source_id=comic%3Abook%20one%3A0&scope=item",

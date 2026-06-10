@@ -305,6 +305,7 @@ class ContentOcrJob(Base):
     ready_targets: Mapped[int] = mapped_column(Integer, default=0)
     no_text_targets: Mapped[int] = mapped_column(Integer, default=0)
     failed_targets: Mapped[int] = mapped_column(Integer, default=0)
+    force_rescan: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     started_at: Mapped[Optional[datetime]] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True

@@ -30,6 +30,7 @@ describe("comic api", () => {
       source_id: "comic:book-one:0",
       scope: "item",
       trigger: "manual_item_batch",
+      force: true,
     });
   });
 

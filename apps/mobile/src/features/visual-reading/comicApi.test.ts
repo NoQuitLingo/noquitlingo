@@ -66,9 +66,11 @@ describe("mobile comic api", () => {
       "comic:book-one:0",
       { kind: "page", id: "3", index: 3 },
       undefined,
+      { force: true },
     );
     expect(apiMocks.contentOcrApi.startItemJob).toHaveBeenCalledWith(
       "comic:book-one:0",
+      { force: true },
     );
     expect(apiMocks.contentOcrApi.getItemJob).toHaveBeenCalledWith(
       "comic:book-one:0",

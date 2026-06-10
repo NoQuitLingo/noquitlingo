@@ -192,6 +192,7 @@ export const contentOcrApi = {
     sourceId: string,
     target: ContentOcrTarget,
     options?: RequestInit,
+    requestOptions?: { force?: boolean },
   ): Promise<ContentOcrResponse> {
     return apiPost(
       "/api/content/ocr/scan",
@@ -199,16 +200,21 @@ export const contentOcrApi = {
         source_id: sourceId,
         target,
         trigger: "manual_current_target",
+        force: requestOptions?.force ?? false,
       },
       options,
     ) as Promise<ContentOcrResponse>;
   },
 
-  startItemJob(sourceId: string): Promise<ContentOcrJobResponse> {
+  startItemJob(
+    sourceId: string,
+    requestOptions?: { force?: boolean },
+  ): Promise<ContentOcrJobResponse> {
     return apiPost("/api/content/ocr/jobs", {
       source_id: sourceId,
       scope: "item",
       trigger: "manual_item_batch",
+      force: requestOptions?.force ?? false,
     }) as Promise<ContentOcrJobResponse>;
   },
 

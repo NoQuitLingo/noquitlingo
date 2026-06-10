@@ -131,6 +131,17 @@ def test_content_ocr_scan_request_accepts_current_page_trigger_only_by_default()
     )
 
     assert request.trigger == "manual_current_target"
+    assert request.force is False
+
+
+def test_content_ocr_scan_request_accepts_force_manual_rescan():
+    request = ContentOcrScanRequest(
+        source_id="comic:demo:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        force=True,
+    )
+
+    assert request.force is True
 
 
 def test_content_ocr_bbox_rejects_non_positive_dimensions():
@@ -148,6 +159,18 @@ def test_content_ocr_job_create_request_accepts_item_batch():
     assert request.source_id == "comic:book-one:0"
     assert request.scope == "item"
     assert request.trigger == "manual_item_batch"
+    assert request.force is False
+
+
+def test_content_ocr_job_create_request_accepts_force_rescan():
+    request = ContentOcrJobCreateRequest(
+        source_id="comic:book-one:0",
+        scope="item",
+        trigger="manual_item_batch",
+        force=True,
+    )
+
+    assert request.force is True
 
 
 def test_content_ocr_job_response_reports_progress_percent():
@@ -191,3 +214,9 @@ def test_content_ocr_result_model_has_generic_lookup_columns():
     assert "target_id" in columns
     assert "target_index" in columns
     assert "result_json" in columns
+
+
+def test_content_ocr_job_model_has_force_rescan_column():
+    from app.models.orm import ContentOcrJob
+
+    assert "force_rescan" in ContentOcrJob.__table__.columns

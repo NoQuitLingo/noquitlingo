@@ -109,10 +109,11 @@ export const scanComicOcrPage = (
     sourceId,
     { kind: "page", id: String(pageIndex), index: pageIndex },
     options,
+    { force: true },
   );
 
 export const startComicOcrItemJob = (sourceId: string) =>
-  contentOcrApi.startItemJob(sourceId);
+  contentOcrApi.startItemJob(sourceId, { force: true });
 
 export const getComicOcrItemJob = (sourceId: string, options?: RequestInit) =>
   contentOcrApi.getItemJob(sourceId, options);

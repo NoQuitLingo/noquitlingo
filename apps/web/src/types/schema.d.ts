@@ -430,6 +430,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/ocr/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Ocr Job */
+        get: operations["get_content_ocr_job_api_content_ocr_jobs_get"];
+        put?: never;
+        /** Start Content Ocr Job */
+        post: operations["start_content_ocr_job_api_content_ocr_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/progress": {
         parameters: {
             query?: never;
@@ -4617,6 +4635,117 @@ export interface components {
              */
             truncated: boolean;
         };
+        /** ContentOcrJobCreateRequest */
+        ContentOcrJobCreateRequest: {
+            /** Source Id */
+            source_id: string;
+            /**
+             * Scope
+             * @default item
+             * @constant
+             */
+            scope: "item";
+            /**
+             * Trigger
+             * @default manual_item_batch
+             * @constant
+             */
+            trigger: "manual_item_batch";
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /** ContentOcrJobResponse */
+        ContentOcrJobResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Job Id */
+            job_id: number;
+            /** Source Id */
+            source_id: string;
+            /**
+             * Source Type
+             * @default comic
+             * @constant
+             */
+            source_type: "comic";
+            /**
+             * Scope
+             * @default item
+             * @constant
+             */
+            scope: "item";
+            /**
+             * Trigger
+             * @default manual_item_batch
+             * @constant
+             */
+            trigger: "manual_item_batch";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "processing" | "completed" | "failed" | "cancelled";
+            /**
+             * Total Targets
+             * @default 0
+             */
+            total_targets: number;
+            /**
+             * Processed Targets
+             * @default 0
+             */
+            processed_targets: number;
+            /**
+             * Ready Targets
+             * @default 0
+             */
+            ready_targets: number;
+            /**
+             * No Text Targets
+             * @default 0
+             */
+            no_text_targets: number;
+            /**
+             * Failed Targets
+             * @default 0
+             */
+            failed_targets: number;
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
+            /**
+             * Force Rescan
+             * @default false
+             */
+            force_rescan: boolean;
+            /** Last Error */
+            last_error?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** ContentOcrJobStatusResponse */
+        ContentOcrJobStatusResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            job?: components["schemas"]["ContentOcrJobResponse"] | null;
+        };
         /** ContentOcrLine */
         ContentOcrLine: {
             /** Id */
@@ -4811,6 +4940,11 @@ export interface components {
              * @constant
              */
             trigger: "manual_current_target";
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
         };
         /** ContentOcrTarget */
         ContentOcrTarget: {
@@ -8997,6 +9131,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentOcrResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_ocr_job_api_content_ocr_jobs_get: {
+        parameters: {
+            query: {
+                source_id: string;
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentOcrJobStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_content_ocr_job_api_content_ocr_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentOcrJobCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentOcrJobResponse"];
                 };
             };
             /** @description Validation Error */
