@@ -437,7 +437,6 @@ function ComicOcrTokenChooser({
                       regionId: region.id,
                       sourceMeta: { sourceType: "comic", sourceId },
                     });
-                    onClose();
                   }}
                   className={
                     isStudyWord

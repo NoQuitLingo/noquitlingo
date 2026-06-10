@@ -129,6 +129,7 @@ describe("ComicReaderView OCR behavior", () => {
       regionId: "r0",
       sourceMeta: { sourceType: "comic", sourceId: "comic:comic-id:0" },
     });
+    expect(screen.queryByTestId("comic-ocr-text-panel")).toBeInTheDocument();
   });
 
   it("does not render stale OCR regions from a different page", () => {
