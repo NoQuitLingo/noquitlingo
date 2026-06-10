@@ -33,6 +33,28 @@ def test_normalizes_local_vl_parsing_blocks_to_region_token_chooser_result():
     assert result.regions[0].words == []
 
 
+def test_normalizes_string_blocks_without_paddle_hash_delimiters():
+    raw = [
+        {
+            "parsing_res_list": [
+                "\n\n#################\nlabel:\ttext\nbbox:\t[10, 20, 110, 80]\ncontent:\tHELLO FROM OCR.\n#################"
+            ]
+        }
+    ]
+
+    result = normalize_paddle_vl_payload(
+        raw,
+        image_width=200,
+        image_height=100,
+        provider="paddleocr-vl-1.6-local",
+        engine_signature="paddleocr-vl-1.6:local:cpu",
+        latency_ms=123,
+    )
+
+    assert result.regions[0].text == "HELLO FROM OCR."
+    assert result.regions[0].lines[0].text == "HELLO FROM OCR."
+
+
 def test_normalizes_paddle_result_objects_with_json_payloads():
     class _PaddleResult:
         json = {

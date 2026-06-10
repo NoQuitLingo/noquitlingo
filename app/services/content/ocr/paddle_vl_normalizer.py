@@ -14,6 +14,7 @@ from app.models.content.content_schemas import (
 from app.services.content.ocr.providers import ContentOcrProviderResult
 
 _BBOX_RE = re.compile(r"bbox:\s*\[([^\]]+)\]", re.IGNORECASE)
+_PADDLE_BLOCK_DELIMITER_RE = re.compile(r"(?:^|\n)\s*#{3,}\s*(?:\n|$)")
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,9 @@ def _parse_string_block(value: str) -> _Block | None:
     content_marker = "content:"
     content_index = value.lower().find(content_marker)
     text = value[content_index + len(content_marker) :] if content_index >= 0 else ""
+    delimiter_match = _PADDLE_BLOCK_DELIMITER_RE.search(text)
+    if delimiter_match is not None:
+        text = text[: delimiter_match.start()]
     return _Block(text=text.strip(), bbox=bbox)
 
 

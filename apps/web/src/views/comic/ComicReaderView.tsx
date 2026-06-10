@@ -250,8 +250,28 @@ export interface ComicReaderShellProps {
 }
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
+const OCR_TRAILING_HASH_ARTIFACT_PATTERN = /\s*#{3,}\s*$/;
 
-const splitOcrLookupTokens = (text: string) => text.match(OCR_TOKEN_PATTERN) ?? [];
+const cleanOcrDisplayText = (text: string) =>
+  text.replace(OCR_TRAILING_HASH_ARTIFACT_PATTERN, "").trim();
+
+const splitOcrTextSegments = (text: string) => {
+  const segments: Array<{ text: string; token?: string }> = [];
+  let cursor = 0;
+  for (const match of text.matchAll(OCR_TOKEN_PATTERN)) {
+    const token = match[0];
+    const index = match.index ?? cursor;
+    if (index > cursor) {
+      segments.push({ text: text.slice(cursor, index) });
+    }
+    segments.push({ text: token, token });
+    cursor = index + token.length;
+  }
+  if (cursor < text.length) {
+    segments.push({ text: text.slice(cursor) });
+  }
+  return segments.length > 0 ? segments : [{ text }];
+};
 
 const mapContentOcrResultToComicOverlay = (
   result?: ContentOcrResult | null,
@@ -375,45 +395,59 @@ function ComicOcrTokenChooser({
   onClose: () => void;
   onLookup?: (payload: ComicOcrLookupPayload) => void;
 }) {
-  const tokens = splitOcrLookupTokens(region.text);
+  const displayText = cleanOcrDisplayText(region.text);
+  const lookupContext = displayText || region.text;
+  const segments = splitOcrTextSegments(lookupContext);
   return (
-    <div className="pointer-events-auto absolute left-1/2 top-4 z-40 w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 rounded-2xl border border-border-default bg-surface-canvas/95 p-4 text-text-primary shadow-2xl backdrop-blur-xl">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
-            Recognized text
+    <>
+      <button
+        type="button"
+        aria-label="Close OCR text panel"
+        data-testid="comic-ocr-text-panel-click-away"
+        onClick={onClose}
+        className="pointer-events-auto absolute inset-0 z-40 cursor-default bg-transparent"
+      />
+      <div
+        data-testid="comic-ocr-text-panel"
+        onClick={(event) => event.stopPropagation()}
+        className="pointer-events-auto absolute left-1/2 top-4 z-50 w-[min(30rem,calc(100%-2rem))] -translate-x-1/2 rounded-xl border border-border-default bg-surface-canvas/95 p-4 text-text-primary shadow-2xl backdrop-blur-xl"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <p className="min-w-0 flex-1 text-base font-semibold leading-7 text-text-primary">
+            {segments.map((segment, index) => {
+              const token = segment.token;
+              return token ? (
+                <button
+                  key={`${segment.text}:${index}`}
+                  type="button"
+                  onClick={() => {
+                    onLookup?.({
+                      word: token,
+                      contextSentence: lookupContext,
+                      regionId: region.id,
+                      sourceMeta: { sourceType: "comic", sourceId },
+                    });
+                    onClose();
+                  }}
+                  className="rounded-[3px] px-0.5 font-semibold text-action-primary-bg underline decoration-action-primary-bg/35 underline-offset-4 transition hover:bg-action-primary-bg/10 hover:decoration-action-primary-bg focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50"
+                >
+                  {segment.text}
+                </button>
+              ) : (
+                <span key={`${segment.text}:${index}`}>{segment.text}</span>
+              );
+            })}
           </p>
-          <p className="mt-1 text-sm font-semibold">{region.text}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-full border border-border-default px-2 py-1 text-xs font-semibold text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
-        >
-          Close
-        </button>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {tokens.map((token, index) => (
           <button
-            key={`${token}:${index}`}
             type="button"
-            onClick={() => {
-              onLookup?.({
-                word: token,
-                contextSentence: region.text,
-                regionId: region.id,
-                sourceMeta: { sourceType: "comic", sourceId },
-              });
-              onClose();
-            }}
-            className="rounded-full bg-action-primary-bg px-3 py-1.5 text-sm font-semibold text-text-inverse shadow-sm transition hover:opacity-90"
+            onClick={onClose}
+            className="shrink-0 rounded-full border border-border-default px-2 py-1 text-xs font-semibold text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
           >
-            {token}
+            Close
           </button>
-        ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

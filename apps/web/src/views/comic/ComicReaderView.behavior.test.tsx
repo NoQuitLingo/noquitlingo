@@ -166,7 +166,104 @@ describe("ComicReaderView OCR behavior", () => {
 
     expect(onGoToPage).not.toHaveBeenCalled();
     expect(onOcrTokenLookup).not.toHaveBeenCalled();
-    expect(screen.getByText("Hello from OCR.")).toBeVisible();
+    expect(screen.getByTestId("comic-ocr-text-panel")).toHaveTextContent(
+      "Hello from OCR.",
+    );
+
+    await user.click(screen.getByRole("button", { name: /^hello$/i }));
+
+    expect(onOcrTokenLookup).toHaveBeenCalledWith({
+      word: "Hello",
+      contextSentence: "Hello from OCR.",
+      regionId: "r0",
+      sourceMeta: { sourceType: "comic", sourceId: "comic:comic-id:0" },
+    });
+  });
+
+  it("closes the OCR text panel on outside click while keeping the overlay active", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        ocrResult={fakeOcr}
+        ocrOverlayDefaultVisible
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+
+    expect(screen.getByTestId("comic-ocr-text-panel")).toHaveTextContent(
+      "Hello from OCR.",
+    );
+
+    await user.click(screen.getByTestId("comic-ocr-text-panel-click-away"));
+
+    expect(screen.queryByText("Hello from OCR.")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /ocr region hello from ocr/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders OCR words inline inside the recognized sentence", async () => {
+    const user = userEvent.setup();
+    const onOcrTokenLookup = vi.fn();
+
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        ocrResult={fakeOcr}
+        ocrOverlayDefaultVisible
+        onOcrTokenLookup={onOcrTokenLookup}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+
+    expect(screen.queryByText(/recognized text/i)).not.toBeInTheDocument();
+
+    const panel = screen.getByTestId("comic-ocr-text-panel");
+    const hello = screen.getByRole("button", { name: /^hello$/i });
+
+    expect(panel).toHaveTextContent("Hello from OCR.");
+    expect(hello.closest("p")).toBe(panel.querySelector("p"));
+
+    await user.click(hello);
+
+    expect(onOcrTokenLookup).toHaveBeenCalledWith({
+      word: "Hello",
+      contextSentence: "Hello from OCR.",
+      regionId: "r0",
+      sourceMeta: { sourceType: "comic", sourceId: "comic:comic-id:0" },
+    });
+  });
+
+  it("hides trailing hash noise from OCR text and lookup context", async () => {
+    const user = userEvent.setup();
+    const onOcrTokenLookup = vi.fn();
+
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        ocrResult={{
+          ...fakeOcr,
+          regions: [
+            {
+              ...fakeOcr.regions[0],
+              text: "Hello from OCR. #################",
+            },
+          ],
+        }}
+        ocrOverlayDefaultVisible
+        onOcrTokenLookup={onOcrTokenLookup}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+
+    const panel = screen.getByTestId("comic-ocr-text-panel");
+    expect(panel).toHaveTextContent("Hello from OCR.");
+    expect(panel).not.toHaveTextContent("#");
 
     await user.click(screen.getByRole("button", { name: /^hello$/i }));
 
