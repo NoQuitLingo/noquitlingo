@@ -93,11 +93,35 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  ScanText,
 } from "lucide-react-native";
+import {
+  getComicOcrItemJob,
+  startComicOcrItemJob,
+  type ContentOcrJobResponse,
+} from "../../visual-reading/comicApi";
 
 const COLOR_ICON_PRIMARY = colorTokens.text.primary;
 const COLOR_ICON_MUTED = colorTokens.text.secondary;
 const COLOR_ICON_SUBTLE = colorTokens.text.muted;
+
+const getComicOcrSourceId = (source: SourceCard) =>
+  `comic:${source.itemId}:0`;
+
+const isActiveOcrJob = (job?: ContentOcrJobResponse | null) =>
+  job?.status === "queued" || job?.status === "processing";
+
+const getOcrJobLabel = (job?: ContentOcrJobResponse | null) => {
+  if (!job) return null;
+  if (job.status === "queued") return "OCR queued";
+  if (job.status === "processing") {
+    return `OCR ${Math.round(job.progress_percent || 0)}%`;
+  }
+  if (job.status === "completed") return "OCR ready";
+  if (job.status === "failed") return "OCR failed";
+  if (job.status === "cancelled") return "OCR cancelled";
+  return null;
+};
 
 const navScreenStyles = StyleSheet.create({
   collectionListContent: {
@@ -106,6 +130,31 @@ const navScreenStyles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 120,
+  },
+  sourceCoverActionButton: {
+    alignItems: "center",
+    borderRadius: 999,
+    height: 24,
+    justifyContent: "center",
+    width: 24,
+  },
+  sourceCoverStatusBadge: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderRadius: 999,
+    borderWidth: 1,
+    bottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    position: "absolute",
+    right: 8,
+    zIndex: 5,
+  },
+  sourceCoverStatusText: {
+    color: colorTokens.text.secondary,
+    fontSize: 10,
+    fontWeight: "800",
+    textTransform: "uppercase",
   },
 });
 
@@ -194,8 +243,15 @@ export default function NavScreen() {
   const [protectedCoverUriMap, setProtectedCoverUriMap] = useState<
     Record<string, string>
   >({});
+  const [ocrJobsBySourceId, setOcrJobsBySourceId] = useState<
+    Record<string, ContentOcrJobResponse | null>
+  >({});
+  const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<
+    Record<string, boolean>
+  >({});
   const failedProtectedCoverUrlsRef = useRef<Set<string>>(new Set());
   const protectedCoverQueuedRef = useRef<Set<string>>(new Set());
+  const ocrJobRequestsInFlightRef = useRef(new Set<string>());
 
   useEffect(() => {
     trackScreenView("nav_dashboard", {
@@ -526,6 +582,62 @@ export default function NavScreen() {
     ? mobileCollectionRenderers[activeCollectionId]
     : null;
 
+  const visualReadingOcrSourceIdKey = useMemo(
+    () =>
+      activeCollectionId === "visual-reading"
+        ? (collectionSources["visual-reading"] || [])
+            .filter((source) => source.sourceType === "comic" && !source.isProblem)
+            .map(getComicOcrSourceId)
+            .join("\n")
+        : "",
+    [activeCollectionId, collectionSources],
+  );
+
+  const refreshOcrJob = useCallback(async (sourceId: string, options?: RequestInit) => {
+    if (ocrJobRequestsInFlightRef.current.has(sourceId)) return null;
+    ocrJobRequestsInFlightRef.current.add(sourceId);
+    try {
+      const response = await getComicOcrItemJob(sourceId, options);
+      setOcrJobsBySourceId((current) => ({
+        ...current,
+        [sourceId]: response.job ?? null,
+      }));
+      return response.job ?? null;
+    } finally {
+      ocrJobRequestsInFlightRef.current.delete(sourceId);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!visualReadingOcrSourceIdKey) return;
+
+    const controller = new AbortController();
+    for (const sourceId of visualReadingOcrSourceIdKey.split("\n")) {
+      void refreshOcrJob(sourceId, { signal: controller.signal }).catch((error) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+      });
+    }
+    return () => controller.abort();
+  }, [refreshOcrJob, visualReadingOcrSourceIdKey]);
+
+  const hasActiveOcrJob = useMemo(
+    () => Object.values(ocrJobsBySourceId).some(isActiveOcrJob),
+    [ocrJobsBySourceId],
+  );
+
+  useEffect(() => {
+    if (!hasActiveOcrJob) return;
+
+    const timerId = setInterval(() => {
+      for (const [sourceId, job] of Object.entries(ocrJobsBySourceId)) {
+        if (isActiveOcrJob(job)) {
+          void refreshOcrJob(sourceId).catch(() => undefined);
+        }
+      }
+    }, 2_000);
+    return () => clearInterval(timerId);
+  }, [hasActiveOcrJob, ocrJobsBySourceId, refreshOcrJob]);
+
   useEffect(() => {
     if (
       view === "source" &&
@@ -794,6 +906,92 @@ export default function NavScreen() {
       });
   }, [ensureEpubDetail, openPath]);
 
+  const startVisualReadingOcrJob = useCallback(async (source: SourceCard) => {
+    const sourceId = getComicOcrSourceId(source);
+    if (startingOcrSourceIds[sourceId] || isActiveOcrJob(ocrJobsBySourceId[sourceId])) {
+      return;
+    }
+
+    setStartingOcrSourceIds((current) => ({ ...current, [sourceId]: true }));
+    try {
+      const job = await startComicOcrItemJob(sourceId);
+      setOcrJobsBySourceId((current) => ({ ...current, [sourceId]: job }));
+      trackEvent({
+        event_name: "nav_visual_reading_start_comic_ocr_job",
+        module: "nav",
+        action: "start_comic_ocr_job",
+        source_type: "comic",
+        content_id: source.itemId,
+        attributes: { status: job.status, total_targets: job.total_targets },
+      });
+    } finally {
+      setStartingOcrSourceIds((current) => ({ ...current, [sourceId]: false }));
+    }
+  }, [ocrJobsBySourceId, startingOcrSourceIds]);
+
+  const renderVisualReadingCoverActions = useCallback(
+    (source: SourceCard, close: () => void) => {
+      if (
+        source.collectionId !== "visual-reading" ||
+        source.sourceType !== "comic" ||
+        source.isProblem
+      ) {
+        return null;
+      }
+
+      const sourceId = getComicOcrSourceId(source);
+      const job = ocrJobsBySourceId[sourceId];
+      const isBusy = Boolean(startingOcrSourceIds[sourceId]) || isActiveOcrJob(job);
+
+      return (
+        <TouchableOpacity
+          accessibilityLabel={`Start OCR for ${source.title}`}
+          accessibilityRole="button"
+          activeOpacity={0.85}
+          disabled={isBusy}
+          onPress={(event) => {
+            event?.stopPropagation?.();
+            close();
+            void startVisualReadingOcrJob(source);
+          }}
+          style={navScreenStyles.sourceCoverActionButton}
+        >
+          {isBusy ? (
+            <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
+          ) : (
+            <ScanText size={15} color={COLOR_ICON_MUTED} />
+          )}
+        </TouchableOpacity>
+      );
+    },
+    [ocrJobsBySourceId, startVisualReadingOcrJob, startingOcrSourceIds],
+  );
+
+  const renderVisualReadingCoverStatus = useCallback(
+    (source: SourceCard) => {
+      if (
+        source.collectionId !== "visual-reading" ||
+        source.sourceType !== "comic" ||
+        source.isProblem
+      ) {
+        return null;
+      }
+
+      const sourceId = getComicOcrSourceId(source);
+      const label = startingOcrSourceIds[sourceId]
+        ? "OCR..."
+        : getOcrJobLabel(ocrJobsBySourceId[sourceId]);
+      if (!label) return null;
+
+      return (
+        <View style={navScreenStyles.sourceCoverStatusBadge}>
+          <Text style={navScreenStyles.sourceCoverStatusText}>{label}</Text>
+        </View>
+      );
+    },
+    [ocrJobsBySourceId, startingOcrSourceIds],
+  );
+
   const openSourceFromContinue = (item: ContinueItem) => {
     if (!item.sourceCollectionId || !item.sourceId) return;
     if (item.sourceCollectionId === "podcast") {
@@ -972,6 +1170,8 @@ export default function NavScreen() {
           resolveRenderCoverUri={resolveRenderCoverUri}
           onOpenSource={openSource}
           renderSourceCard={activeCollectionRenderer?.renderSourceCard}
+          renderCoverActions={renderVisualReadingCoverActions}
+          renderCoverStatus={renderVisualReadingCoverStatus}
           ListHeaderComponent={collectionHeader}
           contentContainerStyle={navScreenStyles.collectionListContent}
           style={surfaceStyles.pageBackground}

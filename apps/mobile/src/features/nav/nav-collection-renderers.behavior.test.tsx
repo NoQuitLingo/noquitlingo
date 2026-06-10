@@ -17,6 +17,9 @@ const navScreenMocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   refetch: vi.fn(),
+  getComicOcrItemJob: vi.fn(),
+  startComicOcrItemJob: vi.fn(),
+  visualReadingDataEnabled: false,
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
 }));
@@ -96,6 +99,11 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
+vi.mock("../visual-reading/comicApi", () => ({
+  getComicOcrItemJob: navScreenMocks.getComicOcrItemJob,
+  startComicOcrItemJob: navScreenMocks.startComicOcrItemJob,
+}));
+
 vi.mock("@lumoralingo/store", () => ({
   useCurrentUser: () => ({ id: "user-1" }),
 }));
@@ -141,9 +149,32 @@ vi.mock("./queries", () => ({
     _scopeKey: string | null,
     collectionId: string | null,
   ) => ({
-    data: undefined,
+    data:
+      collectionId === "visual-reading" && navScreenMocks.visualReadingDataEnabled
+        ? {
+            subscriptions: [],
+            downloads: [],
+            shelfBySubscription: {},
+            podcastFeeds: [],
+            epubCoverByItemId: {},
+            epubCatalogMetaByItemId: {},
+            comicCatalogItems: [
+              {
+                id: "book-one",
+                title: "Book One",
+                format: "cbz",
+                page_count: 10,
+                thumbnail_url: null,
+                metadata: {},
+              },
+            ],
+            sourceSummary: null,
+          }
+        : undefined,
     error: null,
-    isLoading: Boolean(collectionId),
+    isLoading:
+      Boolean(collectionId) &&
+      !(collectionId === "visual-reading" && navScreenMocks.visualReadingDataEnabled),
     refetch: navScreenMocks.refetch,
   }),
   useMobileNavDiscoverRailQuery: () => ({
@@ -162,7 +193,9 @@ vi.mock("lucide-react-native", () => {
     BookOpen: Icon,
     Compass: Icon,
     Headphones: Icon,
+    MoreHorizontal: Icon,
     Radio: Icon,
+    ScanText: Icon,
     Subtitles: Icon,
     Target: Icon,
   };
@@ -173,6 +206,24 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.push.mockReset();
     navScreenMocks.replace.mockReset();
     navScreenMocks.refetch.mockReset();
+    navScreenMocks.visualReadingDataEnabled = false;
+    navScreenMocks.getComicOcrItemJob.mockReset();
+    navScreenMocks.getComicOcrItemJob.mockResolvedValue({ job: null });
+    navScreenMocks.startComicOcrItemJob.mockReset();
+    navScreenMocks.startComicOcrItemJob.mockResolvedValue({
+      job_id: 7,
+      source_id: "comic:book-one:0",
+      source_type: "comic",
+      scope: "item",
+      trigger: "manual_item_batch",
+      status: "completed",
+      total_targets: 10,
+      processed_targets: 10,
+      ready_targets: 10,
+      no_text_targets: 0,
+      failed_targets: 0,
+      progress_percent: 100,
+    });
     navScreenMocks.trackEvent.mockReset();
     navScreenMocks.trackScreenView.mockReset();
   });
@@ -228,5 +279,57 @@ describe("mobile nav collection renderers", () => {
     expect(screen.queryByLabelText("Loading audiobook sources")).toBeNull();
     expect(screen.queryByLabelText("Loading visual reading sources")).toBeNull();
     expect(screen.queryByLabelText("Loading source collections")).toBeNull();
+  });
+
+  it("starts a comic OCR batch scan from the Visual Reading collection card action", async () => {
+    navScreenMocks.visualReadingDataEnabled = true;
+    await renderNavScreen();
+
+    const visualReadingCard = await screen.findByText("Visual Reading");
+    await act(async () => {
+      fireEvent.press(visualReadingCard);
+      await flushNavScreenMount();
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+    });
+    fireEvent.press(screen.getByLabelText("Actions for Book One"));
+    fireEvent.press(screen.getByLabelText("Start OCR for Book One"));
+
+    await waitFor(() => {
+      expect(navScreenMocks.startComicOcrItemJob).toHaveBeenCalledWith(
+        "comic:book-one:0",
+      );
+    });
+  });
+
+  it("shows live comic OCR progress on Visual Reading collection covers", async () => {
+    navScreenMocks.visualReadingDataEnabled = true;
+    navScreenMocks.getComicOcrItemJob.mockResolvedValue({
+      job: {
+        job_id: 7,
+        source_id: "comic:book-one:0",
+        source_type: "comic",
+        scope: "item",
+        trigger: "manual_item_batch",
+        status: "processing",
+        total_targets: 10,
+        processed_targets: 4,
+        ready_targets: 3,
+        no_text_targets: 1,
+        failed_targets: 0,
+        progress_percent: 40,
+      },
+    });
+    await renderNavScreen();
+
+    const visualReadingCard = await screen.findByText("Visual Reading");
+    await act(async () => {
+      fireEvent.press(visualReadingCard);
+      await flushNavScreenMount();
+    });
+
+    expect(await screen.findByText("OCR 40%")).toBeTruthy();
   });
 });

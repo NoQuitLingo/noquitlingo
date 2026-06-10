@@ -9,6 +9,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { MoreHorizontal } from "lucide-react-native";
 
 import { CoverCard } from "../../../components/nav/NavCards";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
@@ -27,6 +28,8 @@ type NavSourceGridProps = {
   resolveRenderCoverUri: (uri?: string) => string | undefined;
   onOpenSource: (source: SourceCard) => void;
   renderSourceCard?: MobileSourceCardRenderer;
+  renderCoverActions?: (source: SourceCard, close: () => void) => React.ReactNode;
+  renderCoverStatus?: (source: SourceCard) => React.ReactNode;
   ListHeaderComponent?: React.ReactElement | null;
   contentContainerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
@@ -39,6 +42,8 @@ type SourceGridCardProps = {
   resolveRenderCoverUri: (uri?: string) => string | undefined;
   onOpenSource: (source: SourceCard) => void;
   renderSourceCard?: MobileSourceCardRenderer;
+  renderCoverActions?: (source: SourceCard, close: () => void) => React.ReactNode;
+  renderCoverStatus?: (source: SourceCard) => React.ReactNode;
   sourceCardWidth: number;
 };
 
@@ -85,6 +90,42 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 0.7,
   },
+  coverActionButton: {
+    alignItems: "center",
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderRadius: 999,
+    borderWidth: 1,
+    height: 32,
+    justifyContent: "center",
+    position: "absolute",
+    right: 8,
+    top: 8,
+    width: 32,
+    zIndex: 5,
+  },
+  coverActionMenu: {
+    alignItems: "center",
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderRadius: 999,
+    borderWidth: 1,
+    gap: 4,
+    paddingVertical: 4,
+    position: "absolute",
+    right: 8,
+    top: 8,
+    width: 32,
+    zIndex: 6,
+  },
+  coverActionMenuButton: {
+    alignItems: "center",
+    backgroundColor: colorTokens.surface.raised,
+    borderRadius: 999,
+    height: 24,
+    justifyContent: "center",
+    width: 24,
+  },
   problemTooltip: {
     backgroundColor: rgbaToken("255, 255, 255", 0.96),
     borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
@@ -120,18 +161,29 @@ const SourceGridCard = memo(function SourceGridCard({
   cellStyle,
   imageAuthToken,
   onOpenSource,
+  renderCoverActions,
+  renderCoverStatus,
   renderSourceCard,
   resolveRenderCoverUri,
   source,
   sourceCardWidth,
 }: SourceGridCardProps) {
   const [showProblemReason, setShowProblemReason] = useState(false);
+  const [showCoverActions, setShowCoverActions] = useState(false);
   const handlePress = useCallback(() => {
     onOpenSource(source);
   }, [onOpenSource, source]);
   const toggleProblemReason = useCallback(() => {
     setShowProblemReason((value) => !value);
   }, []);
+  const closeCoverActions = useCallback(() => {
+    setShowCoverActions(false);
+  }, []);
+  const toggleCoverActions = useCallback(() => {
+    setShowCoverActions((value) => !value);
+  }, []);
+  const coverActions = renderCoverActions?.(source, closeCoverActions) ?? null;
+  const coverStatus = renderCoverStatus?.(source) ?? null;
 
   if (renderSourceCard) {
     return (
@@ -164,6 +216,33 @@ const SourceGridCard = memo(function SourceGridCard({
           showBorder={false}
         />
         </TouchableOpacity>
+        {coverActions ? (
+          showCoverActions ? (
+            <View style={styles.coverActionMenu}>
+              <TouchableOpacity
+                accessibilityLabel={`Close actions for ${source.title}`}
+                accessibilityRole="button"
+                activeOpacity={0.85}
+                onPress={toggleCoverActions}
+                style={styles.coverActionMenuButton}
+              >
+                <MoreHorizontal size={15} color={colorTokens.text.primary} />
+              </TouchableOpacity>
+              {coverActions}
+            </View>
+          ) : (
+            <TouchableOpacity
+              accessibilityLabel={`Actions for ${source.title}`}
+              accessibilityRole="button"
+              activeOpacity={0.85}
+              onPress={toggleCoverActions}
+              style={styles.coverActionButton}
+            >
+              <MoreHorizontal size={16} color={colorTokens.text.muted} />
+            </TouchableOpacity>
+          )
+        ) : null}
+        {coverStatus}
         {source.isProblem ? (
           <TouchableOpacity
             accessibilityLabel={`Show failure reason for ${source.title}`}
@@ -213,6 +292,8 @@ export function NavSourceGrid({
   ListHeaderComponent,
   onOpenSource,
   renderSourceCard,
+  renderCoverActions,
+  renderCoverStatus,
   resolveRenderCoverUri,
   sourceCardWidth,
   sources,
@@ -233,6 +314,8 @@ export function NavSourceGrid({
         resolveRenderCoverUri={resolveRenderCoverUri}
         onOpenSource={onOpenSource}
         renderSourceCard={renderSourceCard}
+        renderCoverActions={renderCoverActions}
+        renderCoverStatus={renderCoverStatus}
       />
     ),
     [
@@ -240,6 +323,8 @@ export function NavSourceGrid({
       imageAuthToken,
       onOpenSource,
       renderSourceCard,
+      renderCoverActions,
+      renderCoverStatus,
       resolveRenderCoverUri,
       sourceCardWidth,
     ],
