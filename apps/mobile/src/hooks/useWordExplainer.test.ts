@@ -21,14 +21,17 @@ vi.mock("../lib/platform-init", () => ({
   getApiBaseUrl: () => "http://127.0.0.1:8000",
 }));
 
-import { createBufferedMobileChunkDispatcher } from "./useWordExplainer";
+import {
+  buildExplanationSseOptions,
+  createBufferedMobileChunkDispatcher,
+} from "./useWordExplainer";
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 describe("createBufferedMobileChunkDispatcher", () => {
-  it("coalesces rapid chunks into one UI update", () => {
+  it("drains large pending chunks over repeated UI updates", () => {
     vi.useFakeTimers();
     const onChunk = vi.fn();
 
@@ -40,8 +43,8 @@ describe("createBufferedMobileChunkDispatcher", () => {
       50,
     );
 
-    dispatcher.push("hello ");
-    dispatcher.push("world");
+    dispatcher.push("a".repeat(70));
+    dispatcher.push("b".repeat(10));
 
     expect(onChunk).not.toHaveBeenCalled();
 
@@ -50,7 +53,14 @@ describe("createBufferedMobileChunkDispatcher", () => {
 
     vi.advanceTimersByTime(1);
     expect(onChunk).toHaveBeenCalledTimes(1);
-    expect(onChunk).toHaveBeenCalledWith("hello world");
+    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(64));
+
+    vi.advanceTimersByTime(49);
+    expect(onChunk).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1);
+    expect(onChunk).toHaveBeenCalledTimes(2);
+    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(6) + "b".repeat(10));
   });
 
   it("flushes pending chunks before stream completion", () => {
@@ -73,5 +83,18 @@ describe("createBufferedMobileChunkDispatcher", () => {
 
     vi.advanceTimersByTime(50);
     expect(onChunk).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("buildExplanationSseOptions", () => {
+  it("starts the native SSE connection without react-native-sse's default delay", () => {
+    const options = buildExplanationSseOptions({
+      text: "phrase",
+      sentence: "A sentence with the phrase.",
+      style: "default",
+    });
+
+    expect(options.pollingInterval).toBe(0);
+    expect(options.timeoutBeforeConnection).toBe(0);
   });
 });

@@ -1,4 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  startTransition,
+} from "react";
 import { parseJSONSSEStream } from "../utils/sseParser";
 import { apiPost, apiGet, authFetch } from "@lumoralingo/api";
 
@@ -216,7 +222,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         // 1. Try initial lookup (either keyWord or full phrase)
         let combinedData = await fetchBothDictionaries(lookupWord);
         if (!cancelled) {
-          setInspectorData(combinedData);
+          startTransition(() => {
+            setInspectorData(combinedData);
+          });
         }
 
         // 2. Heuristic Fallback: If not found and it's a phrase, try to find a key word
@@ -368,7 +376,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             if (fallbackData.found) {
               combinedData = fallbackData;
               if (!cancelled) {
-                setInspectorData(combinedData);
+                startTransition(() => {
+                  setInspectorData(combinedData);
+                });
               }
             }
           }

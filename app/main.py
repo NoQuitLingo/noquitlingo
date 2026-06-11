@@ -54,6 +54,7 @@ if __name__ == "__main__":
         "reload_dirs": [str(app_dir)],
         "reload_excludes": [".git", "__pycache__", "node_modules"],
         "log_config": log_config,
+        "timeout_keep_alive": 120,
     }
 
     if use_https and ssl_keyfile and ssl_certfile:

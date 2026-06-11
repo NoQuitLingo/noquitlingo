@@ -24,7 +24,8 @@ export type {
 } from "@lumoralingo/shared";
 
 const explainWordPath = "/api/sentence-study/explain-word";
-const MOBILE_EXPLANATION_CHUNK_FLUSH_MS = 50;
+const MOBILE_EXPLANATION_CHUNK_FLUSH_MS = 30;
+const MOBILE_EXPLANATION_MAX_CHARS_PER_FLUSH = 64;
 
 type BufferedChunkHandlers = Pick<
   WordExplanationStreamHandlers,
@@ -47,6 +48,18 @@ export function createBufferedMobileChunkDispatcher(
 
   const flushPending = () => {
     if (!pendingText) return;
+    const text = pendingText.slice(0, MOBILE_EXPLANATION_MAX_CHARS_PER_FLUSH);
+    pendingText = pendingText.slice(MOBILE_EXPLANATION_MAX_CHARS_PER_FLUSH);
+    if (handlers.isCurrent()) {
+      handlers.onChunk(text);
+    }
+    if (pendingText) {
+      scheduleFlush();
+    }
+  };
+
+  const flushAllPending = () => {
+    if (!pendingText) return;
     const text = pendingText;
     pendingText = "";
     if (handlers.isCurrent()) {
@@ -56,7 +69,7 @@ export function createBufferedMobileChunkDispatcher(
 
   const flushNow = () => {
     clearFlushTimer();
-    flushPending();
+    flushAllPending();
   };
 
   const scheduleFlush = () => {
@@ -85,7 +98,7 @@ export function createBufferedMobileChunkDispatcher(
   };
 }
 
-const buildExplanationSseOptions = (payload: ExplainWordPayload) => ({
+export const buildExplanationSseOptions = (payload: ExplainWordPayload) => ({
   method: "POST",
   headers: {
     "Content-Type": "application/json",
@@ -93,6 +106,7 @@ const buildExplanationSseOptions = (payload: ExplainWordPayload) => ({
   },
   body: JSON.stringify(payload),
   pollingInterval: 0,
+  timeoutBeforeConnection: 0,
   debug: false,
 });
 
