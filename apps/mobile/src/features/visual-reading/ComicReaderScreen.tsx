@@ -26,6 +26,8 @@ import {
   View,
 } from "react-native";
 import type { AudioPlayer } from "expo-audio";
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { apiGet, contentProgressApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
@@ -79,6 +81,7 @@ import {
   type ComicReaderMode,
 } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
+import { useComicZoomGesture } from "./useComicZoomGesture";
 
 const IDLE_THRESHOLD_MS = 30_000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
@@ -113,6 +116,14 @@ const styles = StyleSheet.create({
   },
   pagePlaceholder: {
     backgroundColor: colorTokens.surface.raised,
+  },
+  zoomContainer: {
+    flex: 1,
+  },
+  pagedZoomContent: {
+    alignItems: "center",
+    flex: 1,
+    justifyContent: "center",
   },
   progressTrack: {
     backgroundColor: colorTokens.surface.raised,
@@ -589,6 +600,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     null,
   );
   const [studyWordSet, setStudyWordSet] = useState<Set<string>>(new Set());
+  const [canvasHeight, setCanvasHeight] = useState(0);
 
   const flatListRef = useRef<FlatList<ComicPage> | null>(null);
   const currentPageRef = useRef(0);
@@ -610,6 +622,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   const pageLabel = formatComicPageLabel(currentPage, pageCount);
   const progressPercent = pageCount > 0 ? ((currentPage + 1) / pageCount) * 100 : 0;
   const canvasWidth = Math.max(260, Math.min(viewportWidth - 32, 960));
+  const fitPageHeight = Math.max(240, viewportHeight - 240);
   const currentPageData = pages[currentPage];
   const currentOcrResponse = ocrResponses[currentPage];
   const currentOcrOverlay = useMemo(
@@ -745,6 +758,26 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     }
     lastInteractionAtRef.current = now;
   }, []);
+
+  const {
+    isZoomed,
+    resetZoom,
+    scrollNativeGesture,
+    zoomAnimatedStyle,
+    zoomGesture,
+  } = useComicZoomGesture({
+    containerWidth: canvasWidth,
+    containerHeight: canvasHeight,
+    contentWidth: readerMode === "scroll" ? canvasWidth : canvasWidth - 24,
+    contentHeight:
+      readerMode === "paged" && fitMode === "page" ? fitPageHeight : canvasHeight,
+    panAxis: readerMode === "paged" && fitMode === "page" ? "both" : "horizontal",
+    onGestureSettled: recordInteraction,
+  });
+
+  useEffect(() => {
+    resetZoom();
+  }, [fitMode, readerMode, resetZoom, sourceId]);
 
   const flushActivity = useCallback(async () => {
     const seconds = Math.min(300, Math.floor(pendingActivityMsRef.current / 1000));
@@ -1343,13 +1376,15 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_event, gesture) =>
-          Math.abs(gesture.dx) > 24 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+          !isZoomed &&
+          Math.abs(gesture.dx) > 24 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onPanResponderRelease: (_event, gesture) => {
           if (gesture.dx <= -48) goToPage(currentPageRef.current + 1);
           else if (gesture.dx >= 48) goToPage(currentPageRef.current - 1);
         },
       }),
-    [goToPage],
+    [goToPage, isZoomed],
   );
 
   const scrollLayouts = useMemo(() => {
@@ -1374,7 +1409,6 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       measuredPageShapes[currentPageData.assetPath],
     );
     const fitWidthHeight = Math.max(120, pageImageHeight);
-    const fitPageHeight = Math.max(240, viewportHeight - 240);
 
     if (imageError) {
       return (
@@ -1404,32 +1438,34 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
 
     if (fitMode === "width") {
       return (
-        <ScrollView
-          className="w-full"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ alignItems: "center", paddingVertical: 12 }}
-        >
-          <View style={{ width: canvasWidth - 24, height: fitWidthHeight }}>
-            <Image
-              key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
-              source={currentImageSource}
-              style={StyleSheet.absoluteFill}
-              contentFit="contain"
-              transition={150}
-              onLoad={(event) => rememberMeasuredPageShape(currentPageData.assetPath, event)}
-              onError={() => {
-                void handleComicImageLoadError({ showPagedError: true });
-              }}
-            />
-            {renderComicOcrOverlay({
-              page: currentPageData,
-              overlay: currentOcrOverlay,
-              containerWidth: canvasWidth - 24,
-              containerHeight: fitWidthHeight,
-              contentFit: "contain",
-            })}
-          </View>
-        </ScrollView>
+        <GestureDetector gesture={scrollNativeGesture}>
+          <ScrollView
+            className="w-full"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ alignItems: "center", paddingVertical: 12 }}
+          >
+            <View style={{ width: canvasWidth - 24, height: fitWidthHeight }}>
+              <Image
+                key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
+                source={currentImageSource}
+                style={StyleSheet.absoluteFill}
+                contentFit="contain"
+                transition={150}
+                onLoad={(event) => rememberMeasuredPageShape(currentPageData.assetPath, event)}
+                onError={() => {
+                  void handleComicImageLoadError({ showPagedError: true });
+                }}
+              />
+              {renderComicOcrOverlay({
+                page: currentPageData,
+                overlay: currentOcrOverlay,
+                containerWidth: canvasWidth - 24,
+                containerHeight: fitWidthHeight,
+                contentFit: "contain",
+              })}
+            </View>
+          </ScrollView>
+        </GestureDetector>
       );
     }
 
@@ -1504,6 +1540,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         <View
           className="min-h-0 flex-1 overflow-hidden rounded-[28px] border"
           style={[styles.canvas, { alignSelf: "center", width: canvasWidth }]}
+          onLayout={(event) => setCanvasHeight(event.nativeEvent.layout.height)}
         >
           {loading ? (
             <View className="flex-1 items-center justify-center p-6">
@@ -1538,76 +1575,92 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
               </Text>
             </View>
           ) : readerMode === "scroll" ? (
-            <FlatList
-              ref={flatListRef}
-              data={pages}
-              keyExtractor={(page) => page.assetPath}
-              renderItem={({ item, index }) => (
-                <ScrollComicPage
-                  page={item}
-                  pageCount={pageCount}
-                  width={canvasWidth}
-                  sourceId={sourceId}
-                  imageAuthToken={imageAuthToken}
-                  assetRetryKey={assetRetryKey}
-                  isLoaded={scrollLoadedPageIndexes.has(index)}
-                  measuredShape={measuredPageShapes[item.assetPath]}
-                  ocrOverlay={mapContentOcrResultToComicOverlay(
-                    ocrResponses[item.index]?.result,
-                  )}
-                  renderOcrOverlay={renderComicOcrOverlay}
-                  onImageLoad={rememberMeasuredPageShape}
-                  onImageError={(pageIndex) => {
-                    void handleComicImageLoadError({ pageIndex });
-                  }}
-                />
-              )}
-              initialScrollIndex={currentPage}
-              getItemLayout={(_data, index) => ({
-                index,
-                length: scrollLayouts[index]?.length || canvasWidth,
-                offset: scrollLayouts[index]?.offset || 0,
-              })}
-              onScrollToIndexFailed={(info) => {
-                flatListRef.current?.scrollToOffset({
-                  offset: scrollLayouts[info.index]?.offset || info.averageItemLength * info.index,
-                  animated: false,
-                });
-              }}
-              onViewableItemsChanged={({ viewableItems }) => {
-                const first = [...viewableItems]
-                  .filter((entry) => typeof entry.index === "number")
-                  .sort((a, b) => Number(a.index) - Number(b.index))[0];
-                if (typeof first?.index !== "number") return;
-                const nextPage = getBoundedComicPageIndex(first.index, pageCount);
-                if (nextPage === currentPageRef.current) return;
-                currentPageRef.current = nextPage;
-                setCurrentPage(nextPage);
-                expandScrollLoadedPages(nextPage);
-                recordInteraction();
-                scheduleProgressSave(nextPage);
-              }}
-              viewabilityConfig={{ itemVisiblePercentThreshold: 55 }}
-              showsVerticalScrollIndicator={false}
-              removeClippedSubviews
-              windowSize={7}
-            />
+            <GestureDetector gesture={zoomGesture}>
+              <Animated.View style={[styles.zoomContainer, zoomAnimatedStyle]}>
+                <GestureDetector gesture={scrollNativeGesture}>
+                  <FlatList
+                    ref={flatListRef}
+                    data={pages}
+                    keyExtractor={(page) => page.assetPath}
+                    renderItem={({ item, index }) => (
+                      <ScrollComicPage
+                        page={item}
+                        pageCount={pageCount}
+                        width={canvasWidth}
+                        sourceId={sourceId}
+                        imageAuthToken={imageAuthToken}
+                        assetRetryKey={assetRetryKey}
+                        isLoaded={scrollLoadedPageIndexes.has(index)}
+                        measuredShape={measuredPageShapes[item.assetPath]}
+                        ocrOverlay={mapContentOcrResultToComicOverlay(
+                          ocrResponses[item.index]?.result,
+                        )}
+                        renderOcrOverlay={renderComicOcrOverlay}
+                        onImageLoad={rememberMeasuredPageShape}
+                        onImageError={(pageIndex) => {
+                          void handleComicImageLoadError({ pageIndex });
+                        }}
+                      />
+                    )}
+                    initialScrollIndex={currentPage}
+                    getItemLayout={(_data, index) => ({
+                      index,
+                      length: scrollLayouts[index]?.length || canvasWidth,
+                      offset: scrollLayouts[index]?.offset || 0,
+                    })}
+                    onScrollToIndexFailed={(info) => {
+                      flatListRef.current?.scrollToOffset({
+                        offset:
+                          scrollLayouts[info.index]?.offset ||
+                          info.averageItemLength * info.index,
+                        animated: false,
+                      });
+                    }}
+                    onViewableItemsChanged={({ viewableItems }) => {
+                      const first = [...viewableItems]
+                        .filter((entry) => typeof entry.index === "number")
+                        .sort((a, b) => Number(a.index) - Number(b.index))[0];
+                      if (typeof first?.index !== "number") return;
+                      const nextPage = getBoundedComicPageIndex(first.index, pageCount);
+                      if (nextPage === currentPageRef.current) return;
+                      currentPageRef.current = nextPage;
+                      setCurrentPage(nextPage);
+                      expandScrollLoadedPages(nextPage);
+                      recordInteraction();
+                      scheduleProgressSave(nextPage);
+                    }}
+                    viewabilityConfig={{ itemVisiblePercentThreshold: 55 }}
+                    showsVerticalScrollIndicator={false}
+                    removeClippedSubviews
+                    windowSize={7}
+                  />
+                </GestureDetector>
+              </Animated.View>
+            </GestureDetector>
           ) : (
-            <View className="relative flex-1 items-center justify-center" {...panResponder.panHandlers}>
-              <Pressable
-                accessibilityLabel="Previous page"
-                className="absolute bottom-0 left-0 top-0 z-20 w-1/3"
-                disabled={currentPage <= 0}
-                onPress={() => goToPage(currentPage - 1)}
-              />
-              <Pressable
-                accessibilityLabel="Next page"
-                className="absolute bottom-0 right-0 top-0 z-20 w-1/3"
-                disabled={currentPage >= pageCount - 1}
-                onPress={() => goToPage(currentPage + 1)}
-              />
-              {renderPagedContent()}
-            </View>
+            <GestureDetector gesture={zoomGesture}>
+              <View
+                className="relative flex-1"
+                collapsable={false}
+                {...panResponder.panHandlers}
+              >
+                <Pressable
+                  accessibilityLabel="Previous page"
+                  className="absolute bottom-0 left-0 top-0 z-20 w-1/3"
+                  disabled={currentPage <= 0}
+                  onPress={() => goToPage(currentPage - 1)}
+                />
+                <Pressable
+                  accessibilityLabel="Next page"
+                  className="absolute bottom-0 right-0 top-0 z-20 w-1/3"
+                  disabled={currentPage >= pageCount - 1}
+                  onPress={() => goToPage(currentPage + 1)}
+                />
+                <Animated.View style={[styles.pagedZoomContent, zoomAnimatedStyle]}>
+                  {renderPagedContent()}
+                </Animated.View>
+              </View>
+            </GestureDetector>
           )}
         </View>
 

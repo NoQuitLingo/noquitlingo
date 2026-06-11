@@ -22,6 +22,16 @@ export default defineConfig({
         ),
       },
       {
+        find: /^react-native-gesture-handler$/,
+        replacement: resolveFromRoot(
+          "src/test/reactNativeGestureHandlerMock.tsx",
+        ),
+      },
+      {
+        find: /^react-native-reanimated$/,
+        replacement: resolveFromRoot("src/test/reactNativeReanimatedMock.tsx"),
+      },
+      {
         find: /^expo-image$/,
         replacement: resolveFromRoot("src/test/expoImageMock.tsx"),
       },

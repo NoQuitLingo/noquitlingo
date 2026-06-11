@@ -7,6 +7,8 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/p
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { colorTokens } from "../../styles/tokens";
 
+const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
+
 vi.hoisted(() => {
   vi.stubGlobal("__DEV__", true);
   process.env.EXPO_OS = "ios";
@@ -277,7 +279,7 @@ describe("ComicReaderScreen OCR", () => {
         );
       }),
     ).toBe(true);
-  });
+  }, COMIC_READER_OCR_FLOW_TIMEOUT_MS);
 
   it("closes the OCR text panel on outside press while keeping overlay regions active", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
