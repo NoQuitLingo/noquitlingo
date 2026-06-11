@@ -1031,6 +1031,41 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     val activeSession = MediaSession.Builder(this, activePlayer)
       .setId("lumora-media3-audio")
+      .setCallback(object : MediaSession.Callback {
+        override fun onConnect(
+          session: MediaSession,
+          controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+          recordPlaybackLedgerEvent(
+            "session_controller_connected",
+            activePlayer,
+            mapOf(
+              "packageName" to controller.packageName,
+              "uid" to controller.uid
+            ),
+            request.sourceGeneration
+          )
+          return super.onConnect(session, controller)
+        }
+
+        override fun onPlayerCommandRequest(
+          session: MediaSession,
+          controller: MediaSession.ControllerInfo,
+          playerCommand: Int
+        ): Int {
+          recordPlaybackLedgerEvent(
+            "session_player_command",
+            activePlayer,
+            mapOf(
+              "packageName" to controller.packageName,
+              "playerCommand" to playerCommand,
+              "uid" to controller.uid
+            ),
+            request.sourceGeneration
+          )
+          return super.onPlayerCommandRequest(session, controller, playerCommand)
+        }
+      })
       .build()
     addSession(activeSession)
 
@@ -1060,7 +1095,12 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
   internal fun resumePlayback() {
     tap?.markDiscontinuity("resume")
-    player?.play()
+    player?.let { activePlayer ->
+      if (activePlayer.playbackState == Player.STATE_IDLE) {
+        activePlayer.prepare()
+      }
+      activePlayer.play()
+    }
   }
 
   internal fun seekTo(positionMs: Long) {
@@ -1132,11 +1172,13 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   internal fun snapshotStats(): Map<String, Any> = tap?.snapshotStats() ?: emptyStats()
 
   internal fun stopFromBridge() {
+    recordPlaybackLedgerEvent("stop_from_bridge", player)
     releasePlayback(emitStopped = true)
     stopSelf()
   }
 
   override fun onDestroy() {
+    recordPlaybackLedgerEvent("service_destroyed", player)
     releasePlayback(emitStopped = false)
     LumoraMedia3AudioPlaybackBridge.detachService(this)
     super.onDestroy()
@@ -1163,6 +1205,12 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     override fun onPlaybackStateChanged(playbackState: Int) {
       emitPlaybackStatus("playback_state")
+      recordPlaybackLedgerEvent(
+        "playback_state_changed",
+        player,
+        mapOf("newPlaybackState" to playbackState),
+        sourceGeneration
+      )
       if (playbackState == Player.STATE_ENDED) {
         recordPlaybackLedgerEvent(
           "playback_state",

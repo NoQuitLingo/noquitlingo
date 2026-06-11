@@ -345,6 +345,7 @@ describe("AudioService playback state", () => {
     (audioService as any).media3LedgerReconciliationInFlight = null;
     (audioService as any).processedMedia3CompletionKeys = new Set();
     (audioService as any).lastMedia3LedgerReconcileAtMs = 0;
+    (audioService as any).lastLoggedMedia3LedgerSeq = 0;
     (audioService as any).media3TapLiveCaptionControls = null;
     (audioService as any).media3TapLiveCaptionPlayer = null;
     (audioService as any).media3TapLiveCaptionPositionSeconds = null;
@@ -4892,6 +4893,75 @@ describe("AudioService playback state", () => {
       "ios",
     );
     expect(ackPlaybackLedgerEvents).not.toHaveBeenCalled();
+  });
+
+  it("logs selected Media3 ledger diagnostics before source-generation filtering", async () => {
+    const currentEpisode = {
+      id: 43,
+      title: "Ledger diagnostic log current",
+      audio_url: "https://example.com/ledger-diagnostic-log-current.mp3",
+      duration_seconds: 80,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const oldRunDiagnosticEvent = {
+      nativeSeq: 10,
+      nativeRunId: "run-old-diagnostic-ledger",
+      sourceGeneration: 6,
+      syncScopeId: "test-native-scope",
+      type: "session_player_command",
+      playerCommand: 3,
+      packageName: "com.coloros.systemui",
+      uid: 1000,
+    };
+    const progressEvent = {
+      nativeSeq: 11,
+      nativeRunId: "run-current-progress-ledger",
+      sourceGeneration: 7,
+      syncScopeId: "test-native-scope",
+      type: "progress_checkpoint",
+      currentMediaId: "43",
+      currentIndex: 1,
+      positionMs: 12_000,
+      durationMs: 80_000,
+      isPlaying: true,
+    };
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const ackPlaybackLedgerEvents = vi.fn().mockResolvedValue(undefined);
+    (audioService as any).media3PlaybackSession = {
+      ackPlaybackLedgerEvents,
+      getPlaybackLedgerEventsSince: vi.fn().mockResolvedValue([
+        oldRunDiagnosticEvent,
+        progressEvent,
+      ]),
+      remove: vi.fn(),
+    };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 43;
+    usePodcastStore.getState().setEpisode(currentEpisode);
+
+    try {
+      await (audioService as any).reconcileMedia3PlaybackLedgerOnce(1);
+
+      expect(logSpy).toHaveBeenCalledWith(
+        "[AudioService] Media3 ledger event:",
+        oldRunDiagnosticEvent,
+      );
+      expect(logSpy).not.toHaveBeenCalledWith(
+        "[AudioService] Media3 ledger event:",
+        progressEvent,
+      );
+
+      logSpy.mockClear();
+      await (audioService as any).reconcileMedia3PlaybackLedgerOnce(1);
+
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
   });
 
   it("acks past non-actionable Media3 ledger diagnostics after processing later events", async () => {

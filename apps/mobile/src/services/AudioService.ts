@@ -99,6 +99,16 @@ const MEDIA3_DIAGNOSTIC_EVENT_TYPES = new Set([
   "player_error",
   "start_failed",
 ]);
+const MEDIA3_LEDGER_LOGGED_EVENT_TYPES = new Set([
+  "session_controller_connected",
+  "session_player_command",
+  "playback_state_changed",
+  "play_when_ready_changed",
+  "playback_suppression_reason_changed",
+  "player_error",
+  "stop_from_bridge",
+  "service_destroyed",
+]);
 
 type SessionSyncRequest = {
   episodeId: number | null;
@@ -183,6 +193,7 @@ class AudioService {
   private media3NativeProgressReconciliationQueued = false;
   private processedMedia3CompletionKeys = new Set<string>();
   private lastMedia3LedgerReconcileAtMs = 0;
+  private lastLoggedMedia3LedgerSeq = 0;
   private media3TapLiveCaptionControls: Media3AudioSession | null = null;
   private media3TapLiveCaptionPlayer: AudioPlayer | null = null;
   private media3TapLiveCaptionPositionSeconds: number | null = null;
@@ -2161,6 +2172,7 @@ class AudioService {
 
     const events = await session.getPlaybackLedgerEventsSince(0);
     if (!events.length) return;
+    this.logMedia3LedgerDiagnostics(events);
     if (session !== this.media3PlaybackSession) return;
     if (playerGeneration !== this.media3PlaybackGeneration) return;
 
@@ -2249,6 +2261,20 @@ class AudioService {
     );
     if (ackSeq > 0 && session === this.media3PlaybackSession) {
       await session.ackPlaybackLedgerEvents(ackSeq);
+    }
+  }
+
+  private logMedia3LedgerDiagnostics(events: Media3PlaybackLedgerEvent[]) {
+    for (const event of events) {
+      const seq = this.getMedia3LedgerSeq(event);
+      if (
+        seq !== null &&
+        seq > this.lastLoggedMedia3LedgerSeq &&
+        MEDIA3_LEDGER_LOGGED_EVENT_TYPES.has(event.type)
+      ) {
+        this.lastLoggedMedia3LedgerSeq = seq;
+        console.log("[AudioService] Media3 ledger event:", event);
+      }
     }
   }
 
