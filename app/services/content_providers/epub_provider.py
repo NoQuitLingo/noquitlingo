@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 from bs4 import BeautifulSoup
 from ebooklib import epub
+from fastapi.concurrency import run_in_threadpool
 import mimetypes
 from zipfile import ZipFile
 from urllib.parse import unquote
@@ -46,6 +47,7 @@ _CACHE_MAX_ENTRIES = 5
 _CACHE_TTL_SECONDS = 300  # 5 minutes
 _book_id_cache: Dict[str, Dict[str, Any]] = {}
 _book_cover_cache: Dict[str, Dict[str, Any]] = {}
+_book_identity_cache: Dict[str, Any] = {"signature": None, "entries": None}
 _book_list_cache: Dict[str, Any] = {"signature": None, "books": None}
 
 
@@ -286,8 +288,9 @@ class EpubProvider(BaseContentProvider):
             return None
         return None
 
-    def list_books(self) -> List[Dict[str, Any]]:
-        """List available EPUB files in the resources directory."""
+    def _discover_epub_files(
+        self,
+    ) -> tuple[List[tuple[Path, str, float, int]], tuple[str, ...]]:
         discovered: List[tuple[Path, str, float, int]] = []
         signature_parts: List[str] = []
         for root, prefix in self._iter_epub_roots():
@@ -299,8 +302,36 @@ class EpubProvider(BaseContentProvider):
                 signature_parts.append(
                     f"{f.resolve()}|{stat.st_mtime}|{stat.st_size}|{prefix}"
                 )
+        return discovered, tuple(sorted(signature_parts))
 
-        signature = tuple(sorted(signature_parts))
+    def _relative_epub_filename(self, path: Path, prefix: str) -> str:
+        root = self.LOCAL_CACHE_EPUB_DIR if prefix == "local-cache/" else self.EPUB_DIR
+        return prefix + str(path.relative_to(root)).replace("\\", "/")
+
+    def _list_book_identity_entries(self) -> List[Dict[str, Any]]:
+        discovered, signature = self._discover_epub_files()
+        cached_signature = _book_identity_cache.get("signature")
+        cached_entries = _book_identity_cache.get("entries")
+        if cached_signature == signature and isinstance(cached_entries, list):
+            return [dict(entry) for entry in cached_entries]
+
+        entries: List[Dict[str, Any]] = []
+        for f, prefix, _, size_bytes in discovered:
+            entries.append(
+                {
+                    "id": _compute_book_id(f),
+                    "filename": self._relative_epub_filename(f, prefix),
+                    "size_bytes": size_bytes,
+                }
+            )
+
+        _book_identity_cache["signature"] = signature
+        _book_identity_cache["entries"] = [dict(entry) for entry in entries]
+        return entries
+
+    def list_books(self) -> List[Dict[str, Any]]:
+        """List available EPUB files in the resources directory."""
+        discovered, signature = self._discover_epub_files()
         cached_signature = _book_list_cache.get("signature")
         cached_books = _book_list_cache.get("books")
         if cached_signature == signature and isinstance(cached_books, list):
@@ -308,11 +339,7 @@ class EpubProvider(BaseContentProvider):
 
         books: List[Dict[str, Any]] = []
         for f, prefix, _, size_bytes in discovered:
-            if prefix == "local-cache/":
-                root = self.LOCAL_CACHE_EPUB_DIR
-            else:
-                root = self.EPUB_DIR
-            relative_filename = prefix + str(f.relative_to(root)).replace("\\", "/")
+            relative_filename = self._relative_epub_filename(f, prefix)
             book_id = _compute_book_id(f)
             cover_path = _compute_book_cover_path(f)
             books.append(
@@ -341,7 +368,7 @@ class EpubProvider(BaseContentProvider):
         if scoped:
             return filename_or_id
 
-        for book in self.list_books():
+        for book in self._list_book_identity_entries():
             if book.get("id") == filename_or_id:
                 return book.get("filename")
 
@@ -2419,7 +2446,7 @@ class EpubProvider(BaseContentProvider):
                 page_index += 1
         return blocks
 
-    async def fetch(
+    def fetch_sync(
         self, filename: Optional[str] = None, **kwargs: Any
     ) -> ContentBundle:
         """
@@ -2519,3 +2546,8 @@ class EpubProvider(BaseContentProvider):
             blocks=blocks,
             metadata=metadata,
         )
+
+    async def fetch(
+        self, filename: Optional[str] = None, **kwargs: Any
+    ) -> ContentBundle:
+        return await run_in_threadpool(self.fetch_sync, filename, **kwargs)

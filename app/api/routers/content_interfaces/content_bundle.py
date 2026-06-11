@@ -1,5 +1,6 @@
-from typing import Optional
+import asyncio
 import copy
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
@@ -38,6 +39,9 @@ from app.services.core.cache_service import cache_service
 from app.services.core.source_id import parse_epub_source_id, parse_source_id
 
 router = APIRouter()
+
+_bundle_core_singleflight_lock = asyncio.Lock()
+_bundle_core_singleflight_tasks: dict[str, asyncio.Task[dict]] = {}
 
 
 def _local_book_cover_cache_control(
@@ -151,6 +155,55 @@ def _get_progress_total_from_bundle_payload(payload: dict) -> int:
     if sentence_count is None:
         sentence_count = len(payload.get("sentences", []) or [])
     return max(int(sentence_count or 0), 0)
+
+
+async def _build_epub_core_bundle_payload(
+    *,
+    core_cache_key: str,
+    resolved_filename: str,
+    chapter_index: int,
+    include_sentences: bool,
+    can_use_cache: bool,
+) -> dict:
+    async def _build_and_cache() -> dict:
+        if can_use_cache:
+            cached = await cache_service.get(core_cache_key)
+            if cached is not None:
+                return cached
+
+        bundle = await content_service.get_content(
+            SourceType.EPUB,
+            filename=resolved_filename,
+            chapter_index=chapter_index,
+        )
+        payload = _build_core_bundle_payload(
+            bundle,
+            include_sentences=include_sentences,
+        )
+        if can_use_cache:
+            await cache_service.set(core_cache_key, payload, ttl_seconds=1200)
+        return payload
+
+    if not can_use_cache:
+        return await _build_and_cache()
+
+    cached = await cache_service.get(core_cache_key)
+    if cached is not None:
+        return cached
+
+    async with _bundle_core_singleflight_lock:
+        task = _bundle_core_singleflight_tasks.get(core_cache_key)
+        if task is None:
+            task = asyncio.create_task(_build_and_cache())
+            _bundle_core_singleflight_tasks[core_cache_key] = task
+
+    try:
+        return await asyncio.shield(task)
+    finally:
+        if task.done():
+            async with _bundle_core_singleflight_lock:
+                if _bundle_core_singleflight_tasks.get(core_cache_key) is task:
+                    del _bundle_core_singleflight_tasks[core_cache_key]
 
 
 def _comic_provider_item_id(item_id: str, filename: str) -> str | None:
@@ -437,16 +490,13 @@ async def get_article_content(
             "inc",
             "1" if include_sentences else "0",
         )
-        core_cached = await cache_service.get(core_cache_key) if can_use_cache else None
-        if core_cached is None:
-            bundle = await content_service.get_content(
-                SourceType.EPUB, filename=resolved, chapter_index=chapter_index
-            )
-            core_cached = _build_core_bundle_payload(
-                bundle, include_sentences=include_sentences
-            )
-            if can_use_cache:
-                await cache_service.set(core_cache_key, core_cached, ttl_seconds=1200)
+        core_cached = await _build_epub_core_bundle_payload(
+            core_cache_key=core_cache_key,
+            resolved_filename=resolved,
+            chapter_index=chapter_index,
+            include_sentences=include_sentences,
+            can_use_cache=can_use_cache,
+        )
 
         result = copy.deepcopy(core_cached)
 

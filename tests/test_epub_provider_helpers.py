@@ -265,22 +265,60 @@ def test_compute_book_id_changes_after_file_modification(tmp_path):
     assert len(id1) == 16 and len(id2) == 16
 
 
-def test_resolve_filename_by_name_and_stable_id(monkeypatch, tmp_path):
+def test_resolve_filename_by_name_and_stable_id(tmp_path):
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
 
     book_file = tmp_path / "sample.epub"
     book_file.write_bytes(b"x")
+    stable_id = _compute_book_id(book_file)
 
     assert provider.resolve_filename("sample.epub") == "sample.epub"
-
-    monkeypatch.setattr(
-        provider,
-        "list_books",
-        lambda: [{"id": "book123", "filename": "sample.epub"}],
-    )
-    assert provider.resolve_filename("book123") == "sample.epub"
+    assert provider.resolve_filename(stable_id) == "sample.epub"
     assert provider.resolve_filename("missing") is None
+
+
+def test_resolve_filename_by_stable_id_does_not_extract_covers(monkeypatch, tmp_path):
+    module._book_id_cache.clear()
+    module._book_list_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "local-cache"
+
+    book_file = tmp_path / "sample.epub"
+    book_file.write_bytes(b"stable-id-content")
+    stable_id = _compute_book_id(book_file)
+
+    def _fail_cover_extraction(_path):
+        raise AssertionError("stable-id resolution must not extract covers")
+
+    monkeypatch.setattr(module, "_compute_book_cover_path", _fail_cover_extraction)
+
+    assert provider.resolve_filename(stable_id) == "sample.epub"
+
+
+@pytest.mark.asyncio
+async def test_epub_fetch_runs_sync_provider_work_in_threadpool(monkeypatch):
+    provider = EpubProvider()
+    calls = []
+
+    def _fake_fetch_sync(*args, **kwargs):
+        calls.append((args, kwargs))
+        return "bundle"
+
+    async def _fake_run_in_threadpool(func, *args, **kwargs):
+        calls.append(("threadpool", func.__name__))
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(provider, "fetch_sync", _fake_fetch_sync)
+    monkeypatch.setattr(module, "run_in_threadpool", _fake_run_in_threadpool)
+
+    result = await provider.fetch(filename="book.epub", chapter_index=3)
+
+    assert result == "bundle"
+    assert calls[0] == ("threadpool", "_fake_fetch_sync")
+    assert calls[1] == (("book.epub",), {"chapter_index": 3})
 
 
 def test_epub_provider_resolves_local_cache_prefix(tmp_path):

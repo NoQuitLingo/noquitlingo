@@ -1,3 +1,4 @@
+import asyncio
 import threading
 from types import SimpleNamespace
 from typing import Any, cast
@@ -758,6 +759,103 @@ async def test_get_article_content_core_cache_key_preserves_v2_source_id(monkeyp
     core_keys = [key for key in cache_get_keys if "bundle_core" in key]
     assert any("epub:stable-book@u2:2" in key for key in core_keys)
     assert not any("epub:resolved.epub:2" in key for key in core_keys)
+
+
+@pytest.mark.asyncio
+async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkeypatch):
+    build_started = asyncio.Event()
+    release_build = asyncio.Event()
+    build_calls = 0
+
+    bundle = ContentBundle(
+        id="epub:stable-book@u2:2",
+        source_type="epub",
+        title="Logical Chapter",
+        full_text="alpha beta gamma",
+        metadata={"unit_model_version": 2},
+        blocks=[ContentBlock(type="paragraph", text="P1", sentences=["S1"])],
+    )
+
+    async def _fake_get_content(_source_type, filename, chapter_index):
+        nonlocal build_calls
+        assert filename == "resolved.epub"
+        assert chapter_index == 2
+        build_calls += 1
+        build_started.set()
+        await release_build.wait()
+        return bundle
+
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        assert item_reference == "stable-book"
+        return "resolved.epub"
+
+    class _Cache:
+        def __init__(self):
+            self.store = {}
+
+        def namespaced(self, *parts):
+            return "|".join(str(part) for part in parts)
+
+        async def get(self, key):
+            return self.store.get(key)
+
+        async def set(self, key, value, **_kwargs):
+            self.store[key] = value
+
+        async def get_version(self, *_args, **_kwargs):
+            return 0
+
+    async def _build_study_overlay(**_kwargs):
+        return {"study_highlights": [], "unclear_sentences": []}
+
+    async def _fetch_resume_overlay(**_kwargs):
+        return {}
+
+    monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(router, "cache_service", _Cache())
+    monkeypatch.setattr(
+        router.content_bundle_overlay_service,
+        "build_study_overlay_for_source",
+        _build_study_overlay,
+    )
+    monkeypatch.setattr(
+        router.content_bundle_overlay_service,
+        "fetch_resume_overlay_metadata",
+        _fetch_resume_overlay,
+    )
+
+    first = asyncio.create_task(
+        router.get_article_content(
+            source_id="epub:stable-book@u2:2",
+            include_sentences=True,
+            user_id="u1",
+            db=_FakeDB([]),
+        )
+    )
+    await build_started.wait()
+    second = asyncio.create_task(
+        router.get_article_content(
+            source_id="epub:stable-book@u2:2",
+            include_sentences=True,
+            user_id="u1",
+            db=_FakeDB([]),
+        )
+    )
+    await asyncio.sleep(0)
+
+    release_build.set()
+    results = await asyncio.gather(first, second)
+
+    assert [result["id"] for result in results] == [
+        "epub:stable-book@u2:2",
+        "epub:stable-book@u2:2",
+    ]
+    assert build_calls == 1
 
 
 @pytest.mark.asyncio
