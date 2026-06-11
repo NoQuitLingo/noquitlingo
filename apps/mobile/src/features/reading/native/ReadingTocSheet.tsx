@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   Modal,
   Pressable,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -27,6 +28,9 @@ interface ReadingTocSheetProps {
   onClose: () => void;
   onSelectSourceId: (sourceId: string, actionType: ReadingTocItemAction["type"]) => void;
 }
+
+// Keep a little context above the current chapter when auto-scrolling.
+const AUTO_SCROLL_TOP_OFFSET = 96;
 
 export function resolveReadingTocItemAction(
   item: EpubTocItem,
@@ -54,6 +58,31 @@ export function ReadingTocSheet({
     [currentSourceId, toc],
   );
   const navigableCount = useMemo(() => countNavigableEpubTocItems(toc), [toc]);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const hasAutoScrolledRef = useRef(false);
+
+  useEffect(() => {
+    if (visible) {
+      hasAutoScrolledRef.current = false;
+    }
+  }, [visible]);
+
+  const handleCurrentRowLayout = useCallback((event: LayoutChangeEvent) => {
+    if (hasAutoScrolledRef.current) {
+      return;
+    }
+    hasAutoScrolledRef.current = true;
+    const targetY = Math.max(
+      0,
+      event.nativeEvent.layout.y - AUTO_SCROLL_TOP_OFFSET,
+    );
+    if (targetY <= 0) {
+      return;
+    }
+    requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollTo({ y: targetY, animated: false });
+    });
+  }, []);
 
   if (!visible) {
     return null;
@@ -85,6 +114,7 @@ export function ReadingTocSheet({
           </View>
 
           <ScrollView
+            ref={scrollViewRef}
             style={styles.list}
             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 18, 32) }}
           >
@@ -101,6 +131,7 @@ export function ReadingTocSheet({
                     key={item.id}
                     testID={`toc-press-${item.id}`}
                     disabled={!action}
+                    onLayout={isCurrent ? handleCurrentRowLayout : undefined}
                     onPress={() => {
                       if (action) {
                         onSelectSourceId(action.sourceId, action.type);

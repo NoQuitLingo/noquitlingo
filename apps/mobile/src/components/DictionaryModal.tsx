@@ -236,8 +236,14 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
       className="flex-row justify-between items-center p-4 pb-4 border-b border-border"
       style={nativeWindFallbacks.borderBottomDefault}
     >
-      <View className="flex-row items-center flex-1">
-        <Text className="text-2xl font-bold text-text-primary font-serif mr-3">
+      <View className="flex-row items-center flex-1 mr-3">
+        {/* RN Text defaults to flexShrink: 0; a long phrase would push the
+            TTS button out of this flex-1 box and under the close button. */}
+        <Text
+          className="text-2xl font-bold text-text-primary font-serif mr-3"
+          style={{ flexShrink: 1 }}
+          numberOfLines={2}
+        >
           {selectedWord || "Looking up..."}
         </Text>
         {selectedWord && (
