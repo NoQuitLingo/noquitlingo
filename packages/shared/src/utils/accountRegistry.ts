@@ -241,7 +241,7 @@ export async function removeAccountProfile(
   delete registry.tokensByAccountId[accountId];
 
   if (registry.activeAccountId === accountId) {
-    registry.activeAccountId = registry.accounts[0]?.id || null;
+    registry.activeAccountId = null;
   }
 
   await writeRegistry(registry, storage);

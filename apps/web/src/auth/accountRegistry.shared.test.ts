@@ -9,7 +9,9 @@ import {
   LEGACY_TOKEN_EXPIRY_KEY,
   migrateLegacySingleAccount,
   readAccountRegistry,
+  removeAccountProfile,
   rollbackLoginAccountAttempt,
+  setActiveAccount,
   setAccountToken,
 } from "@lumoralingo/shared";
 
@@ -102,6 +104,46 @@ describe("shared account registry", () => {
       "existing@test.com",
     ]);
     expect(registry.activeAccountId).toBe(existing.id);
+  });
+
+  it("removing the active account leaves no active account", async () => {
+    const first = await createOrUpdateAccountProfile(
+      {
+        email: "first@test.com",
+        backendBaseUrl: "https://first.example.com",
+      },
+      storage,
+    );
+    const second = await createOrUpdateAccountProfile(
+      {
+        email: "second@test.com",
+        backendBaseUrl: "https://second.example.com",
+      },
+      storage,
+    );
+    await setAccountToken(
+      first.id,
+      {
+        accessToken: "first-token",
+        tokenExpiry: 100,
+      },
+      storage,
+    );
+    await setAccountToken(
+      second.id,
+      {
+        accessToken: "second-token",
+        tokenExpiry: 200,
+      },
+      storage,
+    );
+    await setActiveAccount(first.id, storage);
+
+    const registry = await removeAccountProfile(first.id, storage);
+
+    expect(registry.activeAccountId).toBeNull();
+    expect(registry.accounts.map((item) => item.id)).toEqual([second.id]);
+    await expect(storage.getItem(LEGACY_ACCESS_TOKEN_KEY)).resolves.toBeNull();
   });
 
   it("migrates a legacy single-account token into the account registry", async () => {

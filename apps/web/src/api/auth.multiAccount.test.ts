@@ -110,7 +110,7 @@ describe("api/auth multi-account routing", () => {
     expect(storageMap.get("refresh_token")).toBe("refresh-b");
   });
 
-  it("removes active account and rebinds to next account", () => {
+  it("removes active account and clears the active session", () => {
     const storageMap = new Map<string, string>();
     storageMap.set(
       "auth_account_registry_v1",
@@ -161,11 +161,9 @@ describe("api/auth multi-account routing", () => {
 
     const registry = removeAccountById("acct-a", storage);
 
-    expect(registry.activeAccountId).toBe("acct-b");
+    expect(registry.activeAccountId).toBeNull();
     expect(registry.accounts.map((item) => item.id)).toEqual(["acct-b"]);
-    expect(storageMap.get("access_token")).toBe("token-b");
-    expect(getResolvedBackendOriginFromStorage(storage)).toBe(
-      "https://b.example.com",
-    );
+    expect(storageMap.get("access_token")).toBeUndefined();
+    expect(getResolvedBackendOriginFromStorage(storage)).toBe("");
   });
 });

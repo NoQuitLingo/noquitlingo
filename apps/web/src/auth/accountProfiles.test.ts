@@ -5,6 +5,7 @@ import {
   createOrUpdateAccountProfile,
   migrateLegacySingleAccount,
   readAccountRegistry,
+  removeAccountProfile,
   setActiveAccount,
   setAccountToken,
 } from "./accountProfiles";
@@ -79,6 +80,46 @@ describe("accountProfiles", () => {
     const registry = readAccountRegistry(storage);
     expect(registry.activeAccountId).toBe(first.id);
     expect(registry.tokensByAccountId[second.id]?.accessToken).toBe("token-b");
+  });
+
+  it("removing the active account leaves no active account", () => {
+    const first = createOrUpdateAccountProfile(
+      {
+        email: "first@test.com",
+        backendBaseUrl: "http://127.0.0.1:8000",
+      },
+      storage,
+    );
+    const second = createOrUpdateAccountProfile(
+      {
+        email: "second@test.com",
+        backendBaseUrl: "https://api.example.com",
+      },
+      storage,
+    );
+    setAccountToken(
+      first.id,
+      {
+        accessToken: "token-a",
+        tokenExpiry: 123,
+      },
+      storage,
+    );
+    setAccountToken(
+      second.id,
+      {
+        accessToken: "token-b",
+        tokenExpiry: 456,
+      },
+      storage,
+    );
+    setActiveAccount(first.id, storage);
+
+    const registry = removeAccountProfile(first.id, storage);
+
+    expect(registry.activeAccountId).toBeNull();
+    expect(registry.accounts.map((item) => item.id)).toEqual([second.id]);
+    expect(storage.getItem("access_token")).toBeNull();
   });
 
   it("migrates legacy token/settings once", () => {
