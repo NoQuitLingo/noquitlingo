@@ -109,14 +109,18 @@ const sentenceTokenRowStyle = {
 const sentenceContainerStyle = { marginBottom: 18 };
 const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
-const TOKEN_FALLBACK_MAX_MOVE_PX = 14;
+// Slightly generous: scroll intent is detected via drag signals; this bound
+// only rejects clearly-swiping touches that never produced a scroll event.
+const TOKEN_FALLBACK_MAX_MOVE_PX = 20;
 const TOKEN_DUPLICATE_COMMIT_WINDOW_MS = 250;
 const TOKEN_CANCELED_PRESS_SUPPRESSION_MS = 250;
 const TOKEN_STALE_DRAG_SCROLL_GAP_MS = 160;
 // RN dispatches onPressOut before onScrollBeginDrag/onScroll when a parent
-// ScrollView claims the gesture. Defer the fallback commit so a scroll signal
-// arriving in the next frame can abort it.
-const TOKEN_FALLBACK_COMMIT_DEFER_MS = 30;
+// ScrollView claims the gesture, and those scroll signals can land several
+// frames later when the JS thread is congested. Defer the fallback commit so
+// a lagging scroll signal can still abort it; the normal onPress path commits
+// immediately and cancels this timer, so taps are not slowed down.
+const TOKEN_FALLBACK_COMMIT_DEFER_MS = 90;
 
 const getNow = () =>
   typeof performance !== "undefined" && typeof performance.now === "function"
@@ -164,6 +168,18 @@ const getDragState = (
 ): "clear" | "active" | "stale" => {
   if (!state?.isDragging) {
     return "clear";
+  }
+
+  // A drag that just began may not have emitted its first scroll event yet;
+  // sinceLastScrollEventMs would still point at the previous scroll session
+  // and misclassify the fresh drag as "stale", letting the fallback commit
+  // fire a lookup while the user is starting to scroll.
+  if (
+    typeof state.sinceDragStartMs === "number" &&
+    Number.isFinite(state.sinceDragStartMs) &&
+    state.sinceDragStartMs < TOKEN_STALE_DRAG_SCROLL_GAP_MS
+  ) {
+    return "active";
   }
 
   if (
@@ -788,7 +804,10 @@ export const NativeSentence = React.memo(function NativeSentence({
   ) : (
     <View style={sentenceTokenRowStyle}>
       {spans.map((span) => {
-        const canPress = Boolean(span.isWord && span.lookupText);
+        // Whitespace spacers inside a collocation/phrase carry the phrase's
+        // lookupText; keeping them pressable removes dead zones between the
+        // words of a long phrase.
+        const canPress = Boolean(span.lookupText);
         const shouldUseTokenBox =
           canPress || (span.variant !== "plain" && span.variant !== "word");
         const tokenBoxStyle = shouldUseTokenBox

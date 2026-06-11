@@ -324,6 +324,7 @@ export const NativePinnedReadingRenderer = forwardRef<
   const isScrollActiveRef = useRef(false);
   const isDraggingRef = useRef(false);
   const isMomentumRef = useRef(false);
+  const lastDragStartAtRef = useRef<number | null>(null);
   const lastScrollEndAtRef = useRef<number | null>(null);
   const lastMomentumEndAtRef = useRef<number | null>(null);
   const pendingJumpRef = useRef<PendingJump | null>(null);
@@ -449,6 +450,10 @@ export const NativePinnedReadingRenderer = forwardRef<
         lastScrollEventAtRef.current === 0
           ? null
           : now - lastScrollEventAtRef.current,
+      sinceDragStartMs:
+        !isDraggingRef.current || lastDragStartAtRef.current === null
+          ? null
+          : Math.max(0, now - lastDragStartAtRef.current),
     };
   }, []);
 
@@ -1121,6 +1126,7 @@ export const NativePinnedReadingRenderer = forwardRef<
       keyboardShouldPersistTaps="always"
       onScrollBeginDrag={() => {
         isDraggingRef.current = true;
+        lastDragStartAtRef.current = getNow();
         setScrollActivity(true);
         if (scrollOffsetRef.current <= prependThresholdMinPx) {
           prependPreviousChunks(appendBufferChunkCount, "pinned-prepend-drag");

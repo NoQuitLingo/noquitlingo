@@ -66,6 +66,12 @@ export interface ReadingTouchState {
   sinceScrollEndMs: number | null;
   sinceMomentumEndMs: number | null;
   sinceLastScrollEventMs: number | null;
+  /**
+   * Time since the current drag began. A fresh drag may not have emitted its
+   * first scroll event yet, so sinceLastScrollEventMs alone cannot distinguish
+   * "drag just started" from "drag flag stuck without scroll events".
+   */
+  sinceDragStartMs?: number | null;
 }
 
 export type NativeReadingBenchmarkEvent =

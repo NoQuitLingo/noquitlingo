@@ -285,6 +285,7 @@ export const NativeReadingRenderer = forwardRef<
   const isScrollActiveRef = useRef(false);
   const isDraggingRef = useRef(false);
   const isMomentumRef = useRef(false);
+  const lastDragStartAtRef = useRef<number | null>(null);
   const lastScrollEndAtRef = useRef<number | null>(null);
   const lastMomentumEndAtRef = useRef<number | null>(null);
   const suppressVisualFlushUntilRef = useRef(0);
@@ -379,6 +380,10 @@ export const NativeReadingRenderer = forwardRef<
         lastScrollEventAtRef.current === 0
           ? null
           : Math.max(0, now - lastScrollEventAtRef.current),
+      sinceDragStartMs:
+        !isDraggingRef.current || lastDragStartAtRef.current === null
+          ? null
+          : Math.max(0, now - lastDragStartAtRef.current),
     };
   }, []);
 
@@ -1654,6 +1659,7 @@ export const NativeReadingRenderer = forwardRef<
       }}
       onScrollBeginDrag={() => {
         isDraggingRef.current = true;
+        lastDragStartAtRef.current = getNow();
         setScrollActivity(true);
       }}
       onScrollEndDrag={() => {
