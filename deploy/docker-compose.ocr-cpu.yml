@@ -1,0 +1,21 @@
+services:
+  app:
+    image: ${APP_IMAGE:-deploy-app}:${APP_TAG:-ocr-cpu}
+    build:
+      args:
+        INSTALL_CONTENT_OCR_LOCAL_CPU: "true"
+    environment:
+      CONTENT_OCR_PROVIDER: local
+    volumes:
+      - content-ocr-cache:/root/.cache
+      - content-ocr-paddlex:/root/.paddlex
+
+  dictionary-service:
+    image: ${APP_IMAGE:-deploy-app}:${APP_TAG:-ocr-cpu}
+    build:
+      args:
+        INSTALL_CONTENT_OCR_LOCAL_CPU: "true"
+
+volumes:
+  content-ocr-cache:
+  content-ocr-paddlex:

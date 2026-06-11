@@ -35,7 +35,7 @@ class _PaddleOcrVlRuntime:
                 from paddleocr import PaddleOCRVL
             except Exception as exc:  # pragma: no cover - depends on optional install
                 raise ContentOcrUnavailable(
-                    "PaddleOCR-VL dependencies are not installed. Install paddleocr and paddlepaddle, or set CONTENT_OCR_PROVIDER=disabled."
+                    "PaddleOCR-VL dependencies are not installed. For Docker, rebuild with the OCR CPU image/override or deploy with CONTENT_OCR_PROVIDER=official_api. Otherwise install paddleocr and paddlepaddle, or set CONTENT_OCR_PROVIDER=disabled."
                 ) from exc
             self._paddle = paddle
             self._paddle_ocr_vl = PaddleOCRVL

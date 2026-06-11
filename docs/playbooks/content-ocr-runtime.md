@@ -43,6 +43,32 @@ Do not install both `paddlepaddle` and `paddlepaddle-gpu` in the same environmen
 
 Do not auto-install Paddle at runtime. If dependencies are missing, return `ContentOcrUnavailable`/HTTP 503 with setup guidance.
 
+## Docker Runtime Images
+
+The standard Docker image does not include PaddleOCR/PaddlePaddle and should run with `CONTENT_OCR_PROVIDER=disabled` or `CONTENT_OCR_PROVIDER=official_api`.
+
+Official API mode uses the standard image:
+
+```env
+CONTENT_OCR_PROVIDER=official_api
+BAIDU_AISTUDIO_ACCESS_TOKEN=<token>
+```
+
+Local CPU OCR requires an OCR-capable image. Use the compose override, which sets `INSTALL_CONTENT_OCR_LOCAL_CPU=true`, tags the app image as `deploy-app:ocr-cpu`, forces `CONTENT_OCR_PROVIDER=local`, and mounts model cache volumes:
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.ocr-cpu.yml build app dictionary-service
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.ocr-cpu.yml up -d
+```
+
+The deploy helper equivalent is:
+
+```bash
+bash deploy/scripts/deploy.sh --build --with-ocr-cpu
+```
+
+For no-build/preloaded-image deployment, `CONTENT_OCR_PROVIDER=local` only works if the preloaded image was already built with `INSTALL_CONTENT_OCR_LOCAL_CPU=true`. Do not `pip install` PaddleOCR inside a running container; rebuild and redeploy the OCR-capable image.
+
 ## PaddleOCR-VL Facts
 
 PaddleOCR-VL is a full document parsing pipeline, not just a VLM.
@@ -91,7 +117,7 @@ Implementation boundaries:
 - Enforce timeouts, terminate the process, and clean temp files.
 - Serialize scans initially unless a concurrency model is proven safe.
 
-Docker/vLLM should be user-managed, not app-managed, unless a separate OCR runtime product is designed.
+GPU Docker/vLLM should be user-managed, not app-managed, unless a separate OCR runtime product is designed.
 
 - Do not have the desktop app automatically pull/run multi-GB GPU OCR images.
 - For vLLM acceleration, users still need PaddleOCR/PaddlePaddle in the CLI/client environment for layout analysis.
@@ -101,7 +127,9 @@ Docker/vLLM should be user-managed, not app-managed, unless a separate OCR runti
 
 Recommended v1 service paths:
 
-- Simple source/server local OCR: install CPU extra or manual GPU dependencies, set `CONTENT_OCR_PROVIDER=local`.
+- Docker standard/official OCR: use the standard image, set `CONTENT_OCR_PROVIDER=official_api`, and set `BAIDU_AISTUDIO_ACCESS_TOKEN`.
+- Docker local CPU OCR: use `deploy/docker-compose.ocr-cpu.yml` or build with `--with-ocr-cpu`; this is required before setting `CONTENT_OCR_PROVIDER=local` in Docker.
+- Source/server local OCR outside Docker: install CPU extra or manual GPU dependencies, set `CONTENT_OCR_PROVIDER=local`.
 - Advanced GPU acceleration: install PaddleOCR client dependencies, run a user-managed vLLM Docker service, then use local Python provider or future CLI provider configured with the VLM server URL.
 - Official remote OCR: set `CONTENT_OCR_PROVIDER=official_api` and `BAIDU_AISTUDIO_ACCESS_TOKEN` after privacy/cost review.
 

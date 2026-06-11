@@ -139,7 +139,7 @@ More details: `apps/services/dictionary-service/README.md`
 
 ## Content OCR
 
-Content OCR powers image-backed reading surfaces such as Comic current-page OCR. The default backend provider is local-first, but PaddleOCR-VL dependencies are optional and heavy.
+Content OCR powers image-backed reading surfaces such as Comic current-page OCR. The standard Docker runtime defaults OCR to disabled because PaddleOCR-VL dependencies are optional and heavy.
 
 User-facing provider choices:
 
@@ -152,6 +152,23 @@ CPU local OCR for source/server installs:
 ```bash
 uv sync --extra content-ocr-local-cpu
 ```
+
+Docker deployments have two runtime shapes:
+
+```bash
+# Standard image with remote OCR API.
+CONTENT_OCR_PROVIDER=official_api
+BAIDU_AISTUDIO_ACCESS_TOKEN=<token>
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+```bash
+# OCR CPU image/override with local PaddleOCR-VL dependencies.
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.ocr-cpu.yml build app dictionary-service
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.ocr-cpu.yml up -d
+```
+
+The deploy helper can build the OCR CPU image with `bash deploy/scripts/deploy.sh --build --with-ocr-cpu`. Do not install PaddleOCR manually inside a running container; rebuild the OCR-capable image instead.
 
 NVIDIA GPU local OCR is hardware/CUDA-specific and should be installed manually. CUDA 12.6 example:
 

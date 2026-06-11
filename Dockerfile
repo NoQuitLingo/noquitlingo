@@ -44,6 +44,9 @@ WORKDIR /app
 # Optional dictionary toolchain toggle.
 # Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
 ARG INSTALL_DICTIONARY_TOOLCHAIN=false
+# Optional OCR CPU runtime toggle. Keep disabled for the standard image because
+# PaddleOCR/PaddlePaddle are large and only needed for CONTENT_OCR_PROVIDER=local.
+ARG INSTALL_CONTENT_OCR_LOCAL_CPU=false
 ARG APT_MIRROR=default
 ARG APT_FORCE_IPV4=true
 ARG HTTP_PROXY=
@@ -109,6 +112,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -n "$UV_EXTRA_INDEX_URL" ]; then export UV_EXTRA_INDEX_URL="$UV_EXTRA_INDEX_URL"; fi; \
     sync_args="--frozen --no-dev --no-install-project"; \
     if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then sync_args="$sync_args --extra dictionary"; fi; \
+    if [ "$INSTALL_CONTENT_OCR_LOCAL_CPU" = "true" ]; then sync_args="$sync_args --extra content-ocr-local-cpu"; fi; \
     attempt=1; \
     while [ "$attempt" -le "$UV_SYNC_RETRIES" ]; do \
         echo "[docker-build] uv sync attempt ${attempt}/${UV_SYNC_RETRIES}"; \

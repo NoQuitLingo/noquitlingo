@@ -17,6 +17,8 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      args:
+        INSTALL_CONTENT_OCR_LOCAL_CPU: ${INSTALL_CONTENT_OCR_LOCAL_CPU:-false}
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}}
       SQL_ECHO: ${SQL_ECHO:-false}
@@ -124,6 +126,8 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      args:
+        INSTALL_CONTENT_OCR_LOCAL_CPU: ${INSTALL_CONTENT_OCR_LOCAL_CPU:-false}
     environment:
       DICTIONARY_BASE_DIR: ${DICTIONARY_BASE_DIR:-resources/dictionaries}
       DICTIONARY_SERVICE_API_KEY: ${DICTIONARY_SERVICE_API_KEY:-}

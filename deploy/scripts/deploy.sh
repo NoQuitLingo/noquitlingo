@@ -27,6 +27,7 @@ MODE="quick"
 SEED_DATA=false
 PRUNE_DANGLING=true
 WITH_DICTIONARY_TOOLCHAIN=false
+WITH_CONTENT_OCR_LOCAL_CPU=false
 BUILD_ON_SERVER="false"
 APP_IMAGE="deploy-app"
 APP_TAG="latest"
@@ -44,6 +45,7 @@ CLI_BUILD_PROXY_MODE=""
 CLI_BUILD_ON_SERVER=""
 CLI_DEPLOY_CONFIG_FILE=""
 CLI_RUNTIME_ENV_FILE=""
+CLI_WITH_CONTENT_OCR_LOCAL_CPU=""
 
 # Keep shell-exported proxy values before loading runtime env.
 # This avoids runtime .env values accidentally affecting build networking.
@@ -60,6 +62,7 @@ help() {
     echo "  --quick     (Default) Incremental update using cache. Fast."
     echo "  --full      Clean install. Removes cache, prune resources, reseeds data. Slow."
     echo "  --with-dict Build app image with dictionary toolchain (readmdict/python-lzo)."
+    echo "  --with-ocr-cpu Build app image with local CPU OCR dependencies (PaddleOCR/PaddlePaddle)."
     echo "  --build     Build app image on server before up (default: off)."
     echo "  --no-build  Skip server build and use preloaded image (default)."
     echo "  --config <file>     Deploy config file (default: deploy/.env.build)."
@@ -83,6 +86,7 @@ help() {
     echo "  DEPLOY_UV_EXTRA_INDEX_URL=https://pypi.org/simple"
     echo "  DEPLOY_UV_SYNC_RETRIES=4"
     echo "  DEPLOY_UV_SYNC_RETRY_DELAY=15"
+    echo "  DEPLOY_INSTALL_CONTENT_OCR_LOCAL_CPU=false"
     echo "  DEPLOY_HTTP_PROXY=http://host:port"
     echo "  DEPLOY_HTTPS_PROXY=http://host:port"
     echo "  DEPLOY_NO_PROXY=localhost,127.0.0.1,.local"
@@ -96,6 +100,7 @@ while [[ "$#" -gt 0 ]]; do
         --full) MODE="full"; SEED_DATA=true ;;
         --quick) MODE="quick" ;;
         --with-dict) WITH_DICTIONARY_TOOLCHAIN=true ;;
+        --with-ocr-cpu) CLI_WITH_CONTENT_OCR_LOCAL_CPU=true ;;
         --build) CLI_BUILD_ON_SERVER="true" ;;
         --no-build) CLI_BUILD_ON_SERVER="false" ;;
         --config)
@@ -229,6 +234,12 @@ fi
 if [[ -n "${DEPLOY_UV_SYNC_RETRY_DELAY:-}" ]]; then
     UV_SYNC_RETRY_DELAY="$DEPLOY_UV_SYNC_RETRY_DELAY"
 fi
+if [[ -n "${DEPLOY_INSTALL_CONTENT_OCR_LOCAL_CPU:-}" ]]; then
+    WITH_CONTENT_OCR_LOCAL_CPU="$DEPLOY_INSTALL_CONTENT_OCR_LOCAL_CPU"
+fi
+if [[ -n "$CLI_WITH_CONTENT_OCR_LOCAL_CPU" ]]; then
+    WITH_CONTENT_OCR_LOCAL_CPU="$CLI_WITH_CONTENT_OCR_LOCAL_CPU"
+fi
 
 if [[ -n "$CLI_APT_MIRROR" ]]; then
     APT_MIRROR="$CLI_APT_MIRROR"
@@ -255,6 +266,25 @@ case "$BUILD_ON_SERVER" in
         exit 1
         ;;
 esac
+
+case "$WITH_CONTENT_OCR_LOCAL_CPU" in
+    true|false) ;;
+    *)
+        echo -e "${RED}Error: invalid DEPLOY_INSTALL_CONTENT_OCR_LOCAL_CPU '$WITH_CONTENT_OCR_LOCAL_CPU' (allowed: true, false).${NC}"
+        exit 1
+        ;;
+esac
+
+CONTENT_OCR_PROVIDER_NORMALIZED=$(printf '%s' "${CONTENT_OCR_PROVIDER:-disabled}" | tr '[:upper:]' '[:lower:]')
+if [[ "$CONTENT_OCR_PROVIDER_NORMALIZED" == "local" && "$BUILD_ON_SERVER" == "true" && "$WITH_CONTENT_OCR_LOCAL_CPU" != "true" ]]; then
+    echo -e "${RED}Error: CONTENT_OCR_PROVIDER=local requires an OCR-capable image.${NC}"
+    echo -e "${YELLOW}Rerun with --with-ocr-cpu or set DEPLOY_INSTALL_CONTENT_OCR_LOCAL_CPU=true.${NC}"
+    exit 1
+fi
+if [[ "$CONTENT_OCR_PROVIDER_NORMALIZED" == "local" && "$BUILD_ON_SERVER" != "true" ]]; then
+    echo -e "${YELLOW}Warning: CONTENT_OCR_PROVIDER=local requires the preloaded image to include OCR CPU dependencies.${NC}"
+    echo -e "${YELLOW}If scans fail, rebuild/load an image built with --with-ocr-cpu or use docker-compose.ocr-cpu.yml.${NC}"
+fi
 
 if [[ -z "$APP_IMAGE" || -z "$APP_TAG" ]]; then
     echo -e "${RED}Error: APP_IMAGE and APP_TAG must be non-empty.${NC}"
@@ -364,6 +394,14 @@ if [ "$BUILD_ON_SERVER" = "true" ]; then
         echo -e "${YELLOW}Dictionary toolchain disabled (runtime-only image).${NC}"
     fi
 
+    OCR_CPU_BUILD_ARG_VALUE="false"
+    if [ "$WITH_CONTENT_OCR_LOCAL_CPU" = true ]; then
+        OCR_CPU_BUILD_ARG_VALUE="true"
+        echo -e "${YELLOW}Content OCR CPU dependencies enabled for this build (--with-ocr-cpu).${NC}"
+    else
+        echo -e "${YELLOW}Content OCR CPU dependencies disabled (standard image).${NC}"
+    fi
+
     echo -e "${YELLOW}APT mirror: ${APT_MIRROR}, ForceIPv4: ${APT_FORCE_IPV4}${NC}"
 
     BUILD_HTTP_PROXY="${DEPLOY_HTTP_PROXY:-${EXTERNAL_HTTP_PROXY:-${EXTERNAL_http_proxy:-}}}"
@@ -407,6 +445,7 @@ if [ "$BUILD_ON_SERVER" = "true" ]; then
         build_cmd+=("$BUILD_ARGS")
     fi
     build_cmd+=(--build-arg "INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE")
+    build_cmd+=(--build-arg "INSTALL_CONTENT_OCR_LOCAL_CPU=$OCR_CPU_BUILD_ARG_VALUE")
     build_cmd+=(--build-arg "APT_MIRROR=$APT_MIRROR")
     build_cmd+=(--build-arg "APT_FORCE_IPV4=$APT_FORCE_IPV4")
     build_cmd+=(--build-arg "UV_HTTP_TIMEOUT=$UV_HTTP_TIMEOUT")
@@ -432,6 +471,7 @@ if [ "$BUILD_ON_SERVER" = "true" ]; then
 
     echo -e "${YELLOW}Build options summary:${NC}"
     echo "  - INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE"
+    echo "  - INSTALL_CONTENT_OCR_LOCAL_CPU=$OCR_CPU_BUILD_ARG_VALUE"
     echo "  - APT_MIRROR=$APT_MIRROR"
     echo "  - APT_FORCE_IPV4=$APT_FORCE_IPV4"
     echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
@@ -450,6 +490,9 @@ else
     echo -e "${YELLOW}Build strategy: use preloaded image (no server build)${NC}"
     if [ "$WITH_DICTIONARY_TOOLCHAIN" = true ]; then
         echo -e "${YELLOW}Ignoring --with-dict because build is disabled.${NC}"
+    fi
+    if [ "$WITH_CONTENT_OCR_LOCAL_CPU" = true ]; then
+        echo -e "${YELLOW}Ignoring --with-ocr-cpu because build is disabled.${NC}"
     fi
     target_image="${APP_IMAGE}:${APP_TAG}"
     if ! docker image inspect "$target_image" > /dev/null 2>&1; then

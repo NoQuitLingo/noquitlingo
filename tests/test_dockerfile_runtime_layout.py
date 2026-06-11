@@ -25,3 +25,31 @@ def test_deploy_script_refreshes_nginx_after_no_build_app_recreate() -> None:
     deploy_script = Path("deploy/scripts/deploy.sh").read_text(encoding="utf-8")
 
     assert "compose restart nginx" in deploy_script
+
+
+def test_dockerfile_has_optional_content_ocr_cpu_build_arg() -> None:
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+
+    assert "ARG INSTALL_CONTENT_OCR_LOCAL_CPU=false" in dockerfile
+    assert "--extra content-ocr-local-cpu" in dockerfile
+
+
+def test_compose_passes_content_ocr_runtime_environment() -> None:
+    compose = Path("deploy/docker-compose.yml").read_text(encoding="utf-8")
+
+    assert "CONTENT_OCR_PROVIDER: ${CONTENT_OCR_PROVIDER:-disabled}" in compose
+    assert "BAIDU_AISTUDIO_ACCESS_TOKEN: ${BAIDU_AISTUDIO_ACCESS_TOKEN:-}" in compose
+
+
+def test_compose_has_content_ocr_cpu_override() -> None:
+    compose = Path("deploy/docker-compose.ocr-cpu.yml").read_text(encoding="utf-8")
+
+    assert "INSTALL_CONTENT_OCR_LOCAL_CPU: \"true\"" in compose
+    assert "CONTENT_OCR_PROVIDER: local" in compose
+
+
+def test_deploy_script_can_build_content_ocr_cpu_image() -> None:
+    deploy_script = Path("deploy/scripts/deploy.sh").read_text(encoding="utf-8")
+
+    assert "--with-ocr-cpu" in deploy_script
+    assert "INSTALL_CONTENT_OCR_LOCAL_CPU=$OCR_CPU_BUILD_ARG_VALUE" in deploy_script
