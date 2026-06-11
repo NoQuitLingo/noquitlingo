@@ -9,6 +9,15 @@ vi.mock("expo-audio", () => ({
   createAudioPlayer: createAudioPlayerMock,
 }));
 
+vi.mock("expo-modules-core", () => ({
+  CodedError: class CodedError extends Error {},
+  EventEmitter: class EventEmitter {},
+  NativeModule: class NativeModule {},
+  UnavailabilityError: class UnavailabilityError extends Error {},
+  requireNativeModule: () => ({}),
+  requireOptionalNativeModule: () => null,
+}));
+
 vi.mock("../features/podcast/media3Audio", () => ({
   isMedia3AudioAvailable: isMedia3AudioAvailableMock,
   startMedia3Audio: startMedia3AudioMock,

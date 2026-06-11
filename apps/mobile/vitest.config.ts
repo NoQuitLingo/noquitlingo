@@ -25,6 +25,14 @@ export default defineConfig({
         find: /^expo-image$/,
         replacement: resolveFromRoot("src/test/expoImageMock.tsx"),
       },
+      {
+        find: /^expo$/,
+        replacement: resolveFromRoot("src/test/expoModuleMock.ts"),
+      },
+      {
+        find: /^expo-crypto$/,
+        replacement: resolveFromRoot("src/test/expoCryptoMock.ts"),
+      },
     ],
   },
   test: {

@@ -50,6 +50,14 @@ vi.mock("../../../styles/nativeWindFallbacks", () => ({
   },
 }));
 
+vi.mock("lucide-react-native", async () => {
+  const ReactModule = (await import("react")).default;
+  return {
+    MoreHorizontal: (props: Record<string, unknown>) =>
+      ReactModule.createElement("MoreHorizontal", props),
+  };
+});
+
 import { NavSourceGrid } from "./NavSourceGrid";
 
 const makeSource = (index: number): SourceCard => ({

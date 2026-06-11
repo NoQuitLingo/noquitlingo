@@ -6,6 +6,8 @@ import {
   createReactNativeMock,
   createSafeAreaContextMock,
 } from "./reactNativeTestingMocks";
+import * as expoModuleMock from "./expoModuleMock";
+import * as expoCryptoMock from "./expoCryptoMock";
 
 type CommonJsModuleLoader = (
   request: string,
@@ -24,8 +26,11 @@ type ExpoImageMockProps = { children?: React.ReactNode } & Record<
 
 const patchKey = Symbol.for("lumoralingo.mobile.rntlModuleLoaderPatch");
 const globalWithPatch = globalThis as typeof globalThis & {
+  __DEV__?: boolean;
   [patchKey]?: true;
 };
+
+globalWithPatch.__DEV__ ??= false;
 
 if (!globalWithPatch[patchKey]) {
   const reactNativeMock = createReactNativeMock(React);
@@ -60,6 +65,12 @@ if (!globalWithPatch[patchKey]) {
     }
     if (request === "expo-image") {
       return expoImageMock;
+    }
+    if (request === "expo") {
+      return expoModuleMock;
+    }
+    if (request === "expo-crypto") {
+      return expoCryptoMock;
     }
 
     return originalLoad.apply(this, [request, parent, isMain]);
