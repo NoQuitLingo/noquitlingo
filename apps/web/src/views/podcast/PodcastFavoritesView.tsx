@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { Virtuoso } from "react-virtuoso";
 import {
   AlertCircle,
   BookOpen,
@@ -91,6 +100,18 @@ interface ConfirmAction {
   onConfirm: () => Promise<void> | void;
 }
 
+type FavoriteSortMode = "favorite-time" | "channel-grouped";
+
+type FavoriteChannelGroup = {
+  feed: FavoriteItem["feed"];
+  items: FavoriteItem[];
+  latestFavoritedAt: number;
+};
+
+type FavoriteListRow =
+  | { type: "episode"; item: FavoriteItem; showFeedTitle: boolean }
+  | { type: "group"; feed: FavoriteItem["feed"]; itemCount: number };
+
 function formatDate(value?: string | null) {
   if (!value) return "";
   return new Date(value).toLocaleDateString("en-US", {
@@ -99,6 +120,118 @@ function formatDate(value?: string | null) {
     day: "numeric",
   });
 }
+
+const PodcastFavoriteSortControls = memo(function PodcastFavoriteSortControls({
+  selectedSortMode,
+  onSortModeChange,
+}: {
+  selectedSortMode: FavoriteSortMode;
+  onSortModeChange: (mode: FavoriteSortMode) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => onSortModeChange("favorite-time")}
+        aria-pressed={selectedSortMode === "favorite-time"}
+        className={`px-3 py-1.5 rounded-lg border text-xs transition ${
+          selectedSortMode === "favorite-time"
+            ? "border-action-primary-bg/50 text-action-primary-bg bg-action-primary-bg/10"
+            : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+        }`}
+      >
+        By favorite time
+      </button>
+      <button
+        type="button"
+        onClick={() => onSortModeChange("channel-grouped")}
+        aria-pressed={selectedSortMode === "channel-grouped"}
+        className={`px-3 py-1.5 rounded-lg border text-xs transition ${
+          selectedSortMode === "channel-grouped"
+            ? "border-action-primary-bg/50 text-action-primary-bg bg-action-primary-bg/10"
+            : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+        }`}
+      >
+        Group by channel
+      </button>
+    </div>
+  );
+});
+
+const PodcastFavoriteList = memo(function PodcastFavoriteList({
+  renderSortMode,
+  favoritesByTime,
+  favoritesGroupedByChannel,
+  renderFavoriteEpisodeCard,
+}: {
+  renderSortMode: FavoriteSortMode;
+  favoritesByTime: FavoriteItem[];
+  favoritesGroupedByChannel: FavoriteChannelGroup[];
+  renderFavoriteEpisodeCard: (
+    item: FavoriteItem,
+    showFeedTitle: boolean,
+  ) => ReactNode;
+}) {
+  const rows = useMemo<FavoriteListRow[]>(() => {
+    if (renderSortMode === "favorite-time") {
+      return favoritesByTime.map((item) => ({
+        type: "episode",
+        item,
+        showFeedTitle: true,
+      }));
+    }
+
+    return favoritesGroupedByChannel.flatMap((group) => [
+      {
+        type: "group" as const,
+        feed: group.feed,
+        itemCount: group.items.length,
+      },
+      ...group.items.map((item) => ({
+        type: "episode" as const,
+        item,
+        showFeedTitle: false,
+      })),
+    ]);
+  }, [favoritesByTime, favoritesGroupedByChannel, renderSortMode]);
+
+  return (
+    <div className="h-[calc(100dvh-13.5rem)] min-h-[360px] overflow-hidden rounded-xl">
+      <Virtuoso
+        className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain custom-scrollbar"
+        data={rows}
+        computeItemKey={(_, row) =>
+          row.type === "group"
+            ? `group:${row.feed.id}`
+            : `episode:${row.item.episode.id}`
+        }
+        defaultItemHeight={92}
+        overscan={{ main: 560, reverse: 280 }}
+        increaseViewportBy={{ top: 320, bottom: 560 }}
+        itemContent={(_, row) => {
+          if (row.type === "group") {
+            return (
+              <div className="min-h-12 pb-3 bg-surface-canvas">
+                <div className="rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-sm text-text-primary flex items-center justify-between gap-3">
+                  <span className="truncate">{row.feed.title}</span>
+                  <span className="text-xs text-text-secondary shrink-0">
+                    {row.itemCount} favorites
+                  </span>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="min-h-20 pb-3">
+              {renderFavoriteEpisodeCard(row.item, row.showFeedTitle)}
+            </div>
+          );
+        }}
+      />
+    </div>
+  );
+});
 
 export default function PodcastFavoritesView() {
   const navigate = useNavigate();
@@ -111,8 +244,6 @@ export default function PodcastFavoritesView() {
     playEpisode,
     currentEpisode,
     isPlaying,
-    currentTime,
-    duration,
     finishedEpisodes,
     startDownload,
     cancelDownload,
@@ -140,9 +271,11 @@ export default function PodcastFavoritesView() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
     null,
   );
-  const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
-    "favorite-time",
-  );
+  const [selectedSortMode, setSelectedSortMode] =
+    useState<FavoriteSortMode>("favorite-time");
+  const [renderSortMode, setRenderSortMode] =
+    useState<FavoriteSortMode>("favorite-time");
+  const sortModeSwitchIdRef = useRef(0);
   const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
     Record<number, boolean>
   >({});
@@ -209,14 +342,7 @@ export default function PodcastFavoritesView() {
   }, [items]);
 
   const favoritesGroupedByChannel = useMemo(() => {
-    const groups = new Map<
-      number,
-      {
-        feed: FavoriteItem["feed"];
-        items: FavoriteItem[];
-        latestFavoritedAt: number;
-      }
-    >();
+    const groups = new Map<number, FavoriteChannelGroup>();
 
     for (const item of favoritesByTime) {
       const feedId = item.feed.id;
@@ -241,6 +367,31 @@ export default function PodcastFavoritesView() {
       return a.feed.title.localeCompare(b.feed.title);
     });
   }, [favoritesByTime]);
+
+  const handleSortModeChange = useCallback(
+    (nextMode: FavoriteSortMode) => {
+      if (nextMode === selectedSortMode) return;
+
+      const switchId = sortModeSwitchIdRef.current + 1;
+      sortModeSwitchIdRef.current = switchId;
+      setSelectedSortMode(nextMode);
+
+      const applyMode = () => {
+        if (sortModeSwitchIdRef.current !== switchId) return;
+        startTransition(() => {
+          setRenderSortMode(nextMode);
+        });
+      };
+
+      if (typeof window === "undefined") {
+        applyMode();
+        return;
+      }
+
+      applyMode();
+    },
+    [selectedSortMode],
+  );
 
   function buildMetaText(item: FavoriteItem) {
     const favoritedAt = formatDate(item.favorited_at);
@@ -286,18 +437,26 @@ export default function PodcastFavoritesView() {
     }
   }, [showSwipeHint]);
 
-  async function handleRemove(episodeId: number) {
-    try {
-      setRemoving((prev) => ({ ...prev, [episodeId]: true }));
-      await podcastApi.removeFavoriteEpisode(episodeId);
-      setItems((prev) => prev.filter((item) => item.episode.id !== episodeId));
-      addToast("Removed from favorites", "info");
-    } catch (error: unknown) {
-      addToast("Failed to remove favorite: " + getErrorMessage(error), "error");
-    } finally {
-      setRemoving((prev) => ({ ...prev, [episodeId]: false }));
-    }
-  }
+  const handleRemove = useCallback(
+    async (episodeId: number) => {
+      try {
+        setRemoving((prev) => ({ ...prev, [episodeId]: true }));
+        await podcastApi.removeFavoriteEpisode(episodeId);
+        setItems((prev) =>
+          prev.filter((item) => item.episode.id !== episodeId),
+        );
+        addToast("Removed from favorites", "info");
+      } catch (error: unknown) {
+        addToast(
+          "Failed to remove favorite: " + getErrorMessage(error),
+          "error",
+        );
+      } finally {
+        setRemoving((prev) => ({ ...prev, [episodeId]: false }));
+      }
+    },
+    [addToast],
+  );
 
   const handleDownloadClick = useCallback(
     async (item: FavoriteItem) => {
@@ -554,102 +713,109 @@ export default function PodcastFavoritesView() {
     [addToast, handleIntensiveListening, openTranscriptConfirmAction],
   );
 
-  const renderIntensiveListeningButton = (
-    episode: FavoriteItem["episode"],
-  ): ReactNode => {
-    const status = resolveEpisodeTranscriptStatus(
-      episode.id,
-      episode.transcript_status,
-    );
-    const desktopButtonClass = getTranscriptDesktopButtonClass(status);
-    const pressHandlers = createTranscriptPressHandlers(episode, status);
+  const renderIntensiveListeningButton = useCallback(
+    (episode: FavoriteItem["episode"]): ReactNode => {
+      const status = resolveEpisodeTranscriptStatus(
+        episode.id,
+        episode.transcript_status,
+      );
+      const desktopButtonClass = getTranscriptDesktopButtonClass(status);
+      const pressHandlers = createTranscriptPressHandlers(episode, status);
 
-    return (
-      <button
-        onClick={pressHandlers.onClick}
-        onPointerDown={pressHandlers.onPointerDown}
-        onPointerUp={pressHandlers.onPointerUp}
-        onPointerLeave={pressHandlers.onPointerLeave}
-        onPointerCancel={pressHandlers.onPointerCancel}
-        className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
-        title={
-          status === "none"
-            ? "Generate transcript"
-            : getTranscriptActionMeta(status).title
-        }
-      >
-        {shouldRenderTranscriptSpinner(status) ? (
-          <Loader2 className="w-5 h-5 animate-spin" />
-        ) : (
-          <BookOpen className="w-5 h-5" />
-        )}
-      </button>
-    );
-  };
-
-  const renderDownloadButton = (item: FavoriteItem): ReactNode => {
-    const episode = item.episode;
-    const state = downloadState[episode.id] || { status: "idle", progress: 0 };
-    const isOffline = offlineEpisodes.has(episode.id);
-
-    if (state.status === "downloading") {
       return (
         <button
-          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-            e.stopPropagation();
-            cancelDownload(episode.id);
-          }}
-          className="flex-shrink-0 p-3 text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/30"
-          title="Cancel download"
+          onClick={pressHandlers.onClick}
+          onPointerDown={pressHandlers.onPointerDown}
+          onPointerUp={pressHandlers.onPointerUp}
+          onPointerLeave={pressHandlers.onPointerLeave}
+          onPointerCancel={pressHandlers.onPointerCancel}
+          className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
+          title={
+            status === "none"
+              ? "Generate transcript"
+              : getTranscriptActionMeta(status).title
+          }
         >
-          <Loader2 className="w-5 h-5 animate-spin" />
+          {shouldRenderTranscriptSpinner(status) ? (
+            <Loader2 className="w-5 h-5 animate-spin" />
+          ) : (
+            <BookOpen className="w-5 h-5" />
+          )}
         </button>
       );
-    }
+    },
+    [createTranscriptPressHandlers, resolveEpisodeTranscriptStatus],
+  );
 
-    if (state.status === "error") {
+  const renderDownloadButton = useCallback(
+    (item: FavoriteItem): ReactNode => {
+      const episode = item.episode;
+      const state = downloadState[episode.id] || {
+        status: "idle",
+        progress: 0,
+      };
+      const isOffline = offlineEpisodes.has(episode.id);
+
+      if (state.status === "downloading") {
+        return (
+          <button
+            onClick={(e: MouseEvent<HTMLButtonElement>) => {
+              e.stopPropagation();
+              cancelDownload(episode.id);
+            }}
+            className="flex-shrink-0 p-3 text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/30"
+            title="Cancel download"
+          >
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </button>
+        );
+      }
+
+      if (state.status === "error") {
+        return (
+          <button
+            onClick={(e: MouseEvent<HTMLButtonElement>) => {
+              e.stopPropagation();
+              void handleDownloadClick(item);
+            }}
+            className="flex-shrink-0 p-3 text-status-error-fg hover:bg-status-error-fg/10 rounded-xl transition-colors border border-transparent hover:border-status-error-fg/30"
+            title={state.error || "Download failed. Click to retry."}
+          >
+            <AlertCircle className="w-5 h-5" />
+          </button>
+        );
+      }
+
+      if (isOffline || state.status === "done") {
+        return (
+          <button
+            onClick={(e: MouseEvent<HTMLButtonElement>) => {
+              e.stopPropagation();
+              void handleDownloadClick(item);
+            }}
+            className="flex-shrink-0 p-3 text-status-success-fg hover:bg-status-success-fg/10 rounded-xl transition-colors border border-transparent hover:border-status-success-fg/30"
+            title="Downloaded. Click to remove."
+          >
+            <CheckCircle2 className="w-5 h-5" />
+          </button>
+        );
+      }
+
       return (
         <button
           onClick={(e: MouseEvent<HTMLButtonElement>) => {
             e.stopPropagation();
             void handleDownloadClick(item);
           }}
-          className="flex-shrink-0 p-3 text-status-error-fg hover:bg-status-error-fg/10 rounded-xl transition-colors border border-transparent hover:border-status-error-fg/30"
-          title={state.error || "Download failed. Click to retry."}
+          className="flex-shrink-0 p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
+          title="Download for offline"
         >
-          <AlertCircle className="w-5 h-5" />
+          <Download className="w-5 h-5" />
         </button>
       );
-    }
-
-    if (isOffline || state.status === "done") {
-      return (
-        <button
-          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-            e.stopPropagation();
-            void handleDownloadClick(item);
-          }}
-          className="flex-shrink-0 p-3 text-status-success-fg hover:bg-status-success-fg/10 rounded-xl transition-colors border border-transparent hover:border-status-success-fg/30"
-          title="Downloaded. Click to remove."
-        >
-          <CheckCircle2 className="w-5 h-5" />
-        </button>
-      );
-    }
-
-    return (
-      <button
-        onClick={(e: MouseEvent<HTMLButtonElement>) => {
-          e.stopPropagation();
-          void handleDownloadClick(item);
-        }}
-        className="flex-shrink-0 p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
-        title="Download for offline"
-      >
-        <Download className="w-5 h-5" />
-      </button>
-    );
-  };
+    },
+    [cancelDownload, downloadState, handleDownloadClick, offlineEpisodes],
+  );
 
   const handleExpandedChange = useCallback(
     (id: number | string | null) => {
@@ -661,237 +827,261 @@ export default function PodcastFavoritesView() {
     [showSwipeHint],
   );
 
-  const renderFavoriteEpisodeCard = (
-    item: FavoriteItem,
-    showFeedTitle: boolean,
-  ) => {
-    const episode = item.episode;
-    const isCurrent = currentEpisode?.id === episode.id;
-    const isCurrentAndPlaying = isCurrent && isPlaying;
-    const coverImageUrl =
-      resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(item.feed);
+  const renderFavoriteEpisodeCard = useCallback(
+    (item: FavoriteItem, showFeedTitle: boolean) => {
+      const episode = item.episode;
+      const isCurrent = currentEpisode?.id === episode.id;
+      const isCurrentAndPlaying = isCurrent && isPlaying;
+      const coverImageUrl =
+        resolveListCoverImageUrl(episode) ||
+        resolveListCoverImageUrl(item.feed);
 
-    const { position, progressPercent, isFinished } =
-      resolveEpisodeProgressSnapshot({
+      const { position, progressPercent, isFinished } =
+        resolveEpisodeProgressSnapshot({
+          episode,
+          isCurrentEpisode: false,
+          currentTime: 0,
+          duration: 0,
+          localState: undefined,
+          finishedEpisodes,
+        });
+
+      const dState = downloadState[episode.id];
+      const isDownloading = dState?.status === "downloading";
+      const isError = dState?.status === "error";
+      const episodeTranscriptStatus = resolveEpisodeTranscriptStatus(
+        episode.id,
+        episode.transcript_status,
+      );
+      const transcriptActionMeta = getTranscriptActionMeta(
+        episodeTranscriptStatus,
+      );
+      const transcriptBadgeMeta = getTranscriptBadgeMeta(
+        episodeTranscriptStatus,
+      );
+      const transcriptActionIconKind = getTranscriptActionIconKind(
+        episodeTranscriptStatus,
+      );
+      const transcriptStatusIconKind = getTranscriptStatusIconKind(
+        episodeTranscriptStatus,
+      );
+      const mobileTranscriptPressHandlers = createTranscriptPressHandlers(
         episode,
-        isCurrentEpisode: isCurrent,
-        currentTime,
-        duration,
-        localState: undefined,
-        finishedEpisodes,
-      });
+        episodeTranscriptStatus,
+        { closeSwipeRail: true },
+      );
 
-    const dState = downloadState[episode.id];
-    const isDownloading = dState?.status === "downloading";
-    const isError = dState?.status === "error";
-    const episodeTranscriptStatus = resolveEpisodeTranscriptStatus(
-      episode.id,
-      episode.transcript_status,
-    );
-    const transcriptActionMeta = getTranscriptActionMeta(
-      episodeTranscriptStatus,
-    );
-    const transcriptBadgeMeta = getTranscriptBadgeMeta(episodeTranscriptStatus);
-    const transcriptActionIconKind = getTranscriptActionIconKind(
-      episodeTranscriptStatus,
-    );
-    const transcriptStatusIconKind = getTranscriptStatusIconKind(
-      episodeTranscriptStatus,
-    );
-    const mobileTranscriptPressHandlers = createTranscriptPressHandlers(
-      episode,
-      episodeTranscriptStatus,
-      { closeSwipeRail: true },
-    );
-
-    const mobileActions: SwipeAction[] = [
-      {
-        icon: <Heart className="w-4 h-4" fill="currentColor" />,
-        onClick: () => void handleRemove(episode.id),
-        disabled: removing[episode.id],
-        className:
-          "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25 border",
-        title: "Remove favorite",
-      },
-      {
-        icon: <ListPlus className="w-4 h-4" />,
-        onClick: () => {
-          setPlaylistDialogEpisode(episode);
-          setSwipedEpisodeId(null);
+      const mobileActions: SwipeAction[] = [
+        {
+          icon: <Heart className="w-4 h-4" fill="currentColor" />,
+          onClick: () => void handleRemove(episode.id),
+          disabled: removing[episode.id],
+          className:
+            "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25 border",
+          title: "Remove favorite",
         },
-        className: "text-text-secondary bg-surface-raised border-border border",
-        title: "Add to playlist",
-      },
-      {
-        icon:
-          transcriptActionIconKind === "loader" ? (
+        {
+          icon: <ListPlus className="w-4 h-4" />,
+          onClick: () => {
+            setPlaylistDialogEpisode(episode);
+            setSwipedEpisodeId(null);
+          },
+          className:
+            "text-text-secondary bg-surface-raised border-border border",
+          title: "Add to playlist",
+        },
+        {
+          icon:
+            transcriptActionIconKind === "loader" ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <BookOpen className="w-4 h-4" />
+            ),
+          onClick: mobileTranscriptPressHandlers.onClick,
+          onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
+          onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
+          onPointerLeave: mobileTranscriptPressHandlers.onPointerLeave,
+          onPointerCancel: mobileTranscriptPressHandlers.onPointerCancel,
+          disabled: isDownloading,
+          className: `${
+            isDownloading
+              ? "text-text-muted/50 bg-surface-raised border-border/70"
+              : transcriptActionMeta.className
+          } border`,
+          title:
+            episodeTranscriptStatus === "none"
+              ? "Generate transcript"
+              : transcriptActionMeta.title,
+        },
+        {
+          icon: isDownloading ? (
             <Loader2 className="w-4 h-4 animate-spin" />
+          ) : offlineEpisodes.has(episode.id) ? (
+            <CheckCircle2 className="w-4 h-4" />
+          ) : isError ? (
+            <AlertCircle className="w-4 h-4" />
           ) : (
-            <BookOpen className="w-4 h-4" />
+            <Download className="w-4 h-4" />
           ),
-        onClick: mobileTranscriptPressHandlers.onClick,
-        onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
-        onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
-        onPointerLeave: mobileTranscriptPressHandlers.onPointerLeave,
-        onPointerCancel: mobileTranscriptPressHandlers.onPointerCancel,
-        disabled: isDownloading,
-        className: `${
-          isDownloading
-            ? "text-text-muted/50 bg-surface-raised border-border/70"
-            : transcriptActionMeta.className
-        } border`,
-        title:
-          episodeTranscriptStatus === "none"
-            ? "Generate transcript"
-            : transcriptActionMeta.title,
-      },
-      {
-        icon: isDownloading ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
-        ) : offlineEpisodes.has(episode.id) ? (
-          <CheckCircle2 className="w-4 h-4" />
-        ) : isError ? (
-          <AlertCircle className="w-4 h-4" />
-        ) : (
-          <Download className="w-4 h-4" />
-        ),
-        onClick: () => void handleDownloadClick(item),
-        disabled: false,
-        className: `${
-          isError
-            ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
-            : isDownloading || offlineEpisodes.has(episode.id)
-              ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
-              : "text-text-muted bg-surface-raised border-border"
-        } border`,
-        title: offlineEpisodes.has(episode.id)
-          ? "Downloaded. Click to remove."
-          : isDownloading
-            ? "Downloading..."
-            : isError
-              ? "Download failed. Click to retry."
-              : "Download for offline",
-      },
-    ];
+          onClick: () => void handleDownloadClick(item),
+          disabled: false,
+          className: `${
+            isError
+              ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
+              : isDownloading || offlineEpisodes.has(episode.id)
+                ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
+                : "text-text-muted bg-surface-raised border-border"
+          } border`,
+          title: offlineEpisodes.has(episode.id)
+            ? "Downloaded. Click to remove."
+            : isDownloading
+              ? "Downloading..."
+              : isError
+                ? "Download failed. Click to retry."
+                : "Download for offline",
+        },
+      ];
 
-    return (
-      <EpisodeSwipeCard
-        key={episode.id}
-        episodeId={episode.id}
-        actions={mobileActions}
-        expandedId={swipedEpisodeId}
-        onExpandedChange={handleExpandedChange}
-        showSwipeHint={showSwipeHint}
-        className={`${
-          isCurrent
-            ? "bg-action-primary-bg/10 border-action-primary-bg/30"
-            : isFinished
-              ? "bg-surface-raised/70 border-border/60 opacity-60 hover:opacity-100"
-              : "bg-surface-card/95 backdrop-blur-sm border-border"
-        } border`}
-      >
-        <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 p-3 sm:p-4">
-          <PodcastCoverPlayButton
-            imageUrl={coverImageUrl}
-            isCurrent={isCurrent}
-            isPlaying={isCurrentAndPlaying}
-            isFinished={isFinished}
-            onClick={() => playEpisode(episode, item.feed, null)}
-            sizeClassName="w-12 h-12 sm:w-14 sm:h-14"
-            iconClassName="w-4 h-4"
-            fallbackIconClassName="w-5 h-5"
-          />
+      return (
+        <div key={episode.id}>
+          <EpisodeSwipeCard
+            episodeId={episode.id}
+            actions={mobileActions}
+            expandedId={swipedEpisodeId}
+            onExpandedChange={handleExpandedChange}
+            showSwipeHint={showSwipeHint}
+            className={`${
+              isCurrent
+                ? "bg-action-primary-bg/10 border-action-primary-bg/30"
+                : isFinished
+                  ? "bg-surface-raised/70 border-border/60 opacity-60 hover:opacity-100"
+                  : "bg-surface-card/95 backdrop-blur-sm border-border"
+            } border`}
+          >
+            <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 p-3 sm:p-4">
+              <PodcastCoverPlayButton
+                imageUrl={coverImageUrl}
+                isCurrent={isCurrent}
+                isPlaying={isCurrentAndPlaying}
+                isFinished={isFinished}
+                onClick={() => playEpisode(episode, item.feed, null)}
+                sizeClassName="w-12 h-12 sm:w-14 sm:h-14"
+                iconClassName="w-4 h-4"
+                fallbackIconClassName="w-5 h-5"
+              />
 
-          <div className="flex-1 min-w-0 py-1">
-            <p
-              className={`text-sm font-medium line-clamp-2 leading-snug transition-colors ${
-                isCurrent
-                  ? "text-action-primary-bg"
-                  : isFinished
-                    ? "text-text-muted line-through decoration-status-success-fg/40"
-                    : "text-text-primary"
-              }`}
-            >
-              {episode.title}
-            </p>
-            {showFeedTitle && (
-              <p className="text-text-secondary text-xs truncate mt-0.5">
-                {item.feed.title}
-              </p>
-            )}
-            <p className="text-text-muted text-[11px] mt-1 flex items-center gap-2 flex-wrap">
-              <span>{buildMetaText(item)}</span>
-              <span
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
-              >
-                {transcriptStatusIconKind === "loader" ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : transcriptStatusIconKind === "alert" ? (
-                  <AlertCircle className="w-3 h-3" />
-                ) : transcriptStatusIconKind === "check" ? (
-                  <CheckCircle2 className="w-3 h-3" />
-                ) : (
-                  <MinusCircle className="w-3 h-3" />
+              <div className="flex-1 min-w-0 py-1">
+                <p
+                  className={`text-sm font-medium line-clamp-2 leading-snug transition-colors ${
+                    isCurrent
+                      ? "text-action-primary-bg"
+                      : isFinished
+                        ? "text-text-muted line-through decoration-status-success-fg/40"
+                        : "text-text-primary"
+                  }`}
+                >
+                  {episode.title}
+                </p>
+                {showFeedTitle && (
+                  <p className="text-text-secondary text-xs truncate mt-0.5">
+                    {item.feed.title}
+                  </p>
                 )}
-                {transcriptBadgeMeta.label}
-              </span>
-              {showTranscriptActionHint &&
-                transcriptHintEpisodeId === episode.id &&
-                episodeTranscriptStatus === "completed" && (
-                  <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
-                    Tap to open. Press and hold to retranscribe.
+                <p className="text-text-muted text-[11px] mt-1 flex items-center gap-2 flex-wrap">
+                  <span>{buildMetaText(item)}</span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
+                  >
+                    {transcriptStatusIconKind === "loader" ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : transcriptStatusIconKind === "alert" ? (
+                      <AlertCircle className="w-3 h-3" />
+                    ) : transcriptStatusIconKind === "check" ? (
+                      <CheckCircle2 className="w-3 h-3" />
+                    ) : (
+                      <MinusCircle className="w-3 h-3" />
+                    )}
+                    {transcriptBadgeMeta.label}
                   </span>
-                )}
-              {!isFinished && position > 0 && (
-                <span className="text-action-primary-bg font-mono">
-                  {progressPercent}% COMPLETE
+                  {showTranscriptActionHint &&
+                    transcriptHintEpisodeId === episode.id &&
+                    episodeTranscriptStatus === "completed" && (
+                      <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
+                        Tap to open. Press and hold to retranscribe.
+                      </span>
+                    )}
+                  {!isFinished && position > 0 && (
+                    <span className="text-action-primary-bg font-mono">
+                      {progressPercent}% COMPLETE
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              {isCurrent && (
+                <span className="hidden md:inline-flex px-2 py-1 rounded-md text-[10px] font-mono text-action-primary-bg border border-action-primary-bg/30 bg-action-primary-bg/10">
+                  <Check className="w-3 h-3 inline mr-1" />
+                  NOW
                 </span>
               )}
-            </p>
-          </div>
 
-          {isCurrent && (
-            <span className="hidden md:inline-flex px-2 py-1 rounded-md text-[10px] font-mono text-action-primary-bg border border-action-primary-bg/30 bg-action-primary-bg/10">
-              <Check className="w-3 h-3 inline mr-1" />
-              NOW
-            </span>
-          )}
+              <div className="hidden sm:flex items-center gap-1.5">
+                <button
+                  onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                    e.stopPropagation();
+                    void handleRemove(episode.id);
+                  }}
+                  disabled={removing[episode.id]}
+                  className="flex-shrink-0 p-3 rounded-xl text-status-error-fg hover:bg-status-error-fg/10 transition-colors border border-transparent hover:border-status-error-fg/30 disabled:opacity-50"
+                  title="Remove favorite"
+                >
+                  {removing[episode.id] ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Heart className="w-5 h-5" fill="currentColor" />
+                  )}
+                </button>
 
-          <div className="hidden sm:flex items-center gap-1.5">
-            <button
-              onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                e.stopPropagation();
-                void handleRemove(episode.id);
-              }}
-              disabled={removing[episode.id]}
-              className="flex-shrink-0 p-3 rounded-xl text-status-error-fg hover:bg-status-error-fg/10 transition-colors border border-transparent hover:border-status-error-fg/30 disabled:opacity-50"
-              title="Remove favorite"
-            >
-              {removing[episode.id] ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <Heart className="w-5 h-5" fill="currentColor" />
-              )}
-            </button>
+                <button
+                  onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                    e.stopPropagation();
+                    setPlaylistDialogEpisode(episode);
+                  }}
+                  className="flex-shrink-0 p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
+                  title="Add to playlist"
+                >
+                  <ListPlus className="w-5 h-5" />
+                </button>
 
-            <button
-              onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                e.stopPropagation();
-                setPlaylistDialogEpisode(episode);
-              }}
-              className="flex-shrink-0 p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
-              title="Add to playlist"
-            >
-              <ListPlus className="w-5 h-5" />
-            </button>
-
-            {renderIntensiveListeningButton(episode)}
-            {renderDownloadButton(item)}
-          </div>
+                {renderIntensiveListeningButton(episode)}
+                {renderDownloadButton(item)}
+              </div>
+            </div>
+          </EpisodeSwipeCard>
         </div>
-      </EpisodeSwipeCard>
-    );
-  };
+      );
+    },
+    [
+      createTranscriptPressHandlers,
+      currentEpisode?.id,
+      downloadState,
+      finishedEpisodes,
+      handleDownloadClick,
+      handleExpandedChange,
+      handleRemove,
+      isPlaying,
+      offlineEpisodes,
+      playEpisode,
+      removing,
+      renderDownloadButton,
+      renderIntensiveListeningButton,
+      resolveEpisodeTranscriptStatus,
+      showSwipeHint,
+      showTranscriptActionHint,
+      swipedEpisodeId,
+      transcriptHintEpisodeId,
+    ],
+  );
 
   return (
     <PodcastLayout title="Favorites">
@@ -917,54 +1107,17 @@ export default function PodcastFavoritesView() {
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setSortMode("favorite-time")}
-              className={`px-3 py-1.5 rounded-lg border text-xs transition ${
-                sortMode === "favorite-time"
-                  ? "border-action-primary-bg/50 text-action-primary-bg bg-action-primary-bg/10"
-                  : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
-              }`}
-            >
-              By favorite time
-            </button>
-            <button
-              onClick={() => setSortMode("channel-grouped")}
-              className={`px-3 py-1.5 rounded-lg border text-xs transition ${
-                sortMode === "channel-grouped"
-                  ? "border-action-primary-bg/50 text-action-primary-bg bg-action-primary-bg/10"
-                  : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
-              }`}
-            >
-              Group by channel
-            </button>
-          </div>
+          <PodcastFavoriteSortControls
+            selectedSortMode={selectedSortMode}
+            onSortModeChange={handleSortModeChange}
+          />
 
-          {sortMode === "favorite-time" &&
-            favoritesByTime.map((item) =>
-              renderFavoriteEpisodeCard(item, true),
-            )}
-
-          {sortMode === "channel-grouped" &&
-            favoritesGroupedByChannel.map((group) => (
-              <div
-                key={group.feed.id}
-                className="rounded-xl border border-border bg-surface-card/90"
-              >
-                <div className="px-4 py-3 border-b border-border text-sm text-text-primary flex items-center justify-between gap-3">
-                  <span className="truncate">{group.feed.title}</span>
-                  <span className="text-xs text-text-secondary shrink-0">
-                    {group.items.length} favorites
-                  </span>
-                </div>
-
-                <div className="p-3 space-y-3">
-                  {group.items.map((item) =>
-                    renderFavoriteEpisodeCard(item, false),
-                  )}
-                </div>
-              </div>
-            ))}
+          <PodcastFavoriteList
+            renderSortMode={renderSortMode}
+            favoritesByTime={favoritesByTime}
+            favoritesGroupedByChannel={favoritesGroupedByChannel}
+            renderFavoriteEpisodeCard={renderFavoriteEpisodeCard}
+          />
         </div>
       )}
 
