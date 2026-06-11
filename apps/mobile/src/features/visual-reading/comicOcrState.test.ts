@@ -4,6 +4,7 @@ import {
   getComicOcrOverlayRect,
   getComicOcrTokens,
   isComicOcrGeometryInteractive,
+  normalizeComicOcrDisplayText,
 } from "./comicReaderState";
 
 describe("mobile comic OCR state", () => {
@@ -77,5 +78,11 @@ describe("mobile comic OCR state", () => {
       "at",
       "42",
     ]);
+  });
+
+  it("collapses OCR line breaks for compact mobile display", () => {
+    expect(
+      normalizeComicOcrDisplayText("SHIVER MY\nMIZZEN  MAST\r\nBUT HE'S A RUM UN"),
+    ).toBe("SHIVER MY MIZZEN MAST BUT HE'S A RUM UN");
   });
 });

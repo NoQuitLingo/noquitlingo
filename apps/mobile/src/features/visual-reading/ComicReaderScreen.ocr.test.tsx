@@ -190,6 +190,19 @@ const smallHeightOcrResponse = {
   },
 };
 
+const multilineOcrResponse = {
+  ...readyOcrResponse,
+  result: {
+    ...readyOcrResponse.result,
+    regions: [
+      {
+        ...readyOcrResponse.result.regions[0],
+        text: "SHIVER MY\nMIZZEN MAST\nBUT HE'S A RUM UN",
+      },
+    ],
+  },
+};
+
 const unfamiliarHighlightsResponse = {
   items: [
     {
@@ -313,6 +326,34 @@ describe("ComicReaderScreen OCR", () => {
       expect(tokenStyle?.borderBottomWidth).toBe(1.5);
       expect(tokenStyle?.textDecorationLine).not.toBe("underline");
     });
+  });
+
+  it("uses compact OCR text without provider line breaks for lookup context", async () => {
+    comicReaderMocks.getComicOcrStatus.mockResolvedValueOnce(multilineOcrResponse);
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("OCR On")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(
+        screen.getByLabelText(/OCR region SHIVER MY\s+MIZZEN MAST\s+BUT HE'S A RUM UN/),
+      );
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("SHIVER"));
+    });
+
+    expect(comicReaderMocks.handleWordClick).toHaveBeenCalledWith(
+      "SHIVER",
+      "SHIVER MY MIZZEN MAST BUT HE'S A RUM UN",
+      "SHIVER",
+      { sourceType: "comic", sourceId: "comic:book-one:0" },
+    );
   });
 
   it("renders ready OCR overlay regions in scroll mode", async () => {

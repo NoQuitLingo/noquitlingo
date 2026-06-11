@@ -70,6 +70,7 @@ import {
   getInitialComicReaderMode,
   isComicOcrGeometryInteractive,
   mapContentOcrResultToComicOverlay,
+  normalizeComicOcrDisplayText,
   shouldFlushComicProgress,
   type ComicFitMode,
   type ComicOcrOverlayRegion,
@@ -321,7 +322,11 @@ function ComicOcrTextPanel({
   onClose: () => void;
   onTokenPress: (token: string) => void;
 }) {
-  const segments = useMemo(() => splitOcrTextSegments(region.text), [region.text]);
+  const displayText = useMemo(
+    () => normalizeComicOcrDisplayText(region.text),
+    [region.text],
+  );
+  const segments = useMemo(() => splitOcrTextSegments(displayText), [displayText]);
 
   return (
     <>
@@ -333,38 +338,37 @@ function ComicOcrTextPanel({
       />
       <View
         testID="comic-ocr-text-panel"
-        className="absolute bottom-20 left-4 right-4 rounded-xl border border-border-default bg-surface-card p-3"
+        className="absolute bottom-20 left-4 right-4 rounded-2xl border border-border-default bg-surface-card px-4 py-3"
         style={[nativeWindFallbacks.borderDefault, { zIndex: 50 }]}
       >
-        <View className="flex-row items-start justify-between gap-3">
-          <Text className="text-text-primary min-w-0 flex-1 text-base font-semibold leading-7">
-            {segments.map((segment, index) => {
-              const token = segment.token;
-              const isStudyWord = token
-                ? studyWordSet.has(normalizeOcrStudyToken(token))
-                : false;
-              return token ? (
-                <Text
-                  key={`${segment.text}:${index}`}
-                  accessibilityRole="button"
-                  onPress={() => onTokenPress(token)}
-                  style={isStudyWord ? styles.ocrStudyInlineToken : styles.ocrInlineToken}
-                >
-                  {segment.text}
-                </Text>
-              ) : (
-                <Text key={`${segment.text}:${index}`}>{segment.text}</Text>
-              );
-            })}
-          </Text>
-          <TouchableOpacity
-            accessibilityLabel="Close OCR text panel"
-            className="h-8 w-8 items-center justify-center rounded-full bg-surface-raised"
-            onPress={onClose}
-          >
-            <X size={16} color={ICON_MUTED} />
-          </TouchableOpacity>
-        </View>
+        <Text className="text-text-primary text-[15px] font-semibold leading-6">
+          {segments.map((segment, index) => {
+            const token = segment.token;
+            const isStudyWord = token
+              ? studyWordSet.has(normalizeOcrStudyToken(token))
+              : false;
+            return token ? (
+              <Text
+                key={`${segment.text}:${index}`}
+                accessibilityRole="button"
+                onPress={() => onTokenPress(token)}
+                style={isStudyWord ? styles.ocrStudyInlineToken : styles.ocrInlineToken}
+              >
+                {segment.text}
+              </Text>
+            ) : (
+              <Text key={`${segment.text}:${index}`}>{segment.text}</Text>
+            );
+          })}
+        </Text>
+        <TouchableOpacity
+          accessibilityLabel="Close OCR text panel"
+          className="absolute -right-1 -top-3 h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-raised"
+          style={nativeWindFallbacks.borderDefault}
+          onPress={onClose}
+        >
+          <X size={16} color={ICON_MUTED} />
+        </TouchableOpacity>
       </View>
     </>
   );
@@ -954,7 +958,9 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         });
       }
       setActiveOcrRegion(null);
-      handleWordClick(token, activeOcrRegion.text, token, {
+      const contextText =
+        normalizeComicOcrDisplayText(activeOcrRegion.text) || activeOcrRegion.text;
+      handleWordClick(token, contextText, token, {
         sourceType: "comic",
         sourceId,
       });

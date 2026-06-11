@@ -48,6 +48,14 @@ export interface ComicOcrOverlayResult {
 }
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
+const OCR_TRAILING_HASH_ARTIFACT_PATTERN = /\s*#{3,}\s*$/;
+const OCR_WHITESPACE_PATTERN = /\s+/g;
+
+export const normalizeComicOcrDisplayText = (text: string) =>
+  text
+    .replace(OCR_TRAILING_HASH_ARTIFACT_PATTERN, "")
+    .replace(OCR_WHITESPACE_PATTERN, " ")
+    .trim();
 
 export const getComicOcrTokens = (text: string) =>
   text.match(OCR_TOKEN_PATTERN) ?? [];
