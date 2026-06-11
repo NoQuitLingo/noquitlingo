@@ -59,6 +59,12 @@ export const ArtworkStates = {
           className="h-24 w-24 rounded-2xl border border-border-default"
           fallbackIconSize={32}
         />
+        <PodcastArtworkImage
+          uri="https://example.invalid/missing-artwork.png"
+          uris={[localArtworkDataUri]}
+          className="h-24 w-24 rounded-2xl border border-border-default"
+          fallbackIconSize={32}
+        />
       </View>
     </SurfaceCard>
   ),
