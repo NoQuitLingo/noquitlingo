@@ -89,6 +89,30 @@ describe("VisualReadingCollectionPanel OCR jobs", () => {
     expect(getComicOcrItemJob).toHaveBeenCalledWith("comic:book-one:0", expect.any(Object));
   });
 
+  it("shows OCR failed when a completed job has no successful page results", async () => {
+    vi.mocked(getComicOcrItemJob).mockResolvedValue({
+      job: {
+        job_id: 7,
+        source_id: "comic:book-one:0",
+        source_type: "comic",
+        scope: "item",
+        trigger: "manual_item_batch",
+        status: "completed",
+        total_targets: 10,
+        processed_targets: 10,
+        ready_targets: 0,
+        no_text_targets: 0,
+        failed_targets: 10,
+        progress_percent: 100,
+      },
+    });
+
+    renderPanel();
+
+    expect(await screen.findByText("OCR failed")).toBeInTheDocument();
+    expect(screen.queryByText("OCR ready")).not.toBeInTheDocument();
+  });
+
   it("starts an OCR-all-pages job from the card action menu", async () => {
     const user = userEvent.setup();
     renderPanel();

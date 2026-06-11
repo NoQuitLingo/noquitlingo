@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Images, Loader2, MoreHorizontal, RefreshCw, ScanText } from "lucide-react";
+import {
+  CheckCircle2,
+  Images,
+  Loader2,
+  MoreHorizontal,
+  RefreshCw,
+  ScanText,
+} from "lucide-react";
 
 import {
   getComicOcrItemJob,
@@ -15,6 +22,19 @@ import { findSourceCardById } from "./sourceLookup";
 import { buildSourceModes } from "./sourceModes";
 import { SourceDetailPanel } from "./SourceDetailPanel";
 import type { ComicCatalogItem, SourceCard } from "./types";
+
+const isEffectivelyFailedOcrJob = (job?: ContentOcrJobResponse | null) => {
+  if (!job) return false;
+  if (job.status === "failed") return true;
+  if (job.status !== "completed") return false;
+  return (
+    job.total_targets > 0 &&
+    job.processed_targets >= job.total_targets &&
+    job.ready_targets === 0 &&
+    job.no_text_targets === 0 &&
+    job.failed_targets >= job.total_targets
+  );
+};
 
 export function VisualReadingCollectionPanel({
   collectionDescription,
@@ -214,7 +234,9 @@ export function VisualReadingCollectionPanel({
         const job = ocrJobsBySourceId[ocrSourceId];
         const isStarting = startingOcrSourceIds[ocrSourceId] === true;
         const isOpen = openOcrMenuSourceId === source.id;
-        const actionLabel = job?.status === "failed" ? "Retry OCR" : "OCR all pages";
+        const actionLabel = isEffectivelyFailedOcrJob(job)
+          ? "Retry OCR"
+          : "OCR all pages";
 
         return (
           <div className="relative">
@@ -246,7 +268,7 @@ export function VisualReadingCollectionPanel({
                 >
                   {isStarting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : job?.status === "failed" ? (
+                  ) : isEffectivelyFailedOcrJob(job) ? (
                     <RefreshCw className="h-3.5 w-3.5" />
                   ) : (
                     <ScanText className="h-3.5 w-3.5" />
@@ -265,19 +287,19 @@ export function VisualReadingCollectionPanel({
         const job = ocrJobsBySourceId[ocrSourceId];
         if (!job) return null;
 
+        if (isEffectivelyFailedOcrJob(job)) {
+          return (
+            <div className="absolute inset-x-3 bottom-3 rounded-full bg-status-danger-bg/90 px-2 py-1 text-[11px] font-bold text-status-danger-fg shadow-md backdrop-blur">
+              OCR failed
+            </div>
+          );
+        }
+
         if (job.status === "completed") {
           return (
             <div className="absolute inset-x-3 bottom-3 flex items-center gap-1 rounded-full bg-status-success-bg/90 px-2 py-1 text-[11px] font-bold text-status-success-fg shadow-md backdrop-blur">
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>OCR ready</span>
-            </div>
-          );
-        }
-
-        if (job.status === "failed") {
-          return (
-            <div className="absolute inset-x-3 bottom-3 rounded-full bg-status-danger-bg/90 px-2 py-1 text-[11px] font-bold text-status-danger-fg shadow-md backdrop-blur">
-              OCR failed
             </div>
           );
         }

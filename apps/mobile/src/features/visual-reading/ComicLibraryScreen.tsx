@@ -38,6 +38,7 @@ import {
   type ContentOcrJobResponse,
 } from "./comicApi";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
+import { getOcrJobLabel, isActiveOcrJob } from "./comicOcrJobState";
 
 const ICON_COLOR = colorTokens.text.secondary;
 
@@ -91,19 +92,6 @@ const getProblemCopy = (item: ComicCatalogItemWithProgress) => {
     typeof metadata.recommended_action === "string" ? metadata.recommended_action : null,
   ];
   return [...new Set(parts.filter((part): part is string => Boolean(part?.trim())))].join(" · ");
-};
-
-const isActiveOcrJob = (job?: ContentOcrJobResponse | null) =>
-  job?.status === "queued" || job?.status === "processing";
-
-const getOcrJobLabel = (job?: ContentOcrJobResponse | null) => {
-  if (!job) return "OCR whole comic";
-  if (job.status === "queued") return "OCR queued";
-  if (job.status === "processing") return `OCR ${Math.round(job.progress_percent || 0)}%`;
-  if (job.status === "completed") return "OCR ready";
-  if (job.status === "failed") return "OCR failed";
-  if (job.status === "cancelled") return "OCR cancelled";
-  return "OCR whole comic";
 };
 
 function ComicLibraryCard({

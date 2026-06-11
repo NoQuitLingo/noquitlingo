@@ -77,6 +77,12 @@ class _ReadyOcrService:
         )
 
 
+class _FailingOcrService:
+    async def scan_page_for_job(self, *, source_id, page_index, user_id, db, force=False):
+        _ = (source_id, page_index, user_id, db, force)
+        raise RuntimeError("OCR provider unavailable")
+
+
 @pytest.mark.asyncio
 async def test_content_ocr_job_service_creates_queued_job(db_session):
     service = ContentOcrJobService(schedule_background=False)
@@ -148,6 +154,31 @@ async def test_content_ocr_job_service_processes_pages_and_counts_progress(db_se
     assert response.no_text_targets == 3
     assert response.progress_percent == 100.0
     assert ocr_service.pages == [0, 1, 2]
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_job_service_marks_all_page_failures_as_failed(db_session):
+    service = ContentOcrJobService(
+        schedule_background=False,
+        ocr_service=_FailingOcrService(),
+        page_count_resolver=lambda *_args, **_kwargs: 2,
+    )
+    created = await service.start_item_job(
+        db_session,
+        user_id="u1",
+        source_id="comic:book-one:0",
+        force=True,
+    )
+
+    response = await service.process_job_with_session(db_session, created.job_id)
+
+    assert response.status == "failed"
+    assert response.total_targets == 2
+    assert response.processed_targets == 2
+    assert response.ready_targets == 0
+    assert response.no_text_targets == 0
+    assert response.failed_targets == 2
+    assert response.last_error == "OCR provider unavailable"
 
 
 @pytest.mark.asyncio

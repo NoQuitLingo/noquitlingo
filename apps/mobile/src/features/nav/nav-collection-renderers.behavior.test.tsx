@@ -332,4 +332,34 @@ describe("mobile nav collection renderers", () => {
 
     expect(await screen.findByText("OCR 40%")).toBeTruthy();
   });
+
+  it("shows comic OCR failure when a completed job has no successful page results", async () => {
+    navScreenMocks.visualReadingDataEnabled = true;
+    navScreenMocks.getComicOcrItemJob.mockResolvedValue({
+      job: {
+        job_id: 7,
+        source_id: "comic:book-one:0",
+        source_type: "comic",
+        scope: "item",
+        trigger: "manual_item_batch",
+        status: "completed",
+        total_targets: 10,
+        processed_targets: 10,
+        ready_targets: 0,
+        no_text_targets: 0,
+        failed_targets: 10,
+        progress_percent: 100,
+      },
+    });
+    await renderNavScreen();
+
+    const visualReadingCard = await screen.findByText("Visual Reading");
+    await act(async () => {
+      fireEvent.press(visualReadingCard);
+      await flushNavScreenMount();
+    });
+
+    expect(await screen.findByText("OCR failed")).toBeTruthy();
+    expect(screen.queryByText("OCR ready")).toBeNull();
+  });
 });

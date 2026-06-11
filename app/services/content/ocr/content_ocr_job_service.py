@@ -143,7 +143,15 @@ class ContentOcrJobService:
                     job.processed_targets += 1
                     await db.commit()
 
-            job.status = "completed"
+            if (
+                job.processed_targets > 0
+                and job.failed_targets >= job.processed_targets
+                and job.ready_targets == 0
+                and job.no_text_targets == 0
+            ):
+                job.status = "failed"
+            else:
+                job.status = "completed"
             job.completed_at = utc_now()
             await db.commit()
             await db.refresh(job)

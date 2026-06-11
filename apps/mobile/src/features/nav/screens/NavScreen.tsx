@@ -100,6 +100,10 @@ import {
   startComicOcrItemJob,
   type ContentOcrJobResponse,
 } from "../../visual-reading/comicApi";
+import {
+  getOcrJobLabel,
+  isActiveOcrJob,
+} from "../../visual-reading/comicOcrJobState";
 
 const COLOR_ICON_PRIMARY = colorTokens.text.primary;
 const COLOR_ICON_MUTED = colorTokens.text.secondary;
@@ -107,21 +111,6 @@ const COLOR_ICON_SUBTLE = colorTokens.text.muted;
 
 const getComicOcrSourceId = (source: SourceCard) =>
   `comic:${source.itemId}:0`;
-
-const isActiveOcrJob = (job?: ContentOcrJobResponse | null) =>
-  job?.status === "queued" || job?.status === "processing";
-
-const getOcrJobLabel = (job?: ContentOcrJobResponse | null) => {
-  if (!job) return null;
-  if (job.status === "queued") return "OCR queued";
-  if (job.status === "processing") {
-    return `OCR ${Math.round(job.progress_percent || 0)}%`;
-  }
-  if (job.status === "completed") return "OCR ready";
-  if (job.status === "failed") return "OCR failed";
-  if (job.status === "cancelled") return "OCR cancelled";
-  return null;
-};
 
 const navScreenStyles = StyleSheet.create({
   collectionListContent: {
@@ -980,7 +969,7 @@ export default function NavScreen() {
       const sourceId = getComicOcrSourceId(source);
       const label = startingOcrSourceIds[sourceId]
         ? "OCR..."
-        : getOcrJobLabel(ocrJobsBySourceId[sourceId]);
+        : getOcrJobLabel(ocrJobsBySourceId[sourceId], null);
       if (!label) return null;
 
       return (
