@@ -615,20 +615,29 @@ function ReadingScreen() {
     [suppressedLookupTexts],
   );
 
+  // O(1) sentence lookup; resolveSentenceIndex runs once per lookup log when
+  // mapping logs to items, and a linear scan over a long book's sentences for
+  // every log blocks the JS thread while the explanation stream is active.
+  const sentenceIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    allSentences.forEach((sentence, index) => {
+      const key = sentence.replace(/\s+/g, " ").trim();
+      if (key && !map.has(key)) {
+        map.set(key, index);
+      }
+    });
+    return map;
+  }, [allSentences]);
+
   const resolveSentenceIndex = useCallback(
     (sentence: string) => {
       const normalizedSentence = sentence.replace(/\s+/g, " ").trim();
       if (!normalizedSentence) {
         return 0;
       }
-
-      const index = allSentences.findIndex(
-        (candidate) =>
-          candidate.replace(/\s+/g, " ").trim() === normalizedSentence,
-      );
-      return index >= 0 ? index : 0;
+      return sentenceIndexMap.get(normalizedSentence) ?? 0;
     },
-    [allSentences],
+    [sentenceIndexMap],
   );
 
   const loadLookupItems = useCallback(
@@ -689,12 +698,18 @@ function ReadingScreen() {
         setLookupItems((prev) =>
           areLookupItemsEqual(prev, mapped) ? prev : mapped,
         );
-        setRenderLookupItems((prev) =>
-          areLookupItemsEqual(prev, mapped) ? prev : mapped,
-        );
-        setMasteredLookupTexts((prev) =>
-          areStringSetsEqual(prev, masteredTexts) ? prev : masteredTexts,
-        );
+        // renderLookupItems/masteredLookupTexts feed buildReadingRenderArticle
+        // and the renderer's knownWords prop — a full-article rebuild. Mark it
+        // as a transition so urgent updates (explanation stream chunks, modal
+        // close) are not blocked behind it.
+        startTransition(() => {
+          setRenderLookupItems((prev) =>
+            areLookupItemsEqual(prev, mapped) ? prev : mapped,
+          );
+          setMasteredLookupTexts((prev) =>
+            areStringSetsEqual(prev, masteredTexts) ? prev : masteredTexts,
+          );
+        });
         setLookupLoadFailed((prev) => (prev ? false : prev));
         setLookupLoadedSourceId(normalizedSourceId);
       } catch (error) {
@@ -732,13 +747,19 @@ function ReadingScreen() {
           });
         }
       }
-      void loadLookupItems(sourceId);
+      // The lookup is logged while the dictionary modal renders and the
+      // explanation stream is still emitting chunks; refresh the lookup list
+      // after interactions settle instead of competing with them.
+      scheduleDeferredMarkerWork(() => {
+        void loadLookupItems(sourceId);
+      });
     },
     [
       articleSourceId,
       autoAddLookupToReview,
       loadLookupItems,
       resolveSentenceIndex,
+      scheduleDeferredMarkerWork,
     ],
   );
 
@@ -1671,21 +1692,27 @@ function ReadingScreen() {
 
       pendingMasteredRef.current.add(lowerWord);
 
-      setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
-      setRenderLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
-      setMasteredLookupTexts((prev) => new Set([...prev, lowerWord]));
-      setSuppressedLookupTexts((prev) =>
-        addSuppressedReadingHighlight(prev, lowerWord),
-      );
+      // Dismiss the modal and stop the explanation stream in an urgent update
+      // before the article-wide highlight rebuild below; batching them into
+      // one commit keeps the modal on screen until the full list re-render
+      // finishes, which reads as the button hanging.
+      setModalVisible(false);
+      closeWordInspector();
+
+      startTransition(() => {
+        setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
+        setRenderLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
+        setMasteredLookupTexts((prev) => new Set([...prev, lowerWord]));
+        setSuppressedLookupTexts((prev) =>
+          addSuppressedReadingHighlight(prev, lowerWord),
+        );
+      });
 
       // Clear the word from every sentence's local marker cache. Without this,
       // the per-sentence localStudyWordSet (populated by tap broadcast) keeps the
       // highlight visible whenever knownWords loses the word (e.g., on a later
       // lookup-logs refresh).
       broadcastReadingMarkerHighlightRemoval(lowerWord);
-
-      setModalVisible(false);
-      closeWordInspector();
 
       try {
         await proficiencyApi.updateWordStatus(lowerWord, "mastered");
