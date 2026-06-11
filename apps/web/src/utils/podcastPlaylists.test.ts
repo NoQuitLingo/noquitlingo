@@ -59,6 +59,7 @@ describe("podcastPlaylists", () => {
       {
         id: "pl_old",
         name: "Old list",
+        is_default: false,
         created_at: "2026-05-22T08:00:00Z",
         updated_at: "2026-05-22T08:00:00Z",
         items: [{ episode_id: 42, added_at: "2026-05-22T08:00:00Z" }],
@@ -71,6 +72,7 @@ describe("podcastPlaylists", () => {
       {
         id: "pl_old",
         name: "Old list",
+        is_default: false,
         created_at: "2026-05-22T08:00:00Z",
         updated_at: "2026-05-22T08:00:00Z",
         items: [{ episode_id: 42, added_at: "2026-05-22T08:00:00Z" }],
