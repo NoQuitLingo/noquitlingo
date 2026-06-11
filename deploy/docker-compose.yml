@@ -21,6 +21,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}}
       SQL_ECHO: ${SQL_ECHO:-false}
       DEBUG: ${DEBUG:-false}
+      CONTENT_OCR_PROVIDER: ${CONTENT_OCR_PROVIDER:-disabled}
+      BAIDU_AISTUDIO_ACCESS_TOKEN: ${BAIDU_AISTUDIO_ACCESS_TOKEN:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-deepseek}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
