@@ -15,6 +15,8 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Download,
   Heart,
   ListPlus,
@@ -58,6 +60,11 @@ import {
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import {
+  buildPodcastFavoriteRows,
+  type PodcastFavoriteListRow,
+  type PodcastFavoriteSortMode,
+} from "./podcastFavoritesRows";
 
 interface FavoriteItem {
   episode: {
@@ -100,7 +107,7 @@ interface ConfirmAction {
   onConfirm: () => Promise<void> | void;
 }
 
-type FavoriteSortMode = "favorite-time" | "channel-grouped";
+type FavoriteSortMode = PodcastFavoriteSortMode;
 
 type FavoriteChannelGroup = {
   feed: FavoriteItem["feed"];
@@ -108,9 +115,7 @@ type FavoriteChannelGroup = {
   latestFavoritedAt: number;
 };
 
-type FavoriteListRow =
-  | { type: "episode"; item: FavoriteItem; showFeedTitle: boolean }
-  | { type: "group"; feed: FavoriteItem["feed"]; itemCount: number };
+type FavoriteListRow = PodcastFavoriteListRow<FavoriteItem, FavoriteItem["feed"]>;
 
 function formatDate(value?: string | null) {
   if (!value) return "";
@@ -163,6 +168,8 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
   favoritesByTime,
   favoritesGroupedByChannel,
   renderFavoriteEpisodeCard,
+  collapsedFeedIds,
+  onToggleFeedCollapsed,
 }: {
   renderSortMode: FavoriteSortMode;
   favoritesByTime: FavoriteItem[];
@@ -171,29 +178,22 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
     item: FavoriteItem,
     showFeedTitle: boolean,
   ) => ReactNode;
+  collapsedFeedIds: ReadonlySet<number>;
+  onToggleFeedCollapsed: (feedId: number) => void;
 }) {
   const rows = useMemo<FavoriteListRow[]>(() => {
-    if (renderSortMode === "favorite-time") {
-      return favoritesByTime.map((item) => ({
-        type: "episode",
-        item,
-        showFeedTitle: true,
-      }));
-    }
-
-    return favoritesGroupedByChannel.flatMap((group) => [
-      {
-        type: "group" as const,
-        feed: group.feed,
-        itemCount: group.items.length,
-      },
-      ...group.items.map((item) => ({
-        type: "episode" as const,
-        item,
-        showFeedTitle: false,
-      })),
-    ]);
-  }, [favoritesByTime, favoritesGroupedByChannel, renderSortMode]);
+    return buildPodcastFavoriteRows({
+      renderSortMode,
+      favoritesByTime,
+      favoritesGroupedByChannel,
+      collapsedFeedIds,
+    });
+  }, [
+    collapsedFeedIds,
+    favoritesByTime,
+    favoritesGroupedByChannel,
+    renderSortMode,
+  ]);
 
   return (
     <div className="h-[calc(100dvh-13.5rem)] min-h-[360px] overflow-hidden rounded-xl">
@@ -212,12 +212,24 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
           if (row.type === "group") {
             return (
               <div className="min-h-12 pb-3 bg-surface-canvas">
-                <div className="rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-sm text-text-primary flex items-center justify-between gap-3">
-                  <span className="truncate">{row.feed.title}</span>
+                <button
+                  type="button"
+                  onClick={() => onToggleFeedCollapsed(row.feed.id)}
+                  aria-expanded={!row.isCollapsed}
+                  className="w-full rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-sm text-text-primary flex items-center justify-between gap-3 text-left hover:bg-surface-raised transition"
+                >
+                  <span className="min-w-0 flex items-center gap-2">
+                    {row.isCollapsed ? (
+                      <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary" />
+                    )}
+                    <span className="truncate">{row.feed.title}</span>
+                  </span>
                   <span className="text-xs text-text-secondary shrink-0">
                     {row.itemCount} favorites
                   </span>
-                </div>
+                </button>
               </div>
             );
           }
@@ -275,6 +287,9 @@ export default function PodcastFavoritesView() {
     useState<FavoriteSortMode>("favorite-time");
   const [renderSortMode, setRenderSortMode] =
     useState<FavoriteSortMode>("favorite-time");
+  const [collapsedFeedIds, setCollapsedFeedIds] = useState<Set<number>>(
+    () => new Set(),
+  );
   const sortModeSwitchIdRef = useRef(0);
   const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
     Record<number, boolean>
@@ -392,6 +407,18 @@ export default function PodcastFavoritesView() {
     },
     [selectedSortMode],
   );
+
+  const handleToggleFeedCollapsed = useCallback((feedId: number) => {
+    setCollapsedFeedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(feedId)) {
+        next.delete(feedId);
+      } else {
+        next.add(feedId);
+      }
+      return next;
+    });
+  }, []);
 
   function buildMetaText(item: FavoriteItem) {
     const favoritedAt = formatDate(item.favorited_at);
@@ -1117,6 +1144,8 @@ export default function PodcastFavoritesView() {
             favoritesByTime={favoritesByTime}
             favoritesGroupedByChannel={favoritesGroupedByChannel}
             renderFavoriteEpisodeCard={renderFavoriteEpisodeCard}
+            collapsedFeedIds={collapsedFeedIds}
+            onToggleFeedCollapsed={handleToggleFeedCollapsed}
           />
         </div>
       )}

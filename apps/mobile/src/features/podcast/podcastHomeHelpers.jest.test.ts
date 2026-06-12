@@ -5,6 +5,7 @@ import {
   formatDownloadSize,
   getRecentlyPlayedProgressPercent,
   groupFavoritesByFeed,
+  getVisibleFavoriteFeedSections,
   isSamePodcastEpisodeIdentity,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
@@ -221,6 +222,22 @@ describe("podcastHomeHelpers under Jest", () => {
     });
 
     expect(metadata.image_url).toBe("/api/podcast/episode/42/artwork?variant=thumb");
+  });
+
+  it("keeps favorite feed headers visible while hiding collapsed feed episodes", () => {
+    const items = [
+      { favorited_at: "2024-01-01T00:00:00Z", episode: { id: 1 }, feed: { id: 1, title: "B" } },
+      { favorited_at: "2024-02-01T00:00:00Z", episode: { id: 2 }, feed: { id: 2, title: "A" } },
+      { favorited_at: "2024-03-01T00:00:00Z", episode: { id: 3 }, feed: { id: 1, title: "B" } },
+    ];
+
+    const sections = getVisibleFavoriteFeedSections(groupFavoritesByFeed(items), new Set([1]));
+
+    expect(sections.map((section) => section.feedId)).toEqual([1, 2]);
+    expect(sections[0]?.data).toEqual([]);
+    expect(sections[0]?.itemCount).toBe(2);
+    expect(sections[1]?.data.map((item) => item.episode.id)).toEqual([2]);
+    expect(sections[1]?.itemCount).toBe(1);
   });
 
   it("uses feed thumbnail for downloaded metadata when episode artwork source matches feed", () => {

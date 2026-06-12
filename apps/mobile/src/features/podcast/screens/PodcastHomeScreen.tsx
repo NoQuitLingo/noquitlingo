@@ -67,6 +67,8 @@ import {
   Clock,
   BookOpen,
   PlayCircle,
+  ChevronDown,
+  ChevronRight,
   RefreshCw,
   Rss,
   Search,
@@ -96,6 +98,7 @@ import {
   formatDownloadSize,
   getRecentlyPlayedProgressPercent,
   groupFavoritesByFeed,
+  getVisibleFavoriteFeedSections,
   isSamePodcastEpisodeIdentity,
   normalizeDownloadEpisodeMetadata,
   normalizeRecentlyPlayedItems,
@@ -280,6 +283,9 @@ export function PodcastHomeScreen() {
   const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
     "favorite-time",
   );
+  const [collapsedFavoriteFeedIds, setCollapsedFavoriteFeedIds] = useState<
+    Set<number>
+  >(() => new Set());
   const [removingFavorite, setRemovingFavorite] = useState<
     Record<number, boolean>
   >({});
@@ -373,6 +379,23 @@ export function PodcastHomeScreen() {
   const groupedByFeed = useMemo(() => {
     return groupFavoritesByFeed(favoriteItems);
   }, [favoriteItems]);
+
+  const visibleGroupedByFeed = useMemo(
+    () => getVisibleFavoriteFeedSections(groupedByFeed, collapsedFavoriteFeedIds),
+    [collapsedFavoriteFeedIds, groupedByFeed],
+  );
+
+  const toggleFavoriteFeedCollapsed = useCallback((feedId: number) => {
+    setCollapsedFavoriteFeedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(feedId)) {
+        next.delete(feedId);
+      } else {
+        next.add(feedId);
+      }
+      return next;
+    });
+  }, []);
 
   const loadPlaylists = useCallback(async () => {
     try {
@@ -1474,16 +1497,31 @@ export function PodcastHomeScreen() {
             />
           ) : (
             <SectionList
-              sections={groupedByFeed}
+              sections={visibleGroupedByFeed}
               keyExtractor={(item) => item.episode.id.toString()}
               contentContainerStyle={{ paddingBottom: 24 }}
               renderSectionHeader={({ section }) => (
-                <View className="mb-1 mt-2 flex-row items-center justify-between px-1">
-                  <Text className="mr-2 flex-1 text-text-primary text-sm font-semibold" numberOfLines={1}>
-                    {section.title}
-                  </Text>
-                  <Text className="text-text-muted text-xs">{section.data.length} favorites</Text>
-                </View>
+                <TouchableOpacity
+                  className="mb-1 mt-2 flex-row items-center justify-between px-1 py-1"
+                  activeOpacity={0.75}
+                  onPress={() => toggleFavoriteFeedCollapsed(section.feedId)}
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    expanded: !collapsedFavoriteFeedIds.has(section.feedId),
+                  }}
+                >
+                  <View className="mr-2 flex-1 flex-row items-center">
+                    {collapsedFavoriteFeedIds.has(section.feedId) ? (
+                      <ChevronRight size={15} color={colorTokens.text.muted} />
+                    ) : (
+                      <ChevronDown size={15} color={colorTokens.text.muted} />
+                    )}
+                    <Text className="ml-1 flex-1 text-text-primary text-sm font-semibold" numberOfLines={1}>
+                      {section.title}
+                    </Text>
+                  </View>
+                  <Text className="text-text-muted text-xs">{section.itemCount} favorites</Text>
+                </TouchableOpacity>
               )}
               renderItem={({ item }) => (
                 <TouchableOpacity

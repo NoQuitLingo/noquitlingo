@@ -373,3 +373,15 @@ export const groupFavoritesByFeed = <T extends FavoritePodcastItem>(
       return a.title.localeCompare(b.title);
     });
 };
+
+export const getVisibleFavoriteFeedSections = <
+  TSection extends { feedId: number; data: unknown[] },
+>(
+  sections: readonly TSection[],
+  collapsedFeedIds: ReadonlySet<number>,
+): Array<Omit<TSection, "data"> & { itemCount: number; data: TSection["data"] }> =>
+  sections.map((section) => ({
+    ...section,
+    itemCount: section.data.length,
+    data: collapsedFeedIds.has(section.feedId) ? ([] as TSection["data"]) : section.data,
+  }));
