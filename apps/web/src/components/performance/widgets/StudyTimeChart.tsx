@@ -40,6 +40,15 @@ interface StudyTimeTooltipState {
   top: number;
 }
 
+type StudyTimeSeriesKey =
+  | "reading"
+  | "sentence"
+  | "visual"
+  | "voice"
+  | "review"
+  | "podcastNormal"
+  | "podcastIntensive";
+
 const getPodcastNormalSeconds = (day: DailyStudyItem) =>
   day.podcast_normal ?? day.podcast ?? 0;
 
@@ -51,12 +60,72 @@ const TOOLTIP_ROW_CLASS =
 const TOOLTIP_LABEL_CLASS = "min-w-0 whitespace-nowrap";
 const TOOLTIP_VALUE_CLASS = "text-right tabular-nums";
 
+const STUDY_TIME_SERIES: Array<{
+  key: StudyTimeSeriesKey;
+  label: string;
+  className: string;
+  textClassName: string;
+  getSeconds: (day: DailyStudyItem) => number;
+}> = [
+  {
+    key: "reading",
+    label: "Reading",
+    className: "bg-data-studyTime-reading",
+    textClassName: "text-data-studyTime-reading",
+    getSeconds: (day) => day.reading,
+  },
+  {
+    key: "sentence",
+    label: "Sentence",
+    className: "bg-data-studyTime-sentence",
+    textClassName: "text-data-studyTime-sentence",
+    getSeconds: (day) => day.sentence_study,
+  },
+  {
+    key: "visual",
+    label: "Visual",
+    className: "bg-data-studyTime-visual",
+    textClassName: "text-data-studyTime-visual",
+    getSeconds: (day) => day.visual_reading || 0,
+  },
+  {
+    key: "voice",
+    label: "Voice",
+    className: "bg-data-studyTime-voice",
+    textClassName: "text-data-studyTime-voice",
+    getSeconds: (day) => day.voice,
+  },
+  {
+    key: "review",
+    label: "Review",
+    className: "bg-data-studyTime-review",
+    textClassName: "text-data-studyTime-review",
+    getSeconds: (day) => day.review || 0,
+  },
+  {
+    key: "podcastNormal",
+    label: "Podcast Normal",
+    className: "bg-data-studyTime-podcast",
+    textClassName: "text-data-studyTime-podcast",
+    getSeconds: getPodcastNormalSeconds,
+  },
+  {
+    key: "podcastIntensive",
+    label: "Podcast Intensive",
+    className: "bg-data-studyTime-podcastIntensive",
+    textClassName: "text-data-studyTime-podcastIntensive",
+    getSeconds: getPodcastIntensiveSeconds,
+  },
+];
+
 const StudyTimeTooltip = ({
   day,
   position,
+  hiddenSeries,
 }: {
   day: DailyStudyItem;
   position: StudyTimeTooltipState;
+  hiddenSeries: Set<StudyTimeSeriesKey>;
 }) => (
   <div
     aria-hidden="true"
@@ -75,50 +144,19 @@ const StudyTimeTooltip = ({
           </span>
         </div>
         <div className="h-px bg-border w-full" />
-        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-reading`}>
-          <span className={TOOLTIP_LABEL_CLASS}>Reading</span>
-          <span className={TOOLTIP_VALUE_CLASS}>
-            {Math.round(day.reading / 60)}m
-          </span>
-        </div>
-        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-sentence`}>
-          <span className={TOOLTIP_LABEL_CLASS}>Sentence</span>
-          <span className={TOOLTIP_VALUE_CLASS}>
-            {Math.round(day.sentence_study / 60)}m
-          </span>
-        </div>
-        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-visual`}>
-          <span className={TOOLTIP_LABEL_CLASS}>Visual</span>
-          <span className={TOOLTIP_VALUE_CLASS}>
-            {Math.round((day.visual_reading || 0) / 60)}m
-          </span>
-        </div>
-        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-voice`}>
-          <span className={TOOLTIP_LABEL_CLASS}>Voice</span>
-          <span className={TOOLTIP_VALUE_CLASS}>
-            {Math.round(day.voice / 60)}m
-          </span>
-        </div>
-        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-review`}>
-          <span className={TOOLTIP_LABEL_CLASS}>Review</span>
-          <span className={TOOLTIP_VALUE_CLASS}>
-            {Math.round((day.review || 0) / 60)}m
-          </span>
-        </div>
-        <div className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-podcast`}>
-          <span className={TOOLTIP_LABEL_CLASS}>Podcast Normal</span>
-          <span className={TOOLTIP_VALUE_CLASS}>
-            {Math.round(getPodcastNormalSeconds(day) / 60)}m
-          </span>
-        </div>
-        <div
-          className={`${TOOLTIP_ROW_CLASS} text-data-studyTime-podcastIntensive`}
-        >
-          <span className={TOOLTIP_LABEL_CLASS}>Podcast Intensive</span>
-          <span className={TOOLTIP_VALUE_CLASS}>
-            {Math.round(getPodcastIntensiveSeconds(day) / 60)}m
-          </span>
-        </div>
+        {STUDY_TIME_SERIES.filter((series) => !hiddenSeries.has(series.key)).map(
+          (series) => (
+            <div
+              key={series.key}
+              className={`${TOOLTIP_ROW_CLASS} ${series.textClassName}`}
+            >
+              <span className={TOOLTIP_LABEL_CLASS}>{series.label}</span>
+              <span className={TOOLTIP_VALUE_CLASS}>
+                {Math.round(series.getSeconds(day) / 60)}m
+              </span>
+            </div>
+          ),
+        )}
       </div>
     </div>
   </div>
@@ -129,6 +167,9 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
   const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
   const [hoverTooltip, setHoverTooltip] =
     useState<StudyTimeTooltipState | null>(null);
+  const [hiddenSeries, setHiddenSeries] = useState<Set<StudyTimeSeriesKey>>(
+    () => new Set(),
+  );
 
   const maxTime = Math.max(...(dailyData || []).map((d) => d.total), 1);
   const minChartWidth = Math.max(320, (dailyData || []).length * 10);
@@ -202,6 +243,18 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
     });
   };
 
+  const toggleSeries = (key: StudyTimeSeriesKey) => {
+    setHiddenSeries((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
   return (
     <div className="space-y-6">
       <div className="relative pl-10">
@@ -245,44 +298,17 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                     className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
                     style={{ height: `${barHeight}%` }}
                   >
-                    <div
-                      className="w-full bg-data-studyTime-reading"
-                      style={{ height: `${(d.reading / safeTotal) * 100}%` }}
-                    ></div>
-                    <div
-                      className="w-full bg-data-studyTime-sentence"
-                      style={{
-                        height: `${(d.sentence_study / safeTotal) * 100}%`,
-                      }}
-                    ></div>
-                    <div
-                      className="w-full bg-data-studyTime-visual"
-                      style={{
-                        height: `${((d.visual_reading || 0) / safeTotal) * 100}%`,
-                      }}
-                    ></div>
-                    <div
-                      className="w-full bg-data-studyTime-voice"
-                      style={{ height: `${(d.voice / safeTotal) * 100}%` }}
-                    ></div>
-                    <div
-                      className="w-full bg-data-studyTime-review"
-                      style={{
-                        height: `${((d.review || 0) / safeTotal) * 100}%`,
-                      }}
-                    ></div>
-                    <div
-                      className="w-full bg-data-studyTime-podcast"
-                      style={{
-                        height: `${(getPodcastNormalSeconds(d) / safeTotal) * 100}%`,
-                      }}
-                    ></div>
-                    <div
-                      className="w-full bg-data-studyTime-podcastIntensive"
-                      style={{
-                        height: `${(getPodcastIntensiveSeconds(d) / safeTotal) * 100}%`,
-                      }}
-                    ></div>
+                    {STUDY_TIME_SERIES.map((series) => (
+                      <div
+                        key={series.key}
+                        className={`w-full ${series.className}`}
+                        style={{
+                          height: hiddenSeries.has(series.key)
+                            ? "0%"
+                            : `${(series.getSeconds(d) / safeTotal) * 100}%`,
+                        }}
+                      />
+                    ))}
                   </div>
 
                   {/* Hover Highlight Overlay */}
@@ -294,7 +320,11 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
         </div>
         {hoverDay && hoverTooltip && typeof document !== "undefined"
           ? createPortal(
-              <StudyTimeTooltip day={hoverDay} position={hoverTooltip} />,
+              <StudyTimeTooltip
+                day={hoverDay}
+                position={hoverTooltip}
+                hiddenSeries={hiddenSeries}
+              />,
               document.body,
             )
           : null}
@@ -311,82 +341,41 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
             </span>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono">
-            <div className="flex items-center justify-between text-data-studyTime-reading">
-              <span>Reading</span>
-              <span>{Math.round(activeDay.reading / 60)}m</span>
-            </div>
-            <div className="flex items-center justify-between text-data-studyTime-sentence">
-              <span>Sentence</span>
-              <span>{Math.round(activeDay.sentence_study / 60)}m</span>
-            </div>
-            <div className="flex items-center justify-between text-data-studyTime-visual">
-              <span>Visual</span>
-              <span>{Math.round((activeDay.visual_reading || 0) / 60)}m</span>
-            </div>
-            <div className="flex items-center justify-between text-data-studyTime-voice">
-              <span>Voice</span>
-              <span>{Math.round(activeDay.voice / 60)}m</span>
-            </div>
-            <div className="flex items-center justify-between text-data-studyTime-review">
-              <span>Review</span>
-              <span>{Math.round((activeDay.review || 0) / 60)}m</span>
-            </div>
-            <div className="flex items-center justify-between text-data-studyTime-podcast">
-              <span>Podcast Normal</span>
-              <span>{Math.round(getPodcastNormalSeconds(activeDay) / 60)}m</span>
-            </div>
-            <div className="flex items-center justify-between text-data-studyTime-podcastIntensive">
-              <span>Podcast Intensive</span>
-              <span>
-                {Math.round(getPodcastIntensiveSeconds(activeDay) / 60)}m
-              </span>
-            </div>
+            {STUDY_TIME_SERIES.filter(
+              (series) => !hiddenSeries.has(series.key),
+            ).map((series) => (
+              <div
+                key={series.key}
+                className={`flex items-center justify-between ${series.textClassName}`}
+              >
+                <span>{series.label}</span>
+                <span>{Math.round(series.getSeconds(activeDay) / 60)}m</span>
+              </div>
+            ))}
           </div>
         </div>
       ) : null}
 
       {/* Legend */}
       <div className="flex flex-wrap gap-4 text-xs font-mono">
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-data-studyTime-reading"></div>
-          <span className="text-text-muted uppercase tracking-wide">
-            Reading
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-data-studyTime-sentence"></div>
-          <span className="text-text-muted uppercase tracking-wide">
-            Sentence
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-data-studyTime-visual"></div>
-          <span className="text-text-muted uppercase tracking-wide">
-            Visual
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-data-studyTime-voice"></div>
-          <span className="text-text-muted uppercase tracking-wide">Voice</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-data-studyTime-review"></div>
-          <span className="text-text-muted uppercase tracking-wide">
-            Review
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-data-studyTime-podcast"></div>
-          <span className="text-text-muted uppercase tracking-wide">
-            Podcast Normal
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-data-studyTime-podcastIntensive"></div>
-          <span className="text-text-muted uppercase tracking-wide">
-            Podcast Intensive
-          </span>
-        </div>
+        {STUDY_TIME_SERIES.map((series) => {
+          const hidden = hiddenSeries.has(series.key);
+          return (
+            <button
+              key={series.key}
+              type="button"
+              onClick={() => toggleSeries(series.key)}
+              aria-label={`${hidden ? "Show" : "Hide"} ${series.label}`}
+              aria-pressed={hidden}
+              className={`flex items-center gap-2 rounded-sm transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/60 ${hidden ? "opacity-45" : "opacity-100"}`}
+            >
+              <div className={`w-3 h-3 ${series.className}`} />
+              <span className="text-text-muted uppercase tracking-wide">
+                {series.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

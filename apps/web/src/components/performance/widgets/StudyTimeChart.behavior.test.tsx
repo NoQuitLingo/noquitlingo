@@ -66,4 +66,39 @@ describe("StudyTimeChart", () => {
     expect(tooltipLabel?.closest("div")).toHaveClass("gap-3");
     expect(tooltipValue).toHaveClass("tabular-nums");
   });
+
+  it("hides a study type when its legend item is clicked", () => {
+    const { container } = render(
+      <StudyTimeChart
+        dailyData={[
+          {
+            date: "2026-05-20",
+            total: 900,
+            reading: 300,
+            visual_reading: 120,
+            sentence_study: 180,
+            voice: 60,
+            review: 60,
+            podcast_normal: 60,
+            podcast_intensive: 120,
+          } as any,
+        ]}
+      />,
+    );
+
+    const readingSegment = container.querySelector(".bg-data-studyTime-reading");
+    expect(readingSegment).toHaveStyle({ height: "33.33333333333333%" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide Reading" }));
+
+    expect(readingSegment).toHaveStyle({ height: "0%" });
+    expect(screen.getByRole("button", { name: "Show Reading" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText("TOTAL 15m")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show Reading" })).toHaveClass(
+      "opacity-45",
+    );
+  });
 });

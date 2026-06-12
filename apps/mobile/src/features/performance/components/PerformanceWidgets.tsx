@@ -49,6 +49,15 @@ export interface PodcastChannelEntry {
   total_minutes: number;
 }
 
+type StudyTimeSeriesKey =
+  | "reading"
+  | "sentence"
+  | "visual"
+  | "voice"
+  | "review"
+  | "podcastNormal"
+  | "podcastIntensive";
+
 interface ActivityCell {
   date: string;
   count: number;
@@ -133,6 +142,56 @@ const getPodcastNormalSeconds = (day: DailyStudyEntry) =>
 const getPodcastIntensiveSeconds = (day: DailyStudyEntry) =>
   day.podcast_intensive ?? 0;
 
+const STUDY_TIME_SERIES: Array<{
+  key: StudyTimeSeriesKey;
+  label: string;
+  color: string;
+  getSeconds: (day: DailyStudyEntry) => number;
+}> = [
+  {
+    key: "reading",
+    label: "Reading",
+    color: CHART_COLORS.reading,
+    getSeconds: (day) => day.reading,
+  },
+  {
+    key: "sentence",
+    label: "Sentence",
+    color: CHART_COLORS.sentence,
+    getSeconds: (day) => day.sentence_study,
+  },
+  {
+    key: "visual",
+    label: "Visual",
+    color: CHART_COLORS.visual,
+    getSeconds: (day) => day.visual_reading || 0,
+  },
+  {
+    key: "voice",
+    label: "Voice",
+    color: CHART_COLORS.voice,
+    getSeconds: (day) => day.voice,
+  },
+  {
+    key: "review",
+    label: "Review",
+    color: CHART_COLORS.review,
+    getSeconds: (day) => day.review || 0,
+  },
+  {
+    key: "podcastNormal",
+    label: "Podcast Normal",
+    color: CHART_COLORS.podcast,
+    getSeconds: getPodcastNormalSeconds,
+  },
+  {
+    key: "podcastIntensive",
+    label: "Podcast Intensive",
+    color: CHART_COLORS.podcastIntensive,
+    getSeconds: getPodcastIntensiveSeconds,
+  },
+];
+
 const getContributionLevel = (totalSeconds: number): 0 | 1 | 2 | 3 | 4 => {
   const minutes = Math.max(0, Math.round(totalSeconds / 60));
   if (minutes <= 0) return 0;
@@ -183,6 +242,9 @@ export const DailyTrendChart = ({
   const scrollRef = useRef<ScrollView | null>(null);
   const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [hiddenSeries, setHiddenSeries] = useState<Set<StudyTimeSeriesKey>>(
+    () => new Set(),
+  );
 
   const sortedData = useMemo(
     () => [...dailyData].sort((a, b) => a.date.localeCompare(b.date)),
@@ -228,6 +290,18 @@ export const DailyTrendChart = ({
     activeBarIndex !== null && activeBarIndex < sortedData.length
       ? sortedData[activeBarIndex]
       : null;
+
+  const toggleSeries = (key: StudyTimeSeriesKey) => {
+    setHiddenSeries((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
 
   return (
     <View>
@@ -281,57 +355,29 @@ export const DailyTrendChart = ({
                   accessibilityLabel={`View study details for ${d.label || d.date}`}
                 >
                   <View
+                    testID="daily-trend-segment-stack"
                     className="w-full overflow-hidden rounded-t-sm"
                     style={{
                       height: `${barHeight}%`,
+                      justifyContent: "flex-end",
                       borderWidth: 1,
                       borderColor: active
                         ? colorTokens.status.info
                         : "transparent",
                     }}
                   >
-                    <View
-                      style={{
-                        height: `${(d.reading / safeTotal) * 100}%`,
-                        backgroundColor: CHART_COLORS.reading,
-                      }}
-                    />
-                    <View
-                      style={{
-                        height: `${(d.sentence_study / safeTotal) * 100}%`,
-                        backgroundColor: CHART_COLORS.sentence,
-                      }}
-                    />
-                    <View
-                      style={{
-                        height: `${((d.visual_reading || 0) / safeTotal) * 100}%`,
-                        backgroundColor: CHART_COLORS.visual,
-                      }}
-                    />
-                    <View
-                      style={{
-                        height: `${(d.voice / safeTotal) * 100}%`,
-                        backgroundColor: CHART_COLORS.voice,
-                      }}
-                    />
-                    <View
-                      style={{
-                        height: `${((d.review || 0) / safeTotal) * 100}%`,
-                        backgroundColor: CHART_COLORS.review,
-                      }}
-                    />
-                    <View
-                      style={{
-                        height: `${(getPodcastNormalSeconds(d) / safeTotal) * 100}%`,
-                        backgroundColor: CHART_COLORS.podcast,
-                      }}
-                    />
-                    <View
-                      style={{
-                        height: `${(getPodcastIntensiveSeconds(d) / safeTotal) * 100}%`,
-                        backgroundColor: CHART_COLORS.podcastIntensive,
-                      }}
-                    />
+                    {STUDY_TIME_SERIES.map((series) => (
+                      <View
+                        key={series.key}
+                        testID={`daily-trend-segment-${series.key}`}
+                        style={{
+                          height: hiddenSeries.has(series.key)
+                            ? "0%"
+                            : `${(series.getSeconds(d) / safeTotal) * 100}%`,
+                          backgroundColor: series.color,
+                        }}
+                      />
+                    ))}
                   </View>
                 </TouchableOpacity>
               );
@@ -354,32 +400,18 @@ export const DailyTrendChart = ({
             </Text>
           </View>
           <View className="flex-row flex-wrap justify-between">
-            {[
-              ["Reading", activeDay.reading, CHART_COLORS.reading],
-              ["Sentence", activeDay.sentence_study, CHART_COLORS.sentence],
-              ["Voice", activeDay.voice, CHART_COLORS.voice],
-              ["Visual", activeDay.visual_reading || 0, CHART_COLORS.visual],
-              ["Review", activeDay.review || 0, CHART_COLORS.review],
-              [
-                "Podcast Normal",
-                getPodcastNormalSeconds(activeDay),
-                CHART_COLORS.podcast,
-              ],
-              [
-                "Podcast Intensive",
-                getPodcastIntensiveSeconds(activeDay),
-                CHART_COLORS.podcastIntensive,
-              ],
-            ].map(([label, seconds, color]) => (
+            {STUDY_TIME_SERIES.filter(
+              (series) => !hiddenSeries.has(series.key),
+            ).map((series) => (
               <View
-                key={String(label)}
+                key={series.key}
                 className="w-[48%] flex-row items-center justify-between mb-1"
               >
-                <Text className="text-[11px]" style={{ color: String(color) }}>
-                  {label}
+                <Text className="text-[11px]" style={{ color: series.color }}>
+                  {series.label}
                 </Text>
-                <Text className="text-[11px]" style={{ color: String(color) }}>
-                  {Math.round(Number(seconds) / 60)}m
+                <Text className="text-[11px]" style={{ color: series.color }}>
+                  {Math.round(series.getSeconds(activeDay) / 60)}m
                 </Text>
               </View>
             ))}
@@ -388,25 +420,29 @@ export const DailyTrendChart = ({
       ) : null}
 
       <View className="mt-3 flex-row flex-wrap gap-3">
-        {[
-          { label: "Reading", color: CHART_COLORS.reading },
-          { label: "Sentence", color: CHART_COLORS.sentence },
-          { label: "Visual", color: CHART_COLORS.visual },
-          { label: "Voice", color: CHART_COLORS.voice },
-          { label: "Review", color: CHART_COLORS.review },
-          { label: "Podcast Normal", color: CHART_COLORS.podcast },
-          { label: "Podcast Intensive", color: CHART_COLORS.podcastIntensive },
-        ].map((legend) => (
-          <View key={legend.label} className="flex-row items-center gap-1.5">
-            <View
-              className="w-3 h-3 rounded-sm"
-              style={{ backgroundColor: legend.color }}
-            />
-            <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wide">
-              {legend.label}
-            </Text>
-          </View>
-        ))}
+        {STUDY_TIME_SERIES.map((legend) => {
+          const hidden = hiddenSeries.has(legend.key);
+          return (
+            <TouchableOpacity
+              key={legend.key}
+              className="flex-row items-center gap-1.5"
+              onPress={() => toggleSeries(legend.key)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={`${hidden ? "Show" : "Hide"} ${legend.label}`}
+              accessibilityState={{ selected: hidden }}
+              style={{ opacity: hidden ? 0.45 : 1 }}
+            >
+              <View
+                className="w-3 h-3 rounded-sm"
+                style={{ backgroundColor: legend.color }}
+              />
+              <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wide">
+                {legend.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
