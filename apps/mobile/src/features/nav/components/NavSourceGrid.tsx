@@ -15,6 +15,7 @@ import { CoverCard } from "../../../components/nav/NavCards";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import {
   coverOverlayActionIconColor,
+  coverOverlayActionIconSize,
   coverOverlayActionStyles,
 } from "../../sources/coverOverlayActionStyles";
 import type { MobileSourceCardRenderer } from "../collectionRenderers";
@@ -220,7 +221,10 @@ const SourceGridCard = memo(function SourceGridCard({
                 onPress={toggleCoverActions}
                 style={styles.coverActionMenuButton}
               >
-                <MoreHorizontal size={15} color={coverOverlayActionIconColor} />
+                <MoreHorizontal
+                  size={coverOverlayActionIconSize}
+                  color={coverOverlayActionIconColor}
+                />
               </TouchableOpacity>
               {coverActions}
             </View>
@@ -232,7 +236,10 @@ const SourceGridCard = memo(function SourceGridCard({
               onPress={toggleCoverActions}
               style={styles.coverActionButton}
             >
-              <MoreHorizontal size={16} color={coverOverlayActionIconColor} />
+              <MoreHorizontal
+                size={coverOverlayActionIconSize}
+                color={coverOverlayActionIconColor}
+              />
             </TouchableOpacity>
           )
         ) : null}

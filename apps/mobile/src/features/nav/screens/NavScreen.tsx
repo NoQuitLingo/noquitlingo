@@ -106,6 +106,7 @@ import {
 } from "../../visual-reading/comicOcrJobState";
 import {
   coverOverlayActionIconColor,
+  coverOverlayActionIconSize,
   coverOverlayActionStyles,
 } from "../../sources/coverOverlayActionStyles";
 
@@ -126,7 +127,6 @@ const navScreenStyles = StyleSheet.create({
   },
   sourceCoverActionButton: {
     ...coverOverlayActionStyles.actionButton,
-    ...coverOverlayActionStyles.actionButtonSmall,
   },
   sourceCoverStatusBadge: {
     backgroundColor: colorTokens.surface.card,
@@ -949,7 +949,10 @@ export default function NavScreen() {
           {isBusy ? (
             <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
           ) : (
-            <ScanText size={15} color={coverOverlayActionIconColor} />
+            <ScanText
+              size={coverOverlayActionIconSize}
+              color={coverOverlayActionIconColor}
+            />
           )}
         </TouchableOpacity>
       );

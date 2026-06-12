@@ -25,6 +25,10 @@ import {
   Trash2,
 } from "lucide-react-native";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
+import {
+  coverOverlayActionIconColor,
+  coverOverlayActionIconSize,
+} from "../coverOverlayActionStyles";
 import { resolveSourceShelfCoverUrl } from "../sourceCoverUrl";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import {
@@ -332,9 +336,15 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                     color={colorTokens.action.infoBg}
                   />
                 ) : download?.status === "completed" ? (
-                  <Check size={16} color={colorTokens.status.success} />
+                  <Check
+                    size={coverOverlayActionIconSize}
+                    color={colorTokens.status.success}
+                  />
                 ) : (
-                  <Download size={15} color={colorTokens.text.inverse} />
+                  <Download
+                    size={coverOverlayActionIconSize}
+                    color={coverOverlayActionIconColor}
+                  />
                 )}
               </TouchableOpacity>
 
@@ -342,7 +352,10 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                 style={styles.libraryMenuButton}
                 onPress={() => onToggleDownloadMenu(item.item_db_id)}
               >
-                <MoreHorizontal size={15} color={colorTokens.text.inverse} />
+                <MoreHorizontal
+                  size={coverOverlayActionIconSize}
+                  color={coverOverlayActionIconColor}
+                />
               </TouchableOpacity>
             </View>
 

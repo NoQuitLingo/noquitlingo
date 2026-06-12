@@ -16,6 +16,7 @@ import { PodcastArtworkImage } from "../podcast/PodcastArtworkImage";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import {
   coverOverlayActionIconColor,
+  coverOverlayActionIconSize,
   coverOverlayActionStyles,
 } from "./coverOverlayActionStyles";
 
@@ -413,13 +414,19 @@ export default function PodcastSourceLibraryPanel({
                     >
                       {isSubscribing ? (
                         <Loader2
-                          size={14}
+                          size={coverOverlayActionIconSize}
                           color={colorTokens.action.infoBg}
                         />
                       ) : subscribed ? (
-                        <Check size={14} color={colorTokens.status.success} />
+                        <Check
+                          size={coverOverlayActionIconSize}
+                          color={colorTokens.status.success}
+                        />
                       ) : (
-                        <Plus size={14} color={coverOverlayActionIconColor} />
+                        <Plus
+                          size={coverOverlayActionIconSize}
+                          color={coverOverlayActionIconColor}
+                        />
                       )}
                     </TouchableOpacity>
                     </View>

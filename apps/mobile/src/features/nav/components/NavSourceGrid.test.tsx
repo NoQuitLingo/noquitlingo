@@ -128,7 +128,9 @@ describe("NavSourceGrid virtualization contract", () => {
       borderRadius: 999,
       borderWidth: 1,
     });
-    expect(actionButton.findByProps({ color: colorTokens.text.inverse })).toBeTruthy();
+    expect(
+      actionButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+    ).toBeTruthy();
 
     fireEvent.press(actionButton);
 
@@ -146,6 +148,8 @@ describe("NavSourceGrid virtualization contract", () => {
       borderRadius: 999,
       borderWidth: 1,
     });
-    expect(closeButton.findByProps({ color: colorTokens.text.inverse })).toBeTruthy();
+    expect(
+      closeButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+    ).toBeTruthy();
   });
 });

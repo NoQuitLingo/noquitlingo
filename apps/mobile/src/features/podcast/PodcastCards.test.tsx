@@ -153,7 +153,9 @@ describe("LibraryFeedCard cover actions", () => {
       borderRadius: 999,
       borderWidth: 1,
     });
-    expect(optionsButton.findByProps({ color: colorTokens.text.inverse })).toBeTruthy();
+    expect(
+      optionsButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+    ).toBeTruthy();
 
     fireEvent.press(optionsButton, { stopPropagation: vi.fn() });
 
@@ -173,5 +175,13 @@ describe("LibraryFeedCard cover actions", () => {
       borderRadius: 999,
       borderWidth: 1,
     });
+    expect(
+      closeButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByLabelText("Unsubscribe from Library Podcast")
+        .findByProps({ color: colorTokens.text.inverse, size: 16 }),
+    ).toBeTruthy();
   });
 });

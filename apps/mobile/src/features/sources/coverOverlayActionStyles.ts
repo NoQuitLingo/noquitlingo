@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 
 export const coverOverlayActionIconColor = colorTokens.text.inverse;
+export const coverOverlayActionIconSize = 16;
 
 export const coverOverlayActionStyles = StyleSheet.create({
   actionButton: {

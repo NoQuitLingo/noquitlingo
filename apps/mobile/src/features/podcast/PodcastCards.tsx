@@ -10,6 +10,7 @@ import { statusToViewStyle } from "../../styles/status";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
   coverOverlayActionIconColor,
+  coverOverlayActionIconSize,
   coverOverlayActionStyles,
 } from "../sources/coverOverlayActionStyles";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
@@ -162,7 +163,10 @@ export function LibraryFeedCard({
               accessibilityLabel={`Close podcast options for ${item.title}`}
               style={styles.libraryCoverActionButton}
             >
-              <MoreHorizontal size={16} color={coverOverlayActionIconColor} />
+              <MoreHorizontal
+                size={coverOverlayActionIconSize}
+                color={coverOverlayActionIconColor}
+              />
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.85}
@@ -174,7 +178,10 @@ export function LibraryFeedCard({
               accessibilityLabel={`Unsubscribe from ${item.title}`}
               style={styles.libraryCoverActionButton}
             >
-              <Trash2 size={16} color={colorTokens.status.error} />
+              <Trash2
+                size={coverOverlayActionIconSize}
+                color={coverOverlayActionIconColor}
+              />
             </TouchableOpacity>
           </View>
         ) : onUnsubscribePress ? (
@@ -188,7 +195,10 @@ export function LibraryFeedCard({
             }}
             accessibilityLabel={`Podcast options for ${item.title}`}
           >
-            <MoreHorizontal size={16} color={coverOverlayActionIconColor} />
+            <MoreHorizontal
+              size={coverOverlayActionIconSize}
+              color={coverOverlayActionIconColor}
+            />
           </TouchableOpacity>
         ) : null}
       </View>
