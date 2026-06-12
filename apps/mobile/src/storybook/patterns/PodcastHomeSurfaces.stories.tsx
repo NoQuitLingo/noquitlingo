@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
+import { ChevronDown, ChevronRight } from "lucide-react-native";
 
 import {
   PodcastHomeActiveDownloadRow,
@@ -10,6 +11,7 @@ import {
   type PodcastHomeContinueItem,
 } from "../../features/podcast/PodcastHomeSurfaces";
 import { SurfaceCard } from "../../components/ui";
+import { colorTokens } from "../../styles/tokens";
 
 const meta = {
   title: "Patterns/Mobile/Podcast Home Surfaces",
@@ -20,6 +22,23 @@ export default meta;
 const noop = () => {};
 const localArtworkDataUri =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l7T7NwAAAABJRU5ErkJggg==";
+
+const favoriteGroups = [
+  {
+    id: 1,
+    title: "Clear Speech Lab",
+    count: 4,
+    collapsed: false,
+    episodes: ["Weak forms inside everyday questions", "Shadowing consonant linking"],
+  },
+  {
+    id: 2,
+    title: "WorkLife English",
+    count: 3,
+    collapsed: true,
+    episodes: ["Collapsed hidden row"],
+  },
+];
 
 const continueItems: PodcastHomeContinueItem[] = [
   {
@@ -121,6 +140,47 @@ export const FavoriteEpisodeRows = {
         onOpenIntensive={noop}
         onToggleDownload={noop}
       />
+    </SurfaceCard>
+  ),
+};
+
+export const FavoriteChannelGroups = {
+  render: () => (
+    <SurfaceCard variant="default" className="gap-3 p-4">
+      <Text className="text-text-primary text-base font-bold">Grouped favorites</Text>
+      {favoriteGroups.map((group) => (
+        <View key={group.id} className="gap-2">
+          <TouchableOpacity
+            className="flex-row items-center justify-between rounded-xl border border-border-default bg-surface-card px-4 py-3"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: !group.collapsed }}
+          >
+            <View className="min-w-0 flex-1 flex-row items-center gap-2">
+              {group.collapsed ? (
+                <ChevronRight size={16} color={colorTokens.text.secondary} />
+              ) : (
+                <ChevronDown size={16} color={colorTokens.text.secondary} />
+              )}
+              <Text className="text-text-primary flex-shrink text-sm font-bold" numberOfLines={1}>
+                {group.title}
+              </Text>
+            </View>
+            <Text className="text-text-muted text-xs">{group.count} favorites</Text>
+          </TouchableOpacity>
+          {!group.collapsed
+            ? group.episodes.map((title) => (
+                <View
+                  key={title}
+                  className="rounded-xl border border-border-default bg-surface-raised px-4 py-3"
+                >
+                  <Text className="text-text-secondary text-sm" numberOfLines={1}>
+                    {title}
+                  </Text>
+                </View>
+              ))
+            : null}
+        </View>
+      ))}
     </SurfaceCard>
   ),
 };

@@ -18,20 +18,21 @@ Storybook is intentionally biased toward standalone, presentational, and fixture
 Current Web coverage includes:
 
 - Foundations: generated token matrix and typography.
-- Components: UI controls, surfaces, podcast cover/swipe controls, podcast episode list states, AUI learning cards.
-- Patterns: source cards, nav/source subscription chrome, reading source/detail panels, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets, audiobook/comic player shells, auth entry states, library collection cards, and podcast list shell states.
+- Components: UI controls, surfaces, cover overlay action states, podcast cover/swipe controls, podcast episode list states, AUI learning cards.
+- Patterns: source cards, nav/source subscription chrome, reading source/detail panels, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards, podcast grouped favorites, and podcast list shell states.
 
 Current Mobile coverage includes:
 
 - Foundations: generated RN colors, spacing, radius, surfaces, status, and shadows.
-- Components: mobile surfaces/controls, collocation level switch, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
-- Patterns: learning cards, source subscription/discovery/shelf states, native reading sentence highlights, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC sheets, review hub cards, podcast home/playlists/review states, audiobook library states, visual reading library cards, and nav home loading skeletons.
+- Components: mobile surfaces/controls, cover overlay action states, collocation level switch, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
+- Patterns: learning cards, source subscription/discovery/shelf states, native reading sentence highlights, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC sheets, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, audiobook library states, visual reading library cards, and nav home loading skeletons.
 
 Known intentional gaps:
 
 - Web full `AppTopNav` is still not directly storied because it depends on private Auth context and router state. The extracted tab chrome is covered.
 - Web full auth routes, podcast route views, audiobook library route, comic library route, and weak-points full route still need provider/API mocking or deeper presentational extraction. Current stories cover fixture-friendly entry/list/library surfaces first.
 - Mobile full `ReviewHubScreen`, `PodcastHomeScreen`, hooked dictionary/sentence inspector modals, and full visual-reading screens are store/router/API coupled. Extracted child cards/panels are covered first.
+- Mobile comic reader zoom and pan gestures need device or emulator verification because React Native Storybook is not a reliable surface for full-screen native gesture arbitration.
 - Mobile on-device Controls and Actions panels are disabled to avoid native package-size impact.
 
 ## Root Commands

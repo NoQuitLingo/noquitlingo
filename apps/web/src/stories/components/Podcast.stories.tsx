@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { tokens as generatedTokens } from "@lumoralingo/ui-tokens/generated/ts";
-import { Download, Heart, ListPlus } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Heart, ListPlus } from "lucide-react";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -100,6 +100,79 @@ const currentListItems: PodcastCurrentListItem[] = [
     },
   },
 ];
+
+const favoriteGroups = [
+  {
+    id: 50,
+    title: "Clear Speech Lab",
+    count: 4,
+    collapsed: false,
+    episodes: [
+      "Weak forms inside everyday questions",
+      "Shadowing: final consonants and linking",
+    ],
+  },
+  {
+    id: 51,
+    title: "WorkLife English",
+    count: 3,
+    collapsed: true,
+    episodes: ["Collapsed group hidden episode"],
+  },
+];
+
+function PodcastFavoriteGroupedRowsFixture() {
+  const [collapsedGroups, setCollapsedGroups] = useState(
+    () => new Set(favoriteGroups.filter((group) => group.collapsed).map((group) => group.id)),
+  );
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-border bg-surface-canvas p-4">
+      {favoriteGroups.map((group) => {
+        const collapsed = collapsedGroups.has(group.id);
+        return (
+          <div key={group.id} className="space-y-2">
+            <button
+              type="button"
+              aria-expanded={!collapsed}
+              onClick={() =>
+                setCollapsedGroups((current) => {
+                  const next = new Set(current);
+                  if (next.has(group.id)) next.delete(group.id);
+                  else next.add(group.id);
+                  return next;
+                })
+              }
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-left text-sm text-text-primary transition hover:bg-surface-raised"
+            >
+              <span className="min-w-0 flex items-center gap-2">
+                {collapsed ? (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary" />
+                )}
+                <span className="truncate">{group.title}</span>
+              </span>
+              <span className="shrink-0 text-xs text-text-secondary">
+                {group.count} favorites
+              </span>
+            </button>
+            {!collapsed
+              ? group.episodes.map((title) => (
+                  <div
+                    key={title}
+                    className="rounded-xl border border-border bg-surface-card px-4 py-3 text-sm text-text-secondary"
+                  >
+                    {title}
+                  </div>
+                ))
+              : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const basePlayerBarProps: PlayerBarSurfaceProps = {
   pathname: "/podcast/feed/50",
@@ -512,6 +585,17 @@ export const CurrentPodcastListPanelStates: Story = {
       </div>
     );
   },
+};
+
+export const FavoriteGroupedRows: Story = {
+  render: () => (
+    <StorySection
+      title="Favorite Channel Groups"
+      description="Grouped favorites header states for expanded and collapsed podcast channels."
+    >
+      <PodcastFavoriteGroupedRowsFixture />
+    </StorySection>
+  ),
 };
 
 export const PlayerBarLiveCaptions: Story = {

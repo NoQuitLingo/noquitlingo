@@ -159,6 +159,19 @@ export const DailyTrendPopulated = {
   ),
 };
 
+export const DailyTrendLegendToggles = {
+  render: () => (
+    <StoryScroll>
+      <SectionCard
+        title="Learning Trends"
+        icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+      >
+        <DailyTrendChart dailyData={dailyTrendData} />
+      </SectionCard>
+    </StoryScroll>
+  ),
+};
+
 export const DailyTrendEmpty = {
   render: () => (
     <StoryScroll>

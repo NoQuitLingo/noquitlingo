@@ -661,3 +661,16 @@ export const PerformanceWidgets: Story = {
     </StoryGrid>
   ),
 };
+
+export const StudyTimeLegendToggleStates: Story = {
+  render: () => (
+    <StorySection
+      title="Study Time Legend Toggles"
+      description="Interactive production chart state: click legend items to hide or restore each learning series."
+    >
+      <Card title="Study Time" icon={Clock}>
+        <StudyTimeChart dailyData={studyTimeData} />
+      </Card>
+    </StorySection>
+  ),
+};

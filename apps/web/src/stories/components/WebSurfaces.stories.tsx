@@ -1,5 +1,7 @@
 import { useState } from "react";
+import type React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Check, Download, Loader2, MoreHorizontal, RefreshCw, X } from "lucide-react";
 
 import {
   Button,
@@ -9,6 +11,12 @@ import {
   ToastProvider,
   useToast,
 } from "../../components/ui";
+import {
+  coverOverlayActionButtonBaseClass,
+  coverOverlayActionButtonClass,
+  coverOverlayActionMenuButtonClass,
+  coverOverlayActionStateClass,
+} from "../../views/shared/coverActionStyles";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
 const meta = {
@@ -75,6 +83,25 @@ function ToastPreview() {
   );
 }
 
+function CoverOverlayActionState({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-xl border border-border bg-surface-card p-3">
+      <span className="text-xs font-semibold text-text-secondary">{label}</span>
+      <button type="button" className={className} aria-label={label}>
+        {children}
+      </button>
+    </div>
+  );
+}
+
 export const CardsAndOverlays: Story = {
   render: () => (
     <ToastProvider>
@@ -111,6 +138,43 @@ export const CardsAndOverlays: Story = {
             <DialogPreview />
             <ToastPreview />
           </div>
+        </StorySection>
+        <StorySection
+          title="Cover Overlay Actions"
+          description="Shared cover action styles used by library, subscription, and visual-reading cards."
+        >
+          <StoryGrid>
+            <CoverOverlayActionState label="Default" className={coverOverlayActionButtonClass}>
+              <Download className="h-4 w-4" />
+            </CoverOverlayActionState>
+            <CoverOverlayActionState label="Menu" className={coverOverlayActionMenuButtonClass}>
+              <MoreHorizontal className="h-4 w-4" />
+            </CoverOverlayActionState>
+            <CoverOverlayActionState
+              label="Busy"
+              className={`${coverOverlayActionButtonBaseClass} ${coverOverlayActionStateClass.busy}`}
+            >
+              <Loader2 className="h-4 w-4 animate-spin" />
+            </CoverOverlayActionState>
+            <CoverOverlayActionState
+              label="Completed"
+              className={`${coverOverlayActionButtonBaseClass} ${coverOverlayActionStateClass.completed}`}
+            >
+              <Check className="h-4 w-4" />
+            </CoverOverlayActionState>
+            <CoverOverlayActionState
+              label="Retry"
+              className={`${coverOverlayActionButtonBaseClass} ${coverOverlayActionStateClass.retry}`}
+            >
+              <RefreshCw className="h-4 w-4" />
+            </CoverOverlayActionState>
+            <CoverOverlayActionState
+              label="Unavailable"
+              className={`${coverOverlayActionButtonBaseClass} ${coverOverlayActionStateClass.unavailable}`}
+            >
+              <X className="h-4 w-4" />
+            </CoverOverlayActionState>
+          </StoryGrid>
         </StorySection>
       </div>
     </ToastProvider>
