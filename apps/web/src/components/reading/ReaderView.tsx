@@ -162,6 +162,7 @@ const ReaderView = ({
     [article.metadata, article.sentence_count, blocksForDisplay],
   );
   const isPageReader = readerChromeState.readerMode === "page";
+  const reserveReviewChromeSpace = Boolean(reviewWorkspaceHeader);
   const resumeSentenceIndex = useMemo(
     () => getWebResumeSentenceIndex(article.metadata),
     [article.metadata],
@@ -1091,7 +1092,11 @@ const ReaderView = ({
           className={
             useVirtualRenderer
               ? "flex-1 min-h-0 overflow-hidden"
-              : "flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0"
+              : `flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0 ${
+                  reserveReviewChromeSpace
+                    ? "lg:pr-[21rem] xl:pr-[23rem]"
+                    : ""
+                }`
           }
         >
           {isPageReader ? (
@@ -1155,7 +1160,7 @@ const ReaderView = ({
               onWordClick={onWordClick}
               onSentenceClick={onSentenceClick}
               onImageClick={onImageClick}
-              reserveReviewChromeSpace={Boolean(reviewWorkspaceHeader)}
+              reserveReviewChromeSpace={reserveReviewChromeSpace}
             />
           ) : (
             <article className="max-w-2xl mx-auto pb-32">

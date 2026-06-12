@@ -1757,6 +1757,7 @@ const ReadingMode = () => {
           sourceType: selectedArticle?.source_type || "epub",
           sourceId: selectedArticle?.id || null,
         }}
+        reserveReviewSidebarSpace={isContentReviewMode}
       />
 
       {lightboxImage && (

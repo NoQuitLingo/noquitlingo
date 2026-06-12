@@ -125,4 +125,27 @@ describe("ReadingVirtualizedRenderer layout", () => {
     expect(html).toContain('class="h-full px-4"');
     expect(scrollerClass).not.toContain("px-4");
   });
+
+  it("reserves the fixed review sidebar rail outside the Virtuoso scroller", () => {
+    const html = renderToString(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:0"
+        title="Test Article"
+        filename="test.epub"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: ["A short sentence."] }]}
+        selectedWord={null}
+        onWordClick={() => undefined}
+        onImageClick={() => undefined}
+        reserveReviewChromeSpace
+      />,
+    );
+
+    const scrollerClass =
+      html.match(/data-testid="virtuoso-scroller" class="([^"]*)"/)?.[1] || "";
+
+    expect(html).toContain("lg:pr-[21rem]");
+    expect(html).toContain("xl:pr-[23rem]");
+    expect(scrollerClass).not.toContain("lg:pr-[21rem]");
+  });
 });

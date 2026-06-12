@@ -510,11 +510,11 @@ const ReadingVirtualizedRenderer = forwardRef<
 
   return (
     <div
-      className={`h-full px-4 ${
+      className={
         reserveReviewChromeSpace
-          ? "box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pr-[21rem] xl:pr-[23rem]"
-          : ""
-      }`}
+          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pr-[21rem] xl:pr-[23rem]"
+          : "h-full px-4"
+      }
     >
       <Virtuoso
         ref={virtuosoRef}

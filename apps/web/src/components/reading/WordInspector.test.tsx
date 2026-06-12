@@ -26,4 +26,13 @@ describe("WordInspector known-state action", () => {
 
     expect(html).toContain("z-[90]");
   });
+
+  it("can reserve the content review sidebar rail on desktop", () => {
+    const html = renderToString(
+      <WordInspector {...baseProps} reserveReviewSidebarSpace />,
+    );
+
+    expect(html).toContain("lg:pr-[calc(21rem+2rem)]");
+    expect(html).toContain("xl:pr-[calc(23rem+2rem)]");
+  });
 });

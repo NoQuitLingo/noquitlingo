@@ -3,6 +3,7 @@ import { BookOpen, Brain, Headphones } from "lucide-react-native";
 
 import {
   ReviewModeCard,
+  ReviewWorkspaceEmpty,
   type ReviewModeCardData,
 } from "../../features/review/screens/ReviewHubScreen";
 
@@ -12,61 +13,110 @@ const meta = {
 
 export default meta;
 
-const modes: ReviewModeCardData[] = [
+const sentenceMode: ReviewModeCardData = {
+  id: "sentence",
+  title: "Sentence Review",
+  eyebrow: "SM-2 Recall",
+  description:
+    "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
+  emptyTitle: "Sentence queue is clear",
+  emptyDescription:
+    "There are no due sentence cards right now. Switch to another review mode if it has work ready.",
+  dueCount: 14,
+  details: ["Ready", "Recall", "Audio"],
+  startLabel: "Continue sentence review",
+  fallbackLabel: "Open sentence review",
+  icon: Brain,
+  onStart: () => {},
+};
+
+const articleMode: ReviewModeCardData = {
+  id: "reading",
+  title: "Article Review",
+  eyebrow: "Content Review",
+  description:
+    "Revisit due articles in the existing Reading experience and collect unclear words or phrases for this session.",
+  emptyTitle: "Article queue is clear",
+  emptyDescription:
+    "No article review item is due. The next article will appear when its schedule is ready.",
+  dueCount: 2,
+  details: ["Ready", "Article", "Words"],
+  startLabel: "Continue article review",
+  fallbackLabel: "Stay in Article review",
+  clearActionLabel: "Open library",
+  icon: BookOpen,
+  onStart: () => {},
+};
+
+const podcastMode: ReviewModeCardData = {
+  id: "podcast",
+  title: "Podcast Review",
+  eyebrow: "Listening Review",
+  description:
+    "Continue the existing podcast review flow for enrolled episodes without changing playback or transcript behavior.",
+  emptyTitle: "Podcast queue is clear",
+  emptyDescription:
+    "No podcast episode is due. Podcast review will appear here when the current schedule is ready.",
+  dueCount: 0,
+  details: ["Ready", "Listen", "Transcript"],
+  startLabel: "Continue podcast review",
+  fallbackLabel: "Stay in Podcast review",
+  clearActionLabel: "Open podcasts",
+  icon: Headphones,
+  onStart: () => {},
+};
+
+const activeModes: ReviewModeCardData[] = [
+  sentenceMode,
+  articleMode,
+  podcastMode,
+];
+
+const allClearModes: ReviewModeCardData[] = [
   {
-    id: "sentence",
-    title: "Sentence Review",
-    shortTitle: "Sentence",
-    description: "Revisit sentence-level vocabulary, grammar, and highlighted weak points.",
-    dueCount: 14,
-    queueMeta: "14 due now",
-    queueMetaCompact: "14 due",
-    details: ["~5 min", "SM-2 queue", "mixed highlights"],
-    startLabel: "Start review",
-    secondaryLabel: "Settings",
-    secondaryText: "Tune review workload and highlight behavior.",
-    icon: Brain,
-    onStart: () => {},
-    onSecondary: () => {},
-  },
-  {
-    id: "reading",
-    title: "Reading Review",
-    shortTitle: "Reading",
-    description: "Return to completed chapters and review the content-level signal trail.",
-    dueCount: 2,
-    queueMeta: "2 due now",
-    queueMetaCompact: "2 due",
-    details: ["~10 min", "2 enrolled", "chapter recall"],
-    startLabel: "Review chapters",
-    secondaryLabel: "Library",
-    secondaryText: "Browse all reading sources and completion states.",
-    icon: BookOpen,
-    onStart: () => {},
-    onSecondary: () => {},
-  },
-  {
-    id: "podcast",
-    title: "Podcast Review",
-    shortTitle: "Podcast",
-    description: "Replay unclear marks from intensive listening sessions.",
+    ...sentenceMode,
     dueCount: 0,
-    queueMeta: "Nothing due now",
-    queueMetaCompact: "0 due",
-    details: ["Anytime", "manual enroll", "unclear marks"],
-    startLabel: "Open practice",
-    secondaryLabel: "Podcasts",
-    secondaryText: "Enroll podcast episodes after intensive listening.",
-    icon: Headphones,
-    onStart: () => {},
-    onSecondary: () => {},
+  },
+  {
+    ...articleMode,
+    dueCount: 0,
+  },
+  {
+    ...podcastMode,
+    dueCount: 0,
   },
 ];
+
+const activePodcastMode: ReviewModeCardData = {
+  ...podcastMode,
+  dueCount: 3,
+};
 
 export const ModeCardStates = {
   render: () => (
     <View className="gap-4">
-      {modes.map((mode) => (
+      {activeModes.map((mode) => (
+        <ReviewModeCard key={mode.id} mode={mode} />
+      ))}
+    </View>
+  ),
+};
+
+export const ActiveReviewModes = {
+  render: () => (
+    <View className="gap-4">
+      <ReviewModeCard mode={sentenceMode} />
+      <ReviewModeCard mode={articleMode} />
+      <ReviewModeCard mode={activePodcastMode} />
+    </View>
+  ),
+};
+
+export const EmptyReviewStates = {
+  render: () => (
+    <View className="gap-4">
+      <ReviewWorkspaceEmpty />
+      {allClearModes.map((mode) => (
         <ReviewModeCard key={mode.id} mode={mode} />
       ))}
     </View>

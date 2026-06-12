@@ -35,11 +35,8 @@ vi.mock("lucide-react-native", () => {
     ArrowRight: Icon,
     BookOpen: Icon,
     Brain: Icon,
-    Clock3: Icon,
+    CheckCircle2: Icon,
     Headphones: Icon,
-    PlayCircle: Icon,
-    RefreshCw: Icon,
-    Settings: Icon,
   };
 });
 
@@ -93,20 +90,22 @@ describe("ReviewHubScreen", () => {
     });
   });
 
-  it("renders a route-focused review hub aligned with web", async () => {
+  it("renders a native active-mode review hub aligned with web", async () => {
     renderWithProviders(<ReviewHubScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText("Choose a review mode")).toBeTruthy();
+      expect(screen.getByText("Sentence Review")).toBeTruthy();
     });
 
-    expect(screen.getByText("Queue overview")).toBeTruthy();
-    expect(screen.getByText("Sentence Review")).toBeTruthy();
-    expect(screen.getByText("Article Review")).toBeTruthy();
-    expect(screen.getByText("Podcast Review")).toBeTruthy();
-    expect(screen.getByText("Start sentence review")).toBeTruthy();
-    expect(screen.getByText("Start article review")).toBeTruthy();
-    expect(screen.getByText("Start podcast review")).toBeTruthy();
+    expect(screen.getByText("Sentence")).toBeTruthy();
+    expect(screen.getByText("Article")).toBeTruthy();
+    expect(screen.getByText("Podcast")).toBeTruthy();
+    expect(screen.getByText("2 due")).toBeTruthy();
+    expect(screen.getAllByText("1 due")).toHaveLength(2);
+    expect(screen.getByText("Review focus")).toBeTruthy();
+    expect(screen.getByText("Continue sentence review")).toBeTruthy();
+    expect(screen.queryByText("Choose a review mode")).toBeNull();
+    expect(screen.queryByText("Review settings")).toBeNull();
     expect(screen.queryByText("Sentence SM-2")).toBeNull();
     expect(screen.queryByText("Open Sentence Review")).toBeNull();
     expect(
@@ -118,21 +117,64 @@ describe("ReviewHubScreen", () => {
     renderWithProviders(<ReviewHubScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText("Start sentence review")).toBeTruthy();
+      expect(screen.getByText("Continue sentence review")).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByText("Review settings"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith("/(tabs)/settings");
-
-    fireEvent.press(screen.getByText("Start sentence review"));
+    fireEvent.press(screen.getByText("Continue sentence review"));
     expect(reviewHubMocks.push).toHaveBeenCalledWith("/review-queue");
 
-    fireEvent.press(screen.getByText("Start article review"));
+    fireEvent.press(screen.getByText("Article"));
+    fireEvent.press(screen.getByText("Continue article review"));
     expect(reviewHubMocks.push).toHaveBeenCalledWith(
       "/reading/epub%3Abook%3A0?review_item_id=12&review_mode=content_review",
     );
 
-    fireEvent.press(screen.getByText("Start podcast review"));
+    fireEvent.press(screen.getByText("Podcast"));
+    fireEvent.press(screen.getByText("Continue podcast review"));
     expect(reviewHubMocks.push).toHaveBeenCalledWith("/review/podcast/44");
+  });
+
+  it("shows one all-clear state instead of a random empty mode", async () => {
+    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
+    reviewHubMocks.getContentQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 0,
+      items: [],
+    });
+
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("No review items right now")).toBeTruthy();
+    });
+
+    expect(screen.getByText("All caught up")).toBeTruthy();
+    expect(screen.queryByText("Sentence queue is clear")).toBeNull();
+    expect(screen.queryByText("Article queue is clear")).toBeNull();
+    expect(screen.queryByText("Podcast queue is clear")).toBeNull();
+  });
+
+  it("keeps mode tabs available for clear Article and Podcast summaries", async () => {
+    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 1, items: [] });
+    reviewHubMocks.getContentQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 3,
+      items: [],
+    });
+
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue sentence review")).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText("Article"));
+
+    expect(screen.getByText("Article queue is clear")).toBeTruthy();
+    expect(screen.getByText("Open library")).toBeTruthy();
+    expect(screen.getByText("Nothing due for this mode")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Open library"));
+    expect(reviewHubMocks.push).toHaveBeenCalledWith("/reading");
   });
 });

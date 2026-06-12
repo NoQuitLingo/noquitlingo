@@ -5,9 +5,8 @@ import {
   ArrowRight,
   BookOpen,
   Brain,
-  Clock3,
+  CheckCircle2,
   Headphones,
-  Settings,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -62,19 +61,20 @@ type ReviewHubData = {
 export type ReviewModeCardData = {
   id: ReviewModeId;
   title: string;
-  shortTitle: string;
+  eyebrow: string;
   description: string;
+  emptyTitle: string;
+  emptyDescription: string;
   dueCount: number;
-  queueMeta: string;
-  queueMetaCompact: string;
   details: string[];
   startLabel: string;
-  secondaryLabel: string;
-  secondaryText: string;
+  fallbackLabel: string;
+  clearActionLabel?: string;
   icon: typeof Brain;
   onStart: () => void;
-  onSecondary: () => void;
 };
+
+const REVIEW_MODE_ORDER: ReviewModeId[] = ["sentence", "reading", "podcast"];
 
 const EMPTY_DATA: ReviewHubData = {
   sentence: { dueCount: 0, items: [] },
@@ -84,21 +84,8 @@ const EMPTY_DATA: ReviewHubData = {
 
 const ICON_COLOR = colorTokens.text.secondary;
 
-const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
-  `${count} ${count === 1 ? singular : plural}`;
-
-const formatDueLabel = (count: number) =>
-  count > 0 ? `${count} due now` : "Nothing due now";
-
-const formatDueCompactLabel = (count: number) =>
-  count > 0 ? `${count} due` : "0 due";
-
-const estimateReviewTime = (mode: ReviewModeId, dueCount: number) => {
-  if (dueCount <= 0) return "Anytime";
-  if (mode === "sentence") return `~${Math.max(5, Math.ceil(dueCount / 7))} min`;
-  if (mode === "reading") return `~${Math.max(10, Math.round(dueCount * 0.38))} min`;
-  return `~${Math.max(8, dueCount * 8)} min`;
-};
+const selectInitialMode = (data: ReviewHubData): ReviewModeId | null =>
+  REVIEW_MODE_ORDER.find((mode) => data[mode].dueCount > 0) || null;
 
 export default function ReviewHubScreen() {
   const router = useRouter();
@@ -106,6 +93,7 @@ export default function ReviewHubScreen() {
   const [data, setData] = useState<ReviewHubData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedMode, setSelectedMode] = useState<ReviewModeId | null>(null);
 
   useEffect(() => {
     trackScreenView("review_hub");
@@ -124,7 +112,7 @@ export default function ReviewHubScreen() {
         contentReviewApi.getQueue<ContentReviewHubItem>("podcast", 20),
       ]);
 
-      setData({
+      const nextData = {
         sentence: {
           dueCount: sentence.count || 0,
           items: sentence.items || [],
@@ -139,7 +127,10 @@ export default function ReviewHubScreen() {
           totalCount: podcast.total_count || 0,
           items: podcast.items || [],
         },
-      });
+      };
+
+      setData(nextData);
+      setSelectedMode((current) => current || selectInitialMode(nextData));
     } catch (err) {
       console.error("Failed to load mobile review hub", err);
       setError("Review queues could not be loaded.");
@@ -154,10 +145,6 @@ export default function ReviewHubScreen() {
 
   const openSentenceReview = useCallback(() => {
     router.push(mobileRoutes.reviewQueue() as never);
-  }, [router]);
-
-  const openSettings = useCallback(() => {
-    router.push(mobileRoutes.tabSettings() as never);
   }, [router]);
 
   const openReadingReview = useCallback(
@@ -184,7 +171,9 @@ export default function ReviewHubScreen() {
         router.push(mobileRoutes.podcastRoot() as never);
         return;
       }
-      router.push(`/review/podcast/${encodeURIComponent(String(item.id))}` as never);
+      router.push(
+        `/review/podcast/${encodeURIComponent(String(item.id))}` as never,
+      );
     },
     [router],
   );
@@ -197,71 +186,58 @@ export default function ReviewHubScreen() {
       {
         id: "sentence",
         title: "Sentence Review",
-        shortTitle: "Sentence",
-        description: "Practice due sentences with quick recall drills.",
+        eyebrow: "SM-2 Recall",
+        description:
+          "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
+        emptyTitle: "Sentence queue is clear",
+        emptyDescription:
+          "There are no due sentence cards right now. Switch to another review mode if it has work ready.",
         dueCount: data.sentence.dueCount,
-        queueMeta: pluralize(data.sentence.dueCount, "ready item"),
-        queueMetaCompact: `${data.sentence.dueCount} ready`,
-        details: [
-          `${estimateReviewTime("sentence", data.sentence.dueCount)} estimated`,
-          "Flashcard recall",
-        ],
-        startLabel: "Start sentence review",
-        secondaryLabel: "View queue",
-        secondaryText: "Fast recall drills",
+        details: ["Ready", "Recall", "Audio"],
+        startLabel: "Continue sentence review",
+        fallbackLabel: "Open sentence review",
         icon: Brain,
         onStart: openSentenceReview,
-        onSecondary: openSentenceReview,
       },
       {
         id: "reading",
         title: "Article Review",
-        shortTitle: "Article",
+        eyebrow: "Content Review",
         description:
-          "Revisit articles, highlights, vocabulary, and main ideas in context.",
+          "Revisit due articles in the existing Reading experience and collect unclear words or phrases for this session.",
+        emptyTitle: "Article queue is clear",
+        emptyDescription:
+          "No article review item is due. The next article will appear when its schedule is ready.",
         dueCount: data.reading.dueCount,
-        queueMeta: pluralize(data.reading.totalCount, "enrolled article"),
-        queueMetaCompact: `${data.reading.totalCount} enrolled`,
-        details: [
-          `${estimateReviewTime("reading", data.reading.dueCount)} estimated`,
-          pluralize(data.reading.totalCount, "enrolled article"),
-        ],
-        startLabel: "Start article review",
-        secondaryLabel: "Browse articles",
-        secondaryText: "Reading + comprehension",
+        details: ["Ready", "Article", "Words"],
+        startLabel: "Continue article review",
+        fallbackLabel: "Stay in Article review",
+        clearActionLabel: "Open library",
         icon: BookOpen,
         onStart: () => openReadingReview(firstReadingItem),
-        onSecondary: () => openReadingReview(),
       },
       {
         id: "podcast",
         title: "Podcast Review",
-        shortTitle: "Podcast",
+        eyebrow: "Listening Review",
         description:
-          "Replay audio segments, review transcripts, and practice listening recall.",
+          "Continue the existing podcast review flow for enrolled episodes without changing playback or transcript behavior.",
+        emptyTitle: "Podcast queue is clear",
+        emptyDescription:
+          "No podcast episode is due. Podcast review will appear here when the current schedule is ready.",
         dueCount: data.podcast.dueCount,
-        queueMeta: pluralize(data.podcast.totalCount, "enrolled episode"),
-        queueMetaCompact: `${data.podcast.totalCount} enrolled`,
-        details: [
-          `${estimateReviewTime("podcast", data.podcast.dueCount)} estimated`,
-          pluralize(data.podcast.totalCount, "enrolled episode"),
-        ],
-        startLabel: "Start podcast review",
-        secondaryLabel: "Browse podcasts",
-        secondaryText: "Listening + transcript",
+        details: ["Ready", "Listen", "Transcript"],
+        startLabel: "Continue podcast review",
+        fallbackLabel: "Stay in Podcast review",
+        clearActionLabel: "Open podcasts",
         icon: Headphones,
         onStart: () => openPodcastReview(firstPodcastItem),
-        onSecondary: () => openPodcastReview(),
       },
     ];
   }, [data, openPodcastReview, openReadingReview, openSentenceReview]);
 
   const totalDue = modeCards.reduce((sum, mode) => sum + mode.dueCount, 0);
-  const readyModeCount = modeCards.filter((mode) => mode.dueCount > 0).length;
-  const readySummary =
-    totalDue > 0
-      ? `You have ${pluralize(totalDue, "item")} ready across ${pluralize(readyModeCount, "review mode")}.`
-      : "No review queue is due right now.";
+  const activeMode = modeCards.find((mode) => mode.id === selectedMode) || null;
   const scrollBottomPadding = Math.max(insets.bottom + 112, 128);
 
   return (
@@ -274,75 +250,11 @@ export default function ReviewHubScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <SurfaceCard variant="glass" className="rounded-[32px] p-4">
-          <View className="flex-row items-center justify-between gap-3">
-            <Text className="text-sm font-bold text-action-primary-bg">Review</Text>
-            <Pressable
-              className="rounded-full border border-border-default bg-surface-canvas px-3 py-2 flex-row items-center"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={openSettings}
-            >
-              <Settings size={14} color={ICON_COLOR} />
-              <Text className="ml-1.5 text-xs font-bold text-text-secondary">
-                Review settings
-              </Text>
-            </Pressable>
-          </View>
-
-          <Text className="mt-3 text-2xl font-bold tracking-tight text-text-primary">
-            Choose a review mode
-          </Text>
-          <Text className="mt-2 text-sm leading-5 text-text-secondary">
-            Continue your learning queue. {readySummary}
-          </Text>
-
-          <View
-            className="mt-4 border-t border-border-default pt-4"
-            style={nativeWindFallbacks.borderTopDefault}
-          >
-            <View className="mb-2 flex-row items-center justify-between">
-              <Text className="text-sm font-bold text-text-primary">
-                Queue overview
-              </Text>
-              <Text className="text-xs text-text-muted">Due now by type</Text>
-            </View>
-            <View
-              className="overflow-hidden rounded-2xl border border-border-default bg-surface-canvas"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <View className="flex-row">
-                {modeCards.map((mode, index) => (
-                  <Pressable
-                    key={mode.id}
-                    className="min-w-0 flex-1 px-2 py-2"
-                    style={
-                      index < modeCards.length - 1
-                        ? reviewHubStyles.queueDivider
-                        : undefined
-                    }
-                    onPress={mode.onStart}
-                  >
-                    <Text
-                      className="text-center text-[11px] font-bold text-text-primary"
-                      numberOfLines={1}
-                    >
-                      {mode.shortTitle}
-                    </Text>
-                    <Text className="mt-1 text-center text-[11px] font-semibold text-text-secondary">
-                      {formatDueCompactLabel(mode.dueCount)}
-                    </Text>
-                    <Text
-                      className="mt-0.5 text-center text-[10px] text-text-muted"
-                      numberOfLines={1}
-                    >
-                      {mode.queueMetaCompact}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          </View>
-        </SurfaceCard>
+        <ReviewModeNavigator
+          modes={modeCards}
+          activeMode={selectedMode}
+          onSelect={setSelectedMode}
+        />
 
         {error ? (
           <View
@@ -361,87 +273,246 @@ export default function ReviewHubScreen() {
               Loading queues
             </Text>
           </View>
-        ) : (
-          <View className="mt-4 gap-4">
-            {modeCards.map((mode) => (
-              <ReviewModeCard key={mode.id} mode={mode} />
-            ))}
-          </View>
-        )}
+        ) : !error && totalDue === 0 ? (
+          <ReviewWorkspaceEmpty />
+        ) : !error && activeMode ? (
+          <ReviewModeCard mode={activeMode} />
+        ) : null}
       </ScrollView>
     </SafeScreen>
   );
 }
 
+function ReviewModeNavigator({
+  modes,
+  activeMode,
+  onSelect,
+}: {
+  modes: ReviewModeCardData[];
+  activeMode: ReviewModeId | null;
+  onSelect: (mode: ReviewModeId) => void;
+}) {
+  return (
+    <View
+      accessibilityRole="tablist"
+      className="overflow-hidden rounded-[28px] border border-border-default bg-surface-card"
+      style={nativeWindFallbacks.borderDefault}
+    >
+      <View className="flex-row">
+        {modes.map((mode, index) => {
+          const active = mode.id === activeMode;
+          return (
+            <Pressable
+              key={mode.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              className="min-w-0 flex-1 flex-row items-center justify-center gap-2 px-2 py-4"
+              style={
+                index < modes.length - 1
+                  ? reviewHubStyles.queueDivider
+                  : undefined
+              }
+              onPress={() => onSelect(mode.id)}
+            >
+              <View
+                className="h-7 w-7 items-center justify-center rounded-full border"
+                style={[
+                  nativeWindFallbacks.borderDefault,
+                  active
+                    ? reviewHubStyles.activeStep
+                    : reviewHubStyles.inactiveStep,
+                ]}
+              >
+                <Text
+                  className={
+                    active
+                      ? "text-xs font-bold text-text-inverse"
+                      : "text-xs font-bold text-text-secondary"
+                  }
+                >
+                  {index + 1}
+                </Text>
+              </View>
+              <View className="min-w-0">
+                <Text
+                  className="text-xs font-bold text-text-primary"
+                  numberOfLines={1}
+                >
+                  {mode.id === "reading"
+                    ? "Article"
+                    : mode.title.replace(" Review", "")}
+                </Text>
+                <Text
+                  className="mt-0.5 text-[11px] text-text-muted"
+                  numberOfLines={1}
+                >
+                  {mode.dueCount} due
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+export function ReviewWorkspaceEmpty() {
+  return (
+    <SurfaceCard
+      variant="glass"
+      className="mt-4 overflow-hidden rounded-[28px] p-5"
+    >
+      <View
+        className="flex-row items-center self-start rounded-full border border-border-default bg-surface-canvas px-3 py-1.5"
+        style={nativeWindFallbacks.borderDefault}
+      >
+        <CheckCircle2 size={14} color={ICON_COLOR} />
+        <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+          All caught up
+        </Text>
+      </View>
+      <Text className="mt-5 text-3xl font-bold tracking-tight text-text-primary">
+        No review items right now
+      </Text>
+      <Text className="mt-3 text-sm leading-6 text-text-secondary">
+        You've finished everything currently due. Come back later, or keep
+        learning from your sources.
+      </Text>
+      <View className="mt-8 items-center">
+        <View className="h-28 w-44 items-center justify-end rounded-t-full bg-surface-canvas">
+          <View
+            className="mb-4 h-24 w-16 rounded-lg border-2 border-border-default bg-surface-card px-3 py-4"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            {[0, 1, 2].map((item) => (
+              <View key={item} className="mb-3 flex-row items-center gap-2">
+                <Text className="text-xs text-text-muted">✓</Text>
+                <View className="h-px flex-1 bg-border-default" />
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
+      <View
+        className="mt-8 border-t border-border-default pt-5"
+        style={nativeWindFallbacks.borderTopDefault}
+      >
+        <Text className="text-[11px] font-bold uppercase tracking-widest text-text-muted">
+          Queue status
+        </Text>
+        <Text className="mt-4 text-4xl font-bold tracking-tight text-text-primary">
+          0
+        </Text>
+        <Text className="mt-1 text-sm text-text-secondary">due now</Text>
+      </View>
+    </SurfaceCard>
+  );
+}
+
 export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
   const Icon = mode.icon;
+  const hasDue = mode.dueCount > 0;
+  const title = hasDue ? mode.title : mode.emptyTitle;
+  const description = hasDue ? mode.description : mode.emptyDescription;
+  const buttonLabel = hasDue
+    ? mode.startLabel
+    : mode.clearActionLabel || mode.fallbackLabel;
 
   return (
     <View
-      className="overflow-hidden rounded-[32px] border border-border-default bg-surface-card"
+      className="mt-4 overflow-hidden rounded-[28px] border border-border-default bg-surface-card"
       style={nativeWindFallbacks.borderDefault}
     >
       <Pressable className="p-5" onPress={mode.onStart}>
         <View className="flex-row items-start justify-between gap-4">
           <View
-            className="h-12 w-12 items-center justify-center rounded-2xl border border-border-default bg-surface-canvas"
+            className="flex-row items-center rounded-full border border-border-default bg-surface-canvas px-3 py-1.5"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Icon size={20} color={ICON_COLOR} />
+            <Icon size={14} color={ICON_COLOR} />
+            <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+              {mode.eyebrow}
+            </Text>
           </View>
           <View
             className="rounded-full border border-border-default bg-surface-canvas px-3 py-1"
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-xs font-bold text-text-secondary">
-              {formatDueLabel(mode.dueCount)}
+              {hasDue ? "Session ready" : "Nothing due for this mode"}
             </Text>
           </View>
         </View>
 
-        <Text className="mt-5 text-2xl font-bold tracking-tight text-text-primary">
-          {mode.title}
+        <Text className="mt-6 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+          {hasDue ? "Review focus" : "Review schedule"}
+        </Text>
+        <Text className="mt-2 text-3xl font-bold tracking-tight text-text-primary">
+          {title}
         </Text>
         <Text className="mt-3 text-sm leading-5 text-text-secondary">
-          {mode.description}
+          {description}
         </Text>
 
-        <View className="mt-5 flex-row flex-wrap gap-2">
-          {mode.details.map((detail) => (
-            <View
-              key={detail}
-              className="flex-row items-center rounded-full border border-border-default bg-surface-canvas px-3 py-1.5"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Clock3 size={13} color={ICON_COLOR} />
-              <Text className="ml-1.5 text-xs font-semibold text-text-secondary">
-                {detail}
-              </Text>
-            </View>
-          ))}
+        <View className="mt-6 flex-row gap-2">
+          {(hasDue ? mode.details : ["Clear", "Learn", "Auto"]).map(
+            (detail, index) => (
+              <View
+                key={detail}
+                className="min-w-0 flex-1 rounded-2xl border border-border-default bg-surface-canvas px-3 py-3"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-text-muted">
+                  {index === 0
+                    ? "Status"
+                    : hasDue
+                      ? "Focus"
+                      : index === 1
+                        ? "Next step"
+                        : "Schedule"}
+                </Text>
+                <Text
+                  className="mt-1 text-sm font-bold text-text-primary"
+                  numberOfLines={1}
+                >
+                  {detail}
+                </Text>
+              </View>
+            ),
+          )}
         </View>
 
-        <View
-          className="mt-6 self-start rounded-full border border-border-default bg-surface-canvas px-4 py-2.5 flex-row items-center"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text className="text-sm font-bold text-text-primary">
-            {mode.startLabel}
+        <View className="mt-6 self-start rounded-full bg-text-primary px-5 py-3 flex-row items-center">
+          <Text className="text-sm font-bold text-text-inverse">
+            {buttonLabel}
           </Text>
-          <ArrowRight size={15} color={colorTokens.text.primary} style={reviewHubStyles.buttonIcon} />
+          <ArrowRight
+            size={15}
+            color={colorTokens.text.inverse}
+            style={reviewHubStyles.buttonIcon}
+          />
         </View>
       </Pressable>
 
       <View
-        className="border-t border-border-default px-5 py-3 flex-row items-center justify-between"
+        className="border-t border-border-default bg-surface-canvas px-5 py-4 flex-row items-center justify-between"
         style={nativeWindFallbacks.borderTopDefault}
       >
-        <Text className="text-xs text-text-secondary">{mode.secondaryText}</Text>
-        <Pressable onPress={mode.onSecondary}>
-          <Text className="text-xs font-bold text-text-primary">
-            {mode.secondaryLabel}
+        <View>
+          <Text className="text-[11px] font-bold uppercase tracking-widest text-text-muted">
+            Queue status
           </Text>
-        </Pressable>
+          <Text className="mt-2 text-3xl font-bold tracking-tight text-text-primary">
+            {mode.dueCount}
+          </Text>
+          <Text className="mt-1 text-sm text-text-secondary">due now</Text>
+        </View>
+        {!hasDue && mode.id !== "sentence" ? (
+          <Text className="max-w-[150px] text-right text-xs leading-5 text-text-secondary">
+            Next item will appear here when it is due.
+          </Text>
+        ) : null}
       </View>
     </View>
   );
@@ -454,6 +525,13 @@ const reviewHubStyles = StyleSheet.create({
   queueDivider: {
     borderRightColor: colorTokens.border.default,
     borderRightWidth: StyleSheet.hairlineWidth,
+  },
+  activeStep: {
+    backgroundColor: colorTokens.text.primary,
+    borderColor: colorTokens.text.primary,
+  },
+  inactiveStep: {
+    backgroundColor: colorTokens.surface.canvas,
   },
   scrollContent: {
     padding: 16,

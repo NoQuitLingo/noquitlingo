@@ -69,6 +69,7 @@ interface WordInspectorProps {
     sourceType?: string;
     sourceId?: string | null;
   };
+  reserveReviewSidebarSpace?: boolean;
 }
 
 const markdownComponents: Record<
@@ -134,6 +135,7 @@ const WordInspector = ({
   onGenerateImage = () => {},
   isWordKnown = false,
   lookupSourceMeta,
+  reserveReviewSidebarSpace = false,
 }: WordInspectorProps) => {
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const backgroundFetchKeyRef = useRef<string | null>(null);
@@ -340,7 +342,11 @@ const WordInspector = ({
 
   return (
     <div
-      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8`}
+      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8 ${
+        reserveReviewSidebarSpace
+          ? "lg:pr-[calc(21rem+2rem)] xl:pr-[calc(23rem+2rem)]"
+          : ""
+      }`}
     >
       {/* Backdrop for mobile only - blurred */}
       <div

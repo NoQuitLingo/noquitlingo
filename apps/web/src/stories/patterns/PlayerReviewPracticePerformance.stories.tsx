@@ -251,25 +251,72 @@ const reviewFixture = {
   },
 };
 
+const activeSentenceReviewFixture = {
+  sentence: reviewFixture.sentence,
+  reading: { dueCount: 0, totalCount: 4, items: [] },
+  podcast: { dueCount: 0, totalCount: 2, items: [] },
+};
+
+const activeArticleReviewFixture = {
+  sentence: { dueCount: 0, items: [] },
+  reading: reviewFixture.reading,
+  podcast: { dueCount: 0, totalCount: 2, items: [] },
+};
+
+const activePodcastReviewFixture = {
+  sentence: { dueCount: 0, items: [] },
+  reading: { dueCount: 0, totalCount: 4, items: [] },
+  podcast: reviewFixture.podcast,
+};
+
+const emptyReviewFixture = {
+  sentence: { dueCount: 0, items: [] },
+  reading: { dueCount: 0, totalCount: 0, items: [] },
+  podcast: { dueCount: 0, totalCount: 0, items: [] },
+};
+
+function ReviewHubStoryFrame({
+  initialEntry,
+  initialData,
+}: {
+  initialEntry: string;
+  initialData: ComponentProps<typeof ReviewHub>["initialData"];
+}) {
+  return (
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <ReviewHub initialData={initialData} showTopNav={false} />
+    </MemoryRouter>
+  );
+}
+
 export const ReviewHubStates: Story = {
   render: () => (
-    <MemoryRouter>
-      <div className="grid gap-5 xl:grid-cols-2">
-        <StorySection title="Mixed due queues">
-          <ReviewHub initialData={reviewFixture} showTopNav={false} />
-        </StorySection>
-        <StorySection title="Empty review queues">
-          <ReviewHub
-            initialData={{
-              sentence: { dueCount: 0, items: [] },
-              reading: { dueCount: 0, totalCount: 4, items: [] },
-              podcast: { dueCount: 0, totalCount: 2, items: [] },
-            }}
-            showTopNav={false}
-          />
-        </StorySection>
-      </div>
-    </MemoryRouter>
+    <div className="grid gap-5 xl:grid-cols-2">
+      <StorySection title="Active Sentence review">
+        <ReviewHubStoryFrame
+          initialEntry="/review?tab=sentence"
+          initialData={activeSentenceReviewFixture}
+        />
+      </StorySection>
+      <StorySection title="Active Article review">
+        <ReviewHubStoryFrame
+          initialEntry="/review?tab=reading"
+          initialData={activeArticleReviewFixture}
+        />
+      </StorySection>
+      <StorySection title="Active Podcast review">
+        <ReviewHubStoryFrame
+          initialEntry="/review?tab=podcast"
+          initialData={activePodcastReviewFixture}
+        />
+      </StorySection>
+      <StorySection title="All review queues empty">
+        <ReviewHubStoryFrame
+          initialEntry="/review"
+          initialData={emptyReviewFixture}
+        />
+      </StorySection>
+    </div>
   ),
 };
 
