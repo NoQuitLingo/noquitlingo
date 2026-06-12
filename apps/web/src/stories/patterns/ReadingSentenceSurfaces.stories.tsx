@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { SentenceBlock } from "../../components/content/shared/SentenceBlock";
 import type { Collocation } from "../../components/content/types";
 import ExplanationCard from "../../components/sentence-study/views/ExplanationCard";
-import { ReadingContentReviewPanel } from "../../components/reading/ReadingContentReviewPanel";
+import { ReadingContentReviewSidebar } from "../../components/reading/ReadingContentReviewSidebar";
 import { ReadingLookupPanel } from "../../components/reading/ReadingLookupPanel";
 import type { ReadingLookupItem } from "../../components/reading/markerMode";
 import { StoryGrid, StorySection } from "../storybook-layout";
@@ -136,7 +136,7 @@ export const ReadingLookupAndReviewPanels: Story = {
     <div className="relative min-h-[720px] overflow-hidden rounded-3xl bg-surface-canvas p-6">
       <StorySection
         title="Reading Floating Panels"
-        description="Desktop lookup rail, mobile sheet trigger, and content review panel states."
+        description="Desktop lookup rail, mobile sheet trigger, and content review sidebar states."
       >
         <p className="max-w-2xl text-sm leading-6 text-text-secondary">
           These components are fixed-position in the reading route, so this story uses a tall frame to verify layering and compact controls.
@@ -154,14 +154,20 @@ export const ReadingLookupAndReviewPanels: Story = {
         onOpenMobile={noop}
         onRemoveLookupItem={noop}
       />
-      <ReadingContentReviewPanel
+      <ReadingContentReviewSidebar
+        isMobileOpen={false}
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
         reviewSessionId={42}
         reviewSignalCount={7}
         title="Chapter 2 Review"
+        orderedLookupItems={lookupItems}
         onAbandon={noop}
+        onClearAll={noop}
         onComplete={noop}
+        onJumpToSentence={noop}
+        onMobileOpenChange={noop}
+        onRemoveLookupItem={noop}
       />
     </div>
   ),

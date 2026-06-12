@@ -40,6 +40,7 @@ export interface UseWordExplainerOptions {
   prefetchExplanation?: WordExplanationPrefetcher;
   deferDictionaryLookup?: boolean;
   dictionaryLookupDelayMs?: number;
+  logLookups?: boolean;
 }
 
 export interface ExplainWordPayload {
@@ -136,6 +137,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     prefetchExplanation = defaultPrefetchExplanation,
     deferDictionaryLookup = false,
     dictionaryLookupDelayMs = 350,
+    logLookups = true,
   } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -207,7 +209,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
     const fetchData = async () => {
       try {
-        const logPromise = selectedWord
+        const logPromise = logLookups && selectedWord
           ? apiPost("/api/vocabulary/log", {
               word: selectedWord,
               context_sentence: currentSentenceContext,
@@ -412,7 +414,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     // because we only want to log/fetch when lookupWord changes.
     // The context is captured at the time of lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lookupWord, lookupSource]);
+  }, [lookupWord, lookupSource, logLookups]);
 
   const cancelActiveExplanation = useCallback(() => {
     explanationCleanupRef.current?.();

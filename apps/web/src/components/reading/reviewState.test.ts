@@ -4,6 +4,7 @@ import {
   getReadingReviewSessionArticleId,
   READING_LOOKUP_PANEL_Z_INDEX,
   READING_REVIEW_PANEL_Z_INDEX,
+  READING_REVIEW_SIDEBAR_Z_INDEX,
   WORD_INSPECTOR_Z_INDEX,
 } from "./reviewState";
 
@@ -33,6 +34,12 @@ describe("reading review state", () => {
       READING_LOOKUP_PANEL_Z_INDEX,
     );
     expect(READING_REVIEW_PANEL_Z_INDEX).toBeLessThan(
+      WORD_INSPECTOR_Z_INDEX,
+    );
+    expect(READING_REVIEW_SIDEBAR_Z_INDEX).toBeLessThan(
+      READING_LOOKUP_PANEL_Z_INDEX,
+    );
+    expect(READING_REVIEW_SIDEBAR_Z_INDEX).toBeLessThan(
       WORD_INSPECTOR_Z_INDEX,
     );
   });

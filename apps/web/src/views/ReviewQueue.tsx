@@ -17,6 +17,7 @@ import { usePodcast } from "../context/PodcastContext";
 import { navigateBackOr } from "../utils/navigation";
 import { trackEvent } from "../utils/analyticsTracker";
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
+import { ReviewWorkspaceHeader } from "./reviewWorkspace/ReviewWorkspaceHeader";
 import {
   playAuthenticatedTts,
   stopAndReleaseTts,
@@ -631,7 +632,15 @@ const ReviewQueue = () => {
         queueLength={queue.length}
         loading={loading}
         hasCurrentEpisode={!!currentEpisode}
-        topNavSlot={<AppTopNav activeTab="review" />}
+        topNavSlot={
+          <>
+            <AppTopNav activeTab="review" />
+            <ReviewWorkspaceHeader
+              activeMode="sentence"
+              className="border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl"
+            />
+          </>
+        }
         collocations={filteredCollocations}
         contextData={contextData}
         showContext={showContext}

@@ -12,7 +12,7 @@ import ReadingTracker, {
 } from "../../utils/ReadingTracker";
 import ArticleListView from "./ArticleListView";
 import ReaderView from "./ReaderView";
-import { ReadingContentReviewPanel } from "./ReadingContentReviewPanel";
+import { ReadingContentReviewSidebar } from "./ReadingContentReviewSidebar";
 import { ReadingConfirmDialog } from "./ReadingConfirmDialog";
 import { ReadingLookupPanel } from "./ReadingLookupPanel";
 import type { ReadingVirtualizedRendererHandle } from "./ReadingVirtualizedRenderer";
@@ -44,7 +44,6 @@ import {
   applyLookupToStudySets,
   attachLookupId,
   filterOutMasteredLookupItems,
-  removeKnownLookupItems,
   upsertLookupItem,
   type ReadingLookupItem,
 } from "./markerMode";
@@ -64,6 +63,15 @@ import {
 } from "../../utils/ttsAudio";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
+import { ReviewWorkspaceHeader } from "../../views/reviewWorkspace/ReviewWorkspaceHeader";
+import { requestReviewWorkspaceRefresh } from "../../views/reviewWorkspace/useReviewWorkspaceData";
+import type { ReviewModeId } from "../../views/reviewWorkspace/workspaceData";
+import {
+  addReadingReviewSignal,
+  getReadingReviewSignalKey,
+  removeReadingReviewSignal,
+  type ReadingReviewSignalMap,
+} from "./readingReviewSignals";
 
 import { useToast } from "../ui";
 
@@ -72,6 +80,9 @@ const api = {
   post: apiPost,
   put: apiPut,
 };
+
+const normalizeLookupText = (value: string) =>
+  value.toLowerCase().trim().replace(/\s+/g, " ");
 
 interface BookItem {
   filename?: string;
@@ -146,23 +157,13 @@ interface ConfirmAction {
   message: string;
   confirmText: string;
   onConfirm: () => void | Promise<void>;
+  onCancel?: () => void;
 }
 
 interface LightboxImage {
   src: string;
   alt?: string;
   caption?: string;
-}
-
-interface ReadingReviewSignalPayload {
-  signal_type: "reading_review_token";
-  signal_key: string;
-  sentence_index: number;
-  sentence_text: string;
-  signal_text: string;
-  mark_count: number;
-  review_fail_count: number;
-  metadata: Record<string, unknown>;
 }
 
 /**
@@ -285,9 +286,12 @@ const ReadingMode = () => {
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
-  const [reviewSignals, setReviewSignals] = useState<
-    Record<string, ReadingReviewSignalPayload>
-  >({});
+  const [reviewSignals, setReviewSignals] =
+    useState<ReadingReviewSignalMap>({});
+  const contentReviewBaselineStudySetsRef = useRef<{
+    wordSet: Set<string>;
+    phraseSet: Set<string>;
+  }>({ wordSet: new Set(), phraseSet: new Set() });
 
   // Word explanation (shared hook)
   const {
@@ -308,10 +312,15 @@ const ReadingMode = () => {
     generateImage,
     prefetchContextExplanation,
   } = useWordExplainer({
+    logLookups: !isContentReviewMode,
     onLookupLogged: (payload) => {
-      const normalizedText = (payload.selectedText || payload.lookupWord)
-        .toLowerCase()
-        .trim();
+      if (isContentReviewMode) {
+        return;
+      }
+
+      const normalizedText = normalizeLookupText(
+        payload.selectedText || payload.lookupWord,
+      );
       if (normalizedText.length < 2) return;
 
       const sourceId = (payload.sourceId || selectedArticle?.id || "").trim();
@@ -324,6 +333,17 @@ const ReadingMode = () => {
         : `${sourceId}:${sentenceIndex}:${normalizedText}`;
 
       setLookupItems((prev) => {
+        if (
+          isContentReviewMode &&
+          prev.some(
+            (item) =>
+              item.sourceId.trim() === sourceId &&
+              item.sentenceIndex === sentenceIndex &&
+              normalizeLookupText(item.text) === normalizedText,
+          )
+        ) {
+          return prev;
+        }
         return upsertLookupItem(prev, {
           key,
           id: payload.id,
@@ -351,7 +371,7 @@ const ReadingMode = () => {
         };
       });
 
-      if (!settings.autoAddLookupToReview) {
+      if (isContentReviewMode || !settings.autoAddLookupToReview) {
         return;
       }
 
@@ -635,6 +655,10 @@ const ReadingMode = () => {
         });
         data.studyWordSet = studyWordSet;
         data.studyPhraseSet = studyPhraseSet;
+        contentReviewBaselineStudySetsRef.current = {
+          wordSet: new Set(studyWordSet),
+          phraseSet: new Set(studyPhraseSet),
+        };
         data.knownWords = new Set<string>();
         // Unclear sentence map (sentence_index -> unclear info)
         const unclearSentenceMap: Record<number, UnclearSentenceInfo> = {};
@@ -644,6 +668,7 @@ const ReadingMode = () => {
         data.unclearSentenceMap = unclearSentenceMap;
         setSelectedArticle(data);
         collocationFilterCacheRef.current.clear();
+        setLookupItems([]);
         setReviewSignals({});
         setReviewSessionId(null);
         setLookupSidebarMobileOpen(false);
@@ -656,6 +681,19 @@ const ReadingMode = () => {
               loadEpoch !== articleLoadEpochRef.current
             ) {
               return;
+            }
+
+            if (isContentReviewMode) {
+              const baseline = contentReviewBaselineStudySetsRef.current;
+              (response.items || []).forEach((item) => {
+                const normalized = normalizeLookupText(item.text || "");
+                if (!normalized) return;
+                if (item.item_type === "phrase" || normalized.includes(" ")) {
+                  baseline.phraseSet.add(normalized);
+                  return;
+                }
+                baseline.wordSet.add(normalized);
+              });
             }
 
             setSelectedArticle((prev) => {
@@ -698,8 +736,23 @@ const ReadingMode = () => {
               data.id,
             );
             const mappedItems = filterOutMasteredLookupItems(mappedItemsAll);
-            setLookupItems(mappedItems);
+            if (!isContentReviewMode) {
+              setLookupItems(mappedItems);
+            }
             if (mappedItemsAll.length > 0) {
+              if (isContentReviewMode) {
+                const baseline = contentReviewBaselineStudySetsRef.current;
+                mappedItemsAll.forEach((item) => {
+                  if (item.isMastered) return;
+                  const normalized = normalizeLookupText(item.text);
+                  if (!normalized) return;
+                  if (normalized.includes(" ")) {
+                    baseline.phraseSet.add(normalized);
+                  } else {
+                    baseline.wordSet.add(normalized);
+                  }
+                });
+              }
               setSelectedArticle((prev) => {
                 if (!prev) return prev;
                 const nextWordSet = new Set(prev.studyWordSet || []);
@@ -731,7 +784,9 @@ const ReadingMode = () => {
               !isUnmountedRef.current &&
               loadEpoch === articleLoadEpochRef.current
             ) {
-              setLookupItems([]);
+              if (!isContentReviewMode) {
+                setLookupItems([]);
+              }
             }
           });
 
@@ -966,13 +1021,61 @@ const ReadingMode = () => {
     [setVisibleCount],
   );
 
+  const rebuildContentReviewStudySets = useCallback(
+    (items: ReadingLookupItem[]) => {
+      setSelectedArticle((prev) => {
+        if (!prev) return prev;
+        const knownWords = prev.knownWords || new Set<string>();
+        const baseline = contentReviewBaselineStudySetsRef.current;
+        const nextWordSet = new Set(
+          Array.from(baseline.wordSet).filter((text) => !knownWords.has(text)),
+        );
+        const nextPhraseSet = new Set(
+          Array.from(baseline.phraseSet).filter(
+            (text) => !knownWords.has(text),
+          ),
+        );
+
+        items.forEach((item) => {
+          const normalized = normalizeLookupText(item.text);
+          if (!normalized || knownWords.has(normalized)) return;
+          if (normalized.includes(" ")) {
+            nextPhraseSet.add(normalized);
+          } else {
+            nextWordSet.add(normalized);
+          }
+        });
+
+        return {
+          ...prev,
+          studyWordSet: nextWordSet,
+          studyPhraseSet: nextPhraseSet,
+        };
+      });
+    },
+    [],
+  );
+
   const removeLookupItem = useCallback(
     async (item: ReadingLookupItem) => {
       const previousItems = lookupItems;
-      setLookupItems((prev) => prev.filter((it) => it.key !== item.key));
+      const nextItems = lookupItems.filter((it) => it.key !== item.key);
+      setLookupItems(nextItems);
+
+      if (isContentReviewMode) {
+        const signalKey = getReadingReviewSignalKey({
+          sourceId: item.sourceId,
+          sentenceIndex: item.sentenceIndex,
+          text: item.text,
+        });
+        setReviewSignals((prev) => removeReadingReviewSignal(prev, signalKey));
+        rebuildContentReviewStudySets(nextItems);
+        return;
+      }
+
       setSelectedArticle((prev) => {
         if (!prev) return prev;
-        const lower = item.text.toLowerCase();
+        const lower = normalizeLookupText(item.text);
         const nextWordSet = new Set(prev.studyWordSet || []);
         const nextPhraseSet = new Set(prev.studyPhraseSet || []);
         nextWordSet.delete(lower);
@@ -1011,8 +1114,14 @@ const ReadingMode = () => {
         addToast("Failed to delete lookup record", "error");
       }
     },
-    [addToast, lookupItems],
+    [addToast, isContentReviewMode, lookupItems, rebuildContentReviewStudySets],
   );
+
+  const clearContentReviewLookups = useCallback(() => {
+    setLookupItems([]);
+    setReviewSignals({});
+    rebuildContentReviewStudySets([]);
+  }, [rebuildContentReviewStudySets]);
 
   const handleWordClick = useCallback(
     (word: string, sentence: string, keyWord?: string) => {
@@ -1090,32 +1199,47 @@ const ReadingMode = () => {
         sourceId: selectedArticle?.id || null,
       });
       if (isContentReviewMode && selectedArticle?.id) {
-        const normalizedText = word.toLowerCase().trim().replace(/\s+/g, " ");
+        const normalizedText = normalizeLookupText(word);
+        if (!normalizedText) {
+          return;
+        }
         const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
-        const signalKey = `${selectedArticle.id}:${sentenceIndex}:${normalizedText}`;
+        const sourceId = selectedArticle.id;
 
-        setReviewSignals((prev) => {
-          if (prev[signalKey]) {
+        setLookupItems((prev) =>
+          upsertLookupItem(prev, {
+            key: `${sourceId}:${sentenceIndex}:${normalizedText}`,
+            text: normalizedText,
+            sentence,
+            sentenceIndex,
+            sourceId,
+          }),
+        );
+
+        setSelectedArticle((prev) => {
+          if (!prev || prev.knownWords?.has(normalizedText)) {
             return prev;
           }
-
+          const nextSets = applyLookupToStudySets(
+            prev.studyWordSet || new Set<string>(),
+            prev.studyPhraseSet || new Set<string>(),
+            normalizedText,
+          );
           return {
             ...prev,
-            [signalKey]: {
-              signal_type: "reading_review_token",
-              signal_key: signalKey,
-              sentence_index: sentenceIndex,
-              sentence_text: sentence || normalizedText,
-              signal_text: normalizedText,
-              mark_count: 1,
-              review_fail_count: 0,
-              metadata: {
-                source_id: selectedArticle.id,
-                is_collocation: normalizedText.includes(" "),
-              },
-            },
+            studyWordSet: nextSets.wordSet,
+            studyPhraseSet: nextSets.phraseSet,
           };
         });
+
+        setReviewSignals((prev) =>
+          addReadingReviewSignal(prev, {
+            sourceId,
+            sentenceIndex,
+            sentence: sentence || normalizedText,
+            text: normalizedText,
+          }),
+        );
       }
       inspectedWordsRef.current.add(word.toLowerCase());
     },
@@ -1135,7 +1259,7 @@ const ReadingMode = () => {
 
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
-      const lowerWord = word.toLowerCase();
+      const lowerWord = normalizeLookupText(word);
       const isCurrentlyKnown = Boolean(
         selectedArticle?.knownWords?.has(lowerWord),
       );
@@ -1173,7 +1297,26 @@ const ReadingMode = () => {
       }
 
       if (!isCurrentlyKnown) {
-        setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
+        const removedItems = lookupItems.filter(
+          (item) => normalizeLookupText(item.text) === lowerWord,
+        );
+        const nextLookupItems = lookupItems.filter(
+          (item) => normalizeLookupText(item.text) !== lowerWord,
+        );
+        setLookupItems(nextLookupItems);
+        if (isContentReviewMode && removedItems.length > 0) {
+          setReviewSignals((prev) =>
+            removedItems.reduce((next, item) => {
+              const signalKey = getReadingReviewSignalKey({
+                sourceId: item.sourceId,
+                sentenceIndex: item.sentenceIndex,
+                text: item.text,
+              });
+              return removeReadingReviewSignal(next, signalKey);
+            }, prev),
+          );
+          rebuildContentReviewStudySets(nextLookupItems);
+        }
       }
 
       // 2. Close inspector
@@ -1196,7 +1339,14 @@ const ReadingMode = () => {
         addToast("Failed to sync status to server", "error");
       }
     },
-    [selectedArticle, closeInspector, addToast],
+    [
+      addToast,
+      closeInspector,
+      isContentReviewMode,
+      lookupItems,
+      rebuildContentReviewStudySets,
+      selectedArticle,
+    ],
   );
 
   const executeSweep = useCallback(
@@ -1272,7 +1422,61 @@ const ReadingMode = () => {
     });
   }, [selectedArticle, addToast, executeSweep]);
 
+  const exitContentReviewTo = useCallback(
+    async (href: string) => {
+      articleLoadEpochRef.current += 1;
+      await shutdownTracker();
+      setIsLoading(false);
+      setSelectedArticle(null);
+      setLookupItems([]);
+      setReviewSignals({});
+      setReviewSessionId(null);
+      setLookupSidebarMobileOpen(false);
+      closeInspector();
+      navigate(href);
+    },
+    [closeInspector, navigate, shutdownTracker],
+  );
+
+  const promptLeaveContentReview = useCallback(
+    (href: string) => {
+      const signalCount = reviewSignalsList.length;
+      const itemLabel = signalCount === 1 ? "item" : "items";
+      setConfirmAction({
+        isOpen: true,
+        title: "Leave Article Review?",
+        message: `Leaving now will discard ${signalCount} collected unclear ${itemLabel} from this review session. Complete or abandon the review if you want an explicit session outcome.`,
+        confirmText: "Leave Review",
+        onConfirm: async () => {
+          setConfirmAction(null);
+          await exitContentReviewTo(href);
+        },
+      });
+    },
+    [exitContentReviewTo, reviewSignalsList.length],
+  );
+
+  const handleReviewWorkspaceNavigate = useCallback(
+    (_mode: ReviewModeId, href: string) => {
+      if (!isContentReviewMode || reviewSignalsList.length === 0) {
+        return true;
+      }
+      promptLeaveContentReview(href);
+      return false;
+    },
+    [isContentReviewMode, promptLeaveContentReview, reviewSignalsList.length],
+  );
+
   const handleBackToLibrary = useCallback(async () => {
+    if (isContentReviewMode) {
+      if (reviewSignalsList.length > 0) {
+        promptLeaveContentReview("/review?tab=reading");
+        return;
+      }
+      await exitContentReviewTo("/review?tab=reading");
+      return;
+    }
+
     articleLoadEpochRef.current += 1;
     await shutdownTracker();
     setIsLoading(false);
@@ -1282,10 +1486,6 @@ const ReadingMode = () => {
     setReviewSessionId(null);
     setLookupSidebarMobileOpen(false);
     closeInspector();
-    if (isContentReviewMode) {
-      navigate("/review?tab=reading");
-      return;
-    }
     await refreshReadingLibraryAfterExit({
       isContentReviewMode,
       selectedBookFilename,
@@ -1293,9 +1493,11 @@ const ReadingMode = () => {
     });
   }, [
     closeInspector,
+    exitContentReviewTo,
     fetchArticleList,
     isContentReviewMode,
-    navigate,
+    promptLeaveContentReview,
+    reviewSignalsList.length,
     selectedBookFilename,
     shutdownTracker,
   ]);
@@ -1322,6 +1524,7 @@ const ReadingMode = () => {
         },
       });
       addToast("Reading review scheduled", "success");
+      requestReviewWorkspaceRefresh();
       navigate("/review?tab=reading");
     } catch (error) {
       console.error("Failed to complete reading content review:", error);
@@ -1361,6 +1564,7 @@ const ReadingMode = () => {
         },
       });
       addToast("Reading review reset to stage 0", "warning");
+      requestReviewWorkspaceRefresh();
       navigate("/review?tab=reading");
     } catch (error) {
       console.error("Failed to abandon reading content review:", error);
@@ -1450,14 +1654,20 @@ const ReadingMode = () => {
   return (
     <>
       {isContentReviewMode && selectedArticle && (
-        <ReadingContentReviewPanel
+        <ReadingContentReviewSidebar
+          isMobileOpen={lookupSidebarMobileOpen}
           isReviewSessionLoading={isReviewSessionLoading}
           isReviewSubmitting={isReviewSubmitting}
           reviewSessionId={reviewSessionId}
           reviewSignalCount={reviewSignalsList.length}
           title={selectedArticle.title}
+          orderedLookupItems={orderedLookupItems}
           onAbandon={promptAbandonContentReview}
+          onClearAll={clearContentReviewLookups}
           onComplete={() => void handleCompleteContentReview()}
+          onJumpToSentence={jumpToSentence}
+          onMobileOpenChange={setLookupSidebarMobileOpen}
+          onRemoveLookupItem={removeLookupItem}
         />
       )}
 
@@ -1497,20 +1707,30 @@ const ReadingMode = () => {
         initialTocFragment={initialTocFragment}
         initialTocDepth={initialTocDepth}
         onTocFragmentHandled={handleTocFragmentHandled}
+        reviewWorkspaceHeader={
+          isContentReviewMode ? (
+            <ReviewWorkspaceHeader
+              activeMode="reading"
+              onBeforeNavigate={handleReviewWorkspaceNavigate}
+            />
+          ) : null
+        }
       />
 
-      <ReadingLookupPanel
-        isDesktopOpen={lookupSidebarOpen}
-        isMobileOpen={lookupSidebarMobileOpen}
-        lookupItems={lookupItems}
-        orderedLookupItems={orderedLookupItems}
-        onCloseDesktop={() => setLookupSidebarOpen(false)}
-        onCloseMobile={() => setLookupSidebarMobileOpen(false)}
-        onJumpToSentence={jumpToSentence}
-        onOpenDesktop={() => setLookupSidebarOpen(true)}
-        onOpenMobile={() => setLookupSidebarMobileOpen(true)}
-        onRemoveLookupItem={removeLookupItem}
-      />
+      {!isContentReviewMode ? (
+        <ReadingLookupPanel
+          isDesktopOpen={lookupSidebarOpen}
+          isMobileOpen={lookupSidebarMobileOpen}
+          lookupItems={lookupItems}
+          orderedLookupItems={orderedLookupItems}
+          onCloseDesktop={() => setLookupSidebarOpen(false)}
+          onCloseMobile={() => setLookupSidebarMobileOpen(false)}
+          onJumpToSentence={jumpToSentence}
+          onOpenDesktop={() => setLookupSidebarOpen(true)}
+          onOpenMobile={() => setLookupSidebarMobileOpen(true)}
+          onRemoveLookupItem={removeLookupItem}
+        />
+      ) : null}
 
       <WordInspector
         selectedWord={selectedWord}

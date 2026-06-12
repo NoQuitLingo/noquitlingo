@@ -23,6 +23,7 @@ import {
 import { bindPodcastReviewLoop } from "./podcastReviewLoop";
 import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
 import { useGlobalState } from "../../context/GlobalContext";
+import { ReviewWorkspaceHeader } from "../reviewWorkspace/ReviewWorkspaceHeader";
 
 interface PodcastReviewItem {
   id: number;
@@ -813,6 +814,10 @@ export default function PodcastEpisodeReviewView({
           </div>
         </div>
       </header>
+      <ReviewWorkspaceHeader
+        activeMode="podcast"
+        className="shrink-0 border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl"
+      />
 
       <main className="mx-auto w-full max-w-4xl flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-6 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
         {reviewComplete ? (

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +21,63 @@ const readingApiMocks = vi.hoisted(() => ({
   markReadingUnitCompleted: vi.fn(),
 }));
 
+const sharedMocks = vi.hoisted(() => ({
+  useWordExplainer: vi.fn(),
+  handleWordClick: vi.fn(),
+}));
+
+const apiAuthMocks = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  apiPut: vi.fn(),
+}));
+
+const apiClientMocks = vi.hoisted(() => ({
+  deleteVocabularyLookup: vi.fn(),
+  getUnfamiliarItems: vi.fn(),
+  getVocabularyLookupLogs: vi.fn(),
+}));
+
+vi.mock("./ReaderView", () => ({
+  default: (props: {
+    article: {
+      title: string;
+      studyWordSet?: Set<string>;
+      studyPhraseSet?: Set<string>;
+    };
+    onBackToLibrary: () => void;
+    onWordClick: (word: string, sentence: string, keyWord?: string) => void;
+    reviewWorkspaceHeader?: React.ReactNode;
+  }) => (
+    <div>
+      <div>{props.reviewWorkspaceHeader}</div>
+      <h1>{props.article.title}</h1>
+      <div data-testid="study-words">
+        {Array.from(props.article.studyWordSet || []).sort().join(", ")}
+      </div>
+      <div data-testid="study-phrases">
+        {Array.from(props.article.studyPhraseSet || []).sort().join(", ")}
+      </div>
+      <button type="button" onClick={props.onBackToLibrary}>
+        Back
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          props.onWordClick("opaque", "The rule was opaque.", "opaque")
+        }
+      >
+        Mark opaque
+      </button>
+    </div>
+  ),
+}));
+
 vi.mock("../../api/reading", () => readingApiMocks);
+
+vi.mock("../../api/auth", () => apiAuthMocks);
+
+vi.mock("../../api/client", () => apiClientMocks);
 
 vi.mock("../../context/GlobalContext", () => ({
   useGlobalState: () => ({
@@ -41,46 +97,144 @@ vi.mock("../../context/PodcastContext", () => ({
   usePodcast: () => ({ currentEpisode: null }),
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
-  useCollocationLoader: () => ({
-    getCollocations: vi.fn(() => []),
-    loadCollocations: vi.fn(),
-    prefetchCollocations: vi.fn(),
-  }),
-  useWordExplainer: () => ({
-    selectedWord: null,
-    isPhrase: false,
-    inspectorData: null,
-    isInspecting: false,
-    contextExplanation: null,
-    isExplaining: false,
-    explainStyle: "default",
-    currentSentenceContext: "",
-    handleWordClick: vi.fn(),
-    closeInspector: vi.fn(),
-    changeExplainStyle: vi.fn(),
-    generatedImage: null,
-    isGeneratingImage: false,
-    imagePrompt: null,
-    generateImage: vi.fn(),
-    prefetchContextExplanation: vi.fn(),
-  }),
-}));
+vi.mock("@lumoralingo/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
+  return {
+    ...actual,
+    useCollocationLoader: () => ({
+      getCollocations: vi.fn(() => []),
+      loadCollocations: vi.fn(),
+      prefetchCollocations: vi.fn(),
+    }),
+    useWordExplainer: sharedMocks.useWordExplainer,
+  };
+});
+
+const getArticleReviewSidebar = () => {
+  const sidebar = screen
+    .getByText(/Unclear words and phrases/i)
+    .closest("aside");
+  expect(sidebar).not.toBeNull();
+  return sidebar as HTMLElement;
+};
 
 describe("ReadingMode behavior", () => {
   beforeEach(() => {
     HTMLElement.prototype.scrollTo = vi.fn();
     window.scrollTo = vi.fn();
+    class MockIntersectionObserver {
+      observe = vi.fn();
+      disconnect = vi.fn();
+      unobserve = vi.fn();
+    }
+    globalThis.IntersectionObserver =
+      MockIntersectionObserver as unknown as typeof IntersectionObserver;
     readingApiMocks.getEpubCatalog.mockReset();
     readingApiMocks.getEpubUnitsWithStatus.mockReset();
     readingApiMocks.getReadingBundle.mockReset();
     readingApiMocks.markReadingUnitCompleted.mockReset();
+    sharedMocks.useWordExplainer.mockReset();
+    sharedMocks.handleWordClick.mockReset();
+    apiAuthMocks.apiGet.mockReset();
+    apiAuthMocks.apiPost.mockReset();
+    apiAuthMocks.apiPut.mockReset();
+    apiClientMocks.deleteVocabularyLookup.mockReset();
+    apiClientMocks.getUnfamiliarItems.mockReset();
+    apiClientMocks.getVocabularyLookupLogs.mockReset();
     readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
     readingApiMocks.markReadingUnitCompleted.mockResolvedValue({
       source_type: "epub",
       source_id: "epub:book-one:0",
       anchor: { kind: "sentence", index: 11 },
       is_completed: false,
+    });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: [],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+    apiAuthMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/review/queue")) {
+        return { count: 0, items: [] };
+      }
+      if (url.startsWith("/api/content-review/reading/queue")) {
+        return { due_count: 0, total_count: 0, items: [] };
+      }
+      if (url.startsWith("/api/content-review/podcast/queue")) {
+        return { due_count: 0, total_count: 0, items: [] };
+      }
+      return {};
+    });
+    apiAuthMocks.apiPost.mockResolvedValue({
+      review_session_id: 42,
+      item: {},
+      resumed: false,
+    });
+    apiAuthMocks.apiPut.mockResolvedValue({});
+    apiClientMocks.getUnfamiliarItems.mockResolvedValue({ items: [] });
+    apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([]);
+    sharedMocks.useWordExplainer.mockReturnValue({
+      selectedWord: null,
+      isPhrase: false,
+      inspectorData: null,
+      isInspecting: false,
+      contextExplanation: null,
+      isExplaining: false,
+      explainStyle: "default",
+      currentSentenceContext: "",
+      handleWordClick: sharedMocks.handleWordClick,
+      closeInspector: vi.fn(),
+      changeExplainStyle: vi.fn(),
+      generatedImage: null,
+      isGeneratingImage: false,
+      imagePrompt: null,
+      generateImage: vi.fn(),
+      prefetchContextExplanation: vi.fn(),
+    });
+  });
+
+  it("disables global lookup logging in content review mode", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await waitFor(() => {
+      expect(sharedMocks.useWordExplainer).toHaveBeenCalledWith(
+        expect.objectContaining({ logLookups: false }),
+      );
+    });
+  });
+
+  it("keeps global lookup logging enabled in normal reading mode", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/reading?book_id=book-one"]}>
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await waitFor(() => {
+      expect(sharedMocks.useWordExplainer).toHaveBeenCalledWith(
+        expect.objectContaining({ logLookups: true }),
+      );
     });
   });
 
@@ -149,5 +303,280 @@ describe("ReadingMode behavior", () => {
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();
     expect(await screen.findByText("COMPLETED")).toBeVisible();
+  });
+
+  it("starts article review with an empty sidebar instead of persisted lookup logs", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: ["A stale word appears."],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+    apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([
+      {
+        id: 100,
+        word: "stale word",
+        context_sentence: "A stale word appears.",
+        source_id: "epub:book-one:0",
+        created_at: "2026-06-11T00:00:00Z",
+      },
+    ]);
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: /mark opaque/i }),
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalled();
+    });
+
+    const reviewSidebar = getArticleReviewSidebar();
+    expect(
+      within(reviewSidebar).getByText(/Nothing collected yet/i),
+    ).toBeVisible();
+    expect(
+      within(reviewSidebar).queryByText("stale word"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("clears current-session article review clicks without clearing baseline study highlights", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: ["The rule was opaque."],
+      metadata: {},
+      study_highlights: ["baselineword", "baseline phrase"],
+      unclear_sentences: [],
+    });
+    apiClientMocks.getUnfamiliarItems.mockResolvedValue({
+      items: [
+        { text: "globalword", item_type: "word" },
+        { text: "global phrase", item_type: "phrase" },
+      ],
+    });
+    apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([
+      {
+        id: 101,
+        word: "persistedword",
+        context_sentence: "The rule was opaque.",
+        source_id: "epub:book-one:0",
+        created_at: "2026-06-11T00:00:00Z",
+      },
+    ]);
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByRole("button", { name: /mark opaque/i });
+    await waitFor(() => {
+      expect(screen.getByTestId("study-words")).toHaveTextContent(
+        "baselineword",
+      );
+      expect(screen.getByTestId("study-words")).toHaveTextContent(
+        "globalword",
+      );
+      expect(screen.getByTestId("study-words")).toHaveTextContent(
+        "persistedword",
+      );
+      expect(screen.getByTestId("study-phrases")).toHaveTextContent(
+        "baseline phrase",
+      );
+      expect(screen.getByTestId("study-phrases")).toHaveTextContent(
+        "global phrase",
+      );
+    });
+
+    await user.click(screen.getByRole("button", { name: /mark opaque/i }));
+    expect(
+      await within(getArticleReviewSidebar()).findByText("opaque"),
+    ).toBeVisible();
+    expect(screen.getByTestId("study-words")).toHaveTextContent("opaque");
+
+    await user.click(screen.getByRole("button", { name: /clear all/i }));
+
+    expect(screen.getByTestId("study-words")).toHaveTextContent(
+      "baselineword",
+    );
+    expect(screen.getByTestId("study-words")).toHaveTextContent("globalword");
+    expect(screen.getByTestId("study-words")).toHaveTextContent(
+      "persistedword",
+    );
+    expect(screen.getByTestId("study-words")).not.toHaveTextContent("opaque");
+    expect(screen.getByTestId("study-phrases")).toHaveTextContent(
+      "baseline phrase",
+    );
+    expect(screen.getByTestId("study-phrases")).toHaveTextContent(
+      "global phrase",
+    );
+    expect(screen.getByText(/Nothing collected yet/i)).toBeVisible();
+
+    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls.at(-1)
+      ?.at(0) as
+      | {
+          onLookupLogged?: (payload: {
+            lookupWord: string;
+            selectedText: string;
+            contextSentence: string;
+            sourceType: string;
+            sourceId?: string | null;
+          }) => void;
+        }
+      | undefined;
+    act(() => {
+      latestExplainerOptions?.onLookupLogged?.({
+        lookupWord: "opaque",
+        selectedText: "opaque",
+        contextSentence: "The rule was opaque.",
+        sourceType: "epub",
+        sourceId: "epub:book-one:0",
+      });
+    });
+
+    expect(screen.getByText(/Nothing collected yet/i)).toBeVisible();
+    expect(within(getArticleReviewSidebar()).queryByText("opaque")).not.toBeInTheDocument();
+  });
+
+  it("submits only current-session article review clicks", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: ["The rule was opaque."],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+    apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([
+      {
+        id: 100,
+        word: "stale word",
+        context_sentence: "A stale word appears.",
+        source_id: "epub:book-one:0",
+        created_at: "2026-06-11T00:00:00Z",
+      },
+    ]);
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByRole("button", { name: /mark opaque/i });
+    await waitFor(() => {
+      expect(screen.getByText(/Review session #42 is active/i)).toBeVisible();
+    });
+
+    await user.click(screen.getByRole("button", { name: /mark opaque/i }));
+
+    const reviewSidebar = getArticleReviewSidebar();
+    expect(await within(reviewSidebar).findByText("opaque")).toBeVisible();
+    expect(
+      within(reviewSidebar).queryByText("stale word"),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /complete review/i }));
+
+    await waitFor(() => {
+      const completeCall = apiAuthMocks.apiPost.mock.calls.find(([url]) =>
+        String(url).includes("/complete"),
+      );
+      expect(completeCall?.[1]).toEqual(
+        expect.objectContaining({
+          signal_count: 1,
+          signals: [
+            expect.objectContaining({
+              signal_key: "epub:book-one:0:0:opaque",
+              signal_text: "opaque",
+            }),
+          ],
+        }),
+      );
+    });
+    expect(apiAuthMocks.apiPost).not.toHaveBeenCalledWith(
+      "/api/vocabulary/log",
+      expect.anything(),
+    );
+  });
+
+  it("confirms before leaving an article review with collected signals", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: ["The rule was opaque."],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByRole("button", { name: /mark opaque/i });
+    await user.click(screen.getByRole("button", { name: /mark opaque/i }));
+    await within(getArticleReviewSidebar()).findByText("opaque");
+
+    await user.click(screen.getByRole("link", { name: /podcast review/i }));
+
+    expect(await screen.findByText("Leave Article Review?")).toBeVisible();
+    expect(
+      screen.getByText(/Leaving now will discard 1 collected unclear item/i),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /^cancel$/i }));
+    await user.click(screen.getByRole("button", { name: /^back$/i }));
+
+    expect(await screen.findByText("Leave Article Review?")).toBeVisible();
   });
 });

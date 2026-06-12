@@ -6,6 +6,7 @@ type ConfirmAction = {
   message: string;
   confirmText: string;
   onConfirm: () => void | Promise<void>;
+  onCancel?: () => void;
 };
 
 type ReadingConfirmDialogProps = {
@@ -17,14 +18,19 @@ export function ReadingConfirmDialog({
   action,
   onClose,
 }: ReadingConfirmDialogProps) {
+  const handleClose = () => {
+    action?.onCancel?.();
+    onClose();
+  };
+
   return (
     <Dialog
       isOpen={Boolean(action?.isOpen)}
-      onClose={onClose}
+      onClose={handleClose}
       title={action?.title}
       footer={
         <>
-          <DialogButton variant="ghost" onClick={onClose}>
+          <DialogButton variant="ghost" onClick={handleClose}>
             Cancel
           </DialogButton>
           <DialogButton variant="primary" onClick={action?.onConfirm}>

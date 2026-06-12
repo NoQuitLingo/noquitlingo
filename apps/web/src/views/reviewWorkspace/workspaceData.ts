@@ -1,0 +1,119 @@
+export type ReviewModeId = "sentence" | "reading" | "podcast";
+
+export interface SentencePreviewItem {
+  id: number;
+  sentence_text?: string;
+  source_id?: string;
+}
+
+export interface SentenceQueueData {
+  dueCount: number;
+  items: SentencePreviewItem[];
+}
+
+export interface ContentReviewWorkspaceItem {
+  id: number;
+  title: string;
+  subtitle?: string | null;
+  content_scope_id: string;
+  current_stage: number;
+  next_due_at: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ContentQueueData {
+  dueCount: number;
+  totalCount: number;
+  items: ContentReviewWorkspaceItem[];
+}
+
+export interface ReviewWorkspaceData {
+  sentence: SentenceQueueData;
+  reading: ContentQueueData;
+  podcast: ContentQueueData;
+}
+
+export const REVIEW_MODE_ORDER: ReviewModeId[] = [
+  "sentence",
+  "reading",
+  "podcast",
+];
+
+export const EMPTY_REVIEW_WORKSPACE_DATA: ReviewWorkspaceData = {
+  sentence: { dueCount: 0, items: [] },
+  reading: { dueCount: 0, totalCount: 0, items: [] },
+  podcast: { dueCount: 0, totalCount: 0, items: [] },
+};
+
+export const mergeReviewWorkspaceData = (
+  data?: Partial<ReviewWorkspaceData>,
+): ReviewWorkspaceData => ({
+  sentence: {
+    ...EMPTY_REVIEW_WORKSPACE_DATA.sentence,
+    ...(data?.sentence || {}),
+  },
+  reading: {
+    ...EMPTY_REVIEW_WORKSPACE_DATA.reading,
+    ...(data?.reading || {}),
+  },
+  podcast: {
+    ...EMPTY_REVIEW_WORKSPACE_DATA.podcast,
+    ...(data?.podcast || {}),
+  },
+});
+
+export const normalizeReviewTab = (
+  tab: string | null | undefined,
+): ReviewModeId | null => {
+  if (tab === "sentence") return "sentence";
+  if (tab === "reading" || tab === "article") return "reading";
+  if (tab === "podcast") return "podcast";
+  return null;
+};
+
+export const hasDueReviewMode = (
+  data: ReviewWorkspaceData,
+  mode: ReviewModeId,
+) => data[mode].dueCount > 0;
+
+export const getFirstDueMode = (
+  data: ReviewWorkspaceData,
+): ReviewModeId | null =>
+  REVIEW_MODE_ORDER.find((mode) => hasDueReviewMode(data, mode)) || null;
+
+export const isReviewWorkspaceEmpty = (data: ReviewWorkspaceData) =>
+  REVIEW_MODE_ORDER.every((mode) => !hasDueReviewMode(data, mode));
+
+export const selectReviewWorkspaceMode = (
+  data: ReviewWorkspaceData,
+  urlMode: ReviewModeId | null,
+  recentMode: ReviewModeId | null,
+): ReviewModeId | null => {
+  if (isReviewWorkspaceEmpty(data)) return null;
+  if (urlMode) return urlMode;
+  if (recentMode) return recentMode;
+  return getFirstDueMode(data);
+};
+
+export const buildReadingReviewHref = (item: ContentReviewWorkspaceItem) =>
+  `/reading?source_id=${encodeURIComponent(item.content_scope_id)}&review_item_id=${item.id}&review_mode=content_review`;
+
+export const buildReviewWorkspaceTabHref = (mode: ReviewModeId) =>
+  `/review?tab=${mode}`;
+
+export const buildReviewLaunchHref = (
+  mode: ReviewModeId,
+  data: ReviewWorkspaceData,
+) => {
+  if (mode === "sentence") return "/review/sentences";
+  if (mode === "reading") {
+    const item = data.reading.items[0];
+    return data.reading.dueCount > 0 && item
+      ? buildReadingReviewHref(item)
+      : buildReviewWorkspaceTabHref("reading");
+  }
+  const item = data.podcast.items[0];
+  return data.podcast.dueCount > 0 && item
+    ? `/review/podcast/${item.id}`
+    : buildReviewWorkspaceTabHref("podcast");
+};

@@ -1,5 +1,11 @@
 import { useRef, useEffect, useCallback, useState, useMemo } from "react";
-import type { Dispatch, MouseEvent, RefObject, SetStateAction } from "react";
+import type {
+  Dispatch,
+  MouseEvent,
+  ReactNode,
+  RefObject,
+  SetStateAction,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -94,6 +100,7 @@ interface ReaderViewProps {
   initialTocFragment?: string | null;
   initialTocDepth?: number | null;
   onTocFragmentHandled?: () => void;
+  reviewWorkspaceHeader?: ReactNode;
 }
 
 /**
@@ -127,6 +134,7 @@ const ReaderView = ({
   initialTocFragment,
   initialTocDepth,
   onTocFragmentHandled,
+  reviewWorkspaceHeader,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -1061,6 +1069,12 @@ const ReaderView = ({
         </div>
       )}
 
+      {reviewWorkspaceHeader ? (
+        <div className="shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-8">
+          {reviewWorkspaceHeader}
+        </div>
+      ) : null}
+
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
         {tocOpen && (
           <ReadingTocPanel
@@ -1141,6 +1155,7 @@ const ReaderView = ({
               onWordClick={onWordClick}
               onSentenceClick={onSentenceClick}
               onImageClick={onImageClick}
+              reserveReviewChromeSpace={Boolean(reviewWorkspaceHeader)}
             />
           ) : (
             <article className="max-w-2xl mx-auto pb-32">
