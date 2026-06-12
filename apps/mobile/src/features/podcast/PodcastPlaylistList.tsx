@@ -13,10 +13,7 @@ import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { ListMusic, PlayCircle, Trash2 } from "lucide-react-native";
 
 import { audioService } from "../../services/AudioService";
-import {
-  STYLE_BORDER_DEFAULT,
-  STYLE_TINT_PRIMARY,
-} from "../../components/podcast/podcastStyles";
+import { STYLE_BORDER_DEFAULT } from "../../components/podcast/podcastStyles";
 import { colorTokens } from "../../styles/tokens";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 
@@ -75,20 +72,14 @@ export function PodcastPlaylistListSurface({
 
         {item.items.length > 0 && (
           <TouchableOpacity
-            className="mr-1 min-w-[72px] flex-row items-center justify-center rounded-full border px-3 py-2"
-            style={STYLE_TINT_PRIMARY}
+            className="p-2"
             disabled={playingPlaylistId !== null}
             onPress={() => onPlayFromTop(item)}
           >
             {playingPlaylistId === item.id ? (
-              <ActivityIndicator size="small" color={colorTokens.text.primary} />
+              <ActivityIndicator size="small" color={colorTokens.text.muted} />
             ) : (
-              <>
-                <PlayCircle size={15} color={colorTokens.text.primary} />
-                <Text className="ml-1 text-action-primary-bg text-xs font-bold">
-                  Play
-                </Text>
-              </>
+              <PlayCircle size={16} color={colorTokens.action.primaryBg} />
             )}
           </TouchableOpacity>
         )}
