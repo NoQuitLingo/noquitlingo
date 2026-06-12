@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import type { SourceCard } from "../navTypes";
 import { NavSourceGrid } from "./NavSourceGrid";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 
 jest.mock("../../../components/nav/NavCards", () => ({
   CoverCard: () => null,
@@ -90,5 +91,24 @@ describe("NavSourceGrid behavior", () => {
     expect(
       screen.getByText("AZW3 conversion failed. Import a DRM-free EPUB instead."),
     ).toBeTruthy();
+  });
+
+  it("uses the Source Library translucent style for cover action buttons", () => {
+    render(
+      <NavSourceGrid
+        sources={[makeSource(1)]}
+        sourceCardWidth={160}
+        resolveRenderCoverUri={(uri) => uri}
+        onOpenSource={jest.fn()}
+        renderCoverActions={() => <Text>Download</Text>}
+      />,
+    );
+
+    expect(screen.getByLabelText("Actions for Book 1").props.style).toMatchObject({
+      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
+      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
+      borderRadius: 999,
+      borderWidth: 1,
+    });
   });
 });

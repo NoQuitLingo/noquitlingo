@@ -16,6 +16,7 @@ import {
 import { getComicCatalog } from "../../api/navDashboard";
 import { visualReadingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
+import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { elevatedCardClass } from "./coverCard";
 import { buildComicSourceCards } from "./sourceCards";
 import { findSourceCardById } from "./sourceLookup";
@@ -240,43 +241,62 @@ export function VisualReadingCollectionPanel({
 
         return (
           <div className="relative">
-            <button
-              type="button"
-              aria-label="Comic actions"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                setOpenOcrMenuSourceId((current) =>
-                  current === source.id ? null : source.id,
-                );
-              }}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-md backdrop-blur transition hover:bg-surface-raised"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
             {isOpen ? (
-              <div className="absolute right-0 top-10 z-30 min-w-36 rounded-lg border border-border-default bg-surface-card p-1 shadow-xl">
+              <div
+                role="menu"
+                className="absolute right-0 top-0 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+              >
                 <button
                   type="button"
+                  role="menuitem"
+                  aria-label="Close comic actions"
+                  aria-expanded="true"
+                  onClick={() => setOpenOcrMenuSourceId(null)}
+                  className={coverOverlayActionMenuButtonClass}
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={actionLabel}
                   disabled={isStarting}
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
                     void startOcrJob(source);
                   }}
-                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-text-primary transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                  className={coverOverlayActionMenuButtonClass}
                 >
                   {isStarting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : isEffectivelyFailedOcrJob(job) ? (
-                    <RefreshCw className="h-3.5 w-3.5" />
+                    <RefreshCw className="h-4 w-4" />
                   ) : (
-                    <ScanText className="h-3.5 w-3.5" />
+                    <ScanText className="h-4 w-4" />
                   )}
-                  <span>{actionLabel}</span>
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <button
+                type="button"
+                aria-label="Comic actions"
+                aria-expanded="false"
+                aria-haspopup="menu"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setOpenOcrMenuSourceId(source.id);
+                }}
+                className={coverOverlayActionMenuButtonClass}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            )}
           </div>
         );
       }}

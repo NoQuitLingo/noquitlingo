@@ -31,6 +31,7 @@ import {
 } from "../../utils/desktopBridge";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 
 interface PodcastFeed {
   id: number;
@@ -505,7 +506,7 @@ export default function PodcastLibraryView() {
                     {openFeedMenuId === feed.id ? (
                       <div
                         role="menu"
-                        className="absolute right-2 top-2 z-30 flex w-8 flex-col items-center gap-1 rounded-full border border-border bg-surface-card py-1 shadow-xl shadow-text-primary/15"
+                        className="absolute right-2 top-2 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
                         onClick={(event) => {
                           event.preventDefault();
                           event.stopPropagation();
@@ -517,7 +518,7 @@ export default function PodcastLibraryView() {
                           aria-label={`Close podcast options for ${feed.title}`}
                           aria-expanded="true"
                           onClick={() => setOpenFeedMenuId(null)}
-                          className="flex h-8 w-full items-center justify-center rounded-full bg-surface-raised text-text-primary transition-colors hover:bg-surface-card"
+                          className={coverOverlayActionMenuButtonClass}
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
@@ -528,7 +529,7 @@ export default function PodcastLibraryView() {
                             setOpenFeedMenuId(null);
                             setUnsubscribeTarget(feed);
                           }}
-                          className="flex h-8 w-full items-center justify-center rounded-full text-status-error-fg transition-colors hover:bg-status-error-fg/10"
+                          className={`${coverOverlayActionMenuButtonClass} text-status-error-fg hover:text-status-error-fg`}
                           aria-label={`Unsubscribe from ${feed.title}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -545,7 +546,7 @@ export default function PodcastLibraryView() {
                           event.stopPropagation();
                           setOpenFeedMenuId(feed.id);
                         }}
-                        className="absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary opacity-95 shadow-lg shadow-text-primary/10 backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary"
+                        className={`absolute right-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
                       >
                         <MoreHorizontal className="h-4 w-4" />
                       </button>

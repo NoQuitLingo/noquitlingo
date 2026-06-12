@@ -8,6 +8,10 @@ import { colorTokens } from "../../styles/tokens";
 import { surfaceStyles } from "../../styles/surfaces";
 import { statusToViewStyle } from "../../styles/status";
 import { resolveAssetUrl } from "../../utils/navHelpers";
+import {
+  coverOverlayActionIconColor,
+  coverOverlayActionStyles,
+} from "../sources/coverOverlayActionStyles";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { resolvePodcastArtworkImageUrls } from "./podcastHomeHelpers";
 
@@ -26,6 +30,18 @@ const styles = StyleSheet.create({
   elevatedBorder: {
     backgroundColor: colorTokens.surface.raised,
     borderColor: colorTokens.border.default,
+  },
+  libraryCoverActionButton: {
+    ...coverOverlayActionStyles.actionButton,
+  },
+  libraryCoverActionMenu: {
+    ...coverOverlayActionStyles.actionMenu,
+    alignItems: "center",
+    borderRadius: 999,
+    borderWidth: 0,
+    gap: 4,
+    paddingVertical: 0,
+    width: 34,
   },
 });
 
@@ -133,42 +149,46 @@ export function LibraryFeedCard({
         />
         {onUnsubscribePress && isOptionsOpen ? (
           <View
-            className="absolute right-2 top-2 w-8 items-center gap-1 rounded-full border border-border-default bg-surface-card py-1"
-            style={styles.elevatedBorder}
+            className="absolute right-2 top-2"
+            style={styles.libraryCoverActionMenu}
+            testID={`podcast-library-cover-action-menu-${item.id}`}
           >
             <TouchableOpacity
-              className="h-8 w-full items-center justify-center rounded-full bg-surface-raised"
+              activeOpacity={0.85}
               onPress={(event) => {
                 event.stopPropagation();
                 setIsOptionsOpen(false);
               }}
               accessibilityLabel={`Close podcast options for ${item.title}`}
+              style={styles.libraryCoverActionButton}
             >
-              <MoreHorizontal size={16} color={colorTokens.text.primary} />
+              <MoreHorizontal size={16} color={coverOverlayActionIconColor} />
             </TouchableOpacity>
             <TouchableOpacity
-              className="h-8 w-full items-center justify-center rounded-full"
+              activeOpacity={0.85}
               onPress={(event) => {
                 event.stopPropagation();
                 setIsOptionsOpen(false);
                 onUnsubscribePress();
               }}
               accessibilityLabel={`Unsubscribe from ${item.title}`}
+              style={styles.libraryCoverActionButton}
             >
               <Trash2 size={16} color={colorTokens.status.error} />
             </TouchableOpacity>
           </View>
         ) : onUnsubscribePress ? (
           <TouchableOpacity
-            className="absolute right-2 top-2 h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-card"
-            style={styles.elevatedBorder}
+            className="absolute right-2 top-2"
+            style={styles.libraryCoverActionButton}
+            activeOpacity={0.85}
             onPress={(event) => {
               event.stopPropagation();
               setIsOptionsOpen(true);
             }}
             accessibilityLabel={`Podcast options for ${item.title}`}
           >
-            <MoreHorizontal size={16} color={colorTokens.text.muted} />
+            <MoreHorizontal size={16} color={coverOverlayActionIconColor} />
           </TouchableOpacity>
         ) : null}
       </View>

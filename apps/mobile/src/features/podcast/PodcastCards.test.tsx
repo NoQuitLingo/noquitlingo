@@ -2,6 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native/pure";
 import { describe, expect, it, vi } from "vitest";
 
+import { colorTokens, rgbaToken } from "../../styles/tokens";
+
 vi.mock("react-native", async () => {
   const React = await import("react");
 
@@ -45,6 +47,10 @@ vi.mock("lucide-react-native", async () => {
   return {
     Headphones: (props: Record<string, unknown>) =>
       React.createElement("Headphones", props),
+    MoreHorizontal: (props: Record<string, unknown>) =>
+      React.createElement("MoreHorizontal", props),
+    Trash2: (props: Record<string, unknown>) =>
+      React.createElement("Trash2", props),
   };
 });
 
@@ -52,7 +58,7 @@ vi.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => value?.trim() || undefined,
 }));
 
-import { PodcastDiscoveryCard } from "./PodcastCards";
+import { LibraryFeedCard, PodcastDiscoveryCard } from "./PodcastCards";
 
 describe("PodcastDiscoveryCard artwork", () => {
   it("uses local fallback UI instead of a remote placeholder when artwork is missing", () => {
@@ -123,5 +129,49 @@ describe("PodcastDiscoveryCard artwork", () => {
         expect.objectContaining({ position: "absolute", left: 0, right: 0 }),
       ]),
     );
+  });
+});
+
+describe("LibraryFeedCard cover actions", () => {
+  it("uses the shared translucent overlay style for podcast library options", () => {
+    render(
+      <LibraryFeedCard
+        item={{ id: 7, title: "Library Podcast", author: "Host" } as any}
+        onPress={vi.fn()}
+        onUnsubscribePress={vi.fn()}
+        width={160}
+      />,
+    );
+
+    const optionsButton = screen.getByLabelText(
+      "Podcast options for Library Podcast",
+    );
+
+    expect(optionsButton.props.style).toMatchObject({
+      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
+      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
+      borderRadius: 999,
+      borderWidth: 1,
+    });
+    expect(optionsButton.findByProps({ color: colorTokens.text.inverse })).toBeTruthy();
+
+    fireEvent.press(optionsButton, { stopPropagation: vi.fn() });
+
+    const closeButton = screen.getByLabelText(
+      "Close podcast options for Library Podcast",
+    );
+    expect(
+      screen.getByTestId("podcast-library-cover-action-menu-7").props.style,
+    ).toMatchObject({
+      backgroundColor: "transparent",
+      borderWidth: 0,
+      elevation: 0,
+    });
+    expect(closeButton.props.style).toMatchObject({
+      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
+      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
+      borderRadius: 999,
+      borderWidth: 1,
+    });
   });
 });

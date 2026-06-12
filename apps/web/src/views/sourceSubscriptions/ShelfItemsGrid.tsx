@@ -14,6 +14,12 @@ import type {
   SourceSubscriptionItem,
 } from "@lumoralingo/api";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import {
+  coverOverlayActionButtonBaseClass,
+  coverOverlayActionButtonDefaultClass,
+  coverOverlayActionMenuButtonClass,
+  coverOverlayActionStateClass,
+} from "../shared/coverActionStyles";
 
 const getShelfBookAccent = (seed: string) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
@@ -208,16 +214,16 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                       onDownload(item.item_db_id);
                     }}
                     disabled={!canDownloadNow}
-                    className={`inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-sm backdrop-blur-sm transition-colors disabled:cursor-not-allowed disabled:opacity-80 ${
+                    className={`${coverOverlayActionButtonBaseClass} ${
                       isDownloading
-                        ? "border-action-primary-bg/55 bg-action-primary-bg/20 text-action-primary-bg"
+                        ? coverOverlayActionStateClass.busy
                         : download?.status === "completed"
-                          ? "border-status-success-fg/70 bg-surface-card/85 text-status-success-fg ring-1 ring-status-success-fg/35 shadow-md shadow-status-success-fg/20"
+                          ? coverOverlayActionStateClass.completed
                           : needsRetry
-                            ? "border-status-warning-fg/55 bg-status-warning-fg/15 text-status-warning-fg"
+                            ? coverOverlayActionStateClass.retry
                             : canTriggerDownload
-                              ? "border-action-primary-bg/55 bg-surface-inverse/65 text-text-inverse hover:bg-action-primary-bg/20"
-                              : "border-border-default bg-surface-inverse/65 text-text-muted"
+                              ? coverOverlayActionButtonDefaultClass
+                              : coverOverlayActionStateClass.unavailable
                     }`}
                     title={
                       isDownloading
@@ -250,7 +256,7 @@ const ShelfItemsGrid = memo(function ShelfItemsGrid({
                   <button
                     type="button"
                     onClick={() => onToggleDownloadMenu(item.item_db_id)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-inverse/65 text-text-inverse shadow-sm backdrop-blur-sm transition-colors hover:border-border-hover"
+                    className={coverOverlayActionMenuButtonClass}
                     aria-expanded={isDownloadMenuOpen}
                     aria-label="More download actions"
                   >

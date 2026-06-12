@@ -104,6 +104,10 @@ import {
   getOcrJobLabel,
   isActiveOcrJob,
 } from "../../visual-reading/comicOcrJobState";
+import {
+  coverOverlayActionIconColor,
+  coverOverlayActionStyles,
+} from "../../sources/coverOverlayActionStyles";
 
 const COLOR_ICON_PRIMARY = colorTokens.text.primary;
 const COLOR_ICON_MUTED = colorTokens.text.secondary;
@@ -121,11 +125,8 @@ const navScreenStyles = StyleSheet.create({
     paddingBottom: 120,
   },
   sourceCoverActionButton: {
-    alignItems: "center",
-    borderRadius: 999,
-    height: 24,
-    justifyContent: "center",
-    width: 24,
+    ...coverOverlayActionStyles.actionButton,
+    ...coverOverlayActionStyles.actionButtonSmall,
   },
   sourceCoverStatusBadge: {
     backgroundColor: colorTokens.surface.card,
@@ -948,7 +949,7 @@ export default function NavScreen() {
           {isBusy ? (
             <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
           ) : (
-            <ScanText size={15} color={COLOR_ICON_MUTED} />
+            <ScanText size={15} color={coverOverlayActionIconColor} />
           )}
         </TouchableOpacity>
       );

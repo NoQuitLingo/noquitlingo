@@ -1,6 +1,7 @@
 import { StyleSheet } from "react-native";
 
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { coverOverlayActionStyles } from "../coverOverlayActionStyles";
 
 export const styles = StyleSheet.create({
   pageShell: {
@@ -245,14 +246,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
   },
   libraryMenuButton: {
-    height: 34,
-    width: 34,
-    borderRadius: 999,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
+    ...coverOverlayActionStyles.actionButton,
     marginLeft: 6,
   },
   libraryDownloadMenu: {
@@ -303,22 +297,13 @@ export const styles = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
   },
   coverActionButton: {
-    height: 34,
-    width: 34,
-    borderRadius: 999,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
+    ...coverOverlayActionStyles.actionButton,
   },
   coverActionButtonCompleted: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
-    borderColor: rgbaToken(colorTokens.status.successRgb, 0.4),
+    ...coverOverlayActionStyles.actionButtonCompleted,
   },
   coverActionButtonBusy: {
-    backgroundColor: rgbaToken(colorTokens.action.infoBgRgb, 0.18),
-    borderColor: rgbaToken(colorTokens.action.infoBgRgb, 0.38),
+    ...coverOverlayActionStyles.actionButtonBusy,
   },
   progressTrack: {
     height: 6,

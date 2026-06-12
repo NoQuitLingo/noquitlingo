@@ -13,6 +13,10 @@ import { MoreHorizontal } from "lucide-react-native";
 
 import { CoverCard } from "../../../components/nav/NavCards";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import {
+  coverOverlayActionIconColor,
+  coverOverlayActionStyles,
+} from "../../sources/coverOverlayActionStyles";
 import type { MobileSourceCardRenderer } from "../collectionRenderers";
 import type { SourceCard } from "../navTypes";
 
@@ -91,40 +95,27 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
   },
   coverActionButton: {
-    alignItems: "center",
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    height: 32,
-    justifyContent: "center",
+    ...coverOverlayActionStyles.actionButton,
     position: "absolute",
     right: 8,
     top: 8,
-    width: 32,
     zIndex: 5,
   },
   coverActionMenu: {
+    ...coverOverlayActionStyles.actionMenu,
     alignItems: "center",
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 0,
     gap: 4,
-    paddingVertical: 4,
+    paddingVertical: 0,
     position: "absolute",
     right: 8,
     top: 8,
-    width: 32,
+    width: 34,
     zIndex: 6,
   },
   coverActionMenuButton: {
-    alignItems: "center",
-    backgroundColor: colorTokens.surface.raised,
-    borderRadius: 999,
-    height: 24,
-    justifyContent: "center",
-    width: 24,
+    ...coverOverlayActionStyles.actionButton,
   },
   problemTooltip: {
     backgroundColor: rgbaToken("255, 255, 255", 0.96),
@@ -218,7 +209,10 @@ const SourceGridCard = memo(function SourceGridCard({
         </TouchableOpacity>
         {coverActions ? (
           showCoverActions ? (
-            <View style={styles.coverActionMenu}>
+            <View
+              style={styles.coverActionMenu}
+              testID={`source-cover-action-menu-${source.id}`}
+            >
               <TouchableOpacity
                 accessibilityLabel={`Close actions for ${source.title}`}
                 accessibilityRole="button"
@@ -226,7 +220,7 @@ const SourceGridCard = memo(function SourceGridCard({
                 onPress={toggleCoverActions}
                 style={styles.coverActionMenuButton}
               >
-                <MoreHorizontal size={15} color={colorTokens.text.primary} />
+                <MoreHorizontal size={15} color={coverOverlayActionIconColor} />
               </TouchableOpacity>
               {coverActions}
             </View>
@@ -238,7 +232,7 @@ const SourceGridCard = memo(function SourceGridCard({
               onPress={toggleCoverActions}
               style={styles.coverActionButton}
             >
-              <MoreHorizontal size={16} color={colorTokens.text.muted} />
+              <MoreHorizontal size={16} color={coverOverlayActionIconColor} />
             </TouchableOpacity>
           )
         ) : null}

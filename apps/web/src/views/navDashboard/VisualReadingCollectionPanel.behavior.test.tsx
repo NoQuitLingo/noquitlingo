@@ -119,7 +119,7 @@ describe("VisualReadingCollectionPanel OCR jobs", () => {
 
     await screen.findByText("Book One");
     await user.click(screen.getByRole("button", { name: /comic actions/i }));
-    await user.click(screen.getByRole("button", { name: /ocr all pages/i }));
+    await user.click(screen.getByRole("menuitem", { name: /ocr all pages/i }));
 
     await waitFor(() => {
       expect(startComicOcrItemJob).toHaveBeenCalledWith("comic:book-one:0");

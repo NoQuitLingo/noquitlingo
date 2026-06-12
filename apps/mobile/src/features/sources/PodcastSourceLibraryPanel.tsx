@@ -14,6 +14,10 @@ import { Check, Loader2, Plus, Search } from "lucide-react-native";
 
 import { PodcastArtworkImage } from "../podcast/PodcastArtworkImage";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
+import {
+  coverOverlayActionIconColor,
+  coverOverlayActionStyles,
+} from "./coverOverlayActionStyles";
 
 type PodcastCategory = {
   id: string;
@@ -92,6 +96,18 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colorTokens.border.default,
+  },
+  resultImageShell: {
+    height: 84,
+    position: "relative",
+    width: 84,
+  },
+  resultCoverActionButton: {
+    ...coverOverlayActionStyles.actionButton,
+    position: "absolute",
+    right: 8,
+    top: 8,
+    zIndex: 5,
   },
   emptyCard: {
     borderRadius: 24,
@@ -370,10 +386,43 @@ export default function PodcastSourceLibraryPanel({
                   }}
                 >
                   <View className="items-center">
+                    <View style={styles.resultImageShell}>
                     <PodcastArtworkImage
                       uri={podcast.artwork_url}
                       style={styles.resultImage}
                     />
+                    <TouchableOpacity
+                      accessibilityLabel={`${subscribed ? "Added" : "Add"} ${podcast.title}`}
+                      accessibilityRole="button"
+                      activeOpacity={0.85}
+                      style={[
+                        styles.resultCoverActionButton,
+                        subscribed
+                          ? coverOverlayActionStyles.actionButtonCompleted
+                          : isSubscribing
+                            ? coverOverlayActionStyles.actionButtonBusy
+                            : undefined,
+                      ]}
+                      disabled={!podcast.rss_url || subscribed || isSubscribing}
+                      onPress={() => {
+                        if (!podcast.rss_url || subscribed || isSubscribing) {
+                          return;
+                        }
+                        subscribeMutation.mutate(podcast.rss_url);
+                      }}
+                    >
+                      {isSubscribing ? (
+                        <Loader2
+                          size={14}
+                          color={colorTokens.action.infoBg}
+                        />
+                      ) : subscribed ? (
+                        <Check size={14} color={colorTokens.status.success} />
+                      ) : (
+                        <Plus size={14} color={coverOverlayActionIconColor} />
+                      )}
+                    </TouchableOpacity>
+                    </View>
                   </View>
                   <View className="mt-3 flex-1">
                     <Text
@@ -394,35 +443,6 @@ export default function PodcastSourceLibraryPanel({
                         : podcast.genre || "podcast"}
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    className="mt-3 rounded-lg border px-2.5 py-1.5 flex-row items-center justify-center"
-                    style={
-                      subscribed ? styles.actionSecondary : styles.actionPrimary
-                    }
-                    disabled={!podcast.rss_url || subscribed || isSubscribing}
-                    onPress={() => {
-                      if (!podcast.rss_url || subscribed || isSubscribing) {
-                        return;
-                      }
-                      subscribeMutation.mutate(podcast.rss_url);
-                    }}
-                  >
-                    {isSubscribing ? (
-                      <Loader2
-                        size={12}
-                        color={subscribed ? colorTokens.text.muted : colorTokens.text.inverse}
-                      />
-                    ) : subscribed ? (
-                      <Check size={12} color={colorTokens.text.muted} />
-                    ) : (
-                      <Plus size={12} color={colorTokens.text.inverse} />
-                    )}
-                    <Text
-                      className={`ml-1.5 text-[10px] font-semibold uppercase ${subscribed ? "text-text-secondary" : "text-text-inverse"}`}
-                    >
-                      {subscribed ? "Added" : "Add"}
-                    </Text>
-                  </TouchableOpacity>
                 </TouchableOpacity>
               );
             })}
