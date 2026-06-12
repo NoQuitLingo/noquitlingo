@@ -981,26 +981,6 @@ export default function NavScreen() {
     [ocrJobsBySourceId, startingOcrSourceIds],
   );
 
-  const openSourceFromContinue = (item: ContinueItem) => {
-    if (!item.sourceCollectionId || !item.sourceId) return;
-    if (item.sourceCollectionId === "podcast") {
-      openPath(PODCAST_SOURCE_ENTRY_PATH, "continue_source");
-      return;
-    }
-
-    const sourceList = collectionSources[item.sourceCollectionId];
-    const source = findSourceCardById(sourceList, item.sourceId);
-
-    if (source) {
-      openSource(source);
-      return;
-    }
-
-    setActiveCollectionId(item.sourceCollectionId);
-    setActiveSourceId(item.sourceId);
-    setView("source");
-  };
-
   const goBack = useCallback(() => {
     if (view === "source") {
       if (activeCollectionId) {
@@ -1260,7 +1240,6 @@ export default function NavScreen() {
                       contentContainerStyle={{ paddingRight: 8 }}
                     >
                       {continueItems.map((item, index) => {
-                        const Icon = item.icon;
                         const path = mapBackendRouteToMobile(item.path);
                         return (
                           <View
@@ -1315,32 +1294,8 @@ export default function NavScreen() {
                                   {item.subtitle}
                                 </Text>
                               </View>
-                              <View className="mt-1 flex-row items-center">
-                                <Icon size={12} color={COLOR_ICON_MUTED} />
-                                <Text className="text-text-secondary text-[10px] ml-1">
-                                  Continue
-                                </Text>
-                              </View>
                             </TouchableOpacity>
 
-                            <View className="mt-2 h-7">
-                              {item.sourceCollectionId && item.sourceId ? (
-                                <TouchableOpacity
-                                  className="self-start rounded-full border border-border-default bg-surface-raised px-2.5 py-1 flex-row items-center"
-                                  style={nativeWindFallbacks.borderDefault}
-                                  onPress={() => openSourceFromContinue(item)}
-                                >
-                                  <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                                    Source
-                                  </Text>
-                                  <ArrowRight
-                                    size={11}
-                                    color={COLOR_ICON_SUBTLE}
-                                    style={{ marginLeft: 4 }}
-                                  />
-                                </TouchableOpacity>
-                              ) : null}
-                            </View>
                           </View>
                         );
                       })}

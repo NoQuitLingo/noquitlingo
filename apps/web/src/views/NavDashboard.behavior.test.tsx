@@ -148,6 +148,8 @@ describe("NavDashboard behavior", () => {
           source_type: "epub",
           content_id: "time-machine",
           source_id: "epub:time-machine:0",
+          source_collection_id: "reading",
+          source_card_id: "builtin:reading:epub",
           mode: "reading",
           title: "The Time Machine",
           chapter_title: "Chapter 1",
@@ -192,6 +194,9 @@ describe("NavDashboard behavior", () => {
 
     expect(await screen.findByText("Continue Learning")).toBeVisible();
     expect(screen.getByText("Pick up where you left off.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^source$/i }),
+    ).not.toBeInTheDocument();
 
     const continueButton = screen.getByRole("button", {
       name: /the time machine/i,

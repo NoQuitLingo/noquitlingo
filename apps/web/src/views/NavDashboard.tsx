@@ -839,32 +839,6 @@ export default function NavDashboard() {
                               </p>
                             </div>
                           </button>
-                          <div className="mt-2 h-7">
-                            {item.sourceCollectionId && item.sourceId ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const sourceCardId = item.sourceId;
-                                  if (!sourceCardId) return;
-                                  const targetCollection =
-                                    item.sourceCollectionId || "reading";
-                                  if (targetCollection === "podcast") {
-                                    openPodcastHub();
-                                    return;
-                                  }
-                                  setSearchParams({
-                                    collection: targetCollection,
-                                    source: sourceCardId,
-                                  });
-                                  scrollToTop();
-                                }}
-                                className="inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-text-secondary sm:px-2.5 sm:py-1 sm:text-[11px]"
-                              >
-                                Source
-                                <ChevronRight className="h-3 w-3" />
-                              </button>
-                            ) : null}
-                          </div>
                         </div>
                       ))}
                     </div>
