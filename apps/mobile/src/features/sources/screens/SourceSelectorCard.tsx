@@ -94,9 +94,7 @@ export function SourceSelectorCard({
                   >
                     {getSubscriptionLabel(sub)}
                   </Text>
-                  <View
-                    style={[styles.subtleBadge, styles.discoverSourceBadge]}
-                  >
+                  <View style={[styles.subtleBadge, styles.sourceTypeBadge]}>
                     <Text className="text-[10px] uppercase text-text-muted">
                       {formatSourceTypeLabel(sub.source_type)}
                     </Text>

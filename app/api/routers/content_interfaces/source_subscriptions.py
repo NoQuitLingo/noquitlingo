@@ -6,7 +6,6 @@ from app.core.db import get_db
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
     DiscoverSourceDetailResponse,
-    DiscoverSourcesResponse,
     DiscoverSourceType,
     SubscriptionCreateRequest,
     SubscriptionCreateResponse,
@@ -18,23 +17,11 @@ from app.services.content.subscription import source_summary_service
 from app.services.content.subscription.source_subscription_service import (
     disable_subscription,
     get_discover_source_detail,
-    list_discover_sources,
     list_user_subscriptions,
     upsert_subscription_from_source_id,
 )
 
 router = APIRouter()
-
-
-@router.get("/api/discover/sources", response_model=DiscoverSourcesResponse)
-async def discover_sources(
-    q: str | None = Query(default=None),
-    limit: int = Query(default=20, ge=1, le=100),
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-) -> DiscoverSourcesResponse:
-    items = await list_discover_sources(db, user_id=user_id, q=q, limit=limit)
-    return DiscoverSourcesResponse(items=items)
 
 
 @router.get("/api/content/source-summary", response_model=ContentSourceSummaryResponse)

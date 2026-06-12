@@ -7,6 +7,12 @@ describe("mapBackendRouteToMobile under Jest", () => {
     );
   });
 
+  it("maps stale source discover links to the library tab", () => {
+    expect(
+      mapBackendRouteToMobile("/sources?tab=discover&source_type=podcast&q=slow"),
+    ).toBe("/(tabs)/sources?tab=library");
+  });
+
   it("maps backend comic routes to native mobile comic routes", () => {
     expect(mapBackendRouteToMobile("/comic")).toBe("/comic");
     expect(mapBackendRouteToMobile("/comic/comic%20id?from=continue")).toBe(
@@ -29,9 +35,11 @@ describe("mapBackendRouteToMobile under Jest", () => {
     );
   });
 
-  it("keeps podcast playlist continue routes on native playlist detail", () => {
+  it("maps podcast playlist continue routes to the player", () => {
     expect(
       mapBackendRouteToMobile("/podcast/playlist/play queue?resume_episode=42"),
-    ).toBe("/podcast/playlist/play%20queue?resume_episode=42");
+    ).toBe(
+      "/podcast/player?episodeId=42&resume=1&sourceType=playlist&sourceId=play+queue",
+    );
   });
 });

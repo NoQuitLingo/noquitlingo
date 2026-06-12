@@ -1,5 +1,4 @@
 import base64
-import logging
 import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -76,9 +75,6 @@ _DATE_TOKEN_PATTERN = re.compile(r"(20\d{2})[-./](\d{1,2})[-./](\d{1,2})")
 SHARED_DOWNLOAD_USER_ID = download_ops.SHARED_DOWNLOAD_USER_ID
 _download_native_resource = download_ops._download_native_resource
 _fetch_json = fetch_discover_json
-
-logger = logging.getLogger(__name__)
-
 
 def _builtin_source_definitions() -> List[Dict[str, Any]]:
     return [
@@ -211,20 +207,6 @@ def parse_podcast_source_id(source_id: str) -> str:
     return _decode_rss_url(encoded)
 
 
-def _normalize_summary(item: Dict) -> Optional[str]:
-    return item.get("summary") or item.get("description")
-
-
-async def prewarm_discover_sources_cache() -> None:
-    url = settings.DISCOVER_SOURCES_INDEX_URL.strip()
-    if not url:
-        return
-    try:
-        await _fetch_json(url)
-    except Exception:
-        logger.warning("Discover sources prewarm failed for %s", url, exc_info=True)
-
-
 def _supports_for_source_type(source_type: DiscoverSourceType) -> List[LearningMode]:
     if source_type == DiscoverSourceType.PODCAST:
         return [LearningMode.PODCAST_NORMAL, LearningMode.PODCAST_INTENSIVE]
@@ -282,42 +264,6 @@ def _to_builtin_summary(item: Dict[str, Any]) -> Optional[SourceSummary]:
     )
 
 
-async def _list_builtin_discover_sources(
-    q: Optional[str] = None,
-) -> List[SourceSummary]:
-    url = settings.DISCOVER_SOURCES_INDEX_URL.strip()
-    if not url:
-        return []
-    payload = await _fetch_json(url)
-    items_raw = payload.get("sources")
-    if not isinstance(items_raw, list):
-        return []
-
-    query = (q or "").strip().lower()
-    items: List[SourceSummary] = []
-    for entry in items_raw:
-        if not isinstance(entry, dict):
-            continue
-        summary = _to_builtin_summary(entry)
-        if summary is None:
-            continue
-        if query:
-            hay = " ".join(
-                filter(
-                    None,
-                    [
-                        summary.title,
-                        summary.summary or "",
-                        summary.source_id,
-                    ],
-                )
-            ).lower()
-            if query not in hay:
-                continue
-        items.append(summary)
-    return items
-
-
 async def _get_builtin_discover_source_detail(source_id: str) -> SourceDetail:
     payload = await _fetch_json(settings.DISCOVER_SOURCES_INDEX_URL)
     sources = payload.get("sources")
@@ -353,62 +299,6 @@ async def _get_builtin_discover_source_detail(source_id: str) -> SourceDetail:
         supports=summary.supports,
         detail_json=detail_json,
     )
-
-
-def _to_podcast_summary(item: Dict) -> Optional[SourceSummary]:
-    rss_url = (item.get("rss_url") or "").strip()
-    title = (item.get("title") or "").strip()
-    if not rss_url or not title:
-        return None
-
-    return SourceSummary(
-        source_id=build_podcast_source_id(rss_url),
-        source_type=DiscoverSourceType.PODCAST,
-        title=title,
-        cover_url=item.get("artwork_url") or item.get("image_url"),
-        summary=_normalize_summary(item),
-        supports=_supports_for_source_type(DiscoverSourceType.PODCAST),
-    )
-
-
-async def list_discover_sources(
-    db: AsyncSession,
-    user_id: str,
-    q: Optional[str] = None,
-    limit: int = 20,
-) -> List[SourceSummary]:
-    _ = (db, user_id)
-    try:
-        builtin_items = await _list_builtin_discover_sources(q=q)
-        if builtin_items:
-            return builtin_items[:limit]
-    except Exception:
-        pass
-
-    query = (q or "").strip()
-    if query:
-        raw = await podcast_service.search_itunes(
-            db,
-            query,
-            user_id=user_id,
-            limit=limit,
-        )
-    else:
-        raw = await podcast_service.get_trending_podcasts(
-            db,
-            user_id=user_id,
-            limit=limit,
-        )
-
-    items: List[SourceSummary] = []
-    seen_ids = set()
-    for item in raw:
-        summary = _to_podcast_summary(item)
-        if not summary or summary.source_id in seen_ids:
-            continue
-        seen_ids.add(summary.source_id)
-        items.append(summary)
-    return items
 
 
 async def get_discover_source_detail(

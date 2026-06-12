@@ -8,10 +8,10 @@ describe("mobileRouteMapper", () => {
     );
   });
 
-  it("maps sources discover routes to the unified mobile sources tab", () => {
+  it("maps stale sources discover routes to the mobile sources library tab", () => {
     expect(
       mapBackendRouteToMobile("/sources?tab=discover&source_type=podcast"),
-    ).toBe("/(tabs)/sources?tab=discover&source_type=podcast");
+    ).toBe("/(tabs)/sources?tab=library");
   });
 
   it("maps podcast preview routes with query params", () => {

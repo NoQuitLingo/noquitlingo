@@ -1,7 +1,6 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type {
-  SourceDiscoverItem,
   SourceDownloadItem,
   SourceShelfItem,
   SourceSubscriptionItem,
@@ -10,9 +9,8 @@ import type {
 import { AppTopNavTabList } from "../../components/layout/AppTopNav";
 import type { TopNavTabId } from "../../components/layout/appTopNavConfig";
 import ActiveSourceSelector from "../../views/sourceSubscriptions/ActiveSourceSelector";
-import DiscoverDeck from "../../views/sourceSubscriptions/DiscoverDeck";
 import ShelfItemsGrid from "../../views/sourceSubscriptions/ShelfItemsGrid";
-import { StoryGrid, StorySection } from "../storybook-layout";
+import { StorySection } from "../storybook-layout";
 
 const meta = {
   title: "Patterns/Web/Source Subscriptions",
@@ -49,37 +47,6 @@ const subscriptions: SourceSubscriptionItem[] = [
     title: "Public Domain Audiobooks",
     summary: "Classic audiobooks with synced subtitle timelines.",
     supports: ["audiobook", "listening"],
-  },
-];
-
-const discoverItems: SourceDiscoverItem[] = [
-  {
-    source_id: subscriptions[0].source_id,
-    source_type: "reading",
-    title: subscriptions[0].title,
-    summary: subscriptions[0].summary,
-    supports: subscriptions[0].supports,
-  },
-  {
-    source_id: "src:reading:new-yorker",
-    source_type: "reading",
-    title: "New Yorker Features",
-    summary: "Curated reporting for advanced reading practice.",
-    supports: ["reading", "sentence_study", "review"],
-  },
-  {
-    source_id: subscriptions[1].source_id,
-    source_type: "podcast",
-    title: subscriptions[1].title,
-    summary: subscriptions[1].summary,
-    supports: subscriptions[1].supports,
-  },
-  {
-    source_id: "src:audiobook:modern-short-stories",
-    source_type: "audiobook",
-    title: "Modern Short Stories",
-    summary: "Compact fiction with subtitle-first listening flows.",
-    supports: ["audiobook", "listening", "review"],
   },
 ];
 
@@ -235,50 +202,6 @@ const downloads: SourceDownloadItem[] = [
   },
 ];
 
-function DiscoverDeckFixture({
-  items = discoverItems,
-  mobile = false,
-}: {
-  items?: SourceDiscoverItem[];
-  mobile?: boolean;
-}) {
-  const deckRef = useRef<HTMLDivElement | null>(null);
-  const subscriptionBySourceId = new Map(
-    subscriptions.map((subscription) => [subscription.source_id, subscription]),
-  );
-  const subscribedSourceIds = new Set(
-    subscriptions.map((subscription) => subscription.source_id),
-  );
-
-  return (
-    <div className={mobile ? "h-[52rem]" : "h-[30rem]"}>
-      <DiscoverDeck
-        discoverDeckRef={deckRef}
-        discoverItemCountBySourceId={{
-          "src:reading:atlantic": 24,
-          "src:reading:new-yorker": 18,
-          "src:podcast:science-weekly": 42,
-          "src:audiobook:modern-short-stories": null,
-        }}
-        discoverPreviewCoversBySourceId={{}}
-        filteredDiscoverItems={items}
-        handleDiscoverDeckMouseDown={noop}
-        handleDiscoverDeckScroll={noop}
-        handleDiscoverDeckTouchStart={noop}
-        handleDiscoverDeckWheel={noop}
-        handleSubscribe={noop}
-        handleUnsubscribe={noop}
-        isMobileDiscoverLayout={mobile}
-        loopedDiscoverItems={mobile ? items : [...items, ...items]}
-        pendingSubscribeSourceId="src:reading:new-yorker"
-        pendingUnsubscribeSubscriptionId={12}
-        subscribedSourceIds={subscribedSourceIds}
-        subscriptionBySourceId={subscriptionBySourceId}
-      />
-    </div>
-  );
-}
-
 function ShelfFixture({ empty = false }: { empty?: boolean }) {
   const [openDownloadMenuItemId, setOpenDownloadMenuItemId] = useState<
     number | null
@@ -379,28 +302,6 @@ export const NavChromeStates: Story = {
   ),
 };
 
-export const DiscoverSubscriptionStates: Story = {
-  render: () => (
-    <div className="space-y-5">
-      <StorySection
-        title="Discover Deck"
-        description="Subscribed, unsubscribed, subscribe-pending, and unsubscribe-pending source cards."
-      >
-        <DiscoverDeckFixture />
-      </StorySection>
-      <StorySection title="Discover Empty And Error States">
-        <StoryGrid>
-          <DiscoverDeckFixture items={[]} />
-          <div className="rounded-[1.2rem] border border-border bg-surface-card/95 p-4 text-sm text-text-muted shadow-soft">
-            Could not refresh discover sources. Check the source index and try
-            again.
-          </div>
-        </StoryGrid>
-      </StorySection>
-    </div>
-  ),
-};
-
 export const LibraryShelfDownloadStates: Story = {
   render: () => (
     <div className="space-y-5">
@@ -422,16 +323,5 @@ export const LibraryShelfDownloadStates: Story = {
         <ShelfFixture empty />
       </StorySection>
     </div>
-  ),
-};
-
-export const MobileDiscoverLayout: Story = {
-  globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
-  },
-  render: () => (
-    <StorySection title="Mobile Discover Deck">
-      <DiscoverDeckFixture mobile />
-    </StorySection>
   ),
 };

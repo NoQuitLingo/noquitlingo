@@ -3,7 +3,6 @@ import {
   getContinueDisplayText,
 } from "@lumoralingo/shared";
 import {
-  type ItunesSearchResult,
   type PodcastFeed,
   type SourceDownloadItem,
   type SourceShelfItem,
@@ -20,7 +19,6 @@ import {
 } from "lucide-react-native";
 
 import {
-  interleave,
   isBuiltinLocalSource,
   safeTitle,
   titleGlyph,
@@ -31,8 +29,6 @@ import {
   type ContinueApiItem,
   type ContinueItem,
   type DashboardView,
-  type DiscoverMarqueeItem,
-  type DiscoverRailData,
   type EpubDetail,
   type LearningMode,
   type SourceCard,
@@ -449,93 +445,6 @@ export function buildContinueItems({
       sourceId: record.source_card_id,
     };
   });
-}
-
-export type BuildDiscoverMarqueeItemsInput = {
-  discoverRail?: DiscoverRailData;
-  subscribedDiscoverSourceIds: Set<string>;
-  subscribedNow: Record<string, boolean>;
-  assetUrlResolver: AssetUrlResolver;
-};
-
-export function buildDiscoverMarqueeItems({
-  assetUrlResolver,
-  discoverRail,
-  subscribedDiscoverSourceIds,
-  subscribedNow,
-}: BuildDiscoverMarqueeItemsInput): DiscoverMarqueeItem[] {
-  const reading: DiscoverMarqueeItem[] = (
-    discoverRail?.readingSources || []
-  ).map((item) => {
-    const key = `discover:${item.source_id}`;
-    return {
-      key,
-      sourceType: "reading" as const,
-      title: safeTitle(item.title),
-      subtitle: "Reading source",
-      summary:
-        item.summary || "Pick a source and start immersive reading sessions.",
-      coverImage: resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
-      meta: item.supports?.slice(0, 2).join(" · ") || "Reading",
-      supports: item.supports,
-      isSubscribed:
-        subscribedDiscoverSourceIds.has(item.source_id) || Boolean(subscribedNow[key]),
-      payload: {
-        kind: "discover" as const,
-        item,
-      },
-    };
-  });
-
-  const audiobook: DiscoverMarqueeItem[] = (
-    discoverRail?.audiobookSources || []
-  ).map((item) => {
-    const key = `discover:${item.source_id}`;
-    return {
-      key,
-      sourceType: "audiobook" as const,
-      title: safeTitle(item.title),
-      subtitle: "Audiobook source",
-      summary:
-        item.summary || "Narrated books with timeline subtitle study when available.",
-      coverImage: resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
-      meta: item.supports?.slice(0, 2).join(" · ") || "Audiobook",
-      supports: item.supports,
-      isSubscribed:
-        subscribedDiscoverSourceIds.has(item.source_id) || Boolean(subscribedNow[key]),
-      payload: {
-        kind: "discover" as const,
-        item,
-      },
-    };
-  });
-
-  const podcasts: DiscoverMarqueeItem[] = (
-    discoverRail?.podcastSources || []
-  ).map((item: ItunesSearchResult, index) => {
-    const key = `podcast:${item.itunes_id || item.title || index}`;
-    return {
-      key,
-      sourceType: "podcast" as const,
-      title: safeTitle(item.title, "Podcast"),
-      subtitle: safeTitle(item.author, "Podcast channel"),
-      summary: item.genre
-        ? `Trending in ${item.genre}.`
-        : "Popular podcasts to kick off listening practice.",
-      coverImage: assetUrlResolver(item.artwork_url) || undefined,
-      meta:
-        typeof item.episode_count === "number" && item.episode_count > 0
-          ? `${item.episode_count} episodes`
-          : "Trending",
-      isSubscribed: Boolean(item.is_subscribed) || Boolean(subscribedNow[key]),
-      payload: {
-        kind: "podcast" as const,
-        item,
-      },
-    };
-  });
-
-  return interleave([reading, podcasts, audiobook]);
 }
 
 export type BuildSourceModesInput = {

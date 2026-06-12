@@ -1563,23 +1563,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/discover/sources": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Discover Sources */
-        get: operations["discover_sources_api_discover_sources_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/content/source-summary": {
         parameters: {
             query?: never;
@@ -5407,16 +5390,6 @@ export interface components {
          * @enum {string}
          */
         DiscoverSourceType: "reading" | "visual-reading" | "podcast" | "audiobook";
-        /** DiscoverSourcesResponse */
-        DiscoverSourcesResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            /** Items */
-            items?: components["schemas"]["SourceSummary"][];
-        };
         /** DownloadCreateResponse */
         DownloadCreateResponse: {
             /**
@@ -7639,20 +7612,6 @@ export interface components {
             detail_json?: {
                 [key: string]: unknown;
             };
-        };
-        /** SourceSummary */
-        SourceSummary: {
-            /** Source Id */
-            source_id: string;
-            source_type: components["schemas"]["DiscoverSourceType"];
-            /** Title */
-            title: string;
-            /** Cover Url */
-            cover_url?: string | null;
-            /** Summary */
-            summary?: string | null;
-            /** Supports */
-            supports?: components["schemas"]["LearningMode"][];
         };
         /** StartContentReviewSessionResponse */
         StartContentReviewSessionResponse: {
@@ -11441,38 +11400,6 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
-                };
-            };
-        };
-    };
-    discover_sources_api_discover_sources_get: {
-        parameters: {
-            query?: {
-                q?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DiscoverSourcesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

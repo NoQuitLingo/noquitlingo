@@ -4,10 +4,8 @@ const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   podcastApi: {
     getSubscriptions: vi.fn(),
-    getTrending: vi.fn(),
   },
   sourcesApi: {
-    discoverSources: vi.fn(),
     getSourceSummary: vi.fn(),
     getShelf: vi.fn(),
     listDownloads: vi.fn(),
@@ -19,7 +17,6 @@ vi.mock("@lumoralingo/api", () => apiMocks);
 
 vi.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => value || undefined,
-  safeTitle: (value?: string, fallback = "Untitled") => value || fallback,
 }));
 
 import * as navQueries from "./queries";
@@ -53,18 +50,6 @@ describe("mobile nav query keys", () => {
     ]);
     expect(mobileNavQueryKeys.continue("account-a")).not.toEqual(
       mobileNavQueryKeys.collectionSources("account-a", "reading"),
-    );
-  });
-
-  it("separates discover rail data by account scope", () => {
-    expect(mobileNavQueryKeys.discoverRail("account-a", true)).toEqual([
-      "mobile-nav",
-      "account-a",
-      "discover-rail",
-      true,
-    ]);
-    expect(mobileNavQueryKeys.discoverRail("account-a", true)).not.toEqual(
-      mobileNavQueryKeys.discoverRail("account-b", true),
     );
   });
 

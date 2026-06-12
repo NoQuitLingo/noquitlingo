@@ -13,10 +13,10 @@ describe("withSourceQueryTimeout", () => {
     const promise = withSourceQueryTimeout(
       new Promise(() => undefined),
       1_000,
-      "Discover sources",
+      "Source request",
     );
     const expectedRejection = expect(promise).rejects.toThrow(
-      "Discover sources timed out after 1000ms",
+      "Source request timed out after 1000ms",
     );
 
     await vi.advanceTimersByTimeAsync(1_000);

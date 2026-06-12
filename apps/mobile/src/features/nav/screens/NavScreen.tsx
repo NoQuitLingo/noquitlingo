@@ -13,11 +13,8 @@ import {
 import { useFocusEffect, useRouter, useSegments } from "expo-router";
 import {
   authService,
-  podcastApi,
   readingApi,
   sourcesApi,
-  type ItunesSearchResult,
-  type SourceDiscoverItem,
 } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
 import {
@@ -34,15 +31,12 @@ import { mobileRoutes } from "../../../navigation/routes";
 import {
   useMobileNavContinueQuery,
   useMobileNavCollectionSourcesQuery,
-  useMobileNavDiscoverRailQuery,
   useMobileNavSourceSummaryQuery,
 } from "../queries";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 import { useNavBackHandler } from "../useNavBackHandler";
 import {
-  buildRowItems,
   getNoHistoryPrimaryPath,
-  isNavFullyEmpty,
   isProtectedAssetUrl,
   PODCAST_SOURCE_ENTRY_PATH,
   resolveAssetUrl,
@@ -56,7 +50,6 @@ import {
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { mobileCollectionRenderers } from "../collectionRenderers";
-import { DiscoverRailSection } from "../components/DiscoverRailSection";
 import {
   NAV_SOURCE_GRID_COLUMN_GAP,
   NavSourceGrid,
@@ -75,7 +68,6 @@ import {
   type CollectionId,
   type ContinueItem,
   type DashboardView,
-  type DiscoverMarqueeItem,
   type EpubDetail,
   type EpubUnitsWithStatusResponse,
   type LearningMode,
@@ -85,7 +77,6 @@ import {
 import {
   buildCollectionSources,
   buildContinueItems,
-  buildDiscoverMarqueeItems,
   buildSourceSummaryPreviewSources,
   buildSourceModes,
   shouldShowSourceLoadingState,
@@ -194,7 +185,6 @@ export default function NavScreen() {
     120,
     (contentWidth - NAV_SOURCE_GRID_COLUMN_GAP) / 2,
   );
-  const discoverCardWidth = Math.min(198, Math.max(160, contentWidth * 0.54));
   const modeCardWidth =
     viewportWidth >= 420 ? Math.max(120, (contentWidth - 8) / 2) : contentWidth;
 
@@ -213,18 +203,6 @@ export default function NavScreen() {
     {},
   );
   const epubDetailRequestsRef = useRef<Set<string>>(new Set());
-  const [showNoHistoryDiscoverRail, setShowNoHistoryDiscoverRail] =
-    useState(false);
-  const [activeDiscoverCardKey, setActiveDiscoverCardKey] = useState<
-    string | null
-  >(null);
-  const [subscribePending, setSubscribePending] = useState<
-    Record<string, boolean>
-  >({});
-  const [subscribedNow, setSubscribedNow] = useState<Record<string, boolean>>(
-    {},
-  );
-  const [subscribeError, setSubscribeError] = useState<string | null>(null);
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
   const [accountCacheScopeKey, setAccountCacheScopeKey] = useState<
     string | null
@@ -276,11 +254,6 @@ export default function NavScreen() {
     setActiveCollectionId(null);
     setActiveSourceId(null);
     setEpubDetails({});
-    setShowNoHistoryDiscoverRail(false);
-    setActiveDiscoverCardKey(null);
-    setSubscribePending({});
-    setSubscribedNow({});
-    setSubscribeError(null);
     setProtectedCoverUriMap({});
     failedProtectedCoverUrlsRef.current.clear();
     protectedCoverQueuedRef.current.clear();
@@ -474,7 +447,6 @@ export default function NavScreen() {
   const collectionDetailSummary = sourcesQuery.data?.sourceSummary ?? null;
   const sourceSummary = sourceSummaryQuery.data ?? null;
   const hasFullSourceData = Boolean(sourcesQuery.data);
-  const hasSourceData = Boolean(sourceSummary) || hasFullSourceData;
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     const detailedSources = buildCollectionSources({
@@ -645,77 +617,6 @@ export default function NavScreen() {
     });
   }, [continueRecords]);
 
-  const isHomeFullyEmpty =
-    hasSourceData &&
-    isNavFullyEmpty({
-      continueItemsCount: continueItems.length,
-      collectionCounts,
-    });
-
-  const isNoHistoryHomeState =
-    hasSourceData && !isHomeFullyEmpty && continueItems.length === 0;
-  const isNoHistoryDiscoverRailActive =
-    isNoHistoryHomeState && showNoHistoryDiscoverRail;
-  const shouldShowDiscoverRail =
-    isHomeFullyEmpty || (isNoHistoryHomeState && showNoHistoryDiscoverRail);
-
-  useEffect(() => {
-    if (!isNoHistoryHomeState) {
-      setShowNoHistoryDiscoverRail(false);
-    }
-  }, [isNoHistoryHomeState]);
-
-  useEffect(() => {
-    if (!shouldShowDiscoverRail) {
-      setActiveDiscoverCardKey(null);
-    }
-  }, [shouldShowDiscoverRail]);
-
-  const discoverQuery = useMobileNavDiscoverRailQuery(
-    accountCacheScopeKey,
-    hasSourceData &&
-      !sourceSummaryQuery.isLoading &&
-      !sourceSummaryQuery.error &&
-      view === "home" &&
-      shouldShowDiscoverRail,
-  );
-
-  const discoverRail = discoverQuery.data;
-
-  const subscribedDiscoverSourceIds = useMemo(
-    () =>
-      new Set(
-        subscriptions
-          .map((item) => item.source_id)
-          .filter(
-            (id): id is string =>
-              typeof id === "string" && id.trim().length > 0,
-          ),
-      ),
-    [subscriptions],
-  );
-
-  const discoverMarqueeItems = useMemo(() => {
-    return buildDiscoverMarqueeItems({
-      assetUrlResolver: resolveAssetUrl,
-      discoverRail,
-      subscribedDiscoverSourceIds,
-      subscribedNow,
-    });
-  }, [
-    discoverRail,
-    subscribedDiscoverSourceIds,
-    subscribedNow,
-  ]);
-
-  const discoverRows = useMemo(() => {
-    if (discoverMarqueeItems.length === 0) return [] as DiscoverMarqueeItem[][];
-    return [
-      buildRowItems(discoverMarqueeItems, 7, 0),
-      buildRowItems(discoverMarqueeItems, 7, 2),
-    ];
-  }, [discoverMarqueeItems]);
-
   const protectedCoverUrls = useMemo(() => {
     const urls = new Set<string>();
 
@@ -736,17 +637,10 @@ export default function NavScreen() {
       }
     }
 
-    for (const item of discoverMarqueeItems) {
-      if (item.coverImage && isProtectedAssetUrl(item.coverImage)) {
-        urls.add(withAuthNonce(item.coverImage));
-      }
-    }
-
     return Array.from(urls);
   }, [
     collectionSources,
     continueItems,
-    discoverMarqueeItems,
     hasFullSourceData,
     sourceSummaryPreviewSources,
   ]);
@@ -1007,64 +901,6 @@ export default function NavScreen() {
     openPath(getNoHistoryPrimaryPath(sourceType), "no_history_primary");
   };
 
-  const handleNoHistoryOpenDiscover = () => {
-    setShowNoHistoryDiscoverRail(true);
-  };
-
-  const handleNoHistoryCloseDiscover = () => {
-    setShowNoHistoryDiscoverRail(false);
-  };
-
-  const subscribeDiscoverSource = async (item: SourceDiscoverItem) => {
-    const key = `discover:${item.source_id}`;
-    if (subscribePending[key]) return;
-
-    setSubscribeError(null);
-    setSubscribePending((prev) => ({ ...prev, [key]: true }));
-
-    try {
-      await sourcesApi.createSubscription(item.source_id);
-      setSubscribedNow((prev) => ({ ...prev, [key]: true }));
-      await sourceSummaryQuery.refetch();
-      if (activeCollectionQueryId) {
-        await sourcesQuery.refetch();
-      }
-      await discoverQuery.refetch();
-    } catch (error) {
-      setSubscribeError(
-        error instanceof Error ? error.message : "Subscribe source failed",
-      );
-    } finally {
-      setSubscribePending((prev) => ({ ...prev, [key]: false }));
-    }
-  };
-
-  const subscribePodcastSource = async (item: ItunesSearchResult) => {
-    const key = `podcast:${item.itunes_id || item.title}`;
-    if (subscribePending[key]) return;
-    const rss = (item.rss_url || "").trim();
-    if (!rss) return;
-
-    setSubscribeError(null);
-    setSubscribePending((prev) => ({ ...prev, [key]: true }));
-
-    try {
-      await podcastApi.subscribe(rss);
-      setSubscribedNow((prev) => ({ ...prev, [key]: true }));
-      await sourceSummaryQuery.refetch();
-      if (activeCollectionQueryId) {
-        await sourcesQuery.refetch();
-      }
-      await discoverQuery.refetch();
-    } catch (error) {
-      setSubscribeError(
-        error instanceof Error ? error.message : "Follow podcast failed",
-      );
-    } finally {
-      setSubscribePending((prev) => ({ ...prev, [key]: false }));
-    }
-  };
-
   const sourceModes = useMemo<LearningMode[]>(() => {
     return buildSourceModes({ activeSource, epubDetails });
   }, [activeSource, epubDetails]);
@@ -1174,9 +1010,6 @@ export default function NavScreen() {
               style={nativeWindFallbacks.borderDefault}
               onPress={() => {
                 refetchDashboardData();
-                if (shouldShowDiscoverRail) {
-                  void discoverQuery.refetch();
-                }
               }}
             >
               <Text className="text-text-secondary text-[11px] font-bold uppercase">
@@ -1188,28 +1021,7 @@ export default function NavScreen() {
 
         {!loading && !error && view === "home" ? (
           <>
-            {shouldShowDiscoverRail ? (
-              <NavHomeEntrance>
-                <DiscoverRailSection
-                  isNoHistoryDiscoverRailActive={isNoHistoryDiscoverRailActive}
-                  onCloseDiscoverRail={handleNoHistoryCloseDiscover}
-                  subscribeError={subscribeError}
-                  discoverErrorMessage={discoverRail?.errorMessage}
-                  discoverLoading={discoverQuery.isLoading}
-                  discoverRows={discoverRows}
-                  discoverCardWidth={discoverCardWidth}
-                  activeDiscoverCardKey={activeDiscoverCardKey}
-                  setActiveDiscoverCardKey={setActiveDiscoverCardKey}
-                  resolveRenderCoverUri={resolveRenderCoverUri}
-                  subscribePending={subscribePending}
-                  subscribeDiscoverSource={subscribeDiscoverSource}
-                  subscribePodcastSource={subscribePodcastSource}
-                  openPath={openPath}
-                />
-              </NavHomeEntrance>
-            ) : (
-              <>
-                <NavHomeEntrance index={0}>
+            <NavHomeEntrance index={0}>
                   <View className="mb-5 mt-3">
                     <View
                       className="self-start rounded-full border border-border-default bg-surface-raised px-3 py-1"
@@ -1235,7 +1047,6 @@ export default function NavScreen() {
                       onStartAudiobook={() =>
                         handleNoHistoryPrimaryStart("audiobook")
                       }
-                      onOpenDiscover={handleNoHistoryOpenDiscover}
                     />
                   ) : (
                     <ScrollView
@@ -1305,9 +1116,9 @@ export default function NavScreen() {
                       })}
                     </ScrollView>
                   )}
-                </NavHomeEntrance>
+            </NavHomeEntrance>
 
-                <NavHomeEntrance index={1}>
+            <NavHomeEntrance index={1}>
                   <SectionHeader
                     title="Explore Collections"
                     subtitle="Choose a source domain before selecting one source"
@@ -1395,9 +1206,7 @@ export default function NavScreen() {
                       })}
                     </View>
                   )}
-                </NavHomeEntrance>
-              </>
-            )}
+            </NavHomeEntrance>
           </>
         ) : null}
 

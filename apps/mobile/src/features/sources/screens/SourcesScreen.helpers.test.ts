@@ -9,13 +9,11 @@ vi.mock("lucide-react-native", () => ({
 import { shouldShowInitialSourcesLoading } from "./SourcesScreen.helpers";
 
 describe("SourcesScreen loading gate", () => {
-  it("does not block the library tab on a slow discover request", () => {
+  it("does not depend on removed source catalog loading", () => {
     expect(
       shouldShowInitialSourcesLoading({
-        activeTab: "library",
         subscriptionsLoading: false,
         downloadsLoading: false,
-        discoverLoading: true,
       }),
     ).toBe(false);
   });
@@ -23,21 +21,8 @@ describe("SourcesScreen loading gate", () => {
   it("keeps the library tab blocked while library data is still loading", () => {
     expect(
       shouldShowInitialSourcesLoading({
-        activeTab: "library",
         subscriptionsLoading: true,
         downloadsLoading: false,
-        discoverLoading: false,
-      }),
-    ).toBe(true);
-  });
-
-  it("keeps the discover tab blocked while discover data is still loading", () => {
-    expect(
-      shouldShowInitialSourcesLoading({
-        activeTab: "discover",
-        subscriptionsLoading: false,
-        downloadsLoading: false,
-        discoverLoading: true,
       }),
     ).toBe(true);
   });

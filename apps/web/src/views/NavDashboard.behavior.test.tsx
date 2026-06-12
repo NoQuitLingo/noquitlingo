@@ -35,7 +35,6 @@ const navMocks = vi.hoisted(() => ({
   getContinueItems: vi.fn(),
   getPracticeToday: vi.fn(),
   getSourceSummary: vi.fn(),
-  getDiscoverSources: vi.fn(),
   getPodcastFeeds: vi.fn(),
   getSubscriptionShelf: vi.fn(),
   getEpubUnitsWithStatus: vi.fn(),
@@ -79,7 +78,6 @@ vi.mock("../api/navDashboard", () => ({
   getContinueItems: navMocks.getContinueItems,
   getPracticeToday: navMocks.getPracticeToday,
   getSourceSummary: navMocks.getSourceSummary,
-  getDiscoverSources: navMocks.getDiscoverSources,
   getPodcastFeeds: navMocks.getPodcastFeeds,
   getSubscriptionShelf: navMocks.getSubscriptionShelf,
   getEpubUnitsWithStatus: navMocks.getEpubUnitsWithStatus,
@@ -116,7 +114,6 @@ describe("NavDashboard behavior", () => {
     navMocks.getContinueItems.mockReset();
     navMocks.getPracticeToday.mockReset();
     navMocks.getSourceSummary.mockReset();
-    navMocks.getDiscoverSources.mockReset();
     navMocks.getPodcastFeeds.mockReset();
     navMocks.getSubscriptionShelf.mockReset();
     navMocks.getEpubUnitsWithStatus.mockReset();
@@ -128,7 +125,6 @@ describe("NavDashboard behavior", () => {
     navMocks.getDownloads.mockResolvedValue({ items: [] });
     navMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     navMocks.getComicCatalog.mockResolvedValue({ items: [] });
-    navMocks.getDiscoverSources.mockResolvedValue({ items: [] });
     navMocks.getPodcastFeeds.mockResolvedValue({ items: [] });
     navMocks.getSourceSummary.mockResolvedValue({
       schema_version: "1.0",

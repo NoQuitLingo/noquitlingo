@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   getNoHistoryPrimaryPath,
   getNoHistoryQuickPath,
-  parseDiscoverSourceType,
 } from "./navNoHistoryRouting";
 
 describe("navNoHistoryRouting", () => {
@@ -21,20 +20,9 @@ describe("navNoHistoryRouting", () => {
     expect(getNoHistoryPrimaryPath("audiobook")).toBe("/audiobook");
   });
 
-  it("routes quick podcast card to podcast search", () => {
+  it("routes quick podcast card to podcast workspace", () => {
     expect(getNoHistoryQuickPath("podcast")).toBe(
-      "/podcast/search?from=nav&collection=podcast",
+      "/podcast?from=nav&collection=podcast",
     );
-  });
-
-  it("parses allowed discover source type values", () => {
-    expect(parseDiscoverSourceType("reading")).toBe("reading");
-    expect(parseDiscoverSourceType("podcast")).toBe("podcast");
-    expect(parseDiscoverSourceType("audiobook")).toBe("audiobook");
-  });
-
-  it("falls back to all for unsupported discover source type", () => {
-    expect(parseDiscoverSourceType("unknown")).toBe("all");
-    expect(parseDiscoverSourceType(null)).toBe("all");
   });
 });

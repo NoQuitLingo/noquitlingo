@@ -241,7 +241,7 @@ app/
 - `app/api/routers/content_interfaces/reading.py`: 处理阅读内容与状态逻辑。
 - `app/api/routers/content_interfaces/source_downloads.py`: 处理内容源订阅下载记录与校验接口。
 - `app/api/routers/content_interfaces/source_shelf.py`: 处理内容源书架刷新、模式能力与打开入口。
-- `app/api/routers/content_interfaces/source_subscriptions.py`: 处理 discover 与用户订阅编排接口。
+- `app/api/routers/content_interfaces/source_subscriptions.py`: 处理已知来源详情与用户订阅编排接口。
 - `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。
 - `app/api/routers/core/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/core/auth.py`: 处理认证相关业务。
@@ -332,7 +332,7 @@ app/
 - `app/services/content/content_feeder.py`: 组织学习场景内容与示例。
 - `app/services/content/content_service.py`: 编排内容域主流程。
 - `app/services/content/podcast_service.py`: 实现播客业务主流程。
-- `app/services/content/source_subscription_service.py`: 编排内容源 discover、订阅、书架缓存与下载记录。
+- `app/services/content/source_subscription_service.py`: 编排内容源详情解析、订阅、书架缓存与下载记录。
 - `app/services/content_providers/audiobook_provider.py`: 实现该子域服务逻辑。
 - `app/services/content_providers/base.py`: 定义该子域基础抽象。
 - `app/services/content_providers/epub_provider.py`: 适配 EPUB 内容源。

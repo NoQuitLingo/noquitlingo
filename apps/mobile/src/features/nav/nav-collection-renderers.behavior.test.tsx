@@ -178,12 +178,6 @@ vi.mock("./queries", () => ({
       !(collectionId === "visual-reading" && navScreenMocks.visualReadingDataEnabled),
     refetch: navScreenMocks.refetch,
   }),
-  useMobileNavDiscoverRailQuery: () => ({
-    data: undefined,
-    error: null,
-    isLoading: false,
-    refetch: navScreenMocks.refetch,
-  }),
 }));
 
 vi.mock("lucide-react-native", () => {

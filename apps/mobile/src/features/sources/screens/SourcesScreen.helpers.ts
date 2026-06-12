@@ -4,7 +4,6 @@ import {
   Radio,
 } from "lucide-react-native";
 import {
-  type SourceDiscoverItem,
   type SourceDownloadItem,
   type SourceShelfItem,
   type SourceSubscriptionItem,
@@ -13,51 +12,19 @@ import {
 import { colorTokens } from "../../../styles/tokens";
 import { isBuiltinLocalSource } from "../sourceLibraryVisibility";
 
-export type SourceTab = "discover" | "library";
-export type DiscoverSourceFilter = "all" | "reading" | "podcast" | "audiobook";
-
 export function shouldShowInitialSourcesLoading({
-  activeTab,
   subscriptionsLoading,
   downloadsLoading,
-  discoverLoading,
 }: {
-  activeTab: SourceTab;
   subscriptionsLoading: boolean;
   downloadsLoading: boolean;
-  discoverLoading: boolean;
 }) {
-  const libraryLoading = subscriptionsLoading || downloadsLoading;
-  if (activeTab === "discover") {
-    return libraryLoading || discoverLoading;
-  }
-  return libraryLoading;
+  return subscriptionsLoading || downloadsLoading;
 }
 
-export const DISCOVER_FILTERS: Array<{
-  id: DiscoverSourceFilter;
-  label: string;
-}> = [
-  { id: "all", label: "All" },
-  { id: "reading", label: "Reading" },
-  { id: "podcast", label: "Podcast" },
-  { id: "audiobook", label: "Audiobook" },
-];
-
 export const EMPTY_SUBSCRIPTIONS: SourceSubscriptionItem[] = [];
-export const EMPTY_DISCOVER_ITEMS: SourceDiscoverItem[] = [];
 export const EMPTY_SHELF_ITEMS: SourceShelfItem[] = [];
 export const EMPTY_DOWNLOAD_ITEMS: SourceDownloadItem[] = [];
-
-export const parseSourceFilter = (value?: string): DiscoverSourceFilter => {
-  if (value === "reading" || value === "podcast" || value === "audiobook") {
-    return value;
-  }
-  return "all";
-};
-
-export const parseSourceTab = (value?: string): SourceTab =>
-  value === "discover" ? "discover" : "library";
 
 export const statusRank = (status: string) => {
   switch (status) {

@@ -28,8 +28,6 @@ export const mobileSourcesQueryKeys = {
     [...mobileSourcesQueryKeys.base(cacheScopeKey), "subscriptions"] as const,
   downloads: (cacheScopeKey: string) =>
     [...mobileSourcesQueryKeys.base(cacheScopeKey), "downloads"] as const,
-  discover: (cacheScopeKey: string, query: string) =>
-    [...mobileSourcesQueryKeys.base(cacheScopeKey), "discover", query.trim()] as const,
   podcastDetail: (cacheScopeKey: string, sourceId: string | null) =>
     [...mobileSourcesQueryKeys.base(cacheScopeKey), "podcast-detail", sourceId] as const,
   shelf: (
@@ -81,25 +79,6 @@ export function useSourceDownloadsQuery(cacheScopeKey: string) {
         SOURCE_QUERY_TIMEOUT_MS,
         "Source downloads",
       ),
-    retry: false,
-  });
-}
-
-export function useSourceDiscoverQuery(
-  cacheScopeKey: string,
-  query: string,
-  enabled = true,
-) {
-  const normalizedQuery = query.trim();
-  return useQuery({
-    queryKey: mobileSourcesQueryKeys.discover(cacheScopeKey, normalizedQuery),
-    queryFn: () =>
-      withSourceQueryTimeout(
-        sourcesApi.discoverSources(normalizedQuery || undefined),
-        SOURCE_QUERY_TIMEOUT_MS,
-        "Discover sources",
-      ),
-    enabled,
     retry: false,
   });
 }

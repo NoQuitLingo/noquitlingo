@@ -34,11 +34,6 @@ class SourceDetail(SourceSummary):
     detail_json: Dict[str, Any] = Field(default_factory=dict)
 
 
-class DiscoverSourcesResponse(BaseModel):
-    schema_version: str = "1.0"
-    items: List[SourceSummary] = Field(default_factory=list)
-
-
 class DiscoverSourceDetailResponse(BaseModel):
     schema_version: str = "1.0"
     source: SourceDetail

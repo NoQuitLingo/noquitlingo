@@ -10,7 +10,6 @@ describe("NavNoHistoryTaskHero", () => {
         onStartReading={() => undefined}
         onStartPodcast={() => undefined}
         onStartAudiobook={() => undefined}
-        onOpenDiscover={() => undefined}
       />,
     );
 
@@ -26,28 +25,26 @@ describe("NavNoHistoryTaskHero", () => {
         onStartReading={() => undefined}
         onStartPodcast={() => undefined}
         onStartAudiobook={() => undefined}
-        onOpenDiscover={() => undefined}
       />,
     );
 
     expect(html).toContain('data-home-state="no-history"');
   });
 
-  it("separates start and discover intent groups", () => {
+  it("renders only direct start actions", () => {
     const html = renderToString(
       <NavNoHistoryTaskHero
         onStartReading={() => undefined}
         onStartPodcast={() => undefined}
         onStartAudiobook={() => undefined}
-        onOpenDiscover={() => undefined}
       />,
     );
 
     expect(html).toContain('data-intent-group="start"');
-    expect(html).toContain('data-intent-group="discover"');
+    expect(html).not.toContain('data-intent-group="discover"');
     expect(html).toContain("Quick actions");
-    expect(html).toContain("Discover sources first");
-    expect(html).toContain("Find something to learn");
+    expect(html).not.toContain("Discover sources first");
+    expect(html).not.toContain("Find something to learn");
   });
 
   it("uses collection-consistent surface styling", () => {
@@ -56,7 +53,6 @@ describe("NavNoHistoryTaskHero", () => {
         onStartReading={() => undefined}
         onStartPodcast={() => undefined}
         onStartAudiobook={() => undefined}
-        onOpenDiscover={() => undefined}
       />,
     );
 

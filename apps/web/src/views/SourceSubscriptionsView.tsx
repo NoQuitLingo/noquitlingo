@@ -4,12 +4,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, Loader2, Search, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import {
-  type SourceDiscoverItem,
   type SourceDownloadItem,
   type SourceShelfItem,
   type SourceSubscriptionItem,
@@ -20,7 +18,6 @@ import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscove
 import { useGlobalState } from "../context/GlobalContext";
 import { readAccountRegistry } from "../auth/accountProfiles";
 import { isDesktopRuntime } from "../utils/desktopBridge";
-import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";
 import {
   nextShelfRequestVersion,
   shouldApplyShelfResponse,
@@ -32,34 +29,13 @@ import {
 import { buildSourceLibraryCacheScope } from "./sourceSubscriptions/cacheScope";
 import ActiveSourceSelector from "./sourceSubscriptions/ActiveSourceSelector";
 import ShelfItemsGrid from "./sourceSubscriptions/ShelfItemsGrid";
-import { useDiscoverDeckLoop } from "./sourceSubscriptions/useDiscoverDeckLoop";
-import DiscoverDeck from "./sourceSubscriptions/DiscoverDeck";
-import { useDiscoverSourceMetrics } from "./sourceSubscriptions/useDiscoverSourceMetrics";
 import {
   hasStructuredShelfThumbnail,
   needsShelfCoverHydration,
 } from "./sourceSubscriptions/shelfCoverHydration";
 
-const DISCOVER_FILTER_OPTIONS = [
-  ["all", "All"],
-  ["reading", "Reading"],
-  ["podcast", "Podcast"],
-  ["audiobook", "Audiobook"],
-] as const;
-
-const isInteractiveDragTarget = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  return Boolean(
-    target.closest(
-      "button, a, input, textarea, select, label, [role='button'], [data-discover-no-drag='true']",
-    ),
-  );
-};
-
 const formatSourceTypeLabel = (
-  sourceType: SourceDiscoverItem["source_type"],
+  sourceType: SourceSubscriptionItem["source_type"],
 ) => {
   if (sourceType === "reading") return "Reading";
   if (sourceType === "podcast") return "Podcast";
@@ -74,7 +50,6 @@ type ShelfCoverCacheEntry = {
 
 export default function SourceSubscriptionsView() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const {
     state: { settings },
   } = useGlobalState();
@@ -90,47 +65,25 @@ export default function SourceSubscriptionsView() {
     backendOverrideEnabled: settings.backendOverrideEnabled,
     backendOverrideBaseUrl: settings.backendBaseUrl,
   });
-  const discoverQueryParam = searchParams.get("q") ?? "";
   const [subscriptions, setSubscriptions] = useState<SourceSubscriptionItem[]>(
     [],
   );
-  const [discoverItems, setDiscoverItems] = useState<SourceDiscoverItem[]>([]);
   const [activeSubId, setActiveSubId] = useState<number | null>(null);
   const [shelfItems, setShelfItems] = useState<SourceShelfItem[]>([]);
   const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
   const [startingDownloadItemIds, setStartingDownloadItemIds] = useState<
     Set<number>
   >(new Set());
-  const [discoverQuery, setDiscoverQuery] = useState(() =>
-    discoverQueryParam.trim(),
-  );
-  const [discoverInput, setDiscoverInput] = useState(() => discoverQueryParam);
-  const [discoverLoading, setDiscoverLoading] = useState(false);
-  const [pendingSubscribeSourceId, setPendingSubscribeSourceId] = useState<
-    string | null
-  >(null);
-  const [
-    pendingUnsubscribeSubscriptionId,
-    setPendingUnsubscribeSubscriptionId,
-  ] = useState<number | null>(null);
+  const [, setPendingUnsubscribeSubscriptionId] = useState<number | null>(null);
   const [openDownloadMenuItemId, setOpenDownloadMenuItemId] = useState<
     number | null
   >(null);
-  const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] = useState<
-    "all" | "reading" | "podcast" | "audiobook"
-  >(() => parseDiscoverSourceType(searchParams.get("source_type")));
   const [loading, setLoading] = useState(false);
   const [shelfLoading, setShelfLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [localShelfItemCounts, setLocalShelfItemCounts] = useState<
     Record<number, number | null>
   >({});
-  const [isMobileDiscoverLayout, setIsMobileDiscoverLayout] = useState(() => {
-    if (typeof window === "undefined") {
-      return false;
-    }
-    return window.matchMedia("(max-width: 767px)").matches;
-  });
   const shelfRequestVersionRef = useRef(0);
   const shelfPrefetchInFlightRef = useRef<Set<number>>(new Set());
   const shelfItemsBySubscriptionRef = useRef<Record<number, SourceShelfItem[]>>(
@@ -189,121 +142,8 @@ export default function SourceSubscriptionsView() {
     };
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    const media = window.matchMedia("(max-width: 767px)");
-    const handleChange = () => {
-      setIsMobileDiscoverLayout(media.matches);
-    };
-    handleChange();
-    media.addEventListener("change", handleChange);
-    return () => {
-      media.removeEventListener("change", handleChange);
-    };
-  }, []);
-
-  const isDiscoverMode = searchParams.get("tab") === "discover";
-  const discoverSourceTypeParam = searchParams.get("source_type");
-  const sourcesPageTab = isDiscoverMode ? "discover" : "library";
   const topNavActiveTab = "sources" as const;
-  const isPodcastSourceActive =
-    !isDiscoverMode && activeSub?.source_type === "podcast";
-  const subscribedSourceIds = useMemo(() => {
-    return new Set(subscriptions.map((sub) => sub.source_id));
-  }, [subscriptions]);
-  const subscriptionBySourceId = useMemo(() => {
-    const map = new Map<string, SourceSubscriptionItem>();
-    for (const sub of subscriptions) {
-      map.set(sub.source_id, sub);
-    }
-    return map;
-  }, [subscriptions]);
-  const { discoverItemCountBySourceId, discoverPreviewCoversBySourceId } =
-    useDiscoverSourceMetrics({
-      isDiscoverMode,
-      effectiveDiscoverItems: discoverItems,
-      subscriptionBySourceId,
-      cacheScopeKey,
-    });
-  const effectiveDiscoverItems = discoverItems;
-  const filteredDiscoverItems = useMemo(() => {
-    if (discoverSourceTypeFilter === "all") {
-      return effectiveDiscoverItems;
-    }
-    return effectiveDiscoverItems.filter(
-      (item) => item.source_type === discoverSourceTypeFilter,
-    );
-  }, [discoverSourceTypeFilter, effectiveDiscoverItems]);
-
-  const loopedDiscoverItems = useMemo(() => {
-    if (filteredDiscoverItems.length <= 1) {
-      return filteredDiscoverItems;
-    }
-    return [
-      ...filteredDiscoverItems,
-      ...filteredDiscoverItems,
-      ...filteredDiscoverItems,
-    ];
-  }, [filteredDiscoverItems]);
-
-  const {
-    discoverDeckRef,
-    isMobileDiscoverSearchCollapsed,
-    setIsMobileDiscoverSearchCollapsed,
-    handleDiscoverDeckScroll,
-    handleDiscoverDeckWheel,
-    handleDiscoverDeckMouseDown,
-    handleDiscoverDeckTouchStart,
-  } = useDiscoverDeckLoop({
-    filteredDiscoverItemsLength: filteredDiscoverItems.length,
-    filteredDiscoverItems,
-    isDiscoverMode,
-    isMobileDiscoverLayout,
-    isInteractiveDragTarget,
-  });
-
-  const discoverCountByType = useMemo(() => {
-    return effectiveDiscoverItems.reduce<
-      Record<
-        "all" | "reading" | "podcast" | "audiobook" | "visual-reading",
-        number
-      >
-    >(
-      (acc, item) => {
-        acc.all += 1;
-        acc[item.source_type] += 1;
-        return acc;
-      },
-      {
-        all: 0,
-        reading: 0,
-        podcast: 0,
-        audiobook: 0,
-        "visual-reading": 0,
-      },
-    );
-  }, [effectiveDiscoverItems]);
-
-  const subscribedVisibleDiscoverCount = useMemo(() => {
-    return filteredDiscoverItems.filter((item) =>
-      subscribedSourceIds.has(item.source_id),
-    ).length;
-  }, [filteredDiscoverItems, subscribedSourceIds]);
-
-  useEffect(() => {
-    if (!isDiscoverMode) return;
-    setDiscoverSourceTypeFilter(
-      parseDiscoverSourceType(discoverSourceTypeParam),
-    );
-  }, [discoverSourceTypeParam, isDiscoverMode]);
-
-  useEffect(() => {
-    if (!isDiscoverMode) return;
-    setDiscoverInput(discoverQueryParam);
-    setDiscoverQuery(discoverQueryParam.trim());
-  }, [discoverQueryParam, isDiscoverMode]);
+  const isPodcastSourceActive = activeSub?.source_type === "podcast";
 
   const downloadByItemId = useMemo(() => {
     const rank = (status: string) => {
@@ -397,14 +237,6 @@ export default function SourceSubscriptionsView() {
     }
   }, [activeSubId, effectiveSubscriptions]);
 
-  const loadDiscover = async (query?: string) => {
-    const normalizedQuery = query?.trim();
-    const discover = await sourcesApi.discoverSources(
-      normalizedQuery ? normalizedQuery : undefined,
-    );
-    setDiscoverItems(Array.isArray(discover.items) ? discover.items : []);
-  };
-
   const mergeShelfCoverCache = useCallback(
     (subscriptionId: number, items: SourceShelfItem[]): SourceShelfItem[] => {
       const coverMap =
@@ -489,7 +321,7 @@ export default function SourceSubscriptionsView() {
   }, []);
 
   useEffect(() => {
-    if (isDiscoverMode || effectiveSubscriptions.length === 0) {
+    if (effectiveSubscriptions.length === 0) {
       return;
     }
 
@@ -538,7 +370,7 @@ export default function SourceSubscriptionsView() {
     return () => {
       cancelled = true;
     };
-  }, [activeSubId, effectiveSubscriptions, fetchShelfItems, isDiscoverMode]);
+  }, [activeSubId, effectiveSubscriptions, fetchShelfItems]);
 
   useEffect(() => {
     if (previousCacheScopeRef.current === null) {
@@ -556,7 +388,6 @@ export default function SourceSubscriptionsView() {
     shelfCoverBySubscriptionRef.current = {};
 
     setSubscriptions([]);
-    setDiscoverItems([]);
     setActiveSubId(null);
     setShelfItems([]);
     setDownloads([]);
@@ -583,33 +414,8 @@ export default function SourceSubscriptionsView() {
   }, [cacheScopeKey, loadDownloads]);
 
   useEffect(() => {
-    if (!isDiscoverMode) return;
-    let cancelled = false;
-    void (async () => {
-      setDiscoverLoading(true);
-      try {
-        await loadDiscover(discoverQuery);
-      } catch (error) {
-        if (!cancelled) {
-          setMessage(
-            error instanceof Error ? error.message : "Failed to load sources.",
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setDiscoverLoading(false);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [discoverQuery, isDiscoverMode]);
-
-  useEffect(() => {
     const requestVersion = nextShelfRequestVersion(shelfRequestVersionRef);
-    if (activeSubId === null || isDiscoverMode || isPodcastSourceActive) {
+    if (activeSubId === null || isPodcastSourceActive) {
       setShelfLoading(false);
       return;
     }
@@ -674,14 +480,9 @@ export default function SourceSubscriptionsView() {
     return () => {
       cancelled = true;
     };
-  }, [activeSubId, hydrateShelfCovers, isDiscoverMode, isPodcastSourceActive]);
+  }, [activeSubId, hydrateShelfCovers, isPodcastSourceActive]);
 
   useEffect(() => {
-    if (isDiscoverMode) {
-      setOpenDownloadMenuItemId(null);
-      return;
-    }
-
     if (openDownloadMenuItemId !== null) {
       const downloadHintStillVisible = shelfItems.some(
         (item) => item.item_db_id === openDownloadMenuItemId,
@@ -690,107 +491,7 @@ export default function SourceSubscriptionsView() {
         setOpenDownloadMenuItemId(null);
       }
     }
-  }, [isDiscoverMode, openDownloadMenuItemId, shelfItems]);
-
-  const subscribeSource = async (sourceId: string) => {
-    setMessage(null);
-    try {
-      const response = await sourcesApi.createSubscription(sourceId);
-      const createdSubscriptionId =
-        response.subscription?.subscription_id ?? null;
-      await loadSubscriptions();
-      await loadDownloads();
-      await loadDiscover(discoverQuery);
-      return createdSubscriptionId;
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Subscribe failed.");
-      return null;
-    }
-  };
-
-  const syncDiscoverParams = ({
-    sourceType = discoverSourceTypeFilter,
-    query = discoverQuery,
-  }: {
-    sourceType?: "all" | "reading" | "podcast" | "audiobook";
-    query?: string;
-  }) => {
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.set("tab", "discover");
-    if (sourceType === "all") {
-      nextParams.delete("source_type");
-    } else {
-      nextParams.set("source_type", sourceType);
-    }
-
-    const normalizedQuery = query.trim();
-    if (normalizedQuery) {
-      nextParams.set("q", normalizedQuery);
-    } else {
-      nextParams.delete("q");
-    }
-
-    setSearchParams(nextParams, { replace: true });
-  };
-
-  const handleSourcesTabSwitch = (nextTab: "library" | "discover") => {
-    if (sourcesPageTab === nextTab) {
-      return;
-    }
-
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.set("tab", nextTab);
-
-    if (nextTab === "library") {
-      nextParams.delete("q");
-      nextParams.delete("source_type");
-    } else {
-      const normalizedQuery = discoverQuery.trim();
-      if (normalizedQuery) {
-        nextParams.set("q", normalizedQuery);
-      } else {
-        nextParams.delete("q");
-      }
-
-      if (discoverSourceTypeFilter === "all") {
-        nextParams.delete("source_type");
-      } else {
-        nextParams.set("source_type", discoverSourceTypeFilter);
-      }
-    }
-
-    setSearchParams(nextParams);
-  };
-
-  const handleSubscribe = async (sourceId: string) => {
-    setPendingSubscribeSourceId(sourceId);
-    try {
-      await subscribeSource(sourceId);
-    } finally {
-      setPendingSubscribeSourceId(null);
-    }
-  };
-
-  const handleDiscoverSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const nextQuery = discoverInput.trim();
-    setDiscoverQuery(nextQuery);
-    syncDiscoverParams({ query: nextQuery });
-  };
-
-  const handleClearDiscoverSearch = () => {
-    if (!discoverInput && !discoverQuery) return;
-    setDiscoverInput("");
-    setDiscoverQuery("");
-    syncDiscoverParams({ query: "" });
-  };
-
-  const handleDiscoverSourceTypeFilterChange = (
-    nextFilter: "all" | "reading" | "podcast" | "audiobook",
-  ) => {
-    setDiscoverSourceTypeFilter(nextFilter);
-    syncDiscoverParams({ sourceType: nextFilter });
-  };
+  }, [openDownloadMenuItemId, shelfItems]);
 
   const handleRefresh = async () => {
     if (!activeSubId) return;
@@ -886,9 +587,6 @@ export default function SourceSubscriptionsView() {
       await sourcesApi.deleteSubscription(subscriptionId);
       await loadSubscriptions();
       await loadDownloads();
-      if (isDiscoverMode) {
-        await loadDiscover(discoverQuery);
-      }
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Unsubscribe failed.",
@@ -936,7 +634,7 @@ export default function SourceSubscriptionsView() {
     setActiveSubId(subscriptionId);
   }, []);
 
-  if (loading && (!isDiscoverMode || discoverItems.length === 0)) {
+  if (loading) {
     return (
       <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
         <AppTopNav activeTab={topNavActiveTab} />
@@ -957,13 +655,7 @@ export default function SourceSubscriptionsView() {
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab={topNavActiveTab} />
-      <div
-        className={`relative flex-1 min-h-0 ${
-          isDiscoverMode
-            ? "overflow-hidden"
-            : "overflow-y-auto overscroll-y-contain"
-        }`}
-      >
+      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
@@ -978,49 +670,16 @@ export default function SourceSubscriptionsView() {
           }}
         />
 
-        <div
-          className={`relative z-10 mx-auto w-full max-w-6xl px-4 md:px-8 ${
-            isDiscoverMode
-              ? "flex h-full min-h-0 flex-col py-4 md:py-8"
-              : "py-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:py-8 md:pb-12"
-          }`}
-        >
+        <div className="relative z-10 mx-auto w-full max-w-6xl px-4 py-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-8 md:py-8 md:pb-12">
           <div className="mb-5 md:mb-6">
             <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
               <div>
                 <h1 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
-                  {isDiscoverMode ? "Discover Sources" : "Source Library"}
+                  Source Library
                 </h1>
                 <p className="mt-2 text-sm text-text-muted">
-                  {isDiscoverMode
-                    ? "Search providers, filter source types, and manage subscriptions."
-                    : "Switch source, refresh shelf, and open learning modes."}
+                  Switch source, refresh shelf, and open learning modes.
                 </p>
-              </div>
-              <div className="inline-flex w-full items-center rounded-full border border-border-default bg-surface-raised/85 p-1 md:w-auto">
-                {(
-                  [
-                    ["library", "Library"],
-                    ["discover", "Discover"],
-                  ] as const
-                ).map(([tabId, label]) => {
-                  const active = sourcesPageTab === tabId;
-                  return (
-                    <button
-                      key={`sources-header-${tabId}`}
-                      type="button"
-                      onClick={() => handleSourcesTabSwitch(tabId)}
-                      className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors md:flex-none md:min-w-[7rem] ${
-                        active
-                          ? "bg-action-primary-bg text-text-inverse"
-                          : "text-text-muted hover:bg-surface-card hover:text-text-primary"
-                      }`}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
               </div>
             </div>
           </div>
@@ -1031,143 +690,7 @@ export default function SourceSubscriptionsView() {
             </div>
           ) : null}
 
-          {isDiscoverMode ? (
-            <div className="flex min-h-0 flex-1 flex-col gap-4">
-              <div className="rounded-2xl border border-border bg-surface-card/95 p-4 shadow-xl backdrop-blur-xl md:p-5">
-                {isMobileDiscoverLayout && isMobileDiscoverSearchCollapsed ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsMobileDiscoverSearchCollapsed(false)}
-                      className="inline-flex min-h-10 flex-1 items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2 text-left text-xs font-semibold text-text-secondary"
-                    >
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <Search className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">
-                          {discoverQuery
-                            ? `Search: ${discoverQuery}`
-                            : "Search & filters"}
-                        </span>
-                      </span>
-                      <ChevronDown className="h-4 w-4 shrink-0 -rotate-90" />
-                    </button>
-                    <span className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1 text-[11px] font-semibold text-text-secondary">
-                      {filteredDiscoverItems.length}
-                    </span>
-                  </div>
-                ) : (
-                  <>
-                    <form
-                      onSubmit={(event) => void handleDiscoverSearch(event)}
-                      className="flex flex-col gap-2 sm:flex-row"
-                    >
-                      <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
-                        <input
-                          type="text"
-                          value={discoverInput}
-                          onChange={(event) =>
-                            setDiscoverInput(event.target.value)
-                          }
-                          placeholder="Search source providers..."
-                          className="w-full rounded-xl border border-border bg-surface-raised py-2 pl-9 pr-10 text-sm text-text-primary"
-                        />
-                        {discoverInput || discoverQuery ? (
-                          <button
-                            type="button"
-                            onClick={handleClearDiscoverSearch}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary"
-                            aria-label="Clear search"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        ) : null}
-                      </div>
-                      <button
-                        type="submit"
-                        className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-action-primary-bg px-3 py-2 text-xs font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                        disabled={discoverLoading}
-                      >
-                        {discoverLoading ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : null}
-                        Search
-                      </button>
-                    </form>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1 font-semibold text-text-secondary">
-                        {filteredDiscoverItems.length} visible
-                      </span>
-                      <span className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1 font-semibold text-text-secondary">
-                        {subscribedVisibleDiscoverCount} subscribed
-                      </span>
-                      {discoverQuery ? (
-                        <span className="rounded-full border border-action-primary-bg/25 bg-action-primary-bg/10 px-2.5 py-1 font-semibold text-action-primary-bg">
-                          Query: {discoverQuery}
-                        </span>
-                      ) : null}
-                      <span className="hidden text-text-muted md:inline">
-                        Desktop: drag left/right. Mobile: vertical card scroll.
-                      </span>
-                    </div>
-
-                    <div className="mt-3 -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-                      {DISCOVER_FILTER_OPTIONS.map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() =>
-                            handleDiscoverSourceTypeFilterChange(value)
-                          }
-                          className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:px-3 sm:text-xs ${
-                            discoverSourceTypeFilter === value
-                              ? "border-action-primary-bg bg-action-primary-bg text-text-inverse"
-                              : "border-border-default bg-surface-card text-text-secondary"
-                          }`}
-                        >
-                          {label} ({discoverCountByType[value]})
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="relative min-h-0 flex-1 p-2 md:p-3">
-                {filteredDiscoverItems.length > 0 ? (
-                  <DiscoverDeck
-                    filteredDiscoverItems={filteredDiscoverItems}
-                    loopedDiscoverItems={loopedDiscoverItems}
-                    discoverDeckRef={discoverDeckRef}
-                    handleDiscoverDeckScroll={handleDiscoverDeckScroll}
-                    handleDiscoverDeckWheel={handleDiscoverDeckWheel}
-                    handleDiscoverDeckMouseDown={handleDiscoverDeckMouseDown}
-                    handleDiscoverDeckTouchStart={handleDiscoverDeckTouchStart}
-                    isMobileDiscoverLayout={isMobileDiscoverLayout}
-                    subscriptionBySourceId={subscriptionBySourceId}
-                    subscribedSourceIds={subscribedSourceIds}
-                    pendingSubscribeSourceId={pendingSubscribeSourceId}
-                    pendingUnsubscribeSubscriptionId={
-                      pendingUnsubscribeSubscriptionId
-                    }
-                    handleSubscribe={handleSubscribe}
-                    handleUnsubscribe={handleUnsubscribe}
-                    discoverItemCountBySourceId={discoverItemCountBySourceId}
-                    discoverPreviewCoversBySourceId={
-                      discoverPreviewCoversBySourceId
-                    }
-                  />
-                ) : (
-                  <div className="flex h-full min-h-0 items-center rounded-[1.2rem] border border-dashed border-border-default bg-surface-card/75 p-4 text-sm text-text-muted">
-                    {discoverQuery
-                      ? "No sources matched this query. Try clearing search or switching source type."
-                      : "No sources in this category."}
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : effectiveSubscriptions.length > 0 ? (
+          {effectiveSubscriptions.length > 0 ? (
             <>
               <div className="relative z-40 mb-5 rounded-2xl border border-border bg-surface-card/95 p-4 shadow-xl backdrop-blur-xl">
                 <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">

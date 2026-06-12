@@ -4872,69 +4872,6 @@
         }
       }
     },
-    "/api/discover/sources": {
-      "get": {
-        "summary": "Discover Sources",
-        "operationId": "discover_sources_api_discover_sources_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Q"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 20,
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiscoverSourcesResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/content/source-summary": {
       "get": {
         "summary": "Get Content Source Summary",
@@ -14709,24 +14646,6 @@
         ],
         "title": "DiscoverSourceType"
       },
-      "DiscoverSourcesResponse": {
-        "properties": {
-          "schema_version": {
-            "type": "string",
-            "title": "Schema Version",
-            "default": "1.0"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/SourceSummary"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "title": "DiscoverSourcesResponse"
-      },
       "DownloadCreateResponse": {
         "properties": {
           "schema_version": {
@@ -20079,57 +19998,6 @@
           "title"
         ],
         "title": "SourceDetail"
-      },
-      "SourceSummary": {
-        "properties": {
-          "source_id": {
-            "type": "string",
-            "title": "Source Id"
-          },
-          "source_type": {
-            "$ref": "#/components/schemas/DiscoverSourceType"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "cover_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Url"
-          },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
-          "supports": {
-            "items": {
-              "$ref": "#/components/schemas/LearningMode"
-            },
-            "type": "array",
-            "title": "Supports"
-          }
-        },
-        "type": "object",
-        "required": [
-          "source_id",
-          "source_type",
-          "title"
-        ],
-        "title": "SourceSummary"
       },
       "StartContentReviewSessionResponse": {
         "properties": {

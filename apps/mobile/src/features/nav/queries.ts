@@ -3,15 +3,13 @@ import {
   apiGet,
   podcastApi,
   sourcesApi,
-  type ItunesSearchResult,
   type PodcastFeed,
-  type SourceDiscoverItem,
   type SourceDownloadItem,
   type SourceShelfItem,
   type SourceSummaryResponse,
   type SourceSubscriptionItem,
 } from "@lumoralingo/api";
-import { resolveAssetUrl, safeTitle } from "../../utils/navHelpers";
+import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { CollectionId } from "./navTypes";
 
 type ContinueApiItem = {
@@ -87,13 +85,6 @@ export type MobileNavSourceData = {
   sourceSummary: SourceSummaryResponse | null;
 };
 
-export type MobileNavDiscoverRailData = {
-  readingSources: SourceDiscoverItem[];
-  audiobookSources: SourceDiscoverItem[];
-  podcastSources: ItunesSearchResult[];
-  errorMessage: string | null;
-};
-
 export type MobileNavSourceSummary = SourceSummaryResponse;
 
 const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
@@ -110,12 +101,6 @@ export const mobileNavQueryKeys = {
       "collection-sources",
       "source-data-v2",
       collectionId ?? "none",
-    ] as const,
-  discoverRail: (cacheScopeKey: string, enabled: boolean) =>
-    [
-      ...mobileNavQueryKeys.base(cacheScopeKey),
-      "discover-rail",
-      enabled,
     ] as const,
 };
 
@@ -279,64 +264,6 @@ export function useMobileNavCollectionSourcesQuery(
     ),
     enabled: Boolean(cacheScopeKey && collectionId && enabled),
     queryFn: () => fetchMobileNavCollectionSourceData(collectionId as CollectionId),
-    staleTime: 60_000,
-  });
-}
-
-export function useMobileNavDiscoverRailQuery(
-  cacheScopeKey: string | null,
-  enabled: boolean,
-) {
-  const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
-
-  return useQuery({
-    queryKey: mobileNavQueryKeys.discoverRail(effectiveScopeKey, enabled),
-    enabled: Boolean(cacheScopeKey) && enabled,
-    queryFn: async (): Promise<MobileNavDiscoverRailData> => {
-      const [discoverResult, podcastResult] = await Promise.allSettled([
-        sourcesApi.discoverSources(undefined, 40),
-        podcastApi.getTrending(40),
-      ]);
-
-      const data: MobileNavDiscoverRailData = {
-        readingSources: [],
-        audiobookSources: [],
-        podcastSources: [],
-        errorMessage: null,
-      };
-
-      const errors: string[] = [];
-
-      if (discoverResult.status === "fulfilled") {
-        const items = Array.isArray(discoverResult.value?.items)
-          ? discoverResult.value.items
-          : [];
-        data.readingSources = items.filter((item) => item.source_type === "reading");
-        data.audiobookSources = items.filter(
-          (item) => item.source_type === "audiobook",
-        );
-      } else {
-        errors.push("Discover sources unavailable");
-      }
-
-      if (podcastResult.status === "fulfilled") {
-        const trending = Array.isArray(podcastResult.value)
-          ? podcastResult.value
-          : [];
-        data.podcastSources = trending.map((item) => ({
-          ...item,
-          title: safeTitle(item.title, "Podcast"),
-        }));
-      } else {
-        errors.push("Podcast trending unavailable");
-      }
-
-      if (errors.length > 0) {
-        data.errorMessage = errors.join(" · ");
-      }
-
-      return data;
-    },
     staleTime: 60_000,
   });
 }

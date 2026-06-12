@@ -1,11 +1,11 @@
 ---
 name: Web Nav Home Theme V2
-description: Use when changing /nav information architecture, no-history onboarding, discover rail interactions, top navigation behavior, or performance page token and contribution graph contracts.
+description: Use when changing /nav information architecture, no-history onboarding, top navigation behavior, or performance page token and contribution graph contracts.
 ---
 
 # Web Nav Home & Theme V2
 
-> **When to use**: 调整 `/nav` 首页信息架构、无历史引导、Discover 走廊交互、顶栏导航规则、性能页图表 token 约束时。
+> **When to use**: 调整 `/nav` 首页信息架构、无历史引导、顶栏导航规则、性能页图表 token 约束时。
 
 ## Home IA
 
@@ -16,17 +16,8 @@ description: Use when changing /nav information architecture, no-history onboard
 ## No-History State Rules
 
 - When `/nav` has no continue items but is not fully empty, render task-first hero via `apps/web/src/components/nav/NavNoHistoryTaskHero.tsx`.
-- Mobile hero should avoid nested card stacks and extra chips; keep start actions primary and discover entry compact.
-- No-history discover entry should be a single non-technical action (for example `Find something to learn`).
-- Entering discover in no-history state should switch continue area to full-width marquee discover rail (same as fully-empty `/nav`).
-- Discover rail state must provide explicit return action (for example `Back to quick start`) without page refresh.
-- Empty-home subscribe actions on marquee rail should stay in rail state in-session; only manual refresh collapses to subscribed-content home.
+- Mobile hero should avoid nested card stacks and extra chips; keep direct start actions primary.
 - `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--lumoralingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
-
-## Marquee Discover Rail Interaction
-
-- `apps/web/src/components/nav/MarqueeDiscoverRail.tsx` row drag must ignore subscribe button interactions using `data-stop-row-drag="true"`.
-- Marquee row track should disable text selection (`select-none`) and call `event.preventDefault()` during active pointer-drag movement.
 
 ## Podcast Collection Entry from Nav
 

@@ -48,21 +48,6 @@ export const styles = StyleSheet.create({
   primaryButtonDisabled: {
     opacity: 0.5,
   },
-  tabRail: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
-    borderColor: colorTokens.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    padding: 4,
-  },
-  tabPillActive: {
-    borderRadius: 999,
-    backgroundColor: colorTokens.text.primary,
-  },
-  tabPillInactive: {
-    borderRadius: 999,
-    backgroundColor: "transparent",
-  },
   searchInputShell: {
     backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.96),
     borderRadius: 16,
@@ -74,50 +59,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colorTokens.surface.raised,
     borderWidth: 1,
   },
-  statsPill: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.92),
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  queryPill: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.16),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  discoverFilterActive: {
-    borderColor: colorTokens.action.primaryBg,
-    backgroundColor: colorTokens.action.primaryBg,
-  },
-  discoverFilterInactive: {
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
-  },
-  discoverDeckCard: {
-    borderColor: rgbaToken(colorTokens.surface.subtleRgb, 0.9),
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
-    borderRadius: 24,
-    borderWidth: 1,
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
-    overflow: "hidden",
-  },
-  discoverCardGlow: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    height: 112,
-  },
-  discoverSourceBadge: {
+  sourceTypeBadge: {
     borderColor: colorTokens.border.default,
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
   },

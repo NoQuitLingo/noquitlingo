@@ -1,22 +1,18 @@
 import { View } from "react-native";
 import type {
-  SourceDiscoverItem,
   SourceDownloadItem,
   SourceShelfItem,
   SourceSubscriptionItem,
 } from "@lumoralingo/api";
 
-import { DiscoverSourceCard } from "../../features/sources/screens/DiscoverSourceCard";
 import { SourceSelectorCard } from "../../features/sources/screens/SourceSelectorCard";
 import { SourceShelfGrid } from "../../features/sources/screens/SourceShelfGrid";
 import {
-  DiscoverControls,
   EmptySourcesPrompt,
   LoadingSourcesCard,
   SourcesBackButton,
   SourcesMessageBanner,
   SourcesPageTitle,
-  SourcesTabRail,
 } from "../../features/sources/screens/SourcesScreenParts";
 
 const meta = {
@@ -44,30 +40,6 @@ const podcastSubscription: SourceSubscriptionItem = {
   summary: "Weekly listening practice episodes.",
   supports: ["podcast"],
 } as SourceSubscriptionItem;
-
-const readingDiscover: SourceDiscoverItem = {
-  source_id: "discover:reading:modern-essays",
-  source_type: "reading",
-  title: "Modern Essays",
-  summary: "Curated essays with sentence study and reading mode support.",
-  supports: ["reading", "sentence_study"],
-} as SourceDiscoverItem;
-
-const podcastDiscover: SourceDiscoverItem = {
-  source_id: podcastSubscription.source_id,
-  source_type: "podcast",
-  title: podcastSubscription.title,
-  summary: podcastSubscription.summary,
-  supports: ["podcast"],
-} as SourceDiscoverItem;
-
-const audiobookDiscover: SourceDiscoverItem = {
-  source_id: "discover:audiobook:graded-classics",
-  source_type: "audiobook",
-  title: "Graded Classics Audio",
-  summary: "Chapter audio with synced subtitles for extensive listening.",
-  supports: ["audiobook", "reading"],
-} as SourceDiscoverItem;
 
 const makeShelfItem = (
   itemDbId: number,
@@ -142,56 +114,14 @@ const downloadByItemId = new Map<number, SourceDownloadItem>([
   [103, failedDownload],
 ]);
 
-export const DiscoverCards = {
-  render: () => (
-    <View className="gap-4">
-      <DiscoverSourceCard
-        item={readingDiscover}
-        imageAuthToken={null}
-        pendingSubscribeSourceId={null}
-        pendingUnsubscribeSubscriptionId={null}
-        previewCoverUrls={[]}
-        sourceCount={24}
-        subscribed={false}
-        onSubscribe={noop}
-        onUnsubscribe={noop}
-      />
-      <DiscoverSourceCard
-        item={podcastDiscover}
-        imageAuthToken={null}
-        linkedSubscription={podcastSubscription}
-        pendingSubscribeSourceId={null}
-        pendingUnsubscribeSubscriptionId={podcastSubscription.subscription_id}
-        previewCoverUrls={[]}
-        sourceCount={88}
-        subscribed
-        onSubscribe={noop}
-        onUnsubscribe={noop}
-      />
-      <DiscoverSourceCard
-        item={audiobookDiscover}
-        imageAuthToken={null}
-        pendingSubscribeSourceId={audiobookDiscover.source_id}
-        pendingUnsubscribeSubscriptionId={null}
-        previewCoverUrls={[]}
-        sourceCount={9}
-        subscribed={false}
-        onSubscribe={noop}
-        onUnsubscribe={noop}
-      />
-    </View>
-  ),
-};
-
-export const SelectorAndControls = {
+export const SelectorAndMessages = {
   render: () => (
     <View className="gap-4">
       <SourcesBackButton onPress={noop} />
       <SourcesPageTitle
         title="Sources"
-        description="Story states for subscribed sources, discovery filters, and shelf controls."
+        description="Story states for subscribed sources and shelf controls."
       />
-      <SourcesTabRail activeTab="discover" onChange={noop} />
       <SourcesMessageBanner message="Library was refreshed from local story fixtures." />
       <SourceSelectorCard
         activeSub={readingSubscription}
@@ -204,17 +134,6 @@ export const SelectorAndControls = {
         onRefresh={noop}
         onSelectSubscription={noop}
         onToggleMenu={noop}
-      />
-      <DiscoverControls
-        discoverInput="essay"
-        discoverQuery="essay"
-        discoverSourceTypeFilter="reading"
-        discoverCountByType={{ all: 6, reading: 3, podcast: 2, audiobook: 1 }}
-        visibleCount={3}
-        subscribedCount={1}
-        setDiscoverInput={noop}
-        setDiscoverQuery={noop}
-        setDiscoverSourceTypeFilter={noop}
       />
     </View>
   ),
@@ -247,7 +166,7 @@ export const EmptyAndLoadingStates = {
       <View className="h-56 overflow-hidden rounded-3xl">
         <LoadingSourcesCard />
       </View>
-      <EmptySourcesPrompt onOpenDiscover={noop} />
+      <EmptySourcesPrompt />
       <View className="h-44">
         <SourceShelfGrid
           activeSourceType="reading"

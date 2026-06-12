@@ -10,7 +10,7 @@ import {
 // the cover surfaces (SourceShelfGrid, PodcastArtworkImage, comic screens)
 // already use expo-image -- keep nav covers consistent with them.
 import { Image } from "expo-image";
-import { ArrowRight, Compass } from "lucide-react-native";
+import { ArrowRight } from "lucide-react-native";
 import { withTone } from "../../utils/navHelpers";
 import { surfaceStyles } from "../../styles/surfaces";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
@@ -288,12 +288,10 @@ export function NoHistoryTaskHero({
   onStartReading,
   onStartPodcast,
   onStartAudiobook,
-  onOpenDiscover,
 }: {
   onStartReading: () => void;
   onStartPodcast: () => void;
   onStartAudiobook: () => void;
-  onOpenDiscover: () => void;
 }) {
   return (
     <View
@@ -343,34 +341,6 @@ export function NoHistoryTaskHero({
         </View>
       </View>
 
-      <View
-        className="mt-4 border-t border-border-default pt-3"
-        style={nativeWindFallbacks.borderTopDefault}
-      >
-        <Text className="text-text-muted text-[10px] uppercase font-bold">
-          Discover sources first
-        </Text>
-        <TouchableOpacity
-          className="mt-2 rounded-2xl border border-border-default bg-surface-raised px-3 py-3"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={onOpenDiscover}
-        >
-          <View className="flex-row items-center">
-            <Compass size={14} color={colorTokens.text.secondary} />
-            <Text className="text-text-primary text-sm font-semibold ml-1.5">
-              Find something to learn
-            </Text>
-            <ArrowRight
-              size={13}
-              color={colorTokens.text.secondary}
-              style={{ marginLeft: 6 }}
-            />
-          </View>
-          <Text className="text-text-muted text-xs mt-1">
-            Explore reading, podcasts, and audiobooks
-          </Text>
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }

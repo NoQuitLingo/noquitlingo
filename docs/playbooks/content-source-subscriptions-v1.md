@@ -1,30 +1,30 @@
 ---
 name: Content Source Subscriptions V1
-description: Use when changing discover/subscription/shelf/download flows, per-user content access control, or storage and caching contracts for source subscriptions.
+description: Use when changing known-source subscription/shelf/download flows, per-user content access control, or storage and caching contracts for source subscriptions.
 ---
 
 # Content Source Subscriptions v1
 
-> **When to use**: 修改 `discover/subscriptions/shelf/downloads` API、来源订阅流程、或下载与访问控制策略时。
+> **When to use**: 修改 `subscriptions/shelf/downloads` API、已知来源订阅流程、或下载与访问控制策略时。
 
 ## API Surface
 
-- Discover APIs: `GET /api/discover/sources`, `GET /api/discover/sources/{source_id}`.
+- Source detail compatibility API: `GET /api/discover/sources/{source_id}` resolves a known `source_id` for subscription/library detail paths. There is no public browse/list Discover API.
 - Subscription APIs: `POST /api/subscriptions`, `GET /api/subscriptions`, `DELETE /api/subscriptions/{subscription_id}`.
 - Shelf APIs: `GET /api/subscriptions/{subscription_id}/shelf`, `POST /api/subscriptions/{subscription_id}/refresh`, `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
 - Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
 
 ## Service / Router Boundaries
 
-- Discover + subscription routes are in `app/api/routers/content_interfaces/source_subscriptions.py`.
+- Source detail + subscription routes are in `app/api/routers/content_interfaces/source_subscriptions.py`.
 - Subscription persistence uses `content_sources` + `user_source_subscriptions` through `app/services/content/source_subscription_service.py`.
 - Shelf mode capability tri-state is `native|derivable|unsupported`.
 - Web entry is `apps/web/src/views/SourceSubscriptionsView.tsx` (`/sources` orchestration).
 
-## Discover Source Contracts
+## Known Source Contracts
 
-- v1 prefers remote discover index from `settings.DISCOVER_SOURCES_INDEX_URL` (default GitHub raw JSON).
-- Podcast discover fallback source id format: `podcast:rss:<base64url(rss_url)>`.
+- Known remote reading/audiobook source metadata resolves from `settings.DISCOVER_SOURCES_INDEX_URL` (default GitHub raw JSON) when creating subscriptions or loading source detail.
+- Podcast source id format: `podcast:rss:<base64url(rss_url)>`.
 - Built-in reading JSON source supports `items_url` with `items[]`; legacy `books[]` is tolerated and normalized.
 
 ## Download Record and Verify Contracts
@@ -91,7 +91,6 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 
 ## Remote Fetch Reliability and GitHub Auth
 
-- Discover index and `items_url` fetchers attach `Authorization: Bearer <GITHUB_TOKEN>` for GitHub hosts (`raw.githubusercontent.com`, `api.github.com`, `github.com`) when `GITHUB_TOKEN` is configured.
-- Remote discover/index fetches use in-memory TTL cache (`DISCOVER_REMOTE_CACHE_TTL_SECONDS`, default 300s) and may fall back to stale payload on transient failures.
+- Remote source index and `items_url` fetchers attach `Authorization: Bearer <GITHUB_TOKEN>` for GitHub hosts (`raw.githubusercontent.com`, `api.github.com`, `github.com`) when `GITHUB_TOKEN` is configured.
+- Remote source index fetches use in-memory TTL cache (`DISCOVER_REMOTE_CACHE_TTL_SECONDS`, default 300s) and may fall back to stale payload on transient failures.
 - Stale-while-refresh behavior: stale cache can return immediately while backend refreshes in background with per-URL single-flight dedupe.
-- Discover page load contract: `/sources?tab=discover` should avoid duplicate initial fetches; bootstrap fetches run in parallel (`subscriptions`, `downloads`, `discover`), and search-triggered fetch only on explicit submit.

@@ -7,14 +7,12 @@ import {
   type ComponentType,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
 import {
   pickRandomPreviewSources,
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
 import {
   BookOpen,
-  ChevronLeft,
   ChevronRight,
   Headphones,
   Images,
@@ -24,17 +22,11 @@ import {
 
 import {
   getContinueItems,
-  getDiscoverSources,
   getPracticeToday,
   getSourceSummary,
 } from "../api/navDashboard";
-import * as podcastApi from "../api/podcast";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
-import MarqueeDiscoverRail, {
-  type MarqueePodcastItem,
-  type MarqueeSubscribePayload,
-} from "../components/nav/MarqueeDiscoverRail";
 import NavNoHistoryTaskHero from "../components/nav/NavNoHistoryTaskHero";
 import { getNoHistoryPrimaryPath } from "../utils/navNoHistoryRouting";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
@@ -69,7 +61,6 @@ import type {
   CollectionId,
   ContinueApiItem,
   ContinueItem,
-  PodcastTrendingRaw,
   SourceCard,
   SourceSummaryResponse,
 } from "./navDashboard/types";
@@ -143,18 +134,6 @@ export default function NavDashboard() {
   const [practiceToday, setPracticeToday] =
     useState<PracticeTodayResponse | null>(null);
   const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
-  const [discoverSources, setDiscoverSources] = useState<SourceDiscoverItem[]>(
-    [],
-  );
-  const [trendingPodcasts, setTrendingPodcasts] = useState<
-    MarqueePodcastItem[]
-  >([]);
-  const [discoverLoading, setDiscoverLoading] = useState(false);
-  const [discoverError, setDiscoverError] = useState<string | null>(null);
-  const [emptyRailHeight, setEmptyRailHeight] = useState<number | null>(null);
-  const [showNoHistoryDiscoverRail, setShowNoHistoryDiscoverRail] =
-    useState(false);
-  const emptyRailHostRef = useRef<HTMLElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const dashboardRequestVersionRef = useRef(0);
 
@@ -322,24 +301,6 @@ export default function NavDashboard() {
     return counts;
   }, [sourceSummary]);
 
-  const subscribedDiscoverSourceIds = useMemo(
-    () =>
-      new Set(
-        discoverSources
-          .filter(
-            (item) =>
-              (item as SourceDiscoverItem & { is_subscribed?: boolean })
-                .is_subscribed === true,
-          )
-          .map((item) => item.source_id)
-          .filter(
-            (id): id is string =>
-              typeof id === "string" && id.trim().length > 0,
-          ),
-      ),
-    [discoverSources],
-  );
-
   const collections = useMemo(
     () =>
       (Object.keys(COLLECTION_META) as CollectionId[]).map((id) => ({
@@ -431,122 +392,6 @@ export default function NavDashboard() {
     });
   const isNoHistoryHomeState =
     hasSourceData && !isHomeFullyEmpty && continueItems.length === 0;
-  const isNoHistoryDiscoverRailActive =
-    isNoHistoryHomeState && showNoHistoryDiscoverRail;
-  const shouldShowDiscoverRail =
-    isHomeFullyEmpty || (isNoHistoryHomeState && showNoHistoryDiscoverRail);
-
-  useEffect(() => {
-    if (!isNoHistoryHomeState) {
-      setShowNoHistoryDiscoverRail(false);
-    }
-  }, [isNoHistoryHomeState]);
-
-  useEffect(() => {
-    if (loading || error || view !== "home" || !shouldShowDiscoverRail) {
-      setEmptyRailHeight(null);
-      return;
-    }
-
-    const updateHeight = () => {
-      const host = emptyRailHostRef.current;
-      if (!host) return;
-      const top = host.getBoundingClientRect().top;
-      const viewportHeight = window.innerHeight;
-      const bottomUiReserve = window.innerWidth < 1024 ? 88 : 20;
-      const headingReserve = 86;
-      const available = viewportHeight - top - bottomUiReserve - headingReserve;
-      setEmptyRailHeight(Math.max(180, Math.floor(available)));
-    };
-
-    const frame = window.requestAnimationFrame(updateHeight);
-    window.addEventListener("resize", updateHeight);
-    window.addEventListener("orientationchange", updateHeight);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updateHeight);
-      window.removeEventListener("orientationchange", updateHeight);
-    };
-  }, [error, loading, shouldShowDiscoverRail, view]);
-
-  useEffect(() => {
-    if (loading || error || view !== "home" || !shouldShowDiscoverRail) {
-      setDiscoverSources([]);
-      setTrendingPodcasts([]);
-      setDiscoverError(null);
-      setDiscoverLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setDiscoverLoading(true);
-    setDiscoverError(null);
-
-    void (async () => {
-      const [discoverResult, podcastResult] = await Promise.allSettled([
-        getDiscoverSources(),
-        podcastApi.getTrendingPodcasts({ limit: 40 }),
-      ]);
-
-      if (cancelled) return;
-
-      const errors: string[] = [];
-
-      if (discoverResult.status === "fulfilled") {
-        const items = Array.isArray(discoverResult.value?.items)
-          ? discoverResult.value.items
-          : [];
-        setDiscoverSources(items);
-      } else {
-        setDiscoverSources([]);
-        errors.push("Discover sources unavailable");
-      }
-
-      if (podcastResult.status === "fulfilled") {
-        const items = Array.isArray(podcastResult.value)
-          ? (podcastResult.value as PodcastTrendingRaw[])
-          : Array.isArray(podcastResult.value?.items)
-            ? (podcastResult.value.items as PodcastTrendingRaw[])
-            : [];
-        const normalized = items.map((item) => ({
-          ...item,
-          title: safeTitle(item.title, "Podcast"),
-        }));
-        setTrendingPodcasts(normalized);
-      } else {
-        setTrendingPodcasts([]);
-        errors.push("Podcast trending unavailable");
-      }
-
-      setDiscoverError(errors.length > 0 ? errors.join(" · ") : null);
-      setDiscoverLoading(false);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [error, loading, shouldShowDiscoverRail, view]);
-
-  const readingDiscoverSources = useMemo(
-    () =>
-      discoverSources
-        .filter((item) => item.source_type === "reading")
-        .slice(0, 16),
-    [discoverSources],
-  );
-
-  const audiobookDiscoverSources = useMemo(
-    () =>
-      discoverSources
-        .filter((item) => item.source_type === "audiobook")
-        .slice(0, 16),
-    [discoverSources],
-  );
-
-  const trendingPodcastSources = useMemo(
-    () => trendingPodcasts.slice(0, 24),
-    [trendingPodcasts],
-  );
 
   const scrollToTop = useCallback(() => {
     const scrollContainer = contentScrollRef.current;
@@ -575,16 +420,6 @@ export default function NavDashboard() {
     },
     [navigate, openPodcastHub],
   );
-
-  const handleNoHistoryOpenDiscover = useCallback(() => {
-    setShowNoHistoryDiscoverRail(true);
-    scrollToTop();
-  }, [scrollToTop]);
-
-  const handleNoHistoryCloseDiscover = useCallback(() => {
-    setShowNoHistoryDiscoverRail(false);
-    scrollToTop();
-  }, [scrollToTop]);
 
   const openSource = (source: SourceCard) => {
     if (source.isProblem) {
@@ -632,17 +467,6 @@ export default function NavDashboard() {
     }
     navigate(path);
   };
-
-  const handleMarqueeSubscribe = useCallback(
-    async (payload: MarqueeSubscribePayload) => {
-      if (payload.kind === "discover") {
-        await sourcesApi.createSubscription(payload.sourceId);
-      } else {
-        await podcastApi.subscribeToPodcast(payload.rssUrl);
-      }
-    },
-    [],
-  );
 
   const activeCollectionPanel =
     activeCollectionId &&
@@ -714,9 +538,7 @@ export default function NavDashboard() {
 
       <div
         ref={contentScrollRef}
-        className={`relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain lg:pb-0 ${
-          view === "home" && shouldShowDiscoverRail ? "pb-0" : "pb-24"
-        }`}
+        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0"
       >
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
@@ -724,11 +546,7 @@ export default function NavDashboard() {
           <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className={`fixed inset-0 pointer-events-none ${
-            view === "home" && shouldShowDiscoverRail
-              ? "opacity-[0.008]"
-              : "opacity-[0.02]"
-          }`}
+          className="fixed inset-0 pointer-events-none opacity-[0.02]"
           style={{
             backgroundImage:
               "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
@@ -761,42 +579,12 @@ export default function NavDashboard() {
         {!loading && !error && view === "home" && (
           <main
             className={`relative z-10 mx-auto w-full max-w-6xl px-5 pt-8 lg:px-10 ${
-              shouldShowDiscoverRail
-                ? "pb-2"
-                : isNoHistoryHomeState
-                  ? "pb-12 lg:min-h-[calc(100dvh-9rem-var(--lumoralingo-titlebar-height,0px))]"
-                  : "pb-12"
+              isNoHistoryHomeState
+                ? "pb-12 lg:min-h-[calc(100dvh-9rem-var(--lumoralingo-titlebar-height,0px))]"
+                : "pb-12"
             }`}
           >
-            {shouldShowDiscoverRail ? (
-              <section ref={emptyRailHostRef} className="pb-1">
-                {isNoHistoryDiscoverRailActive ? (
-                  <div className="mx-auto mb-3 w-full max-w-6xl px-3 sm:px-0">
-                    <button
-                      type="button"
-                      onClick={handleNoHistoryCloseDiscover}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-semibold text-text-secondary transition hover:border-action-primary-bg/40 hover:text-text-primary"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      Back to quick start
-                    </button>
-                  </div>
-                ) : null}
-                <div className="relative left-1/2 right-1/2 w-screen -ml-[50vw] -mr-[50vw] px-1 sm:px-3 lg:px-6">
-                  <MarqueeDiscoverRail
-                    readingSources={readingDiscoverSources}
-                    audiobookSources={audiobookDiscoverSources}
-                    podcastSources={trendingPodcastSources}
-                    subscribedDiscoverSourceIds={subscribedDiscoverSourceIds}
-                    loading={discoverLoading}
-                    errorMessage={discoverError}
-                    maxHeightPx={emptyRailHeight ?? undefined}
-                    onSubscribe={handleMarqueeSubscribe}
-                  />
-                </div>
-              </section>
-            ) : (
-              <>
+            <>
                 <section className="mb-7 sm:mb-10">
                   <div className="mb-4 flex items-center justify-between gap-4 sm:mb-5">
                     <div>
@@ -853,7 +641,6 @@ export default function NavDashboard() {
                       onStartAudiobook={() =>
                         handleNoHistoryPrimaryStart("audiobook")
                       }
-                      onOpenDiscover={handleNoHistoryOpenDiscover}
                     />
                   )}
                 </section>
@@ -982,8 +769,7 @@ export default function NavDashboard() {
                     </div>
                   )}
                 </section>
-              </>
-            )}
+            </>
           </main>
         )}
 

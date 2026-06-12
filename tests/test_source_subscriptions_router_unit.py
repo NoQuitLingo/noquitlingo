@@ -2,27 +2,28 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.main import app
 from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
 from app.services.content.subscription import source_subscription_service as subscription_service
 
 
 @pytest.mark.asyncio
-async def test_discover_sources_and_detail(client, monkeypatch):
-    async def fake_builtin_list(q=None):
-        _ = q
-        return []
+async def test_discover_sources_list_endpoint_removed_from_api_routes():
+    matching_get_routes = [
+        route
+        for route in app.routes
+        if getattr(route, "path", None) == "/api/discover/sources"
+        and "GET" in getattr(route, "methods", set())
+    ]
+    assert matching_get_routes == []
 
-    async def fake_trending(db, user_id=None, limit=20):
-        _ = (db, user_id, limit)
-        return [
-            {
-                "title": "The Daily",
-                "rss_url": "https://example.com/daily.rss",
-                "artwork_url": "https://example.com/cover.jpg",
-                "description": "Daily news podcast",
-            }
-        ]
+    openapi = app.openapi()
+    assert "/api/discover/sources" not in openapi["paths"]
+    assert "/api/discover/sources/{source_id}" in openapi["paths"]
 
+
+@pytest.mark.asyncio
+async def test_discover_source_detail_for_known_podcast_source(client, monkeypatch):
     async def fake_preview(db, rss_url):
         _ = db
         return SimpleNamespace(
@@ -36,24 +37,12 @@ async def test_discover_sources_and_detail(client, monkeypatch):
         )
 
     monkeypatch.setattr(
-        subscription_service,
-        "_list_builtin_discover_sources",
-        fake_builtin_list,
-    )
-    monkeypatch.setattr(
-        subscription_service.podcast_service, "get_trending_podcasts", fake_trending
-    )
-    monkeypatch.setattr(
         subscription_service.podcast_service, "preview_feed", fake_preview
     )
 
-    response = await client.get("/api/discover/sources")
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["schema_version"] == "1.0"
-    assert len(payload["items"]) == 1
-
-    source_id = payload["items"][0]["source_id"]
+    source_id = subscription_service.build_podcast_source_id(
+        "https://example.com/daily.rss"
+    )
     detail_resp = await client.get(f"/api/discover/sources/{source_id}")
     assert detail_resp.status_code == 200
     detail_payload = detail_resp.json()
@@ -226,38 +215,6 @@ async def test_content_source_summary_returns_lightweight_counts_and_previews(
     assert payload["collections"]["audiobook"]["previews"][0]["cover_url"] == "/covers/audio.jpg"
     assert payload["collections"]["podcast"]["count"] == 1
     assert payload["collections"]["podcast"]["previews"][0]["title"] == "Summary Podcast"
-
-
-@pytest.mark.asyncio
-async def test_discover_prefers_builtin_index(client, monkeypatch):
-    async def fake_builtin_list(q=None):
-        _ = q
-        return [
-            subscription_service.SourceSummary(
-                source_id="awesome-english-ebooks-01_economist",
-                source_type=subscription_service.DiscoverSourceType.READING,
-                title="Economist",
-                cover_url=None,
-                summary="Weekly EPUB",
-                supports=[
-                    subscription_service.LearningMode.READING,
-                    subscription_service.LearningMode.SENTENCE_STUDY,
-                ],
-            )
-        ]
-
-    monkeypatch.setattr(
-        subscription_service,
-        "_list_builtin_discover_sources",
-        fake_builtin_list,
-    )
-
-    response = await client.get("/api/discover/sources")
-    assert response.status_code == 200
-    payload = response.json()
-    assert len(payload["items"]) == 1
-    assert payload["items"][0]["source_id"] == "awesome-english-ebooks-01_economist"
-    assert payload["items"][0]["source_type"] == "reading"
 
 
 @pytest.mark.asyncio

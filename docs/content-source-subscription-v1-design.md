@@ -206,12 +206,10 @@ v1 聚焦最小可实现闭环：
 
 ## 4. API 草案（v1）
 
-### 4.1 发现与订阅
+### 4.1 已知来源与订阅
 
-- `GET /api/discover/sources`
-  - 返回可订阅来源摘要列表（内置搜索源）。
 - `GET /api/discover/sources/{source_id}`
-  - 返回来源详情。
+  - 兼容性详情接口：按已知 `source_id` 返回来源详情。
 - `POST /api/subscriptions`
   - 按 `source_id` 订阅（后端拉详情并 upsert）。
 - `GET /api/subscriptions`
@@ -219,23 +217,7 @@ v1 聚焦最小可实现闭环：
 - `DELETE /api/subscriptions/{subscription_id}`
   - 取消订阅（仅变更映射）。
 
-#### 发现响应格式（v1）
-
-```json
-{
-  "schema_version": "1.0",
-  "items": [
-    {
-      "source_id": "src_01JZ8Y8M4P2Y2J0Q3T6H9K7W1A",
-      "source_type": "podcast",
-      "title": "The Daily",
-      "cover_url": null,
-      "summary": "Daily news podcast.",
-      "supports": ["podcast_normal", "podcast_intensive"]
-    }
-  ]
-}
-```
+#### 来源详情响应格式（v1）
 
 ```json
 {

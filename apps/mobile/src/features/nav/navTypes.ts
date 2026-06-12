@@ -6,10 +6,6 @@ import {
   Subtitles,
   Target,
 } from "lucide-react-native";
-import {
-  type ItunesSearchResult,
-  type SourceDiscoverItem,
-} from "@lumoralingo/api";
 
 export type DashboardView = "home" | "collection" | "source";
 export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
@@ -143,34 +139,6 @@ export type LearningMode = {
   description: string;
   path: string;
   icon: ComponentType<{ size?: number; color?: string }>;
-};
-
-export type DiscoverRailData = {
-  readingSources: SourceDiscoverItem[];
-  audiobookSources: SourceDiscoverItem[];
-  podcastSources: ItunesSearchResult[];
-  errorMessage: string | null;
-};
-
-export type DiscoverMarqueeItem = {
-  key: string;
-  sourceType: "reading" | "audiobook" | "podcast";
-  title: string;
-  subtitle: string;
-  summary: string;
-  coverImage?: string;
-  meta: string;
-  supports?: string[];
-  isSubscribed: boolean;
-  payload:
-    | {
-        kind: "discover";
-        item: SourceDiscoverItem;
-      }
-    | {
-        kind: "podcast";
-        item: ItunesSearchResult;
-      };
 };
 
 export const COLLECTION_META: Record<

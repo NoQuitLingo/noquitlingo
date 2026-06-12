@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import {
   authService,
   type SourceDownloadItem,
-  type SourceSubscriptionItem,
   sourcesApi,
 } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
@@ -14,7 +13,6 @@ import PodcastSourceLibraryPanel from "../PodcastSourceLibraryPanel";
 import {
   mobileSourcesQueryKeys,
   usePodcastSourceDetailQuery,
-  useSourceDiscoverQuery,
   useSourceDownloadsQuery,
   useSourceShelfQuery,
   useSourceSubscriptionsQuery,
@@ -25,52 +23,35 @@ import {
   shouldIncludeSubscriptionInLibrary,
   isBuiltinLocalSource,
 } from "../sourceLibraryVisibility";
-import { useDiscoverSourceMetrics } from "../useDiscoverSourceMetrics";
 import { readMobileAccountRegistry } from "../../../lib/platform-init";
-import { mobileRoutes } from "../../../navigation/routes";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { surfaceStyles } from "../../../styles/surfaces";
-import { DiscoverSourceCard } from "./DiscoverSourceCard";
 import { SourceSelectorCard } from "./SourceSelectorCard";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 import { styles } from "./SourcesScreen.styles";
 import {
-  EMPTY_DISCOVER_ITEMS,
   EMPTY_DOWNLOAD_ITEMS,
   EMPTY_SHELF_ITEMS,
   EMPTY_SUBSCRIPTIONS,
-  type DiscoverSourceFilter,
-  type SourceTab,
   formatSourceTypeLabel,
-  parseSourceFilter,
-  parseSourceTab,
   shouldShowInitialSourcesLoading,
   statusRank,
 } from "./SourcesScreen.helpers";
 import {
-  DiscoverControls,
   EmptySourcesPrompt,
   LoadingSourcesCard,
   SourcesBackButton,
   SourcesMessageBanner,
   SourcesPageTitle,
-  SourcesTabRail,
 } from "./SourcesScreenParts";
 
 export function SourcesScreen({
-  forcedTab,
   hideBack = false,
 }: {
-  forcedTab?: SourceTab;
   hideBack?: boolean;
 } = {}) {
   const router = useRouter();
-  const params = useLocalSearchParams<{
-    tab?: string;
-    source_type?: string;
-    q?: string;
-  }>();
   const queryClient = useQueryClient();
   const backendOverrideEnabled = useSettingsStore(
     (state) => state.backendOverrideEnabled,
@@ -79,15 +60,6 @@ export function SourcesScreen({
     (state) => state.backendBaseUrl,
   );
 
-  const [activeTab, setActiveTab] = useState<SourceTab>(
-    () => forcedTab ?? parseSourceTab(params.tab),
-  );
-  const [discoverInput, setDiscoverInput] = useState(() => params.q ?? "");
-  const [discoverQuery, setDiscoverQuery] = useState(() =>
-    (params.q ?? "").trim(),
-  );
-  const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] =
-    useState<DiscoverSourceFilter>(() => parseSourceFilter(params.source_type));
   const [activeSubId, setActiveSubId] = useState<number | null>(null);
   const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [startingDownloadItemIds, setStartingDownloadItemIds] = useState<
@@ -97,9 +69,6 @@ export function SourcesScreen({
     number | null
   >(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [pendingSubscribeSourceId, setPendingSubscribeSourceId] = useState<
-    string | null
-  >(null);
   const [
     pendingUnsubscribeSubscriptionId,
     setPendingUnsubscribeSubscriptionId,
@@ -117,11 +86,8 @@ export function SourcesScreen({
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
 
   useEffect(() => {
-    trackScreenView("sources", {
-      initial_tab: activeTab,
-      source_filter: discoverSourceTypeFilter,
-    });
-  }, [activeTab, discoverSourceTypeFilter]);
+    trackScreenView("sources");
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -204,26 +170,11 @@ export function SourcesScreen({
 
   const subscriptionsQuery = useSourceSubscriptionsQuery(cacheScopeKey);
   const downloadsQuery = useSourceDownloadsQuery(cacheScopeKey);
-  const discoverQueryEnabled = activeTab === "discover";
-  const discoverQueryState = useSourceDiscoverQuery(
-    cacheScopeKey,
-    discoverQuery,
-    discoverQueryEnabled,
-  );
   const shelfQuery = useSourceShelfQuery(cacheScopeKey, activeSubId, {
     includeCover: false,
   });
 
   const subscriptions = subscriptionsQuery.data?.items ?? EMPTY_SUBSCRIPTIONS;
-  const discoverItems = discoverQueryState.data?.items ?? EMPTY_DISCOVER_ITEMS;
-  const filteredDiscoverItems = useMemo(() => {
-    if (discoverSourceTypeFilter === "all") {
-      return discoverItems;
-    }
-    return discoverItems.filter(
-      (item) => item.source_type === discoverSourceTypeFilter,
-    );
-  }, [discoverItems, discoverSourceTypeFilter]);
   const shelfItems = shelfQuery.data?.items ?? EMPTY_SHELF_ITEMS;
 
   useEffect(() => {
@@ -277,17 +228,6 @@ export function SourcesScreen({
   );
 
   useEffect(() => {
-    if (forcedTab) {
-      setActiveTab(forcedTab);
-    } else {
-      setActiveTab(parseSourceTab(params.tab));
-    }
-    setDiscoverSourceTypeFilter(parseSourceFilter(params.source_type));
-    setDiscoverInput(params.q ?? "");
-    setDiscoverQuery((params.q ?? "").trim());
-  }, [forcedTab, params.q, params.source_type, params.tab]);
-
-  useEffect(() => {
     if (effectiveSubscriptions.length === 0) {
       setActiveSubId(null);
       return;
@@ -303,7 +243,7 @@ export function SourcesScreen({
   useEffect(() => {
     setIsSourceMenuOpen(false);
     setOpenDownloadMenuItemId(null);
-  }, [activeSubId, activeTab]);
+  }, [activeSubId]);
 
   useEffect(() => {
     setActiveSubId(null);
@@ -312,18 +252,6 @@ export function SourcesScreen({
     setMessage(null);
     setLocalShelfItemCounts({});
   }, [cacheScopeKey]);
-
-  const subscriptionsBySourceId = useMemo(() => {
-    const map = new Map<string, SourceSubscriptionItem>();
-    for (const item of subscriptions) {
-      map.set(item.source_id, item);
-    }
-    return map;
-  }, [subscriptions]);
-
-  const subscribedSourceIds = useMemo(() => {
-    return new Set(subscriptions.map((item) => item.source_id));
-  }, [subscriptions]);
 
   const activeSub = useMemo(
     () =>
@@ -335,10 +263,7 @@ export function SourcesScreen({
   const isPodcastSourceActive = activeSub?.source_type === "podcast";
   const shelfCoverQuery = useSourceShelfQuery(cacheScopeKey, activeSubId, {
     includeCover: true,
-    enabled:
-      activeTab === "library" &&
-      !isPodcastSourceActive &&
-      shelfItems.length > 0,
+    enabled: !isPodcastSourceActive && shelfItems.length > 0,
   });
   const displayShelfItems = useMemo(
     () =>
@@ -348,14 +273,6 @@ export function SourcesScreen({
       ),
     [shelfCoverQuery.data?.items, shelfItems],
   );
-
-  const { discoverItemCountBySourceId, discoverPreviewCoversBySourceId } =
-    useDiscoverSourceMetrics({
-      isDiscoverMode: activeTab === "discover",
-      effectiveDiscoverItems: discoverItems,
-      subscriptionBySourceId: subscriptionsBySourceId,
-      cacheScopeKey,
-    });
 
   const activePodcastDetailQuery = usePodcastSourceDetailQuery(
     cacheScopeKey,
@@ -397,35 +314,6 @@ export function SourcesScreen({
       }),
     ]);
   };
-
-  const subscribeMutation = useMutation({
-    onMutate: () => {
-      setMessage(null);
-    },
-    mutationFn: (sourceId: string) => {
-      setPendingSubscribeSourceId(sourceId);
-      return sourcesApi.createSubscription(sourceId);
-    },
-    onSuccess: async (_data, sourceId) => {
-      trackEvent({
-        event_name: "sources_subscribe",
-        module: "sources",
-        action: "subscribe",
-        source_type: "source_library",
-        content_id: sourceId,
-      });
-      await refreshAll();
-      setMessage("Source subscribed.");
-    },
-    onError: (error) => {
-      setMessage(
-        error instanceof Error ? error.message : "Failed to subscribe.",
-      );
-    },
-    onSettled: () => {
-      setPendingSubscribeSourceId(null);
-    },
-  });
 
   const unsubscribeMutation = useMutation({
     onMutate: () => {
@@ -580,48 +468,19 @@ export function SourcesScreen({
   };
 
   const loading = shouldShowInitialSourcesLoading({
-    activeTab,
     subscriptionsLoading: subscriptionsQuery.isLoading,
     downloadsLoading: downloadsQuery.isLoading,
-    discoverLoading: discoverQueryEnabled && discoverQueryState.isLoading,
   });
   const shelfLoading = shelfQuery.isLoading || refreshShelfMutation.isPending;
-  const queryError =
-    subscriptionsQuery.error ||
-    downloadsQuery.error ||
-    (activeTab === "discover" ? discoverQueryState.error : null);
+  const queryError = subscriptionsQuery.error || downloadsQuery.error;
   const queryErrorMessage = queryError
     ? queryError instanceof Error
       ? queryError.message
       : "Sources are temporarily unavailable."
     : null;
   const embeddedInTabs = hideBack;
-  const visibleSubscribedDiscoverCount = useMemo(
-    () =>
-      filteredDiscoverItems.filter((item) =>
-        subscribedSourceIds.has(item.source_id),
-      ).length,
-    [filteredDiscoverItems, subscribedSourceIds],
-  );
-  const discoverCountByType = useMemo(
-    () => ({
-      all: discoverItems.length,
-      reading: discoverItems.filter((item) => item.source_type === "reading")
-        .length,
-      podcast: discoverItems.filter((item) => item.source_type === "podcast")
-        .length,
-      audiobook: discoverItems.filter(
-        (item) => item.source_type === "audiobook",
-      ).length,
-    }),
-    [discoverItems],
-  );
-  const headerTitle =
-    activeTab === "discover" ? "Discover Sources" : "Source Library";
-  const headerDescription =
-    activeTab === "discover"
-      ? "Search providers, filter source types, and manage subscriptions."
-      : "Switch source, refresh shelf, and open learning modes.";
+  const headerTitle = "Source Library";
+  const headerDescription = "Switch source, refresh shelf, and open learning modes.";
   const activeSourceSummary =
     activeSub?.summary ||
     (activeSub?.source_type
@@ -638,10 +497,6 @@ export function SourcesScreen({
       {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
 
       <SourcesPageTitle title={headerTitle} description={headerDescription} />
-
-      {forcedTab ? null : (
-        <SourcesTabRail activeTab={activeTab} onChange={setActiveTab} />
-      )}
 
       <SourcesMessageBanner message={message ?? queryErrorMessage} />
     </>
@@ -664,7 +519,6 @@ export function SourcesScreen({
     />
   );
   const isVirtualizedShelfActive =
-    activeTab === "library" &&
     effectiveSubscriptions.length > 0 &&
     !isPodcastSourceActive;
 
@@ -723,64 +577,7 @@ export function SourcesScreen({
             >
               {renderPageHeader()}
 
-              {activeTab === "discover" ? (
-                <>
-                  <DiscoverControls
-                    discoverInput={discoverInput}
-                    discoverQuery={discoverQuery}
-                    discoverSourceTypeFilter={discoverSourceTypeFilter}
-                    discoverCountByType={discoverCountByType}
-                    visibleCount={filteredDiscoverItems.length}
-                    subscribedCount={visibleSubscribedDiscoverCount}
-                    setDiscoverInput={setDiscoverInput}
-                    setDiscoverQuery={setDiscoverQuery}
-                    setDiscoverSourceTypeFilter={setDiscoverSourceTypeFilter}
-                  />
-
-                  <View className="gap-4">
-                    {filteredDiscoverItems.length > 0 ? (
-                      filteredDiscoverItems.map((item) => {
-                        const linkedSubscription = subscriptionsBySourceId.get(
-                          item.source_id,
-                        );
-                        return (
-                          <DiscoverSourceCard
-                            key={item.source_id}
-                            item={item}
-                            imageAuthToken={imageAuthToken}
-                            linkedSubscription={linkedSubscription}
-                            pendingSubscribeSourceId={pendingSubscribeSourceId}
-                            pendingUnsubscribeSubscriptionId={
-                              pendingUnsubscribeSubscriptionId
-                            }
-                            previewCoverUrls={
-                              discoverPreviewCoversBySourceId[item.source_id]
-                            }
-                            sourceCount={
-                              discoverItemCountBySourceId[item.source_id]
-                            }
-                            subscribed={subscribedSourceIds.has(item.source_id)}
-                            onSubscribe={(sourceId) =>
-                              subscribeMutation.mutate(sourceId)
-                            }
-                            onUnsubscribe={(subscriptionId) =>
-                              unsubscribeMutation.mutate(subscriptionId)
-                            }
-                          />
-                        );
-                      })
-                    ) : (
-                      <View style={styles.emptyCard} className="px-4 py-5">
-                        <Text className="text-sm text-text-muted">
-                          {discoverQuery
-                            ? "No sources matched this query. Try clearing search or switching source type."
-                            : "No sources in this category."}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                </>
-              ) : effectiveSubscriptions.length > 0 ? (
+              {effectiveSubscriptions.length > 0 ? (
                 <>
                   {renderSourceSelector()}
 
@@ -832,17 +629,7 @@ export function SourcesScreen({
                   )}
                 </>
               ) : (
-                <EmptySourcesPrompt
-                  onOpenDiscover={() => {
-                    if (forcedTab) {
-                      router.push(
-                        mobileRoutes.tabSources({ tab: "discover" }) as never,
-                      );
-                      return;
-                    }
-                    setActiveTab("discover");
-                  }}
-                />
+                <EmptySourcesPrompt />
               )}
             </ScrollView>
           </View>

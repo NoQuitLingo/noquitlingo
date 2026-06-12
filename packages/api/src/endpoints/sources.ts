@@ -109,17 +109,6 @@ export interface SourceSummaryResponse {
 }
 
 export const sourcesApi = {
-  async discoverSources(query?: string, limit = 20) {
-    const params = new URLSearchParams();
-    if (query && query.trim()) params.set("q", query.trim());
-    params.set("limit", String(limit));
-    const suffix = params.toString() ? `?${params.toString()}` : "";
-    return apiGet(`/api/discover/sources${suffix}`) as Promise<{
-      schema_version: string;
-      items: SourceDiscoverItem[];
-    }>;
-  },
-
   async getDiscoverSourceDetail(sourceId: string) {
     const encodedSourceId = encodeURIComponent(sourceId);
     return apiGet(`/api/discover/sources/${encodedSourceId}`) as Promise<{

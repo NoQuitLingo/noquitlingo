@@ -39,10 +39,6 @@ export const getSourceSummary = async (options?: {
   return apiGet(`/api/content/source-summary${suffix}`);
 };
 
-export const getDiscoverSources = async () => {
-  return apiGet("/api/discover/sources");
-};
-
 export const getPodcastFeeds = async () => {
   return apiGet("/api/podcast/feeds");
 };

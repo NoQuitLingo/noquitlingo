@@ -273,14 +273,6 @@
       "removeBy": "2026-08-31"
     },
     {
-      "path": "src/features/nav/components/DiscoverRailSection.tsx",
-      "pattern": "hardcoded-color",
-      "allowedCount": 2,
-      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
-      "owner": "design-system",
-      "removeBy": "2026-08-31"
-    },
-    {
       "path": "src/features/nav/screens/NavScreen.tsx",
       "pattern": "hardcoded-color",
       "allowedCount": 3,
@@ -460,14 +452,6 @@
       "path": "src/features/sources/PodcastSourceLibraryPanel.tsx",
       "pattern": "hardcoded-color",
       "allowedCount": 26,
-      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
-      "owner": "design-system",
-      "removeBy": "2026-08-31"
-    },
-    {
-      "path": "src/features/sources/screens/DiscoverSourceCard.tsx",
-      "pattern": "hardcoded-color",
-      "allowedCount": 4,
       "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
       "owner": "design-system",
       "removeBy": "2026-08-31"
