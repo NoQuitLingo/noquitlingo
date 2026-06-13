@@ -675,10 +675,10 @@ export default function SourceSubscriptionsView() {
             <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
               <div>
                 <h1 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
-                  Source Library
+                  Local Library
                 </h1>
                 <p className="mt-2 text-sm text-text-muted">
-                  Switch source, refresh shelf, and open learning modes.
+                  Browse local books, comics, and audiobooks from your content library.
                 </p>
               </div>
             </div>
@@ -772,10 +772,10 @@ export default function SourceSubscriptionsView() {
           ) : (
             <div className="rounded-2xl border border-border bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl">
               <h2 className="text-lg font-semibold text-text-primary">
-                No subscribed sources
+                No local library sources
               </h2>
               <p className="mt-1 text-sm text-text-muted">
-                Library only shows subscribed sources and their item list.
+                Add content under the configured local library folders, then refresh the shelf.
               </p>
             </div>
           )}

@@ -3,30 +3,19 @@ const isBuiltinLocalSource = (sourceId: string) =>
 
 type IncludeSubscriptionInput = {
   sourceId: string;
-  localShelfItemCount: number | null | undefined;
-  isDesktopRuntime: boolean;
-  backendOverrideEnabled: boolean;
+  localShelfItemCount?: number | null | undefined;
+  isDesktopRuntime?: boolean;
+  backendOverrideEnabled?: boolean;
 };
 
 export const shouldIncludeSubscriptionInLibrary = ({
   sourceId,
-  localShelfItemCount,
-  isDesktopRuntime,
-  backendOverrideEnabled,
 }: IncludeSubscriptionInput): boolean => {
   if (!isBuiltinLocalSource(sourceId)) {
-    return true;
+    return false;
   }
 
-  if (isDesktopRuntime && backendOverrideEnabled && localShelfItemCount === 0) {
-    return true;
-  }
-
-  return (
-    localShelfItemCount === undefined ||
-    localShelfItemCount === null ||
-    localShelfItemCount > 0
-  );
+  return true;
 };
 
 export { isBuiltinLocalSource };

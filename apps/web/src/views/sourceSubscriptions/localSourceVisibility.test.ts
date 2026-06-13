@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { shouldIncludeSubscriptionInLibrary } from "./localSourceVisibility";
 
 describe("shouldIncludeSubscriptionInLibrary", () => {
-  it("keeps non-builtin subscriptions visible", () => {
+  it("hides non-builtin subscriptions from the local-first library", () => {
     expect(
       shouldIncludeSubscriptionInLibrary({
         sourceId: "podcast:rss:abc",
@@ -11,10 +11,10 @@ describe("shouldIncludeSubscriptionInLibrary", () => {
         isDesktopRuntime: true,
         backendOverrideEnabled: true,
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("hides empty builtin local sources in normal backend mode", () => {
+  it("keeps empty builtin local sources visible in normal backend mode", () => {
     expect(
       shouldIncludeSubscriptionInLibrary({
         sourceId: "builtin:reading:local",
@@ -22,7 +22,7 @@ describe("shouldIncludeSubscriptionInLibrary", () => {
         isDesktopRuntime: true,
         backendOverrideEnabled: false,
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("keeps empty builtin local sources visible in desktop backend override mode", () => {

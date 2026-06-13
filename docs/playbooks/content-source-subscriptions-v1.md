@@ -84,6 +84,24 @@ description: Use when changing known-source subscription/shelf/download flows, p
   - PDF remains catalog-visible but unsupported for Reading/Sentence Study until a separate PDF design exists.
   - Converted EPUBs use the `local-cache/` EPUB provider prefix and must not be written into user/Calibre source folders.
 
+## Local-First Source Library Migration
+
+- `/sources?tab=library` is local-first and should show built-in local sources, not arbitrary remote subscriptions.
+- Completed remote Reading downloads can be imported into `CONTENT_ROOT/library/books` with:
+  ```powershell
+  uv run python scripts/migrate_remote_downloads_to_local_library.py --dry-run
+  uv run python scripts/migrate_remote_downloads_to_local_library.py --apply
+  ```
+- Disable old remote Reading subscriptions only after reviewing dry-run/apply results:
+  ```powershell
+  uv run python scripts/migrate_remote_downloads_to_local_library.py --apply --disable-remote-reading-subscriptions
+  ```
+- After importing remote downloads, rebuild the Reading index:
+  ```powershell
+  uv run python scripts/rebuild_content_index.py --scope reading
+  ```
+- The migration script is operational data migration, not Alembic. It must remain idempotent and must not delete original files from `CONTENT_ROOT/downloads/reading`.
+
 ## Web UX Contracts for Podcast Source in Library
 
 - In `/sources?tab=library`, when active source is subscribed `podcast`, detail panel should render podcast channel discovery/search (same source as `/podcast/search`) instead of shelf item cards.

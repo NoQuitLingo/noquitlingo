@@ -16,6 +16,7 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 ## Backup / Rollback Contract
 
 - `deploy/scripts/prod-backup.sh` creates on-demand SQL backups with metadata (git SHA + Alembic revision).
+- Before local-first content library migrations, back up both SQL and the persistent `app-data` volume; imported/downloaded EPUBs live under `/var/lib/lumoralingo/content`, outside the database.
 - `deploy/scripts/prod-rollback.sh`:
   - restores from backup
   - auto-creates `pre_rollback` snapshot before destructive restore
