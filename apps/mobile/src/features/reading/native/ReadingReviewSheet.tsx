@@ -215,7 +215,7 @@ export function ReadingReviewSheet({
                 ) : (
                   <CheckCircle2 size={16} color={colorTokens.text.inverse} />
                 )}
-                <Text style={styles.completeText}>Complete Review</Text>
+                <Text style={styles.completeText}>Complete & Next</Text>
               </Pressable>
               <Pressable
                 testID="reading-review-abandon"

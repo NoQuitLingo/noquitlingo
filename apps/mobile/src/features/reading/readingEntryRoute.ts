@@ -9,3 +9,30 @@ export const normalizeInitialReadingBookId = (
 
 export const buildReadingArticleRoute = (sourceId: string) =>
   `/reading/${encodeURIComponent(sourceId)}`;
+
+export interface ReadingContentReviewRouteItem {
+  id: string | number;
+  content_scope_id: string;
+}
+
+export const buildReadingContentReviewRoute = (
+  item: ReadingContentReviewRouteItem,
+) => {
+  const params = new URLSearchParams({
+    review_item_id: String(item.id),
+    review_mode: "content_review",
+  });
+  return `${buildReadingArticleRoute(item.content_scope_id)}?${params.toString()}`;
+};
+
+export const getNextReadingContentReviewRoute = (
+  items: ReadingContentReviewRouteItem[],
+  currentItemId: string | number,
+  fallbackRoute: string,
+) => {
+  const currentKey = String(currentItemId);
+  const nextItem = items.find(
+    (item) => String(item.id) !== currentKey && item.content_scope_id,
+  );
+  return nextItem ? buildReadingContentReviewRoute(nextItem) : fallbackRoute;
+};

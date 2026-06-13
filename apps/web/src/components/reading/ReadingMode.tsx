@@ -26,7 +26,7 @@ import type {
 } from "../content/types";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
-import { apiPost, apiPut } from "../../api/auth";
+import { apiGet, apiPost, apiPut } from "../../api/auth";
 import {
   deleteVocabularyLookup,
   getUnfamiliarItems,
@@ -90,6 +90,14 @@ interface BookItem {
   title: string;
   size_bytes: number;
 }
+
+interface ReadingContentReviewQueueItem {
+  id: number;
+  content_scope_id: string;
+}
+
+const buildReadingContentReviewUrl = (item: ReadingContentReviewQueueItem) =>
+  `/reading?source_id=${encodeURIComponent(item.content_scope_id)}&review_item_id=${item.id}&review_mode=content_review`;
 
 interface ArticleListItem {
   source_id: string;
@@ -185,6 +193,9 @@ const ReadingMode = () => {
     bootstrapTarget.reviewMode === "content_review" &&
     bootstrapTarget.reviewItemId !== null;
   const reviewItemId = bootstrapTarget.reviewItemId;
+  const [activeReviewItemId, setActiveReviewItemId] = useState<number | null>(
+    reviewItemId,
+  );
 
   // --- State ---
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
@@ -907,10 +918,14 @@ const ReadingMode = () => {
   }, [shutdownTracker]);
 
   useEffect(() => {
+    setActiveReviewItemId(reviewItemId);
+  }, [reviewItemId]);
+
+  useEffect(() => {
     if (
       !isContentReviewMode ||
       !selectedArticleId ||
-      reviewItemId === null ||
+      activeReviewItemId === null ||
       reviewSessionId !== null
     ) {
       return;
@@ -920,7 +935,7 @@ const ReadingMode = () => {
     let cancelled = false;
     setIsReviewSessionLoading(true);
 
-    void apiPost(`/api/content-review/items/${reviewItemId}/sessions`, {})
+    void apiPost(`/api/content-review/items/${activeReviewItemId}/sessions`, {})
       .then((response) => {
         if (
           cancelled ||
@@ -959,8 +974,8 @@ const ReadingMode = () => {
     };
   }, [
     addToast,
+    activeReviewItemId,
     isContentReviewMode,
-    reviewItemId,
     reviewSessionId,
     selectedArticleId,
   ]);
@@ -1505,7 +1520,7 @@ const ReadingMode = () => {
   const handleCompleteContentReview = useCallback(async () => {
     if (
       !isContentReviewMode ||
-      reviewItemId === null ||
+      activeReviewItemId === null ||
       reviewSessionId === null
     ) {
       return;
@@ -1513,7 +1528,7 @@ const ReadingMode = () => {
 
     setIsReviewSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${reviewItemId}/complete`, {
+      await apiPost(`/api/content-review/items/${activeReviewItemId}/complete`, {
         review_session_id: reviewSessionId,
         signal_count: reviewSignalsList.length,
         signals: reviewSignalsList,
@@ -1525,7 +1540,24 @@ const ReadingMode = () => {
       });
       addToast("Reading review scheduled", "success");
       requestReviewWorkspaceRefresh();
-      navigate("/review?tab=reading");
+      try {
+        const queue = (await apiGet(
+          "/api/content-review/reading/queue?limit=2",
+        )) as { items?: ReadingContentReviewQueueItem[] };
+        const nextItem = (queue.items || []).find(
+          (item) => Number(item.id) !== activeReviewItemId,
+        );
+        if (nextItem) {
+          setActiveReviewItemId(Number(nextItem.id));
+          navigate(buildReadingContentReviewUrl(nextItem));
+          await loadArticle(nextItem.content_scope_id);
+        } else {
+          navigate("/review?tab=reading");
+        }
+      } catch (error) {
+        console.error("Failed to load next reading content review:", error);
+        navigate("/review?tab=reading");
+      }
     } catch (error) {
       console.error("Failed to complete reading content review:", error);
       addToast("Failed to complete reading review", "error");
@@ -1534,9 +1566,10 @@ const ReadingMode = () => {
     }
   }, [
     addToast,
+    activeReviewItemId,
     isContentReviewMode,
+    loadArticle,
     navigate,
-    reviewItemId,
     reviewSessionId,
     reviewSignalsList,
     selectedArticle?.id,
@@ -1546,7 +1579,7 @@ const ReadingMode = () => {
   const abandonContentReview = useCallback(async () => {
     if (
       !isContentReviewMode ||
-      reviewItemId === null ||
+      activeReviewItemId === null ||
       reviewSessionId === null
     ) {
       return;
@@ -1554,7 +1587,7 @@ const ReadingMode = () => {
 
     setIsReviewSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${reviewItemId}/abandon`, {
+      await apiPost(`/api/content-review/items/${activeReviewItemId}/abandon`, {
         review_session_id: reviewSessionId,
         result_summary: {
           source_id: selectedArticle?.id || "",
@@ -1574,9 +1607,9 @@ const ReadingMode = () => {
     }
   }, [
     addToast,
+    activeReviewItemId,
     isContentReviewMode,
     navigate,
-    reviewItemId,
     reviewSessionId,
     reviewSignalsList.length,
     selectedArticle?.id,

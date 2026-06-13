@@ -934,3 +934,46 @@ async def test_save_content_progress_enqueues_review_with_readable_title(monkeyp
     )
 
     assert enqueued[0]["title"] == "Chapter One"
+
+
+@pytest.mark.asyncio
+async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
+    monkeypatch,
+):
+    db = _FakeWriteDb()
+    enqueued = []
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:image-book:0",
+            progress_unit="page",
+            total=1,
+            title="html/page-001.html",
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    async def _upsert_reading_chapter_item(**kwargs):
+        enqueued.append(kwargs)
+        return object(), False
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
+    monkeypatch.setattr(
+        service.content_review_service,
+        "upsert_reading_chapter_item",
+        _upsert_reading_chapter_item,
+    )
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:image-book:0",
+        anchor=ContentAnchor(kind="page", index=0),
+    )
+
+    assert enqueued == []

@@ -4,8 +4,30 @@ import { setPlatformAdapter } from "../platform/adapter";
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../utils/accountRegistry";
 import {
   mergePendingReadingProgress,
+  normalizeArticleDetail,
   resolveReadingTrackerArticleId,
 } from "./useArticleReader";
+
+describe("normalizeArticleDetail", () => {
+  it("uses the canonical bundle id as source_id when source_id is missing", () => {
+    const article = normalizeArticleDetail({
+      id: "epub:stable-book@u2:3",
+      title: "Chapter",
+      author: "Author",
+      content: "",
+      created_at: "",
+      updated_at: "",
+      book_code: "book",
+      status: "in_progress",
+      blocks: [],
+      sentence_count: 0,
+      word_count: 0,
+      metadata: { filename: "book.epub" },
+    });
+
+    expect(article.source_id).toBe("epub:stable-book@u2:3");
+  });
+});
 
 describe("mergePendingReadingProgress", () => {
   const storageData = new Map<string, string>();

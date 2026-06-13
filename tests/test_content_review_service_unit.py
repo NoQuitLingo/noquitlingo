@@ -43,6 +43,116 @@ def _load_service_module():
     return module
 
 
+@pytest.mark.asyncio
+async def test_reading_review_queue_excludes_page_based_and_unindexed_epub_items(
+    db_session,
+):
+    from app.models.orm import (
+        ContentReviewItem,
+        ContentSource,
+        SourceItem,
+        SourceItemUnit,
+    )
+
+    service = _load_service_module()
+    now = datetime.now(UTC)
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Reading",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="book-id",
+        title="Book",
+        item_type="book",
+        status="active",
+        detail_json={"indexed_epub_book_id": "book-id"},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItemUnit(
+                source_item_id=item.id,
+                source_id="epub:book-id:0",
+                source_type="epub",
+                unit_index=0,
+                title="Readable Chapter",
+                progress_unit="sentence",
+                progress_total=12,
+                content_profile="prose",
+                status="active",
+                detail_json={},
+            ),
+            SourceItemUnit(
+                source_item_id=item.id,
+                source_id="epub:book-id:1",
+                source_type="epub",
+                unit_index=1,
+                title="Image Page",
+                progress_unit="page",
+                progress_total=1,
+                content_profile="image_pages",
+                status="active",
+                detail_json={},
+            ),
+        ]
+    )
+    db_session.add_all(
+        [
+            ContentReviewItem(
+                user_id="u1",
+                review_type="reading_chapter",
+                source_type="epub",
+                content_scope_id="epub:book-id:0",
+                title="Readable Chapter",
+                status="active",
+                current_stage=0,
+                next_due_at=now - timedelta(days=1),
+                metadata_json={"total_sentences": 12},
+            ),
+            ContentReviewItem(
+                user_id="u1",
+                review_type="reading_chapter",
+                source_type="epub",
+                content_scope_id="epub:book-id:1",
+                title="Image Page",
+                status="active",
+                current_stage=0,
+                next_due_at=now - timedelta(days=1),
+                metadata_json={"total_sentences": 1},
+            ),
+            ContentReviewItem(
+                user_id="u1",
+                review_type="reading_chapter",
+                source_type="epub",
+                content_scope_id="epub:stale-alias:0",
+                title="Stale Alias",
+                status="active",
+                current_stage=0,
+                next_due_at=now - timedelta(days=1),
+                metadata_json={"total_sentences": 12},
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    items, due_count, total_count = await service.get_due_queue(
+        db=db_session,
+        user_id="u1",
+        review_type="reading_chapter",
+        limit=20,
+    )
+
+    assert [item.content_scope_id for item in items] == ["epub:book-id:0"]
+    assert due_count == 1
+    assert total_count == 1
+
+
 class _FakeScalarResult:
     def __init__(self, value):
         self._value = value

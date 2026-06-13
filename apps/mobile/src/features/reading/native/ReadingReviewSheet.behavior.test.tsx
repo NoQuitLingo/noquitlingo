@@ -64,6 +64,7 @@ describe("ReadingReviewSheet behavior", () => {
     );
 
     expect(screen.getByText("Article Review")).toBeTruthy();
+    expect(screen.getByText("Complete & Next")).toBeTruthy();
     expect(screen.getByText("focus")).toBeTruthy();
     expect(screen.getByText("key phrase")).toBeTruthy();
     expect(screen.getByText("phrase · sentence 5")).toBeTruthy();

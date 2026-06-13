@@ -198,7 +198,7 @@ export function ReadingContentReviewSidebar({
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              Complete Review
+              Complete & Next
             </button>
             <button
               type="button"

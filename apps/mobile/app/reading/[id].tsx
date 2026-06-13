@@ -87,6 +87,7 @@ import {
   shouldOpenDictionaryForReadingTap,
 } from "../../src/features/reading/markerMode";
 import { buildLookupReviewPayload } from "../../src/features/reading/readingAutoReview";
+import { getNextReadingContentReviewRoute } from "../../src/features/reading/readingEntryRoute";
 import {
   formatLookupButtonLabel,
   getReadingLookupTriggerStyle,
@@ -374,6 +375,12 @@ function ReadingScreen() {
   );
 
   useEffect(() => {
+    setReviewSessionId(null);
+    setReviewSignals({});
+    setReviewSheetVisible(false);
+  }, [id, reviewItemId]);
+
+  useEffect(() => {
     if (
       !isContentReviewMode ||
       reviewItemId === null ||
@@ -431,7 +438,22 @@ function ReadingScreen() {
           signal_count: reviewSignalsList.length,
         },
       });
-      returnToReadingReview();
+      const fallbackRoute = mobileRoutes.tabReview({ tab: "reading" });
+      let nextRoute = fallbackRoute;
+      try {
+        const queue = await contentReviewApi.getQueue("reading", 2);
+        nextRoute = getNextReadingContentReviewRoute(
+          queue.items || [],
+          reviewItemId,
+          fallbackRoute,
+        );
+      } catch (queueError) {
+        console.warn(
+          "Failed to load next mobile reading review item",
+          queueError,
+        );
+      }
+      router.replace(nextRoute as never);
     } catch (error) {
       console.error("Failed to complete mobile reading review", error);
       Alert.alert("Failed", "Could not complete reading review.");
@@ -443,7 +465,7 @@ function ReadingScreen() {
     article?.title,
     id,
     isContentReviewMode,
-    returnToReadingReview,
+    router,
     reviewItemId,
     reviewSessionId,
     reviewSignalsList,

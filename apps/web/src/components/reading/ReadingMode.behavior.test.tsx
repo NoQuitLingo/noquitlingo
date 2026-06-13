@@ -513,7 +513,7 @@ describe("ReadingMode behavior", () => {
       within(reviewSidebar).queryByText("stale word"),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /complete review/i }));
+    await user.click(screen.getByRole("button", { name: /complete & next/i }));
 
     await waitFor(() => {
       const completeCall = apiAuthMocks.apiPost.mock.calls.find(([url]) =>
@@ -535,6 +535,65 @@ describe("ReadingMode behavior", () => {
       "/api/vocabulary/log",
       expect.anything(),
     );
+  });
+
+  it("opens the next due article review after completing the current one", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockImplementation(async (sourceId: string) => ({
+      id: sourceId,
+      title: sourceId === "epub:book-one:1" ? "Chapter Two" : "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: ["The rule was opaque."],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    }));
+    apiAuthMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/review/queue")) {
+        return { count: 0, items: [] };
+      }
+      if (url.startsWith("/api/content-review/reading/queue")) {
+        return {
+          due_count: 2,
+          total_count: 2,
+          items: [
+            { id: 12, content_scope_id: "epub:book-one:0", title: "Chapter One" },
+            { id: 13, content_scope_id: "epub:book-one:1", title: "Chapter Two" },
+          ],
+        };
+      }
+      if (url.startsWith("/api/content-review/podcast/queue")) {
+        return { due_count: 0, total_count: 0, items: [] };
+      }
+      return {};
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByRole("button", { name: /complete & next/i });
+    await user.click(screen.getByRole("button", { name: /complete & next/i }));
+
+    await waitFor(() => {
+      expect(readingApiMocks.getReadingBundle).toHaveBeenCalledWith(
+        "epub:book-one:1",
+        "",
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText("Chapter Two").length).toBeGreaterThan(0);
+    });
   });
 
   it("confirms before leaving an article review with collected signals", async () => {

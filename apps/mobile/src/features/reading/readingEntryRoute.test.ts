@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { buildReadingArticleRoute, normalizeInitialReadingBookId } from "./readingEntryRoute";
+import {
+  buildReadingArticleRoute,
+  buildReadingContentReviewRoute,
+  getNextReadingContentReviewRoute,
+  normalizeInitialReadingBookId,
+} from "./readingEntryRoute";
 
 describe("reading entry route helpers", () => {
   it("keeps the backend-provided book id as the initial reading library selection", () => {
@@ -14,5 +19,41 @@ describe("reading entry route helpers", () => {
     expect(buildReadingArticleRoute("epub:book id:12")).toBe(
       "/reading/epub%3Abook%20id%3A12",
     );
+  });
+
+  it("builds a mobile article review route for a queue item", () => {
+    expect(
+      buildReadingContentReviewRoute({
+        id: 42,
+        content_scope_id: "epub:book id:12",
+      }),
+    ).toBe(
+      "/reading/epub%3Abook%20id%3A12?review_item_id=42&review_mode=content_review",
+    );
+  });
+
+  it("selects the next article review route after the current item", () => {
+    expect(
+      getNextReadingContentReviewRoute(
+        [
+          { id: 42, content_scope_id: "epub:book:1" },
+          { id: 43, content_scope_id: "epub:book:2" },
+        ],
+        42,
+        "/(tabs)?tab=reading",
+      ),
+    ).toBe(
+      "/reading/epub%3Abook%3A2?review_item_id=43&review_mode=content_review",
+    );
+  });
+
+  it("falls back to the reading review tab when there is no next item", () => {
+    expect(
+      getNextReadingContentReviewRoute(
+        [{ id: 42, content_scope_id: "epub:book:1" }],
+        42,
+        "/(tabs)?tab=reading",
+      ),
+    ).toBe("/(tabs)?tab=reading");
   });
 });

@@ -432,7 +432,12 @@ async def save_content_progress(
     )
     await db.commit()
     await cache_service.bump_version("content", user_id)
-    if source_type == SourceType.EPUB.value and anchor.index + 1 >= metadata.total:
+    if (
+        source_type == SourceType.EPUB.value
+        and metadata.progress_unit == "sentence"
+        and metadata.total > 0
+        and anchor.index + 1 >= metadata.total
+    ):
         await content_review_service.upsert_reading_chapter_item(
             db=db,
             user_id=user_id,

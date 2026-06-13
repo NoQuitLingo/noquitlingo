@@ -79,6 +79,15 @@ export function resolveReadingTrackerArticleId(
   return String(article?.source_id || article?.id || routeArticleId || "").trim();
 }
 
+export function normalizeArticleDetail(raw: Record<string, any>): ArticleDetail {
+  const normalized = { ...raw } as ArticleDetail;
+  const canonicalSourceId = String(raw.source_id || raw.id || "").trim();
+  if (canonicalSourceId) {
+    normalized.source_id = canonicalSourceId;
+  }
+  return normalized;
+}
+
 export function useArticleReader(articleId: string) {
   // 1. Fetch Article Data
   const query = useQuery({
@@ -89,7 +98,7 @@ export function useArticleReader(articleId: string) {
         any
       >;
 
-      const normalized = { ...raw } as ArticleDetail;
+      const normalized = normalizeArticleDetail(raw);
 
       // Normalize study highlights from backend payload (legacy: study_highlights[]).
       const studyHighlightsSource =

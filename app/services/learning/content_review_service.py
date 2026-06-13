@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any, Dict, Iterable, Mapping, Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from app.models.orm import (
     ContentReviewItem,
     ContentReviewSession,
     ContentReviewSignal,
+    SourceItemUnit,
     StudyBasketState,
 )
 from app.services.core.source_id import parse_source_id
@@ -236,6 +237,22 @@ async def get_content_review_signals(
     return list(result.scalars().all())
 
 
+def _apply_queue_availability_filters(stmt, review_type: str):
+    if review_type != "reading_chapter":
+        return stmt
+
+    readable_epub_unit_exists = exists(
+        select(SourceItemUnit.id).where(
+            SourceItemUnit.source_id == ContentReviewItem.content_scope_id,
+            SourceItemUnit.source_type == "epub",
+            SourceItemUnit.status == "active",
+            SourceItemUnit.progress_unit == "sentence",
+            SourceItemUnit.progress_total > 0,
+        )
+    )
+    return stmt.where(readable_epub_unit_exists)
+
+
 async def get_due_queue(
     *, db: AsyncSession, user_id: str, review_type: str, limit: int = 20
 ) -> tuple[list[ContentReviewItem], int, int]:
@@ -247,9 +264,10 @@ async def get_due_queue(
         .where(ContentReviewItem.review_type == review_type)
         .where(ContentReviewItem.status == "active")
         .where(ContentReviewItem.next_due_at <= now)
-        .order_by(ContentReviewItem.next_due_at.asc(), ContentReviewItem.id.asc())
-        .limit(limit)
     )
+    due_stmt = _apply_queue_availability_filters(due_stmt, review_type).order_by(
+        ContentReviewItem.next_due_at.asc(), ContentReviewItem.id.asc()
+    ).limit(limit)
     due_result = await db.execute(due_stmt)
     items = list(due_result.scalars().all())
 
@@ -268,6 +286,8 @@ async def get_due_queue(
         .where(ContentReviewItem.review_type == review_type)
         .where(ContentReviewItem.status == "active")
     )
+    due_count_stmt = _apply_queue_availability_filters(due_count_stmt, review_type)
+    total_count_stmt = _apply_queue_availability_filters(total_count_stmt, review_type)
 
     due_count_result = await db.execute(due_count_stmt)
     total_count_result = await db.execute(total_count_stmt)
