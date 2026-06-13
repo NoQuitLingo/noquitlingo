@@ -82,6 +82,27 @@ const api = {
 const normalizeLookupText = (value: string) =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
 
+const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
+  "reading_custom_wordbook_banner_dismissed_v1";
+
+const hasDismissedCustomWordbookBanner = () => {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  return (
+    window.localStorage.getItem(CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY) === "1"
+  );
+};
+
+const persistCustomWordbookBannerDismissal = () => {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.setItem(CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY, "1");
+};
+
 interface BookItem {
   filename?: string;
   id?: string;
@@ -218,7 +239,7 @@ const ReadingMode = () => {
   // Settings
   const [showWordlistHighlights, setShowWordlistHighlights] = useState(true);
   const [calibrationBannerDismissed, setCalibrationBannerDismissed] =
-    useState(false);
+    useState(hasDismissedCustomWordbookBanner);
 
   const {
     state: { settings },
@@ -433,6 +454,11 @@ const ReadingMode = () => {
     (settings.activeWordbookWords || []).length > 0
       ? null
       : "No custom wordbook imported yet. Go to Settings to import your own list.";
+
+  const handleDismissCalibrationBanner = useCallback(() => {
+    setCalibrationBannerDismissed(true);
+    persistCustomWordbookBannerDismissal();
+  }, []);
 
   // Sentence Inspector state (for unclear sentences)
   const [selectedSentence, setSelectedSentence] = useState<string | null>(null);
@@ -1735,7 +1761,7 @@ const ReadingMode = () => {
               >)
         }
         calibrationBanner={calibrationBanner}
-        onDismissCalibrationBanner={() => setCalibrationBannerDismissed(true)}
+        onDismissCalibrationBanner={handleDismissCalibrationBanner}
         getCollocations={getFilteredCollocations}
         loadCollocations={loadCollocations}
         prefetchCollocations={prefetchCollocations}

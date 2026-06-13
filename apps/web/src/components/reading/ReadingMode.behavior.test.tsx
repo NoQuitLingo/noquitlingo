@@ -47,10 +47,20 @@ vi.mock("./ReaderView", () => ({
     };
     onBackToLibrary: () => void;
     onWordClick: (word: string, sentence: string, keyWord?: string) => void;
+    calibrationBanner?: string | null;
+    onDismissCalibrationBanner?: () => void;
     reviewWorkspaceHeader?: React.ReactNode;
   }) => (
     <div>
       <div>{props.reviewWorkspaceHeader}</div>
+      {props.calibrationBanner ? (
+        <div>
+          <span>{props.calibrationBanner}</span>
+          <button type="button" onClick={props.onDismissCalibrationBanner}>
+            Dismiss calibration banner
+          </button>
+        </div>
+      ) : null}
       <h1>{props.article.title}</h1>
       <div data-testid="study-words">
         {Array.from(props.article.studyWordSet || []).sort().join(", ")}
@@ -141,6 +151,7 @@ describe("ReadingMode behavior", () => {
     apiClientMocks.deleteVocabularyLookup.mockReset();
     apiClientMocks.getUnfamiliarItems.mockReset();
     apiClientMocks.getVocabularyLookupLogs.mockReset();
+    window.localStorage.clear();
     readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
     readingApiMocks.markReadingUnitCompleted.mockResolvedValue({
       source_type: "epub",
@@ -236,6 +247,55 @@ describe("ReadingMode behavior", () => {
         expect.objectContaining({ logLookups: true }),
       );
     });
+  });
+
+  it("does not show the custom wordbook import banner after it is dismissed", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+
+    const { unmount } = render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(
+      await screen.findByText(
+        /No custom wordbook imported yet\. Go to Settings to import your own list\./i,
+      ),
+    ).toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", { name: /dismiss calibration banner/i }),
+    );
+    expect(
+      screen.queryByText(
+        /No custom wordbook imported yet\. Go to Settings to import your own list\./i,
+      ),
+    ).not.toBeInTheDocument();
+
+    unmount();
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByRole("button", { name: /mark opaque/i });
+    expect(
+      screen.queryByText(
+        /No custom wordbook imported yet\. Go to Settings to import your own list\./i,
+      ),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a loading state instead of the empty state while the requested book catalog is pending", async () => {
