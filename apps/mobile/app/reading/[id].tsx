@@ -840,7 +840,10 @@ function ReadingScreen() {
   );
   const isPageReader = readerChromeState.readerMode === "page";
 
-  const resumeAnchor = useMemo(() => getResumeAnchor(article), [article]);
+  const resumeAnchor = useMemo(
+    () => (isContentReviewMode ? null : getResumeAnchor(article)),
+    [article, isContentReviewMode],
+  );
   const resumeSentenceIndex =
     resumeAnchor?.kind === "sentence" ? resumeAnchor.index : null;
   const resumePageIndex =
@@ -1547,10 +1550,14 @@ function ReadingScreen() {
       setVisibleSentenceIndex((previous) =>
         previous === sentenceIndex ? previous : sentenceIndex,
       );
+      if (isContentReviewMode) {
+        return;
+      }
       trackSentenceView(sentenceIndex);
     },
     [
       articleSourceId,
+      isContentReviewMode,
       isPageReader,
       restoreRequestKey,
       resumeAnchor,
@@ -1566,9 +1573,12 @@ function ReadingScreen() {
       if (sourceId) {
         setTrackerContentSource(sourceId, "epub");
       }
+      if (isContentReviewMode) {
+        return;
+      }
       trackPageView(pageIndex);
     },
-    [setTrackerContentSource, trackPageView],
+    [isContentReviewMode, setTrackerContentSource, trackPageView],
   );
 
   const playTtsAudio = useCallback(async (text: string) => {
@@ -2071,36 +2081,6 @@ function ReadingScreen() {
         onSetCollocationDisplayLevel={setCollocationDisplayLevel}
       />
 
-      {isContentReviewMode ? (
-        <TouchableOpacity
-          accessibilityLabel="Open article review panel"
-          className="border-b border-border-default bg-surface-card px-4 py-3 flex-row items-center justify-between gap-3"
-          style={nativeWindFallbacks.borderBottomDefault}
-          onPress={() => setReviewSheetVisible(true)}
-        >
-          <View className="flex-1 min-w-0">
-            <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
-              Reading Review
-            </Text>
-            <Text
-              className="text-text-secondary text-xs mt-1 leading-5"
-              numberOfLines={1}
-            >
-              {isReviewSessionLoading
-                ? "Starting review session..."
-                : reviewSessionId
-                  ? `${reviewSignalsList.length} difficulty signal${reviewSignalsList.length === 1 ? "" : "s"} marked`
-                  : "Review session unavailable."}
-            </Text>
-          </View>
-          <View className="rounded-full bg-action-primary-bg px-4 py-2">
-            <Text className="text-text-inverse text-xs font-bold uppercase">
-              Review panel
-            </Text>
-          </View>
-        </TouchableOpacity>
-      ) : null}
-
       {/* Native Reading Renderer */}
       <View className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
         {isPageReader ? (
@@ -2202,7 +2182,38 @@ function ReadingScreen() {
         )}
       </View>
 
-      {readerChromeState.showTextLearningControls ? (
+      {isContentReviewMode ? (
+        <TouchableOpacity
+          accessibilityLabel="Open article review drawer"
+          className="absolute bottom-6 left-4 right-4 flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
+          style={nativeWindFallbacks.borderDefault}
+          onPress={() => setReviewSheetVisible(true)}
+        >
+          <View className="flex-1 min-w-0 pr-3">
+            <Text className="text-[10px] uppercase tracking-wider text-text-muted font-bold">
+              Article Review
+            </Text>
+            <Text
+              className="mt-1 text-xs leading-5 text-text-secondary"
+              numberOfLines={1}
+            >
+              {isReviewSessionLoading
+                ? "Starting review session..."
+                : reviewSessionId
+                  ? `${reviewSignalsList.length} unclear item${reviewSignalsList.length === 1 ? "" : "s"} marked`
+                  : "Session unavailable"}
+            </Text>
+          </View>
+          <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
+            <ListChecks color={colorTokens.text.inverse} size={16} />
+            <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
+              Open
+            </Text>
+          </View>
+        </TouchableOpacity>
+      ) : null}
+
+      {readerChromeState.showTextLearningControls && !isContentReviewMode ? (
         <TouchableOpacity
           accessibilityLabel={formatLookupButtonLabel(
             lookupItems.length,

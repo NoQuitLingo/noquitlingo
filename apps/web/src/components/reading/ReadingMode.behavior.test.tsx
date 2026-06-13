@@ -626,7 +626,7 @@ describe("ReadingMode behavior", () => {
     await user.click(screen.getByRole("button", { name: /mark opaque/i }));
     await within(getArticleReviewSidebar()).findByText("opaque");
 
-    await user.click(screen.getByRole("link", { name: /podcast review/i }));
+    await user.click(screen.getByRole("button", { name: /^back$/i }));
 
     expect(await screen.findByText("Leave Article Review?")).toBeVisible();
     expect(

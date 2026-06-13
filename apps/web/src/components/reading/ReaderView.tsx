@@ -101,6 +101,7 @@ interface ReaderViewProps {
   initialTocDepth?: number | null;
   onTocFragmentHandled?: () => void;
   reviewWorkspaceHeader?: ReactNode;
+  suppressReadingControls?: boolean;
 }
 
 /**
@@ -135,6 +136,7 @@ const ReaderView = ({
   initialTocDepth,
   onTocFragmentHandled,
   reviewWorkspaceHeader,
+  suppressReadingControls = false,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -941,8 +943,16 @@ const ReaderView = ({
           <span>Back</span>
         </button>
 
-        {/* Highlight Controls */}
-        {readerChromeState.showTextLearningControls ? (
+        {suppressReadingControls ? (
+          <div className="mx-2 min-w-0 flex-1 text-center">
+            <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+              Article Review
+            </div>
+            <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
+              {article.title}
+            </div>
+          </div>
+        ) : readerChromeState.showTextLearningControls ? (
           <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-surface-card/80 p-1 rounded-xl border border-border min-w-0 mx-2">
             <div className="px-2 min-w-0">
               {wordbookSize > 0 ? (
@@ -1004,64 +1014,68 @@ const ReaderView = ({
 
         {/* Action Group */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {hasToc && (
-            <button
-              onClick={() => setTocOpen((open) => !open)}
-              className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
-                tocOpen
-                  ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
-              }`}
-              title="Table of contents"
-              aria-expanded={tocOpen}
-            >
-              <List className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-                TOC
-              </span>
-              {tocNavigableCount > 0 && (
-                <span className="hidden md:inline text-[10px] text-text-muted">
-                  {tocNavigableCount}
-                </span>
+          {!suppressReadingControls && (
+            <>
+              {hasToc && (
+                <button
+                  onClick={() => setTocOpen((open) => !open)}
+                  className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
+                    tocOpen
+                      ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                      : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+                  }`}
+                  title="Table of contents"
+                  aria-expanded={tocOpen}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
+                    TOC
+                  </span>
+                  {tocNavigableCount > 0 && (
+                    <span className="hidden md:inline text-[10px] text-text-muted">
+                      {tocNavigableCount}
+                    </span>
+                  )}
+                </button>
               )}
-            </button>
-          )}
 
-          {/* Sweep Button */}
-          {readerChromeState.showTextLearningControls && (
-            <button
-              onClick={onSweep}
-              className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg/50 hover:bg-action-primary-bg/10 transition-all group"
-              title="Mark Remaining as Known"
-            >
-              <CheckCheck className="w-3.5 h-3.5" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">
-                Sweep
-              </span>
-            </button>
-          )}
+              {/* Sweep Button */}
+              {readerChromeState.showTextLearningControls && (
+                <button
+                  onClick={onSweep}
+                  className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg/50 hover:bg-action-primary-bg/10 transition-all group"
+                  title="Mark Remaining as Known"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider">
+                    Sweep
+                  </span>
+                </button>
+              )}
 
-          {/* Deep Study Button */}
-          {canOpenSentenceStudy && (
-            <button
-              onClick={() => {
-                navigate(
-                  `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
-                );
-              }}
-              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
-              title="Study this article sentence by sentence"
-            >
-              <GraduationCap className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-                Study
-              </span>
-            </button>
+              {/* Deep Study Button */}
+              {canOpenSentenceStudy && (
+                <button
+                  onClick={() => {
+                    navigate(
+                      `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
+                    );
+                  }}
+                  className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
+                  title="Study this article sentence by sentence"
+                >
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
+                    Study
+                  </span>
+                </button>
+              )}
+            </>
           )}
         </div>
       </header>
 
-      {readerChromeState.showCollocationControls && (
+      {!suppressReadingControls && readerChromeState.showCollocationControls && (
         <div className="shrink-0 border-b border-border/60 bg-surface-canvas/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
           <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-muted">
             <span>Collocations</span>

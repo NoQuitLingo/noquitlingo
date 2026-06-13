@@ -63,9 +63,7 @@ import {
 } from "../../utils/ttsAudio";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
-import { ReviewWorkspaceHeader } from "../../views/reviewWorkspace/ReviewWorkspaceHeader";
 import { requestReviewWorkspaceRefresh } from "../../views/reviewWorkspace/useReviewWorkspaceData";
-import type { ReviewModeId } from "../../views/reviewWorkspace/workspaceData";
 import {
   addReadingReviewSignal,
   getReadingReviewSignalKey,
@@ -526,6 +524,8 @@ const ReadingMode = () => {
 
   const handleMarkArticleRead = useCallback(
     async (article: ArticleListItem) => {
+      if (isContentReviewMode) return;
+
       const sourceId = article.source_id;
       if (!sourceId || article.status === "completed") return;
 
@@ -572,7 +572,7 @@ const ReadingMode = () => {
         });
       }
     },
-    [addToast],
+    [addToast, isContentReviewMode],
   );
 
   // Fetch articles when book changes
@@ -1471,17 +1471,6 @@ const ReadingMode = () => {
     [exitContentReviewTo, reviewSignalsList.length],
   );
 
-  const handleReviewWorkspaceNavigate = useCallback(
-    (_mode: ReviewModeId, href: string) => {
-      if (!isContentReviewMode || reviewSignalsList.length === 0) {
-        return true;
-      }
-      promptLeaveContentReview(href);
-      return false;
-    },
-    [isContentReviewMode, promptLeaveContentReview, reviewSignalsList.length],
-  );
-
   const handleBackToLibrary = useCallback(async () => {
     if (isContentReviewMode) {
       if (reviewSignalsList.length > 0) {
@@ -1658,6 +1647,18 @@ const ReadingMode = () => {
     selectedArticle && pendingTocFragmentTarget?.sourceId === selectedArticle.id
       ? pendingTocFragmentTarget.depth
       : null;
+  const readerArticle = useMemo(() => {
+    if (!selectedArticle || !isContentReviewMode) {
+      return selectedArticle;
+    }
+
+    const metadataWithoutResume = { ...(selectedArticle.metadata || {}) };
+    delete metadataWithoutResume.resume_anchor;
+    return {
+      ...selectedArticle,
+      metadata: metadataWithoutResume,
+    };
+  }, [isContentReviewMode, selectedArticle]);
 
   const handleTocFragmentHandled = useCallback(() => {
     setPendingTocFragmentTarget((prev) => {
@@ -1705,7 +1706,7 @@ const ReadingMode = () => {
       )}
 
       <ReaderView
-        article={selectedArticle}
+        article={readerArticle || selectedArticle}
         visibleCount={visibleCount}
         setVisibleCount={setVisibleCount}
         showWordlistHighlights={showWordlistHighlights}
@@ -1727,9 +1728,11 @@ const ReadingMode = () => {
         onImageClick={handleImageClick}
         onSweep={handleSweep}
         trackerRef={
-          trackerRef as unknown as RefObject<
-            import("../content/types").ReadingTrackerRef | null
-          >
+          isContentReviewMode
+            ? undefined
+            : (trackerRef as unknown as RefObject<
+                import("../content/types").ReadingTrackerRef | null
+              >)
         }
         calibrationBanner={calibrationBanner}
         onDismissCalibrationBanner={() => setCalibrationBannerDismissed(true)}
@@ -1740,14 +1743,8 @@ const ReadingMode = () => {
         initialTocFragment={initialTocFragment}
         initialTocDepth={initialTocDepth}
         onTocFragmentHandled={handleTocFragmentHandled}
-        reviewWorkspaceHeader={
-          isContentReviewMode ? (
-            <ReviewWorkspaceHeader
-              activeMode="reading"
-              onBeforeNavigate={handleReviewWorkspaceNavigate}
-            />
-          ) : null
-        }
+        reviewWorkspaceHeader={null}
+        suppressReadingControls={isContentReviewMode}
       />
 
       {!isContentReviewMode ? (

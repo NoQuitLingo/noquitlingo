@@ -67,7 +67,16 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
         </TouchableOpacity>
 
         <View className="mx-2 flex-1 flex-row items-center justify-center">
-          {readerChromeState.showTextLearningControls ? (
+          {isContentReviewMode ? (
+            <View className="min-w-0 flex-1 items-center px-2">
+              <Text
+                className="text-text-muted font-bold uppercase tracking-wider text-[10px]"
+                numberOfLines={1}
+              >
+                Article Review
+              </Text>
+            </View>
+          ) : readerChromeState.showTextLearningControls ? (
             <View
               className="flex-row items-center rounded-xl border border-border-default bg-surface-card p-1"
               style={nativeWindFallbacks.borderDefault}
@@ -150,7 +159,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
         </View>
 
         <View className="flex-row items-center gap-2">
-          {tocItemsCount > 0 ? (
+          {!isContentReviewMode && tocItemsCount > 0 ? (
             <TouchableOpacity
               className="flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-2"
               style={nativeWindFallbacks.borderDefault}
@@ -163,7 +172,8 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
             </TouchableOpacity>
           ) : null}
 
-          {readerChromeState.showTextLearningControls &&
+          {!isContentReviewMode &&
+          readerChromeState.showTextLearningControls &&
           readingSentenceStudySourceId ? (
             <TouchableOpacity
               className="flex-row items-center rounded-lg bg-action-primary-bg px-2.5 py-2"
@@ -178,7 +188,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
         </View>
       </View>
 
-      {readerChromeState.showCollocationControls ? (
+      {!isContentReviewMode && readerChromeState.showCollocationControls ? (
         <View
           className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-surface-canvas px-3 py-2"
           style={nativeWindFallbacks.borderBottomDefault}
