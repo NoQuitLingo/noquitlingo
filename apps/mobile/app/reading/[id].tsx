@@ -2234,7 +2234,7 @@ function ReadingScreen() {
         </TouchableOpacity>
       ) : null}
 
-      {!isPageReader ? (
+      {!isContentReviewMode && !isPageReader ? (
         <TouchableOpacity
           className="absolute bottom-6 right-4 rounded-full border border-border-default bg-surface-raised px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
