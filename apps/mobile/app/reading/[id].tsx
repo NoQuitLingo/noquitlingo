@@ -71,6 +71,7 @@ import {
 } from "../../src/features/reading/lookupItems";
 import {
   addReadingReviewSignal,
+  reviewSignalsToLookupItems,
   type ReadingReviewSignalMap,
 } from "../../src/features/reading/readingReviewSignals";
 import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
@@ -122,6 +123,7 @@ import {
 } from "../../src/features/reading/native/NativePageReadingRenderer";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
+import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
 import { ReadingTocSheet } from "../../src/features/reading/native/ReadingTocSheet";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
@@ -338,6 +340,7 @@ function ReadingScreen() {
   const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>(
     {},
   );
+  const [reviewSheetVisible, setReviewSheetVisible] = useState(false);
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
     [],
   );
@@ -729,6 +732,14 @@ function ReadingScreen() {
 
   const handleLookupLogged = useCallback(
     (payload: LookupLoggedPayload) => {
+      // Article (content) review lookups are session-only. Never auto-add them
+      // to the global review queue or refresh the global vocabulary log list;
+      // only the collected reading_review_token signals are recorded on
+      // completion. onLookupLogged still fires when logging is disabled, so the
+      // guard lives here as well as on the explainer's logLookups option.
+      if (isContentReviewMode) {
+        return;
+      }
       const sourceId = (payload.sourceId || articleSourceId || "").trim();
       if (!sourceId || sourceId !== articleSourceId.trim()) {
         return;
@@ -757,25 +768,48 @@ function ReadingScreen() {
     [
       articleSourceId,
       autoAddLookupToReview,
+      isContentReviewMode,
       loadLookupItems,
       resolveSentenceIndex,
       scheduleDeferredMarkerWork,
     ],
   );
 
-  const explainer = useWordExplainer({ onLookupLogged: handleLookupLogged });
+  const explainer = useWordExplainer({
+    onLookupLogged: handleLookupLogged,
+    logLookups: !isContentReviewMode,
+  });
   const explainWordClick = explainer.handleWordClick;
   const prefetchContextExplanation = explainer.prefetchContextExplanation;
   const closeWordInspector = explainer.closeInspector;
+
+  // Article review lookups are session-only and never written to the global
+  // vocabulary log (see handleLookupLogged + logLookups). Feed the collected
+  // review signals into the render article so looked-up words and phrases still
+  // highlight exactly like normal reading, without a global-log round trip.
+  const reviewSignalLookupItems = useMemo<ReadingLookupItem[]>(() => {
+    if (!isContentReviewMode) {
+      return [];
+    }
+    return reviewSignalsToLookupItems(reviewSignalsList, articleSourceId);
+  }, [articleSourceId, isContentReviewMode, reviewSignalsList]);
+
+  const effectiveLookupItems = useMemo(
+    () =>
+      reviewSignalLookupItems.length > 0
+        ? [...renderLookupItems, ...reviewSignalLookupItems]
+        : renderLookupItems,
+    [renderLookupItems, reviewSignalLookupItems],
+  );
 
   const renderArticle = useMemo(
     () =>
       buildReadingRenderArticle(
         article,
-        renderLookupItems,
+        effectiveLookupItems,
         suppressedLookupTextSet,
       ),
-    [article, renderLookupItems, suppressedLookupTextSet],
+    [article, effectiveLookupItems, suppressedLookupTextSet],
   );
 
   const readerChromeState = useMemo(
@@ -1767,6 +1801,27 @@ function ReadingScreen() {
     rendererRef.current?.jumpToSentence(item.sentenceIndex);
   }, []);
 
+  const handleRemoveReviewSignal = useCallback((signalKey: string) => {
+    setReviewSignals((prev) => {
+      if (!prev[signalKey]) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[signalKey];
+      return next;
+    });
+  }, []);
+
+  const handleClearReviewSignals = useCallback(() => {
+    setReviewSignals({});
+  }, []);
+
+  const handleReviewJumpToSentence = useCallback((sentenceIndex: number) => {
+    setReviewSheetVisible(false);
+    lastKnownSentenceIndexRef.current = sentenceIndex;
+    rendererRef.current?.jumpToSentence(sentenceIndex);
+  }, []);
+
   const handleNavigateToSourceId = useCallback(
     (sourceId: string) => {
       router.replace(`/reading/${encodeURIComponent(sourceId)}` as never);
@@ -1995,50 +2050,33 @@ function ReadingScreen() {
       />
 
       {isContentReviewMode ? (
-        <View
-          className="border-b border-border-default bg-surface-card px-4 py-3"
+        <TouchableOpacity
+          accessibilityLabel="Open article review panel"
+          className="border-b border-border-default bg-surface-card px-4 py-3 flex-row items-center justify-between gap-3"
           style={nativeWindFallbacks.borderBottomDefault}
+          onPress={() => setReviewSheetVisible(true)}
         >
-          <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
-            Reading Review
-          </Text>
-          <Text className="text-text-secondary text-xs mt-1 leading-5">
-            {isReviewSessionLoading
-              ? "Starting review session..."
-              : reviewSessionId
-                ? `Review session #${reviewSessionId} is active. ${reviewSignalsList.length} difficulty signal${reviewSignalsList.length === 1 ? "" : "s"} marked.`
-                : "Review session unavailable."}
-          </Text>
-          <View className="flex-row gap-2 mt-3">
-            <TouchableOpacity
-              className="flex-1 rounded-xl bg-action-primary-bg px-3 py-3 items-center"
-              disabled={
-                reviewSessionId === null ||
-                isReviewSessionLoading ||
-                isReviewSubmitting
-              }
-              onPress={() => void completeContentReview()}
+          <View className="flex-1 min-w-0">
+            <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
+              Reading Review
+            </Text>
+            <Text
+              className="text-text-secondary text-xs mt-1 leading-5"
+              numberOfLines={1}
             >
-              <Text className="text-text-inverse text-xs font-bold uppercase">
-                Complete
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              className="flex-1 rounded-xl border border-border-default bg-surface-raised px-3 py-3 items-center"
-              style={nativeWindFallbacks.borderDefault}
-              disabled={
-                reviewSessionId === null ||
-                isReviewSessionLoading ||
-                isReviewSubmitting
-              }
-              onPress={abandonContentReview}
-            >
-              <Text className="text-text-secondary text-xs font-bold uppercase">
-                Abandon
-              </Text>
-            </TouchableOpacity>
+              {isReviewSessionLoading
+                ? "Starting review session..."
+                : reviewSessionId
+                  ? `${reviewSignalsList.length} difficulty signal${reviewSignalsList.length === 1 ? "" : "s"} marked`
+                  : "Review session unavailable."}
+            </Text>
           </View>
-        </View>
+          <View className="rounded-full bg-action-primary-bg px-4 py-2">
+            <Text className="text-text-inverse text-xs font-bold uppercase">
+              Review panel
+            </Text>
+          </View>
+        </TouchableOpacity>
       ) : null}
 
       {/* Native Reading Renderer */}
@@ -2200,6 +2238,23 @@ function ReadingScreen() {
           void handleDeleteLookupItem(item);
         }}
       />
+
+      {isContentReviewMode ? (
+        <ReadingReviewSheet
+          visible={reviewSheetVisible}
+          title={article?.title || "Article review"}
+          reviewSessionId={reviewSessionId}
+          isReviewSessionLoading={isReviewSessionLoading}
+          isReviewSubmitting={isReviewSubmitting}
+          signals={reviewSignalsList}
+          onClose={() => setReviewSheetVisible(false)}
+          onJumpToSentence={handleReviewJumpToSentence}
+          onRemoveSignal={handleRemoveReviewSignal}
+          onClearAll={handleClearReviewSignals}
+          onComplete={() => void completeContentReview()}
+          onAbandon={abandonContentReview}
+        />
+      ) : null}
 
       {/* Dictionary Modal */}
       <DictionaryModal

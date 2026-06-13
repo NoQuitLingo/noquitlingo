@@ -28,6 +28,7 @@ export const useSettingsStore = create<SettingsState>()(
       backendOverrideEnabled: false,
       backendBaseUrl: "",
       realtimeCaptionProvider: "",
+      lastReviewMode: null,
       setTheme: (theme) => set({ theme }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
@@ -66,6 +67,7 @@ export const useSettingsStore = create<SettingsState>()(
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
       setRealtimeCaptionProvider: (realtimeCaptionProvider) =>
         set({ realtimeCaptionProvider }),
+      setLastReviewMode: (lastReviewMode) => set({ lastReviewMode }),
     }),
     {
       name: "lumoralingo-settings",

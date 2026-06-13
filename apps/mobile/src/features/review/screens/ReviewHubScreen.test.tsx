@@ -6,11 +6,21 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import ReviewHubScreen from "./ReviewHubScreen";
 
-const reviewHubMocks = vi.hoisted(() => ({
-  getSentenceQueue: vi.fn(),
-  getContentQueue: vi.fn(),
-  push: vi.fn(),
-}));
+const reviewHubMocks = vi.hoisted(() => {
+  const settingsState: { lastReviewMode: string | null } = {
+    lastReviewMode: null,
+  };
+  return {
+    getSentenceQueue: vi.fn(),
+    getContentQueue: vi.fn(),
+    push: vi.fn(),
+    searchParams: {} as Record<string, string>,
+    settingsState,
+    setLastReviewMode: vi.fn((mode: string | null) => {
+      settingsState.lastReviewMode = mode;
+    }),
+  };
+});
 
 vi.mock("@lumoralingo/api", () => ({
   reviewApi: {
@@ -21,8 +31,18 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
+vi.mock("@lumoralingo/store", () => ({
+  useSettingsStore: (selector?: (state: unknown) => unknown) => {
+    const state = {
+      lastReviewMode: reviewHubMocks.settingsState.lastReviewMode,
+      setLastReviewMode: reviewHubMocks.setLastReviewMode,
+    };
+    return selector ? selector(state) : state;
+  },
+}));
+
 vi.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => reviewHubMocks.searchParams,
   useRouter: () => ({
     push: reviewHubMocks.push,
   }),
@@ -37,6 +57,7 @@ vi.mock("lucide-react-native", () => {
     Brain: Icon,
     CheckCircle2: Icon,
     Headphones: Icon,
+    TrendingUp: Icon,
   };
 });
 
@@ -49,6 +70,9 @@ describe("ReviewHubScreen", () => {
     reviewHubMocks.getSentenceQueue.mockReset();
     reviewHubMocks.getContentQueue.mockReset();
     reviewHubMocks.push.mockReset();
+    reviewHubMocks.setLastReviewMode.mockClear();
+    reviewHubMocks.searchParams = {};
+    reviewHubMocks.settingsState.lastReviewMode = null;
 
     reviewHubMocks.getSentenceQueue.mockResolvedValue({
       count: 2,
@@ -176,5 +200,51 @@ describe("ReviewHubScreen", () => {
 
     fireEvent.press(screen.getByText("Open library"));
     expect(reviewHubMocks.push).toHaveBeenCalledWith("/reading");
+  });
+
+  it("honors the URL tab for the initial active mode", async () => {
+    reviewHubMocks.searchParams = { tab: "podcast" };
+
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue podcast review")).toBeTruthy();
+    });
+
+    expect(screen.queryByText("Continue sentence review")).toBeNull();
+    expect(reviewHubMocks.setLastReviewMode).toHaveBeenCalledWith("podcast");
+  });
+
+  it("restores the recently used mode when no tab is present", async () => {
+    reviewHubMocks.settingsState.lastReviewMode = "podcast";
+
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue podcast review")).toBeTruthy();
+    });
+
+    expect(screen.queryByText("Continue sentence review")).toBeNull();
+  });
+
+  it("shows the keep learning shortcuts aligned with web", async () => {
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Keep learning")).toBeTruthy();
+    });
+
+    expect(screen.getByText("Continue reading")).toBeTruthy();
+    expect(screen.getByText("Browse podcasts")).toBeTruthy();
+    expect(screen.getByText("View progress")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Continue reading"));
+    expect(reviewHubMocks.push).toHaveBeenCalledWith("/reading");
+
+    fireEvent.press(screen.getByText("Browse podcasts"));
+    expect(reviewHubMocks.push).toHaveBeenCalledWith("/podcast");
+
+    fireEvent.press(screen.getByText("View progress"));
+    expect(reviewHubMocks.push).toHaveBeenCalledWith("/(tabs)/stats");
   });
 });

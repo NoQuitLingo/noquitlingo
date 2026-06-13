@@ -21,6 +21,9 @@ export interface SettingsState {
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
   realtimeCaptionProvider: string;
+  // Most recently active review workspace mode, used to restore the hub's
+  // active mode on entry. Null until a mode has been opened.
+  lastReviewMode: "sentence" | "reading" | "podcast" | null;
   setTheme: (theme: "dark" | "light") => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
@@ -43,4 +46,7 @@ export interface SettingsState {
   setBackendOverrideEnabled: (enabled: boolean) => void;
   setBackendBaseUrl: (url: string) => void;
   setRealtimeCaptionProvider: (provider: string) => void;
+  setLastReviewMode: (
+    mode: "sentence" | "reading" | "podcast" | null,
+  ) => void;
 }

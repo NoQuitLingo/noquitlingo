@@ -1,5 +1,6 @@
 import { contentReviewApi, reviewApi } from "@lumoralingo/api";
-import { useRouter } from "expo-router";
+import { useSettingsStore } from "@lumoralingo/store";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   AlertTriangle,
   ArrowRight,
@@ -7,6 +8,7 @@ import {
   Brain,
   CheckCircle2,
   Headphones,
+  TrendingUp,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -25,8 +27,12 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
-
-type ReviewModeId = "sentence" | "reading" | "podcast";
+import {
+  normalizeReviewTab,
+  selectReviewMode,
+  type ReviewDueCounts,
+  type ReviewModeId,
+} from "../reviewModeSelection";
 
 type SentencePreviewItem = {
   id: number | string;
@@ -74,8 +80,6 @@ export type ReviewModeCardData = {
   onStart: () => void;
 };
 
-const REVIEW_MODE_ORDER: ReviewModeId[] = ["sentence", "reading", "podcast"];
-
 const EMPTY_DATA: ReviewHubData = {
   sentence: { dueCount: 0, items: [] },
   reading: { dueCount: 0, totalCount: 0, items: [] },
@@ -84,16 +88,26 @@ const EMPTY_DATA: ReviewHubData = {
 
 const ICON_COLOR = colorTokens.text.secondary;
 
-const selectInitialMode = (data: ReviewHubData): ReviewModeId | null =>
-  REVIEW_MODE_ORDER.find((mode) => data[mode].dueCount > 0) || null;
+const toDueCounts = (data: ReviewHubData): ReviewDueCounts => ({
+  sentence: data.sentence.dueCount,
+  reading: data.reading.dueCount,
+  podcast: data.podcast.dueCount,
+});
 
 export default function ReviewHubScreen() {
   const router = useRouter();
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
+  const lastReviewMode = useSettingsStore((state) => state.lastReviewMode);
+  const setLastReviewMode = useSettingsStore(
+    (state) => state.setLastReviewMode,
+  );
   const [data, setData] = useState<ReviewHubData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<ReviewModeId | null>(null);
+
+  const urlMode = normalizeReviewTab(tab);
 
   useEffect(() => {
     trackScreenView("review_hub");
@@ -130,7 +144,6 @@ export default function ReviewHubScreen() {
       };
 
       setData(nextData);
-      setSelectedMode((current) => current || selectInitialMode(nextData));
     } catch (err) {
       console.error("Failed to load mobile review hub", err);
       setError("Review queues could not be loaded.");
@@ -142,6 +155,24 @@ export default function ReviewHubScreen() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Active mode priority: URL tab, then the current selection, then the
+  // recently used mode, then the first mode with due content. selectReviewMode
+  // returns null when every queue is empty so the unified empty state shows.
+  useEffect(() => {
+    setSelectedMode((current) => {
+      if (urlMode) return urlMode;
+      if (current) return current;
+      return selectReviewMode(toDueCounts(data), null, lastReviewMode);
+    });
+  }, [urlMode, data, lastReviewMode]);
+
+  // Remember the active mode so re-entering the hub restores it.
+  useEffect(() => {
+    if (selectedMode) {
+      setLastReviewMode(selectedMode);
+    }
+  }, [selectedMode, setLastReviewMode]);
 
   const openSentenceReview = useCallback(() => {
     router.push(mobileRoutes.reviewQueue() as never);
@@ -278,8 +309,76 @@ export default function ReviewHubScreen() {
         ) : !error && activeMode ? (
           <ReviewModeCard mode={activeMode} />
         ) : null}
+
+        {!loading && !error ? (
+          <KeepLearning
+            onNavigate={(route) => router.push(route as never)}
+          />
+        ) : null}
       </ScrollView>
     </SafeScreen>
+  );
+}
+
+function KeepLearning({
+  onNavigate,
+}: {
+  onNavigate: (route: string) => void;
+}) {
+  const items = [
+    {
+      title: "Continue reading",
+      description: "Pick up where you left off in your articles.",
+      route: mobileRoutes.readingIndex(),
+      icon: BookOpen,
+    },
+    {
+      title: "Browse podcasts",
+      description: "Discover new episodes to listen to.",
+      route: mobileRoutes.podcastRoot(),
+      icon: Headphones,
+    },
+    {
+      title: "View progress",
+      description: "See your learning streaks and stats.",
+      route: mobileRoutes.tabStats(),
+      icon: TrendingUp,
+    },
+  ];
+
+  return (
+    <View className="mt-6">
+      <Text className="text-base font-bold text-text-primary">
+        Keep learning
+      </Text>
+      <View className="mt-3 gap-2">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Pressable
+              key={item.route}
+              accessibilityRole="button"
+              className="flex-row items-center gap-3 rounded-[20px] border border-border-default bg-surface-card p-3"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={() => onNavigate(item.route)}
+            >
+              <View className="h-10 w-10 items-center justify-center rounded-full bg-surface-canvas">
+                <Icon size={18} color={ICON_COLOR} />
+              </View>
+              <View className="min-w-0 flex-1">
+                <Text className="text-sm font-bold text-text-primary">
+                  {item.title}
+                </Text>
+                <Text className="mt-0.5 text-xs leading-5 text-text-secondary">
+                  {item.description}
+                </Text>
+              </View>
+              <ArrowRight size={16} color={colorTokens.text.secondary} />
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
