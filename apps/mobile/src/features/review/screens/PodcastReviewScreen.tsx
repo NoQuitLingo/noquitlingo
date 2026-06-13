@@ -371,38 +371,26 @@ export default function PodcastReviewScreen() {
     }
   };
 
-  const abandonReview = () => {
+  const abandonReview = async () => {
     if (!itemId || sessionId == null) return;
-    Alert.alert(
-      "Abandon review?",
-      "This resets the podcast review item back to stage 0.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Abandon",
-          style: "destructive",
-          onPress: async () => {
-            setSubmitting(true);
-            try {
-              await contentReviewApi.abandonItem(itemId, {
-                review_session_id: sessionId,
-                result_summary: {
-                  high_difficulty_count: highDifficultyCount,
-                  reviewed_sentence_count: signals.length,
-                  reason: "manual_abandon",
-                },
-              });
-              backToPodcastReview();
-            } catch (abandonError) {
-              console.error("Failed to abandon mobile podcast review", abandonError);
-              Alert.alert("Failed", "Could not abandon podcast review.");
-            } finally {
-              setSubmitting(false);
-            }
-          },
+
+    setSubmitting(true);
+    try {
+      await contentReviewApi.abandonItem(itemId, {
+        review_session_id: sessionId,
+        result_summary: {
+          high_difficulty_count: highDifficultyCount,
+          reviewed_sentence_count: signals.length,
+          reason: "manual_abandon",
         },
-      ],
-    );
+      });
+      backToPodcastReview();
+    } catch (abandonError) {
+      console.error("Failed to abandon mobile podcast review", abandonError);
+      Alert.alert("Failed", "Could not abandon podcast review.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (loading) {
@@ -484,7 +472,7 @@ export default function PodcastReviewScreen() {
         onStillUnclear={markStillUnclear}
         onGotIt={moveNext}
         onSaveSchedule={() => void completeReview()}
-        onAbandon={abandonReview}
+        onAbandon={() => void abandonReview()}
       />
     </SafeScreen>
   );

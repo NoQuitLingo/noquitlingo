@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, RotateCcw, Trash2, X } from "lucide-react-native";
 import {
   ActivityIndicator,
+  Animated,
   Modal,
   Pressable,
   ScrollView,
@@ -47,20 +49,66 @@ export function ReadingReviewSheet({
   onAbandon,
 }: ReadingReviewSheetProps) {
   const insets = useSafeAreaInsets();
+  const entryProgress = useRef(new Animated.Value(0)).current;
+  const [abandonArmed, setAbandonArmed] = useState(false);
   const actionsDisabled =
     reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting;
   const clearDisabled = signals.length === 0 || actionsDisabled;
 
+  useEffect(() => {
+    if (!visible) return;
+
+    entryProgress.setValue(0);
+    Animated.timing(entryProgress, {
+      toValue: 1,
+      duration: 160,
+      useNativeDriver: true,
+    }).start();
+  }, [entryProgress, visible]);
+
+  useEffect(() => {
+    if (!visible || actionsDisabled) {
+      setAbandonArmed(false);
+    }
+  }, [actionsDisabled, visible]);
+
+  const backdropAnimatedStyle = {
+    opacity: entryProgress,
+  };
+  const sheetAnimatedStyle = {
+    opacity: entryProgress,
+    transform: [
+      {
+        translateY: entryProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [28, 0],
+        }),
+      },
+    ],
+  };
+
   // Guard the session-gated actions in the handler too, not only via the
   // disabled prop, so the contract holds regardless of how the press is fired.
   const handleComplete = () => {
-    if (!actionsDisabled) onComplete();
+    if (!actionsDisabled) {
+      setAbandonArmed(false);
+      onComplete();
+    }
   };
   const handleAbandon = () => {
-    if (!actionsDisabled) onAbandon();
+    if (actionsDisabled) return;
+    if (!abandonArmed) {
+      setAbandonArmed(true);
+      return;
+    }
+    setAbandonArmed(false);
+    onAbandon();
   };
   const handleClearAll = () => {
-    if (!clearDisabled) onClearAll();
+    if (!clearDisabled) {
+      setAbandonArmed(false);
+      onClearAll();
+    }
   };
 
   if (!visible) {
@@ -72,16 +120,21 @@ export function ReadingReviewSheet({
       testID="reading-review-modal"
       visible={true}
       transparent={true}
-      animationType="slide"
+      animationType="none"
       onRequestClose={onClose}
     >
       <View style={styles.modalRoot}>
-        <Pressable
-          testID="reading-review-backdrop"
-          onPress={onClose}
-          style={styles.backdrop}
-        />
-        <View style={styles.sheet}>
+        <Animated.View style={[styles.backdrop, backdropAnimatedStyle]}>
+          <Pressable
+            testID="reading-review-backdrop"
+            onPress={onClose}
+            style={styles.backdropPressTarget}
+          />
+        </Animated.View>
+        <Animated.View
+          testID="reading-review-sheet"
+          style={[styles.sheet, sheetAnimatedStyle]}
+        >
           <View style={styles.handleArea}>
             <View style={styles.handle} />
           </View>
@@ -92,10 +145,6 @@ export function ReadingReviewSheet({
               <Text style={styles.title} numberOfLines={1}>
                 {title}
               </Text>
-            </View>
-            <View style={styles.countBadge}>
-              <Text style={styles.countLabel}>Unclear</Text>
-              <Text style={styles.countValue}>{signals.length}</Text>
             </View>
             <Pressable
               testID="reading-review-close"
@@ -223,15 +272,31 @@ export function ReadingReviewSheet({
                 onPress={handleAbandon}
                 style={[
                   styles.abandonButton,
+                  abandonArmed ? styles.abandonButtonArmed : null,
                   actionsDisabled ? styles.actionDisabled : null,
                 ]}
               >
-                <RotateCcw size={16} color={colorTokens.text.secondary} />
-                <Text style={styles.abandonText}>Abandon</Text>
+                <RotateCcw
+                  size={16}
+                  color={
+                    abandonArmed
+                      ? colorTokens.text.inverse
+                      : colorTokens.text.secondary
+                  }
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.abandonText,
+                    abandonArmed ? styles.abandonTextArmed : null,
+                  ]}
+                >
+                  {abandonArmed ? "Confirm" : "Abandon"}
+                </Text>
               </Pressable>
             </View>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -249,6 +314,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.28),
+  },
+  backdropPressTarget: {
+    flex: 1,
   },
   sheet: {
     maxHeight: "82%",
@@ -465,6 +533,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   abandonButton: {
+    width: 126,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -476,12 +545,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 13,
   },
+  abandonButtonArmed: {
+    borderColor: colorTokens.status.error,
+    backgroundColor: colorTokens.status.error,
+  },
   abandonText: {
     color: colorTokens.text.secondary,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.8,
     textTransform: "uppercase",
+  },
+  abandonTextArmed: {
+    color: colorTokens.text.inverse,
   },
   actionDisabled: {
     opacity: 0.6,

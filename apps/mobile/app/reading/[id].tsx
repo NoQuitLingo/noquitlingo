@@ -471,7 +471,7 @@ function ReadingScreen() {
     reviewSignalsList,
   ]);
 
-  const abandonContentReview = useCallback(() => {
+  const abandonContentReview = useCallback(async () => {
     if (
       !isContentReviewMode ||
       reviewItemId === null ||
@@ -479,37 +479,25 @@ function ReadingScreen() {
     ) {
       return;
     }
-    Alert.alert(
-      "Abandon reading review?",
-      "This resets the reading review item back to stage 0.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Abandon",
-          style: "destructive",
-          onPress: async () => {
-            setIsReviewSubmitting(true);
-            try {
-              await contentReviewApi.abandonItem(reviewItemId, {
-                review_session_id: reviewSessionId,
-                result_summary: {
-                  source_id: article?.source_id || id || "",
-                  title: article?.title || "",
-                  signal_count: reviewSignalsList.length,
-                  reason: "manual_abandon",
-                },
-              });
-              returnToReadingReview();
-            } catch (error) {
-              console.error("Failed to abandon mobile reading review", error);
-              Alert.alert("Failed", "Could not abandon reading review.");
-            } finally {
-              setIsReviewSubmitting(false);
-            }
-          },
+
+    setIsReviewSubmitting(true);
+    try {
+      await contentReviewApi.abandonItem(reviewItemId, {
+        review_session_id: reviewSessionId,
+        result_summary: {
+          source_id: article?.source_id || id || "",
+          title: article?.title || "",
+          signal_count: reviewSignalsList.length,
+          reason: "manual_abandon",
         },
-      ],
-    );
+      });
+      returnToReadingReview();
+    } catch (error) {
+      console.error("Failed to abandon mobile reading review", error);
+      Alert.alert("Failed", "Could not abandon reading review.");
+    } finally {
+      setIsReviewSubmitting(false);
+    }
   }, [
     article?.source_id,
     article?.title,
@@ -2285,7 +2273,7 @@ function ReadingScreen() {
           onRemoveSignal={handleRemoveReviewSignal}
           onClearAll={handleClearReviewSignals}
           onComplete={() => void completeContentReview()}
-          onAbandon={abandonContentReview}
+          onAbandon={() => void abandonContentReview()}
         />
       ) : null}
 

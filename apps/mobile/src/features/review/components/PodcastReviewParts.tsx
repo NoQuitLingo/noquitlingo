@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { CheckCircle2, Eye, HelpCircle, RotateCcw } from "lucide-react-native";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 
@@ -187,6 +188,25 @@ export function PodcastReviewBody({
   onSaveSchedule: () => void;
   onAbandon: () => void;
 }) {
+  const [abandonArmed, setAbandonArmed] = useState(false);
+  const abandonDisabled = submitting || !sessionReady;
+
+  useEffect(() => {
+    if (abandonDisabled) {
+      setAbandonArmed(false);
+    }
+  }, [abandonDisabled]);
+
+  const handleAbandon = () => {
+    if (abandonDisabled) return;
+    if (!abandonArmed) {
+      setAbandonArmed(true);
+      return;
+    }
+    setAbandonArmed(false);
+    onAbandon();
+  };
+
   return (
     <ScrollView
       className="flex-1"
@@ -217,14 +237,30 @@ export function PodcastReviewBody({
       )}
 
       <TouchableOpacity
+        testID="podcast-review-abandon"
         className="mt-4 rounded-2xl bg-surface-card border border-border-default px-4 py-4 flex-row items-center justify-center"
-        style={nativeWindFallbacks.borderDefault}
-        onPress={onAbandon}
-        disabled={submitting || !sessionReady}
+        style={[
+          nativeWindFallbacks.borderDefault,
+          abandonArmed
+            ? {
+                borderColor: colorTokens.status.error,
+                backgroundColor: colorTokens.status.error,
+              }
+            : null,
+        ]}
+        onPress={handleAbandon}
+        disabled={abandonDisabled}
       >
-        <RotateCcw size={14} color={colorTokens.text.muted} />
-        <Text className="ml-2 text-text-secondary text-xs font-bold uppercase tracking-widest">
-          Abandon Review
+        <RotateCcw
+          size={14}
+          color={abandonArmed ? colorTokens.text.inverse : colorTokens.text.muted}
+        />
+        <Text
+          className={`ml-2 text-xs font-bold uppercase tracking-widest ${
+            abandonArmed ? "text-text-inverse" : "text-text-secondary"
+          }`}
+        >
+          {abandonArmed ? "Confirm Abandon Review" : "Abandon Review"}
         </Text>
       </TouchableOpacity>
     </ScrollView>
