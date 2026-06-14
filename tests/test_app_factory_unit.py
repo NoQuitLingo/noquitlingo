@@ -110,6 +110,36 @@ def test_configure_cors_and_mount_frontend(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_run_cache_sweep_once_removes_expired_cache_entries(monkeypatch):
+    calls = []
+
+    class _CacheService:
+        async def evict_expired(self):
+            calls.append("evict_expired")
+            return 2
+
+        async def prune_version_store(self):
+            calls.append("prune_version_store")
+            return 1
+
+    monkeypatch.setattr(app_factory, "cache_service", _CacheService())
+    monkeypatch.setattr(
+        app_factory,
+        "sweep_in_memory_caches",
+        lambda: {"context": 3},
+    )
+
+    result = await app_factory._run_cache_sweep_once()
+
+    assert calls == ["evict_expired", "prune_version_store"]
+    assert result == {
+        "api_expired": 2,
+        "version_orphans": 1,
+        "llm_expired": 3,
+    }
+
+
+@pytest.mark.asyncio
 async def test_lifespan_startup_and_shutdown(monkeypatch):
     calls = []
 

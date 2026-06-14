@@ -1,11 +1,11 @@
 import re
 import ebooklib
-import time
 import hashlib
 import posixpath
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 from bs4 import BeautifulSoup
+from cachetools import TTLCache
 from ebooklib import epub
 from fastapi.concurrency import run_in_threadpool
 import mimetypes
@@ -40,11 +40,14 @@ logger = logging.getLogger(__name__)
 # Module-level EPUB Cache (Singleton Pattern)
 # ============================================================
 # This prevents re-parsing EPUB files on each API request.
-# Cache entry: {filename: {"data": parsed_data, "mtime": file_mtime, "accessed": timestamp}}
+# Cache entry: {filename: {"data": parsed_data, "mtime": file_mtime}}
 
-_epub_cache: Dict[str, Dict[str, Any]] = {}
 _CACHE_MAX_ENTRIES = 5
 _CACHE_TTL_SECONDS = 300  # 5 minutes
+_epub_cache: TTLCache[str, Dict[str, Any]] = TTLCache(
+    maxsize=_CACHE_MAX_ENTRIES,
+    ttl=_CACHE_TTL_SECONDS,
+)
 _book_id_cache: Dict[str, Dict[str, Any]] = {}
 _book_cover_cache: Dict[str, Dict[str, Any]] = {}
 _book_identity_cache: Dict[str, Any] = {"signature": None, "entries": None}
@@ -71,27 +74,14 @@ def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
         del _epub_cache[filename]
         return None
 
-    # Check TTL
-    if time.time() - entry["accessed"] > _CACHE_TTL_SECONDS:
-        del _epub_cache[filename]
-        return None
-
-    # Update access time
-    entry["accessed"] = time.time()
     return entry["data"]
 
 
 def _set_cached_epub(filename: str, data: Dict[str, Any], mtime: float) -> None:
-    """Store parsed EPUB in module-level cache with LRU eviction."""
-    # LRU eviction if at capacity
-    if len(_epub_cache) >= _CACHE_MAX_ENTRIES and filename not in _epub_cache:
-        oldest = min(_epub_cache.items(), key=lambda x: x[1]["accessed"])
-        del _epub_cache[oldest[0]]
-
+    """Store parsed EPUB in module-level cache."""
     _epub_cache[filename] = {
         "data": data,
         "mtime": mtime,
-        "accessed": time.time(),
     }
 
 

@@ -37,9 +37,36 @@ from app.services.core.log_collector import (
 
 logger = logging.getLogger(__name__)
 
+cache_service = None
+sweep_in_memory_caches = None
+
 
 def _is_debug_enabled() -> bool:
     return os.getenv("DEBUG", "false").lower() == "true"
+
+
+async def _run_cache_sweep_once() -> dict[str, int]:
+    global cache_service, sweep_in_memory_caches
+
+    if cache_service is None:
+        from app.services.core.cache_service import cache_service as imported_cache_service
+
+        cache_service = imported_cache_service
+    if sweep_in_memory_caches is None:
+        from app.services.learning.sentence_study_service import (
+            sweep_in_memory_caches as imported_sweep_in_memory_caches,
+        )
+
+        sweep_in_memory_caches = imported_sweep_in_memory_caches
+
+    api_removed = await cache_service.evict_expired()
+    version_removed = await cache_service.prune_version_store()
+    llm_counts = sweep_in_memory_caches()
+    return {
+        "api_expired": api_removed,
+        "version_orphans": version_removed,
+        "llm_expired": sum(llm_counts.values()),
+    }
 
 
 @asynccontextmanager
@@ -65,8 +92,6 @@ async def lifespan(app: FastAPI):
     from app.services.content.podcast.podcast_service import podcast_service
     from app.core.db import AsyncSessionLocal
     from app.services.learning.sentence_study_service import sentence_study_service
-    from app.services.core.cache_service import cache_service
-    from app.services.learning.sentence_study_service import sweep_in_memory_caches
     from app.services.content.comic.comic_page_variant_service import (
         cleanup_comic_page_cache,
     )
@@ -151,24 +176,19 @@ async def lifespan(app: FastAPI):
 
     async def run_cache_sweep():
         await asyncio.sleep(60)
-        while True:
-            try:
-                api_removed = await cache_service.evict_expired()
-                version_removed = await cache_service.prune_version_store()
-                llm_counts = sweep_in_memory_caches()
-                total_llm = sum(llm_counts.values())
-                if api_removed or version_removed or total_llm:
-                    logger.info(
-                        "Cache sweep: api_expired=%s version_orphans=%s llm_expired=%s",
-                        api_removed,
-                        version_removed,
-                        total_llm,
-                    )
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.warning("Cache sweep failed: %s", e)
-            await asyncio.sleep(300)
+        try:
+            counts = await _run_cache_sweep_once()
+            if any(counts.values()):
+                logger.info(
+                    "Cache sweep: api_expired=%s version_orphans=%s llm_expired=%s",
+                    counts["api_expired"],
+                    counts["version_orphans"],
+                    counts["llm_expired"],
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("Cache sweep failed: %s", e)
 
     cache_sweep_task = asyncio.create_task(run_cache_sweep())
     background_tasks.append(("cache_sweep", cache_sweep_task))

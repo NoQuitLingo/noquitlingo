@@ -4,6 +4,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
+from cachetools import TTLCache
 from bs4 import BeautifulSoup
 
 from app.services.content.reading.epub_index_builder import build_epub_unit_index_entries
@@ -235,6 +236,10 @@ def test_module_cache_set_get_and_invalidate_by_mtime(tmp_path):
     file_path.write_bytes(b"v2")
     os.utime(file_path, (mtime + 2, mtime + 2))
     assert _get_cached_epub("book.epub", epub_dir) is None
+
+
+def test_module_cache_uses_library_ttl_cache():
+    assert isinstance(module._epub_cache, TTLCache)
 
 
 def test_module_cache_resolves_local_cache_scoped_filenames_from_cache_root(tmp_path):
