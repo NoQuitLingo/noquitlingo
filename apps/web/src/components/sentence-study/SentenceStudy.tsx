@@ -220,7 +220,7 @@ const SentenceStudy = () => {
   const [globalDifficultWords, setGlobalDifficultWords] = useState<Set<string>>(
     new Set(),
   );
-  // Session known words (to explicitly remove highlights even if in calibration set)
+  // Session known words explicitly remove highlights from the generated study set.
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );

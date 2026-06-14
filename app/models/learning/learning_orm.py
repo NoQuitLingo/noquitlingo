@@ -228,29 +228,6 @@ class ContentActivityDaily(Base):
     )
 
 
-class UserCalibration(Base):
-    """
-    Stores user's proficiency calibration level.
-    Links to Reading Mode highlight suggestions.
-    """
-
-    __tablename__ = "user_calibrations"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(
-        Text, default="default_user", unique=True, index=True
-    )
-    level: Mapped[int] = mapped_column(Integer, default=0)  # 0-11 (12 levels)
-
-    # Timestamps
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-
 class SentenceLearningRecord(Base):
     """Records user learning progress for each sentence in ASL (Adaptive Sentence Learning) mode."""
 

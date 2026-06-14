@@ -91,8 +91,8 @@ interface ReaderViewProps {
   onImageClick: (src: string, alt?: string, caption?: string) => void;
   onSweep: () => void;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
-  calibrationBanner?: string | null;
-  onDismissCalibrationBanner?: () => void;
+  customWordbookBanner?: string | null;
+  onDismissCustomWordbookBanner?: () => void;
   getCollocations?: (sentence: string) => Collocation[];
   loadCollocations?: (sentences: string[]) => void;
   prefetchCollocations?: (sentences: string[]) => void;
@@ -125,8 +125,8 @@ const ReaderView = ({
   onImageClick,
   onSweep,
   trackerRef,
-  calibrationBanner,
-  onDismissCalibrationBanner,
+  customWordbookBanner,
+  onDismissCustomWordbookBanner,
   // Collocation support
   getCollocations,
   loadCollocations,
@@ -913,18 +913,17 @@ const ReaderView = ({
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 
-      {/* Calibration Suggestion Banner */}
-      {calibrationBanner && (
+      {customWordbookBanner && (
         <div className="bg-action-primary-bg/10 border-b border-action-primary-bg/30 px-4 py-2 text-xs text-action-primary-bg font-mono">
           <div className="flex items-center justify-center gap-2">
-            <span className="text-center">{calibrationBanner}</span>
-            {onDismissCalibrationBanner && (
+            <span className="text-center">{customWordbookBanner}</span>
+            {onDismissCustomWordbookBanner && (
               <button
                 type="button"
-                onClick={onDismissCalibrationBanner}
+                onClick={onDismissCustomWordbookBanner}
                 className="inline-flex h-5 w-5 items-center justify-center rounded border border-action-primary-bg/40 text-action-primary-bg hover:bg-action-primary-bg/15"
                 title="Dismiss"
-                aria-label="Dismiss calibration banner"
+                aria-label="Dismiss custom wordbook banner"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

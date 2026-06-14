@@ -47,17 +47,17 @@ vi.mock("./ReaderView", () => ({
     };
     onBackToLibrary: () => void;
     onWordClick: (word: string, sentence: string, keyWord?: string) => void;
-    calibrationBanner?: string | null;
-    onDismissCalibrationBanner?: () => void;
+    customWordbookBanner?: string | null;
+    onDismissCustomWordbookBanner?: () => void;
     reviewWorkspaceHeader?: React.ReactNode;
   }) => (
     <div>
       <div>{props.reviewWorkspaceHeader}</div>
-      {props.calibrationBanner ? (
+      {props.customWordbookBanner ? (
         <div>
-          <span>{props.calibrationBanner}</span>
-          <button type="button" onClick={props.onDismissCalibrationBanner}>
-            Dismiss calibration banner
+          <span>{props.customWordbookBanner}</span>
+          <button type="button" onClick={props.onDismissCustomWordbookBanner}>
+            Dismiss custom wordbook banner
           </button>
         </div>
       ) : null}
@@ -270,7 +270,7 @@ describe("ReadingMode behavior", () => {
     ).toBeVisible();
 
     await user.click(
-      screen.getByRole("button", { name: /dismiss calibration banner/i }),
+      screen.getByRole("button", { name: /dismiss custom wordbook banner/i }),
     );
     expect(
       screen.queryByText(

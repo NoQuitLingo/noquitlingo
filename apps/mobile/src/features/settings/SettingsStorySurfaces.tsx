@@ -41,7 +41,6 @@ export function SettingsGeneralSurface() {
         <SettingsRow icon={Bell} label="Daily Reminder" switchValue={false} />
       </SettingsSection>
       <SettingsSection title="Learning & Intensive Player">
-        <SettingsRow icon={Gauge} label="Reading Calibration" value="5-step check" />
         <SettingsRow icon={Volume2} label="Auto Add Lookup to Review" switchValue />
         <SettingsRow icon={Gauge} label="Marker Prefetch Explanation" switchValue />
         <SettingsRow icon={Gauge} label="Podcast Shortcut Mode" value="Vim" />

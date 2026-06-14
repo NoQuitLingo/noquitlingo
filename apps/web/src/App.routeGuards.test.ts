@@ -14,6 +14,10 @@ function getRouteElementBlock(path: string) {
 }
 
 describe("App route guardrails", () => {
+  it("does not expose the retired calibration lab route", () => {
+    expect(appSource).not.toContain('path="/lab/calibration"');
+  });
+
   it("protects every development debug view route behind authentication", () => {
     for (const routePath of [
       "/debug",

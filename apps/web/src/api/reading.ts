@@ -4,10 +4,6 @@ export const getEpubCatalog = async () => {
   return apiGet("/api/content/catalog/epub");
 };
 
-export const getCalibrationLevel = async () => {
-  return apiGet("/api/proficiency/calibration/level");
-};
-
 export const getEpubUnitsWithStatus = async (itemId: string) => {
   const params = new URLSearchParams({ item_id: itemId, include_status: "true" });
   return apiGet(`/api/content/units/epub?${params.toString()}`);

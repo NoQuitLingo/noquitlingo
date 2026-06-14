@@ -238,7 +238,7 @@ const ReadingMode = () => {
 
   // Settings
   const [showWordlistHighlights, setShowWordlistHighlights] = useState(true);
-  const [calibrationBannerDismissed, setCalibrationBannerDismissed] =
+  const [customWordbookBannerDismissed, setCustomWordbookBannerDismissed] =
     useState(hasDismissedCustomWordbookBanner);
 
   const {
@@ -449,14 +449,14 @@ const ReadingMode = () => {
   );
   const selectedArticleId = getReadingReviewSessionArticleId(selectedArticle);
 
-  const calibrationBanner =
-    calibrationBannerDismissed ||
+  const customWordbookBanner =
+    customWordbookBannerDismissed ||
     (settings.activeWordbookWords || []).length > 0
       ? null
       : "No custom wordbook imported yet. Go to Settings to import your own list.";
 
-  const handleDismissCalibrationBanner = useCallback(() => {
-    setCalibrationBannerDismissed(true);
+  const handleDismissCustomWordbookBanner = useCallback(() => {
+    setCustomWordbookBannerDismissed(true);
     persistCustomWordbookBannerDismissal();
   }, []);
 
@@ -1760,8 +1760,8 @@ const ReadingMode = () => {
                 import("../content/types").ReadingTrackerRef | null
               >)
         }
-        calibrationBanner={calibrationBanner}
-        onDismissCalibrationBanner={handleDismissCalibrationBanner}
+        customWordbookBanner={customWordbookBanner}
+        onDismissCustomWordbookBanner={handleDismissCustomWordbookBanner}
         getCollocations={getFilteredCollocations}
         loadCollocations={loadCollocations}
         prefetchCollocations={prefetchCollocations}
