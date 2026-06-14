@@ -82,7 +82,14 @@ async def test_reading_review_queue_excludes_page_based_and_unindexed_epub_items
         cover_url="https://example.com/book-cover.jpg",
         item_type="book",
         status="active",
-        detail_json={"indexed_epub_book_id": "book-id"},
+        detail_json={
+            "indexed_epub_book_id": "book-id",
+            "local_book_id": "book-id",
+            "cover": {
+                "thumbnail_asset_key": "local-book/book-id/v1-thumb.webp",
+                "version": "v1",
+            },
+        },
     )
     db_session.add(item)
     await db_session.flush()
@@ -163,9 +170,72 @@ async def test_reading_review_queue_excludes_page_based_and_unindexed_epub_items
 
     assert [item.content_scope_id for item in items] == ["epub:book-id:0"]
     assert items[0].subtitle == "Book"
+    assert items[0].metadata_json["image_url"] == (
+        "/api/content/asset?source_id=local-book:book-id:0&path=cover-large&v=v1"
+    )
+    assert items[0].metadata_json["thumbnail_url"] == (
+        "/api/content/asset?source_id=local-book:book-id:0&path=cover-thumb&v=v1"
+    )
     assert items[0].metadata_json["cover_url"] == "https://example.com/book-cover.jpg"
     assert due_count == 1
     assert total_count == 1
+
+
+@pytest.mark.asyncio
+async def test_podcast_review_metadata_uses_cached_large_artwork(db_session):
+    from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+    from app.models.orm import ContentReviewItem
+
+    service = _load_service_module()
+    feed = PodcastFeed(
+        rss_url="https://example.com/feed.xml",
+        title="Feed",
+        description=None,
+        author=None,
+        image_url="https://cdn.example.com/feed.jpg",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="episode-guid",
+        title="Episode",
+        description=None,
+        audio_url="https://cdn.example.com/episode.mp3",
+        duration_seconds=120,
+        image_url="https://cdn.example.com/episode.jpg",
+        published_at=datetime.now(UTC),
+    )
+    db_session.add(episode)
+    await db_session.flush()
+
+    item_id, created = await service.enqueue_podcast_episode_item(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        unclear_marks=[
+            {
+                "sentence_index": 2,
+                "source_id": f"podcast:{episode.id}:2",
+                "sentence": "A sentence that needs review.",
+                "start_time": 10.0,
+                "end_time": 12.0,
+                "mark_count": 1,
+            }
+        ],
+    )
+
+    item = await db_session.get(ContentReviewItem, item_id)
+
+    assert created is True
+    assert item is not None
+    assert item.metadata_json["thumbnail_url"] == (
+        f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
+    )
+    assert item.metadata_json["image_url"] == (
+        f"/api/podcast/episode/{episode.id}/artwork?variant=large"
+    )
+    assert item.metadata_json["cover_url"] == "https://cdn.example.com/episode.jpg"
 
 
 class _FakeScalarResult:

@@ -141,6 +141,14 @@ async def test_review_queue_hides_items_without_active_source_unit(db_session):
         item_id="book",
         title="Test Book",
         cover_url="/api/content/asset?source_id=local-book:book:0&path=cover",
+        item_type="book",
+        detail_json={
+            "local_book_id": "book",
+            "cover": {
+                "thumbnail_asset_key": "local-book/book/v1-thumb.webp",
+                "version": "v1",
+            },
+        },
         status="active",
     )
     db_session.add(item)
@@ -185,7 +193,7 @@ async def test_review_queue_hides_items_without_active_source_unit(db_session):
     assert queue.items[0].chapter_title == "Chapter 1"
     assert (
         queue.items[0].cover_url
-        == "/api/content/asset?source_id=local-book:book:0&path=cover"
+        == "/api/content/asset?source_id=local-book:book:0&path=cover-large&v=v1"
     )
 
 

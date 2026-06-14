@@ -25,7 +25,9 @@ from app.services.content_providers.epub_provider import _compute_book_cover_pat
 LOCAL_BOOK_SOURCE_TYPE = "local-book"
 LOCAL_BOOK_COVER_ASSET_PATH = "cover"
 LOCAL_BOOK_COVER_THUMB_ASSET_PATH = "cover-thumb"
+LOCAL_BOOK_COVER_LARGE_ASSET_PATH = "cover-large"
 LOCAL_BOOK_THUMB_MAX_SIZE = (320, 480)
+LOCAL_BOOK_LARGE_MAX_SIZE = (768, 1152)
 
 
 def build_local_book_cover_url(record: LocalBookRecord) -> str | None:
@@ -43,30 +45,46 @@ def generate_local_book_cover_metadata(record: LocalBookRecord) -> dict[str, Any
         return None
     image_data, image_mime = source
     try:
-        thumbnail_data, width, height = _build_thumbnail_bytes(image_data)
+        thumbnail_data, width, height = _build_cover_variant_bytes(
+            image_data,
+            max_size=LOCAL_BOOK_THUMB_MAX_SIZE,
+        )
+        large_data, large_width, large_height = _build_cover_variant_bytes(
+            image_data,
+            max_size=LOCAL_BOOK_LARGE_MAX_SIZE,
+        )
     except Exception:
         return None
 
     source_hash = hashlib.sha256(image_data).hexdigest()
     thumbnail_hash = hashlib.sha256(thumbnail_data).hexdigest()
     version = thumbnail_hash[:16]
-    safe_record_id = _safe_cache_segment(record.id)
-    asset_key = f"local-book/{safe_record_id}/{version}-thumb.webp"
-    thumbnail_path = _safe_cover_cache_asset_path(asset_key)
-    if thumbnail_path is None:
+    thumbnail_asset_key = _local_book_cover_variant_asset_key(
+        record.id,
+        version=version,
+        variant="thumb",
+    )
+    large_asset_key = _local_book_cover_variant_asset_key(
+        record.id,
+        version=version,
+        variant="large",
+    )
+    if not _write_cached_cover_variant(thumbnail_asset_key, thumbnail_data):
+        return None
+    if not _write_cached_cover_variant(large_asset_key, large_data):
         return None
 
-    thumbnail_path.parent.mkdir(parents=True, exist_ok=True)
-    if not thumbnail_path.is_file():
-        thumbnail_path.write_bytes(thumbnail_data)
-
     return {
-        "thumbnail_asset_key": asset_key,
+        "thumbnail_asset_key": thumbnail_asset_key,
+        "large_asset_key": large_asset_key,
         "version": version,
         "thumbnail_mime": "image/webp",
+        "large_mime": "image/webp",
         "image_mime": image_mime,
         "width": width,
         "height": height,
+        "large_width": large_width,
+        "large_height": large_height,
         "source_fingerprint": source_hash,
     }
 
@@ -78,7 +96,25 @@ def get_local_book_cover_asset(
     cover_metadata: dict[str, Any] | None = None,
 ) -> tuple[bytes, str] | None:
     if asset_path == LOCAL_BOOK_COVER_THUMB_ASSET_PATH:
-        return _read_cached_thumbnail_asset(cover_metadata)
+        return _read_cached_cover_variant_asset(
+            cover_metadata,
+            key_field="thumbnail_asset_key",
+            mime_field="thumbnail_mime",
+        )
+
+    if asset_path == LOCAL_BOOK_COVER_LARGE_ASSET_PATH:
+        cached = _read_cached_cover_variant_asset(
+            cover_metadata,
+            key_field="large_asset_key",
+            mime_field="large_mime",
+        )
+        if cached is not None:
+            return cached
+
+        record = _find_local_book_record(record_id)
+        if record is None:
+            return None
+        return _get_or_create_large_cover_asset(record, cover_metadata)
 
     if asset_path != LOCAL_BOOK_COVER_ASSET_PATH:
         return None
@@ -108,10 +144,14 @@ def _read_cover_source(record: LocalBookRecord) -> tuple[bytes, str] | None:
     return _read_epub_cover_asset(epub_path)
 
 
-def _build_thumbnail_bytes(image_data: bytes) -> tuple[bytes, int, int]:
+def _build_cover_variant_bytes(
+    image_data: bytes,
+    *,
+    max_size: tuple[int, int],
+) -> tuple[bytes, int, int]:
     with Image.open(BytesIO(image_data)) as image:
         normalized = ImageOps.exif_transpose(image)
-        normalized.thumbnail(LOCAL_BOOK_THUMB_MAX_SIZE)
+        normalized.thumbnail(max_size)
         if normalized.mode not in {"RGB", "RGBA"}:
             normalized = normalized.convert("RGB")
         output = BytesIO()
@@ -119,19 +159,85 @@ def _build_thumbnail_bytes(image_data: bytes) -> tuple[bytes, int, int]:
         return output.getvalue(), normalized.width, normalized.height
 
 
-def _read_cached_thumbnail_asset(
+def _read_cached_cover_variant_asset(
     cover_metadata: dict[str, Any] | None,
+    *,
+    key_field: str,
+    mime_field: str,
 ) -> tuple[bytes, str] | None:
     if not isinstance(cover_metadata, dict):
         return None
-    asset_key = cover_metadata.get("thumbnail_asset_key")
+    asset_key = cover_metadata.get(key_field)
     if not isinstance(asset_key, str) or not asset_key.strip():
         return None
-    thumbnail_path = _safe_cover_cache_asset_path(asset_key)
-    if thumbnail_path is None or not thumbnail_path.is_file():
+    asset_path = _safe_cover_cache_asset_path(asset_key)
+    if asset_path is None or not asset_path.is_file():
         return None
-    mime = cover_metadata.get("thumbnail_mime")
-    return thumbnail_path.read_bytes(), mime if isinstance(mime, str) else "image/webp"
+    mime = cover_metadata.get(mime_field)
+    return asset_path.read_bytes(), mime if isinstance(mime, str) else "image/webp"
+
+
+def _get_or_create_large_cover_asset(
+    record: LocalBookRecord,
+    cover_metadata: dict[str, Any] | None,
+) -> tuple[bytes, str] | None:
+    source = _read_cover_source(record)
+    if source is None:
+        return None
+    image_data, _image_mime = source
+    try:
+        large_data, _width, _height = _build_cover_variant_bytes(
+            image_data,
+            max_size=LOCAL_BOOK_LARGE_MAX_SIZE,
+        )
+    except Exception:
+        return None
+
+    version = _cover_metadata_version(cover_metadata)
+    if version is None:
+        version = hashlib.sha256(large_data).hexdigest()[:16]
+    asset_key = _local_book_cover_variant_asset_key(
+        record.id,
+        version=version,
+        variant="large",
+    )
+    if not _write_cached_cover_variant(asset_key, large_data):
+        return None
+    asset_path = _safe_cover_cache_asset_path(asset_key)
+    if asset_path is None or not asset_path.is_file():
+        return None
+    return asset_path.read_bytes(), "image/webp"
+
+
+def _write_cached_cover_variant(asset_key: str, image_data: bytes) -> bool:
+    asset_path = _safe_cover_cache_asset_path(asset_key)
+    if asset_path is None:
+        return False
+    asset_path.parent.mkdir(parents=True, exist_ok=True)
+    if not asset_path.is_file():
+        asset_path.write_bytes(image_data)
+    return True
+
+
+def _local_book_cover_variant_asset_key(
+    record_id: str,
+    *,
+    version: str,
+    variant: str,
+) -> str:
+    safe_record_id = _safe_cache_segment(record_id)
+    safe_version = _safe_cache_segment(version)
+    return f"local-book/{safe_record_id}/{safe_version}-{variant}.webp"
+
+
+def _cover_metadata_version(cover_metadata: dict[str, Any] | None) -> str | None:
+    if not isinstance(cover_metadata, dict):
+        return None
+    version = cover_metadata.get("version")
+    if not isinstance(version, str):
+        return None
+    trimmed = version.strip()
+    return trimmed or None
 
 
 def _safe_cover_cache_asset_path(asset_key: str) -> Path | None:

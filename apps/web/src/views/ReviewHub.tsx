@@ -12,7 +12,7 @@ import type { LucideIcon } from "lucide-react";
 
 import AppTopNav from "../components/layout/AppTopNav";
 import { CoverArtwork } from "./navDashboard/coverCard";
-import { resolveListCoverImageUrl } from "../utils/coverResource";
+import { resolveLargeCoverImageUrl } from "../utils/coverResource";
 import { ReviewModeNavigator } from "./reviewWorkspace/ReviewModeNavigator";
 import { useReviewWorkspaceData } from "./reviewWorkspace/useReviewWorkspaceData";
 import {
@@ -99,7 +99,7 @@ const coverToneByMode: Record<ReviewModeId, string> = {
 const metadataCover = (item: ContentReviewWorkspaceItem | null) => {
   const metadata = item?.metadata || item?.metadata_json;
   return metadata && typeof metadata === "object"
-    ? resolveListCoverImageUrl(metadata)
+    ? resolveLargeCoverImageUrl(metadata)
     : undefined;
 };
 
@@ -114,7 +114,7 @@ const metadataString = (
 };
 
 const sentenceCover = (item: SentencePreviewItem | undefined) =>
-  resolveListCoverImageUrl(item);
+  resolveLargeCoverImageUrl(item);
 
 const sentencePreviewTitle = (item: SentencePreviewItem | undefined) => {
   const text = item?.sentence_text?.trim();

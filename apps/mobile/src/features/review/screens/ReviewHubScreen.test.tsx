@@ -105,6 +105,7 @@ describe("ReviewHubScreen", () => {
               metadata: {
                 source_title: "It Doesn't Have to Be Crazy at Work",
                 thumbnail_url: "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+                image_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
               },
             },
           ],
@@ -284,7 +285,7 @@ describe("ReviewHubScreen", () => {
     expect(screen.getByText("It Doesn't Have to Be Crazy at Work")).toBeTruthy();
     expect(
       screen.getByText(
-        "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+        "/api/content/asset?source_id=local-book:book:0&path=cover",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("50e4830c9f80152e")).toBeNull();

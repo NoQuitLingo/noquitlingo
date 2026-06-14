@@ -46,11 +46,12 @@ async def test_proxy_and_image_endpoints(monkeypatch):
 
     async def fake_artwork_asset(db, *, scope, scope_id, variant):
         _ = db
-        assert variant == "thumb"
-        if scope == "feed" and scope_id == 1:
+        if scope == "feed" and scope_id == 1 and variant == "thumb":
             return b"feed-thumb", "image/webp"
-        if scope == "episode" and scope_id == 2:
+        if scope == "episode" and scope_id == 2 and variant == "thumb":
             return b"episode-thumb", "image/webp"
+        if scope == "episode" and scope_id == 2 and variant == "large":
+            return b"episode-large", "image/webp"
         return None
 
     monkeypatch.setattr(router, "get_podcast_artwork_asset", fake_artwork_asset)
@@ -82,6 +83,11 @@ async def test_proxy_and_image_endpoints(monkeypatch):
 
     episode_artwork = await router.get_episode_artwork(2, db=object())
     assert episode_artwork.body == b"episode-thumb"
+
+    episode_large_artwork = await router.get_episode_artwork(
+        2, variant="large", db=object()
+    )
+    assert episode_large_artwork.body == b"episode-large"
 
 
 @pytest.mark.asyncio

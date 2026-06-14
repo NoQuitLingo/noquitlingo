@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveListCoverImageUrl } from "./coverResource";
+import {
+  resolveLargeCoverImageUrl,
+  resolveListCoverImageUrl,
+} from "./coverResource";
 import { resolveCoverImageUrl } from "./mediaUrl";
 
 vi.mock("./mediaUrl", () => ({
@@ -91,5 +94,35 @@ describe("resolveListCoverImageUrl", () => {
     resolveListCoverImageUrl({ thumbnail_url: "/thumb.webp" });
 
     expect(resolveCoverImageUrl).toHaveBeenCalledWith("/thumb.webp");
+  });
+});
+
+describe("resolveLargeCoverImageUrl", () => {
+  it("prefers full cover artwork before thumbnails for large review covers", () => {
+    expect(
+      resolveLargeCoverImageUrl({
+        cover: {
+          thumbnail_url: "/api/content/asset?source_id=book:1&path=cover-thumb",
+          image_url: "/api/content/asset?source_id=book:1&path=cover",
+        },
+        thumbnail_url: "/flat-thumb.jpg",
+        cover_url: "/fallback-cover.jpg",
+      }),
+    ).toBe("resolved:/api/content/asset?source_id=book:1&path=cover");
+
+    expect(
+      resolveLargeCoverImageUrl({
+        thumbnail_url: "/api/podcast/episode/9/artwork?variant=thumb",
+        image_url: "https://cdn.example.com/podcast-full.jpg",
+      }),
+    ).toBe("resolved:https://cdn.example.com/podcast-full.jpg");
+  });
+
+  it("falls back to thumbnails when no full-size cover exists", () => {
+    expect(
+      resolveLargeCoverImageUrl({
+        thumbnail_url: " /thumb.webp ",
+      }),
+    ).toBe("resolved:/thumb.webp");
   });
 });

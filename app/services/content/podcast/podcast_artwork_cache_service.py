@@ -23,6 +23,11 @@ from app.services.content.core.resource_paths import content_paths
 logger = logging.getLogger(__name__)
 
 PODCAST_ARTWORK_THUMB_MAX_SIZE = (320, 320)
+PODCAST_ARTWORK_LARGE_MAX_SIZE = (768, 768)
+PODCAST_ARTWORK_VARIANT_SIZES = {
+    "thumb": PODCAST_ARTWORK_THUMB_MAX_SIZE,
+    "large": PODCAST_ARTWORK_LARGE_MAX_SIZE,
+}
 PODCAST_ARTWORK_MAX_BYTES = 10 * 1024 * 1024
 PODCAST_ARTWORK_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=86400"
 PODCAST_ARTWORK_FAILURE_TTL_SECONDS = 15 * 60
@@ -37,20 +42,31 @@ async def get_podcast_artwork_asset(
     scope_id: int,
     variant: str = "thumb",
 ) -> tuple[bytes, str] | None:
-    if variant != "thumb":
+    if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
         return None
     source_url = await _resolve_artwork_url(db, scope=scope, scope_id=scope_id)
     if not source_url:
         return None
-    return await get_or_create_podcast_artwork_thumbnail(source_url)
+    return await get_or_create_podcast_artwork_variant(source_url, variant=variant)
 
 
 async def get_or_create_podcast_artwork_thumbnail(
     source_url: str,
 ) -> tuple[bytes, str] | None:
+    return await get_or_create_podcast_artwork_variant(source_url, variant="thumb")
+
+
+async def get_or_create_podcast_artwork_variant(
+    source_url: str,
+    *,
+    variant: str = "thumb",
+) -> tuple[bytes, str] | None:
+    max_size = PODCAST_ARTWORK_VARIANT_SIZES.get(variant)
+    if max_size is None:
+        return None
     if not _is_allowed_artwork_url(source_url):
         return None
-    asset_path = _podcast_artwork_cache_path(source_url)
+    asset_path = _podcast_artwork_cache_path(source_url, variant=variant)
     if asset_path.is_file():
         return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
     failure_path = _podcast_artwork_failure_path(asset_path)
@@ -58,10 +74,10 @@ async def get_or_create_podcast_artwork_thumbnail(
         return None
     try:
         image_data, _mime = await download_artwork_bytes(source_url)
-        thumbnail_data = _build_thumbnail_bytes(image_data)
+        variant_data = _build_variant_bytes(image_data, max_size=max_size)
     except Exception as exc:
         logger.warning(
-            "Podcast artwork thumbnail generation failed for %s: %r",
+            "Podcast artwork generation failed for %s: %r",
             source_url,
             exc,
         )
@@ -69,7 +85,7 @@ async def get_or_create_podcast_artwork_thumbnail(
         return None
     asset_path.parent.mkdir(parents=True, exist_ok=True)
     if not asset_path.is_file():
-        asset_path.write_bytes(thumbnail_data)
+        asset_path.write_bytes(variant_data)
     _clear_generation_failure(failure_path)
     return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
 
@@ -127,9 +143,9 @@ async def _resolve_artwork_url(
     return None
 
 
-def _podcast_artwork_cache_path(source_url: str) -> Path:
+def _podcast_artwork_cache_path(source_url: str, *, variant: str = "thumb") -> Path:
     url_hash = hashlib.sha256(source_url.encode("utf-8")).hexdigest()
-    return content_paths.cover_cache / "podcast" / url_hash[:2] / f"{url_hash}-thumb.webp"
+    return content_paths.cover_cache / "podcast" / url_hash[:2] / f"{url_hash}-{variant}.webp"
 
 
 def _podcast_artwork_failure_path(asset_path: Path) -> Path:
@@ -156,11 +172,15 @@ def _clear_generation_failure(failure_path: Path) -> None:
 
 
 def _build_thumbnail_bytes(image_data: bytes) -> bytes:
+    return _build_variant_bytes(image_data, max_size=PODCAST_ARTWORK_THUMB_MAX_SIZE)
+
+
+def _build_variant_bytes(image_data: bytes, *, max_size: tuple[int, int]) -> bytes:
     if len(image_data) > PODCAST_ARTWORK_MAX_BYTES:
         raise ValueError("Artwork image is too large")
     with Image.open(BytesIO(image_data)) as image:
         normalized = ImageOps.exif_transpose(image)
-        normalized.thumbnail(PODCAST_ARTWORK_THUMB_MAX_SIZE)
+        normalized.thumbnail(max_size)
         if normalized.mode not in {"RGB", "RGBA"}:
             normalized = normalized.convert("RGB")
         output = BytesIO()

@@ -27,7 +27,7 @@ import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
-import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
+import { resolveSourceLargeCoverUrl } from "../../sources/sourceCoverUrl";
 import {
   normalizeReviewTab,
   selectReviewMode,
@@ -120,11 +120,14 @@ const metadataString = (item: ContentReviewHubItem | null | undefined, key: stri
 
 const contentCoverUrl = (item?: ContentReviewHubItem | null) => {
   const metadata = metadataObject(item);
-  return resolveSourceListCoverUrl({
+  return resolveSourceLargeCoverUrl({
     cover: item?.cover ||
       (metadata && typeof metadata.cover === "object"
         ? (metadata.cover as ContentReviewHubItem["cover"])
         : null),
+    image_url:
+      item?.cover?.image_url ||
+      (typeof metadata?.image_url === "string" ? metadata.image_url : null),
     thumbnail_url:
       item?.thumbnail_url ||
       (typeof metadata?.thumbnail_url === "string" ? metadata.thumbnail_url : null),
@@ -135,7 +138,7 @@ const contentCoverUrl = (item?: ContentReviewHubItem | null) => {
 };
 
 const sentenceCoverUrl = (item?: SentencePreviewItem | null) =>
-  item ? resolveSourceListCoverUrl(item) : undefined;
+  item ? resolveSourceLargeCoverUrl(item) : undefined;
 
 const sentencePreviewTitle = (item?: SentencePreviewItem | null) => {
   const text = item?.sentence_text?.trim();

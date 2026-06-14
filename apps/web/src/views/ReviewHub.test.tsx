@@ -152,6 +152,45 @@ describe("ReviewHub", () => {
     expect(html).not.toContain(">50e4830c9f80152e</span>");
   });
 
+  it("uses full-size metadata artwork for the large article cover", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/review?tab=reading"]}>
+        <ReviewHub
+          showTopNav={false}
+          initialData={{
+            sentence: { dueCount: 0, items: [] },
+            reading: {
+              dueCount: 1,
+              totalCount: 1,
+              items: [
+                {
+                  id: 78,
+                  title: "Chapter 2",
+                  subtitle: "Book",
+                  content_scope_id: "epub:book:1",
+                  current_stage: 0,
+                  next_due_at: "2026-04-18T12:00:00Z",
+                  metadata: {
+                    thumbnail_url:
+                      "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+                    image_url:
+                      "/api/content/asset?source_id=local-book:book:0&path=cover",
+                  },
+                },
+              ],
+            },
+            podcast: { dueCount: 0, totalCount: 0, items: [] },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain(
+      "/api/content/asset?source_id=local-book:book:0&amp;path=cover",
+    );
+    expect(html).not.toContain("path=cover-thumb");
+  });
+
   it("shows one unified empty panel when all queues are empty", () => {
     const html = renderToString(
       <MemoryRouter initialEntries={["/review?tab=reading"]}>

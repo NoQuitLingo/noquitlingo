@@ -40,6 +40,10 @@ from app.services.learning.review_service import (
 )
 from app.services.learning import review_command_service
 from app.services.core.source_id import parse_epub_source_id
+from app.services.content.core.cover_resource_service import (
+    build_payload_cover_url,
+    build_shelf_cover_resource,
+)
 
 router = APIRouter(prefix="/api/review", tags=["review"])
 
@@ -71,21 +75,23 @@ async def _review_source_metadata_by_id(db: AsyncSession, items) -> dict[str, di
         select(
             SourceItemUnit.source_id,
             SourceItemUnit.title.label("chapter_title"),
-            SourceItem.title.label("source_title"),
-            SourceItem.cover_url,
+            SourceItem,
         )
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .where(SourceItemUnit.source_id.in_(source_ids))
         .where(SourceItemUnit.status == "active")
     )
-    return {
-        row.source_id: {
-            "source_title": row.source_title,
+    metadata_by_source_id = {}
+    for row in result.all():
+        source_item = row.SourceItem
+        cover = build_shelf_cover_resource(source_item, include_cover=True)
+        metadata_by_source_id[row.source_id] = {
+            "source_title": source_item.title,
             "chapter_title": row.chapter_title,
-            "cover_url": row.cover_url,
+            "cover_url": (cover.image_url if cover else None)
+            or build_payload_cover_url(source_item),
         }
-        for row in result.all()
-    }
+    return metadata_by_source_id
 
 
 # ============================================================

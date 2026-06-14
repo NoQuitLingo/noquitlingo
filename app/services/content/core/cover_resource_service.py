@@ -16,6 +16,7 @@ from app.services.content.reading.remote_reading_cover_cache_service import (
 
 LOCAL_BOOK_ASSET_SOURCE_TYPE = "local-book"
 COVER_THUMB_ASSET_PATH = "cover-thumb"
+COVER_LARGE_ASSET_PATH = "cover-large"
 
 
 def build_shelf_cover_resource(item: Any, *, include_cover: bool) -> CoverResource | None:
@@ -44,6 +45,15 @@ def build_shelf_cover_resource(item: Any, *, include_cover: bool) -> CoverResour
             cover_meta=cover_meta,
             version=version,
         )
+    large_url = _build_local_book_large_url(
+        item_id=getattr(item, "item_id", None),
+        item_type=getattr(item, "item_type", None),
+        detail=detail,
+        cover_meta=cover_meta,
+        version=version,
+    )
+    if large_url is not None:
+        image_url = large_url
 
     if is_remote_reading_cover_metadata(cover_meta) and thumbnail_url is not None:
         image_url = None
@@ -157,6 +167,35 @@ def _build_local_book_thumbnail_url(
     return (
         f"/api/content/asset?source_id={LOCAL_BOOK_ASSET_SOURCE_TYPE}:{local_book_id}:0"
         f"&path={COVER_THUMB_ASSET_PATH}{suffix}"
+    )
+
+
+def _build_local_book_large_url(
+    *,
+    item_id: Any,
+    item_type: Any,
+    detail: dict[str, Any],
+    cover_meta: dict[str, Any],
+    version: str | None,
+) -> str | None:
+    if item_type != "book":
+        return None
+    has_cached_cover = _clean_optional_string(
+        cover_meta.get("large_asset_key")
+    ) or _clean_optional_string(cover_meta.get("thumbnail_asset_key"))
+    if has_cached_cover is None:
+        return None
+
+    local_book_id = _clean_optional_string(detail.get("local_book_id"))
+    if local_book_id is None:
+        local_book_id = _clean_optional_string(item_id)
+    if local_book_id is None:
+        return None
+
+    suffix = f"&v={version}" if version else ""
+    return (
+        f"/api/content/asset?source_id={LOCAL_BOOK_ASSET_SOURCE_TYPE}:{local_book_id}:0"
+        f"&path={COVER_LARGE_ASSET_PATH}{suffix}"
     )
 
 

@@ -1,3 +1,4 @@
+from io import BytesIO
 from types import SimpleNamespace
 
 from PIL import Image
@@ -96,16 +97,67 @@ def test_local_book_cover_metadata_generates_cached_thumbnail(monkeypatch, tmp_p
 
     assert metadata is not None
     assert metadata["thumbnail_mime"] == "image/webp"
+    assert metadata["large_mime"] == "image/webp"
     assert metadata["version"]
     assert metadata["width"] <= 320
     assert metadata["height"] <= 480
     thumbnail_path = cover_cache / metadata["thumbnail_asset_key"]
+    large_path = cover_cache / metadata["large_asset_key"]
     assert thumbnail_path.is_file()
+    assert large_path.is_file()
     assert service.get_local_book_cover_asset(
         record.id,
         "cover-thumb",
         cover_metadata=metadata,
     ) == (thumbnail_path.read_bytes(), "image/webp")
+    large_asset = service.get_local_book_cover_asset(
+        record.id,
+        "cover-large",
+        cover_metadata=metadata,
+    )
+    assert large_asset == (large_path.read_bytes(), "image/webp")
+    with Image.open(BytesIO(large_asset[0])) as image:
+        assert image.width <= 768
+        assert image.height <= 1152
+
+
+def test_local_book_cover_large_lazily_generates_for_old_metadata(
+    monkeypatch, tmp_path
+):
+    library_root = tmp_path / "library" / "books"
+    book_dir = library_root / "Book"
+    book_dir.mkdir(parents=True, exist_ok=True)
+    (book_dir / "Book.epub").write_bytes(b"epub-placeholder")
+    cover_path = book_dir / "cover.jpg"
+    Image.new("RGB", (1600, 2400), "blue").save(cover_path)
+    [record] = scan_local_book_library(library_root)
+    cover_cache = tmp_path / "cache" / "covers"
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(
+            local_books=library_root,
+            converted_epub_cache=tmp_path / "cache" / "converted-epub",
+            cover_cache=cover_cache,
+        ),
+    )
+
+    result = service.get_local_book_cover_asset(
+        record.id,
+        "cover-large",
+        cover_metadata={
+            "thumbnail_asset_key": "local-book/book/v1-thumb.webp",
+            "thumbnail_mime": "image/webp",
+            "version": "v1",
+        },
+    )
+
+    assert result is not None
+    assert result[1] == "image/webp"
+    assert (cover_cache / "local-book" / record.id / "v1-large.webp").is_file()
+    with Image.open(BytesIO(result[0])) as image:
+        assert image.width <= 768
+        assert image.height <= 1152
 
 
 def test_local_book_cover_thumb_rejects_unsafe_cache_asset_key(monkeypatch, tmp_path):

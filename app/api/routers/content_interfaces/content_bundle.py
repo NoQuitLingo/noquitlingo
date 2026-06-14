@@ -49,7 +49,7 @@ def _local_book_cover_cache_control(
     cover_metadata: dict | None,
 ) -> str:
     if (
-        asset_path == "cover-thumb"
+        asset_path in {"cover-thumb", "cover-large"}
         and isinstance(cover_metadata, dict)
         and isinstance(cover_metadata.get("version"), str)
         and cover_metadata["version"].strip()

@@ -17,6 +17,7 @@ vi.mock("../../utils/navHelpers", () => ({
 }));
 
 import {
+  resolveSourceLargeCoverUrl,
   resolveSourceCoverUrl,
   resolveSourceListCoverUrl,
 } from "./sourceCoverUrl";
@@ -83,5 +84,26 @@ describe("resolveSourceCoverUrl", () => {
         cover: null,
       }),
     ).toBe("http://127.0.0.1:8000/api/content/asset?path=cover");
+  });
+
+  it("prefers full-size artwork before thumbnails for large cover displays", () => {
+    expect(
+      resolveSourceLargeCoverUrl({
+        cover_url: "/api/content/asset?path=fallback-cover",
+        thumbnail_url: "/api/content/asset?path=flat-thumb",
+        cover: {
+          thumbnail_url: "/api/content/asset?path=cover-thumb",
+          image_url: "/api/content/asset?path=cover",
+        },
+      }),
+    ).toBe("http://127.0.0.1:8000/api/content/asset?path=cover");
+  });
+
+  it("uses thumbnails as the large-cover fallback", () => {
+    expect(
+      resolveSourceLargeCoverUrl({
+        thumbnail_url: "/api/content/asset?path=flat-thumb",
+      }),
+    ).toBe("http://127.0.0.1:8000/api/content/asset?path=flat-thumb");
   });
 });

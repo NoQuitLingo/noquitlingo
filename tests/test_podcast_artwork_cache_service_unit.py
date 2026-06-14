@@ -53,6 +53,47 @@ async def test_podcast_artwork_lazy_generates_thumbnail(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_podcast_artwork_large_variant_uses_separate_cached_size(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+
+    calls = 0
+
+    async def fake_download(url: str) -> tuple[bytes, str]:
+        nonlocal calls
+        calls += 1
+        assert url == "https://8.8.8.8/art.jpg"
+        return _jpeg_bytes(), "image/jpeg"
+
+    monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
+
+    thumb = await service.get_or_create_podcast_artwork_variant(
+        "https://8.8.8.8/art.jpg",
+        variant="thumb",
+    )
+    large = await service.get_or_create_podcast_artwork_variant(
+        "https://8.8.8.8/art.jpg",
+        variant="large",
+    )
+    second_large = await service.get_or_create_podcast_artwork_variant(
+        "https://8.8.8.8/art.jpg",
+        variant="large",
+    )
+
+    assert calls == 2
+    assert thumb is not None
+    assert large is not None
+    assert second_large == large
+    assert thumb != large
+    assert large[1] == "image/webp"
+
+
+@pytest.mark.asyncio
 async def test_podcast_artwork_rejects_private_host_without_download(monkeypatch, tmp_path):
     monkeypatch.setattr(
         service,

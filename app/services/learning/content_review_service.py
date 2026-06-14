@@ -178,7 +178,7 @@ async def hydrate_review_queue_cover_metadata(
                 existing=item.metadata_json,
                 cover={
                     "thumbnail_url": f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
-                    "image_url": artwork_source_url,
+                    "image_url": f"/api/podcast/episode/{episode_id}/artwork?variant=large",
                 },
                 cover_url=artwork_source_url,
             )
@@ -565,7 +565,7 @@ async def enqueue_podcast_episode_item(
     cover = (
         {
             "thumbnail_url": f"/api/podcast/episode/{episode.id}/artwork?variant=thumb",
-            "image_url": artwork_source_url,
+            "image_url": f"/api/podcast/episode/{episode.id}/artwork?variant=large",
         }
         if artwork_source_url
         else None

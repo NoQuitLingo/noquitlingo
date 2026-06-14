@@ -1216,7 +1216,7 @@ async def test_get_content_asset_falls_back_for_missing_indexed_comic_cover_thum
 
 
 @pytest.mark.asyncio
-async def test_get_content_asset_sets_immutable_cache_for_local_book_thumbnail(
+async def test_get_content_asset_sets_immutable_cache_for_local_book_cover_variants(
     monkeypatch,
 ):
     monkeypatch.setattr(
@@ -1252,13 +1252,21 @@ async def test_get_content_asset_sets_immutable_cache_for_local_book_thumbnail(
         raising=False,
     )
 
-    response = await router.get_content_asset(
+    thumb_response = await router.get_content_asset(
         "local-book:local-book-1:0", "cover-thumb", user_id="u1", db=object()
     )
+    large_response = await router.get_content_asset(
+        "local-book:local-book-1:0", "cover-large", user_id="u1", db=object()
+    )
 
-    assert response.status_code == 200
-    assert response.media_type == "image/webp"
-    assert response.headers["cache-control"] == (
+    assert thumb_response.status_code == 200
+    assert thumb_response.media_type == "image/webp"
+    assert thumb_response.headers["cache-control"] == (
+        "private, max-age=31536000, immutable"
+    )
+    assert large_response.status_code == 200
+    assert large_response.media_type == "image/webp"
+    assert large_response.headers["cache-control"] == (
         "private, max-age=31536000, immutable"
     )
 
