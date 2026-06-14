@@ -10,7 +10,6 @@ from app.models.orm import (
     DownloadRecord,
     SourceItem,
     SourceItemUnit,
-    UserSourceSubscription,
 )
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
@@ -60,20 +59,10 @@ async def _completed_download_item_ids(db: AsyncSession, user_id: str) -> set[in
     return {int(value) for value in result.scalars().all() if value is not None}
 
 
-async def _active_subscription_source_ids(db: AsyncSession, user_id: str) -> set[int]:
-    result = await db.execute(
-        select(UserSourceSubscription.source_db_id)
-        .where(UserSourceSubscription.user_id == user_id)
-        .where(UserSourceSubscription.status == "active")
-    )
-    return {int(value) for value in result.scalars().all() if value is not None}
-
-
 async def _indexed_epub_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
     completed_downloads = await _completed_download_item_ids(db, user_id)
-    active_subscriptions = await _active_subscription_source_ids(db, user_id)
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -89,7 +78,7 @@ async def _indexed_epub_items(
         is_local = source.source_id == BUILTIN_READING_SOURCE_ID or filename.startswith(
             "local-cache/"
         )
-        if is_local and item.source_db_id in active_subscriptions:
+        if is_local:
             items.append((item, source))
         elif item.id in completed_downloads:
             items.append((item, source))

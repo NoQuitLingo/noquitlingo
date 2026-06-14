@@ -16,7 +16,6 @@ from app.models.orm import (
     DownloadRecord,
     SourceItem,
     SourceItemUnit,
-    UserSourceSubscription,
 )
 from app.services.content.reading import remote_reading_cover_cache_service
 
@@ -68,13 +67,6 @@ async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
     )
     db_session.add(source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id=user_id,
-            source_db_id=source.id,
-            status="active",
-        )
-    )
     item = SourceItem(
         source_db_id=source.id,
         item_id="book-1.epub",
@@ -136,13 +128,6 @@ async def _seed_indexed_epub_with_item_id(
     )
     db_session.add(source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id=user_id,
-            source_db_id=source.id,
-            status="active",
-        )
-    )
     item = SourceItem(
         source_db_id=source.id,
         item_id=item_id,
@@ -805,13 +790,6 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
     )
     db_session.add(source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="u_local_fallback",
-            source_db_id=source.id,
-            status="active",
-        )
-    )
     item = SourceItem(
         source_db_id=source.id,
         item_id="local-book-7455be1153417bc4",
@@ -907,13 +885,6 @@ async def test_get_content_units_with_status_reports_failed_local_book_conversio
     )
     db_session.add(source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="u_local_failed",
-            source_db_id=source.id,
-            status="active",
-        )
-    )
     db_session.add(
         SourceItem(
             source_db_id=source.id,

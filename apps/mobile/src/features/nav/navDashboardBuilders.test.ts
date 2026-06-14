@@ -25,8 +25,6 @@ import {
 
 const emptySourceInput = {
   downloads: [],
-  subscriptions: [],
-  shelfBySubscription: {},
   podcastFeeds: [],
   comicCatalogItems: [],
   epubCoverByItemId: {},
@@ -36,39 +34,36 @@ const emptySourceInput = {
 };
 
 describe("mobile nav visual reading builders", () => {
-  it("marks failed local EPUB conversions in Reading Sources", () => {
-    const sources = buildCollectionSources({
-      ...emptySourceInput,
-      epubCatalogMetaByItemId: {
-        "local-book-drm": {
-          indexStatus: "failed",
-          sourceFormat: "azw3",
-        },
-      },
-      subscriptions: [
-        {
-          subscription_id: 17,
-          source_id: "builtin:reading:local",
-          source_type: "reading",
-          title: "Local Reading",
-          supports: [],
-        },
-      ],
-      shelfBySubscription: {
-        17: [
-          {
-            item_db_id: 91,
-            item_id: "local-book-drm",
-            title: "DRM Book",
-            item_type: "book",
-            mode_capabilities: {},
+  it("marks failed local EPUB conversions from source summary previews", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      summary: {
+        collections: {
+          reading: {
+            count: 1,
+            previews: [
+              {
+                id: "epub:local-book-drm",
+                source_type: "epub",
+                item_id: "local-book-drm",
+                title: "DRM Book",
+                subtitle: "Local Reading",
+                stat: "Conversion failed",
+                is_problem: true,
+                problem_detail:
+                  "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+              },
+            ],
           },
-        ],
-      },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      } as any,
     });
 
     expect(sources.reading[0]).toMatchObject({
-      id: "epub:17:local-book-drm",
+      id: "epub:local-book-drm",
       subtitle: "Local Reading",
       stat: "Conversion failed",
       isProblem: true,
@@ -76,75 +71,31 @@ describe("mobile nav visual reading builders", () => {
     });
   });
 
-  it("omits local reading books with unsupported reading capabilities", () => {
-    const sources = buildCollectionSources({
-      ...emptySourceInput,
-      subscriptions: [
-        {
-          subscription_id: 17,
-          source_id: "builtin:reading:local",
-          source_type: "reading",
-          title: "Local Reading",
-          supports: [],
+  it("prefers source summary thumbnail URLs for reading source cards", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      summary: {
+        collections: {
+          reading: {
+            count: 1,
+            previews: [
+              {
+                id: "epub:local-book-thumb",
+                source_type: "epub",
+                item_id: "local-book-thumb",
+                title: "Ready EPUB",
+                cover_url:
+                  "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover",
+                thumbnail_url:
+                  "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover-thumb&v=v1",
+              },
+            ],
+          },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
         },
-      ],
-      shelfBySubscription: {
-        17: [
-          {
-            item_db_id: 91,
-            item_id: "local-book-epub",
-            title: "Ready EPUB",
-            item_type: "book",
-            mode_capabilities: { reading: "native", sentence_study: "native" },
-          },
-          {
-            item_db_id: 92,
-            item_id: "local-book-pdf",
-            title: "PDF Book",
-            item_type: "book",
-            mode_capabilities: {
-              reading: "unsupported",
-              sentence_study: "unsupported",
-            },
-          },
-        ],
-      },
-    });
-
-    expect(sources.reading.map((item) => item.itemId)).toEqual([
-      "local-book-epub",
-    ]);
-  });
-
-  it("prefers structured shelf thumbnails for reading source cards", () => {
-    const sources = buildCollectionSources({
-      ...emptySourceInput,
-      subscriptions: [
-        {
-          subscription_id: 17,
-          source_id: "builtin:reading:local",
-          source_type: "reading",
-          title: "Local Reading",
-          supports: [],
-        },
-      ],
-      shelfBySubscription: {
-        17: [
-          {
-            item_db_id: 91,
-            item_id: "local-book-thumb",
-            title: "Ready EPUB",
-            item_type: "book",
-            cover_url:
-              "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover",
-            cover: {
-              thumbnail_url:
-                "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover-thumb&v=v1",
-            },
-            mode_capabilities: { reading: "native", sentence_study: "native" },
-          },
-        ],
-      },
+      } as any,
     });
 
     expect(sources.reading[0].coverImage).toContain("path=cover-thumb");

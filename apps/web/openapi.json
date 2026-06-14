@@ -4935,6 +4935,29 @@
         }
       }
     },
+    "/api/content/local-source-library": {
+      "get": {
+        "summary": "Get Local Source Library",
+        "operationId": "get_local_source_library_api_content_local_source_library_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalSourceLibraryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/discover/sources/{source_id}": {
       "get": {
         "summary": "Discover Source Detail",
@@ -4962,244 +4985,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiscoverSourceDetailResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/subscriptions": {
-      "post": {
-        "summary": "Create Subscription",
-        "operationId": "create_subscription_api_subscriptions_post",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SubscriptionCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionCreateResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "summary": "Get Subscriptions",
-        "operationId": "get_subscriptions_api_subscriptions_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "source_type",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/DiscoverSourceType"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Source Type"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/subscriptions/{subscription_id}": {
-      "delete": {
-        "summary": "Delete Subscription",
-        "operationId": "delete_subscription_api_subscriptions__subscription_id__delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "subscription_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Subscription Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Subscription Api Subscriptions  Subscription Id  Delete"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/subscriptions/{subscription_id}/shelf": {
-      "get": {
-        "summary": "Get Subscription Shelf",
-        "operationId": "get_subscription_shelf_api_subscriptions__subscription_id__shelf_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "subscription_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Subscription Id"
-            }
-          },
-          {
-            "name": "include_cover",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Include Cover"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShelfResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/subscriptions/{subscription_id}/refresh": {
-      "post": {
-        "summary": "Refresh Subscription Shelf",
-        "operationId": "refresh_subscription_shelf_api_subscriptions__subscription_id__refresh_post",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "subscription_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Subscription Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Refresh Subscription Shelf Api Subscriptions  Subscription Id  Refresh Post"
                 }
               }
             }
@@ -16376,6 +16161,176 @@
         ],
         "title": "ListeningSnapshotIngestV2Response"
       },
+      "LocalSourceLibraryItem": {
+        "properties": {
+          "item_db_id": {
+            "type": "integer",
+            "title": "Item Db Id"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "item_type": {
+            "type": "string",
+            "title": "Item Type"
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "mode_capabilities": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Mode Capabilities"
+          },
+          "resources": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Resources"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_db_id",
+          "item_id",
+          "title",
+          "item_type"
+        ],
+        "title": "LocalSourceLibraryItem"
+      },
+      "LocalSourceLibraryResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1.0"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/LocalSourceLibrarySource"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "title": "LocalSourceLibraryResponse"
+      },
+      "LocalSourceLibrarySource": {
+        "properties": {
+          "source_db_id": {
+            "type": "integer",
+            "title": "Source Db Id"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LocalSourceLibraryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_db_id",
+          "source_id",
+          "source_type",
+          "title"
+        ],
+        "title": "LocalSourceLibrarySource"
+      },
       "LogEntryResponse": {
         "properties": {
           "timestamp": {
@@ -19201,189 +19156,6 @@
         ],
         "title": "SaveTranscriptionResultRequest"
       },
-      "ShelfItem": {
-        "properties": {
-          "item_db_id": {
-            "type": "integer",
-            "title": "Item Db Id"
-          },
-          "item_id": {
-            "type": "string",
-            "title": "Item Id"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "cover_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Url"
-          },
-          "cover": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CoverResource"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
-          "item_type": {
-            "type": "string",
-            "title": "Item Type"
-          },
-          "published_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Published At"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          },
-          "mode_capabilities": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/ModeCapabilityState"
-            },
-            "propertyNames": {
-              "$ref": "#/components/schemas/LearningMode"
-            },
-            "type": "object",
-            "title": "Mode Capabilities"
-          },
-          "resources": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/ShelfResourceItem"
-              },
-              "type": "array"
-            },
-            "type": "object",
-            "title": "Resources"
-          }
-        },
-        "type": "object",
-        "required": [
-          "item_db_id",
-          "item_id",
-          "title",
-          "item_type"
-        ],
-        "title": "ShelfItem"
-      },
-      "ShelfResourceItem": {
-        "properties": {
-          "resource_id": {
-            "type": "string",
-            "title": "Resource Id"
-          },
-          "kind": {
-            "type": "string",
-            "title": "Kind"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "size_bytes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Size Bytes"
-          },
-          "checksum": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Checksum"
-          },
-          "download_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Download Url"
-          }
-        },
-        "type": "object",
-        "required": [
-          "resource_id",
-          "kind"
-        ],
-        "title": "ShelfResourceItem"
-      },
-      "ShelfResponse": {
-        "properties": {
-          "schema_version": {
-            "type": "string",
-            "title": "Schema Version",
-            "default": "1.0"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ShelfItem"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "title": "ShelfResponse"
-      },
       "SimplifyRequest": {
         "properties": {
           "sentence": {
@@ -20028,196 +19800,6 @@
           "rss_url"
         ],
         "title": "SubscribeRequest"
-      },
-      "SubscriptionCreateRequest": {
-        "properties": {
-          "source_id": {
-            "type": "string",
-            "title": "Source Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "source_id"
-        ],
-        "title": "SubscriptionCreateRequest"
-      },
-      "SubscriptionCreateResponse": {
-        "properties": {
-          "schema_version": {
-            "type": "string",
-            "title": "Schema Version",
-            "default": "1.0"
-          },
-          "subscription": {
-            "$ref": "#/components/schemas/SubscriptionInfo"
-          }
-        },
-        "type": "object",
-        "required": [
-          "subscription"
-        ],
-        "title": "SubscriptionCreateResponse"
-      },
-      "SubscriptionInfo": {
-        "properties": {
-          "subscription_id": {
-            "type": "integer",
-            "title": "Subscription Id"
-          },
-          "source_id": {
-            "type": "string",
-            "title": "Source Id"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "pinned": {
-            "type": "boolean",
-            "title": "Pinned",
-            "default": false
-          },
-          "last_opened_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Opened At"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "subscription_id",
-          "source_id",
-          "status",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "SubscriptionInfo"
-      },
-      "SubscriptionListItem": {
-        "properties": {
-          "subscription_id": {
-            "type": "integer",
-            "title": "Subscription Id"
-          },
-          "source_id": {
-            "type": "string",
-            "title": "Source Id"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "pinned": {
-            "type": "boolean",
-            "title": "Pinned",
-            "default": false
-          },
-          "last_opened_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Opened At"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          },
-          "source_type": {
-            "$ref": "#/components/schemas/DiscoverSourceType"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "cover_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Url"
-          },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
-          "supports": {
-            "items": {
-              "$ref": "#/components/schemas/LearningMode"
-            },
-            "type": "array",
-            "title": "Supports"
-          }
-        },
-        "type": "object",
-        "required": [
-          "subscription_id",
-          "source_id",
-          "status",
-          "created_at",
-          "updated_at",
-          "source_type",
-          "title"
-        ],
-        "title": "SubscriptionListItem"
-      },
-      "SubscriptionListResponse": {
-        "properties": {
-          "schema_version": {
-            "type": "string",
-            "title": "Schema Version",
-            "default": "1.0"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/SubscriptionListItem"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "title": "SubscriptionListResponse"
       },
       "SweepPayload": {
         "properties": {

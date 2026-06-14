@@ -1,67 +1,24 @@
-import {
-  BookOpen,
-  Headphones,
-  Radio,
-} from "lucide-react-native";
-import {
-  type SourceDownloadItem,
-  type SourceShelfItem,
-  type SourceSubscriptionItem,
+import { BookOpen, Headphones } from "lucide-react-native";
+import type {
+  LocalSourceLibrarySource,
+  SourceDownloadItem,
+  SourceShelfItem,
 } from "@lumoralingo/api";
 
 import { colorTokens } from "../../../styles/tokens";
-import { isBuiltinLocalSource } from "../sourceLibraryVisibility";
 
-export function shouldShowInitialSourcesLoading({
-  subscriptionsLoading,
-  downloadsLoading,
-}: {
-  subscriptionsLoading: boolean;
-  downloadsLoading: boolean;
-}) {
-  return subscriptionsLoading || downloadsLoading;
-}
+export const BUILTIN_LOCAL_SOURCE_IDS = new Set([
+  "builtin:reading:local",
+  "builtin:visual-reading:local",
+  "builtin:audiobook:local",
+]);
 
-export const EMPTY_SUBSCRIPTIONS: SourceSubscriptionItem[] = [];
-export const EMPTY_SHELF_ITEMS: SourceShelfItem[] = [];
-export const EMPTY_DOWNLOAD_ITEMS: SourceDownloadItem[] = [];
-
-export const statusRank = (status: string) => {
-  switch (status) {
-    case "downloading":
-      return 6;
-    case "queued":
-      return 5;
-    case "completed":
-      return 4;
-    case "missing":
-      return 3;
-    case "failed":
-      return 2;
-    case "deleted":
-      return 1;
-    default:
-      return 0;
-  }
-};
-
-export const getDownloadTone = (status: string) => {
-  if (status === "completed") return "text-action-primary-bg";
-  if (status === "downloading" || status === "queued") return "text-action-info-bg";
-  if (status === "failed" || status === "missing") return "text-action-destructive-bg";
-  return "text-text-muted";
-};
-
-export const getSubscriptionLabel = (sub: SourceSubscriptionItem) => {
-  if (isBuiltinLocalSource(sub.source_id)) {
-    return `${sub.title} (local)`;
-  }
-  return sub.title;
-};
+export const isBuiltinLocalSource = (source: LocalSourceLibrarySource) =>
+  BUILTIN_LOCAL_SOURCE_IDS.has(source.source_id);
 
 export const formatSourceTypeLabel = (sourceType?: string) => {
   if (sourceType === "reading") return "Reading";
-  if (sourceType === "podcast") return "Podcast";
+  if (sourceType === "visual-reading") return "Visual Reading";
   if (sourceType === "audiobook") return "Audiobook";
   return "Source";
 };
@@ -72,58 +29,29 @@ export const formatModeLabel = (mode: string) => {
       return "Reading";
     case "sentence_study":
       return "Sentence Study";
-    case "podcast_normal":
-      return "Normal";
-    case "podcast_intensive":
-      return "Intensive";
     case "audiobook_casual":
       return "Casual";
     case "audiobook_timeline":
       return "Timeline";
+    case "visual_reading":
+      return "Visual Reading";
     default:
-      return mode.replace(/_/g, " ");
+      return mode.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
   }
-};
-
-export const getModeIcon = (mode: string) => {
-  if (mode.startsWith("podcast")) return Radio;
-  if (mode.startsWith("audiobook")) return Headphones;
-  return BookOpen;
 };
 
 export const getCapabilityRank = (capability: string) => {
-  if (capability === "native") return 2;
-  if (capability === "derivable") return 1;
+  if (capability === "native") return 3;
+  if (capability === "derivable") return 2;
+  if (capability === "unsupported") return 1;
   return 0;
 };
 
-export const getPreferredDownloadMode = (
-  item: SourceDownloadItem | SourceShelfItem,
-  sourceType?: string,
-) => {
-  const capabilities = "mode_capabilities" in item ? item.mode_capabilities : {};
-  const capabilityEntries = Object.entries(capabilities ?? {});
-  const supportedModes = capabilityEntries
-    .filter(([, capability]) => capability !== "unsupported")
-    .map(([mode]) => mode);
-
-  if (sourceType === "podcast") {
-    return supportedModes.includes("podcast_normal")
-      ? "podcast_normal"
-      : supportedModes.includes("podcast_intensive")
-        ? "podcast_intensive"
-        : undefined;
-  }
-
-  if (sourceType === "audiobook") {
-    return supportedModes.includes("audiobook_casual")
-      ? "audiobook_casual"
-      : supportedModes.includes("audiobook_timeline")
-        ? "audiobook_timeline"
-        : undefined;
-  }
-
-  return undefined;
+export const getDownloadTone = (status: string) => {
+  if (status === "completed") return "text-action-primary-bg";
+  if (status === "downloading" || status === "queued") return "text-action-info-bg";
+  if (status === "failed" || status === "missing") return "text-action-destructive-bg";
+  return "text-text-muted";
 };
 
 export const getBookTone = (seed: string) => {
@@ -171,16 +99,17 @@ export const formatShelfItemTime = (
 ) => {
   const value =
     download?.updated_at || download?.created_at || item.published_at || item.updated_at;
-  if (!value) {
-    return "No local timestamp";
-  }
+  if (!value) return "No local timestamp";
   const ts = new Date(value);
-  if (Number.isNaN(ts.getTime())) {
-    return "No local timestamp";
-  }
+  if (Number.isNaN(ts.getTime())) return "No local timestamp";
   return ts.toLocaleDateString(undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",
   });
+};
+
+export const getFallbackIcon = (sourceType?: string) => {
+  if (sourceType === "audiobook") return Headphones;
+  return BookOpen;
 };

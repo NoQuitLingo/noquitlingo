@@ -9,7 +9,6 @@ from app.models.orm import (
     ContentSource,
     SourceItem,
     SourceItemUnit,
-    UserSourceSubscription,
 )
 from app.services.content.core import continue_items_service
 from app.services.content.subscription import source_summary_service
@@ -60,14 +59,6 @@ async def _seed_nav_index(db_session, user_id: str):
     )
     db_session.add_all([reading_source, visual_source, audiobook_source])
     await db_session.flush()
-    db_session.add_all(
-        [
-            UserSourceSubscription(user_id=user_id, source_db_id=reading_source.id),
-            UserSourceSubscription(user_id=user_id, source_db_id=visual_source.id),
-            UserSourceSubscription(user_id=user_id, source_db_id=audiobook_source.id),
-        ]
-    )
-
     reading_item = SourceItem(
         source_db_id=reading_source.id,
         item_id="book.epub",

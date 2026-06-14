@@ -10,7 +10,7 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Home IA
 
 - `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`.
-- Source-grid data comes from subscription+shelf APIs (`/api/subscriptions` + `/api/subscriptions/{id}/shelf`).
+- Source-grid data comes from `/api/content/source-summary` plus collection-specific local catalogs and podcast feed APIs.
 - Continue cards use mode-aware resume payload from `/api/content/continue`.
 
 ## No-History State Rules
@@ -41,11 +41,11 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Top Navigation Contracts
 
 - Global top nav is centralized in `apps/web/src/components/layout/AppTopNav.tsx`.
-- `/nav`, `/sources`, `/podcast`, `/review-queue`, `/performance`, `/settings` should reuse `AppTopNav`.
+- `/nav`, `/podcast`, `/review-queue`, `/performance`, `/settings` should reuse `AppTopNav`; old `/sources` routes redirect to `/nav`.
 - `AppTopNav` must include `Review` tab to `/review-queue`.
 - `ReviewQueue` should keep `AppTopNav` primary and use subtle secondary back action (not prominent icon-only back).
 - Account area should be dropdown menu with direct `Log out`, loading/disabled state, outside-click dismiss, and `Escape` close.
-- Global top nav uses a single `Sources` entry (`/sources?tab=library`); Library/Discover switching is handled inside the `/sources` page.
+- Global top nav uses a single Sources entry that points to `/nav`.
 
 ## Theme and Performance Contracts
 

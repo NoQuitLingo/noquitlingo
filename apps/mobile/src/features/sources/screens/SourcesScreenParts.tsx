@@ -16,7 +16,7 @@ export function LoadingSourcesCard() {
           Loading sources...
         </Text>
         <Text className="mt-1 text-center text-sm text-text-muted">
-          Syncing subscriptions, downloads, and shelf items.
+          Loading local books, comics, and audiobooks.
         </Text>
       </View>
     </View>
@@ -38,20 +38,14 @@ export function SourcesBackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-export function SourcesPageTitle({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
+export function SourcesPageTitle() {
   return (
     <View className="mb-5">
       <Text className="text-4xl font-serif font-bold tracking-tight text-text-primary">
-        {title}
+        Local Library
       </Text>
       <Text className="mt-2 text-sm leading-6 text-text-muted">
-        {description}
+        Browse local books, comics, and audiobooks from your content library.
       </Text>
     </View>
   );
@@ -70,10 +64,10 @@ export function EmptySourcesPrompt() {
   return (
     <View style={styles.emptyCard} className="px-5 py-6">
       <Text className="text-lg font-semibold text-text-primary">
-        No subscribed sources
+        No local library sources
       </Text>
       <Text className="mt-2 text-sm leading-6 text-text-muted">
-        Library only shows subscribed sources and their item list.
+        Add content under the configured local library folders, then refresh the shelf.
       </Text>
     </View>
   );

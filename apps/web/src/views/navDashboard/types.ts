@@ -4,36 +4,6 @@ export type DashboardView = "home" | "collection" | "source";
 export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
 export type SourceType = "epub" | "podcast" | "audiobook" | "comic";
 
-export type SubscriptionSourceType =
-  | "reading"
-  | "podcast"
-  | "audiobook"
-  | "visual-reading";
-
-export interface SubscriptionItem {
-  subscription_id: number;
-  source_id: string;
-  source_type: SubscriptionSourceType;
-  title: string;
-  cover_url?: string | null;
-  summary?: string | null;
-}
-
-export interface ShelfItem {
-  item_db_id: number;
-  item_id: string;
-  title: string;
-  cover_url?: string | null;
-  thumbnail_url?: string | null;
-  cover?: {
-    thumbnail_url?: string | null;
-    image_url?: string | null;
-    version?: string | null;
-  } | null;
-  summary?: string | null;
-  mode_capabilities?: Record<string, string>;
-}
-
 export interface DownloadItem {
   item_db_id: number;
   status: string;

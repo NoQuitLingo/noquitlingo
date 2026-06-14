@@ -6,9 +6,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import case, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
 
 from app.config import settings
 from app.core.datetime_utils import (
@@ -22,8 +21,6 @@ from app.models.content.source_subscription_schemas import (
     ModeCapabilityState,
     OpenItemResponse,
     PrepareModeResponse,
-    ShelfItem,
-    ShelfResourceItem,
     SourceDetail,
     SourceSummary,
 )
@@ -32,7 +29,6 @@ from app.models.orm import (
     ContentSource,
     DownloadRecord,
     SourceItem,
-    UserSourceSubscription,
 )
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.podcast.podcast_transcription_service import (
@@ -44,13 +40,6 @@ from app.services.content.reading.book_conversion_service import (
     ensure_local_book_epub,
 )
 from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
-from app.services.content.core.cover_resource_service import (
-    build_shelf_cover_resource,
-    build_shelf_cover_url,
-)
-from app.services.content.reading.remote_reading_cover_repair_service import (
-    ensure_remote_reading_cover_resource,
-)
 from app.services.content.reading.remote_reading_cover_cache_service import (
     resolve_remote_reading_cover_id,
 )
@@ -108,31 +97,6 @@ def _is_builtin_local_source(source: ContentSource) -> bool:
         return False
     detail = source.detail_json if isinstance(source.detail_json, dict) else {}
     return detail.get("provider") == BUILTIN_LOCAL_PROVIDER
-
-
-async def _ensure_builtin_local_subscriptions(db: AsyncSession, user_id: str) -> None:
-    for entry in _builtin_source_definitions():
-        source = await _ensure_builtin_local_source(db, entry)
-
-        sub_stmt = select(UserSourceSubscription).where(
-            UserSourceSubscription.user_id == user_id,
-            UserSourceSubscription.source_db_id == source.id,
-        )
-        sub_result = await db.execute(sub_stmt)
-        subscription = sub_result.scalar_one_or_none()
-        if subscription is None:
-            db.add(
-                UserSourceSubscription(
-                    user_id=user_id,
-                    source_db_id=source.id,
-                    status="active",
-                    pinned=False,
-                )
-            )
-        else:
-            subscription.status = "active"
-
-    await db.commit()
 
 
 def _builtin_source_definition_by_id(source_id: str) -> Optional[Dict[str, Any]]:
@@ -310,7 +274,10 @@ async def get_discover_source_detail(
         rss_url = parse_podcast_source_id(source_id)
     except ValueError:
         try:
-            return await _get_builtin_discover_source_detail(source_id)
+            detail = await _get_builtin_discover_source_detail(source_id)
+            if detail.source_type == DiscoverSourceType.READING:
+                detail = await _materialize_discovered_source_detail(db, detail)
+            return detail
         except ValueError:
             raise
         except Exception as exc:
@@ -337,131 +304,6 @@ async def get_discover_source_detail(
             ],
         },
     )
-
-
-async def upsert_subscription_from_source_id(
-    db: AsyncSession,
-    user_id: str,
-    source_id: str,
-) -> UserSourceSubscription:
-    detail = await get_discover_source_detail(db, user_id, source_id)
-
-    source_stmt = select(ContentSource).where(
-        ContentSource.source_id == detail.source_id
-    )
-    source_result = await db.execute(source_stmt)
-    source = source_result.scalar_one_or_none()
-    if source is None:
-        source = ContentSource(
-            source_id=detail.source_id,
-            source_type=detail.source_type.value,
-            title=detail.title,
-            cover_url=detail.cover_url,
-            summary=detail.summary,
-            detail_json=detail.detail_json,
-            status="active",
-        )
-        db.add(source)
-        await db.flush()
-    else:
-        source.source_type = detail.source_type.value
-        source.title = detail.title
-        source.cover_url = detail.cover_url
-        source.summary = detail.summary
-        source.detail_json = detail.detail_json
-        source.status = "active"
-
-    sub_stmt = select(UserSourceSubscription).where(
-        UserSourceSubscription.user_id == user_id,
-        UserSourceSubscription.source_db_id == source.id,
-    )
-    sub_result = await db.execute(sub_stmt)
-    subscription = sub_result.scalar_one_or_none()
-
-    if subscription is None:
-        subscription = UserSourceSubscription(
-            user_id=user_id,
-            source_db_id=source.id,
-            status="active",
-            pinned=False,
-        )
-        db.add(subscription)
-    else:
-        subscription.status = "active"
-
-    await db.commit()
-    await db.refresh(subscription)
-    return subscription
-
-
-async def list_user_subscriptions(
-    db: AsyncSession,
-    user_id: str,
-) -> List[tuple[UserSourceSubscription, ContentSource]]:
-    await _ensure_builtin_local_subscriptions(db, user_id)
-    stmt = (
-        select(UserSourceSubscription, ContentSource)
-        .join(ContentSource, ContentSource.id == UserSourceSubscription.source_db_id)
-        .where(UserSourceSubscription.user_id == user_id)
-        .where(UserSourceSubscription.status == "active")
-        .order_by(
-            case((UserSourceSubscription.last_opened_at.is_(None), 1), else_=0),
-            UserSourceSubscription.last_opened_at.desc(),
-            UserSourceSubscription.created_at.desc(),
-        )
-    )
-    result = await db.execute(stmt)
-    return [(row[0], row[1]) for row in result.all()]
-
-
-async def disable_subscription(
-    db: AsyncSession,
-    user_id: str,
-    subscription_id: int,
-) -> bool:
-    stmt = (
-        select(UserSourceSubscription, ContentSource)
-        .join(ContentSource, ContentSource.id == UserSourceSubscription.source_db_id)
-        .where(UserSourceSubscription.id == subscription_id)
-        .where(UserSourceSubscription.user_id == user_id)
-    )
-    result = await db.execute(stmt)
-    row = result.first()
-    if row is None:
-        return False
-
-    sub, source = row
-    if _is_builtin_local_source(source):
-        raise ValueError("Built-in local sources cannot be unsubscribed")
-
-    sub.status = "disabled"
-    sub.updated_at = utc_now()
-    await db.commit()
-    return True
-
-
-async def refresh_source_items_for_subscription(
-    db: AsyncSession,
-    user_id: str,
-    subscription_id: int,
-) -> int:
-    sub_stmt = (
-        select(UserSourceSubscription, ContentSource)
-        .join(ContentSource, ContentSource.id == UserSourceSubscription.source_db_id)
-        .where(UserSourceSubscription.id == subscription_id)
-        .where(UserSourceSubscription.user_id == user_id)
-        .where(UserSourceSubscription.status == "active")
-    )
-    sub_result = await db.execute(sub_stmt)
-    row = sub_result.first()
-    if row is None:
-        raise ValueError("Subscription not found")
-
-    subscription, source = row
-    changed = await _refresh_source_items_for_source(db, source)
-    subscription.last_opened_at = utc_now()
-    await db.commit()
-    return changed
 
 
 async def refresh_builtin_local_source_items(
@@ -619,79 +461,6 @@ def _sort_shelf_source_items(items: List[SourceItem]) -> List[SourceItem]:
     return sorted(items, key=_sort_key, reverse=True)
 
 
-def build_shelf_item(item: SourceItem, *, include_cover: bool = True) -> ShelfItem:
-    raw_resources = item.resources_json if isinstance(item.resources_json, dict) else {}
-    raw_detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    published_at = raw_detail.get("published_at")
-    if not isinstance(published_at, str):
-        published_at = None
-    resources: Dict[str, List[ShelfResourceItem]] = {}
-    for key, values in raw_resources.items():
-        if not isinstance(values, list):
-            continue
-        resources[key] = [
-            ShelfResourceItem(**entry) for entry in values if isinstance(entry, dict)
-        ]
-
-    return ShelfItem(
-        item_db_id=item.id,
-        item_id=item.item_id,
-        title=item.title,
-        cover_url=build_shelf_cover_url(item, include_cover=include_cover),
-        cover=build_shelf_cover_resource(item, include_cover=include_cover),
-        summary=item.summary,
-        item_type=item.item_type,
-        published_at=published_at,
-        updated_at=item.updated_at,
-        mode_capabilities=parse_mode_capabilities(item.capabilities_json),
-        resources=resources,
-    )
-
-
-async def list_shelf_items(
-    db: AsyncSession,
-    user_id: str,
-    subscription_id: int,
-    *,
-    include_cover: bool = False,
-) -> List[ShelfItem]:
-    sub_stmt = select(UserSourceSubscription).where(
-        UserSourceSubscription.id == subscription_id,
-        UserSourceSubscription.user_id == user_id,
-        UserSourceSubscription.status == "active",
-    )
-    sub_result = await db.execute(sub_stmt)
-    sub = sub_result.scalar_one_or_none()
-    if sub is None:
-        raise ValueError("Subscription not found")
-
-    async def _query_items() -> List[SourceItem]:
-        items_stmt = (
-            select(SourceItem)
-            .where(SourceItem.source_db_id == sub.source_db_id)
-            .where(SourceItem.status == "active")
-        )
-        if not include_cover:
-            items_stmt = items_stmt.options(defer(SourceItem.cover_url))
-        items_result = await db.execute(items_stmt)
-        return list(items_result.scalars().all())
-
-    items = await _query_items()
-    ordered_items = _sort_shelf_source_items(items)
-    if include_cover:
-        source = await db.get(ContentSource, sub.source_db_id)
-        if source is not None and source.source_type == DiscoverSourceType.READING.value:
-            for item in ordered_items:
-                await ensure_remote_reading_cover_resource(item, source)
-
-    shelf_items = [
-        build_shelf_item(item, include_cover=include_cover) for item in ordered_items
-    ]
-    sub.last_opened_at = utc_now()
-    await db.commit()
-    return shelf_items
-
-
 async def get_source_item_or_raise(db: AsyncSession, item_db_id: int) -> SourceItem:
     item = await db.get(SourceItem, item_db_id)
     if item is None:
@@ -703,22 +472,119 @@ async def get_source_item_for_user_or_raise(
     db: AsyncSession, user_id: str, item_db_id: int
 ) -> SourceItem:
     stmt = (
-        select(SourceItem)
+        select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .join(
-            UserSourceSubscription,
-            UserSourceSubscription.source_db_id == ContentSource.id,
-        )
         .where(SourceItem.id == item_db_id)
         .where(SourceItem.status == "active")
-        .where(UserSourceSubscription.user_id == user_id)
-        .where(UserSourceSubscription.status == "active")
+        .where(ContentSource.status == "active")
     )
     result = await db.execute(stmt)
-    item = result.scalar_one_or_none()
-    if item is None:
+    row = result.first()
+    if row is None:
+        raise ValueError("Shelf item not found")
+    item, source = row
+    if not await _user_can_access_source_item(db, user_id=user_id, item=item, source=source):
         raise ValueError("Shelf item not found")
     return item
+
+
+async def _materialize_discovered_source_detail(
+    db: AsyncSession,
+    detail: SourceDetail,
+) -> SourceDetail:
+    stmt = select(ContentSource).where(ContentSource.source_id == detail.source_id)
+    result = await db.execute(stmt)
+    source = result.scalar_one_or_none()
+    if source is None:
+        source = ContentSource(
+            source_id=detail.source_id,
+            source_type=detail.source_type.value,
+            title=detail.title,
+            cover_url=detail.cover_url,
+            summary=detail.summary,
+            detail_json=detail.detail_json,
+            status="active",
+        )
+        db.add(source)
+        await db.flush()
+    else:
+        source.source_type = detail.source_type.value
+        source.title = detail.title
+        source.cover_url = detail.cover_url
+        source.summary = detail.summary
+        source.detail_json = detail.detail_json
+        source.status = "active"
+        await db.flush()
+
+    await _refresh_source_items_for_source(db, source)
+    result = await db.execute(
+        select(SourceItem)
+        .where(SourceItem.source_db_id == source.id)
+        .where(SourceItem.status == "active")
+    )
+    items = _sort_shelf_source_items(list(result.scalars().all()))
+    detail_json = dict(detail.detail_json)
+    detail_json["items"] = [
+        {
+            "item_db_id": item.id,
+            "item_id": item.item_id,
+            "title": item.title,
+            "summary": item.summary,
+            "item_type": item.item_type,
+            "mode_capabilities": item.capabilities_json,
+        }
+        for item in items
+    ]
+    await db.commit()
+    return SourceDetail(
+        source_id=detail.source_id,
+        source_type=detail.source_type,
+        title=detail.title,
+        cover_url=detail.cover_url,
+        summary=detail.summary,
+        supports=detail.supports,
+        detail_json=detail_json,
+    )
+
+
+async def get_source_item_for_native_download_or_raise(
+    db: AsyncSession, item_db_id: int
+) -> SourceItem:
+    stmt = (
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(SourceItem.id == item_db_id)
+        .where(SourceItem.status == "active")
+        .where(ContentSource.status == "active")
+    )
+    result = await db.execute(stmt)
+    row = result.first()
+    if row is None:
+        raise ValueError("Shelf item not found")
+    item, source = row
+    if _is_builtin_local_source(source):
+        return item
+    if source.source_type == DiscoverSourceType.READING.value and item.item_type == "book":
+        return item
+    raise ValueError("Shelf item not found")
+
+
+async def _user_can_access_source_item(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item: SourceItem,
+    source: ContentSource,
+) -> bool:
+    if _is_builtin_local_source(source):
+        return True
+    if source.source_type == DiscoverSourceType.READING.value:
+        return await has_user_completed_native_download(
+            db,
+            user_id=user_id,
+            item_db_id=item.id,
+        )
+    return False
 
 
 async def get_accessible_local_book_source_item(
@@ -730,16 +596,11 @@ async def get_accessible_local_book_source_item(
     stmt = (
         select(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .join(
-            UserSourceSubscription,
-            UserSourceSubscription.source_db_id == ContentSource.id,
-        )
         .where(SourceItem.item_id == local_book_id)
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-        .where(UserSourceSubscription.user_id == user_id)
-        .where(UserSourceSubscription.status == "active")
+        .where(ContentSource.status == "active")
         .limit(1)
     )
     result = await db.execute(stmt)
@@ -763,15 +624,16 @@ async def get_accessible_remote_reading_cover_item(
         select(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .join(
-            UserSourceSubscription,
-            UserSourceSubscription.source_db_id == ContentSource.id,
+            DownloadRecord,
+            DownloadRecord.item_db_id == SourceItem.id,
         )
         .where(SourceItem.id == item_db_id)
         .where(SourceItem.status == "active")
         .where(ContentSource.source_type == DiscoverSourceType.READING.value)
         .where(ContentSource.status == "active")
-        .where(UserSourceSubscription.user_id == user_id)
-        .where(UserSourceSubscription.status == "active")
+        .where(DownloadRecord.user_id == user_id)
+        .where(DownloadRecord.storage_backend == "server_fs")
+        .where(DownloadRecord.status == "completed")
         .limit(1)
     )
     result = await db.execute(stmt)
@@ -914,16 +776,11 @@ async def _resolve_user_accessible_local_book_epub_filename(
     stmt = (
         select(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .join(
-            UserSourceSubscription,
-            UserSourceSubscription.source_db_id == ContentSource.id,
-        )
         .where(SourceItem.item_id == item_reference)
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-        .where(UserSourceSubscription.user_id == user_id)
-        .where(UserSourceSubscription.status == "active")
+        .where(ContentSource.status == "active")
         .limit(1)
     )
     result = await db.execute(stmt)

@@ -16,43 +16,10 @@ export interface SourceDiscoverDetail extends SourceDiscoverItem {
   detail_json: Record<string, unknown>;
 }
 
-export interface SourceSubscriptionItem {
-  subscription_id: number;
-  source_id: string;
-  source_type: SourceType;
-  title: string;
-  cover_url?: string | null;
-  summary?: string | null;
-  supports: string[];
-}
-
 export interface CoverResource {
   thumbnail_url?: string | null;
   image_url?: string | null;
   version?: string | null;
-}
-
-export interface SourceShelfItem {
-  item_db_id: number;
-  item_id: string;
-  title: string;
-  cover_url?: string | null;
-  cover?: CoverResource | null;
-  summary?: string | null;
-  item_type: string;
-  published_at?: string | null;
-  updated_at?: string;
-  mode_capabilities: Record<string, ModeCapability>;
-  resources?: {
-    native?: Array<{
-      resource_id: string;
-      kind: string;
-      mime?: string | null;
-      size_bytes?: number | null;
-      checksum?: string | null;
-      download_url?: string | null;
-    }>;
-  };
 }
 
 export interface SourceOpenResponse {
@@ -98,6 +65,30 @@ export interface SourceSummaryPreviewItem {
   problem_detail?: string | null;
 }
 
+export interface SourceShelfItem {
+  item_db_id: number;
+  item_id: string;
+  title: string;
+  item_type: string;
+  cover_url?: string | null;
+  cover?: CoverResource | null;
+  summary?: string | null;
+  mode_capabilities: Record<string, ModeCapability>;
+  resources?: Record<string, unknown> | null;
+  published_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface LocalSourceLibrarySource {
+  source_db_id: number;
+  source_id: string;
+  source_type: SourceType;
+  title: string;
+  summary?: string | null;
+  cover_url?: string | null;
+  items: SourceShelfItem[];
+}
+
 export interface SourceSummaryCollection {
   count: number;
   previews: SourceSummaryPreviewItem[];
@@ -117,24 +108,6 @@ export const sourcesApi = {
     }>;
   },
 
-  async createSubscription(sourceId: string) {
-    return apiPost("/api/subscriptions", {
-      source_id: sourceId,
-    }) as Promise<{
-      schema_version: string;
-      subscription: {
-        subscription_id: number;
-      };
-    }>;
-  },
-
-  async listSubscriptions() {
-    return apiGet("/api/subscriptions") as Promise<{
-      schema_version: string;
-      items: SourceSubscriptionItem[];
-    }>;
-  },
-
   async getSourceSummary(options?: {
     collection?: SourceSummaryCollectionId;
     previewLimit?: number;
@@ -148,34 +121,10 @@ export const sourcesApi = {
     return apiGet(`/api/content/source-summary${suffix}`) as Promise<SourceSummaryResponse>;
   },
 
-  async deleteSubscription(subscriptionId: number) {
-    return apiDelete(`/api/subscriptions/${subscriptionId}`) as Promise<{
-      success: boolean;
-    }>;
-  },
-
-  async refreshShelf(subscriptionId: number) {
-    return apiPost(
-      `/api/subscriptions/${subscriptionId}/refresh`,
-      {},
-    ) as Promise<{
-      success: boolean;
-      changed: number;
-    }>;
-  },
-
-  async getShelf(subscriptionId: number, options?: { includeCover?: boolean }) {
-    const query =
-      options?.includeCover === true
-        ? "?include_cover=true"
-        : options?.includeCover === false
-          ? "?include_cover=false"
-          : "";
-    return apiGet(
-      `/api/subscriptions/${subscriptionId}/shelf${query}`,
-    ) as Promise<{
+  async getLocalSourceLibrary() {
+    return apiGet("/api/content/local-source-library") as Promise<{
       schema_version: string;
-      items: SourceShelfItem[];
+      sources: LocalSourceLibrarySource[];
     }>;
   },
 

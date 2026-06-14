@@ -26,6 +26,7 @@ const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
 const VoiceMode = lazy(() => import("./views/VoiceMode"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
+const SourceLibraryView = lazy(() => import("./views/SourceLibraryView"));
 const PracticeView = lazy(() => import("./views/practice/PracticeView"));
 const SentenceStudy = lazy(() => import("./components/sentence-study"));
 const ReviewHub = lazy(() => import("./views/ReviewHub"));
@@ -41,9 +42,6 @@ const VoxtralRealtimeDebugView = lazy(
 );
 const SettingsPage = lazy(() => import("./views/SettingsPage"));
 const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
-const SourceSubscriptionsView = lazy(
-  () => import("./views/SourceSubscriptionsView"),
-);
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
@@ -169,6 +167,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <NavDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/sources"
+          element={
+            <ProtectedRoute>
+              <SourceLibraryView />
             </ProtectedRoute>
           }
         />
@@ -354,14 +360,6 @@ function AppRoutes() {
           }
         />
 
-        <Route
-          path="/sources"
-          element={
-            <ProtectedRoute>
-              <SourceSubscriptionsView />
-            </ProtectedRoute>
-          }
-        />
         <Route
           path="/podcast"
           element={

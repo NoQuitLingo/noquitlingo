@@ -1,29 +1,29 @@
 ---
-name: Content Source Subscriptions V1
-description: Use when changing known-source subscription/shelf/download flows, per-user content access control, or storage and caching contracts for source subscriptions.
+name: Content Source Library Runtime
+description: Use when changing known-source detail, source-summary, shelf-item open/download flows, per-user content access control, or storage and caching contracts for source items.
 ---
 
-# Content Source Subscriptions v1
+# Content Source Library Runtime
 
-> **When to use**: 修改 `subscriptions/shelf/downloads` API、已知来源订阅流程、或下载与访问控制策略时。
+> **When to use**: 修改 source-summary、shelf item open/download API、已知来源详情、或下载与访问控制策略时。
 
 ## API Surface
 
 - Source detail compatibility API: `GET /api/discover/sources/{source_id}` resolves a known `source_id` for subscription/library detail paths. There is no public browse/list Discover API.
-- Subscription APIs: `POST /api/subscriptions`, `GET /api/subscriptions`, `DELETE /api/subscriptions/{subscription_id}`.
-- Shelf APIs: `GET /api/subscriptions/{subscription_id}/shelf`, `POST /api/subscriptions/{subscription_id}/refresh`, `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
+- Source summary API: `GET /api/content/source-summary` returns nav-facing local-first source previews.
+- Shelf item APIs: `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
 - Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
 
 ## Service / Router Boundaries
 
-- Source detail + subscription routes are in `app/api/routers/content_interfaces/source_subscriptions.py`.
-- Subscription persistence uses `content_sources` + `user_source_subscriptions` through `app/services/content/source_subscription_service.py`.
+- Source detail and source-summary routes are in `app/api/routers/content_interfaces/source_subscriptions.py`.
+- Content-source subscription persistence was removed; runtime ownership/access uses `content_sources`, `source_items`, `source_item_units`, and `download_records`.
 - Shelf mode capability tri-state is `native|derivable|unsupported`.
-- Web entry is `apps/web/src/views/SourceSubscriptionsView.tsx` (`/sources` orchestration).
+- Old `/sources` web/mobile routes redirect to `/nav`.
 
 ## Known Source Contracts
 
-- Known remote reading/audiobook source metadata resolves from `settings.DISCOVER_SOURCES_INDEX_URL` (default GitHub raw JSON) when creating subscriptions or loading source detail.
+- Known remote reading/audiobook source metadata resolves from `settings.DISCOVER_SOURCES_INDEX_URL` (default GitHub raw JSON) when loading source detail or rebuilding source items.
 - Podcast source id format: `podcast:rss:<base64url(rss_url)>`.
 - Built-in reading JSON source supports `items_url` with `items[]`; legacy `books[]` is tolerated and normalized.
 
@@ -66,10 +66,10 @@ description: Use when changing known-source subscription/shelf/download flows, p
 
 ## Built-in Local Sources
 
-- Backend auto-provisions per-user built-in local subscriptions:
+- Backend provisions built-in local sources:
   - `builtin:reading:local`
+  - `builtin:visual-reading:local`
   - `builtin:audiobook:local`
-- Built-in local subscriptions are always active and cannot be unsubscribed (`DELETE /api/subscriptions/{id}` returns 400).
 - Storage split:
   - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
   - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`
@@ -86,26 +86,17 @@ description: Use when changing known-source subscription/shelf/download flows, p
 
 ## Local-First Source Library Migration
 
-- `/sources?tab=library` is local-first and should show built-in local sources, not arbitrary remote subscriptions.
+- `/nav` source collections are local-first and should show built-in local sources, not arbitrary remote subscriptions.
 - Completed remote Reading downloads can be imported into `CONTENT_ROOT/library/books` with:
   ```powershell
   uv run python scripts/migrate_remote_downloads_to_local_library.py --dry-run
   uv run python scripts/migrate_remote_downloads_to_local_library.py --apply
-  ```
-- Disable old remote Reading subscriptions only after reviewing dry-run/apply results:
-  ```powershell
-  uv run python scripts/migrate_remote_downloads_to_local_library.py --apply --disable-remote-reading-subscriptions
   ```
 - After importing remote downloads, rebuild the Reading index:
   ```powershell
   uv run python scripts/rebuild_content_index.py --scope reading
   ```
 - The migration script is operational data migration, not Alembic. It must remain idempotent and must not delete original files from `CONTENT_ROOT/downloads/reading`.
-
-## Web UX Contracts for Podcast Source in Library
-
-- In `/sources?tab=library`, when active source is subscribed `podcast`, detail panel should render podcast channel discovery/search (same source as `/podcast/search`) instead of shelf item cards.
-- Reuse `apps/web/src/components/podcast/PodcastChannelDiscovery.tsx` for both `/podcast/search` and podcast-in-library mode to avoid behavior drift.
 
 ## Remote Fetch Reliability and GitHub Auth
 

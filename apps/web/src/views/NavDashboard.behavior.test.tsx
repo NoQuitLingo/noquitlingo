@@ -25,10 +25,8 @@ const emptySourceSummary = () => ({
 
 const navMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
-  createSubscription: vi.fn(),
   subscribeToPodcast: vi.fn(),
   subscribeContentProgressChanged: vi.fn(),
-  getSubscriptions: vi.fn(),
   getDownloads: vi.fn(),
   getEpubCatalog: vi.fn(),
   getComicCatalog: vi.fn(),
@@ -36,7 +34,6 @@ const navMocks = vi.hoisted(() => ({
   getPracticeToday: vi.fn(),
   getSourceSummary: vi.fn(),
   getPodcastFeeds: vi.fn(),
-  getSubscriptionShelf: vi.fn(),
   getEpubUnitsWithStatus: vi.fn(),
   preloadPodcastRoute: vi.fn(),
 }));
@@ -46,17 +43,6 @@ vi.mock("react-router-dom", async (importOriginal) => {
   return {
     ...actual,
     useNavigate: () => navMocks.navigate,
-  };
-});
-
-vi.mock("@lumoralingo/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
-  return {
-    ...actual,
-    sourcesApi: {
-      ...actual.sourcesApi,
-      createSubscription: navMocks.createSubscription,
-    },
   };
 });
 
@@ -71,7 +57,6 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
 });
 
 vi.mock("../api/navDashboard", () => ({
-  getSubscriptions: navMocks.getSubscriptions,
   getDownloads: navMocks.getDownloads,
   getEpubCatalog: navMocks.getEpubCatalog,
   getComicCatalog: navMocks.getComicCatalog,
@@ -79,7 +64,6 @@ vi.mock("../api/navDashboard", () => ({
   getPracticeToday: navMocks.getPracticeToday,
   getSourceSummary: navMocks.getSourceSummary,
   getPodcastFeeds: navMocks.getPodcastFeeds,
-  getSubscriptionShelf: navMocks.getSubscriptionShelf,
   getEpubUnitsWithStatus: navMocks.getEpubUnitsWithStatus,
 }));
 
@@ -104,10 +88,8 @@ vi.mock("./navDashboard/podcastRoutePreload", () => ({
 describe("NavDashboard behavior", () => {
   beforeEach(() => {
     navMocks.navigate.mockReset();
-    navMocks.createSubscription.mockReset();
     navMocks.subscribeToPodcast.mockReset();
     navMocks.subscribeContentProgressChanged.mockReset();
-    navMocks.getSubscriptions.mockReset();
     navMocks.getDownloads.mockReset();
     navMocks.getEpubCatalog.mockReset();
     navMocks.getComicCatalog.mockReset();
@@ -115,13 +97,11 @@ describe("NavDashboard behavior", () => {
     navMocks.getPracticeToday.mockReset();
     navMocks.getSourceSummary.mockReset();
     navMocks.getPodcastFeeds.mockReset();
-    navMocks.getSubscriptionShelf.mockReset();
     navMocks.getEpubUnitsWithStatus.mockReset();
     navMocks.preloadPodcastRoute.mockReset();
 
     navMocks.subscribeContentProgressChanged.mockReturnValue(() => undefined);
     navMocks.preloadPodcastRoute.mockResolvedValue(undefined);
-    navMocks.getSubscriptions.mockResolvedValue({ items: [] });
     navMocks.getDownloads.mockResolvedValue({ items: [] });
     navMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     navMocks.getComicCatalog.mockResolvedValue({ items: [] });
@@ -135,7 +115,6 @@ describe("NavDashboard behavior", () => {
         "visual-reading": { count: 0, previews: [] },
       },
     });
-    navMocks.getSubscriptionShelf.mockResolvedValue({ items: [] });
     navMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
     navMocks.getContinueItems.mockResolvedValue({
       items: [
@@ -382,8 +361,6 @@ describe("NavDashboard behavior", () => {
         ),
       ).not.toBeNull();
     });
-    expect(navMocks.getSubscriptionShelf).not.toHaveBeenCalled();
-
     const cover = container.querySelector<HTMLImageElement>(
       'img[src*="065eafb32f935ab9"]',
     );
@@ -434,8 +411,6 @@ describe("NavDashboard behavior", () => {
       collection: "reading",
       previewLimit: 5000,
     });
-    expect(navMocks.getSubscriptionShelf).not.toHaveBeenCalled();
-    expect(navMocks.getSubscriptions).not.toHaveBeenCalled();
   });
 
   it("keeps collection loading visible while collection details are still loading", async () => {
@@ -883,8 +858,6 @@ describe("NavDashboard behavior", () => {
         ),
       ).not.toBeNull();
     });
-    expect(navMocks.getSubscriptionShelf).not.toHaveBeenCalled();
-
     const cover = container.querySelector<HTMLImageElement>(
       'img[src*="065eafb32f935ab9"]',
     );

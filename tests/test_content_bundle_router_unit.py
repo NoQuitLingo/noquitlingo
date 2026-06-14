@@ -1307,7 +1307,7 @@ async def test_get_content_cover_asset_serves_authorized_remote_reading_thumbnai
     monkeypatch,
     tmp_path,
 ):
-    from app.models.orm import ContentSource, SourceItem, UserSourceSubscription
+    from app.models.orm import ContentSource, DownloadRecord, SourceItem
 
     monkeypatch.setattr(
         remote_reading_cover_cache_service,
@@ -1322,13 +1322,6 @@ async def test_get_content_cover_asset_serves_authorized_remote_reading_thumbnai
     )
     db_session.add(source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="default_user",
-            source_db_id=source.id,
-            status="active",
-        )
-    )
     item = SourceItem(
         source_db_id=source.id,
         item_id="remote-book.epub",
@@ -1339,6 +1332,15 @@ async def test_get_content_cover_asset_serves_authorized_remote_reading_thumbnai
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="default_user",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
 
     import base64
     from io import BytesIO
@@ -1372,12 +1374,81 @@ async def test_get_content_cover_asset_serves_authorized_remote_reading_thumbnai
 
 
 @pytest.mark.asyncio
+async def test_get_content_cover_asset_allows_completed_download_after_subscription_disabled(
+    db_session,
+    monkeypatch,
+    tmp_path,
+):
+    from app.models.orm import ContentSource, DownloadRecord, SourceItem
+
+    monkeypatch.setattr(
+        remote_reading_cover_cache_service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+    source = ContentSource(
+        source_id="remote-reading:source-disabled",
+        source_type="reading",
+        title="Remote Reading Disabled",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="remote-book-disabled.epub",
+        title="Remote Book Disabled",
+        item_type="book",
+        status="active",
+        detail_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="default_user",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+
+    output = BytesIO()
+    Image.new("RGB", (320, 480), "blue").save(output, format="JPEG")
+    data_uri = f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+    metadata = remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
+        item_db_id=item.id,
+        cover_url=data_uri,
+        existing_metadata=None,
+    )
+    assert metadata is not None
+    item.detail_json = {"cover": metadata}
+    await db_session.commit()
+
+    response = await router.get_content_cover_asset(
+        cover_id=metadata["cover_id"],
+        variant="thumb",
+        v=metadata["version"],
+        user_id="default_user",
+        db=db_session,
+    )
+
+    assert response.headers["content-type"] == "image/webp"
+
+
+@pytest.mark.asyncio
 async def test_get_content_cover_asset_repairs_missing_remote_thumbnail_cache(
     db_session,
     monkeypatch,
     tmp_path,
 ):
-    from app.models.orm import ContentSource, SourceItem, UserSourceSubscription
+    from app.models.orm import ContentSource, DownloadRecord, SourceItem
 
     monkeypatch.setattr(
         remote_reading_cover_cache_service,
@@ -1392,13 +1463,6 @@ async def test_get_content_cover_asset_repairs_missing_remote_thumbnail_cache(
     )
     db_session.add(source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="default_user",
-            source_db_id=source.id,
-            status="active",
-        )
-    )
     item = SourceItem(
         source_db_id=source.id,
         item_id="remote-book-repair.epub",
@@ -1409,6 +1473,15 @@ async def test_get_content_cover_asset_repairs_missing_remote_thumbnail_cache(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="default_user",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
 
     import base64
     from io import BytesIO

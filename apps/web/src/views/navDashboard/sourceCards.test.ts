@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildCollectionSources,
+  buildComicSourceCards,
   buildEpubCoverMap,
   buildSourceSummaryPreviewSources,
 } from "./sourceCards";
@@ -21,16 +21,9 @@ describe("buildEpubCoverMap", () => {
   });
 });
 
-describe("buildCollectionSources", () => {
+describe("buildComicSourceCards", () => {
   it("adds readable comics to the Visual Reading collection", () => {
-    const sources = buildCollectionSources({
-      downloads: [],
-      epubCoverByItemId: {},
-      epubDetails: {},
-      podcastFeeds: [],
-      shelfBySubscription: {},
-      subscriptions: [],
-      comicCatalog: [
+    const sources = buildComicSourceCards([
         {
           id: "comic-id",
           filename: "sample.cbz",
@@ -40,10 +33,9 @@ describe("buildCollectionSources", () => {
           thumbnail_url: "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
           metadata: {},
         },
-      ],
-    });
+      ]);
 
-    expect(sources["visual-reading"]).toMatchObject([
+    expect(sources).toMatchObject([
       {
         id: "comic:comic-id",
         sourceType: "comic",
@@ -58,14 +50,7 @@ describe("buildCollectionSources", () => {
   });
 
   it("keeps invalid comic archives as problem cards without reader action", () => {
-    const sources = buildCollectionSources({
-      downloads: [],
-      epubCoverByItemId: {},
-      epubDetails: {},
-      podcastFeeds: [],
-      shelfBySubscription: {},
-      subscriptions: [],
-      comicCatalog: [
+    const sources = buildComicSourceCards([
         {
           id: "bad-id",
           filename: "bad.cbz",
@@ -75,10 +60,9 @@ describe("buildCollectionSources", () => {
           thumbnail_url: null,
           metadata: { error: "Comic archive is not a valid ZIP/CBZ file" },
         },
-      ],
-    });
+      ]);
 
-    expect(sources["visual-reading"]).toMatchObject([
+    expect(sources).toMatchObject([
       {
         id: "comic:bad-id",
         sourceType: "comic",
@@ -93,141 +77,6 @@ describe("buildCollectionSources", () => {
     ]);
   });
 
-  it("omits reading shelf items when Reading and Sentence Study are unsupported", () => {
-    const sources = buildCollectionSources({
-      downloads: [],
-      epubCoverByItemId: {},
-      epubDetails: {},
-      podcastFeeds: [],
-      shelfBySubscription: {
-        1: [
-          {
-            item_db_id: 101,
-            item_id: "local-book-pdf",
-            title: "Local PDF",
-            mode_capabilities: {
-              reading: "unsupported",
-              sentence_study: "unsupported",
-            },
-          },
-          {
-            item_db_id: 102,
-            item_id: "local-book-epub",
-            title: "Local EPUB",
-            mode_capabilities: {
-              reading: "native",
-              sentence_study: "derivable",
-            },
-          },
-        ],
-      },
-      subscriptions: [
-        {
-          subscription_id: 1,
-          source_id: "builtin:reading:local",
-          source_type: "reading",
-          title: "Local EPUB Library",
-        },
-      ],
-      comicCatalog: [],
-    });
-
-    expect(sources.reading.map((source) => source.itemId)).toEqual([
-      "local-book-epub",
-    ]);
-  });
-
-  it("marks failed local EPUB conversions as problem cards", () => {
-    const sources = buildCollectionSources({
-      downloads: [],
-      epubCoverByItemId: {},
-      epubCatalogMetaByItemId: {
-        "local-book-drm": {
-          indexStatus: "failed",
-          sourceFormat: "azw3",
-        },
-      },
-      epubDetails: {},
-      podcastFeeds: [],
-      shelfBySubscription: {
-        1: [
-          {
-            item_db_id: 101,
-            item_id: "local-book-drm",
-            title: "DRM Book",
-            mode_capabilities: {
-              reading: "derivable",
-              sentence_study: "derivable",
-            },
-          },
-        ],
-      },
-      subscriptions: [
-        {
-          subscription_id: 1,
-          source_id: "builtin:reading:local",
-          source_type: "reading",
-          title: "Local EPUB Library",
-        },
-      ],
-      comicCatalog: [],
-    });
-
-    expect(sources.reading[0]).toMatchObject({
-      itemId: "local-book-drm",
-      stat: "Conversion failed",
-      isProblem: true,
-      problemLabel: "Conversion failed",
-      problemDetail: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
-    });
-  });
-
-  it("uses item cover_url before older catalog cover fallbacks when thumbnails are missing", () => {
-    const sources = buildCollectionSources({
-      downloads: [],
-      epubCoverByItemId: {
-        "local-book": "/api/content/asset?source_id=local-book:local-book:0&path=old-cache",
-      },
-      epubCatalogMetaByItemId: {
-        "local-book": {
-          coverImage:
-            "/api/content/asset?source_id=local-book:local-book:0&path=catalog-cache",
-        },
-      },
-      epubDetails: {},
-      podcastFeeds: [],
-      shelfBySubscription: {
-        1: [
-          {
-            item_db_id: 101,
-            item_id: "local-book",
-            title: "Local Book",
-            cover_url:
-              "/api/content/asset?source_id=local-book:local-book:0&path=cover",
-            cover: { thumbnail_url: "   " },
-            thumbnail_url: "",
-            mode_capabilities: {
-              reading: "native",
-              sentence_study: "derivable",
-            },
-          },
-        ],
-      },
-      subscriptions: [
-        {
-          subscription_id: 1,
-          source_id: "builtin:reading:local",
-          source_type: "reading",
-          title: "Local EPUB Library",
-        },
-      ],
-      comicCatalog: [],
-    });
-
-    expect(sources.reading[0].coverImage).toContain("path=cover");
-    expect(sources.reading[0].coverImage).not.toContain("catalog-cache");
-    expect(sources.reading[0].coverImage).not.toContain("old-cache");
-  });
 });
 
 describe("buildSourceSummaryPreviewSources", () => {

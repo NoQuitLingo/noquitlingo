@@ -6,10 +6,10 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from sqlalchemy import and_, select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.orm import ContentSource, DownloadRecord, SourceItem, UserSourceSubscription
+from app.models.orm import ContentSource, DownloadRecord, SourceItem
 
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
@@ -18,7 +18,6 @@ BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 @dataclass(frozen=True)
 class RemoteReadingDownloadCandidate:
     user_id: str
-    subscription_id: int | None
     source_db_id: int
     source_id: str
     source_title: str
@@ -43,7 +42,6 @@ class RemoteDownloadMigrationSummary:
     planned: int = 0
     copied: int = 0
     skipped: int = 0
-    disabled_subscriptions: int = 0
     copied_paths: list[str] = field(default_factory=list)
     skipped_items: list[dict[str, str]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -55,16 +53,9 @@ async def collect_remote_reading_download_candidates(
     user_id: str | None = None,
 ) -> list[RemoteReadingDownloadCandidate]:
     stmt = (
-        select(DownloadRecord, SourceItem, ContentSource, UserSourceSubscription.id)
+        select(DownloadRecord, SourceItem, ContentSource)
         .join(SourceItem, SourceItem.id == DownloadRecord.item_db_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .outerjoin(
-            UserSourceSubscription,
-            and_(
-                UserSourceSubscription.user_id == DownloadRecord.user_id,
-                UserSourceSubscription.source_db_id == ContentSource.id,
-            ),
-        )
         .where(DownloadRecord.status == "completed")
         .where(DownloadRecord.storage_backend == "server_fs")
         .where(DownloadRecord.local_path.is_not(None))
@@ -80,13 +71,12 @@ async def collect_remote_reading_download_candidates(
 
     result = await db.execute(stmt)
     candidates: list[RemoteReadingDownloadCandidate] = []
-    for record, item, source, subscription_id in result.all():
+    for record, item, source in result.all():
         if not isinstance(record.local_path, str) or not record.local_path.strip():
             continue
         candidates.append(
             RemoteReadingDownloadCandidate(
                 user_id=record.user_id,
-                subscription_id=subscription_id,
                 source_db_id=source.id,
                 source_id=source.source_id,
                 source_title=source.title,
@@ -190,34 +180,17 @@ def _skip_payload(plan: RemoteDownloadImportPlan) -> dict[str, str]:
     return payload
 
 
-async def _disable_remote_reading_subscriptions(
-    db: AsyncSession,
-    subscription_ids: set[int],
-) -> int:
-    if not subscription_ids:
-        return 0
-    result = await db.execute(
-        update(UserSourceSubscription)
-        .where(UserSourceSubscription.id.in_(subscription_ids))
-        .where(UserSourceSubscription.status == "active")
-        .values(status="disabled")
-    )
-    return int(result.rowcount or 0)
-
-
 async def migrate_remote_downloads_to_local_library(
     db: AsyncSession,
     *,
     local_books_root: Path,
     user_id: str | None = None,
     dry_run: bool = True,
-    disable_remote_reading_subscriptions: bool = False,
 ) -> RemoteDownloadMigrationSummary:
     candidates = await collect_remote_reading_download_candidates(db, user_id=user_id)
     copied_paths: list[str] = []
     skipped_items: list[dict[str, str]] = []
     errors: list[str] = []
-    disable_subscription_ids: set[int] = set()
     planned = 0
     copied = 0
     skipped = 0
@@ -237,8 +210,6 @@ async def migrate_remote_downloads_to_local_library(
             if plan.action == "skip":
                 skipped += 1
                 skipped_items.append(_skip_payload(plan))
-                if plan.reason == "already_imported" and candidate.subscription_id is not None:
-                    disable_subscription_ids.add(candidate.subscription_id)
                 continue
 
             if plan.action != "copy" or plan.destination_path is None:
@@ -252,23 +223,12 @@ async def migrate_remote_downloads_to_local_library(
                 plan.destination_path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(candidate.local_path, plan.destination_path)
                 copied += 1
-            if candidate.subscription_id is not None:
-                disable_subscription_ids.add(candidate.subscription_id)
-
-        disabled_subscriptions = 0
-        if not dry_run and disable_remote_reading_subscriptions:
-            disabled_subscriptions = await _disable_remote_reading_subscriptions(
-                db,
-                disable_subscription_ids,
-            )
-            await db.commit()
 
         return RemoteDownloadMigrationSummary(
             scanned=len(candidates),
             planned=planned,
             copied=copied,
             skipped=skipped,
-            disabled_subscriptions=disabled_subscriptions,
             copied_paths=copied_paths,
             skipped_items=skipped_items,
             errors=errors,

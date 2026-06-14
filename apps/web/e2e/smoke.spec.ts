@@ -59,7 +59,6 @@ async function mockAuthenticatedNavApis(page: Page) {
         await fulfillJson(route, smokeUser);
         return;
       case "/api/content/continue":
-      case "/api/subscriptions":
       case "/api/downloads":
       case "/api/content/catalog/epub":
       case "/api/content/catalog/comic":

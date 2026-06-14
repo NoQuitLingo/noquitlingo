@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -11,49 +11,10 @@ from app.models.content.source_subscription_schemas import (
     OpenItemResponse,
     PrepareModeRequest,
     PrepareModeResponse,
-    ShelfResponse,
 )
 from app.services.content.subscription import source_subscription_service
 
 router = APIRouter()
-
-
-@router.get("/api/subscriptions/{subscription_id}/shelf", response_model=ShelfResponse)
-async def get_subscription_shelf(
-    subscription_id: int,
-    include_cover: bool = Query(default=False),
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-) -> ShelfResponse:
-    try:
-        items = await source_subscription_service.list_shelf_items(
-            db,
-            user_id=user_id,
-            subscription_id=subscription_id,
-            include_cover=include_cover,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return ShelfResponse(items=items)
-
-
-@router.post("/api/subscriptions/{subscription_id}/refresh")
-async def refresh_subscription_shelf(
-    subscription_id: int,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    try:
-        changed = (
-            await source_subscription_service.refresh_source_items_for_subscription(
-                db,
-                user_id=user_id,
-                subscription_id=subscription_id,
-            )
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"success": True, "changed": changed}
 
 
 @router.get(
@@ -180,8 +141,8 @@ async def download_native_item(
         else:
             parsed_mode = LearningMode(mode_value)
 
-        _ = await source_subscription_service.get_source_item_for_user_or_raise(
-            db, user_id, item_db_id
+        _ = await source_subscription_service.get_source_item_for_native_download_or_raise(
+            db, item_db_id
         )
 
         record = await source_subscription_service.start_native_download(

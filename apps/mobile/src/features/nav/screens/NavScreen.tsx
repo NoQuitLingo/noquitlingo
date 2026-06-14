@@ -10,7 +10,12 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useFocusEffect, useRouter, useSegments } from "expo-router";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+  useSegments,
+} from "expo-router";
 import {
   authService,
   readingApi,
@@ -172,9 +177,24 @@ const findSourceCardById = (
   );
 };
 
+const parseRouteCollectionId = (
+  value: string | string[] | undefined,
+): Exclude<CollectionId, "podcast"> | null => {
+  const text = Array.isArray(value) ? value[0] : value;
+  if (
+    text === "reading" ||
+    text === "audiobook" ||
+    text === "visual-reading"
+  ) {
+    return text;
+  }
+  return null;
+};
+
 export default function NavScreen() {
   const router = useRouter();
   const segments = useSegments();
+  const routeParams = useLocalSearchParams<{ collection?: string | string[] }>();
   const currentUser = useCurrentUser();
   const { width: viewportWidth } = useWindowDimensions();
   const segmentKey = segments.join("/");
@@ -220,6 +240,7 @@ export default function NavScreen() {
   const failedProtectedCoverUrlsRef = useRef<Set<string>>(new Set());
   const protectedCoverQueuedRef = useRef<Set<string>>(new Set());
   const ocrJobRequestsInFlightRef = useRef(new Set<string>());
+  const routeCollectionId = parseRouteCollectionId(routeParams.collection);
 
   useEffect(() => {
     trackScreenView("nav_dashboard", {
@@ -250,14 +271,14 @@ export default function NavScreen() {
   }, [currentUser?.id, segmentKey]);
 
   useEffect(() => {
-    setView("home");
-    setActiveCollectionId(null);
+    setView(routeCollectionId ? "collection" : "home");
+    setActiveCollectionId(routeCollectionId);
     setActiveSourceId(null);
     setEpubDetails({});
     setProtectedCoverUriMap({});
     failedProtectedCoverUrlsRef.current.clear();
     protectedCoverQueuedRef.current.clear();
-  }, [accountCacheScopeKey]);
+  }, [accountCacheScopeKey, routeCollectionId]);
 
   const refreshImageAuthToken = useCallback(async (): Promise<string | null> => {
     let token = await authService.getAccessToken();
@@ -435,9 +456,7 @@ export default function NavScreen() {
     }
   }, [epubDetails]);
 
-  const subscriptions = sourcesQuery.data?.subscriptions ?? [];
   const downloads = sourcesQuery.data?.downloads ?? [];
-  const shelfBySubscription = sourcesQuery.data?.shelfBySubscription ?? {};
   const continueRecords = continueQuery.data ?? [];
   const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
   const comicCatalogItems = sourcesQuery.data?.comicCatalogItems ?? [];
@@ -457,8 +476,6 @@ export default function NavScreen() {
       epubCoverByItemId,
       epubDetails,
       podcastFeeds,
-      shelfBySubscription,
-      subscriptions,
     });
 
     if (!activeCollectionQueryId || !collectionDetailSummary) {
@@ -483,8 +500,6 @@ export default function NavScreen() {
     epubCoverByItemId,
     epubDetails,
     podcastFeeds,
-    shelfBySubscription,
-    subscriptions,
   ]);
 
   const sourceSummaryPreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(

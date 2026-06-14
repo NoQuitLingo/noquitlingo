@@ -19,7 +19,6 @@ vi.mock("../../utils/navHelpers", () => ({
 import {
   resolveSourceCoverUrl,
   resolveSourceListCoverUrl,
-  resolveSourceShelfCoverUrl,
 } from "./sourceCoverUrl";
 
 describe("resolveSourceCoverUrl", () => {
@@ -84,14 +83,5 @@ describe("resolveSourceCoverUrl", () => {
         cover: null,
       }),
     ).toBe("http://127.0.0.1:8000/api/content/asset?path=cover");
-  });
-
-  it("keeps shelf resolver as the list resolver wrapper", () => {
-    expect(
-      resolveSourceShelfCoverUrl({
-        cover_url: "/api/content/asset?path=cover",
-        thumbnail_url: "/api/content/asset?path=flat-thumb",
-      }),
-    ).toBe("http://127.0.0.1:8000/api/content/asset?path=flat-thumb");
   });
 });

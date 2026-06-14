@@ -16,7 +16,7 @@ export const APP_TOP_NAV_TABS: TopNavTab[] = [
     id: "sources",
     label: "Sources",
     icon: BookOpen,
-    path: "/sources?tab=library",
+    path: "/sources",
   },
   {
     id: "review",

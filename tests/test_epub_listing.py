@@ -4,7 +4,6 @@ from app.models.orm import (
     ContentSource,
     DownloadRecord,
     SourceItem,
-    UserSourceSubscription,
 )
 from app.services.content_providers import epub_provider as epub_provider_module
 from app.services.content_providers.epub_provider import EpubProvider
@@ -25,13 +24,6 @@ async def test_list_epub_books_scopes_to_user_access(client, db_session):
     )
     db_session.add(source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="default_user",
-            source_db_id=source.id,
-            status="active",
-        )
-    )
     item = SourceItem(
         source_db_id=source.id,
         item_id="test_book.epub",

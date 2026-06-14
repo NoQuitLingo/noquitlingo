@@ -27,22 +27,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     mode.add_argument(
         "--dry-run",
         action="store_true",
-        help="Plan migration without copying files or changing subscriptions.",
+            help="Plan migration without copying files.",
     )
     mode.add_argument(
         "--apply",
         action="store_true",
-        help="Copy files and optionally disable old remote reading subscriptions.",
+            help="Copy files into the local library.",
     )
-    parser.add_argument(
-        "--user-id",
-        help="Restrict migration to one user_id.",
-    )
-    parser.add_argument(
-        "--disable-remote-reading-subscriptions",
-        action="store_true",
-        help="Disable migrated remote reading subscriptions in apply mode.",
-    )
+    parser.add_argument("--user-id", help="Restrict migration to one user_id.")
     return parser.parse_args(argv)
 
 
@@ -54,9 +46,6 @@ async def run(args: argparse.Namespace) -> int:
             local_books_root=content_paths.local_books,
             user_id=args.user_id,
             dry_run=dry_run,
-            disable_remote_reading_subscriptions=(
-                args.disable_remote_reading_subscriptions
-            ),
         )
 
     payload = {

@@ -17,6 +17,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const navScreenMocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
+  searchParams: {} as { collection?: string },
   refetch: vi.fn(),
   getComicOcrItemJob: vi.fn(),
   startComicOcrItemJob: vi.fn(),
@@ -78,6 +79,7 @@ vi.mock("expo-router", () => ({
     push: navScreenMocks.push,
     replace: navScreenMocks.replace,
   }),
+  useLocalSearchParams: () => navScreenMocks.searchParams,
   useSegments: () => ["(tabs)"],
 }));
 
@@ -94,9 +96,6 @@ vi.mock("@lumoralingo/api", () => ({
   },
   podcastApi: {
     subscribe: vi.fn(),
-  },
-  sourcesApi: {
-    createSubscription: vi.fn(),
   },
 }));
 
@@ -201,6 +200,7 @@ describe("mobile nav collection renderers", () => {
   beforeEach(() => {
     navScreenMocks.push.mockReset();
     navScreenMocks.replace.mockReset();
+    navScreenMocks.searchParams = {};
     navScreenMocks.refetch.mockReset();
     navScreenMocks.visualReadingDataEnabled = false;
     navScreenMocks.getComicOcrItemJob.mockReset();
@@ -255,6 +255,15 @@ describe("mobile nav collection renderers", () => {
       screen.getAllByTestId("nav-source-grid-skeleton-card").length,
     ).toBeGreaterThan(0);
     expect(screen.queryByTestId("nav-home-collection-skeleton-card")).toBeNull();
+  });
+
+  it("opens the Reading Sources collection from the route parameter", async () => {
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    expect(screen.getByLabelText("Loading reading sources")).toBeTruthy();
+    expect(screen.queryByLabelText("Loading source collections")).toBeNull();
   });
 
   it("routes Podcast Sources to the podcast hub without source skeletons", async () => {

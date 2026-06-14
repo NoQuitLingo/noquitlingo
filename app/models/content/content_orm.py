@@ -148,37 +148,6 @@ class ContentSource(Base):
     )
 
 
-class UserSourceSubscription(Base):
-    """User subscription mapping for content sources."""
-
-    __tablename__ = "user_source_subscriptions"
-    __table_args__ = (
-        UniqueConstraint(
-            "user_id",
-            "source_db_id",
-            name="uq_user_source_subscriptions_user_source",
-        ),
-        Index("idx_user_source_subscriptions_user_status", "user_id", "status"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
-    status: Mapped[str] = mapped_column(Text, default="active")
-    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
-    last_opened_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-    source: Mapped["ContentSource"] = relationship("ContentSource")
-
-
 class SourceItem(Base):
     """Source shelf item metadata."""
 

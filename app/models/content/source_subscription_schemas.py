@@ -39,78 +39,16 @@ class DiscoverSourceDetailResponse(BaseModel):
     source: SourceDetail
 
 
-class SubscriptionCreateRequest(BaseModel):
-    source_id: str
-
-
-class SubscriptionInfo(BaseModel):
-    subscription_id: int
-    source_id: str
-    status: str
-    pinned: bool = False
-    last_opened_at: Optional[datetime] = None
-    created_at: datetime
-    updated_at: datetime
-
-
-class SubscriptionCreateResponse(BaseModel):
-    schema_version: str = "1.0"
-    subscription: SubscriptionInfo
-
-
-class SubscriptionListItem(SubscriptionInfo):
-    source_type: DiscoverSourceType
-    title: str
-    cover_url: Optional[str] = None
-    summary: Optional[str] = None
-    supports: List[LearningMode] = Field(default_factory=list)
-
-
-class SubscriptionListResponse(BaseModel):
-    schema_version: str = "1.0"
-    items: List[SubscriptionListItem] = Field(default_factory=list)
-
-
 class ModeCapabilityState(str, Enum):
     NATIVE = "native"
     DERIVABLE = "derivable"
     UNSUPPORTED = "unsupported"
 
 
-class ShelfResourceItem(BaseModel):
-    resource_id: str
-    kind: str
-    mime: Optional[str] = None
-    size_bytes: Optional[int] = None
-    checksum: Optional[str] = None
-    download_url: Optional[str] = None
-
-
 class CoverResource(BaseModel):
     thumbnail_url: Optional[str] = None
     image_url: Optional[str] = None
     version: Optional[str] = None
-
-
-class ShelfItem(BaseModel):
-    item_db_id: int
-    item_id: str
-    title: str
-    cover_url: Optional[str] = None
-    cover: Optional[CoverResource] = None
-    summary: Optional[str] = None
-    item_type: str
-    published_at: Optional[str] = None
-    updated_at: Optional[datetime] = None
-    mode_capabilities: Dict[LearningMode, ModeCapabilityState] = Field(
-        default_factory=dict
-    )
-    resources: Dict[str, List[ShelfResourceItem]] = Field(default_factory=dict)
-
-
-class ShelfResponse(BaseModel):
-    schema_version: str = "1.0"
-    items: List[ShelfItem] = Field(default_factory=list)
 
 
 class ModeCapabilitiesResponse(BaseModel):
@@ -201,3 +139,32 @@ class SourceCollectionSummary(BaseModel):
 class ContentSourceSummaryResponse(BaseModel):
     schema_version: str = "1.0"
     collections: Dict[str, SourceCollectionSummary] = Field(default_factory=dict)
+
+
+class LocalSourceLibraryItem(BaseModel):
+    item_db_id: int
+    item_id: str
+    title: str
+    item_type: str
+    cover_url: Optional[str] = None
+    cover: Optional[CoverResource] = None
+    summary: Optional[str] = None
+    mode_capabilities: Dict[str, str] = Field(default_factory=dict)
+    resources: Dict[str, Any] = Field(default_factory=dict)
+    published_at: Optional[str] = None
+    updated_at: Optional[datetime] = None
+
+
+class LocalSourceLibrarySource(BaseModel):
+    source_db_id: int
+    source_id: str
+    source_type: str
+    title: str
+    summary: Optional[str] = None
+    cover_url: Optional[str] = None
+    items: List[LocalSourceLibraryItem] = Field(default_factory=list)
+
+
+class LocalSourceLibraryResponse(BaseModel):
+    schema_version: str = "1.0"
+    sources: List[LocalSourceLibrarySource] = Field(default_factory=list)

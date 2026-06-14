@@ -8,7 +8,6 @@ from app.models.orm import (
     ContentSource,
     DownloadRecord,
     SourceItem,
-    UserSourceSubscription,
 )
 from app.models.content.source_subscription_schemas import LearningMode
 from app.services.content.subscription import source_subscription_service
@@ -331,15 +330,6 @@ async def test_resolve_user_accessible_epub_filename_materializes_local_book_ref
     db_session.add(source)
     await db_session.flush()
 
-    subscription = UserSourceSubscription(
-        user_id="user-a",
-        source_db_id=source.id,
-        status="active",
-        pinned=False,
-    )
-    db_session.add(subscription)
-    await db_session.flush()
-
     item = SourceItem(
         source_db_id=source.id,
         item_id="local-book-abc",
@@ -382,15 +372,6 @@ async def test_resolve_user_accessible_epub_filename_reuses_local_book_epub_file
         status="active",
     )
     db_session.add(source)
-    await db_session.flush()
-
-    subscription = UserSourceSubscription(
-        user_id="user-a",
-        source_db_id=source.id,
-        status="active",
-        pinned=False,
-    )
-    db_session.add(subscription)
     await db_session.flush()
 
     item = SourceItem(

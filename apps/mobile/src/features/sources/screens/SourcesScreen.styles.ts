@@ -36,7 +36,7 @@ export const styles = StyleSheet.create({
   },
   elevatedGlassCard: {
     backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
-    borderRadius: 28,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
     shadowColor: colorTokens.text.primary,
@@ -45,55 +45,10 @@ export const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     elevation: 6,
   },
-  primaryButtonDisabled: {
-    opacity: 0.5,
-  },
-  searchInputShell: {
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.96),
-    borderRadius: 16,
-    borderColor: colorTokens.border.default,
-    borderWidth: 1,
-  },
   neutralBorderSurface: {
     borderColor: colorTokens.border.default,
     backgroundColor: colorTokens.surface.raised,
     borderWidth: 1,
-  },
-  sourceTypeBadge: {
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
-  },
-  subtleBadge: {
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  coverStackFrame: {
-    height: 108,
-    width: 260,
-    alignSelf: "center",
-    position: "relative",
-  },
-  coverStackCard: {
-    position: "absolute",
-    overflow: "hidden",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.75),
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  coverStackOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
-  },
-  coverMediaFill: {
-    width: "100%",
-    height: "100%",
   },
   selectorButton: {
     borderColor: colorTokens.border.default,
@@ -120,24 +75,21 @@ export const styles = StyleSheet.create({
     borderColor: "transparent",
     backgroundColor: "transparent",
   },
-  refreshButton: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.35),
-    backgroundColor: colorTokens.text.primary,
-  },
-  libraryRefreshButton: {
-    minHeight: 40,
-    justifyContent: "center",
-  },
-  libraryBackgroundBadge: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 999,
-    borderWidth: 1,
+  sourceTypeBadge: {
     borderColor: colorTokens.border.default,
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  },
+  subtleBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  primaryButton: {
+    minHeight: 40,
+    justifyContent: "center",
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.35),
+    backgroundColor: colorTokens.text.primary,
   },
   libraryListContent: {
     paddingBottom: 140,
@@ -148,10 +100,6 @@ export const styles = StyleSheet.create({
   libraryGridCell: {
     width: "48.2%",
     marginBottom: 16,
-  },
-  libraryGridCellRaised: {
-    zIndex: 40,
-    elevation: 10,
   },
   libraryItemShell: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.97),
@@ -187,30 +135,15 @@ export const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-  libraryMenuButton: {
+  coverActionButton: {
     ...coverOverlayActionStyles.actionButton,
-    marginLeft: 6,
   },
-  libraryDownloadMenu: {
-    position: "absolute",
-    right: 0,
-    top: 42,
-    zIndex: 50,
-    width: 176,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 8,
+  coverActionButtonCompleted: {
+    ...coverOverlayActionStyles.actionButtonCompleted,
   },
-  libraryDownloadMenuItem: {
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+  coverMediaFill: {
+    width: "100%",
+    height: "100%",
   },
   modeChipNative: {
     borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.18),
@@ -220,54 +153,12 @@ export const styles = StyleSheet.create({
     borderColor: colorTokens.border.default,
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
   },
-  subtlePrimaryChip: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.2),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-  },
-  subtleWarningChip: {
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.5),
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.12),
-  },
-  subtleWarningText: {
-    color: colorTokens.status.warning,
-  },
-  subtleMutedText: {
-    color: colorTokens.text.muted,
-  },
-  primaryGhostButton: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.5),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-  },
-  coverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
-  },
-  coverActionButtonCompleted: {
-    ...coverOverlayActionStyles.actionButtonCompleted,
-  },
-  coverActionButtonBusy: {
-    ...coverOverlayActionStyles.actionButtonBusy,
-  },
-  progressTrack: {
-    height: 6,
-    borderRadius: 999,
-    overflow: "hidden",
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
-  },
-  progressFill: {
-    height: 6,
-    borderRadius: 999,
-    backgroundColor: colorTokens.text.primary,
-  },
   emptyCard: {
     borderRadius: 24,
     borderWidth: 1,
     borderStyle: "dashed",
     borderColor: colorTokens.border.default,
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.84),
-  },
-  emptyPrimaryButton: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.28),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
   },
   infoBanner: {
     borderColor: colorTokens.border.default,

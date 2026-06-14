@@ -7,10 +7,10 @@ describe("mapBackendRouteToMobile under Jest", () => {
     );
   });
 
-  it("maps stale source discover links to the library tab", () => {
+  it("maps stale source discover links to the local Sources tab", () => {
     expect(
       mapBackendRouteToMobile("/sources?tab=discover&source_type=podcast&q=slow"),
-    ).toBe("/(tabs)/sources?tab=library");
+    ).toBe("/(tabs)/sources");
   });
 
   it("maps backend comic routes to native mobile comic routes", () => {

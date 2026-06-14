@@ -5,9 +5,7 @@ import {
 import {
   type PodcastFeed,
   type SourceDownloadItem,
-  type SourceShelfItem,
   type SourceSummaryResponse,
-  type SourceSubscriptionItem,
 } from "@lumoralingo/api";
 import {
   BookOpen,
@@ -18,11 +16,7 @@ import {
   Target,
 } from "lucide-react-native";
 
-import {
-  isBuiltinLocalSource,
-  safeTitle,
-  titleGlyph,
-} from "../../utils/navHelpers";
+import { safeTitle, titleGlyph } from "../../utils/navHelpers";
 import {
   type CollectionId,
   type ComicCatalogItem,
@@ -40,8 +34,6 @@ export type AssetUrlResolver = (value?: string | null) => string | undefined;
 
 export type BuildCollectionSourcesInput = {
   downloads: SourceDownloadItem[];
-  subscriptions: SourceSubscriptionItem[];
-  shelfBySubscription: Record<number, SourceShelfItem[]>;
   podcastFeeds: PodcastFeed[];
   comicCatalogItems: ComicCatalogItem[];
   epubCoverByItemId: Record<string, string>;
@@ -64,131 +56,11 @@ const COLLECTION_LABELS: Record<CollectionId, string> = {
   "visual-reading": "Visual reading",
 };
 
-function canOpenReadingShelfItem(item: SourceShelfItem) {
-  const capabilities = item.mode_capabilities || {};
-  const reading = capabilities.reading;
-  const sentenceStudy = capabilities.sentence_study;
-  if (reading === undefined && sentenceStudy === undefined) {
-    return true;
-  }
-  return reading !== "unsupported" || sentenceStudy !== "unsupported";
-}
-
-function resolveShelfCoverImage(
-  item: SourceShelfItem,
-  assetUrlResolver: AssetUrlResolver,
-) {
-  return resolveSourceListCoverUrl(item, assetUrlResolver);
-}
-
 export function buildCollectionSources({
   assetUrlResolver,
-  downloads,
   comicCatalogItems,
-  epubCatalogMetaByItemId,
-  epubCoverByItemId,
-  epubDetails,
   podcastFeeds,
-  shelfBySubscription,
-  subscriptions,
 }: BuildCollectionSourcesInput): Record<CollectionId, SourceCard[]> {
-  const downloadStatusByItemId = new Map<number, string>();
-  for (const item of downloads) {
-    if (
-      typeof item.item_db_id === "number" &&
-      typeof item.status === "string" &&
-      item.status.trim()
-    ) {
-      downloadStatusByItemId.set(item.item_db_id, item.status.trim());
-    }
-  }
-
-  const readingCandidates = subscriptions
-    .filter((sub) => sub.source_type === "reading")
-    .flatMap((sub, subIndex) => {
-      const isBuiltinLocal = isBuiltinLocalSource(sub.source_id);
-      const shelf = (shelfBySubscription[sub.subscription_id] || []).filter(
-        (item) => {
-          if (!canOpenReadingShelfItem(item)) return false;
-          if (isBuiltinLocal) return true;
-          const status = downloadStatusByItemId.get(item.item_db_id);
-          return status === "completed";
-        },
-      );
-      return shelf.map((item, itemIndex) => {
-        const detail = epubDetails[item.item_id];
-        const catalogMeta = epubCatalogMetaByItemId[item.item_id];
-        const failedConversion = catalogMeta?.indexStatus === "failed";
-        const sourceFormat = safeTitle(catalogMeta?.sourceFormat || undefined, "")
-          .trim()
-          .toUpperCase();
-        const failureLabel =
-          failedConversion && sourceFormat && sourceFormat !== "EPUB"
-            ? `${sourceFormat} conversion failed`
-            : "Conversion failed";
-        const failureSummary =
-          failedConversion && sourceFormat && sourceFormat !== "EPUB"
-            ? `${failureLabel}. Import a DRM-free EPUB instead.`
-            : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
-        const shelfCover = resolveShelfCoverImage(item, assetUrlResolver);
-        return {
-          id: `epub:${sub.subscription_id}:${item.item_id}`,
-          sourceType: "epub" as const,
-          itemId: item.item_id,
-          collectionId: "reading" as const,
-          title: safeTitle(item.title),
-          subtitle: safeTitle(sub.title, "EPUB source"),
-          summary: failedConversion
-            ? failureSummary
-            : item.summary ||
-              "Open chapter lists first, then choose reading or sentence study.",
-          stat: failedConversion
-            ? "Conversion failed"
-            : detail
-              ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
-              : "Tap to load chapter stats",
-          coverGlyph: titleGlyph(item.title),
-          coverImage:
-            shelfCover ||
-            catalogMeta?.coverImage ||
-            epubCoverByItemId[item.item_id] ||
-            undefined,
-          toneIndex: subIndex + itemIndex,
-          isBuiltinLocal,
-          ...(failedConversion
-            ? {
-                isProblem: true,
-                problemTitle: "Conversion failed",
-                problemText: failureSummary,
-              }
-            : {}),
-        };
-      });
-    });
-
-  const readingByItemId = new Map<
-    string,
-    SourceCard & { isBuiltinLocal: boolean }
-  >();
-  for (const candidate of readingCandidates) {
-    const existing = readingByItemId.get(candidate.itemId);
-    if (!existing) {
-      readingByItemId.set(candidate.itemId, candidate);
-      continue;
-    }
-    const existingScore =
-      (existing.coverImage ? 2 : 0) + (existing.isBuiltinLocal ? 1 : 0);
-    const candidateScore =
-      (candidate.coverImage ? 2 : 0) + (candidate.isBuiltinLocal ? 1 : 0);
-    if (candidateScore > existingScore) {
-      readingByItemId.set(candidate.itemId, candidate);
-    }
-  }
-
-  const readingSources = Array.from(readingByItemId.values()).map(
-    ({ isBuiltinLocal: _isBuiltinLocal, ...source }) => source,
-  );
-
   const podcastSources = podcastFeeds.map((feed, index) => ({
     id: `podcast:feed:${feed.id}`,
     sourceType: "podcast" as const,
@@ -207,29 +79,6 @@ export function buildCollectionSources({
     coverImage: assetUrlResolver(resolvePodcastArtworkImageUrl(feed)) || undefined,
     toneIndex: index + 1,
   }));
-
-  const audiobookSources = subscriptions
-    .filter((sub) => sub.source_type === "audiobook")
-    .flatMap((sub, subIndex) => {
-      const shelf = shelfBySubscription[sub.subscription_id] || [];
-      return shelf.map((item, itemIndex) => {
-        const shelfCover = resolveShelfCoverImage(item, assetUrlResolver);
-        return {
-          id: `audiobook:${sub.subscription_id}:${item.item_id}`,
-          sourceType: "audiobook" as const,
-          itemId: item.item_id,
-          collectionId: "audiobook" as const,
-          title: safeTitle(item.title),
-          subtitle: safeTitle(sub.title, "Audiobook"),
-          summary:
-            item.summary || "Use casual listening or timeline subtitle intensive mode.",
-          stat: "Ready",
-          coverGlyph: titleGlyph(item.title),
-          coverImage: shelfCover || assetUrlResolver(sub.cover_url) || undefined,
-          toneIndex: subIndex + itemIndex + 2,
-        };
-      });
-    });
 
   const visualReadingSources: SourceCard[] = comicCatalogItems
     .map((item, index): SourceCard | null => {
@@ -277,9 +126,9 @@ export function buildCollectionSources({
     .filter((item): item is SourceCard => Boolean(item));
 
   return {
-    reading: readingSources,
+    reading: [],
     podcast: podcastSources,
-    audiobook: audiobookSources,
+    audiobook: [],
     "visual-reading": visualReadingSources,
   };
 }

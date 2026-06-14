@@ -1580,6 +1580,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/local-source-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Local Source Library */
+        get: operations["get_local_source_library_api_content_local_source_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/sources/{source_id}": {
         parameters: {
             query?: never;
@@ -1591,75 +1608,6 @@ export interface paths {
         get: operations["discover_source_detail_api_discover_sources__source_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/subscriptions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Subscriptions */
-        get: operations["get_subscriptions_api_subscriptions_get"];
-        put?: never;
-        /** Create Subscription */
-        post: operations["create_subscription_api_subscriptions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/subscriptions/{subscription_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Subscription */
-        delete: operations["delete_subscription_api_subscriptions__subscription_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/subscriptions/{subscription_id}/shelf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Subscription Shelf */
-        get: operations["get_subscription_shelf_api_subscriptions__subscription_id__shelf_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/subscriptions/{subscription_id}/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Refresh Subscription Shelf */
-        post: operations["refresh_subscription_shelf_api_subscriptions__subscription_id__refresh_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6203,6 +6151,61 @@ export interface components {
             /** Last Seq */
             last_seq: number;
         };
+        /** LocalSourceLibraryItem */
+        LocalSourceLibraryItem: {
+            /** Item Db Id */
+            item_db_id: number;
+            /** Item Id */
+            item_id: string;
+            /** Title */
+            title: string;
+            /** Item Type */
+            item_type: string;
+            /** Cover Url */
+            cover_url?: string | null;
+            cover?: components["schemas"]["CoverResource"] | null;
+            /** Summary */
+            summary?: string | null;
+            /** Mode Capabilities */
+            mode_capabilities?: {
+                [key: string]: string;
+            };
+            /** Resources */
+            resources?: {
+                [key: string]: unknown;
+            };
+            /** Published At */
+            published_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** LocalSourceLibraryResponse */
+        LocalSourceLibraryResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Sources */
+            sources?: components["schemas"]["LocalSourceLibrarySource"][];
+        };
+        /** LocalSourceLibrarySource */
+        LocalSourceLibrarySource: {
+            /** Source Db Id */
+            source_db_id: number;
+            /** Source Id */
+            source_id: string;
+            /** Source Type */
+            source_type: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Items */
+            items?: components["schemas"]["LocalSourceLibraryItem"][];
+        };
         /**
          * LogEntryResponse
          * @description A log entry in the health check response
@@ -7309,59 +7312,6 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
-        /** ShelfItem */
-        ShelfItem: {
-            /** Item Db Id */
-            item_db_id: number;
-            /** Item Id */
-            item_id: string;
-            /** Title */
-            title: string;
-            /** Cover Url */
-            cover_url?: string | null;
-            cover?: components["schemas"]["CoverResource"] | null;
-            /** Summary */
-            summary?: string | null;
-            /** Item Type */
-            item_type: string;
-            /** Published At */
-            published_at?: string | null;
-            /** Updated At */
-            updated_at?: string | null;
-            /** Mode Capabilities */
-            mode_capabilities?: {
-                [key: string]: components["schemas"]["ModeCapabilityState"];
-            };
-            /** Resources */
-            resources?: {
-                [key: string]: components["schemas"]["ShelfResourceItem"][];
-            };
-        };
-        /** ShelfResourceItem */
-        ShelfResourceItem: {
-            /** Resource Id */
-            resource_id: string;
-            /** Kind */
-            kind: string;
-            /** Mime */
-            mime?: string | null;
-            /** Size Bytes */
-            size_bytes?: number | null;
-            /** Checksum */
-            checksum?: string | null;
-            /** Download Url */
-            download_url?: string | null;
-        };
-        /** ShelfResponse */
-        ShelfResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            /** Items */
-            items?: components["schemas"]["ShelfItem"][];
-        };
         /** SimplifyRequest */
         SimplifyRequest: {
             /** Sentence */
@@ -7612,91 +7562,6 @@ export interface components {
         SubscribeRequest: {
             /** Rss Url */
             rss_url: string;
-        };
-        /** SubscriptionCreateRequest */
-        SubscriptionCreateRequest: {
-            /** Source Id */
-            source_id: string;
-        };
-        /** SubscriptionCreateResponse */
-        SubscriptionCreateResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            subscription: components["schemas"]["SubscriptionInfo"];
-        };
-        /** SubscriptionInfo */
-        SubscriptionInfo: {
-            /** Subscription Id */
-            subscription_id: number;
-            /** Source Id */
-            source_id: string;
-            /** Status */
-            status: string;
-            /**
-             * Pinned
-             * @default false
-             */
-            pinned: boolean;
-            /** Last Opened At */
-            last_opened_at?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /** SubscriptionListItem */
-        SubscriptionListItem: {
-            /** Subscription Id */
-            subscription_id: number;
-            /** Source Id */
-            source_id: string;
-            /** Status */
-            status: string;
-            /**
-             * Pinned
-             * @default false
-             */
-            pinned: boolean;
-            /** Last Opened At */
-            last_opened_at?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-            source_type: components["schemas"]["DiscoverSourceType"];
-            /** Title */
-            title: string;
-            /** Cover Url */
-            cover_url?: string | null;
-            /** Summary */
-            summary?: string | null;
-            /** Supports */
-            supports?: components["schemas"]["LearningMode"][];
-        };
-        /** SubscriptionListResponse */
-        SubscriptionListResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            /** Items */
-            items?: components["schemas"]["SubscriptionListItem"][];
         };
         /** SweepPayload */
         SweepPayload: {
@@ -11348,6 +11213,26 @@ export interface operations {
             };
         };
     };
+    get_local_source_library_api_content_local_source_library_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalSourceLibraryResponse"];
+                };
+            };
+        };
+    };
     discover_source_detail_api_discover_sources__source_id__get: {
         parameters: {
             query?: never;
@@ -11366,169 +11251,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscoverSourceDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_subscriptions_api_subscriptions_get: {
-        parameters: {
-            query?: {
-                source_type?: components["schemas"]["DiscoverSourceType"] | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubscriptionListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_subscription_api_subscriptions_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubscriptionCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubscriptionCreateResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_subscription_api_subscriptions__subscription_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                subscription_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_subscription_shelf_api_subscriptions__subscription_id__shelf_get: {
-        parameters: {
-            query?: {
-                include_cover?: boolean;
-            };
-            header?: never;
-            path: {
-                subscription_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShelfResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    refresh_subscription_shelf_api_subscriptions__subscription_id__refresh_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                subscription_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
                 };
             };
             /** @description Validation Error */

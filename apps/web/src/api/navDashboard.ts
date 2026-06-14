@@ -1,9 +1,5 @@
 import { apiGet } from "./auth";
 
-export const getSubscriptions = async () => {
-  return apiGet("/api/subscriptions");
-};
-
 export const getDownloads = async () => {
   return apiGet("/api/downloads");
 };
@@ -35,19 +31,6 @@ export const getSourceSummary = async (options?: {
 
 export const getPodcastFeeds = async () => {
   return apiGet("/api/podcast/feeds");
-};
-
-export const getSubscriptionShelf = async (
-  subscriptionId: number,
-  options?: { includeCover?: boolean },
-) => {
-  const query =
-    options?.includeCover === true
-      ? "?include_cover=true"
-      : options?.includeCover === false
-        ? "?include_cover=false"
-        : "";
-  return apiGet(`/api/subscriptions/${subscriptionId}/shelf${query}`);
 };
 
 export const getEpubUnitsWithStatus = async (bookId: string) => {

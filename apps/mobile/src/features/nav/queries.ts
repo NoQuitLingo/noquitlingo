@@ -5,9 +5,7 @@ import {
   sourcesApi,
   type PodcastFeed,
   type SourceDownloadItem,
-  type SourceShelfItem,
   type SourceSummaryResponse,
-  type SourceSubscriptionItem,
 } from "@lumoralingo/api";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { CollectionId } from "./navTypes";
@@ -68,9 +66,7 @@ type ComicCatalogResponse = {
 };
 
 export type MobileNavSourceData = {
-  subscriptions: SourceSubscriptionItem[];
   downloads: SourceDownloadItem[];
-  shelfBySubscription: Record<number, SourceShelfItem[]>;
   podcastFeeds: PodcastFeed[];
   epubCoverByItemId: Record<string, string>;
   epubCatalogMetaByItemId: Record<
@@ -107,9 +103,7 @@ export const mobileNavQueryKeys = {
 const PENDING_NAV_SCOPE_KEY = "pending-scope";
 
 const emptyMobileNavSourceData = (): MobileNavSourceData => ({
-  subscriptions: [],
   downloads: [],
-  shelfBySubscription: {},
   podcastFeeds: [],
   epubCoverByItemId: {},
   epubCatalogMetaByItemId: {},

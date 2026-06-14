@@ -14,7 +14,6 @@ from app.models.orm import (
     ContentSource,
     DownloadRecord,
     SourceItem,
-    UserSourceSubscription,
 )
 from app.services.content.reading import remote_reading_cover_cache_service
 from app.services.content.subscription import source_summary_service
@@ -258,13 +257,6 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     )
     db_session.add_all([reading_source, audiobook_source, visual_source])
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="u1",
-            source_db_id=reading_source.id,
-            status="active",
-        )
-    )
     reading_item = SourceItem(
         source_db_id=reading_source.id,
         item_id="summary.epub",
@@ -387,20 +379,6 @@ async def test_content_source_summary_can_build_one_collection_only(db_session, 
     )
     db_session.add_all([reading_source, audiobook_source])
     await db_session.flush()
-    db_session.add_all(
-        [
-            UserSourceSubscription(
-                user_id="u1",
-                source_db_id=reading_source.id,
-                status="active",
-            ),
-            UserSourceSubscription(
-                user_id="u1",
-                source_db_id=audiobook_source.id,
-                status="active",
-            ),
-        ]
-    )
     reading_item = SourceItem(
         source_db_id=reading_source.id,
         item_id="summary-reading.epub",
@@ -442,6 +420,55 @@ async def test_content_source_summary_can_build_one_collection_only(db_session, 
 
 
 @pytest.mark.asyncio
+async def test_content_source_summary_omits_remote_audiobook_sources(db_session):
+    local_source = ContentSource(
+        source_id="builtin:audiobook:local",
+        source_type="audiobook",
+        title="Local Audiobook Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    remote_source = ContentSource(
+        source_id="audiobook:remote",
+        source_type="audiobook",
+        title="Remote Audiobook",
+        detail_json={"provider": "builtin"},
+        status="active",
+    )
+    db_session.add_all([local_source, remote_source])
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="local-audio",
+                title="Local Audio",
+                item_type="audiobook_book",
+                status="active",
+            ),
+            SourceItem(
+                source_db_id=remote_source.id,
+                item_id="remote-audio",
+                title="Remote Audio",
+                item_type="audiobook_book",
+                status="active",
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="audiobook",
+    )
+
+    assert response.collections["audiobook"].count == 1
+    assert response.collections["audiobook"].previews[0].item_id == "local-audio"
+
+
+@pytest.mark.asyncio
 async def test_content_source_summary_marks_failed_local_conversion_preview(db_session):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
@@ -452,13 +479,6 @@ async def test_content_source_summary_marks_failed_local_conversion_preview(db_s
     )
     db_session.add(reading_source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="u1",
-            source_db_id=reading_source.id,
-            status="active",
-        )
-    )
     db_session.add(
         SourceItem(
             source_db_id=reading_source.id,
@@ -506,13 +526,6 @@ async def test_content_source_summary_exposes_local_book_thumbnail_url(db_sessio
     db_session.add(reading_source)
     await db_session.flush()
     db_session.add(
-        UserSourceSubscription(
-            user_id="u1",
-            source_db_id=reading_source.id,
-            status="active",
-        )
-    )
-    db_session.add(
         SourceItem(
             source_db_id=reading_source.id,
             item_id="local-book-thumb",
@@ -551,6 +564,92 @@ async def test_content_source_summary_exposes_local_book_thumbnail_url(db_sessio
 
 
 @pytest.mark.asyncio
+async def test_local_source_library_returns_only_builtin_local_sources(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        summary="Local books",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    remote_source = ContentSource(
+        source_id="remote-reading",
+        source_type="reading",
+        title="Remote Reading",
+        detail_json={"provider": "builtin"},
+        status="active",
+    )
+    db_session.add_all([local_source, remote_source])
+    await db_session.flush()
+    local_item = SourceItem(
+        source_db_id=local_source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        status="active",
+        cover_url="/local-cover.jpg",
+        capabilities_json={"reading": "native", "sentence_study": "native"},
+        resources_json={"native": [{"download_url": "/local-book.epub"}]},
+    )
+    remote_item = SourceItem(
+        source_db_id=remote_source.id,
+        item_id="remote-book",
+        title="Remote Book",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+    )
+    db_session.add_all([local_item, remote_item])
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(db_session)
+
+    assert [source.source_id for source in response.sources] == ["builtin:reading:local"]
+    assert response.sources[0].items[0].item_db_id == local_item.id
+    assert response.sources[0].items[0].item_id == "local-book"
+    assert response.sources[0].items[0].mode_capabilities == {
+        "reading": "native",
+        "sentence_study": "native",
+    }
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_filters_non_mode_capability_flags(db_session):
+    local_source = ContentSource(
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        title="Local Comic Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=local_source.id,
+            item_id="comic-book",
+            title="Comic Book",
+            item_type="comic_book",
+            status="active",
+            capabilities_json={
+                "has_catalog": True,
+                "has_images": True,
+                "supports_sentence_study": False,
+                "reading": "unsupported",
+            },
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(db_session)
+
+    assert response.sources[0].items[0].mode_capabilities == {
+        "reading": "unsupported"
+    }
+
+
+@pytest.mark.asyncio
 async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_metadata(
     db_session,
 ):
@@ -563,13 +662,6 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
     )
     db_session.add(reading_source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="u_inline",
-            source_db_id=reading_source.id,
-            status="active",
-        )
-    )
     item = SourceItem(
         source_db_id=reading_source.id,
         item_id="remote-inline.epub",
@@ -623,13 +715,6 @@ async def test_content_source_summary_backfills_inline_cover_thumbnail_metadata(
     )
     db_session.add(reading_source)
     await db_session.flush()
-    db_session.add(
-        UserSourceSubscription(
-            user_id="u_inline_backfill",
-            source_db_id=reading_source.id,
-            status="active",
-        )
-    )
     item = SourceItem(
         source_db_id=reading_source.id,
         item_id="remote-inline-backfill.epub",

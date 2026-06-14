@@ -7,9 +7,6 @@ const apiMocks = vi.hoisted(() => ({
   },
   sourcesApi: {
     getSourceSummary: vi.fn(),
-    getShelf: vi.fn(),
-    listDownloads: vi.fn(),
-    listSubscriptions: vi.fn(),
   },
 }));
 
@@ -75,12 +72,6 @@ describe("mobile nav query keys", () => {
       }
       return new Promise(() => undefined);
     });
-    apiMocks.sourcesApi.listSubscriptions.mockImplementation(
-      () => new Promise(() => undefined),
-    );
-    apiMocks.sourcesApi.listDownloads.mockImplementation(
-      () => new Promise(() => undefined),
-    );
     apiMocks.podcastApi.getSubscriptions.mockImplementation(
       () => new Promise(() => undefined),
     );
@@ -88,8 +79,6 @@ describe("mobile nav query keys", () => {
     await expect(fetchContinue!()).resolves.toEqual([continueItem]);
     expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
     expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/continue");
-    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
-    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
@@ -110,20 +99,12 @@ describe("mobile nav query keys", () => {
       },
     };
     apiMocks.sourcesApi.getSourceSummary.mockResolvedValue(summary);
-    apiMocks.sourcesApi.listSubscriptions.mockImplementation(
-      () => new Promise(() => undefined),
-    );
-    apiMocks.sourcesApi.listDownloads.mockImplementation(
-      () => new Promise(() => undefined),
-    );
     apiMocks.podcastApi.getSubscriptions.mockImplementation(
       () => new Promise(() => undefined),
     );
 
     await expect(fetchSummary!()).resolves.toBe(summary);
     expect(apiMocks.sourcesApi.getSourceSummary).toHaveBeenCalledTimes(1);
-    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
-    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
@@ -169,9 +150,6 @@ describe("mobile nav query keys", () => {
         },
       },
     });
-    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
-    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
-    expect(apiMocks.sourcesApi.getShelf).not.toHaveBeenCalled();
     expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
       "/api/content/catalog/comic",
     );
@@ -210,9 +188,6 @@ describe("mobile nav query keys", () => {
       collection: "reading",
       previewLimit: 5000,
     });
-    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
-    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
-    expect(apiMocks.sourcesApi.getShelf).not.toHaveBeenCalled();
     expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/epub");
     expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
       "/api/content/catalog/comic",
@@ -232,9 +207,6 @@ describe("mobile nav query keys", () => {
       navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
     ).resolves.toMatchObject({ comicCatalogItems: [{ id: "comic-id" }] });
 
-    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
-    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
-    expect(apiMocks.sourcesApi.getShelf).not.toHaveBeenCalled();
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
     expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
   });

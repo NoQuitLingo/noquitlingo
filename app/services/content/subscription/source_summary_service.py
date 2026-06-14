@@ -6,12 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import AsyncSessionLocal
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
+    LocalSourceLibraryItem,
+    LocalSourceLibraryResponse,
+    LocalSourceLibrarySource,
     SourceCollectionPreviewItem,
     SourceCollectionSummary,
 )
-from app.models.orm import ContentIndexState, SourceItem
+from app.models.orm import ContentIndexState, ContentSource, DownloadRecord, SourceItem
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
+    build_shelf_cover_resource,
 )
 from app.services.content.reading.remote_reading_cover_repair_service import (
     ensure_remote_reading_cover_resource,
@@ -30,6 +34,11 @@ SOURCE_SUMMARY_INDEX_SCOPES = {
     "audiobook": ("audiobook",),
     "visual-reading": ("visual-reading",),
 }
+LOCAL_SOURCE_IDS = (
+    "builtin:reading:local",
+    "builtin:visual-reading:local",
+    "builtin:audiobook:local",
+)
 
 
 def _empty_collections() -> dict[str, SourceCollectionSummary]:
@@ -78,10 +87,104 @@ async def _source_items_by_source_db_id(
     }
 
 
+async def _active_sources_by_collection(
+    db: AsyncSession,
+    target_collections: set[str],
+) -> list[ContentSource]:
+    source_types = [
+        source_type
+        for source_type in target_collections
+        if source_type in {"reading", "audiobook", "visual-reading"}
+    ]
+    if not source_types:
+        return []
+    result = await db.execute(
+        select(ContentSource)
+        .where(ContentSource.source_type.in_(source_types))
+        .where(ContentSource.status == "active")
+        .order_by(ContentSource.updated_at.desc(), ContentSource.id.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def get_local_source_library(db: AsyncSession) -> LocalSourceLibraryResponse:
+    result = await db.execute(
+        select(ContentSource)
+        .where(ContentSource.source_id.in_(LOCAL_SOURCE_IDS))
+        .where(ContentSource.status == "active")
+        .order_by(ContentSource.source_id)
+    )
+    sources = [
+        source
+        for source in result.scalars().all()
+        if source_subscription_service._is_builtin_local_source(source)
+    ]
+    item_groups = await _source_items_by_source_db_id(db, [source.id for source in sources])
+
+    order = {source_id: index for index, source_id in enumerate(LOCAL_SOURCE_IDS)}
+    response_sources: list[LocalSourceLibrarySource] = []
+    for source in sorted(sources, key=lambda item: order.get(item.source_id, 999)):
+        library_items: list[LocalSourceLibraryItem] = []
+        for item in item_groups.get(source.id, []):
+            detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+            published_at = detail.get("published_at") if isinstance(detail.get("published_at"), str) else None
+            library_items.append(
+                LocalSourceLibraryItem(
+                    item_db_id=item.id,
+                    item_id=item.item_id,
+                    title=_safe_title(item.title, "Untitled"),
+                    item_type=item.item_type,
+                    cover_url=build_payload_cover_url(item),
+                    cover=build_shelf_cover_resource(item, include_cover=True),
+                    summary=item.summary,
+                    mode_capabilities=_local_library_mode_capabilities(
+                        item.capabilities_json
+                    ),
+                    resources=(
+                        dict(item.resources_json)
+                        if isinstance(item.resources_json, dict)
+                        else {}
+                    ),
+                    published_at=published_at,
+                    updated_at=item.updated_at,
+                )
+            )
+        response_sources.append(
+            LocalSourceLibrarySource(
+                source_db_id=source.id,
+                source_id=source.source_id,
+                source_type=source.source_type,
+                title=_safe_title(source.title, "Local Source"),
+                summary=source.summary,
+                cover_url=source.cover_url,
+                items=library_items,
+            )
+        )
+
+    return LocalSourceLibraryResponse(sources=response_sources)
+
+
+async def _completed_download_item_ids(db: AsyncSession, user_id: str) -> set[int]:
+    result = await db.execute(
+        select(DownloadRecord.item_db_id)
+        .where(DownloadRecord.user_id == user_id)
+        .where(DownloadRecord.storage_backend == "server_fs")
+        .where(DownloadRecord.status == "completed")
+    )
+    return {int(value) for value in result.scalars().all() if value is not None}
+
+
 def _safe_title(value: Any, fallback: str) -> str:
     if isinstance(value, str) and value.strip():
         return value.strip()
     return fallback
+
+
+def _local_library_mode_capabilities(raw: Any) -> dict[str, str]:
+    capabilities = source_subscription_service.parse_mode_capabilities(
+        raw if isinstance(raw, dict) else None
+    )
+    return {mode.value: state.value for mode, state in capabilities.items()}
 
 
 def _failed_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | None:
@@ -242,37 +345,23 @@ async def _build_content_source_summary(
 
     target_collections = {collection} if collection else set(COLLECTION_IDS)
     collections = _empty_collections()
-    subscription_rows = await source_subscription_service.list_user_subscriptions(
-        db, user_id=user_id
-    )
-    subscription_rows = [
-        (subscription, source)
-        for subscription, source in subscription_rows
-        if source.source_type in target_collections
-    ]
-    source_db_ids = [source.id for _, source in subscription_rows]
+    sources = await _active_sources_by_collection(db, target_collections)
+    source_db_ids = [source.id for source in sources]
     item_groups = await _source_items_by_source_db_id(db, source_db_ids)
 
     completed_download_item_ids: set[int] = set()
     if "reading" in target_collections:
-        downloads = await source_subscription_service.list_download_records(
-            db, user_id=user_id
-        )
-        completed_download_item_ids = {
-            item.item_db_id for item in downloads if item.status == "completed"
-        }
+        completed_download_item_ids = await _completed_download_item_ids(db, user_id)
 
     seen_reading_item_ids: set[str] = set()
     cover_repaired = False
 
-    for subscription, source in subscription_rows:
+    for source in sources:
         source_type = source.source_type
         items = item_groups.get(source.id, [])
+        is_builtin_local = source_subscription_service._is_builtin_local_source(source)
 
         if source_type == "reading":
-            is_builtin_local = source.source_id.startswith(
-                source_subscription_service.BUILTIN_SOURCE_PREFIX
-            )
             for item in items:
                 if item.item_id in seen_reading_item_ids:
                     continue
@@ -293,7 +382,7 @@ async def _build_content_source_summary(
                     cover_repaired = cover_repaired or repaired
                     collections["reading"].previews.append(
                         SourceCollectionPreviewItem(
-                            id=f"epub:{subscription.id}:{item.item_id}",
+                            id=f"epub:{item.item_id}",
                             source_type="epub",
                             item_id=item.item_id,
                             title=_safe_title(item.title, "Untitled"),
@@ -309,12 +398,14 @@ async def _build_content_source_summary(
                     )
 
         if source_type == "audiobook":
+            if not is_builtin_local:
+                continue
             for item in items:
                 collections["audiobook"].count += 1
                 if _preview_limit(collections["audiobook"].previews, preview_limit):
                     collections["audiobook"].previews.append(
                         SourceCollectionPreviewItem(
-                            id=f"audiobook:{subscription.id}:{item.item_id}",
+                            id=f"audiobook:{item.item_id}",
                             source_type="audiobook",
                             item_id=item.item_id,
                             title=_safe_title(item.title, "Untitled"),
@@ -326,6 +417,8 @@ async def _build_content_source_summary(
                     )
 
         if source_type == "visual-reading":
+            if not is_builtin_local:
+                continue
             for item in items:
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}
                 problem = _visual_reading_item_problem(detail) or {}
