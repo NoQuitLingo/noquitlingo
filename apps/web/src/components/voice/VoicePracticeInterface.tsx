@@ -107,7 +107,7 @@ function createSessionId() {
   return `session-${Date.now()}`;
 }
 
-const NegotiationInterface = () => {
+const VoicePracticeInterface = () => {
   const [sessionId, setSessionId] = useState(createSessionId);
   const [currentText, setCurrentText] = useState(
     "The ubiquity of smartphones has changed how we communicate.",
@@ -210,8 +210,8 @@ const NegotiationInterface = () => {
     customIndices: CustomIndices | null = null,
   ) => {
     let url = selectedBook
-      ? `/api/negotiation/next-content?book=${selectedBook}`
-      : "/api/negotiation/next-content";
+      ? `/api/voice-practice/next-content?book=${selectedBook}`
+      : "/api/voice-practice/next-content";
 
     if (selectedBook && bookRange.start !== null) {
       const separator = url.includes("?") ? "&" : "?";
@@ -360,7 +360,7 @@ const NegotiationInterface = () => {
       }
 
       const data = (await apiPost(
-        "/api/negotiation/interact",
+        "/api/voice-practice/interact",
         requestBody,
       )) as InteractionResponse;
       handleResponse(data);
@@ -586,7 +586,7 @@ const NegotiationInterface = () => {
 
     setIsContextLoading(true);
     try {
-      const data = await apiPost("/api/negotiation/context", {
+      const data = await apiPost("/api/voice-practice/context", {
         word: word,
         definition: def,
         target_sentence: sentence,
@@ -602,7 +602,7 @@ const NegotiationInterface = () => {
   const fetchWordExamples = async (word: string) => {
     try {
       const data = (await apiGet(
-        `/api/negotiation/word-examples?word=${encodeURIComponent(word)}`,
+        `/api/voice-practice/word-examples?word=${encodeURIComponent(word)}`,
       )) as WordExampleSet;
       setWordExamples(data);
       setCurrentSenseIndex(0);
@@ -844,7 +844,7 @@ const NegotiationInterface = () => {
         try {
           const wordToLookup = highlightedWords[0];
           const data = await apiGet(
-            `/api/negotiation/word-examples?word=${encodeURIComponent(wordToLookup)}`,
+            `/api/voice-practice/word-examples?word=${encodeURIComponent(wordToLookup)}`,
           );
           if (data.entries && data.entries.length > 0) {
             const firstDef = data.entries[0].senses[0]?.definition || "";
@@ -1274,4 +1274,4 @@ const NegotiationInterface = () => {
   );
 };
 
-export default NegotiationInterface;
+export default VoicePracticeInterface;

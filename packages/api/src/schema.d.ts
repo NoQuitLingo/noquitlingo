@@ -3483,7 +3483,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/negotiation/interact": {
+    "/api/voice-practice/interact": {
         parameters: {
             query?: never;
             header?: never;
@@ -3494,17 +3494,17 @@ export interface paths {
         put?: never;
         /**
          * Interact
-         * @description Handle user interaction in the Recursive Negotiation Loop.
+         * @description Handle user interaction in the recursive voice practice loop.
          *     User sends intention (CONTINUE / HUH), and Server returns the next step and audio.
          */
-        post: operations["interact_api_negotiation_interact_post"];
+        post: operations["interact_api_voice_practice_interact_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/negotiation/next-content": {
+    "/api/voice-practice/next-content": {
         parameters: {
             query?: never;
             header?: never;
@@ -3529,7 +3529,7 @@ export interface paths {
          *     Returns:
          *         FeedContent with a real dictionary example.
          */
-        get: operations["get_next_content_api_negotiation_next_content_get"];
+        get: operations["get_next_content_api_voice_practice_next_content_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3538,7 +3538,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/negotiation/difficult-words": {
+    "/api/voice-practice/difficult-words": {
         parameters: {
             query?: never;
             header?: never;
@@ -3552,7 +3552,7 @@ export interface paths {
          *     Returns:
          *         List of words sorted by difficulty score.
          */
-        get: operations["get_difficult_words_api_negotiation_difficult_words_get"];
+        get: operations["get_difficult_words_api_voice_practice_difficult_words_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3561,7 +3561,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/negotiation/word-examples": {
+    "/api/voice-practice/word-examples": {
         parameters: {
             query?: never;
             header?: never;
@@ -3578,7 +3578,7 @@ export interface paths {
          *     Returns:
          *         WordExampleSet with all senses and examples.
          */
-        get: operations["get_word_examples_api_negotiation_word_examples_get"];
+        get: operations["get_word_examples_api_voice_practice_word_examples_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3587,7 +3587,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/negotiation/context": {
+    "/api/voice-practice/context": {
         parameters: {
             query?: never;
             header?: never;
@@ -3600,7 +3600,7 @@ export interface paths {
          * Generate Context
          * @description Generate a micro-scenario for a given word/example.
          */
-        post: operations["generate_context_api_negotiation_context_post"];
+        post: operations["generate_context_api_voice_practice_context_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6393,95 +6393,6 @@ export interface components {
          * @enum {string}
          */
         ModeCapabilityState: "native" | "derivable" | "unsupported";
-        /**
-         * NegotiationContext
-         * @description The context of what is being negotiated.
-         */
-        NegotiationContext: {
-            /**
-             * Target Content
-             * @description The sentence or word being discussed
-             */
-            target_content: string;
-            /**
-             * Source Type
-             * @description dictionary, rss, podcast, story
-             */
-            source_type: string;
-            /**
-             * Metadata
-             * @description Extra metadata like original article ID, etc.
-             */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Focus Words
-             * @description Specific words identified as difficult
-             */
-            focus_words?: string[];
-            /**
-             * Definition
-             * @description The dictionary definition of the word/sense
-             */
-            definition?: string | null;
-            /**
-             * Part Of Speech
-             * @description The POS tag (e.g. verb, noun)
-             */
-            part_of_speech?: string | null;
-            /**
-             * Translation Hint
-             * @description The existing translation for reference
-             */
-            translation_hint?: string | null;
-        };
-        /**
-         * NegotiationRequest
-         * @description Request from the UI/Voice Layer.
-         */
-        NegotiationRequest: {
-            /** Session Id */
-            session_id: string;
-            user_intention: components["schemas"]["UserIntention"];
-            context?: components["schemas"]["NegotiationContext"] | null;
-            /** User Audio Transcript */
-            user_audio_transcript?: string | null;
-        };
-        /**
-         * NegotiationResponse
-         * @description Response to the UI/Voice Layer.
-         */
-        NegotiationResponse: {
-            /**
-             * Audio Text
-             * @description The text to be spoken by TTS
-             */
-            audio_text: string;
-            /**
-             * Display Text
-             * @description Text to be shown (if user requested scaffold)
-             */
-            display_text?: string | null;
-            next_step: components["schemas"]["NegotiationStep"];
-            /**
-             * Should Listen
-             * @description Whether to open mic after speaking
-             * @default true
-             */
-            should_listen: boolean;
-            /**
-             * Visual Aids
-             * @description Images or diagrams if available
-             */
-            visual_aids?: string[];
-        };
-        /**
-         * NegotiationStep
-         * @description The current step in the recursive negotiation loop.
-         * @enum {string}
-         */
-        NegotiationStep: "original" | "explain_en" | "explain_cn" | "verify";
         /** OPMLImportResult */
         OPMLImportResult: {
             /** Total */
@@ -7613,20 +7524,6 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** SourceSummary */
-        SourceSummary: {
-            /** Source Id */
-            source_id: string;
-            source_type: components["schemas"]["DiscoverSourceType"];
-            /** Title */
-            title: string;
-            /** Cover Url */
-            cover_url?: string | null;
-            /** Summary */
-            summary?: string | null;
-            /** Supports */
-            supports?: components["schemas"]["LearningMode"][];
-        };
         /** StartContentReviewSessionResponse */
         StartContentReviewSessionResponse: {
             /** Review Session Id */
@@ -8225,6 +8122,95 @@ export interface components {
             /** Context Sentence */
             context_sentence?: string | null;
         };
+        /**
+         * VoicePracticeContext
+         * @description The context of the current voice practice item.
+         */
+        VoicePracticeContext: {
+            /**
+             * Target Content
+             * @description The sentence or word being discussed
+             */
+            target_content: string;
+            /**
+             * Source Type
+             * @description dictionary, rss, podcast, story
+             */
+            source_type: string;
+            /**
+             * Metadata
+             * @description Extra metadata like original article ID, etc.
+             */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Focus Words
+             * @description Specific words identified as difficult
+             */
+            focus_words?: string[];
+            /**
+             * Definition
+             * @description The dictionary definition of the word/sense
+             */
+            definition?: string | null;
+            /**
+             * Part Of Speech
+             * @description The POS tag (e.g. verb, noun)
+             */
+            part_of_speech?: string | null;
+            /**
+             * Translation Hint
+             * @description The existing translation for reference
+             */
+            translation_hint?: string | null;
+        };
+        /**
+         * VoicePracticeRequest
+         * @description Request from the UI/Voice Layer.
+         */
+        VoicePracticeRequest: {
+            /** Session Id */
+            session_id: string;
+            user_intention: components["schemas"]["UserIntention"];
+            context?: components["schemas"]["VoicePracticeContext"] | null;
+            /** User Audio Transcript */
+            user_audio_transcript?: string | null;
+        };
+        /**
+         * VoicePracticeResponse
+         * @description Response to the UI/Voice Layer.
+         */
+        VoicePracticeResponse: {
+            /**
+             * Audio Text
+             * @description The text to be spoken by TTS
+             */
+            audio_text: string;
+            /**
+             * Display Text
+             * @description Text to be shown (if user requested scaffold)
+             */
+            display_text?: string | null;
+            next_step: components["schemas"]["VoicePracticeStep"];
+            /**
+             * Should Listen
+             * @description Whether to open mic after speaking
+             * @default true
+             */
+            should_listen: boolean;
+            /**
+             * Visual Aids
+             * @description Images or diagrams if available
+             */
+            visual_aids?: string[];
+        };
+        /**
+         * VoicePracticeStep
+         * @description The current step in the recursive voice practice loop.
+         * @enum {string}
+         */
+        VoicePracticeStep: "original" | "explain_en" | "explain_cn" | "verify";
         /** VoiceTokenRequest */
         VoiceTokenRequest: {
             /** Topic */
@@ -14737,7 +14723,7 @@ export interface operations {
             };
         };
     };
-    interact_api_negotiation_interact_post: {
+    interact_api_voice_practice_interact_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -14746,7 +14732,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NegotiationRequest"];
+                "application/json": components["schemas"]["VoicePracticeRequest"];
             };
         };
         responses: {
@@ -14756,7 +14742,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NegotiationResponse"];
+                    "application/json": components["schemas"]["VoicePracticeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -14770,7 +14756,7 @@ export interface operations {
             };
         };
     };
-    get_next_content_api_negotiation_next_content_get: {
+    get_next_content_api_voice_practice_next_content_get: {
         parameters: {
             query?: {
                 word?: string | null;
@@ -14809,7 +14795,7 @@ export interface operations {
             };
         };
     };
-    get_difficult_words_api_negotiation_difficult_words_get: {
+    get_difficult_words_api_voice_practice_difficult_words_get: {
         parameters: {
             query?: {
                 limit?: number;
@@ -14840,7 +14826,7 @@ export interface operations {
             };
         };
     };
-    get_word_examples_api_negotiation_word_examples_get: {
+    get_word_examples_api_voice_practice_word_examples_get: {
         parameters: {
             query: {
                 word: string;
@@ -14871,7 +14857,7 @@ export interface operations {
             };
         };
     };
-    generate_context_api_negotiation_context_post: {
+    generate_context_api_voice_practice_context_post: {
         parameters: {
             query?: never;
             header?: never;

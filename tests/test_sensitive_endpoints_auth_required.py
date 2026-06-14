@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.routers.ai_tools import context_router, images, negotiation
+from app.api.routers.ai_tools import context_router, images, voice_practice
 from app.api.routers.learning import dictionary, sentence_study
 from app.api.routers.voice_interfaces import tts, voice_lab
 from app.core.db import get_db
@@ -19,7 +19,7 @@ def client() -> TestClient:
     app = FastAPI()
     app.include_router(voice_lab.router)
     app.include_router(tts.router)
-    app.include_router(negotiation.router)
+    app.include_router(voice_practice.router)
     app.include_router(sentence_study.router)
     app.include_router(dictionary.router)
     app.include_router(images.router)
@@ -48,8 +48,8 @@ def test_tts_route_requires_auth(client: TestClient):
     assert response.status_code == 401
 
 
-def test_negotiation_word_examples_requires_auth(client: TestClient):
-    response = client.get("/api/negotiation/word-examples", params={"word": "test"})
+def test_voice_practice_word_examples_requires_auth(client: TestClient):
+    response = client.get("/api/voice-practice/word-examples", params={"word": "test"})
     assert response.status_code == 401
 
 

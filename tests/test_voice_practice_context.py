@@ -1,11 +1,11 @@
 import pytest
 from unittest.mock import AsyncMock
-from app.models.ai_tools.negotiation_schemas import NegotiationContext
-from app.services.ai_tools.negotiation_service import NegotiationService
+from app.models.ai_tools.voice_practice_schemas import VoicePracticeContext
+from app.services.ai_tools.voice_practice_service import VoicePracticeService
 
 
 @pytest.mark.asyncio
-async def test_negotiation_context_injection():
+async def test_voice_practice_context_injection():
     """Verify that rich context (definition, POS) is injected into the LLM prompt."""
 
     # 1. Setup Mock LLM
@@ -13,15 +13,15 @@ async def test_negotiation_context_injection():
     mock_llm.chat_complete.return_value = "Mock explanation."
 
     # 2. Setup Service with mocked LLM
-    service = NegotiationService()
+    service = VoicePracticeService()
     # We need to patch the global llm_service it uses, or inject it if possible.
     # checking source, it imports llm_service globally.
     # Let's patch it via monkeypatch.
 
-    from app.services.ai_tools import negotiation_service as ns_module
+    from app.services.ai_tools import voice_practice_service as ns_module
 
     # 3. Create Rich Context
-    context = NegotiationContext(
+    context = VoicePracticeContext(
         target_content="bank",
         source_type="dictionary",
         definition="a financial institution",
@@ -50,16 +50,16 @@ async def test_negotiation_context_injection():
 
 
 @pytest.mark.asyncio
-async def test_negotiation_context_fallback():
+async def test_voice_practice_context_fallback():
     """Verify behavior when context is basic (no extra fields)."""
 
     mock_llm = AsyncMock()
     mock_llm.chat_complete.return_value = "Mock explanation."
 
-    service = NegotiationService()
-    from app.services.ai_tools import negotiation_service as ns_module
+    service = VoicePracticeService()
+    from app.services.ai_tools import voice_practice_service as ns_module
 
-    context = NegotiationContext(target_content="run", source_type="dictionary")
+    context = VoicePracticeContext(target_content="run", source_type="dictionary")
 
     with pytest.MonkeyPatch.context() as m:
         m.setattr(ns_module.llm_service, "chat_complete", mock_llm.chat_complete)

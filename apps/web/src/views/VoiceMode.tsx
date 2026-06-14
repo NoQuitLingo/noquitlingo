@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, Mic } from "lucide-react";
-import NegotiationInterface from "../components/voice/NegotiationInterface";
+import VoicePracticeInterface from "../components/voice/VoicePracticeInterface";
 import { navigateBackOr } from "../utils/navigation";
 
 const VoiceMode = () => {
@@ -29,14 +29,14 @@ const VoiceMode = () => {
             <Mic className="w-4 h-4 text-text-inverse" />
           </div>
           <h1 className="text-lg font-semibold tracking-tight text-text-primary">
-            Voice Mode
+            Voice Practice
           </h1>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-contain custom-scrollbar">
-        <NegotiationInterface />
+        <VoicePracticeInterface />
       </main>
     </div>
   );

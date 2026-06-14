@@ -22,7 +22,7 @@ async def test_context():
             print("Both HTTP and HTTPS failed.")
             return
 
-    url = f"{base_url}/api/negotiation/context"
+    url = f"{base_url}/api/voice-practice/context"
     payload = {
         "word": "decline",
         "definition": "to become smaller, fewer, or less; decrease.",

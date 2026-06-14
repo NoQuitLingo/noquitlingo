@@ -1,5 +1,5 @@
 """
-Voice session tracking API for VoiceMode/NegotiationInterface.
+Voice session tracking API for VoiceMode/VoicePracticeInterface.
 Records voice learning session metrics (time, lookups, interactions).
 """
 

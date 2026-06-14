@@ -3,8 +3,8 @@ from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 
 
-class NegotiationStep(str, Enum):
-    """The current step in the recursive negotiation loop."""
+class VoicePracticeStep(str, Enum):
+    """The current step in the recursive voice practice loop."""
 
     ORIGINAL = "original"  # The original i+2 content
     EXPLAIN_EN = "explain_en"  # L2 Explanation (i+1 simplification)
@@ -20,8 +20,8 @@ class UserIntention(str, Enum):
     ABORT = "abort"  # "Stop"
 
 
-class NegotiationContext(BaseModel):
-    """The context of what is being negotiated."""
+class VoicePracticeContext(BaseModel):
+    """The context of the current voice practice item."""
 
     target_content: str = Field(..., description="The sentence or word being discussed")
     source_type: str = Field(..., description="dictionary, rss, podcast, story")
@@ -43,36 +43,36 @@ class NegotiationContext(BaseModel):
     )
 
 
-class NegotiationSessionState(BaseModel):
-    """The transient state of the current negotiation loop."""
+class VoicePracticeSessionState(BaseModel):
+    """The transient state of the current voice practice loop."""
 
     session_id: str
-    current_step: NegotiationStep = NegotiationStep.ORIGINAL
+    current_step: VoicePracticeStep = VoicePracticeStep.ORIGINAL
     history: List[Dict[str, Any]] = Field(
-        default_factory=list, description="History of this specific negotiation loop"
+        default_factory=list, description="History of this specific voice practice loop"
     )
     attempt_count: int = 0
 
 
-class NegotiationRequest(BaseModel):
+class VoicePracticeRequest(BaseModel):
     """Request from the UI/Voice Layer."""
 
     session_id: str
     user_intention: UserIntention
-    context: Optional[NegotiationContext] = (
+    context: Optional[VoicePracticeContext] = (
         None  # Required for start, optional for continue
     )
     user_audio_transcript: Optional[str] = None  # If user spoke something specific
 
 
-class NegotiationResponse(BaseModel):
+class VoicePracticeResponse(BaseModel):
     """Response to the UI/Voice Layer."""
 
     audio_text: str = Field(..., description="The text to be spoken by TTS")
     display_text: Optional[str] = Field(
         None, description="Text to be shown (if user requested scaffold)"
     )
-    next_step: NegotiationStep
+    next_step: VoicePracticeStep
     should_listen: bool = Field(True, description="Whether to open mic after speaking")
     visual_aids: List[str] = Field(
         default_factory=list, description="Images or diagrams if available"

@@ -10155,19 +10155,19 @@
         }
       }
     },
-    "/api/negotiation/interact": {
+    "/api/voice-practice/interact": {
       "post": {
         "tags": [
-          "negotiation"
+          "voice-practice"
         ],
         "summary": "Interact",
-        "description": "Handle user interaction in the Recursive Negotiation Loop.\nUser sends intention (CONTINUE / HUH), and Server returns the next step and audio.",
-        "operationId": "interact_api_negotiation_interact_post",
+        "description": "Handle user interaction in the recursive voice practice loop.\nUser sends intention (CONTINUE / HUH), and Server returns the next step and audio.",
+        "operationId": "interact_api_voice_practice_interact_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NegotiationRequest"
+                "$ref": "#/components/schemas/VoicePracticeRequest"
               }
             }
           },
@@ -10179,7 +10179,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NegotiationResponse"
+                  "$ref": "#/components/schemas/VoicePracticeResponse"
                 }
               }
             }
@@ -10202,14 +10202,14 @@
         ]
       }
     },
-    "/api/negotiation/next-content": {
+    "/api/voice-practice/next-content": {
       "get": {
         "tags": [
-          "negotiation"
+          "voice-practice"
         ],
         "summary": "Get Next Content",
         "description": "Get the next piece of content from the content feeder.\n\nArgs:\n    word: Optional specific word to look up.\n    book: Optional book code (e.g. 'cet4', 'coca') to select words from.\n    book_start: Optional min sequence number (inclusive)\n    book_end: Optional max sequence number (inclusive)\n    exclude: Optional word to exclude (for SKIP functionality)\n    rss_url: Optional RSS feed URL (for Reading Mode)\n    epub_file: Optional EPUB filename (for EPUB Mode)\n    article_idx: Optional article index for sequential reading\n    sentence_idx: Optional sentence index within article\n\nReturns:\n    FeedContent with a real dictionary example.",
-        "operationId": "get_next_content_api_negotiation_next_content_get",
+        "operationId": "get_next_content_api_voice_practice_next_content_get",
         "security": [
           {
             "OAuth2PasswordBearer": []
@@ -10385,14 +10385,14 @@
         }
       }
     },
-    "/api/negotiation/difficult-words": {
+    "/api/voice-practice/difficult-words": {
       "get": {
         "tags": [
-          "negotiation"
+          "voice-practice"
         ],
         "summary": "Get Difficult Words",
         "description": "Get the user's most difficult words (highest HUH? rate).\n\nReturns:\n    List of words sorted by difficulty score.",
-        "operationId": "get_difficult_words_api_negotiation_difficult_words_get",
+        "operationId": "get_difficult_words_api_voice_practice_difficult_words_get",
         "security": [
           {
             "OAuth2PasswordBearer": []
@@ -10420,7 +10420,7 @@
                   "items": {
                     "$ref": "#/components/schemas/WordProficiencyResponse"
                   },
-                  "title": "Response Get Difficult Words Api Negotiation Difficult Words Get"
+                  "title": "Response Get Difficult Words Api Voice Practice Difficult Words Get"
                 }
               }
             }
@@ -10438,14 +10438,14 @@
         }
       }
     },
-    "/api/negotiation/word-examples": {
+    "/api/voice-practice/word-examples": {
       "get": {
         "tags": [
-          "negotiation"
+          "voice-practice"
         ],
         "summary": "Get Word Examples",
         "description": "Get ALL examples for a word, grouped by sense.\n\nArgs:\n    word: The word to look up.\n\nReturns:\n    WordExampleSet with all senses and examples.",
-        "operationId": "get_word_examples_api_negotiation_word_examples_get",
+        "operationId": "get_word_examples_api_voice_practice_word_examples_get",
         "security": [
           {
             "OAuth2PasswordBearer": []
@@ -10484,14 +10484,14 @@
         }
       }
     },
-    "/api/negotiation/context": {
+    "/api/voice-practice/context": {
       "post": {
         "tags": [
-          "negotiation"
+          "voice-practice"
         ],
         "summary": "Generate Context",
         "description": "Generate a micro-scenario for a given word/example.",
-        "operationId": "generate_context_api_negotiation_context_post",
+        "operationId": "generate_context_api_voice_practice_context_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16862,172 +16862,6 @@
         ],
         "title": "ModeCapabilityState"
       },
-      "NegotiationContext": {
-        "properties": {
-          "target_content": {
-            "type": "string",
-            "title": "Target Content",
-            "description": "The sentence or word being discussed"
-          },
-          "source_type": {
-            "type": "string",
-            "title": "Source Type",
-            "description": "dictionary, rss, podcast, story"
-          },
-          "metadata": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Metadata",
-            "description": "Extra metadata like original article ID, etc."
-          },
-          "focus_words": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Focus Words",
-            "description": "Specific words identified as difficult"
-          },
-          "definition": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Definition",
-            "description": "The dictionary definition of the word/sense"
-          },
-          "part_of_speech": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Part Of Speech",
-            "description": "The POS tag (e.g. verb, noun)"
-          },
-          "translation_hint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Translation Hint",
-            "description": "The existing translation for reference"
-          }
-        },
-        "type": "object",
-        "required": [
-          "target_content",
-          "source_type"
-        ],
-        "title": "NegotiationContext",
-        "description": "The context of what is being negotiated."
-      },
-      "NegotiationRequest": {
-        "properties": {
-          "session_id": {
-            "type": "string",
-            "title": "Session Id"
-          },
-          "user_intention": {
-            "$ref": "#/components/schemas/UserIntention"
-          },
-          "context": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NegotiationContext"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "user_audio_transcript": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Audio Transcript"
-          }
-        },
-        "type": "object",
-        "required": [
-          "session_id",
-          "user_intention"
-        ],
-        "title": "NegotiationRequest",
-        "description": "Request from the UI/Voice Layer."
-      },
-      "NegotiationResponse": {
-        "properties": {
-          "audio_text": {
-            "type": "string",
-            "title": "Audio Text",
-            "description": "The text to be spoken by TTS"
-          },
-          "display_text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Display Text",
-            "description": "Text to be shown (if user requested scaffold)"
-          },
-          "next_step": {
-            "$ref": "#/components/schemas/NegotiationStep"
-          },
-          "should_listen": {
-            "type": "boolean",
-            "title": "Should Listen",
-            "description": "Whether to open mic after speaking",
-            "default": true
-          },
-          "visual_aids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Visual Aids",
-            "description": "Images or diagrams if available"
-          }
-        },
-        "type": "object",
-        "required": [
-          "audio_text",
-          "next_step"
-        ],
-        "title": "NegotiationResponse",
-        "description": "Response to the UI/Voice Layer."
-      },
-      "NegotiationStep": {
-        "type": "string",
-        "enum": [
-          "original",
-          "explain_en",
-          "explain_cn",
-          "verify"
-        ],
-        "title": "NegotiationStep",
-        "description": "The current step in the recursive negotiation loop."
-      },
       "OPMLImportResult": {
         "properties": {
           "total": {
@@ -21437,6 +21271,172 @@
           "word"
         ],
         "title": "VocabularyLogRequest"
+      },
+      "VoicePracticeContext": {
+        "properties": {
+          "target_content": {
+            "type": "string",
+            "title": "Target Content",
+            "description": "The sentence or word being discussed"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type",
+            "description": "dictionary, rss, podcast, story"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata",
+            "description": "Extra metadata like original article ID, etc."
+          },
+          "focus_words": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Focus Words",
+            "description": "Specific words identified as difficult"
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Definition",
+            "description": "The dictionary definition of the word/sense"
+          },
+          "part_of_speech": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Of Speech",
+            "description": "The POS tag (e.g. verb, noun)"
+          },
+          "translation_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Hint",
+            "description": "The existing translation for reference"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_content",
+          "source_type"
+        ],
+        "title": "VoicePracticeContext",
+        "description": "The context of the current voice practice item."
+      },
+      "VoicePracticeRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "user_intention": {
+            "$ref": "#/components/schemas/UserIntention"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoicePracticeContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_audio_transcript": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Audio Transcript"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "user_intention"
+        ],
+        "title": "VoicePracticeRequest",
+        "description": "Request from the UI/Voice Layer."
+      },
+      "VoicePracticeResponse": {
+        "properties": {
+          "audio_text": {
+            "type": "string",
+            "title": "Audio Text",
+            "description": "The text to be spoken by TTS"
+          },
+          "display_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Text",
+            "description": "Text to be shown (if user requested scaffold)"
+          },
+          "next_step": {
+            "$ref": "#/components/schemas/VoicePracticeStep"
+          },
+          "should_listen": {
+            "type": "boolean",
+            "title": "Should Listen",
+            "description": "Whether to open mic after speaking",
+            "default": true
+          },
+          "visual_aids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Visual Aids",
+            "description": "Images or diagrams if available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio_text",
+          "next_step"
+        ],
+        "title": "VoicePracticeResponse",
+        "description": "Response to the UI/Voice Layer."
+      },
+      "VoicePracticeStep": {
+        "type": "string",
+        "enum": [
+          "original",
+          "explain_en",
+          "explain_cn",
+          "verify"
+        ],
+        "title": "VoicePracticeStep",
+        "description": "The current step in the recursive voice practice loop."
       },
       "VoiceTokenRequest": {
         "properties": {

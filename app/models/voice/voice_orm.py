@@ -8,7 +8,7 @@ from app.core.db import Base
 
 class VoiceSession(Base):
     """
-    Tracks voice learning sessions in VoiceMode/NegotiationInterface.
+    Tracks voice learning sessions in VoiceMode/VoicePracticeInterface.
     Similar to ReadingSession but for voice practice.
     """
 

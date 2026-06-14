@@ -24,7 +24,7 @@ def test_sensitive_router_paths_pass_with_auth_dependency():
 from fastapi import APIRouter, Depends
 from app.api.security.auth_deps import require_current_user
 
-router = APIRouter(prefix=\"/api/negotiation\")
+router = APIRouter(prefix=\"/api/voice-practice\")
 
 @router.get(\"/word-examples\")
 async def get_examples(current_user=Depends(require_current_user)):

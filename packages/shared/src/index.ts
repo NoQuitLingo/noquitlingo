@@ -25,7 +25,7 @@ export * from "./hooks/useReviewQueue";
 export * from "./hooks/useArticleList";
 export * from "./hooks/usePerformanceStats";
 export * from "./hooks/usePodcast";
-export * from "./hooks/useNegotiationSession";
+export * from "./hooks/useVoicePracticeSession";
 export * from "./hooks/useSentenceStudy";
 export * from "./hooks/useArticleReader";
 export * from "./hooks/useSentenceExplainer";

@@ -1,7 +1,7 @@
 import pytest
 from fastapi import HTTPException
 
-from app.api.routers.ai_tools import negotiation as router
+from app.api.routers.ai_tools import voice_practice as router
 from app.services.content.core.content_feeder import FeedContent
 
 
@@ -73,7 +73,7 @@ async def test_generate_context_success_and_error(monkeypatch):
         return "scenario"
 
     monkeypatch.setattr(
-        router.negotiation_service,
+        router.voice_practice_service,
         "generate_micro_scenario",
         fake_generate,
     )
@@ -85,7 +85,7 @@ async def test_generate_context_success_and_error(monkeypatch):
     async def boom(**kwargs):
         raise RuntimeError("err")
 
-    monkeypatch.setattr(router.negotiation_service, "generate_micro_scenario", boom)
+    monkeypatch.setattr(router.voice_practice_service, "generate_micro_scenario", boom)
     with pytest.raises(HTTPException) as exc:
         await router.generate_context(req)
     assert exc.value.status_code == 500

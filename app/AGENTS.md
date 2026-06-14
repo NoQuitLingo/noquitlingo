@@ -20,7 +20,7 @@ app/
 |   |   |   |-- context_router.py
 |   |   |   |-- images.py
 |   |   |   |-- inspect.py
-|   |   |   `-- negotiation.py
+|   |   |   `-- voice_practice.py
 |   |   |-- aui/
 |   |   |   |-- __init__.py
 |   |   |   |-- aui_debug.py
@@ -92,7 +92,7 @@ app/
 |   |   |-- __init__.py
 |   |   |-- cache_orm.py
 |   |   |-- context_schemas.py
-|   |   `-- negotiation_schemas.py
+|   |   `-- voice_practice_schemas.py
 |   |-- aui/
 |   |   |-- __init__.py
 |   |   `-- aui_orm.py
@@ -135,7 +135,7 @@ app/
 |   |   |-- agent_functions.py
 |   |   |-- context_service.py
 |   |   |-- image_generation.py
-|   |   `-- negotiation_service.py
+|   |   `-- voice_practice_service.py
 |   |-- aui/
 |   |   |-- demos/
 |   |   |   |-- dashboard.py
@@ -219,7 +219,7 @@ app/
 - `app/api/routers/ai_tools/context_router.py`: 处理该业务域 API 路由。
 - `app/api/routers/ai_tools/images.py`: 处理该业务域 API 路由。
 - `app/api/routers/ai_tools/inspect.py`: 处理该业务域 API 路由。
-- `app/api/routers/ai_tools/negotiation.py`: 处理该业务域 API 路由。
+- `app/api/routers/ai_tools/voice_practice.py`: 处理语音练习 API 路由。
 - `app/api/routers/aui/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/aui/aui_debug.py`: 处理该业务域 API 路由。
 - `app/api/routers/aui/aui_input.py`: 实现 AUI 输入解析。
@@ -281,7 +281,7 @@ app/
 - `app/models/ai_tools/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/ai_tools/cache_orm.py`: 定义缓存数据库实体。
 - `app/models/ai_tools/context_schemas.py`: 定义该子域数据模型。
-- `app/models/ai_tools/negotiation_schemas.py`: 定义该子域数据模型。
+- `app/models/ai_tools/voice_practice_schemas.py`: 定义语音练习数据模型。
 - `app/models/aui/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/aui/aui_orm.py`: 定义 AUI 数据库实体。
 - `app/models/auth/__init__.py`: 声明 Python 包并导出模块入口。
@@ -315,7 +315,7 @@ app/
 - `app/services/ai_tools/agent_functions.py`: 提供 Agent 可调用工具函数。
 - `app/services/ai_tools/context_service.py`: 实现上下文推理服务。
 - `app/services/ai_tools/image_generation.py`: 实现 AI 图片生成服务。
-- `app/services/ai_tools/negotiation_service.py`: 实现谈判场景会话服务。
+- `app/services/ai_tools/voice_practice_service.py`: 实现语音练习会话服务。
 - `app/services/aui/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/aui/aui_events.py`: 定义 AUI 事件协议。
 - `app/services/aui/aui_input.py`: 实现 AUI 输入解析。

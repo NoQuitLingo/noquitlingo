@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback } from "react";
 import { apiGet, apiPost } from "@lumoralingo/api";
 
-export interface NegotiationState {
+export interface VoicePracticeState {
   sessionId: string;
   currentText: string;
   isTextVisible: boolean;
@@ -19,7 +19,7 @@ export interface NegotiationState {
   canGoForward: boolean;
 }
 
-export interface NegotiationActions {
+export interface VoicePracticeActions {
   start: () => Promise<void>;
   interact: (intention: "huh" | "got_it" | "continue") => Promise<void>;
   toggleText: () => void;
@@ -29,10 +29,10 @@ export interface NegotiationActions {
   speak: (text: string, lang?: string) => Promise<void>; // UI implements this
 }
 
-export function useNegotiationSession(
+export function useVoicePracticeSession(
   playAudio: (text: string, lang?: string) => Promise<void>,
 ) {
-  const [state, setState] = useState<NegotiationState>({
+  const [state, setState] = useState<VoicePracticeState>({
     sessionId: `session-${Date.now()}`,
     currentText: "The ubiquity of smartphones has changed how we communicate.",
     isTextVisible: false,
@@ -56,8 +56,8 @@ export function useNegotiationSession(
     async (excludeWord?: string) => {
       try {
         const url = excludeWord
-          ? `/api/negotiation/next-content?exclude=${encodeURIComponent(excludeWord)}`
-          : "/api/negotiation/next-content";
+          ? `/api/voice-practice/next-content?exclude=${encodeURIComponent(excludeWord)}`
+          : "/api/voice-practice/next-content";
 
         const data = await apiGet(url);
         setState((prev) => ({
@@ -89,7 +89,7 @@ export function useNegotiationSession(
 
   const fetchContext = async (word: string, def: string, sentence: string) => {
     try {
-      const data = await apiPost("/api/negotiation/context", {
+      const data = await apiPost("/api/voice-practice/context", {
         word,
         definition: def,
         target_sentence: sentence,
@@ -118,7 +118,7 @@ export function useNegotiationSession(
         };
       }
 
-      const data = await apiPost("/api/negotiation/interact", body);
+      const data = await apiPost("/api/voice-practice/interact", body);
 
       // Update History
       const currentSnap = { ...state };

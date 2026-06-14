@@ -2,13 +2,13 @@ import logging
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
 from pydantic import BaseModel
-from app.models.ai_tools.negotiation_schemas import (
-    NegotiationRequest,
-    NegotiationResponse,
+from app.models.ai_tools.voice_practice_schemas import (
+    VoicePracticeRequest,
+    VoicePracticeResponse,
     ContextRequest,
     ContextResponse,
 )
-from app.services.ai_tools.negotiation_service import negotiation_service
+from app.services.ai_tools.voice_practice_service import voice_practice_service
 from app.services.content.core.content_feeder import content_feeder, FeedContent
 from app.services.learning.proficiency_service import proficiency_service
 from app.core.utils import validate_input
@@ -16,7 +16,7 @@ from app.api.deps.auth import get_current_user_id
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/negotiation", tags=["negotiation"])
+router = APIRouter(prefix="/api/voice-practice", tags=["voice-practice"])
 
 
 class WordProficiencyResponse(BaseModel):
@@ -27,23 +27,23 @@ class WordProficiencyResponse(BaseModel):
     status: str
 
 
-@router.post("/interact", response_model=NegotiationResponse)
+@router.post("/interact", response_model=VoicePracticeResponse)
 async def interact(
-    request: NegotiationRequest, user_id: str = Depends(get_current_user_id)
+    request: VoicePracticeRequest, user_id: str = Depends(get_current_user_id)
 ):
     """
-    Handle user interaction in the Recursive Negotiation Loop.
+    Handle user interaction in the recursive voice practice loop.
     User sends intention (CONTINUE / HUH), and Server returns the next step and audio.
     """
     _ = user_id
     try:
-        response = await negotiation_service.handle_request(request)
+        response = await voice_practice_service.handle_request(request)
         return response
     except HTTPException:
         raise
     except Exception:
         # In production log this
-        logger.exception("Negotiation Error")
+        logger.exception("VoicePractice Error")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
@@ -164,10 +164,10 @@ async def generate_context(
     Generate a micro-scenario for a given word/example.
     """
     _ = user_id
-    from app.models.ai_tools.negotiation_schemas import ContextResponse
+    from app.models.ai_tools.voice_practice_schemas import ContextResponse
 
     try:
-        scenario = await negotiation_service.generate_micro_scenario(
+        scenario = await voice_practice_service.generate_micro_scenario(
             word=request.word,
             definition=request.definition,
             target_sentence=request.target_sentence,

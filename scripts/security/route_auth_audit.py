@@ -12,7 +12,7 @@ SENSITIVE_PREFIXES = [
     "/api/voice-lab",
     "/api/aui",
     "/api/context",
-    "/api/negotiation",
+    "/api/voice-practice",
 ]
 
 EXPLICIT_PUBLIC_EXCEPTIONS = {
