@@ -1,5 +1,5 @@
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
-import { ChevronLeft } from "lucide-react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ChevronLeft, RefreshCw } from "lucide-react-native";
 
 import { styles } from "./SourcesScreen.styles";
 import { colorTokens } from "../../../styles/tokens";
@@ -25,7 +25,8 @@ export function LoadingSourcesCard() {
 
 export function SourcesBackButton({ onPress }: { onPress: () => void }) {
   return (
-    <TouchableOpacity
+    <Pressable
+      accessibilityRole="button"
       onPress={onPress}
       className="self-start mb-4 rounded-full border px-3 py-2 flex-row items-center"
       style={styles.neutralBorderSurface}
@@ -34,19 +35,39 @@ export function SourcesBackButton({ onPress }: { onPress: () => void }) {
       <Text className="ml-1.5 text-text-secondary text-xs font-semibold uppercase tracking-wide">
         Back
       </Text>
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
-export function SourcesPageTitle() {
+export function SourcesPageTitle({
+  isRefreshPending,
+  onRefresh,
+}: {
+  isRefreshPending: boolean;
+  onRefresh: () => void;
+}) {
   return (
-    <View className="mb-5">
-      <Text className="text-4xl font-serif font-bold tracking-tight text-text-primary">
-        Local Library
-      </Text>
-      <Text className="mt-2 text-sm leading-6 text-text-muted">
-        Browse local books, comics, and audiobooks from your content library.
-      </Text>
+    <View className="mb-4 flex-row items-start justify-between gap-3">
+      <View className="flex-1">
+        <Text className="text-3xl font-serif font-bold text-text-primary">
+          Local Library
+        </Text>
+        <Text className="mt-2 text-sm leading-5 text-text-muted">
+          Browse local content.
+        </Text>
+      </View>
+      <Pressable
+        accessibilityLabel="Refresh shelf"
+        accessibilityRole="button"
+        disabled={isRefreshPending}
+        onPress={onRefresh}
+        style={[
+          styles.refreshIconButton,
+          isRefreshPending ? styles.disabledControl : undefined,
+        ]}
+      >
+        <RefreshCw color={colorTokens.text.inverse} size={18} />
+      </Pressable>
     </View>
   );
 }

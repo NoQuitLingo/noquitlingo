@@ -53,7 +53,7 @@ import {
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens, rgbaToken } from "../../src/styles/tokens";
+import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
 
 interface StudyTimeDetailData {
   daily: DailyStudyEntry[];
@@ -67,11 +67,7 @@ const styles = StyleSheet.create({
     borderColor: colorTokens.border.subtle,
   },
   cardShadow: {
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    ...shadowTokens.soft,
   },
   headerBadge: {
     backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),

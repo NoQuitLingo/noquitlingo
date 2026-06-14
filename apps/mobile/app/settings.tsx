@@ -49,7 +49,7 @@ import { mobileRoutes } from "../src/navigation/routes";
 import { DesignSystemSettingsRow } from "../src/features/settings/DesignSystemSettingsRow";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
-import { colorTokens, rgbaToken } from "../src/styles/tokens";
+import { colorTokens, rgbaToken, shadowTokens } from "../src/styles/tokens";
 
 const styles = StyleSheet.create({
   sectionShell: {
@@ -58,11 +58,7 @@ const styles = StyleSheet.create({
     padding: 6,
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    ...shadowTokens.soft,
   },
   rowShell: {
     backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.6),
@@ -80,11 +76,7 @@ const styles = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    ...shadowTokens.soft,
   },
   cacheProgressFill: {
     backgroundColor: colorTokens.text.primary,

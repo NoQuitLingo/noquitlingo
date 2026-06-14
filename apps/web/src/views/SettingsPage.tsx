@@ -42,7 +42,7 @@ const SettingsSection = ({
   icon: Icon,
   children,
 }: SettingsSectionProps) => (
-  <div className="bg-surface-card/95 backdrop-blur-xl border border-border p-4 sm:p-6 md:p-8 rounded-xl sm:rounded-2xl relative overflow-hidden group shadow-xl">
+  <div className="bg-surface-card/95 backdrop-blur-xl border border-border p-4 sm:p-6 md:p-8 rounded-xl sm:rounded-2xl relative overflow-hidden group shadow-card">
     <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-action-primary-bg/0 via-action-primary-bg/30 to-action-primary-bg/0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
     <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
@@ -301,7 +301,7 @@ const Select = ({
           ? createPortal(
               <div
                 ref={menuRef}
-                className="fixed z-[80] rounded-lg border border-border bg-surface-card shadow-lg"
+                className="fixed z-[80] rounded-lg border border-border bg-surface-card shadow-card"
                 style={{
                   top: menuPosition.top,
                   left: menuPosition.left,
@@ -354,7 +354,7 @@ const Select = ({
           onClick={() => onChange(opt)}
           className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
             value === opt
-              ? "bg-action-primary-bg text-text-inverse shadow-lg shadow-action-primary-bg/20"
+              ? "bg-action-primary-bg text-text-inverse shadow-accent"
               : "text-text-muted hover:bg-surface-canvas hover:text-text-primary"
           }`}
         >
@@ -1116,7 +1116,7 @@ const SettingsPage = () => {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="delete-wordbook-title"
-                className="relative w-full max-w-md rounded-2xl border border-border bg-surface-card shadow-2xl"
+                className="relative w-full max-w-md rounded-2xl border border-border bg-surface-card shadow-float"
               >
                 <div className="border-b border-border px-5 py-4">
                   <h3

@@ -42,4 +42,25 @@ describe("generated token integration", () => {
     expect(fallbackSource).toContain("StyleSheet.create");
     expect(generatedFallbackSource).not.toContain("StyleSheet.create");
   });
+
+  it("uses generated RN shadows on source-adjacent card surfaces", () => {
+    const files = [
+      "app/settings.tsx",
+      "app/(tabs)/stats.tsx",
+      "src/features/settings/SettingsStorySurfaces.tsx",
+      "src/features/performance/components/PerformanceWidgets.tsx",
+      "src/features/podcast/PodcastCards.tsx",
+    ];
+
+    for (const file of files) {
+      const source = readProjectFile(file);
+      expect(source).toContain("shadowTokens");
+      expect(source).not.toMatch(/shadowColor:\s*colorTokens\.text\.primary/);
+    }
+
+    const podcastHomeSource = readProjectFile(
+      "src/features/podcast/screens/PodcastHomeScreen.tsx",
+    );
+    expect(podcastHomeSource).not.toContain("shadowSoft");
+  });
 });

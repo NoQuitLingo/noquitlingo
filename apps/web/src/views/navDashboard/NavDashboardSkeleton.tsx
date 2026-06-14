@@ -42,7 +42,7 @@ function ContinueCardSkeleton({ index }: { index: number }) {
   return (
     <div className="flex min-w-[132px] max-w-[132px] flex-col sm:min-w-[170px] sm:max-w-[170px]">
       <div
-        className={`relative aspect-[2/3] overflow-hidden rounded-2xl border border-border bg-gradient-to-br ${toneClass} shadow-xl shadow-text-primary/5 backdrop-blur-xl sm:rounded-[1.7rem]`}
+        className={`relative aspect-[2/3] overflow-hidden rounded-2xl border border-border bg-gradient-to-br ${toneClass} shadow-card backdrop-blur-xl sm:rounded-[1.7rem]`}
       >
         <SkeletonSheen />
         <div className="absolute -right-7 -top-7 h-24 w-24 rounded-full bg-surface-raised/45" />
@@ -69,7 +69,7 @@ function CollectionCardSkeleton({ index }: { index: number }) {
   const toneClass = coverToneClasses[index % coverToneClasses.length];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface-card/95 p-4 shadow-xl shadow-text-primary/5 backdrop-blur-xl sm:rounded-[2rem] sm:p-6">
+    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface-card/95 p-4 shadow-card backdrop-blur-xl sm:rounded-[2rem] sm:p-6">
       <SkeletonSheen />
       <div className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b ${toneClass}`} />
       <div className="relative flex items-center justify-between gap-3 sm:gap-5">
@@ -85,7 +85,7 @@ function CollectionCardSkeleton({ index }: { index: number }) {
           {[0, 1, 2].map((item) => (
             <div
               key={item}
-              className={`h-14 w-10 rounded-lg border border-border-subtle bg-gradient-to-br ${toneClass} shadow-sm`}
+              className={`h-14 w-10 rounded-lg border border-border-subtle bg-gradient-to-br ${toneClass} shadow-soft`}
               style={{ opacity: 1 - item * 0.14, zIndex: 3 - item + index }}
             />
           ))}
@@ -101,7 +101,7 @@ function SourceCardSkeleton({ index }: { index: number }) {
   return (
     <div className="text-left">
       <div
-        className={`relative aspect-[2/3] overflow-hidden rounded-2xl border border-border bg-gradient-to-br ${toneClass} shadow-xl shadow-text-primary/5 backdrop-blur-xl sm:rounded-[1.7rem]`}
+        className={`relative aspect-[2/3] overflow-hidden rounded-2xl border border-border bg-gradient-to-br ${toneClass} shadow-card backdrop-blur-xl sm:rounded-[1.7rem]`}
       >
         <SkeletonSheen />
         <div className="absolute inset-x-[12%] top-[12%] space-y-2 rounded-xl bg-surface-raised/45 p-3 ring-1 ring-border-subtle/45">

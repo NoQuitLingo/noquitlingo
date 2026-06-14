@@ -59,7 +59,7 @@ export function CollectionSourceGrid({
       {loading && !sourcesLoaded ? (
         <renderer.LoadingSkeleton />
       ) : error && !sourcesLoaded ? (
-        <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
+        <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl sm:max-w-md">
           <p className="text-sm font-semibold text-text-primary">
             Sources unavailable
           </p>

@@ -309,7 +309,7 @@ export function VisualReadingCollectionPanel({
 
         if (isEffectivelyFailedOcrJob(job)) {
           return (
-            <div className="absolute inset-x-3 bottom-3 rounded-full bg-status-danger-bg/90 px-2 py-1 text-[11px] font-bold text-status-danger-fg shadow-md backdrop-blur">
+            <div className="absolute inset-x-3 bottom-3 rounded-full bg-status-danger-bg/90 px-2 py-1 text-[11px] font-bold text-status-danger-fg shadow-soft backdrop-blur">
               OCR failed
             </div>
           );
@@ -317,7 +317,7 @@ export function VisualReadingCollectionPanel({
 
         if (job.status === "completed") {
           return (
-            <div className="absolute inset-x-3 bottom-3 flex items-center gap-1 rounded-full bg-status-success-bg/90 px-2 py-1 text-[11px] font-bold text-status-success-fg shadow-md backdrop-blur">
+            <div className="absolute inset-x-3 bottom-3 flex items-center gap-1 rounded-full bg-status-success-bg/90 px-2 py-1 text-[11px] font-bold text-status-success-fg shadow-soft backdrop-blur">
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>OCR ready</span>
             </div>
@@ -328,7 +328,7 @@ export function VisualReadingCollectionPanel({
 
         const progress = Math.max(0, Math.min(100, Math.round(job.progress_percent || 0)));
         return (
-          <div className="absolute inset-x-3 bottom-3 rounded-lg bg-surface-card/92 p-2 shadow-md backdrop-blur">
+          <div className="absolute inset-x-3 bottom-3 rounded-lg bg-surface-card/92 p-2 shadow-soft backdrop-blur">
             <div className="mb-1 flex items-center gap-1 text-[11px] font-bold text-text-primary">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               <span>OCR {progress}%</span>

@@ -48,7 +48,7 @@ export function SourceDetailPanel({
         {loading && !sourcesLoaded ? (
           <LoadingSkeleton />
         ) : error && !sourcesLoaded ? (
-          <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
+          <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl sm:max-w-md">
             <p className="text-sm font-semibold text-text-primary">
               Sources unavailable
             </p>
@@ -108,7 +108,7 @@ export function SourceDetailPanel({
           </p>
 
           {sourceProblemDetail ? (
-            <div className="rounded-2xl border border-status-warning-fg/40 bg-status-warning-fg/10 p-4 shadow-lg backdrop-blur-xl">
+            <div className="rounded-2xl border border-status-warning-fg/40 bg-status-warning-fg/10 p-4 shadow-soft backdrop-blur-xl">
               <p className="text-sm font-bold text-text-primary">
                 Source unavailable
               </p>
@@ -133,7 +133,7 @@ export function SourceDetailPanel({
                       key={mode.id}
                       type="button"
                       onClick={() => onNavigateMode(mode.path)}
-                      className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30"
+                      className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card"
                     >
                       <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-canvas text-text-primary transition group-hover:bg-action-primary-bg group-hover:text-text-inverse">
                         <ModeIcon className="h-5 w-5" />

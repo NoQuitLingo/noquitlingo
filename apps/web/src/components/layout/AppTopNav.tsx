@@ -72,7 +72,7 @@ export function AppTopNavTabList({
   }
 
   return (
-    <div className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 shadow-sm lg:flex">
+    <div className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 shadow-soft lg:flex">
       {APP_TOP_NAV_TABS.map((tab) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;
@@ -447,7 +447,7 @@ export default function AppTopNav({
               className="inline-flex items-center gap-2"
               aria-label="Go home"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-action-primary-bg text-text-inverse shadow-sm sm:h-9 sm:w-9">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-action-primary-bg text-text-inverse shadow-accent sm:h-9 sm:w-9">
                 <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </div>
               <span className="hidden text-lg font-bold tracking-tight text-text-primary sm:inline">
@@ -463,7 +463,7 @@ export default function AppTopNav({
                 aria-haspopup="menu"
                 aria-expanded={isMobileUserMenuOpen}
                 onClick={() => setIsMobileUserMenuOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-default bg-surface-raised px-2.5 py-1 shadow-sm transition-colors duration-200 hover:bg-surface-card"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-default bg-surface-raised px-2.5 py-1 shadow-soft transition-colors duration-200 hover:bg-surface-card"
               >
                 <div className="flex h-7 w-7 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse">
                   <User className="h-3.5 w-3.5" />
@@ -478,7 +478,7 @@ export default function AppTopNav({
               {isMobileUserMenuOpen ? (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-[80] mt-2 min-w-[220px] rounded-2xl border border-border-default bg-surface-raised p-2 shadow-2xl"
+                  className="absolute right-0 top-full z-[80] mt-2 min-w-[220px] rounded-2xl border border-border-default bg-surface-raised p-2 shadow-float"
                 >
                   <div className="rounded-xl px-3 py-2">
                     <p className="truncate text-sm font-semibold text-text-primary">
@@ -538,7 +538,7 @@ export default function AppTopNav({
                 aria-haspopup="menu"
                 aria-expanded={isDesktopUserMenuOpen}
                 onClick={() => setIsDesktopUserMenuOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 shadow-sm transition-colors duration-200 hover:bg-surface-card"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 shadow-soft transition-colors duration-200 hover:bg-surface-card"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse">
                   <User className="h-4 w-4" />
@@ -556,7 +556,7 @@ export default function AppTopNav({
               {isDesktopUserMenuOpen ? (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-[80] mt-2 min-w-[220px] rounded-2xl border border-border-default bg-surface-raised p-2 shadow-2xl"
+                  className="absolute right-0 top-full z-[80] mt-2 min-w-[220px] rounded-2xl border border-border-default bg-surface-raised p-2 shadow-float"
                 >
                   <div className="rounded-xl px-3 py-2">
                     <p className="truncate text-sm font-semibold text-text-primary">

@@ -14,7 +14,7 @@ export default function NavNoHistoryTaskHero({
   return (
     <div
       data-home-state="no-history"
-      className="rounded-[2rem] border border-border bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl sm:p-7 lg:p-8"
+      className="rounded-[2rem] border border-border bg-surface-card/95 p-5 shadow-card backdrop-blur-xl sm:p-7 lg:p-8"
     >
       <div className="grid gap-4">
         <section

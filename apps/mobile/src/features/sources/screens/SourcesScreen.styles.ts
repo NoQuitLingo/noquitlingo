@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokens, rgbaToken, shadowTokens } from "../../../styles/tokens";
 import { coverOverlayActionStyles } from "../coverOverlayActionStyles";
 
 export const styles = StyleSheet.create({
@@ -25,71 +25,76 @@ export const styles = StyleSheet.create({
   },
   glassCard: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 5,
-  },
-  elevatedGlassCard: {
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 6,
+    ...shadowTokens.soft,
   },
   neutralBorderSurface: {
     borderColor: colorTokens.border.default,
     backgroundColor: colorTokens.surface.raised,
     borderWidth: 1,
   },
-  selectorButton: {
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.96),
-    borderWidth: 1,
-    borderRadius: 16,
+  sourceSelectorSection: {
+    marginBottom: 14,
   },
-  selectorMenu: {
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.98),
-    borderWidth: 1,
-    borderRadius: 18,
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
+  sourceSummaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
   },
-  selectorMenuItemActive: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.18),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
-  },
-  selectorMenuItemInactive: {
-    borderColor: "transparent",
-    backgroundColor: "transparent",
-  },
-  sourceTypeBadge: {
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
-  },
-  subtleBadge: {
+  sourceSegmentedControl: {
+    flexDirection: "row",
+    gap: 4,
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    padding: 4,
+    ...shadowTokens.soft,
   },
-  primaryButton: {
-    minHeight: 40,
+  sourceSegmentButton: {
+    flex: 1,
+    minHeight: 38,
+    alignItems: "center",
     justifyContent: "center",
+    flexDirection: "row",
+    gap: 5,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+  },
+  sourceSegmentButtonActive: {
+    backgroundColor: colorTokens.action.primaryBg,
+  },
+  sourceSegmentButtonInactive: {
+    backgroundColor: "transparent",
+  },
+  sourceSegmentCountActive: {
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.18),
+  },
+  sourceSegmentCountInactive: {
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    backgroundColor: colorTokens.surface.canvas,
+  },
+  refreshIconButton: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 999,
+    borderWidth: 1,
     borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.35),
     backgroundColor: colorTokens.text.primary,
+    ...shadowTokens.accent,
+  },
+  disabledControl: {
+    opacity: 0.5,
   },
   libraryListContent: {
     paddingBottom: 140,
@@ -99,18 +104,14 @@ export const styles = StyleSheet.create({
   },
   libraryGridCell: {
     width: "48.2%",
-    marginBottom: 16,
+    marginBottom: 12,
   },
   libraryItemShell: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.97),
     borderColor: colorTokens.border.subtle,
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 1,
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 5,
+    ...shadowTokens.soft,
     overflow: "visible",
   },
   libraryItemCover: {
@@ -154,7 +155,7 @@ export const styles = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
   },
   emptyCard: {
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 1,
     borderStyle: "dashed",
     borderColor: colorTokens.border.default,
@@ -164,6 +165,6 @@ export const styles = StyleSheet.create({
     borderColor: colorTokens.border.default,
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.95),
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: 16,
   },
 });

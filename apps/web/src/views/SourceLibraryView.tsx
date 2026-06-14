@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   BookOpen,
   Check,
-  ChevronDown,
   Download,
   Headphones,
   Images,
   Loader2,
   MoreHorizontal,
+  RefreshCw,
 } from "lucide-react";
 import {
   type LocalSourceLibrarySource,
@@ -26,10 +26,25 @@ import {
   coverOverlayActionStateClass,
 } from "./shared/coverActionStyles";
 
-const formatSourceTypeLabel = (sourceType: LocalSourceLibrarySource["source_type"]) => {
-  if (sourceType === "reading") return "Reading";
-  if (sourceType === "visual-reading") return "Visual Reading";
-  return "Audiobook";
+const formatItemCount = (count: number) => `${count} ${count === 1 ? "item" : "items"}`;
+
+const formatCompactCount = (count: number) => {
+  if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
+  return String(count);
+};
+
+const formatSourceTypeShortLabel = (
+  sourceType: LocalSourceLibrarySource["source_type"],
+) => {
+  if (sourceType === "reading") return "Books";
+  if (sourceType === "visual-reading") return "Comics";
+  return "Audio";
+};
+
+const getSourceIcon = (sourceType: LocalSourceLibrarySource["source_type"]) => {
+  if (sourceType === "audiobook") return Headphones;
+  if (sourceType === "visual-reading") return Images;
+  return BookOpen;
 };
 
 const BUILTIN_LOCAL_SOURCE_IDS = new Set([
@@ -95,93 +110,62 @@ const formatShelfItemTime = (
   });
 };
 
-function ActiveSourceSelector({
-  activeSource,
+const countAvailableModes = (source: LocalSourceLibrarySource | null) => {
+  if (!source) return 0;
+  const modes = new Set<string>();
+  for (const item of source.items) {
+    for (const [mode, capability] of Object.entries(item.mode_capabilities ?? {})) {
+      if (capability !== "unsupported") modes.add(mode);
+    }
+  }
+  return modes.size;
+};
+
+function SourceSwitcher({
+  activeSourceId,
   sources,
   onSelect,
 }: {
-  activeSource: LocalSourceLibrarySource | null;
+  activeSourceId: string | null;
   sources: LocalSourceLibrarySource[];
   onSelect: (sourceId: string) => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const sourceMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!sourceMenuRef.current?.contains(target)) setIsOpen(false);
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, []);
-
   return (
-    <div ref={sourceMenuRef} className="relative z-40">
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="w-full rounded-xl border border-border bg-surface-raised px-3 py-2.5 pr-10 text-left shadow-sm transition-colors hover:border-border-hover focus:border-action-primary-bg/50 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/20"
-      >
-        <p className="truncate text-sm font-semibold text-text-primary">
-          {activeSource?.title ?? "Select source"}
-        </p>
-        <p className="mt-0.5 truncate text-xs text-text-muted">
-          {activeSource?.summary ||
-            (activeSource ? formatSourceTypeLabel(activeSource.source_type) : "No source selected")}
-        </p>
-      </button>
-      <ChevronDown
-        className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform ${
-          isOpen ? "rotate-180" : ""
-        }`}
-      />
-
-      {isOpen ? (
-        <div className="absolute z-[120] mt-2 w-full overflow-hidden rounded-xl border border-border bg-surface-card shadow-2xl">
-          <div className="max-h-72 overflow-y-auto p-1.5">
-            {sources.map((source) => {
-              const active = source.source_id === activeSource?.source_id;
-              return (
-                <button
-                  key={source.source_id}
-                  type="button"
-                  onClick={() => {
-                    onSelect(source.source_id);
-                    setIsOpen(false);
-                  }}
-                  className={`mb-1 w-full rounded-lg border px-3 py-2 text-left last:mb-0 ${
-                    active
-                      ? "border-action-primary-bg/40 bg-action-primary-bg/10"
-                      : "border-transparent hover:border-border hover:bg-surface-raised"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-sm font-semibold text-text-primary">
-                      {source.title}
-                    </p>
-                    <span className="rounded-full border border-border-default bg-surface-canvas px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
-                      {formatSourceTypeLabel(source.source_type)}
-                    </span>
-                  </div>
-                  {source.summary ? (
-                    <p className="mt-0.5 truncate text-xs text-text-muted">
-                      {source.summary}
-                    </p>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+    <div
+      className="flex flex-wrap gap-1 rounded-full border border-border bg-surface-card p-1 shadow-soft"
+      role="group"
+      aria-label="Source shelves"
+    >
+      {sources.map((source) => {
+        const active = source.source_id === activeSourceId;
+        const Icon = getSourceIcon(source.source_type);
+        return (
+          <button
+            key={source.source_id}
+            type="button"
+            aria-label={`${formatSourceTypeShortLabel(source.source_type)} shelf, ${formatItemCount(source.items.length)}`}
+            aria-pressed={active}
+            onClick={() => onSelect(source.source_id)}
+            className={`inline-flex min-w-[5.5rem] flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25 sm:gap-2 sm:px-3 sm:text-sm ${
+              active
+                ? "bg-action-primary-bg text-text-inverse"
+                : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{formatSourceTypeShortLabel(source.source_type)}</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                active
+                  ? "bg-surface-card/18 text-text-inverse"
+                  : "bg-surface-canvas text-text-muted"
+              }`}
+            >
+              {formatCompactCount(source.items.length)}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -198,7 +182,7 @@ function LocalShelfGrid({
   onOpen: (itemDbId: number, mode: string) => Promise<void>;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:gap-4">
       {items.map((item, index) => {
         const entries = Object.entries(item.mode_capabilities ?? {});
         const actionableEntries = [...entries]
@@ -221,10 +205,10 @@ function LocalShelfGrid({
         return (
           <div
             key={item.item_db_id}
-            className="group relative flex h-full flex-col rounded-2xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-action-primary-bg/35"
+            className="group relative flex h-full flex-col rounded-lg border border-border bg-surface-card p-2.5 shadow-soft transition-all hover:-translate-y-0.5 hover:border-action-primary-bg/35 hover:shadow-card"
           >
             <div
-              className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${getShelfBookAccent(
+              className={`relative aspect-[2/3] overflow-hidden rounded-md border border-border-default bg-gradient-to-br ${getShelfBookAccent(
                 item.title,
               )}`}
             >
@@ -239,19 +223,19 @@ function LocalShelfGrid({
                 />
               ) : (
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
-                  <div className="absolute inset-x-3 top-6 rounded-lg border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
+                  <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
                     <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
-                    <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary">
+                    <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
                       {item.title}
                     </p>
                   </div>
                 </div>
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
-              <span className="absolute bottom-3 left-3 text-lg font-bold tracking-tight text-text-inverse/95">
+              <span className="absolute bottom-2 left-2 text-base font-bold text-text-inverse/95">
                 {getShelfBookMonogram(item.title)}
               </span>
-              <div className="absolute right-2 top-2 z-20 flex items-center gap-1.5">
+              <div className="absolute right-2 top-2 z-20 flex items-center gap-1">
                 <span
                   className={`${coverOverlayActionButtonBaseClass} ${
                     download?.status === "completed"
@@ -273,14 +257,14 @@ function LocalShelfGrid({
               </div>
             </div>
 
-            <div className="mt-3 space-y-2">
-              <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-text-primary">
+            <div className="mt-3 flex flex-1 flex-col gap-2">
+              <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
                 {item.title}
               </h3>
               <p className="text-xs text-text-muted">
                 {formatShelfItemTime(item, download)}
               </p>
-              <div>
+              <div className="mt-auto">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
                   Open In
                 </span>
@@ -357,6 +341,11 @@ export default function SourceLibraryView() {
     for (const item of downloads) map.set(item.item_db_id, item);
     return map;
   }, [downloads]);
+  const activeItemCount = activeSource?.items.length ?? 0;
+  const activeModeCount = useMemo(
+    () => countAvailableModes(activeSource),
+    [activeSource],
+  );
 
   const handleOpen = useCallback(
     async (itemDbId: number, mode: string) => {
@@ -375,13 +364,9 @@ export default function SourceLibraryView() {
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="sources" />
       <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
-          <div className="absolute top-0 left-1/4 h-[600px] w-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
-        </div>
+        <div className="fixed inset-x-0 top-0 h-56 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-transparent" />
         <div
-          className="fixed inset-0 opacity-[0.02] pointer-events-none"
+          className="fixed inset-0 opacity-[0.025] pointer-events-none"
           style={{
             backgroundImage:
               "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
@@ -389,24 +374,33 @@ export default function SourceLibraryView() {
           }}
         />
 
-        <main className="relative z-10 mx-auto w-full max-w-6xl px-4 py-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-8 md:py-8 md:pb-12">
-          <div className="mb-5 md:mb-6">
-            <h1 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
-              Local Library
-            </h1>
-            <p className="mt-2 text-sm text-text-muted">
-              Browse local books, comics, and audiobooks from your content library.
-            </p>
-          </div>
+        <main className="relative z-10 mx-auto w-full max-w-7xl px-3 py-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:px-4 md:px-8 md:py-7 md:pb-12">
+          <header className="mb-3 flex items-start justify-between gap-3 sm:mb-4 lg:mb-5 lg:items-end">
+            <div className="min-w-0">
+              <h1 className="text-[1.8rem] font-serif font-bold leading-none text-text-primary sm:text-3xl md:text-4xl">
+                Local Library
+              </h1>
+            </div>
+            <button
+              type="button"
+              aria-label="Refresh shelf"
+              onClick={() => void loadData()}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg text-text-inverse shadow-accent transition-colors hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
+              disabled={loading}
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">Refresh Shelf</span>
+            </button>
+          </header>
 
           {message ? (
-            <div className="mb-4 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-sm text-text-muted shadow-lg backdrop-blur-xl">
+            <div className="mb-4 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft">
               {message}
             </div>
           ) : null}
 
           {loading ? (
-            <div className="flex min-h-[16rem] items-center justify-center rounded-2xl border border-border bg-surface-card/95 p-6 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+            <div className="flex min-h-[16rem] items-center justify-center rounded-lg border border-border bg-surface-card p-6 text-sm text-text-muted shadow-soft">
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Loading sources...
@@ -414,44 +408,45 @@ export default function SourceLibraryView() {
             </div>
           ) : sources.length > 0 ? (
             <>
-              <div className="relative z-40 mb-5 rounded-2xl border border-border bg-surface-card/95 p-4 shadow-xl backdrop-blur-xl">
-                <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                  <div className="w-full md:max-w-xl">
-                    <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted">
-                      Active Source
-                    </label>
-                    <ActiveSourceSelector
-                      activeSource={activeSource}
-                      sources={sources}
-                      onSelect={setActiveSourceId}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadData()}
-                    className="inline-flex h-10 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg px-5 text-sm font-semibold text-text-inverse shadow-lg shadow-action-primary-bg/20"
-                    disabled={loading}
-                  >
-                    Refresh Shelf
-                  </button>
-                </div>
-              </div>
+              <section className="mb-4 sm:mb-5" aria-labelledby="source-shelf-heading">
+                <h2 id="source-shelf-heading" className="sr-only">
+                  Shelves
+                </h2>
+                <SourceSwitcher
+                  activeSourceId={activeSourceId}
+                  sources={sources}
+                  onSelect={setActiveSourceId}
+                />
+                {activeSource ? (
+                  <p className="mt-2 truncate text-xs text-text-muted">
+                    <span className="font-semibold text-text-secondary">
+                      {activeSource.title}
+                    </span>
+                    <span aria-hidden="true"> - </span>
+                    {formatItemCount(activeItemCount)}
+                    <span aria-hidden="true"> - </span>
+                    {activeModeCount} modes
+                  </p>
+                ) : null}
+              </section>
 
               {activeSource && activeSource.items.length > 0 ? (
-                <LocalShelfGrid
-                  activeSourceType={activeSource.source_type}
-                  downloadByItemId={downloadByItemId}
-                  items={activeSource.items}
-                  onOpen={handleOpen}
-                />
+                <section aria-label={`${activeSource.title} shelf items`}>
+                  <LocalShelfGrid
+                    activeSourceType={activeSource.source_type}
+                    downloadByItemId={downloadByItemId}
+                    items={activeSource.items}
+                    onOpen={handleOpen}
+                  />
+                </section>
               ) : (
-                <div className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+                <div className="rounded-lg border border-dashed border-border-default bg-surface-card p-6 text-sm text-text-muted shadow-soft">
                   No items in this source shelf yet.
                 </div>
               )}
             </>
           ) : (
-            <div className="rounded-2xl border border-border bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl">
+            <div className="rounded-lg border border-border bg-surface-card p-5 shadow-soft">
               <h2 className="text-lg font-semibold text-text-primary">
                 No local library sources
               </h2>

@@ -128,13 +128,6 @@ const mergeArtworkImageUrls = (...urlGroups: readonly string[][]) => {
 };
 
 const styles = StyleSheet.create({
-  shadowSoft: {
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
   neutralBorder: {
     backgroundColor: colorTokens.surface.card,
     borderColor: colorTokens.border.default,

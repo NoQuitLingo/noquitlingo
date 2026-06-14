@@ -193,7 +193,7 @@ const PerformanceReport = () => {
                     }}
                     className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
                       granularity === option.value
-                        ? "bg-action-primary-bg text-text-inverse shadow-lg shadow-action-primary-bg/20"
+                        ? "bg-action-primary-bg text-text-inverse shadow-accent"
                         : "text-text-muted hover:bg-surface-card hover:text-text-primary"
                     }`}
                   >
@@ -231,7 +231,7 @@ const PerformanceReport = () => {
             </div>
           ) : !data ? (
             <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-status-error-fg">
-              <div className="rounded-2xl border border-status-error-fg/30 bg-status-error-fg/5 p-6 shadow-xl backdrop-blur-xl">
+              <div className="rounded-2xl border border-status-error-fg/30 bg-status-error-fg/5 p-6 shadow-card backdrop-blur-xl">
                 <AlertTriangle className="mx-auto mb-4 h-12 w-12 opacity-50" />
                 <div className="mb-2 text-lg font-bold">DATA_FETCH_ERROR</div>
                 <div className="text-xs opacity-70">
@@ -244,7 +244,7 @@ const PerformanceReport = () => {
               {/* KPI Cards Row */}
               <div className="mb-8 grid grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6">
                 {/* Study Time Card */}
-                <div className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-action-primary-bg/50 sm:rounded-2xl sm:p-5 md:p-6">
+                <div className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface-card/95 p-3 shadow-soft backdrop-blur-xl transition-all hover:border-action-primary-bg/50 hover:shadow-card sm:rounded-2xl sm:p-5 md:p-6">
                   <Clock
                     className="text-action-primary-bg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
@@ -264,7 +264,7 @@ const PerformanceReport = () => {
                 </div>
 
                 {/* Reading Words Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-action-secondary-bg/50 sm:rounded-2xl sm:p-5 md:p-6">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-soft backdrop-blur-xl transition-all hover:border-action-secondary-bg/50 hover:shadow-card sm:rounded-2xl sm:p-5 md:p-6">
                   <BookOpen
                     className="text-action-secondary-bg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
@@ -279,7 +279,7 @@ const PerformanceReport = () => {
                 </div>
 
                 {/* Articles Count Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-status-info-fg/50 sm:rounded-2xl sm:p-5 md:p-6">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-soft backdrop-blur-xl transition-all hover:border-status-info-fg/50 hover:shadow-card sm:rounded-2xl sm:p-5 md:p-6">
                   <FileText
                     className="text-status-info-fg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
@@ -294,7 +294,7 @@ const PerformanceReport = () => {
                 </div>
 
                 {/* Clear Rate Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-status-warning-fg/50 sm:rounded-2xl sm:p-5 md:p-6">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-soft backdrop-blur-xl transition-all hover:border-status-warning-fg/50 hover:shadow-card sm:rounded-2xl sm:p-5 md:p-6">
                   <Target
                     className="text-status-warning-fg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}

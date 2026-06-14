@@ -4,7 +4,7 @@ import { ArrowLeftRight, Bell, BookOpen, ChevronRight, Cloud, Gauge, Key, Refres
 
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { colorTokens, rgbaToken, shadowTokens } from "../../styles/tokens";
 
 type IconComponent = ComponentType<{ size?: number; color?: string }>;
 
@@ -287,7 +287,7 @@ function formatCacheBytes(bytes: number) {
 }
 
 const styles = StyleSheet.create({
-  sectionShell: { backgroundColor: colorTokens.surface.card, borderRadius: 24, padding: 6, borderWidth: 1, borderColor: colorTokens.border.default, shadowColor: colorTokens.text.primary, shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
+  sectionShell: { backgroundColor: colorTokens.surface.card, borderRadius: 24, padding: 6, borderWidth: 1, borderColor: colorTokens.border.default, ...shadowTokens.soft },
   rowShell: { backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.6), borderRadius: 12, marginBottom: 6, borderWidth: 1, borderColor: colorTokens.border.subtle },
   textInputShell: { backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.8), borderWidth: 1, borderColor: colorTokens.border.subtle },
   avatarCircle: { alignItems: "center", backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.16), borderRadius: 999, height: 48, justifyContent: "center", width: 48 },

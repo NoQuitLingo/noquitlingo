@@ -33,7 +33,6 @@ export function SourcesScreen({
   const [sources, setSources] = useState<LocalSourceLibrarySource[]>([]);
   const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
-  const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -145,20 +144,16 @@ export function SourcesScreen({
   const header = (
     <>
       {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
-      <SourcesPageTitle />
+      <SourcesPageTitle
+        isRefreshPending={refreshing}
+        onRefresh={() => void loadData("refresh")}
+      />
       <SourcesMessageBanner message={message} />
       {sources.length > 0 ? (
         <SourceSelectorCard
           activeSource={activeSource}
-          isMenuOpen={isSourceMenuOpen}
-          isRefreshPending={refreshing}
           sources={sources}
-          onRefresh={() => void loadData("refresh")}
-          onSelectSource={(sourceId) => {
-            setActiveSourceId(sourceId);
-            setIsSourceMenuOpen(false);
-          }}
-          onToggleMenu={() => setIsSourceMenuOpen((prev) => !prev)}
+          onSelectSource={setActiveSourceId}
         />
       ) : null}
     </>
@@ -179,7 +174,10 @@ export function SourcesScreen({
         ) : sources.length === 0 ? (
           <View style={styles.foregroundLayer} className="px-4 pt-4">
             {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
-            <SourcesPageTitle />
+            <SourcesPageTitle
+              isRefreshPending={refreshing}
+              onRefresh={() => void loadData("refresh")}
+            />
             <SourcesMessageBanner message={message} />
             <EmptySourcesPrompt />
           </View>

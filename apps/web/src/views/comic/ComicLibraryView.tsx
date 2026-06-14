@@ -173,7 +173,7 @@ export default function ComicLibraryView() {
             <button
               type="button"
               onClick={() => void loadComics("retry")}
-              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary"
+              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-soft transition hover:bg-surface-raised hover:text-text-primary"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               Refresh library
@@ -194,7 +194,7 @@ export default function ComicLibraryView() {
           </div>
 
           {loading ? (
-            <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-4 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+            <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-4 text-sm text-text-muted shadow-soft backdrop-blur-xl">
               <Loader2 className="h-4 w-4 animate-spin text-action-primary-bg" />
               Loading comics...
             </div>
@@ -257,7 +257,7 @@ export default function ComicLibraryView() {
                         const canOpen = state !== "unreadable";
                         const content = (
                           <>
-                            <div className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-lg`}>
+                            <div className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}>
                               {coverUrl ? (
                                 <CoverArtwork
                                   src={coverUrl}

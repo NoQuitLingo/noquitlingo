@@ -1,10 +1,10 @@
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
   StyleSheet,
   type StyleProp,
   Text,
-  TouchableOpacity,
   View,
   type ViewStyle,
 } from "react-native";
@@ -142,7 +142,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
       <View style={styles.libraryItemShell} className="p-3">
         <View className="relative">
           <View
-            className="overflow-hidden rounded-[20px] border"
+            className="overflow-hidden rounded-[14px] border"
             style={[styles.libraryItemCover, { backgroundColor: tone.cover }]}
           >
             {coverImageUrl ? (
@@ -165,7 +165,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                   }}
                 />
                 <View
-                  className="absolute inset-x-4 top-6 items-center rounded-xl border px-3 py-3"
+                  className="absolute inset-x-3 top-5 items-center rounded-xl border px-2.5 py-2.5"
                   style={styles.libraryCoverFallbackPanel}
                 >
                   <CoverFallbackIcon size={18} color={tone.text} />
@@ -249,7 +249,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
           {actionableEntries.length > 0 ? (
             <View className="mt-2 flex-row flex-wrap gap-1.5">
               {actionableEntries.map(([mode, capability]) => (
-                <TouchableOpacity
+                <Pressable
                   key={`${item.item_db_id}-${mode}`}
                   className="rounded-full border px-2.5 py-1"
                   style={
@@ -269,7 +269,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                   >
                     {formatModeLabel(mode)}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               ))}
             </View>
           ) : (

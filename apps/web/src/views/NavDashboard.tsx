@@ -309,7 +309,7 @@ export default function NavDashboard() {
   const renderMiniCover = (source: SourceCard, index: number) => (
     <div
       key={source.id}
-      className={`relative aspect-[2/3] w-14 rounded-xl border-2 border-bg-surface bg-gradient-to-br ${source.coverTone} shadow-sm`}
+      className={`relative aspect-[2/3] w-14 rounded-xl border-2 border-bg-surface bg-gradient-to-br ${source.coverTone} shadow-soft`}
       style={{ zIndex: 3 - index }}
     >
       {source.coverImage ? (
@@ -493,7 +493,7 @@ export default function NavDashboard() {
           aria-live="polite"
           className="fixed inset-0 z-[70] flex items-center justify-center bg-surface-canvas/70 px-6 backdrop-blur-sm"
         >
-          <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-card/95 px-5 py-4 shadow-2xl">
+          <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-card/95 px-5 py-4 shadow-float">
             <Loader2 className="h-5 w-5 animate-spin text-action-primary-bg" />
             <div>
               <p className="text-sm font-bold text-text-primary">
@@ -629,7 +629,7 @@ export default function NavDashboard() {
                   {homeSourcesInitialLoading ? (
                     <NavCollectionsLoadingSkeleton />
                   ) : sourcesError && !hasSourceData ? (
-                    <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-xl backdrop-blur-xl">
+                    <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
                       <p className="text-sm font-semibold text-text-primary">
                         Sources unavailable
                       </p>
@@ -668,7 +668,7 @@ export default function NavDashboard() {
                               ? warmPodcastRoute
                               : undefined
                           }
-                          className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 sm:gap-5 sm:rounded-[2rem] sm:p-6"
+                          className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card sm:gap-5 sm:rounded-[2rem] sm:p-6"
                         >
                           <div className="min-w-0 flex-1">
                             <h3 className="mb-1 text-base font-bold text-text-primary sm:text-lg">

@@ -88,6 +88,7 @@ vi.mock("lucide-react-native", () => {
     ChevronDown: Icon,
     ChevronLeft: Icon,
     Headphones: Icon,
+    Images: Icon,
     MoreHorizontal: Icon,
     RefreshCw: Icon,
   };
@@ -124,6 +125,31 @@ const localLibrary = {
     },
     {
       source_db_id: 2,
+      source_id: "builtin:visual-reading:local",
+      source_type: "visual-reading",
+      title: "Comic Library",
+      summary: "Local comics",
+      cover_url: null,
+      items: [
+        {
+          item_db_id: 303,
+          item_id: "comic-one",
+          title: "Comic One",
+          item_type: "comic_book",
+          cover_url: null,
+          cover: null,
+          summary: null,
+          mode_capabilities: {
+            visual_reading: "native",
+          },
+          resources: {},
+          published_at: null,
+          updated_at: "2026-01-03T00:00:00Z",
+        },
+      ],
+    },
+    {
+      source_db_id: 3,
       source_id: "builtin:audiobook:local",
       source_type: "audiobook",
       title: "Audiobook Library",
@@ -184,8 +210,17 @@ describe("SourcesScreen local library", () => {
     expect(await screen.findByText("Reading Library")).toBeTruthy();
     expect(screen.getByText("Book One")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Select active source"));
-    fireEvent.press(screen.getByText("Audiobook Library"));
+    const booksShelf = screen.getByLabelText("Books shelf, 1 item");
+    expect(booksShelf).toBeTruthy();
+    expect(booksShelf.props.accessibilityRole).toBe("button");
+    expect(screen.getByLabelText("Comics shelf, 1 item")).toBeTruthy();
+    expect(screen.getByLabelText("Audio shelf, 1 item")).toBeTruthy();
+    expect(screen.queryByText(/ready/i)).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
+    expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
+
+    fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
 
     expect(screen.getAllByText("Audio One").length).toBeGreaterThan(0);
     fireEvent.press(screen.getByText("Casual"));

@@ -4,7 +4,7 @@ import { type ItunesSearchResult, type PodcastFeed } from "@lumoralingo/api";
 import { MoreHorizontal, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
-import { colorTokens } from "../../styles/tokens";
+import { colorTokens, shadowTokens } from "../../styles/tokens";
 import { surfaceStyles } from "../../styles/surfaces";
 import { statusToViewStyle } from "../../styles/status";
 import { resolveAssetUrl } from "../../utils/navHelpers";
@@ -22,11 +22,7 @@ export const CARD_IMAGE_PLACEHOLDER = "";
 
 const styles = StyleSheet.create({
   shadowSoft: {
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
+    ...shadowTokens.soft,
   },
   elevatedBorder: {
     backgroundColor: colorTokens.surface.raised,

@@ -67,6 +67,21 @@ describe("SourceLibraryView", () => {
           items: [],
         },
         {
+          source_id: "builtin:visual-reading:local",
+          source_type: "visual-reading",
+          title: "Local Comic Library",
+          summary: "Local comics",
+          items: [
+            {
+              item_db_id: 13,
+              item_id: "comic-one",
+              title: "Comic One",
+              item_type: "comic_book",
+              mode_capabilities: { visual_reading: "native" },
+            },
+          ],
+        },
+        {
           source_id: "builtin:audiobook:local",
           source_type: "audiobook",
           title: "Local Audiobook Library",
@@ -97,14 +112,29 @@ describe("SourceLibraryView", () => {
     expect(await screen.findByRole("heading", { name: "Local Library" })).toBeVisible();
     expect(screen.getAllByText("Local Book").length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole("button", { name: /local epub library/i }));
-    expect(screen.getByRole("button", { name: /local audiobook library/i })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /remote reading/i })).not.toBeInTheDocument();
+    const sourceSwitcher = screen.getByRole("group", { name: /source shelves/i });
+    expect(sourceSwitcher).toBeVisible();
+    expect(sourceSwitcher.className).not.toContain("grid-cols-3");
+    expect(screen.queryByRole("tablist", { name: /source shelves/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /local audiobook library/i }));
+    const booksButton = screen.getByRole("button", { name: /books/i });
+    expect(booksButton).toBeVisible();
+    expect(booksButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /comics/i })).toBeVisible();
+    expect(screen.getByRole("button", { name: /audio/i })).toBeVisible();
+    expect(screen.queryByText(/ready/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Remote Reading")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /comics/i }));
+    await waitFor(() =>
+      expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0),
+    );
+    expect(screen.queryByText("Local Book")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /audio/i }));
     await waitFor(() =>
       expect(screen.getAllByText("Audio Book").length).toBeGreaterThan(0),
     );
-    expect(screen.queryByText("Local Book")).not.toBeInTheDocument();
+    expect(screen.queryByText("Comic One")).not.toBeInTheDocument();
   });
 });

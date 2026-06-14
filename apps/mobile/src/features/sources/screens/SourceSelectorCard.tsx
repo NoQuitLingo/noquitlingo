@@ -1,124 +1,127 @@
-import { Text, TouchableOpacity, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
-import { ChevronDown, RefreshCw } from "lucide-react-native";
+import { BookOpen, Headphones, Images } from "lucide-react-native";
 
 import { colorTokens } from "../../../styles/tokens";
-import { formatSourceTypeLabel } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
 
 type SourceSelectorCardProps = {
   activeSource: LocalSourceLibrarySource | null;
-  isMenuOpen: boolean;
-  isRefreshPending: boolean;
   sources: LocalSourceLibrarySource[];
-  onRefresh: () => void;
   onSelectSource: (sourceId: string) => void;
-  onToggleMenu: () => void;
+};
+
+const formatItemCount = (count: number) => `${count} ${count === 1 ? "item" : "items"}`;
+
+const formatCompactCount = (count: number) => {
+  if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
+  return String(count);
+};
+
+const formatSourceTypeShortLabel = (source: LocalSourceLibrarySource) => {
+  if (source.source_type === "reading") return "Books";
+  if (source.source_type === "visual-reading") return "Comics";
+  return "Audio";
+};
+
+const getSourceIcon = (source: LocalSourceLibrarySource) => {
+  if (source.source_type === "audiobook") return Headphones;
+  if (source.source_type === "visual-reading") return Images;
+  return BookOpen;
+};
+
+const countAvailableModes = (source: LocalSourceLibrarySource | null) => {
+  if (!source) return 0;
+  const modes = new Set<string>();
+  for (const item of source.items) {
+    for (const [mode, capability] of Object.entries(item.mode_capabilities ?? {})) {
+      if (capability !== "unsupported") modes.add(mode);
+    }
+  }
+  return modes.size;
 };
 
 export function SourceSelectorCard({
   activeSource,
-  isMenuOpen,
-  isRefreshPending,
   sources,
-  onRefresh,
   onSelectSource,
-  onToggleMenu,
 }: SourceSelectorCardProps) {
+  const activeItemCount = activeSource?.items.length ?? 0;
+  const activeModeCount = countAvailableModes(activeSource);
+
   return (
-    <View style={styles.elevatedGlassCard} className="mb-5 p-4">
-      <Text className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-text-muted">
-        Active Source
-      </Text>
-
-      <TouchableOpacity
-        accessibilityLabel="Select active source"
-        className="w-full px-3 py-3"
-        style={styles.selectorButton}
-        onPress={onToggleMenu}
+    <View style={styles.sourceSelectorSection}>
+      <View
+        accessibilityLabel="Source shelves"
+        style={styles.sourceSegmentedControl}
       >
-        <View className="pr-6">
-          <Text
-            className="text-sm font-semibold text-text-primary"
-            numberOfLines={1}
-          >
-            {activeSource?.title ?? "Select source"}
-          </Text>
-          <Text className="mt-0.5 text-xs text-text-muted" numberOfLines={1}>
-            {activeSource?.summary ||
-              (activeSource
-                ? formatSourceTypeLabel(activeSource.source_type)
-                : "No source selected")}
-          </Text>
-        </View>
-        <ChevronDown
-          size={16}
-          color={colorTokens.text.muted}
-          style={{
-            position: "absolute",
-            right: 12,
-            top: "50%",
-            transform: [
-              { translateY: -8 },
-              { rotate: isMenuOpen ? "180deg" : "0deg" },
-            ],
-          }}
-        />
-      </TouchableOpacity>
-
-      {isMenuOpen ? (
-        <View style={styles.selectorMenu} className="mt-2 p-1.5">
-          {sources.map((source) => {
-            const active = source.source_id === activeSource?.source_id;
-            return (
-              <TouchableOpacity
-                key={source.source_id}
-                className="mb-1 rounded-xl border px-3 py-2 last:mb-0"
+        {sources.map((source) => {
+          const active = source.source_id === activeSource?.source_id;
+          const label = formatSourceTypeShortLabel(source);
+          const Icon = getSourceIcon(source);
+          return (
+            <Pressable
+              key={source.source_id}
+              accessibilityLabel={`${label} shelf, ${formatItemCount(source.items.length)}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => onSelectSource(source.source_id)}
+              style={[
+                styles.sourceSegmentButton,
+                active
+                  ? styles.sourceSegmentButtonActive
+                  : styles.sourceSegmentButtonInactive,
+              ]}
+            >
+              <Icon
+                size={15}
+                color={active ? colorTokens.text.inverse : colorTokens.text.secondary}
+              />
+              <Text
+                className={`text-xs font-semibold ${
+                  active ? "text-text-inverse" : "text-text-secondary"
+                }`}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
+              <View
                 style={
                   active
-                    ? styles.selectorMenuItemActive
-                    : styles.selectorMenuItemInactive
+                    ? styles.sourceSegmentCountActive
+                    : styles.sourceSegmentCountInactive
                 }
-                onPress={() => onSelectSource(source.source_id)}
               >
-                <View className="flex-row items-center justify-between gap-2">
-                  <Text
-                    className="flex-1 text-sm font-semibold text-text-primary"
-                    numberOfLines={1}
-                  >
-                    {source.title}
-                  </Text>
-                  <View style={[styles.subtleBadge, styles.sourceTypeBadge]}>
-                    <Text className="text-[10px] uppercase text-text-muted">
-                      {formatSourceTypeLabel(source.source_type)}
-                    </Text>
-                  </View>
-                </View>
-                {source.summary ? (
-                  <Text
-                    className="mt-1 text-xs text-text-muted"
-                    numberOfLines={1}
-                  >
-                    {source.summary}
-                  </Text>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      ) : null}
+                <Text
+                  className={`text-[10px] font-semibold ${
+                    active ? "text-text-inverse" : "text-text-muted"
+                  }`}
+                >
+                  {formatCompactCount(source.items.length)}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
 
-      <TouchableOpacity
-        disabled={isRefreshPending}
-        className="self-start mt-3 flex-row items-center rounded-full px-5"
-        style={[styles.primaryButton, isRefreshPending ? { opacity: 0.5 } : undefined]}
-        onPress={onRefresh}
-      >
-        <RefreshCw size={14} color={colorTokens.text.inverse} />
-        <Text className="ml-2 text-sm font-semibold text-text-inverse">
-          Refresh Shelf
-        </Text>
-      </TouchableOpacity>
+      <View style={styles.sourceSummaryRow}>
+        {activeSource ? (
+          <Text
+            className="flex-1 text-xs text-text-muted"
+            numberOfLines={1}
+          >
+            <Text className="font-semibold text-text-secondary">
+              {activeSource.title}
+            </Text>
+            {` - ${activeModeCount} modes - ${formatItemCount(activeItemCount)}`}
+          </Text>
+        ) : (
+          <Text className="flex-1 text-xs text-text-muted" numberOfLines={1}>
+            Select a shelf
+          </Text>
+        )}
+      </View>
     </View>
   );
 }

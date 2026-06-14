@@ -57,10 +57,10 @@ const isAudiobookItem = (item: CoverCardItem) => {
 };
 
 export const backButtonClass =
-  "inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised";
+  "inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-primary shadow-soft backdrop-blur-xl transition hover:bg-surface-raised";
 
 export const elevatedCardClass =
-  "rounded-2xl border border-border bg-surface-card/95 shadow-xl backdrop-blur-xl";
+  "rounded-2xl border border-border bg-surface-card/95 shadow-card backdrop-blur-xl";
 
 const sanitizeCoverUrl = (src: string) => src.replaceAll('"', "%22");
 
@@ -117,7 +117,7 @@ export const CoverCard = ({
 
   return (
     <div
-      className={`relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-lg`}
+      className={`relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
     >
       {coverImage ? (
         <CoverArtwork
@@ -162,7 +162,7 @@ export const CoverCard = ({
         {problemLabel || item.modeBadge || item.chapterBadge ? (
           <div className="flex flex-wrap items-center justify-end gap-1">
             {problemLabel ? (
-              <span className="inline-flex items-center rounded-full border border-status-warning-fg/55 bg-status-warning-fg px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-text-inverse shadow-sm backdrop-blur-sm">
+              <span className="inline-flex items-center rounded-full border border-status-warning-fg/55 bg-status-warning-fg px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-text-inverse shadow-soft backdrop-blur-sm">
                 FAILED
               </span>
             ) : null}
