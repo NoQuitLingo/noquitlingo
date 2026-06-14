@@ -23,6 +23,12 @@ from app.services.content.podcast.podcast_progress_service import calculate_prog
 logger = logging.getLogger(__name__)
 
 
+def _format_exception(exc: Exception) -> str:
+    message = str(exc).strip()
+    exc_type = type(exc).__name__
+    return f"{exc_type}: {message}" if message else exc_type
+
+
 def _build_episode_artwork_dict(
     episode_id: int,
     image_url: str | None,
@@ -91,7 +97,7 @@ class PodcastFeedService:
                     logger.warning(
                         "Standard fetch failed for %s: %s. Retrying feed fetch.",
                         rss_url,
-                        e,
+                        _format_exception(e),
                     )
                     try:
                         async with httpx.AsyncClient(
@@ -104,10 +110,11 @@ class PodcastFeedService:
                             response.raise_for_status()
                             content = response.text
                     except Exception as e2:
-                        logger.error("Fallback fetch failed for %s: %s", rss_url, e2)
-                        raise ValueError(f"Failed to fetch feed: {e2}")
+                        error = _format_exception(e2)
+                        logger.error("Fallback fetch failed for %s: %s", rss_url, error)
+                        raise ValueError(f"Failed to fetch feed: {error}")
                 else:
-                    raise ValueError(f"Failed to fetch feed: {e}")
+                    raise ValueError(f"Failed to fetch feed: {_format_exception(e)}")
 
             feed = await run_in_threadpool(feedparser.parse, content)
 
@@ -220,8 +227,9 @@ class PodcastFeedService:
             return {"feed": feed_data, "episodes": episodes}
 
         except Exception as e:
-            logger.error("Feed parsing failed for %s: %s", rss_url, e)
-            raise ValueError(f"Failed to parse feed: {e}")
+            error = _format_exception(e)
+            logger.error("Feed parsing failed for %s: %s", rss_url, error)
+            raise ValueError(f"Failed to parse feed: {error}")
 
     async def get_feed_with_episodes(
         self,

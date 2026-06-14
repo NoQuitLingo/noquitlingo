@@ -3,6 +3,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
+import httpx
 
 from app.config import Settings
 from app.services.content.podcast.podcast_feed_service import PodcastFeedService
@@ -148,6 +149,34 @@ async def test_parse_feed_extracts_metadata_and_audio_entries(monkeypatch):
     assert len(parsed["episodes"]) == 1
     assert parsed["episodes"][0]["guid"] == "guid-a"
     assert parsed["episodes"][0]["audio_url"] == "https://audio-a.mp3"
+
+
+@pytest.mark.asyncio
+async def test_parse_feed_fetch_failure_includes_exception_type(monkeypatch):
+    service = PodcastFeedService()
+
+    class _FakeClient:
+        def __init__(self, **kwargs):
+            _ = kwargs
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url, headers=None):
+            _ = (url, headers)
+            raise httpx.ConnectError("")
+
+    monkeypatch.setattr(
+        "app.services.content.podcast.podcast_feed_service.httpx.AsyncClient", _FakeClient
+    )
+
+    with pytest.raises(ValueError) as exc_info:
+        await service.parse_feed("https://example.com/feed.rss")
+
+    assert "Failed to fetch feed: ConnectError" in str(exc_info.value)
 
 
 @pytest.mark.asyncio
