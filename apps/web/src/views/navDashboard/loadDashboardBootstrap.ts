@@ -11,11 +11,9 @@ export interface DashboardCriticalData<
 export interface DashboardHomeBootstrapFetchers<
   ContinueItem,
   SourceSummary,
-  PracticeToday,
 > {
   getContinueItems: () => Promise<ItemsResponse<ContinueItem>>;
   getSourceSummary: () => Promise<SourceSummary>;
-  getPracticeToday: () => Promise<PracticeToday>;
 }
 
 const normalizeItems = <T>(value: ItemsResponse<T> | undefined): T[] =>
@@ -24,12 +22,10 @@ const normalizeItems = <T>(value: ItemsResponse<T> | undefined): T[] =>
 export function loadDashboardHomeBootstrap<
   ContinueItem,
   SourceSummary,
-  PracticeToday,
 >(
   fetchers: DashboardHomeBootstrapFetchers<
     ContinueItem,
-    SourceSummary,
-    PracticeToday
+    SourceSummary
   >,
 ) {
   const critical = fetchers.getContinueItems().then((continueResp) => ({
@@ -37,7 +33,6 @@ export function loadDashboardHomeBootstrap<
   }));
 
   const sourceSummary = fetchers.getSourceSummary();
-  const practiceToday = fetchers.getPracticeToday();
 
-  return { critical, sourceSummary, practiceToday };
+  return { critical, sourceSummary };
 }

@@ -206,21 +206,18 @@ describe("NavDashboard behavior", () => {
     });
   });
 
-  it("opens practice from the Today Practice card", async () => {
-    const user = userEvent.setup();
-
+  it("does not load or render Today Practice on the dashboard", async () => {
     render(
       <MemoryRouter>
         <NavDashboard />
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Today Practice")).toBeVisible();
-    await user.click(
-      screen.getByRole("button", { name: /start today's sentence/i }),
-    );
-
-    expect(navMocks.navigate).toHaveBeenCalledWith("/practice");
+    await waitFor(() => {
+      expect(navMocks.getContinueItems).toHaveBeenCalled();
+    });
+    expect(screen.queryByText("Today Practice")).not.toBeInTheDocument();
+    expect(navMocks.getPracticeToday).not.toHaveBeenCalled();
   });
 
   it("prioritizes the first continue cover that actually has artwork", async () => {

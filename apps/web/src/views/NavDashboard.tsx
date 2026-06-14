@@ -22,7 +22,6 @@ import {
 
 import {
   getContinueItems,
-  getPracticeToday,
   getSourceSummary,
 } from "../api/navDashboard";
 import AppTopNav from "../components/layout/AppTopNav";
@@ -64,7 +63,6 @@ import type {
   SourceCard,
   SourceSummaryResponse,
 } from "./navDashboard/types";
-import type { PracticeTodayResponse } from "./practice/types";
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
 
@@ -131,8 +129,6 @@ export default function NavDashboard() {
   const [sourceSummary, setSourceSummary] =
     useState<SourceSummaryResponse | null>(null);
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
-  const [practiceToday, setPracticeToday] =
-    useState<PracticeTodayResponse | null>(null);
   const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const dashboardRequestVersionRef = useRef(0);
@@ -154,11 +150,9 @@ export default function NavDashboard() {
       try {
         const bootstrap = loadDashboardHomeBootstrap<
           ContinueApiItem,
-          SourceSummaryResponse,
-          PracticeTodayResponse
+          SourceSummaryResponse
         >({
           getContinueItems,
-          getPracticeToday,
           getSourceSummary: getSourceSummary as () => Promise<SourceSummaryResponse>,
         });
 
@@ -199,29 +193,6 @@ export default function NavDashboard() {
               )
             ) {
               setSourceSummaryLoading(false);
-            }
-          });
-
-        void bootstrap.practiceToday
-          .then((practiceResp) => {
-            if (
-              !isCurrentDashboardRequest(
-                requestVersion,
-                dashboardRequestVersionRef.current,
-              )
-            ) {
-              return;
-            }
-            setPracticeToday(practiceResp as PracticeTodayResponse);
-          })
-          .catch(() => {
-            if (
-              isCurrentDashboardRequest(
-                requestVersion,
-                dashboardRequestVersionRef.current,
-              )
-            ) {
-              setPracticeToday(null);
             }
           });
 
@@ -643,52 +614,6 @@ export default function NavDashboard() {
                       }
                     />
                   )}
-                </section>
-
-                <section className="mb-7 sm:mb-10">
-                  <div className={`${elevatedCardClass} rounded-[2rem] p-5`}>
-                    <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-                      <div className="min-w-0">
-                        <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
-                          Today Practice
-                        </p>
-                        <h2 className="mt-2 text-xl font-semibold text-text-primary">
-                          One sentence is enough
-                        </h2>
-                        <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-                          Write one sentence. Get one useful fix. Keep going if
-                          you want.
-                        </p>
-                        <p className="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-text-muted">
-                          {practiceToday?.active_session
-                            ? "In progress"
-                            : practiceToday?.day.session_count
-                              ? `${practiceToday.day.session_count} session today`
-                              : "Not started"}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2 md:justify-end">
-                        <button
-                          type="button"
-                          onClick={() => navigate("/practice")}
-                          className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
-                        >
-                          {practiceToday?.active_session
-                            ? "Continue today's sentence"
-                            : practiceToday?.day.session_count
-                              ? "View today's practice"
-                              : "Start today's sentence"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => navigate("/practice?tab=history")}
-                          className="rounded-full border border-border bg-surface-raised px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
-                        >
-                          Past practice
-                        </button>
-                      </div>
-                    </div>
-                  </div>
                 </section>
 
                 <section>

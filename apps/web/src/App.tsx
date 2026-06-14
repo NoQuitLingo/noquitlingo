@@ -197,14 +197,6 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/practice"
-          element={
-            <ProtectedRoute>
-              <PracticeView />
-            </ProtectedRoute>
-          }
-        />
-        <Route
           path="/performance"
           element={
             <ProtectedRoute>
@@ -307,6 +299,18 @@ function AppRoutes() {
             isDev ? (
               <ProtectedRoute>
                 <VoiceLab />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/debug/practice"
+          element={
+            isDev ? (
+              <ProtectedRoute>
+                <PracticeView />
               </ProtectedRoute>
             ) : (
               <Navigate to="/nav" replace />

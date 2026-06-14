@@ -26,9 +26,14 @@ describe("App route guardrails", () => {
       "/debug/analytics-tracker",
       "/debug/voxtral-realtime",
       "/debug/voice-lab",
+      "/debug/practice",
     ]) {
       expect(getRouteElementBlock(routePath)).toContain("<ProtectedRoute>");
     }
+  });
+
+  it("does not expose Practice as a top-level product route", () => {
+    expect(appSource).not.toContain('path="/practice"');
   });
 
   it("does not expose Voice Lab as a top-level route", () => {

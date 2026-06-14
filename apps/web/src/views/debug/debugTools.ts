@@ -41,6 +41,13 @@ export const DEBUG_TOOLS: DebugTool[] = [
       "Exercise voice provider integrations for TTS, STT, live audio, and agent loops.",
     devOnly: true,
   },
+  {
+    path: "/debug/practice",
+    title: "Practice",
+    description:
+      "Exercise the one-sentence practice flow, history, settings, and feedback APIs.",
+    devOnly: true,
+  },
 ];
 
 export function getVisibleDebugTools(isDev: boolean): DebugTool[] {

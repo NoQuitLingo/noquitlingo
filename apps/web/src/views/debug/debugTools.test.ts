@@ -12,6 +12,7 @@ describe("debugTools", () => {
       "/debug/analytics-tracker",
       "/debug/voxtral-realtime",
       "/debug/voice-lab",
+      "/debug/practice",
     ]);
   });
 
