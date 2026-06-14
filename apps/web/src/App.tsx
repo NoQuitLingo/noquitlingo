@@ -173,14 +173,6 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/voice-lab"
-          element={
-            <ProtectedRoute>
-              <VoiceLab />
-            </ProtectedRoute>
-          }
-        />
-        <Route
           path="/voice"
           element={
             <ProtectedRoute>
@@ -303,6 +295,18 @@ function AppRoutes() {
             isDev ? (
               <ProtectedRoute>
                 <VoxtralRealtimeDebugView />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/debug/voice-lab"
+          element={
+            isDev ? (
+              <ProtectedRoute>
+                <VoiceLab />
               </ProtectedRoute>
             ) : (
               <Navigate to="/nav" replace />

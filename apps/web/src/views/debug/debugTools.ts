@@ -34,6 +34,13 @@ export const DEBUG_TOOLS: DebugTool[] = [
       "Stream microphone audio to vLLM's realtime WebSocket transcription endpoint.",
     devOnly: true,
   },
+  {
+    path: "/debug/voice-lab",
+    title: "Voice Lab",
+    description:
+      "Exercise voice provider integrations for TTS, STT, live audio, and agent loops.",
+    devOnly: true,
+  },
 ];
 
 export function getVisibleDebugTools(isDev: boolean): DebugTool[] {

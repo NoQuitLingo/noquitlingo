@@ -3,7 +3,6 @@ import {
   ArrowLeftRight,
   ChevronDown,
   LogOut,
-  Mic,
   Sparkles,
   Trash2,
   User,
@@ -533,15 +532,6 @@ export default function AppTopNav({
           />
 
           <div className="hidden items-center gap-3 lg:flex">
-            <button
-              type="button"
-              onClick={() => navigate("/voice-lab")}
-              className="inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse transition hover:bg-action-primary-bg/90 active:scale-95"
-            >
-              <Mic className="h-4 w-4" />
-              <span>Voice Lab</span>
-            </button>
-
             <div className="relative" ref={desktopUserMenuRef}>
               <button
                 type="button"

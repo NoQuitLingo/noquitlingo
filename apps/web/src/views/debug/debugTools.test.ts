@@ -11,6 +11,7 @@ describe("debugTools", () => {
       "/debug/memory-curve",
       "/debug/analytics-tracker",
       "/debug/voxtral-realtime",
+      "/debug/voice-lab",
     ]);
   });
 
