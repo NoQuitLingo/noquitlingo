@@ -4911,8 +4911,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /** Metadata Json */
-            metadata_json?: {
+            /** Metadata */
+            metadata?: {
                 [key: string]: unknown;
             };
         };
@@ -4983,8 +4983,8 @@ export interface components {
             last_marked_at?: string | null;
             /** Last Review Failed At */
             last_review_failed_at?: string | null;
-            /** Metadata Json */
-            metadata_json?: {
+            /** Metadata */
+            metadata?: {
                 [key: string]: unknown;
             };
         };
@@ -8150,6 +8150,12 @@ export interface components {
             sentence_index: number;
             /** Sentence Text */
             sentence_text: string;
+            /** Source Title */
+            source_title?: string | null;
+            /** Chapter Title */
+            chapter_title?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
             /** Highlighted Items */
             highlighted_items: string[];
             /** Difficulty Type */

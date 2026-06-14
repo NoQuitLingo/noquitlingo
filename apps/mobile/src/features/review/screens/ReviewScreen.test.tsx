@@ -32,6 +32,11 @@ vi.mock("expo-router", () => ({
   }),
 }));
 
+vi.mock("expo-image", () => ({
+  Image: ({ source }: { source?: { uri?: string } }) =>
+    React.createElement("Text", null, source?.uri || ""),
+}));
+
 vi.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
@@ -122,6 +127,10 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
         highlighted_items: ["big deal"],
         repetition: 1,
         interval_days: 3,
+        source_title: "It Doesn't Have to Be Crazy at Work",
+        chapter_title: "It's Crazy at Work",
+        thumbnail_url:
+          "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
       },
     ],
     loading: false,
@@ -131,6 +140,10 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
       highlighted_items: ["big deal"],
       repetition: 1,
       interval_days: 3,
+      source_title: "It Doesn't Have to Be Crazy at Work",
+      chapter_title: "It's Crazy at Work",
+      thumbnail_url:
+        "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
     },
     currentIndex: 0,
     stats: { due_items: 1 },
@@ -163,6 +176,14 @@ describe("ReviewScreen highlight lookup", () => {
 
   it("keeps the dictionary modal open for a selected phrase after lookup finishes", () => {
     renderWithProviders(<ReviewScreen />);
+
+    expect(screen.getByText("It Doesn't Have to Be Crazy at Work")).toBeTruthy();
+    expect(screen.getByText("It's Crazy at Work")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+      ),
+    ).toBeTruthy();
 
     fireEvent.press(screen.getByText("big deal"));
 

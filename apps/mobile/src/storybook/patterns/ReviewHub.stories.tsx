@@ -23,7 +23,6 @@ const sentenceMode: ReviewModeCardData = {
   emptyDescription:
     "There are no due sentence cards right now. Switch to another review mode if it has work ready.",
   dueCount: 14,
-  details: ["Ready", "Recall", "Audio"],
   startLabel: "Continue sentence review",
   fallbackLabel: "Open sentence review",
   icon: Brain,
@@ -40,7 +39,6 @@ const articleMode: ReviewModeCardData = {
   emptyDescription:
     "No article review item is due. The next article will appear when its schedule is ready.",
   dueCount: 2,
-  details: ["Ready", "Article", "Words"],
   startLabel: "Continue article review",
   fallbackLabel: "Stay in Article review",
   clearActionLabel: "Open library",
@@ -58,7 +56,6 @@ const podcastMode: ReviewModeCardData = {
   emptyDescription:
     "No podcast episode is due. Podcast review will appear here when the current schedule is ready.",
   dueCount: 0,
-  details: ["Ready", "Listen", "Transcript"],
   startLabel: "Continue podcast review",
   fallbackLabel: "Stay in Podcast review",
   clearActionLabel: "Open podcasts",

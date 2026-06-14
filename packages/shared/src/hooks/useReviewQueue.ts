@@ -7,6 +7,14 @@ export interface ReviewItem {
   sentence_text: string;
   highlighted_items: string[];
   source_id: string;
+  source_title?: string | null;
+  chapter_title?: string | null;
+  cover_url?: string | null;
+  thumbnail_url?: string | null;
+  cover?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+  } | null;
   difficulty_type: string;
   repetition: number;
   interval_days: number;

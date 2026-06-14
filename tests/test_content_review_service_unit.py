@@ -34,6 +34,17 @@ def _load_build_podcast_signal_upserts():
     return build_podcast_signal_upserts
 
 
+def _load_build_review_cover_metadata():
+    try:
+        from app.services.learning.content_review_service import (
+            build_review_cover_metadata,
+        )
+    except Exception as exc:  # pragma: no cover - red phase helper
+        pytest.fail(f"build_review_cover_metadata unavailable: {exc}")
+
+    return build_review_cover_metadata
+
+
 def _load_service_module():
     try:
         from app.services.learning import content_review_service as module
@@ -68,6 +79,7 @@ async def test_reading_review_queue_excludes_page_based_and_unindexed_epub_items
         source_db_id=source.id,
         item_id="book-id",
         title="Book",
+        cover_url="https://example.com/book-cover.jpg",
         item_type="book",
         status="active",
         detail_json={"indexed_epub_book_id": "book-id"},
@@ -110,6 +122,7 @@ async def test_reading_review_queue_excludes_page_based_and_unindexed_epub_items
                 source_type="epub",
                 content_scope_id="epub:book-id:0",
                 title="Readable Chapter",
+                subtitle="book-id",
                 status="active",
                 current_stage=0,
                 next_due_at=now - timedelta(days=1),
@@ -149,6 +162,8 @@ async def test_reading_review_queue_excludes_page_based_and_unindexed_epub_items
     )
 
     assert [item.content_scope_id for item in items] == ["epub:book-id:0"]
+    assert items[0].subtitle == "Book"
+    assert items[0].metadata_json["cover_url"] == "https://example.com/book-cover.jpg"
     assert due_count == 1
     assert total_count == 1
 
@@ -338,6 +353,36 @@ def test_build_podcast_signal_upserts_only_adds_new_mark_count():
 
     assert upserts_by_key["podcast:9:2"]["mark_count"] == 1
     assert upserts_by_key["podcast:9:4"]["mark_count"] == 2
+
+
+def test_build_review_cover_metadata_prefers_thumbnail_then_cover_url():
+    build_review_cover_metadata = _load_build_review_cover_metadata()
+
+    metadata = build_review_cover_metadata(
+        existing={"label": "Chapter"},
+        cover={
+            "thumbnail_url": "/api/content/cover-asset?cover_id=abc&variant=thumb",
+            "image_url": "https://example.com/full.jpg",
+        },
+        cover_url="https://example.com/original.jpg",
+    )
+
+    assert metadata["label"] == "Chapter"
+    assert metadata["thumbnail_url"] == "/api/content/cover-asset?cover_id=abc&variant=thumb"
+    assert metadata["image_url"] == "https://example.com/full.jpg"
+    assert metadata["cover_url"] == "https://example.com/original.jpg"
+
+
+def test_build_review_cover_metadata_keeps_existing_without_new_candidates():
+    build_review_cover_metadata = _load_build_review_cover_metadata()
+
+    metadata = build_review_cover_metadata(
+        existing={"thumbnail_url": "https://example.com/existing-thumb.jpg"},
+        cover=None,
+        cover_url=None,
+    )
+
+    assert metadata == {"thumbnail_url": "https://example.com/existing-thumb.jpg"}
 
 
 @pytest.mark.asyncio

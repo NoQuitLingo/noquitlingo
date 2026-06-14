@@ -6,6 +6,7 @@ from typing import Any, Dict, Iterable, Mapping, Sequence
 from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
@@ -13,8 +14,13 @@ from app.models.orm import (
     ContentReviewItem,
     ContentReviewSession,
     ContentReviewSignal,
+    SourceItem,
     SourceItemUnit,
     StudyBasketState,
+)
+from app.services.content.core.cover_resource_service import (
+    build_payload_cover_url,
+    build_shelf_cover_resource,
 )
 from app.services.core.source_id import parse_source_id
 
@@ -74,6 +80,109 @@ def _merge_metadata(
     if updates:
         merged.update(dict(updates))
     return merged
+
+
+def _clean_optional_string(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    trimmed = value.strip()
+    return trimmed or None
+
+
+def build_review_cover_metadata(
+    *,
+    existing: Mapping[str, Any] | None,
+    cover: Mapping[str, Any] | None,
+    cover_url: str | None,
+) -> Dict[str, Any]:
+    metadata = dict(existing or {})
+    cover_payload = dict(cover or {})
+    thumbnail_url = _clean_optional_string(cover_payload.get("thumbnail_url"))
+    image_url = _clean_optional_string(cover_payload.get("image_url"))
+    clean_cover_url = _clean_optional_string(cover_url)
+
+    if thumbnail_url:
+        metadata["thumbnail_url"] = thumbnail_url
+    if image_url:
+        metadata["image_url"] = image_url
+    if clean_cover_url:
+        metadata["cover_url"] = clean_cover_url
+    return metadata
+
+
+def _set_response_metadata(item: Any, metadata: Mapping[str, Any]) -> None:
+    set_committed_value(item, "metadata_json", dict(metadata))
+
+
+async def hydrate_review_queue_cover_metadata(
+    *, db: AsyncSession, items: Sequence[ContentReviewItem], review_type: str
+) -> None:
+    if not items:
+        return
+
+    if review_type == "reading_chapter":
+        source_ids = [str(item.content_scope_id) for item in items if item.content_scope_id]
+        if not source_ids:
+            return
+        source_item_result = await db.execute(
+            select(SourceItemUnit.source_id, SourceItem)
+            .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+            .where(SourceItemUnit.source_id.in_(source_ids))
+        )
+        source_items_by_unit = {
+            str(source_id): source_item
+            for source_id, source_item in source_item_result.all()
+        }
+        for item in items:
+            source_item = source_items_by_unit.get(str(item.content_scope_id))
+            if source_item is None:
+                continue
+            cover = build_shelf_cover_resource(source_item, include_cover=True)
+            metadata = build_review_cover_metadata(
+                existing=item.metadata_json,
+                cover=cover.model_dump(mode="json") if cover else None,
+                cover_url=build_payload_cover_url(source_item),
+            )
+            metadata["source_title"] = source_item.title
+            _set_response_metadata(item, metadata)
+            set_committed_value(item, "subtitle", source_item.title)
+        return
+
+    if review_type == "podcast_episode":
+        episode_ids: list[int] = []
+        for item in items:
+            try:
+                episode_ids.append(int(item.content_scope_id))
+            except (TypeError, ValueError):
+                continue
+        if not episode_ids:
+            return
+        episode_result = await db.execute(
+            select(PodcastEpisode.id, PodcastEpisode.image_url, PodcastFeed.image_url)
+            .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
+            .where(PodcastEpisode.id.in_(episode_ids))
+        )
+        artwork_by_episode = {
+            int(episode_id): episode_image_url or feed_image_url
+            for episode_id, episode_image_url, feed_image_url in episode_result.all()
+        }
+        for item in items:
+            try:
+                episode_id = int(item.content_scope_id)
+            except (TypeError, ValueError):
+                continue
+            artwork_source_url = artwork_by_episode.get(episode_id)
+            if not artwork_source_url:
+                continue
+            metadata = build_review_cover_metadata(
+                existing=item.metadata_json,
+                cover={
+                    "thumbnail_url": f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
+                    "image_url": artwork_source_url,
+                },
+                cover_url=artwork_source_url,
+            )
+            _set_response_metadata(item, metadata)
 
 
 def normalize_podcast_review_progress_state(
@@ -293,6 +402,7 @@ async def get_due_queue(
     total_count_result = await db.execute(total_count_stmt)
     due_count = int(due_count_result.scalar() or 0)
     total_count = int(total_count_result.scalar() or 0)
+    await hydrate_review_queue_cover_metadata(db=db, items=items, review_type=review_type)
     return items, due_count, total_count
 
 
@@ -390,6 +500,23 @@ async def upsert_reading_chapter_item(
         metadata["chapter_index"] = parsed.unit_index
         subtitle = parsed.item_id
 
+        source_unit_result = await db.execute(
+            select(SourceItem)
+            .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
+            .where(SourceItemUnit.source_id == source_id)
+            .limit(1)
+        )
+        source_item = source_unit_result.scalar_one_or_none()
+        if source_item is not None:
+            subtitle = source_item.title
+            cover = build_shelf_cover_resource(source_item, include_cover=True)
+            metadata = build_review_cover_metadata(
+                existing=metadata,
+                cover=cover.model_dump(mode="json") if cover else None,
+                cover_url=build_payload_cover_url(source_item),
+            )
+            metadata["source_title"] = source_item.title
+
     return await upsert_content_review_item(
         db=db,
         user_id=user_id,
@@ -424,7 +551,7 @@ async def enqueue_podcast_episode_item(
         raise ValueError("Podcast review requires at least one unclear sentence")
 
     episode_stmt = (
-        select(PodcastEpisode, PodcastFeed.title)
+        select(PodcastEpisode, PodcastFeed.title, PodcastFeed.image_url)
         .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
         .where(PodcastEpisode.id == int(episode_id))
     )
@@ -433,7 +560,16 @@ async def enqueue_podcast_episode_item(
     if episode_row is None:
         raise ContentReviewSourceNotFoundError("Podcast episode not found")
 
-    episode, feed_title = episode_row
+    episode, feed_title, feed_image_url = episode_row
+    artwork_source_url = episode.image_url or feed_image_url
+    cover = (
+        {
+            "thumbnail_url": f"/api/podcast/episode/{episode.id}/artwork?variant=thumb",
+            "image_url": artwork_source_url,
+        }
+        if artwork_source_url
+        else None
+    )
     item, created = await upsert_content_review_item(
         db=db,
         user_id=user_id,
@@ -442,12 +578,16 @@ async def enqueue_podcast_episode_item(
         content_scope_id=str(episode.id),
         title=episode.title,
         subtitle=feed_title,
-        metadata={
-            "episode_id": str(episode.id),
-            "episode_title": episode.title,
-            "feed_title": feed_title,
-            "unclear_sentence_count": len(seeds),
-        },
+        metadata=build_review_cover_metadata(
+            existing={
+                "episode_id": str(episode.id),
+                "episode_title": episode.title,
+                "feed_title": feed_title,
+                "unclear_sentence_count": len(seeds),
+            },
+            cover=cover,
+            cover_url=artwork_source_url,
+        ),
         commit=False,
     )
 

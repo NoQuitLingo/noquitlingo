@@ -1,6 +1,7 @@
 import { contentReviewApi, reviewApi } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Image } from "expo-image";
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,7 +9,6 @@ import {
   Brain,
   CheckCircle2,
   Headphones,
-  TrendingUp,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -22,11 +22,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
-import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
+import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
+import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
 import {
   normalizeReviewTab,
   selectReviewMode,
@@ -37,7 +38,17 @@ import {
 type SentencePreviewItem = {
   id: number | string;
   sentence_text: string;
+  source_title?: string | null;
+  chapter_title?: string | null;
+  cover_url?: string | null;
+  thumbnail_url?: string | null;
+  cover?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+  } | null;
 };
+
+type ReviewItemMetadata = Record<string, unknown>;
 
 type ContentReviewHubItem = {
   id: number | string;
@@ -45,6 +56,14 @@ type ContentReviewHubItem = {
   subtitle?: string | null;
   content_scope_id: string;
   next_due_at?: string | null;
+  thumbnail_url?: string | null;
+  cover_url?: string | null;
+  cover?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+  } | null;
+  metadata?: ReviewItemMetadata | null;
+  metadata_json?: ReviewItemMetadata | null;
 };
 
 type ReviewHubData = {
@@ -72,7 +91,6 @@ export type ReviewModeCardData = {
   emptyTitle: string;
   emptyDescription: string;
   dueCount: number;
-  details: string[];
   startLabel: string;
   fallbackLabel: string;
   clearActionLabel?: string;
@@ -86,7 +104,71 @@ const EMPTY_DATA: ReviewHubData = {
   podcast: { dueCount: 0, totalCount: 0, items: [] },
 };
 
+const DEFAULT_REVIEW_COVER_ASPECT_RATIO = 2 / 3;
+const REVIEW_COVER_WIDTH = 220;
+const PODCAST_REVIEW_COVER_SIZE = 236;
 const ICON_COLOR = colorTokens.text.secondary;
+
+const metadataObject = (item?: ContentReviewHubItem | null) =>
+  item?.metadata || item?.metadata_json || null;
+
+const metadataString = (item: ContentReviewHubItem | null | undefined, key: string) => {
+  const metadata = metadataObject(item);
+  const value = metadata?.[key];
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+};
+
+const contentCoverUrl = (item?: ContentReviewHubItem | null) => {
+  const metadata = metadataObject(item);
+  return resolveSourceListCoverUrl({
+    cover: item?.cover ||
+      (metadata && typeof metadata.cover === "object"
+        ? (metadata.cover as ContentReviewHubItem["cover"])
+        : null),
+    thumbnail_url:
+      item?.thumbnail_url ||
+      (typeof metadata?.thumbnail_url === "string" ? metadata.thumbnail_url : null),
+    cover_url:
+      item?.cover_url ||
+      (typeof metadata?.cover_url === "string" ? metadata.cover_url : null),
+  });
+};
+
+const sentenceCoverUrl = (item?: SentencePreviewItem | null) =>
+  item ? resolveSourceListCoverUrl(item) : undefined;
+
+const sentencePreviewTitle = (item?: SentencePreviewItem | null) => {
+  const text = item?.sentence_text?.trim();
+  return text || "Sentence Review";
+};
+
+const titleGlyph = (value: string) => {
+  const parts = value.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "RL";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || "R"}${parts[1][0] || "L"}`.toUpperCase();
+};
+
+const imageLoadAspectRatio = (event: unknown) => {
+  const candidate = event as
+    | {
+        source?: { width?: unknown; height?: unknown };
+        nativeEvent?: {
+          width?: unknown;
+          height?: unknown;
+          source?: { width?: unknown; height?: unknown };
+        };
+      }
+    | null
+    | undefined;
+  const source = candidate?.source ?? candidate?.nativeEvent?.source ?? candidate?.nativeEvent;
+  const width = Number(source?.width || 0);
+  const height = Number(source?.height || 0);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return width / height;
+};
 
 const toDueCounts = (data: ReviewHubData): ReviewDueCounts => ({
   sentence: data.sentence.dueCount,
@@ -224,7 +306,6 @@ export default function ReviewHubScreen() {
         emptyDescription:
           "There are no due sentence cards right now. Switch to another review mode if it has work ready.",
         dueCount: data.sentence.dueCount,
-        details: ["Ready", "Recall", "Audio"],
         startLabel: "Continue sentence review",
         fallbackLabel: "Open sentence review",
         icon: Brain,
@@ -240,7 +321,6 @@ export default function ReviewHubScreen() {
         emptyDescription:
           "No article review item is due. The next article will appear when its schedule is ready.",
         dueCount: data.reading.dueCount,
-        details: ["Ready", "Article", "Words"],
         startLabel: "Continue article review",
         fallbackLabel: "Stay in Article review",
         clearActionLabel: "Open library",
@@ -257,7 +337,6 @@ export default function ReviewHubScreen() {
         emptyDescription:
           "No podcast episode is due. Podcast review will appear here when the current schedule is ready.",
         dueCount: data.podcast.dueCount,
-        details: ["Ready", "Listen", "Transcript"],
         startLabel: "Continue podcast review",
         fallbackLabel: "Stay in Podcast review",
         clearActionLabel: "Open podcasts",
@@ -277,6 +356,7 @@ export default function ReviewHubScreen() {
         className="flex-1"
         contentContainerStyle={[
           reviewHubStyles.scrollContent,
+          reviewHubStyles.contentMaxWidth,
           { paddingBottom: scrollBottomPadding },
         ]}
         showsVerticalScrollIndicator={false}
@@ -307,78 +387,21 @@ export default function ReviewHubScreen() {
         ) : !error && totalDue === 0 ? (
           <ReviewWorkspaceEmpty />
         ) : !error && activeMode ? (
-          <ReviewModeCard mode={activeMode} />
-        ) : null}
-
-        {!loading && !error ? (
-          <KeepLearning
-            onNavigate={(route) => router.push(route as never)}
+          <ReviewModeCard
+            mode={activeMode}
+            sentenceItem={data.sentence.items[0]}
+            contentItem={
+              activeMode.id === "reading"
+                ? data.reading.items[0]
+                : activeMode.id === "podcast"
+                  ? data.podcast.items[0]
+                  : undefined
+            }
           />
         ) : null}
+
       </ScrollView>
     </SafeScreen>
-  );
-}
-
-function KeepLearning({
-  onNavigate,
-}: {
-  onNavigate: (route: string) => void;
-}) {
-  const items = [
-    {
-      title: "Continue reading",
-      description: "Pick up where you left off in your articles.",
-      route: mobileRoutes.readingIndex(),
-      icon: BookOpen,
-    },
-    {
-      title: "Browse podcasts",
-      description: "Discover new episodes to listen to.",
-      route: mobileRoutes.podcastRoot(),
-      icon: Headphones,
-    },
-    {
-      title: "View progress",
-      description: "See your learning streaks and stats.",
-      route: mobileRoutes.tabStats(),
-      icon: TrendingUp,
-    },
-  ];
-
-  return (
-    <View className="mt-6">
-      <Text className="text-base font-bold text-text-primary">
-        Keep learning
-      </Text>
-      <View className="mt-3 gap-2">
-        {items.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Pressable
-              key={item.route}
-              accessibilityRole="button"
-              className="flex-row items-center gap-3 rounded-[20px] border border-border-default bg-surface-card p-3"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() => onNavigate(item.route)}
-            >
-              <View className="h-10 w-10 items-center justify-center rounded-full bg-surface-canvas">
-                <Icon size={18} color={ICON_COLOR} />
-              </View>
-              <View className="min-w-0 flex-1">
-                <Text className="text-sm font-bold text-text-primary">
-                  {item.title}
-                </Text>
-                <Text className="mt-0.5 text-xs leading-5 text-text-secondary">
-                  {item.description}
-                </Text>
-              </View>
-              <ArrowRight size={16} color={colorTokens.text.secondary} />
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
   );
 }
 
@@ -458,131 +481,221 @@ function ReviewModeNavigator({
 
 export function ReviewWorkspaceEmpty() {
   return (
-    <SurfaceCard
-      variant="glass"
-      className="mt-4 overflow-hidden rounded-[28px] p-5"
-    >
-      <View
-        className="flex-row items-center self-start rounded-full border border-border-default bg-surface-canvas px-3 py-1.5"
-        style={nativeWindFallbacks.borderDefault}
-      >
-        <CheckCircle2 size={14} color={ICON_COLOR} />
-        <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-          All caught up
+    <View className="mt-3 items-center gap-4 py-3">
+      <ReviewCoverStage
+        mode="sentence"
+        title="No review items right now"
+        subtitle="ALL CAUGHT UP"
+        statusLabel="Clear"
+      />
+      <View className="w-full max-w-[560px] items-center">
+        <View
+          className="flex-row items-center self-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <CheckCircle2 size={14} color={ICON_COLOR} />
+          <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+            All caught up
+          </Text>
+        </View>
+        <Text className="mt-4 text-center text-3xl font-bold tracking-tight text-text-primary">
+          No review items right now
         </Text>
-      </View>
-      <Text className="mt-5 text-3xl font-bold tracking-tight text-text-primary">
-        No review items right now
-      </Text>
-      <Text className="mt-3 text-sm leading-6 text-text-secondary">
-        You've finished everything currently due. Come back later, or keep
-        learning from your sources.
-      </Text>
-      <View className="mt-8 items-center">
-        <View className="h-28 w-44 items-center justify-end rounded-t-full bg-surface-canvas">
-          <View
-            className="mb-4 h-24 w-16 rounded-lg border-2 border-border-default bg-surface-card px-3 py-4"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            {[0, 1, 2].map((item) => (
-              <View key={item} className="mb-3 flex-row items-center gap-2">
-                <Text className="text-xs text-text-muted">✓</Text>
-                <View className="h-px flex-1 bg-border-default" />
-              </View>
-            ))}
-          </View>
+        <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
+          You've finished everything currently due. New review items will appear here when their schedule is ready.
+        </Text>
+        <View
+          className="mt-5 rounded-full border border-border-default bg-surface-card px-4 py-2"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-sm font-bold text-text-primary">Status: Clear</Text>
         </View>
       </View>
-      <View
-        className="mt-8 border-t border-border-default pt-5"
-        style={nativeWindFallbacks.borderTopDefault}
-      >
-        <Text className="text-[11px] font-bold uppercase tracking-widest text-text-muted">
-          Queue status
-        </Text>
-        <Text className="mt-4 text-4xl font-bold tracking-tight text-text-primary">
-          0
-        </Text>
-        <Text className="mt-1 text-sm text-text-secondary">due now</Text>
-      </View>
-    </SurfaceCard>
+    </View>
   );
 }
 
-export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
+function ReviewCoverStage({
+  mode,
+  title,
+  subtitle,
+  imageUrl,
+  statusLabel,
+}: {
+  mode: ReviewModeId;
+  title: string;
+  subtitle: string;
+  imageUrl?: string;
+  statusLabel: string;
+}) {
+  const imageSource = buildSourceCoverImageSource(imageUrl, null);
+  const usesLoadedImageAspect = mode !== "podcast";
+  const usesSquareArtworkFrame = mode === "podcast" && Boolean(imageSource);
+  const [loadedImageAspect, setLoadedImageAspect] = useState<{
+    aspectRatio: number;
+    imageUrl?: string;
+  } | null>(null);
+  const imageAspectRatio =
+    usesLoadedImageAspect && loadedImageAspect && loadedImageAspect.imageUrl === imageUrl
+      ? loadedImageAspect.aspectRatio
+      : null;
+
+  const handleImageLoad = useCallback((event: unknown) => {
+    if (!usesLoadedImageAspect) return;
+    const aspectRatio = imageLoadAspectRatio(event);
+    if (aspectRatio === null) return;
+    setLoadedImageAspect((current) =>
+      current?.imageUrl === imageUrl && current.aspectRatio === aspectRatio
+        ? current
+        : { aspectRatio, imageUrl },
+    );
+  }, [imageUrl, usesLoadedImageAspect]);
+
+  const eyebrow =
+    mode === "sentence"
+      ? "SM-2 Recall"
+      : mode === "reading"
+        ? "Content Review"
+        : "Listening Review";
+
+  return (
+    <View
+      accessibilityLabel="Cover first review item"
+      className="relative items-center justify-center"
+      style={[
+        reviewHubStyles.coverStage,
+        imageAspectRatio ? { aspectRatio: imageAspectRatio } : undefined,
+      ]}
+    >
+      <View
+        style={[
+          reviewHubStyles.coverVisualFrame,
+          usesSquareArtworkFrame
+            ? reviewHubStyles.podcastCoverVisualFrame
+            : reviewHubStyles.coverVisualFill,
+        ]}
+      >
+        {imageSource ? (
+          <Image
+            source={imageSource}
+            style={reviewHubStyles.coverImage}
+            contentFit="contain"
+            onLoad={handleImageLoad}
+          />
+        ) : (
+          <View className="absolute inset-0 items-center justify-center bg-surface-canvas px-8">
+            <Text
+              className="text-center font-serif text-2xl font-bold leading-8 text-text-primary"
+              numberOfLines={4}
+            >
+              {title}
+            </Text>
+            <Text
+              className="mt-3 text-center text-[10px] font-bold uppercase tracking-widest text-text-secondary"
+              numberOfLines={2}
+            >
+              {subtitle}
+            </Text>
+          </View>
+        )}
+        <View className="absolute inset-0" style={reviewHubStyles.coverOverlay} />
+        <View className="absolute left-3 right-3 top-3 flex-row items-center justify-between gap-2">
+          <View
+            className="rounded-full border border-border-default bg-surface-card px-2.5 py-1"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="text-[10px] font-bold uppercase tracking-widest text-text-primary">
+              {eyebrow}
+            </Text>
+          </View>
+          <View className="rounded-full bg-text-primary px-2.5 py-1">
+            <Text className="text-[10px] font-bold uppercase tracking-widest text-text-inverse">
+              {statusLabel}
+            </Text>
+          </View>
+        </View>
+        <View className="absolute bottom-4 left-4 right-4 flex-row items-end justify-between gap-3">
+          <Text className="text-3xl font-bold tracking-tight text-text-inverse">
+            {titleGlyph(title)}
+          </Text>
+          <Text
+            className="max-w-[160px] text-right text-xs font-bold leading-5 text-text-inverse"
+            numberOfLines={2}
+          >
+            {subtitle}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function ReviewModeCard({
+  mode,
+  sentenceItem,
+  contentItem,
+}: {
+  mode: ReviewModeCardData;
+  sentenceItem?: SentencePreviewItem;
+  contentItem?: ContentReviewHubItem;
+}) {
   const Icon = mode.icon;
   const hasDue = mode.dueCount > 0;
-  const title = hasDue ? mode.title : mode.emptyTitle;
+  const sentenceImageUrl = mode.id === "sentence" ? sentenceCoverUrl(sentenceItem) : undefined;
+  const imageUrl = mode.id === "sentence" ? sentenceImageUrl : contentCoverUrl(contentItem);
+  const sourceTitle = metadataString(contentItem, "source_title");
+  const sideTitle = hasDue
+    ? mode.id === "sentence"
+      ? mode.title
+      : contentItem?.title || mode.title
+    : mode.emptyTitle;
+  const coverTitle =
+    hasDue && mode.id === "sentence"
+      ? sentenceImageUrl
+        ? sentenceItem?.source_title || mode.title
+        : sentencePreviewTitle(sentenceItem)
+      : sideTitle;
+  const subtitle =
+    mode.id === "sentence" && sentenceImageUrl
+      ? sentenceItem?.chapter_title || sentenceItem?.source_title || `${mode.dueCount} due`
+      : sourceTitle ||
+        contentItem?.subtitle ||
+        (hasDue ? `${mode.title} · ${mode.dueCount} due` : `${mode.title} · Clear`);
   const description = hasDue ? mode.description : mode.emptyDescription;
   const buttonLabel = hasDue
     ? mode.startLabel
     : mode.clearActionLabel || mode.fallbackLabel;
+  const statusLabel = hasDue ? `${mode.dueCount} due` : "Clear";
 
   return (
-    <View
-      className="mt-4 overflow-hidden rounded-[28px] border border-border-default bg-surface-card"
-      style={nativeWindFallbacks.borderDefault}
-    >
-      <Pressable className="p-5" onPress={mode.onStart}>
-        <View className="flex-row items-start justify-between gap-4">
-          <View
-            className="flex-row items-center rounded-full border border-border-default bg-surface-canvas px-3 py-1.5"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Icon size={14} color={ICON_COLOR} />
-            <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-              {mode.eyebrow}
-            </Text>
-          </View>
-          <View
-            className="rounded-full border border-border-default bg-surface-canvas px-3 py-1"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="text-xs font-bold text-text-secondary">
-              {hasDue ? "Session ready" : "Nothing due for this mode"}
-            </Text>
-          </View>
+    <View className="mt-3 items-center gap-4 py-3">
+      <ReviewCoverStage
+        mode={mode.id}
+        title={coverTitle}
+        subtitle={subtitle}
+        imageUrl={imageUrl}
+        statusLabel={statusLabel}
+      />
+      <View className="w-full max-w-[560px] items-center">
+        <View
+          className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Icon size={14} color={ICON_COLOR} />
+          <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+            {hasDue ? "Session ready" : "Nothing due for this mode"}
+          </Text>
         </View>
-
-        <Text className="mt-6 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-          {hasDue ? "Review focus" : "Review schedule"}
+        <Text className="mt-4 text-center text-3xl font-bold tracking-tight text-text-primary">
+          {sideTitle}
         </Text>
-        <Text className="mt-2 text-3xl font-bold tracking-tight text-text-primary">
-          {title}
-        </Text>
-        <Text className="mt-3 text-sm leading-5 text-text-secondary">
+        <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
           {description}
         </Text>
-
-        <View className="mt-6 flex-row gap-2">
-          {(hasDue ? mode.details : ["Clear", "Learn", "Auto"]).map(
-            (detail, index) => (
-              <View
-                key={detail}
-                className="min-w-0 flex-1 rounded-2xl border border-border-default bg-surface-canvas px-3 py-3"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-text-muted">
-                  {index === 0
-                    ? "Status"
-                    : hasDue
-                      ? "Focus"
-                      : index === 1
-                        ? "Next step"
-                        : "Schedule"}
-                </Text>
-                <Text
-                  className="mt-1 text-sm font-bold text-text-primary"
-                  numberOfLines={1}
-                >
-                  {detail}
-                </Text>
-              </View>
-            ),
-          )}
-        </View>
-
-        <View className="mt-6 self-start rounded-full bg-text-primary px-5 py-3 flex-row items-center">
+        <Pressable
+          className="mt-4 flex-row items-center rounded-full bg-text-primary px-5 py-3"
+          onPress={mode.onStart}
+        >
           <Text className="text-sm font-bold text-text-inverse">
             {buttonLabel}
           </Text>
@@ -591,27 +704,7 @@ export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
             color={colorTokens.text.inverse}
             style={reviewHubStyles.buttonIcon}
           />
-        </View>
-      </Pressable>
-
-      <View
-        className="border-t border-border-default bg-surface-canvas px-5 py-4 flex-row items-center justify-between"
-        style={nativeWindFallbacks.borderTopDefault}
-      >
-        <View>
-          <Text className="text-[11px] font-bold uppercase tracking-widest text-text-muted">
-            Queue status
-          </Text>
-          <Text className="mt-2 text-3xl font-bold tracking-tight text-text-primary">
-            {mode.dueCount}
-          </Text>
-          <Text className="mt-1 text-sm text-text-secondary">due now</Text>
-        </View>
-        {!hasDue && mode.id !== "sentence" ? (
-          <Text className="max-w-[150px] text-right text-xs leading-5 text-text-secondary">
-            Next item will appear here when it is due.
-          </Text>
-        ) : null}
+        </Pressable>
       </View>
     </View>
   );
@@ -620,6 +713,32 @@ export function ReviewModeCard({ mode }: { mode: ReviewModeCardData }) {
 const reviewHubStyles = StyleSheet.create({
   buttonIcon: {
     marginLeft: 6,
+  },
+  coverStage: {
+    aspectRatio: DEFAULT_REVIEW_COVER_ASPECT_RATIO,
+    width: REVIEW_COVER_WIDTH,
+  },
+  coverVisualFrame: {
+    backgroundColor: colorTokens.surface.inverse,
+    borderColor: colorTokens.border.default,
+    borderRadius: 24,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  coverVisualFill: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  podcastCoverVisualFrame: {
+    aspectRatio: 1,
+    width: PODCAST_REVIEW_COVER_SIZE,
+  },
+  coverImage: {
+    ...StyleSheet.absoluteFillObject,
+    height: "100%",
+    width: "100%",
+  },
+  coverOverlay: {
+    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.18),
   },
   queueDivider: {
     borderRightColor: colorTokens.border.default,
@@ -634,5 +753,10 @@ const reviewHubStyles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
+  },
+  contentMaxWidth: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
   },
 });

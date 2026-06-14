@@ -6,12 +6,12 @@ Endpoints for managing review queue, completing reviews, and memory curve statis
 from typing import List, Optional, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, func
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.core.db import get_db
-from app.models.orm import ReviewItem, ReviewLog
+from app.models.orm import ReviewItem, ReviewLog, SourceItem, SourceItemUnit
 from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CompleteReviewResponse,
@@ -42,6 +42,50 @@ from app.services.learning import review_command_service
 from app.services.core.source_id import parse_epub_source_id
 
 router = APIRouter(prefix="/api/review", tags=["review"])
+
+
+def _apply_review_queue_availability_filters(stmt):
+    readable_epub_unit_exists = exists(
+        select(SourceItemUnit.id).where(
+            SourceItemUnit.source_id == ReviewItem.source_id,
+            SourceItemUnit.source_type == "epub",
+            SourceItemUnit.status == "active",
+            SourceItemUnit.progress_unit == "sentence",
+            SourceItemUnit.progress_total > 0,
+        )
+    )
+    return stmt.where(
+        or_(
+            ~ReviewItem.source_id.like("epub:%"),
+            readable_epub_unit_exists,
+        )
+    )
+
+
+async def _review_source_metadata_by_id(db: AsyncSession, items) -> dict[str, dict]:
+    source_ids = sorted({item.source_id for item in items if item.source_id})
+    if not source_ids:
+        return {}
+
+    result = await db.execute(
+        select(
+            SourceItemUnit.source_id,
+            SourceItemUnit.title.label("chapter_title"),
+            SourceItem.title.label("source_title"),
+            SourceItem.cover_url,
+        )
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .where(SourceItemUnit.source_id.in_(source_ids))
+        .where(SourceItemUnit.status == "active")
+    )
+    return {
+        row.source_id: {
+            "source_title": row.source_title,
+            "chapter_title": row.chapter_title,
+            "cover_url": row.cover_url,
+        }
+        for row in result.all()
+    }
 
 
 # ============================================================
@@ -177,12 +221,14 @@ async def get_review_queue(
         select(ReviewItem)
         .where(ReviewItem.user_id == user_id)
         .where(ReviewItem.next_review_at <= now)
-        .order_by(ReviewItem.next_review_at.asc())
-        .limit(limit)
     )
+    stmt = _apply_review_queue_availability_filters(stmt).order_by(
+        ReviewItem.next_review_at.asc()
+    ).limit(limit)
 
     result = await db.execute(stmt)
     items = result.scalars().all()
+    source_metadata = await _review_source_metadata_by_id(db, items)
 
     # Get total count of due items
     count_stmt = (
@@ -191,6 +237,7 @@ async def get_review_queue(
         .where(ReviewItem.user_id == user_id)
         .where(ReviewItem.next_review_at <= now)
     )
+    count_stmt = _apply_review_queue_availability_filters(count_stmt)
     count_result = await db.execute(count_stmt)
     total_count = count_result.scalar() or 0
 
@@ -201,6 +248,13 @@ async def get_review_queue(
                 source_id=item.source_id,
                 sentence_index=item.sentence_index,
                 sentence_text=item.sentence_text,
+                source_title=source_metadata.get(item.source_id, {}).get(
+                    "source_title"
+                ),
+                chapter_title=source_metadata.get(item.source_id, {}).get(
+                    "chapter_title"
+                ),
+                cover_url=source_metadata.get(item.source_id, {}).get("cover_url"),
                 highlighted_items=item.highlighted_items or [],
                 difficulty_type=item.difficulty_type,
                 interval_days=item.interval_days,

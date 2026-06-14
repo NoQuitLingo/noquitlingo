@@ -41,7 +41,11 @@ class ContentReviewItemResponse(BaseModel):
     last_reviewed_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
-    metadata: Dict[str, Any] = Field(default_factory=dict, alias="metadata_json")
+    metadata: Dict[str, Any] = Field(
+        default_factory=dict,
+        alias="metadata_json",
+        serialization_alias="metadata",
+    )
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
@@ -61,7 +65,11 @@ class ContentReviewSignalResponse(BaseModel):
     review_fail_count: int
     last_marked_at: Optional[datetime] = None
     last_review_failed_at: Optional[datetime] = None
-    metadata: Dict[str, Any] = Field(default_factory=dict, alias="metadata_json")
+    metadata: Dict[str, Any] = Field(
+        default_factory=dict,
+        alias="metadata_json",
+        serialization_alias="metadata",
+    )
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

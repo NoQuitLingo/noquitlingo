@@ -5,6 +5,14 @@ export interface ReviewQueueItem {
   source_id: string;
   sentence_index: number;
   sentence_text: string;
+  source_title?: string | null;
+  chapter_title?: string | null;
+  cover_url?: string | null;
+  thumbnail_url?: string | null;
+  cover?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+  } | null;
   highlighted_items: string[];
   difficulty_type: string;
   interval_days: number;

@@ -9,6 +9,9 @@ class ReviewQueueItem(BaseModel):
     source_id: str
     sentence_index: int
     sentence_text: str
+    source_title: Optional[str] = None
+    chapter_title: Optional[str] = None
+    cover_url: Optional[str] = None
     highlighted_items: List[str]
     difficulty_type: str
     interval_days: float

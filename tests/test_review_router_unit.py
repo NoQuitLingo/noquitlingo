@@ -6,12 +6,14 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from app.api.routers.learning import review as router
+from app.core.datetime_utils import utc_now
 from app.models.content.content_schemas import (
     BlockType,
     ContentBlock,
     ContentBundle,
     SourceType,
 )
+from app.models.orm import ContentSource, ReviewItem, SourceItem, SourceItemUnit
 
 
 class _ExecResult:
@@ -98,6 +100,7 @@ async def test_queue_random_and_stats_endpoints():
     db = _FakeDB(
         [
             _ExecResult(scalars_all=[item1, item2]),
+            _ExecResult(rows=[]),
             _ExecResult(scalar=5),
             _ExecResult(scalars_all=[item2]),
             _ExecResult(scalar=10),
@@ -120,6 +123,70 @@ async def test_queue_random_and_stats_endpoints():
     assert stats["due_items"] == 3
     assert stats["total_reviews"] == 12
     assert stats["average_easiness_factor"] == 2.35
+
+
+@pytest.mark.asyncio
+async def test_review_queue_hides_items_without_active_source_unit(db_session):
+    now = utc_now()
+    source = ContentSource(
+        source_id="local-book:test",
+        source_type="epub",
+        title="Test Book",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="book",
+        title="Test Book",
+        cover_url="/api/content/asset?source_id=local-book:book:0&path=cover",
+        status="active",
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=3,
+            status="active",
+        )
+    )
+    db_session.add_all(
+        [
+            ReviewItem(
+                user_id="u1",
+                source_id="epub:book:0",
+                sentence_index=0,
+                sentence_text="Visible sentence.",
+                next_review_at=now,
+            ),
+            ReviewItem(
+                user_id="u1",
+                source_id="epub:missing:0",
+                sentence_index=0,
+                sentence_text="Stale sentence.",
+                next_review_at=now,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    queue = await router.get_review_queue(user_id="u1", limit=20, db=db_session)
+
+    assert queue.count == 1
+    assert [item.source_id for item in queue.items] == ["epub:book:0"]
+    assert queue.items[0].source_title == "Test Book"
+    assert queue.items[0].chapter_title == "Chapter 1"
+    assert (
+        queue.items[0].cover_url
+        == "/api/content/asset?source_id=local-book:book:0&path=cover"
+    )
 
 
 @pytest.mark.asyncio

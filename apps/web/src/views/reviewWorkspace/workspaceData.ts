@@ -4,6 +4,10 @@ export interface SentencePreviewItem {
   id: number;
   sentence_text?: string;
   source_id?: string;
+  source_title?: string | null;
+  chapter_title?: string | null;
+  cover_url?: string | null;
+  thumbnail_url?: string | null;
 }
 
 export interface SentenceQueueData {
@@ -19,6 +23,7 @@ export interface ContentReviewWorkspaceItem {
   current_stage: number;
   next_due_at: string;
   metadata?: Record<string, unknown>;
+  metadata_json?: Record<string, unknown>;
 }
 
 export interface ContentQueueData {

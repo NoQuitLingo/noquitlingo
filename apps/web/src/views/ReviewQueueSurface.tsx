@@ -606,26 +606,28 @@ export function ReviewQueueSurface({
         />
 
         <header
-          className="relative z-20 flex shrink-0 items-center justify-between border-b border-border-default bg-surface-canvas/90 px-4 pb-3 backdrop-blur-md"
+          className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 px-4 pb-3 backdrop-blur-md"
           style={{
             paddingTop: "calc(env(safe-area-inset-top) + 0.75rem)",
             minHeight: "calc(3.5rem + env(safe-area-inset-top))",
           }}
         >
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back</span>
-            </button>
-            <div className="hidden sm:flex flex-col">
-              <h1 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
-                <Brain className="w-3 h-3 text-action-primary-bg" />
-                Review Queue
-              </h1>
+          <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back</span>
+              </button>
+              <div className="hidden sm:flex flex-col">
+                <h1 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
+                  <Brain className="w-3 h-3 text-action-primary-bg" />
+                  Review Queue
+                </h1>
+              </div>
             </div>
           </div>
         </header>
@@ -640,21 +642,23 @@ export function ReviewQueueSurface({
             WebkitOverflowScrolling: "touch",
           }}
         >
-          {loading ? (
-            <div className="flex-1 flex flex-col items-center justify-center">
-              <div className="relative">
-                <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />
-                <Loader2 className="w-10 h-10 animate-spin text-action-primary-bg relative z-10" />
+          <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
+            {loading ? (
+              <div className="flex-1 flex flex-col items-center justify-center">
+                <div className="relative">
+                  <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />
+                  <Loader2 className="w-10 h-10 animate-spin text-action-primary-bg relative z-10" />
+                </div>
+                <span className="mt-4 text-xs font-mono uppercase tracking-widest text-text-muted">
+                  Loading Queue...
+                </span>
               </div>
-              <span className="mt-4 text-xs font-mono uppercase tracking-widest text-text-muted">
-                Loading Queue...
-              </span>
-            </div>
-          ) : queueLength === 0 ? (
-            renderEmptyState()
-          ) : (
-            renderReviewCard()
-          )}
+            ) : queueLength === 0 ? (
+              renderEmptyState()
+            ) : (
+              renderReviewCard()
+            )}
+          </div>
         </main>
       </div>
     </div>

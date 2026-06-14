@@ -79,6 +79,10 @@ async def test_get_reading_queue_returns_due_items(monkeypatch):
     assert payload.due_count == 1
     assert payload.total_count == 4
     assert payload.items[0].title == "Chapter 1"
+    serialized = payload.model_dump(mode="json", by_alias=True)
+    assert "metadata" in serialized["items"][0]
+    assert "metadata_json" not in serialized["items"][0]
+    assert serialized["items"][0]["metadata"]["label"] == "Chapter 1"
 
 
 @pytest.mark.asyncio

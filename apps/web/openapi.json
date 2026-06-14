@@ -13428,10 +13428,10 @@
             "format": "date-time",
             "title": "Updated At"
           },
-          "metadata_json": {
+          "metadata": {
             "additionalProperties": true,
             "type": "object",
-            "title": "Metadata Json"
+            "title": "Metadata"
           }
         },
         "type": "object",
@@ -13635,10 +13635,10 @@
             ],
             "title": "Last Review Failed At"
           },
-          "metadata_json": {
+          "metadata": {
             "additionalProperties": true,
             "type": "object",
-            "title": "Metadata Json"
+            "title": "Metadata"
           }
         },
         "type": "object",
@@ -21138,6 +21138,39 @@
           "sentence_text": {
             "type": "string",
             "title": "Sentence Text"
+          },
+          "source_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Title"
+          },
+          "chapter_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapter Title"
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
           },
           "highlighted_items": {
             "items": {

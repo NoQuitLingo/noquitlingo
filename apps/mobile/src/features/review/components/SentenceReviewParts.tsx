@@ -1,13 +1,23 @@
 import { CheckCircle, RefreshCw, RotateCcw, SkipForward, Sparkles, Volume2, Zap } from "lucide-react-native";
+import { Image } from "expo-image";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { SimpleMarkdown } from "../../../components/SimpleMarkdown";
+import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 
 export type SentenceReviewItemViewModel = {
   sentence_text: string;
   highlighted_items: string[];
+  source_title?: string | null;
+  chapter_title?: string | null;
+  cover_url?: string | null;
+  thumbnail_url?: string | null;
+  cover?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+  } | null;
   repetition: number;
   interval_days: number;
 };
@@ -42,6 +52,9 @@ const styles = StyleSheet.create({
   reviewScrollContent: {
     flexGrow: 1,
     paddingBottom: 12,
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
   },
   reviewCardFill: {
     flexGrow: 1,
@@ -62,6 +75,12 @@ const styles = StyleSheet.create({
   },
   primaryMutedText: {
     color: rgbaToken(colorTokens.action.primaryBgRgb, 0.7),
+  },
+  sourceCover: {
+    width: 42,
+    height: 56,
+    borderRadius: 8,
+    backgroundColor: colorTokens.surface.canvas,
   },
 });
 
@@ -154,11 +173,42 @@ export function SentenceReviewCard({
   undoMode?: "undo" | "redo" | null;
   undoDisabled?: boolean;
 }) {
+  const sourceTitle = currentItem.source_title?.trim();
+  const chapterTitle = currentItem.chapter_title?.trim();
+  const coverUrl = resolveSourceListCoverUrl(currentItem);
+
   return (
     <ScrollView
       className="flex-1 px-4 pt-4"
       contentContainerStyle={styles.reviewScrollContent}
     >
+      {sourceTitle || chapterTitle || coverUrl ? (
+        <View
+          className="mb-4 flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-surface-raised p-3"
+          style={nativeWindFallbacks.borderSubtle}
+        >
+          {coverUrl ? (
+            <Image
+              source={{ uri: coverUrl }}
+              style={styles.sourceCover}
+              contentFit="cover"
+            />
+          ) : null}
+          <View className="min-w-0 flex-1">
+            {sourceTitle ? (
+              <Text className="text-sm font-bold text-text-primary" numberOfLines={1}>
+                {sourceTitle}
+              </Text>
+            ) : null}
+            {chapterTitle ? (
+              <Text className="mt-0.5 text-xs text-text-secondary" numberOfLines={1}>
+                {chapterTitle}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
       <View
         className="bg-surface-card p-6 min-h-[300px]"
         style={[

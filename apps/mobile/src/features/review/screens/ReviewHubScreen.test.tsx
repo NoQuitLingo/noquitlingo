@@ -48,6 +48,11 @@ vi.mock("expo-router", () => ({
   }),
 }));
 
+vi.mock("expo-image", () => ({
+  Image: ({ source }: { source?: { uri?: string } }) =>
+    React.createElement("Text", null, source?.uri || ""),
+}));
+
 vi.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
@@ -80,6 +85,9 @@ describe("ReviewHubScreen", () => {
         {
           id: 1,
           sentence_text: "Sentence preview should not be rendered on the hub.",
+          source_title: "It Doesn't Have to Be Crazy at Work",
+          chapter_title: "It's Crazy at Work",
+          cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
         },
       ],
     });
@@ -92,8 +100,12 @@ describe("ReviewHubScreen", () => {
             {
               id: 12,
               title: "Chapter 1",
-              subtitle: "Book",
+              subtitle: "50e4830c9f80152e",
               content_scope_id: "epub:book:0",
+              metadata: {
+                source_title: "It Doesn't Have to Be Crazy at Work",
+                thumbnail_url: "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+              },
             },
           ],
         });
@@ -124,10 +136,16 @@ describe("ReviewHubScreen", () => {
     expect(screen.getByText("Sentence")).toBeTruthy();
     expect(screen.getByText("Article")).toBeTruthy();
     expect(screen.getByText("Podcast")).toBeTruthy();
-    expect(screen.getByText("2 due")).toBeTruthy();
-    expect(screen.getAllByText("1 due")).toHaveLength(2);
-    expect(screen.getByText("Review focus")).toBeTruthy();
+    expect(screen.getAllByText("2 due").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("1 due").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Continue sentence review")).toBeTruthy();
+    expect(screen.getByLabelText("Cover first review item")).toBeTruthy();
+    expect(screen.queryByText("Review focus")).toBeNull();
+    expect(screen.queryByText("Review schedule")).toBeNull();
+    expect(screen.queryByText("Queue status")).toBeNull();
+    expect(screen.queryByText("Status")).toBeNull();
+    expect(screen.queryByText("Focus")).toBeNull();
+    expect(screen.queryByText("Ready")).toBeNull();
     expect(screen.queryByText("Choose a review mode")).toBeNull();
     expect(screen.queryByText("Review settings")).toBeNull();
     expect(screen.queryByText("Sentence SM-2")).toBeNull();
@@ -169,10 +187,18 @@ describe("ReviewHubScreen", () => {
     renderWithProviders(<ReviewHubScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText("No review items right now")).toBeTruthy();
+      expect(screen.getAllByText("No review items right now").length).toBeGreaterThanOrEqual(1);
     });
 
     expect(screen.getByText("All caught up")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You've finished everything currently due. New review items will appear here when their schedule is ready.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Status: Clear")).toBeTruthy();
+    expect(screen.queryByText(/keep\s+learning/i)).toBeNull();
+    expect(screen.queryByText("Queue status")).toBeNull();
     expect(screen.queryByText("Sentence queue is clear")).toBeNull();
     expect(screen.queryByText("Article queue is clear")).toBeNull();
     expect(screen.queryByText("Podcast queue is clear")).toBeNull();
@@ -194,9 +220,14 @@ describe("ReviewHubScreen", () => {
 
     fireEvent.press(screen.getByText("Article"));
 
-    expect(screen.getByText("Article queue is clear")).toBeTruthy();
+    expect(screen.getAllByText("Article queue is clear").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Open library")).toBeTruthy();
     expect(screen.getByText("Nothing due for this mode")).toBeTruthy();
+    expect(screen.queryByText("Queue status")).toBeNull();
+    expect(screen.queryByText("Review schedule")).toBeNull();
+    expect(screen.queryByText("Status")).toBeNull();
+    expect(screen.queryByText("Next step")).toBeNull();
+    expect(screen.queryByText("Schedule")).toBeNull();
 
     fireEvent.press(screen.getByText("Open library"));
     expect(reviewHubMocks.push).toHaveBeenCalledWith("/reading");
@@ -227,24 +258,37 @@ describe("ReviewHubScreen", () => {
     expect(screen.queryByText("Continue sentence review")).toBeNull();
   });
 
-  it("shows the keep learning shortcuts aligned with web", async () => {
+  it("does not show the removed keep learning shortcuts", async () => {
     renderWithProviders(<ReviewHubScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText("Keep learning")).toBeTruthy();
+      expect(screen.getByText("Continue sentence review")).toBeTruthy();
     });
 
-    expect(screen.getByText("Continue reading")).toBeTruthy();
-    expect(screen.getByText("Browse podcasts")).toBeTruthy();
-    expect(screen.getByText("View progress")).toBeTruthy();
+    expect(screen.queryByText("Keep learning")).toBeNull();
+    expect(screen.queryByText("Continue reading")).toBeNull();
+    expect(screen.queryByText("Browse podcasts")).toBeNull();
+    expect(screen.queryByText("View progress")).toBeNull();
+  });
 
-    fireEvent.press(screen.getByText("Continue reading"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith("/reading");
+  it("renders Article review with the current item cover and source title", async () => {
+    reviewHubMocks.searchParams = { tab: "reading" };
 
-    fireEvent.press(screen.getByText("Browse podcasts"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith("/podcast");
+    renderWithProviders(<ReviewHubScreen />);
 
-    fireEvent.press(screen.getByText("View progress"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith("/(tabs)/stats");
+    await waitFor(() => {
+      expect(screen.getByText("Continue article review")).toBeTruthy();
+    });
+
+    expect(screen.getByText("Chapter 1")).toBeTruthy();
+    expect(screen.getByText("It Doesn't Have to Be Crazy at Work")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("50e4830c9f80152e")).toBeNull();
+    expect(screen.queryByText("Review focus")).toBeNull();
+    expect(screen.queryByText("Queue status")).toBeNull();
   });
 });

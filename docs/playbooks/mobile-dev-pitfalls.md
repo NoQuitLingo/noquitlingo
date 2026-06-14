@@ -898,6 +898,45 @@ WorkletsError: [Worklets] Native part of Worklets doesn't seem to be initialized
 
 ---
 
+## 22. ReviewHub 封面比例和占位
+
+### Symptom
+
+ReviewHub 移动端 hero/queue 封面曾出现这些视觉问题：
+
+- 书籍、文章封面被固定比例裁切，真实封面上下或左右内容丢失。
+- podcast artwork 本来是正方形，但套用书籍 poster 比例后被拉成竖图或留下过多空白。
+- 调整图片比例后，右侧按钮区域高度跟着塌陷，导致 review card 视觉重心不稳。
+- 在 React Native 中组合 `width: "100%"`、`maxWidth`、`aspectRatio` 时，Yoga 可能先按父宽度参与计算，高度不像 Web CSS 那样直觉稳定。
+
+### Root Cause
+
+ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处理：
+
+- Reading/book covers 往往接近竖向 poster，但具体比例来自源图片，不能盲目套 `3 / 4`、`4 / 5` 或书架缩略图比例。
+- Podcast artwork 通常是 `1 / 1`，但 ReviewHub 的 entry layout 需要保留竖向 poster footprint 来维持卡片高度和按钮区空间。
+- `resizeMode: "cover"` 会裁边，适合固定视觉 frame；`resizeMode: "contain"` 保留完整图片，但需要显式背景/边框处理留白。
+- 关键尺寸如果只靠 NativeWind 任意类或 Web 式 max-width 组合，真机 RN layout 更容易出现宽高推导差异。
+
+### Fix
+
+当前 ReviewHub 方案在 `apps/mobile/src/features/review/screens/ReviewHubScreen.tsx`：
+
+- 用 RN `StyleSheet` 承担 hero 封面关键尺寸、最大宽度、圆角和 frame，不把核心尺寸交给 NativeWind 任意类。
+- Reading/book/article 封面优先保留完整图片，用稳定 poster frame 承载图片，而不是强行裁成某个猜测比例。
+- Podcast 拆成两层：外层保持竖向 poster footprint，内层居中正方形 artwork frame，图片用正方形比例显示。
+- 若需要调整视觉高度，优先调外层 footprint 或 square artwork size，不要让方图本身假装成竖图。
+
+### Guardrails
+
+- 不要把书架/grid 缩略图比例直接复用到 ReviewHub hero；入口卡片的目标是稳定 review affordance，不是密集陈列。
+- 不要在 `Image` 上同时堆 `width: "100%"`、`maxWidth`、`aspectRatio` 后假设 RN 会和 Web 一样计算；需要时给外层 frame 一个明确 width/height 或 max footprint。
+- Podcast artwork 保持视觉正方形；如果页面需要竖向占位，用 outer poster frame + inner square frame。
+- 调整 `cover`/`contain` 前先判断目标是“填满 frame”还是“展示完整图片”。封面内容不可丢时用 `contain`，但必须接受并设计留白。
+- 这类视觉回归要用真机/模拟器实际看 layout；单元测试很难覆盖图片源比例、Yoga 约束和真实 viewport 组合。
+
+---
+
 ## Quick Reference: NativeWind vs Tailwind Web
 
 | 功能            | Tailwind Web | NativeWind v4                                          |

@@ -40,6 +40,10 @@ export default defineConfig({
         replacement: resolveFromRoot("src/test/expoModuleMock.ts"),
       },
       {
+        find: /^expo-modules-core$/,
+        replacement: resolveFromRoot("src/test/expoModuleMock.ts"),
+      },
+      {
         find: /^expo-crypto$/,
         replacement: resolveFromRoot("src/test/expoCryptoMock.ts"),
       },
