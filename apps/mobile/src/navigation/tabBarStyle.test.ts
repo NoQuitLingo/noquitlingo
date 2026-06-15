@@ -7,25 +7,26 @@ import {
 import { colorTokens } from "../styles/tokens";
 
 describe("createFloatingTabBarOptions", () => {
-  it("keeps the mobile tab bar as a floating capsule above the safe area", () => {
+  it("keeps the mobile tab bar full-width and attached to the bottom", () => {
     const options = createFloatingTabBarOptions(34);
 
     expect(options.tabBarStyle).toMatchObject({
       position: "absolute",
       left: 0,
       right: 0,
-      marginHorizontal: 16,
-      bottom: 24,
+      marginHorizontal: 0,
+      bottom: 0,
       height: 60,
-      borderTopWidth: 0,
-      borderWidth: 1,
-      borderRadius: 30,
-      backgroundColor: colorTokens.surface.card,
+      paddingBottom: 6,
+      borderTopWidth: 1,
+      backgroundColor: colorTokens.surface.canvas,
       alignItems: "center",
     });
+    expect(options.tabBarStyle).not.toHaveProperty("borderRadius");
+    expect(options.tabBarStyle).not.toHaveProperty("borderWidth");
     expect(options.tabBarItemStyle).toMatchObject({
       height: 48,
-      borderRadius: 24,
+      borderRadius: 12,
       marginHorizontal: 2,
       justifyContent: "center",
       paddingTop: 0,
@@ -38,7 +39,7 @@ describe("createFloatingTabBarOptions", () => {
     const options = createFloatingTabBarOptions(0);
 
     expect(options.tabBarStyle).toMatchObject({
-      bottom: 8,
+      bottom: 0,
       paddingHorizontal: 6,
       paddingTop: 6,
       paddingBottom: 6,

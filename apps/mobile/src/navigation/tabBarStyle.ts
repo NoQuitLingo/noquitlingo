@@ -16,9 +16,10 @@ type FloatingTabBarOptions = {
 };
 
 export function createFloatingTabBarOptions(
-  bottomInset: number,
+  _bottomInset: number,
 ): FloatingTabBarOptions {
-  const bottom = Math.max(bottomInset - 10, 8);
+  const contentHeight = 60;
+  const verticalPadding = 6;
 
   return {
     safeAreaInsets: { bottom: 0 },
@@ -26,27 +27,20 @@ export function createFloatingTabBarOptions(
       position: "absolute",
       left: 0,
       right: 0,
-      marginHorizontal: 16,
-      bottom,
-      height: 60,
+      marginHorizontal: 0,
+      bottom: 0,
+      height: contentHeight,
       paddingHorizontal: 6,
-      paddingTop: 6,
-      paddingBottom: 6,
-      borderTopWidth: 0,
-      borderWidth: 1,
+      paddingTop: verticalPadding,
+      paddingBottom: verticalPadding,
+      borderTopWidth: 1,
       borderColor: colorTokens.border.default,
-      borderRadius: 30,
-      backgroundColor: colorTokens.surface.card,
+      backgroundColor: colorTokens.surface.canvas,
       alignItems: "center",
-      shadowColor: colorTokens.text.primary,
-      shadowOffset: { width: 0, height: 10 },
-      shadowOpacity: 0.12,
-      shadowRadius: 24,
-      elevation: 12,
     },
     tabBarItemStyle: {
       height: 48,
-      borderRadius: 24,
+      borderRadius: 12,
       marginHorizontal: 2,
       marginVertical: 0,
       justifyContent: "center",
