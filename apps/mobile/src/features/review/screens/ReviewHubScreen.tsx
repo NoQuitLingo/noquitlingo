@@ -10,7 +10,7 @@ import {
   CheckCircle2,
   Headphones,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -19,6 +19,13 @@ import {
   Text,
   View,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
@@ -29,6 +36,7 @@ import { trackScreenView } from "../../../utils/analyticsTracker";
 import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
 import { resolveSourceLargeCoverUrl } from "../../sources/sourceCoverUrl";
 import {
+  REVIEW_MODE_ORDER,
   normalizeReviewTab,
   selectReviewMode,
   type ReviewDueCounts,
@@ -108,6 +116,17 @@ const DEFAULT_REVIEW_COVER_ASPECT_RATIO = 2 / 3;
 const REVIEW_COVER_WIDTH = 220;
 const PODCAST_REVIEW_COVER_SIZE = 236;
 const ICON_COLOR = colorTokens.text.secondary;
+const REVIEW_MODE_SWIPE_THRESHOLD = 56;
+const REVIEW_MODE_SWIPE_VELOCITY = 650;
+const REVIEW_MODE_PAN_ACTIVATION = 18;
+const REVIEW_MODE_PAN_VERTICAL_FAIL = 18;
+const REVIEW_MODE_EDGE_RESISTANCE = 0.25;
+const REVIEW_MODE_SPRING = {
+  damping: 28,
+  mass: 0.75,
+  overshootClamping: true,
+  stiffness: 420,
+};
 
 const metadataObject = (item?: ContentReviewHubItem | null) =>
   item?.metadata || item?.metadata_json || null;
@@ -191,6 +210,9 @@ export default function ReviewHubScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<ReviewModeId | null>(null);
+  const [panelWidth, setPanelWidth] = useState(0);
+  const stripTranslateX = useSharedValue(0);
+  const animatedModeChangeRef = useRef(false);
 
   const urlMode = normalizeReviewTab(tab);
 
@@ -258,6 +280,44 @@ export default function ReviewHubScreen() {
       setLastReviewMode(selectedMode);
     }
   }, [selectedMode, setLastReviewMode]);
+
+  useEffect(() => {
+    if (!selectedMode || panelWidth <= 0) return;
+    if (animatedModeChangeRef.current) {
+      animatedModeChangeRef.current = false;
+      return;
+    }
+
+    const nextIndex = REVIEW_MODE_ORDER.indexOf(selectedMode);
+    if (nextIndex >= 0) {
+      stripTranslateX.value = -nextIndex * panelWidth;
+    }
+  }, [panelWidth, selectedMode, stripTranslateX]);
+
+  const resetPanelPosition = useCallback(() => {
+    const currentIndex = selectedMode ? REVIEW_MODE_ORDER.indexOf(selectedMode) : -1;
+    const targetX = currentIndex >= 0 && panelWidth > 0 ? -currentIndex * panelWidth : 0;
+    stripTranslateX.value = withSpring(targetX, REVIEW_MODE_SPRING);
+  }, [panelWidth, selectedMode, stripTranslateX]);
+
+  const commitSettledMode = useCallback((nextMode: ReviewModeId) => {
+    animatedModeChangeRef.current = true;
+    setSelectedMode(nextMode);
+  }, []);
+
+  const selectModeWithMotion = useCallback(
+    (nextMode: ReviewModeId) => {
+      if (nextMode === selectedMode) return;
+
+      const nextIndex = REVIEW_MODE_ORDER.indexOf(nextMode);
+      if (nextIndex < 0) return;
+
+      animatedModeChangeRef.current = true;
+      setSelectedMode(nextMode);
+      stripTranslateX.value = withSpring(-nextIndex * panelWidth, REVIEW_MODE_SPRING);
+    },
+    [panelWidth, selectedMode, stripTranslateX],
+  );
 
   const openSentenceReview = useCallback(() => {
     router.push(mobileRoutes.reviewQueue() as never);
@@ -353,6 +413,93 @@ export default function ReviewHubScreen() {
   const activeMode = modeCards.find((mode) => mode.id === selectedMode) || null;
   const scrollBottomPadding = Math.max(insets.bottom + 112, 128);
 
+  const handleSwipeRelease = useCallback(
+    (releaseX: number, velocityX: number) => {
+      if (!selectedMode) {
+        resetPanelPosition();
+        return;
+      }
+
+      const currentIndex = REVIEW_MODE_ORDER.indexOf(selectedMode);
+      if (currentIndex < 0) {
+        resetPanelPosition();
+        return;
+      }
+
+      const nextIndex = releaseX < 0 ? currentIndex + 1 : currentIndex - 1;
+      const nextMode = REVIEW_MODE_ORDER[nextIndex];
+      if (!nextMode) {
+        resetPanelPosition();
+        return;
+      }
+
+      stripTranslateX.value = withSpring(
+        -nextIndex * (panelWidth || 320),
+        {
+          ...REVIEW_MODE_SPRING,
+          velocity: velocityX,
+        },
+        (finished) => {
+          if (finished) {
+            runOnJS(commitSettledMode)(nextMode);
+          }
+        },
+      );
+    },
+    [commitSettledMode, panelWidth, resetPanelPosition, selectedMode, stripTranslateX],
+  );
+
+  const modePanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-REVIEW_MODE_PAN_ACTIVATION, REVIEW_MODE_PAN_ACTIVATION])
+        .failOffsetY([-REVIEW_MODE_PAN_VERTICAL_FAIL, REVIEW_MODE_PAN_VERTICAL_FAIL])
+        .onUpdate((event) => {
+          const width = panelWidth || 320;
+          const currentIndex = selectedMode
+            ? REVIEW_MODE_ORDER.indexOf(selectedMode)
+            : 0;
+          const baseX = -Math.max(0, currentIndex) * width;
+          const isAtStart = currentIndex <= 0 && event.translationX > 0;
+          const isAtEnd =
+            currentIndex >= REVIEW_MODE_ORDER.length - 1 && event.translationX < 0;
+          const resistedTranslation =
+            isAtStart || isAtEnd
+              ? event.translationX * REVIEW_MODE_EDGE_RESISTANCE
+              : event.translationX;
+          stripTranslateX.value = baseX + resistedTranslation;
+        })
+        .onEnd((event) => {
+          const shouldChange =
+            Math.abs(event.translationX) >= REVIEW_MODE_SWIPE_THRESHOLD ||
+            Math.abs(event.velocityX) >= REVIEW_MODE_SWIPE_VELOCITY;
+
+          if (shouldChange) {
+            runOnJS(handleSwipeRelease)(
+              Math.abs(event.translationX) >= REVIEW_MODE_SWIPE_THRESHOLD
+                ? event.translationX
+                : event.velocityX,
+              event.velocityX,
+            );
+            return;
+          }
+
+          const width = panelWidth || 320;
+          const currentIndex = selectedMode
+            ? REVIEW_MODE_ORDER.indexOf(selectedMode)
+            : 0;
+          stripTranslateX.value = withSpring(
+            -Math.max(0, currentIndex) * width,
+            REVIEW_MODE_SPRING,
+          );
+        }),
+    [handleSwipeRelease, panelWidth, selectedMode, stripTranslateX],
+  );
+
+  const modeTransitionStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: stripTranslateX.value }],
+  }));
+
   return (
     <SafeScreen>
       <ScrollView
@@ -367,7 +514,7 @@ export default function ReviewHubScreen() {
         <ReviewModeNavigator
           modes={modeCards}
           activeMode={selectedMode}
-          onSelect={setSelectedMode}
+          onSelect={selectModeWithMotion}
         />
 
         {error ? (
@@ -390,17 +537,43 @@ export default function ReviewHubScreen() {
         ) : !error && totalDue === 0 ? (
           <ReviewWorkspaceEmpty />
         ) : !error && activeMode ? (
-          <ReviewModeCard
-            mode={activeMode}
-            sentenceItem={data.sentence.items[0]}
-            contentItem={
-              activeMode.id === "reading"
-                ? data.reading.items[0]
-                : activeMode.id === "podcast"
-                  ? data.podcast.items[0]
-                  : undefined
-            }
-          />
+          <GestureDetector gesture={modePanGesture}>
+            <View
+              onLayout={(event) => setPanelWidth(event.nativeEvent.layout.width)}
+              style={reviewHubStyles.modePagerViewport}
+            >
+              <Animated.View
+                style={[reviewHubStyles.modePagerStrip, modeTransitionStyle]}
+              >
+                {modeCards.map((mode) => (
+                  <View
+                    key={mode.id}
+                    accessibilityElementsHidden={mode.id !== selectedMode}
+                    importantForAccessibility={
+                      mode.id === selectedMode ? "auto" : "no-hide-descendants"
+                    }
+                    pointerEvents={mode.id === selectedMode ? "auto" : "none"}
+                    style={[
+                      reviewHubStyles.modePagerPane,
+                      panelWidth > 0 ? { width: panelWidth } : undefined,
+                    ]}
+                  >
+                    <ReviewModeCard
+                      mode={mode}
+                      sentenceItem={data.sentence.items[0]}
+                      contentItem={
+                        mode.id === "reading"
+                          ? data.reading.items[0]
+                          : mode.id === "podcast"
+                            ? data.podcast.items[0]
+                            : undefined
+                      }
+                    />
+                  </View>
+                ))}
+              </Animated.View>
+            </View>
+          </GestureDetector>
         ) : null}
 
       </ScrollView>
@@ -680,16 +853,24 @@ export function ReviewModeCard({
         statusLabel={statusLabel}
       />
       <View className="w-full max-w-[560px] items-center">
-        <View
-          className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
-          style={nativeWindFallbacks.borderDefault}
+        {!hasDue ? (
+          <View
+            className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Icon size={14} color={ICON_COLOR} />
+            <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+              Nothing due for this mode
+            </Text>
+          </View>
+        ) : null}
+        <Text
+          className={
+            hasDue
+              ? "text-center text-3xl font-bold tracking-tight text-text-primary"
+              : "mt-4 text-center text-3xl font-bold tracking-tight text-text-primary"
+          }
         >
-          <Icon size={14} color={ICON_COLOR} />
-          <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-            {hasDue ? "Session ready" : "Nothing due for this mode"}
-          </Text>
-        </View>
-        <Text className="mt-4 text-center text-3xl font-bold tracking-tight text-text-primary">
           {sideTitle}
         </Text>
         <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
@@ -753,6 +934,17 @@ const reviewHubStyles = StyleSheet.create({
   },
   inactiveStep: {
     backgroundColor: colorTokens.surface.canvas,
+  },
+  modePagerPane: {
+    flexShrink: 0,
+    width: "100%",
+  },
+  modePagerStrip: {
+    flexDirection: "row",
+  },
+  modePagerViewport: {
+    overflow: "hidden",
+    width: "100%",
   },
   scrollContent: {
     padding: 16,

@@ -325,11 +325,7 @@ function ActiveModePanel({
         statusLabel={statusLabel}
       />
       <div className="w-full max-w-xl text-center lg:text-left">
-        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-card/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-muted backdrop-blur-xl">
-          <Icon className="h-3.5 w-3.5" />
-          Session ready
-        </div>
-        <h1 className="mt-4 text-2xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
           {sideTitle}
         </h1>
         <p className="mt-3 text-sm leading-6 text-text-secondary md:text-base">

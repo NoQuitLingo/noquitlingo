@@ -9,9 +9,23 @@ export const useAnimatedStyle = (factory: () => Record<string, unknown>) =>
 
 export const useAnimatedReaction = () => undefined;
 
-export const withTiming = <T,>(toValue: T) => toValue;
+export const withTiming = <T,>(
+  toValue: T,
+  _config?: unknown,
+  callback?: (finished?: boolean) => void,
+) => {
+  callback?.(true);
+  return toValue;
+};
 
-export const withSpring = <T,>(toValue: T) => toValue;
+export const withSpring = <T,>(
+  toValue: T,
+  _config?: unknown,
+  callback?: (finished?: boolean) => void,
+) => {
+  callback?.(true);
+  return toValue;
+};
 
 export const cancelAnimation = () => undefined;
 

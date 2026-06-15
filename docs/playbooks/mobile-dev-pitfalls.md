@@ -937,6 +937,51 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 
 ---
 
+## 23. 横向滑动切换不连贯或卡顿
+
+### Symptom
+
+移动端 tab、mode、carousel、pager 这类横向切换看起来不顺：
+
+- 手指拖动时能动，但松手后有明显顿挫。
+- 动画变快后仍然“不丝滑”，只是更快地卡一下。
+- 旧内容先消失、新内容再出现，切换像两段动作而不是一个连续表面。
+- 横滑偶尔干扰纵向滚动或按钮点击。
+
+### Root Cause
+
+这类问题通常不是 duration 太长，而是运动模型不对：
+
+- 用“旧卡片退出 -> React state 换内容 -> 新卡片进入”模拟分页，会在视觉和状态上制造断点。
+- 拖动和松手 settle 驱动不同的 animated value，释放时容易出现位置跳变。
+- 在 release 当帧立即 `setState`，会让 React rerender 和 UI thread 动画竞争关键帧。
+- 在 `ScrollView` 上挂 raw touch handler，容易和滚动/press responder 抢事件。
+- 非当前 page 被卸载后，邻近页面没有真实空间位置，无法形成连续横向运动。
+
+### Fix
+
+优先把横向切换建模成一个真实 pager strip：
+
+- 所有 page/pane 并排渲染在同一个横向 strip 中，外层 viewport `overflow: "hidden"`。
+- 拖动和 settle 都只驱动同一个 `translateX` shared value；不要在 release 时切换到另一套动画。
+- 用 `react-native-gesture-handler` 识别横向 pan，例如 `activeOffsetX` 配合 `failOffsetY`，不要在滚动容器上手写 raw touch。
+- 用 Reanimated shared value 在 UI thread 上跟手更新 `translateX`；React state 只保存语义状态，例如当前 mode/page。
+- 松手后先让 strip 用 `withSpring` settle 到目标位置，再在 animation callback 中提交 React state。
+- tab 点击也移动同一个 strip 到目标 index，不要复用“淡出/淡入换内容”的路径。
+- 第一页继续右滑、最后一页继续左滑时加阻尼位移，而不是完全不动或突然截断。
+- 非当前 pane 可以保持 mounted 以支持连续动画，但应禁用交互和读屏遍历：`pointerEvents="none"`、`importantForAccessibility="no-hide-descendants"`、`accessibilityElementsHidden`。
+
+### Guardrails
+
+- 不要把“动画更快”当成丝滑；速度只能减少拖沓，不能修复状态切换造成的断点。
+- 不要在 release 的关键帧同时做 `setState`、重新计算 layout、切换 mounted tree。
+- 不要只渲染当前 page 再假装横滑；相邻 page 必须在同一坐标系里有真实位置。
+- 不要让非当前 pane 保持可点击或可被测试/读屏查询到；mounted 不等于 interactive。
+- 测试 mock 若让 `withTiming` / `withSpring` 立即返回，也要同步调用 completion callback，否则测试环境会偏离真实 Reanimated 语义。
+- 单元测试只能兜住状态和渲染契约；连贯性、跟手感和 release jank 必须在模拟器/真机上实际滑动确认。
+
+---
+
 ## Quick Reference: NativeWind vs Tailwind Web
 
 | 功能            | Tailwind Web | NativeWind v4                                          |
