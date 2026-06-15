@@ -707,6 +707,8 @@ export function SavedSentencesPanel({
 export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   segment,
   selected,
+  playbackActive,
+  collocationPreviewActive,
   isBookmarked,
   wordbookHighlights,
   focusListeningTranscriptRevealOnDemand,
@@ -716,12 +718,19 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
 }: {
   segment: SegmentItem;
   selected: boolean;
+  playbackActive?: boolean;
+  collocationPreviewActive?: boolean;
   isBookmarked?: boolean;
   wordbookHighlights: Set<string>;
   focusListeningTranscriptRevealOnDemand: boolean;
   onPress: (segment: SegmentItem) => void;
   onToggleBookmark?: (segment: SegmentItem) => void;
-  renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
+  renderText?: (
+    segment: SegmentItem,
+    selected: boolean,
+    index: number,
+    state: { playbackActive: boolean; collocationPreviewActive: boolean },
+  ) => ReactNode;
 }) {
   return (
     <TouchableOpacity
@@ -785,7 +794,10 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
       ) : (
         <View style={transcriptRowStyles.textWrap}>
           {renderText
-            ? renderText(segment, selected)
+            ? renderText(segment, selected, segment.segmentIndex, {
+                playbackActive: Boolean(playbackActive),
+                collocationPreviewActive: Boolean(collocationPreviewActive),
+              })
             : (
                 <Text
                   className={`text-base leading-6 ${
@@ -805,27 +817,43 @@ function areUnifiedPlayerSegmentRowPropsEqual(
   prev: {
     segment: SegmentItem;
     selected: boolean;
+    playbackActive?: boolean;
+    collocationPreviewActive?: boolean;
     isBookmarked?: boolean;
     wordbookHighlights: Set<string>;
     focusListeningTranscriptRevealOnDemand: boolean;
     onPress: (segment: SegmentItem) => void;
     onToggleBookmark?: (segment: SegmentItem) => void;
-    renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
+    renderText?: (
+      segment: SegmentItem,
+      selected: boolean,
+      index: number,
+      state: { playbackActive: boolean; collocationPreviewActive: boolean },
+    ) => ReactNode;
   },
   next: {
     segment: SegmentItem;
     selected: boolean;
+    playbackActive?: boolean;
+    collocationPreviewActive?: boolean;
     isBookmarked?: boolean;
     wordbookHighlights: Set<string>;
     focusListeningTranscriptRevealOnDemand: boolean;
     onPress: (segment: SegmentItem) => void;
     onToggleBookmark?: (segment: SegmentItem) => void;
-    renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
+    renderText?: (
+      segment: SegmentItem,
+      selected: boolean,
+      index: number,
+      state: { playbackActive: boolean; collocationPreviewActive: boolean },
+    ) => ReactNode;
   },
 ) {
   return (
     prev.segment === next.segment &&
     prev.selected === next.selected &&
+    prev.playbackActive === next.playbackActive &&
+    prev.collocationPreviewActive === next.collocationPreviewActive &&
     prev.isBookmarked === next.isBookmarked &&
     prev.wordbookHighlights === next.wordbookHighlights &&
     prev.focusListeningTranscriptRevealOnDemand ===

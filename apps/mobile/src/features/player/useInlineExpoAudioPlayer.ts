@@ -8,6 +8,7 @@ import {
 import { trackEvent } from "../../utils/analyticsTracker";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { clamp } from "./unifiedPlayerUtils";
+import { getInlineExpoAudioSeekTargetMillis } from "./inlineExpoAudioPlayerTiming";
 
 const OPTIMISTIC_AUDIO_STATE_MS = 900;
 
@@ -15,6 +16,7 @@ type UseInlineExpoAudioPlayerOptions = {
   sourceType: UnifiedSourceType | null;
   contentId?: string | null;
   playbackUrl: string | null;
+  fallbackDurationSeconds?: number;
   onResetReplay: () => void;
 };
 
@@ -34,6 +36,7 @@ export function useInlineExpoAudioPlayer({
   sourceType,
   contentId,
   playbackUrl,
+  fallbackDurationSeconds,
   onResetReplay,
 }: UseInlineExpoAudioPlayerOptions) {
   const [isAudioReady, setIsAudioReady] = useState(false);
@@ -49,6 +52,7 @@ export function useInlineExpoAudioPlayer({
   );
   const audioPositionSecondsRef = useRef(0);
   const audioDurationMillisRef = useRef(1);
+  const fallbackDurationMillisRef = useRef(1);
   const isAudioPlayingRef = useRef(false);
   const optimisticPlaybackRef = useRef<{
     isPlaying: boolean;
@@ -73,6 +77,13 @@ export function useInlineExpoAudioPlayer({
   useEffect(() => {
     audioDurationMillisRef.current = audioDurationMillis;
   }, [audioDurationMillis]);
+
+  useEffect(() => {
+    fallbackDurationMillisRef.current = Math.max(
+      1,
+      (fallbackDurationSeconds || 0) * 1000,
+    );
+  }, [fallbackDurationSeconds]);
 
   useEffect(() => {
     isAudioPlayingRef.current = isAudioPlaying;
@@ -127,8 +138,11 @@ export function useInlineExpoAudioPlayer({
   const seekAudio = useCallback(
     async (seconds: number, reason: "manual" | "replay" = "manual") => {
       if (!soundRef.current) return;
-      const maxMillis = Math.max(audioDurationMillisRef.current, 1);
-      const nextMillis = clamp(seconds * 1000, 0, maxMillis);
+      const nextMillis = getInlineExpoAudioSeekTargetMillis({
+        targetSeconds: seconds,
+        audioDurationMillis: audioDurationMillisRef.current,
+        fallbackDurationMillis: fallbackDurationMillisRef.current,
+      });
       setAudioPositionMillis(nextMillis);
       audioPositionSecondsRef.current = nextMillis / 1000;
       setIsAudioBuffering(false);

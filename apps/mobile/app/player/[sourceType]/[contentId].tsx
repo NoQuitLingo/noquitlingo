@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -9,6 +19,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  type ViewToken,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -22,6 +33,8 @@ import {
 } from "@lumoralingo/api";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
+  type CollocationDisplayLevel,
+  type CollocationStore,
   filterCollocationsByLevel,
   useCollocationLoader,
 } from "@lumoralingo/shared";
@@ -68,6 +81,7 @@ import {
   DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS,
   DEFAULT_UNCLEAR_REWIND_SECONDS,
   formatSeconds,
+  renderHighlightedText,
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
   CollocationPanel,
@@ -78,9 +92,16 @@ import {
 import { getMobilePlayerModeLabel } from "../../../src/features/player/mobilePlayerLabels";
 import {
   getMobileUnifiedAudioControlsState,
+  getMobileUnifiedCollocationLoaderOptions,
+  getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedPlayerLayout,
+  getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
+  isMobileUnifiedTranscriptCollocationPreviewRow,
+  shouldAutoScrollMobileUnifiedTranscript,
+  shouldSelectMobileUnifiedSegmentForLookup,
+  shouldEnableMobileUnifiedTranscriptLookup,
   shouldHideMobileUnifiedPlayerTranscript,
 } from "../../../src/features/player/mobileUnifiedPlayerLayout";
 import { buildNativeSentenceTokenSpans } from "../../../src/features/reading/native/renderSentenceTokens";
@@ -94,6 +115,133 @@ interface UnfamiliarItemsResponse {
 }
 
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
+const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
+const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
+
+function InteractiveSegmentText({
+  segment,
+  selected,
+  playbackActive,
+  collocationStore,
+  collocationDisplayLevel,
+  activeWordbookSet,
+  globalStudyWordSet,
+  globalStudyPhraseSet,
+  setSelectedSegmentId,
+  setGlobalStudyWordSet,
+  setGlobalStudyPhraseSet,
+  trackLookupItem,
+  handleWordClick,
+}: {
+  segment: SegmentItem;
+  selected: boolean;
+  playbackActive: boolean;
+  collocationStore: CollocationStore;
+  collocationDisplayLevel: CollocationDisplayLevel;
+  activeWordbookSet: Set<string>;
+  globalStudyWordSet: Set<string>;
+  globalStudyPhraseSet: Set<string>;
+  setSelectedSegmentId: (id: string) => void;
+  setGlobalStudyWordSet: Dispatch<SetStateAction<Set<string>>>;
+  setGlobalStudyPhraseSet: Dispatch<SetStateAction<Set<string>>>;
+  trackLookupItem: (lookupText: string, segment: SegmentItem) => void;
+  handleWordClick: (word: string, sentence?: string) => void;
+}) {
+  const subscribeCollocations = useCallback(
+    (listener: () => void) =>
+      collocationStore.subscribeSentences([segment.text], listener),
+    [collocationStore, segment.text],
+  );
+  const getCollocationSnapshot = useCallback(
+    () => collocationStore.getSentencesSnapshot([segment.text]),
+    [collocationStore, segment.text],
+  );
+  useSyncExternalStore(
+    subscribeCollocations,
+    getCollocationSnapshot,
+    getCollocationSnapshot,
+  );
+
+  const rawCollocations = collocationStore.getCollocations(segment.text) || [];
+  const collocations = filterCollocationsByLevel(
+    rawCollocations as any,
+    collocationDisplayLevel,
+  );
+
+  const spans = buildNativeSentenceTokenSpans({
+    text: segment.text,
+    highlightSet: activeWordbookSet,
+    studyWordSet: globalStudyWordSet,
+    studyPhraseSet: globalStudyPhraseSet,
+    collocations: collocations as any,
+    showHighlights: true,
+    preserveWordBoundaries: false,
+  });
+
+  return spans.map((span) => {
+    const tokenTextClass =
+      span.variant === "plain" || span.variant === "word"
+        ? selected
+          ? "text-text-primary text-base leading-6"
+          : "text-text-secondary text-base leading-6"
+        : "text-text-primary text-base leading-6";
+
+    if (!span.lookupText) {
+      return (
+        <Text key={span.key} className={tokenTextClass}>
+          {span.text}
+        </Text>
+      );
+    }
+
+    const lookupEnabled = shouldEnableMobileUnifiedTranscriptLookup({
+      transcriptTextHidden: false,
+      playbackActive,
+      spanVariant: span.variant,
+    });
+
+    return (
+      <Pressable
+        key={span.key}
+        disabled={!lookupEnabled}
+        pointerEvents={lookupEnabled ? "auto" : "none"}
+        onPress={(event) => {
+          event?.stopPropagation?.();
+          const lookupText = span.lookupText!.toLowerCase().trim();
+          if (
+            shouldSelectMobileUnifiedSegmentForLookup({
+              segmentSelected: selected,
+            })
+          ) {
+            setSelectedSegmentId(segment.id);
+          }
+          handleWordClick(lookupText, segment.text);
+          startTransition(() => {
+            if (lookupText.includes(" ")) {
+              setGlobalStudyPhraseSet((prev) => {
+                if (prev.has(lookupText)) return prev;
+                const next = new Set(prev);
+                next.add(lookupText);
+                return next;
+              });
+            } else if (lookupText) {
+              setGlobalStudyWordSet((prev) => {
+                if (prev.has(lookupText)) return prev;
+                const next = new Set(prev);
+                next.add(lookupText);
+                return next;
+              });
+            }
+            trackLookupItem(lookupText, segment);
+          });
+        }}
+        style={getNativeSentenceTokenStyle(span.variant)}
+      >
+        <Text className={tokenTextClass}>{span.text}</Text>
+      </Pressable>
+    );
+  });
+}
 
 export default function UnifiedPlayerRoute() {
   const router = useRouter();
@@ -118,6 +266,7 @@ export default function UnifiedPlayerRoute() {
   const replayTransitionRef = useRef(false);
   const wasAudioPlayingBeforeInspectRef = useRef(false);
   const inspectorOpenRef = useRef(false);
+  const transcriptBrowsingActiveRef = useRef(false);
   const transcriptListRef = useRef<FlatList<SegmentItem>>(null);
   const lastTranscriptAutoScrolledSegmentIdRef = useRef<string | null>(null);
   const pendingTranscriptAutoScrollRef = useRef<{
@@ -128,6 +277,21 @@ export default function UnifiedPlayerRoute() {
   const transcriptAutoScrollRetryTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
+  const transcriptCollocationWindowTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
+  const transcriptBrowseIdleTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
+  const transcriptManualSeekFrameRef = useRef<number | null>(null);
+  const pendingTranscriptCollocationWindowRef = useRef<{
+    visibleStartIndex: number;
+    visibleEndIndex: number;
+  } | null>(null);
+  const transcriptUserScrollSuppressUntilRef = useRef(0);
+  const transcriptViewabilityConfigRef = useRef({
+    itemVisiblePercentThreshold: 20,
+  });
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -169,8 +333,9 @@ export default function UnifiedPlayerRoute() {
     new Set(),
   );
 
-  const { getCollocations, loadCollocations, prefetchCollocations } =
-    useCollocationLoader({ prefetchAhead: 10 });
+  const collocationLoaderOptions = getMobileUnifiedCollocationLoaderOptions();
+  const { collocationStore, loadCollocations, prefetchCollocations } =
+    useCollocationLoader(collocationLoaderOptions);
 
   const {
     selectedWord,
@@ -207,6 +372,14 @@ export default function UnifiedPlayerRoute() {
     contentId,
     subtitleOffsetSeconds,
   });
+  const transcriptDurationSeconds = useMemo(
+    () =>
+      adjustedSegments.reduce(
+        (duration, segment) => Math.max(duration, segment.endTime || 0),
+        0,
+      ),
+    [adjustedSegments],
+  );
 
   const {
     lookupItems,
@@ -237,6 +410,19 @@ export default function UnifiedPlayerRoute() {
         clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
         transcriptAutoScrollRetryTimeoutRef.current = null;
       }
+      if (transcriptCollocationWindowTimeoutRef.current) {
+        clearTimeout(transcriptCollocationWindowTimeoutRef.current);
+        transcriptCollocationWindowTimeoutRef.current = null;
+      }
+      if (transcriptBrowseIdleTimeoutRef.current) {
+        clearTimeout(transcriptBrowseIdleTimeoutRef.current);
+        transcriptBrowseIdleTimeoutRef.current = null;
+      }
+      if (transcriptManualSeekFrameRef.current !== null) {
+        cancelAnimationFrame(transcriptManualSeekFrameRef.current);
+        transcriptManualSeekFrameRef.current = null;
+      }
+      pendingTranscriptCollocationWindowRef.current = null;
     },
     [],
   );
@@ -260,6 +446,20 @@ export default function UnifiedPlayerRoute() {
       clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
       transcriptAutoScrollRetryTimeoutRef.current = null;
     }
+    if (transcriptCollocationWindowTimeoutRef.current) {
+      clearTimeout(transcriptCollocationWindowTimeoutRef.current);
+      transcriptCollocationWindowTimeoutRef.current = null;
+    }
+    if (transcriptBrowseIdleTimeoutRef.current) {
+      clearTimeout(transcriptBrowseIdleTimeoutRef.current);
+      transcriptBrowseIdleTimeoutRef.current = null;
+    }
+    if (transcriptManualSeekFrameRef.current !== null) {
+      cancelAnimationFrame(transcriptManualSeekFrameRef.current);
+      transcriptManualSeekFrameRef.current = null;
+    }
+    pendingTranscriptCollocationWindowRef.current = null;
+    transcriptBrowsingActiveRef.current = false;
   }, [contentId, normalizedSourceType, setLookupItems]);
 
   useEffect(() => {
@@ -339,6 +539,7 @@ export default function UnifiedPlayerRoute() {
     sourceType: normalizedSourceType,
     contentId,
     playbackUrl,
+    fallbackDurationSeconds: transcriptDurationSeconds,
     onResetReplay: resetReplay,
   });
 
@@ -370,6 +571,7 @@ export default function UnifiedPlayerRoute() {
   );
   const actionSegment = selectedSegment ?? activeSegment;
   const visualActiveSegmentId = selectedSegmentId ?? activeSegment?.id ?? null;
+  const activeTranscriptSegmentIndex = activeSegment?.segmentIndex ?? null;
   const adjustedSegmentIds = useMemo(
     () => adjustedSegments.map((segment) => segment.id),
     [adjustedSegments],
@@ -395,10 +597,18 @@ export default function UnifiedPlayerRoute() {
   }, [activeSegment?.id, selectedSegment, selectedSegmentId]);
 
   useEffect(() => {
-    if (transcriptAutoScrollIndex === null || !activeSegment?.id) return;
-    if (lastTranscriptAutoScrolledSegmentIdRef.current === activeSegment.id) {
+    if (
+      !shouldAutoScrollMobileUnifiedTranscript({
+        targetIndex: transcriptAutoScrollIndex,
+        activeSegmentId: activeSegment?.id ?? null,
+        lastAutoScrolledSegmentId: lastTranscriptAutoScrolledSegmentIdRef.current,
+        userScrollSuppressed:
+          Date.now() < transcriptUserScrollSuppressUntilRef.current,
+      })
+    ) {
       return;
     }
+    if (transcriptAutoScrollIndex === null || !activeSegment?.id) return;
     pendingTranscriptAutoScrollRef.current = {
       segmentId: activeSegment.id,
       index: transcriptAutoScrollIndex,
@@ -411,6 +621,42 @@ export default function UnifiedPlayerRoute() {
       viewPosition: 0.35,
     });
   }, [activeSegment?.id, transcriptAutoScrollIndex]);
+
+  const clearPendingTranscriptAutoScroll = useCallback(() => {
+    pendingTranscriptAutoScrollRef.current = null;
+    if (transcriptAutoScrollRetryTimeoutRef.current) {
+      clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
+      transcriptAutoScrollRetryTimeoutRef.current = null;
+    }
+  }, []);
+
+  const clearPendingTranscriptCollocationWindow = useCallback(() => {
+    pendingTranscriptCollocationWindowRef.current = null;
+    if (transcriptCollocationWindowTimeoutRef.current) {
+      clearTimeout(transcriptCollocationWindowTimeoutRef.current);
+      transcriptCollocationWindowTimeoutRef.current = null;
+    }
+    if (transcriptBrowseIdleTimeoutRef.current) {
+      clearTimeout(transcriptBrowseIdleTimeoutRef.current);
+      transcriptBrowseIdleTimeoutRef.current = null;
+    }
+  }, []);
+
+  const suppressTranscriptAutoScrollForUserBrowse = useCallback(() => {
+    transcriptUserScrollSuppressUntilRef.current =
+      Date.now() + TRANSCRIPT_USER_SCROLL_SUPPRESS_MS;
+    clearPendingTranscriptAutoScroll();
+  }, [clearPendingTranscriptAutoScroll]);
+
+  const beginTranscriptBrowse = useCallback(() => {
+    suppressTranscriptAutoScrollForUserBrowse();
+    transcriptBrowsingActiveRef.current = true;
+    if (transcriptBrowseIdleTimeoutRef.current) {
+      clearTimeout(transcriptBrowseIdleTimeoutRef.current);
+      transcriptBrowseIdleTimeoutRef.current = null;
+    }
+    clearPendingTranscriptCollocationWindow();
+  }, [clearPendingTranscriptCollocationWindow, suppressTranscriptAutoScrollForUserBrowse]);
 
   useEffect(() => {
     if (selectedWord && !inspectorOpenRef.current) {
@@ -431,25 +677,112 @@ export default function UnifiedPlayerRoute() {
     }
   }, [isAudioPlaying, pauseAudio, resumeAudio, selectedWord]);
 
+  const loadTranscriptCollocationWindowNow = useCallback(
+    (visibleStartIndex: number, visibleEndIndex: number) => {
+      const { visibleTexts, aheadTexts } = getMobileUnifiedCollocationWindowTexts({
+        segments: adjustedSegments,
+        visibleStartIndex,
+        visibleEndIndex,
+        prefetchAhead: 10,
+      });
+
+      if (visibleTexts.length) {
+        void loadCollocations(visibleTexts);
+      }
+      if (aheadTexts.length) {
+        prefetchCollocations(aheadTexts);
+      }
+    },
+    [adjustedSegments, loadCollocations, prefetchCollocations],
+  );
+
+  const scheduleTranscriptCollocationWindowLoad = useCallback(
+    (visibleStartIndex: number, visibleEndIndex: number) => {
+      pendingTranscriptCollocationWindowRef.current = {
+        visibleStartIndex,
+        visibleEndIndex,
+      };
+
+      if (transcriptBrowsingActiveRef.current) {
+        return;
+      }
+
+      if (transcriptCollocationWindowTimeoutRef.current) {
+        clearTimeout(transcriptCollocationWindowTimeoutRef.current);
+      }
+
+      transcriptCollocationWindowTimeoutRef.current = setTimeout(() => {
+        transcriptCollocationWindowTimeoutRef.current = null;
+        const pendingWindow = pendingTranscriptCollocationWindowRef.current;
+        pendingTranscriptCollocationWindowRef.current = null;
+        if (!pendingWindow) return;
+        loadTranscriptCollocationWindowNow(
+          pendingWindow.visibleStartIndex,
+          pendingWindow.visibleEndIndex,
+        );
+      }, collocationLoaderOptions.windowLoadDebounceMs);
+    },
+    [
+      collocationLoaderOptions.windowLoadDebounceMs,
+      loadTranscriptCollocationWindowNow,
+    ],
+  );
+
+  const flushPendingTranscriptCollocationWindow = useCallback(() => {
+    if (transcriptCollocationWindowTimeoutRef.current) {
+      clearTimeout(transcriptCollocationWindowTimeoutRef.current);
+      transcriptCollocationWindowTimeoutRef.current = null;
+    }
+    const pendingWindow = pendingTranscriptCollocationWindowRef.current;
+    pendingTranscriptCollocationWindowRef.current = null;
+    if (!pendingWindow) return;
+    loadTranscriptCollocationWindowNow(
+      pendingWindow.visibleStartIndex,
+      pendingWindow.visibleEndIndex,
+    );
+  }, [loadTranscriptCollocationWindowNow]);
+
+  const endTranscriptBrowse = useCallback(() => {
+    suppressTranscriptAutoScrollForUserBrowse();
+    if (transcriptBrowseIdleTimeoutRef.current) {
+      clearTimeout(transcriptBrowseIdleTimeoutRef.current);
+    }
+    transcriptBrowseIdleTimeoutRef.current = setTimeout(() => {
+      transcriptBrowseIdleTimeoutRef.current = null;
+      transcriptBrowsingActiveRef.current = false;
+      flushPendingTranscriptCollocationWindow();
+    }, collocationLoaderOptions.windowLoadDebounceMs);
+  }, [
+    collocationLoaderOptions.windowLoadDebounceMs,
+    flushPendingTranscriptCollocationWindow,
+    suppressTranscriptAutoScrollForUserBrowse,
+  ]);
+
   useEffect(() => {
     if (!adjustedSegments.length) return;
+    loadTranscriptCollocationWindowNow(
+      0,
+      Math.min(23, adjustedSegments.length - 1),
+    );
+  }, [adjustedSegments.length, loadTranscriptCollocationWindowNow]);
 
-    const visible = adjustedSegments
-      .slice(0, 24)
+  useEffect(() => {
+    if (activeTranscriptSegmentIndex === null) return;
+    const startIndex = Math.max(
+      0,
+      activeTranscriptSegmentIndex - TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS,
+    );
+    const endIndex = Math.min(
+      adjustedSegments.length - 1,
+      activeTranscriptSegmentIndex + TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS,
+    );
+    const previewTexts = adjustedSegments
+      .slice(startIndex, endIndex + 1)
       .map((segment) => segment.text)
       .filter((text) => text.trim().length > 0);
-    const ahead = adjustedSegments
-      .slice(24, 40)
-      .map((segment) => segment.text)
-      .filter((text) => text.trim().length > 0);
-
-    if (visible.length) {
-      void loadCollocations(visible);
-    }
-    if (ahead.length) {
-      prefetchCollocations(ahead);
-    }
-  }, [adjustedSegments, loadCollocations, prefetchCollocations]);
+    if (!previewTexts.length) return;
+    void loadCollocations(previewTexts);
+  }, [activeTranscriptSegmentIndex, adjustedSegments, loadCollocations]);
 
   const activeWordbookSet = useMemo(
     () => toCustomWordbookSet(activeWordbookWords),
@@ -516,76 +849,48 @@ export default function UnifiedPlayerRoute() {
   );
 
   const renderInteractiveSegmentText = useCallback(
-    (segment: SegmentItem, active: boolean) => {
-      const rawCollocations = getCollocations(segment.text) || [];
-      const collocations = filterCollocationsByLevel(
-        rawCollocations as any,
-        collocationDisplayLevel,
-      );
-
-      const spans = buildNativeSentenceTokenSpans({
-        text: segment.text,
-        highlightSet: activeWordbookSet,
-        studyWordSet: globalStudyWordSet,
-        studyPhraseSet: globalStudyPhraseSet,
-        collocations: collocations as any,
-        showHighlights: true,
-        preserveWordBoundaries: false,
-      });
-
-      return spans.map((span) => {
-        const tokenTextClass =
-          span.variant === "plain" || span.variant === "word"
-            ? active
-              ? "text-text-primary text-base leading-6"
-              : "text-text-secondary text-base leading-6"
-            : "text-text-primary text-base leading-6";
-
-        if (!span.lookupText) {
-          return (
-            <Text key={span.key} className={tokenTextClass}>
-              {span.text}
-            </Text>
-          );
-        }
-
+    (
+      segment: SegmentItem,
+      selected: boolean,
+      _rowIndex: number,
+      state: { playbackActive: boolean; collocationPreviewActive: boolean },
+    ) => {
+      const showCollocationPreview = state.collocationPreviewActive;
+      if (!showCollocationPreview) {
         return (
-          <Pressable
-            key={span.key}
-            disabled={!active}
-            pointerEvents={active ? "auto" : "none"}
-            onPress={(event) => {
-              event?.stopPropagation?.();
-              const lookupText = span.lookupText!.toLowerCase().trim();
-              if (lookupText.includes(" ")) {
-                setGlobalStudyPhraseSet((prev) => {
-                  if (prev.has(lookupText)) return prev;
-                  const next = new Set(prev);
-                  next.add(lookupText);
-                  return next;
-                });
-              } else if (lookupText) {
-                setGlobalStudyWordSet((prev) => {
-                  if (prev.has(lookupText)) return prev;
-                  const next = new Set(prev);
-                  next.add(lookupText);
-                  return next;
-                });
-              }
-              trackLookupItem(lookupText, segment);
-              handleWordClick(lookupText, segment.text);
-            }}
-            style={getNativeSentenceTokenStyle(span.variant)}
-          >
-            <Text className={tokenTextClass}>{span.text}</Text>
-          </Pressable>
+          <Text className="text-text-secondary text-base leading-6">
+            {renderHighlightedText(
+              segment.text,
+              activeWordbookHighlightsBySegmentId[segment.id] ||
+                EMPTY_WORD_HIGHLIGHTS,
+            )}
+          </Text>
         );
-      });
+      }
+
+      return (
+        <InteractiveSegmentText
+          segment={segment}
+          selected={selected}
+          playbackActive={state.playbackActive}
+          collocationStore={collocationStore}
+          collocationDisplayLevel={collocationDisplayLevel}
+          activeWordbookSet={activeWordbookSet}
+          globalStudyWordSet={globalStudyWordSet}
+          globalStudyPhraseSet={globalStudyPhraseSet}
+          setSelectedSegmentId={setSelectedSegmentId}
+          setGlobalStudyWordSet={setGlobalStudyWordSet}
+          setGlobalStudyPhraseSet={setGlobalStudyPhraseSet}
+          trackLookupItem={trackLookupItem}
+          handleWordClick={handleWordClick}
+        />
+      );
     },
     [
+      activeWordbookHighlightsBySegmentId,
       activeWordbookSet,
+      collocationStore,
       collocationDisplayLevel,
-      getCollocations,
       globalStudyPhraseSet,
       globalStudyWordSet,
       handleWordClick,
@@ -1185,18 +1490,56 @@ export default function UnifiedPlayerRoute() {
     isAudioReady,
     replayTransitionActive: replayTransitionRef.current,
   });
+  const transcriptListPerformanceProps = getMobileUnifiedTranscriptListPerformanceProps();
   const handleTranscriptSegmentPress = useCallback(
     (segment: SegmentItem) => {
+      clearPendingTranscriptAutoScroll();
+      clearPendingTranscriptCollocationWindow();
+      transcriptBrowsingActiveRef.current = false;
       setSelectedSegmentId(segment.id);
-      void seekAudio(segment.startTime);
+      if (transcriptManualSeekFrameRef.current !== null) {
+        cancelAnimationFrame(transcriptManualSeekFrameRef.current);
+      }
+      transcriptManualSeekFrameRef.current = requestAnimationFrame(() => {
+        transcriptManualSeekFrameRef.current = null;
+        void seekAudio(segment.startTime);
+      });
     },
-    [seekAudio],
+    [
+      clearPendingTranscriptAutoScroll,
+      clearPendingTranscriptCollocationWindow,
+      seekAudio,
+    ],
+  );
+  const handleTranscriptViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: ViewToken<SegmentItem>[] }) => {
+      const visibleIndices = viewableItems
+        .map((item) => item.index)
+        .filter((index): index is number => typeof index === "number")
+        .sort((left, right) => left - right);
+      const firstVisibleIndex = visibleIndices[0];
+      const lastVisibleIndex = visibleIndices[visibleIndices.length - 1];
+      if (
+        typeof firstVisibleIndex !== "number" ||
+        typeof lastVisibleIndex !== "number"
+      ) {
+        return;
+      }
+      scheduleTranscriptCollocationWindowLoad(firstVisibleIndex, lastVisibleIndex);
+    },
+    [scheduleTranscriptCollocationWindowLoad],
   );
   const renderTranscriptSegment = useCallback(
     ({ item: segment }: { item: SegmentItem }) => (
       <UnifiedPlayerSegmentRow
         segment={segment}
         selected={segment.id === visualActiveSegmentId}
+        playbackActive={segment.id === activeSegment?.id}
+        collocationPreviewActive={isMobileUnifiedTranscriptCollocationPreviewRow({
+          rowIndex: segment.segmentIndex,
+          activeIndex: activeTranscriptSegmentIndex,
+          previewRadius: TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS,
+        })}
         isBookmarked={bookmarkedSegmentIds.has(segment.id)}
         wordbookHighlights={
           activeWordbookHighlightsBySegmentId[segment.id] ||
@@ -1212,6 +1555,8 @@ export default function UnifiedPlayerRoute() {
     ),
     [
       activeWordbookHighlightsBySegmentId,
+      activeSegment?.id,
+      activeTranscriptSegmentIndex,
       bookmarkedSegmentIds,
       handleTranscriptSegmentPress,
       renderInteractiveSegmentText,
@@ -1431,15 +1776,16 @@ export default function UnifiedPlayerRoute() {
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
         onScrollToIndexFailed={({ index, highestMeasuredFrameIndex }) => {
+          if (Date.now() < transcriptUserScrollSuppressUntilRef.current) {
+            pendingTranscriptAutoScrollRef.current = null;
+            return;
+          }
           const fallbackIndex = getMobileUnifiedTranscriptFallbackIndex({
             highestMeasuredFrameIndex,
             targetIndex: index,
           });
           if (fallbackIndex === null) {
-            transcriptListRef.current?.scrollToOffset({
-              offset: 0,
-              animated: true,
-            });
+            pendingTranscriptAutoScrollRef.current = null;
           } else {
             transcriptListRef.current?.scrollToIndex({
               index: fallbackIndex,
@@ -1487,6 +1833,13 @@ export default function UnifiedPlayerRoute() {
           </View>
         }
         renderItem={renderTranscriptSegment}
+        onScrollBeginDrag={beginTranscriptBrowse}
+        onScrollEndDrag={endTranscriptBrowse}
+        onMomentumScrollBegin={beginTranscriptBrowse}
+        onMomentumScrollEnd={endTranscriptBrowse}
+        onViewableItemsChanged={handleTranscriptViewableItemsChanged}
+        viewabilityConfig={transcriptViewabilityConfigRef.current}
+        {...transcriptListPerformanceProps}
       />
 
       <View

@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  getMobileUnifiedCollocationLoaderOptions,
+  getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedPlayerLayout,
+  getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
+  isMobileUnifiedTranscriptCollocationPreviewRow,
+  shouldSelectMobileUnifiedSegmentForLookup,
+  shouldAutoScrollMobileUnifiedTranscript,
+  shouldEnableMobileUnifiedTranscriptLookup,
   shouldHideMobileUnifiedPlayerTranscript,
 } from "./mobileUnifiedPlayerLayout";
 
@@ -130,6 +137,41 @@ describe("mobile unified player layout", () => {
     ).toBeNull();
   });
 
+  it("suppresses playback auto-scroll while the user is browsing transcript rows", () => {
+    expect(
+      shouldAutoScrollMobileUnifiedTranscript({
+        targetIndex: 8,
+        activeSegmentId: "segment-8",
+        lastAutoScrolledSegmentId: "segment-7",
+        userScrollSuppressed: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAutoScrollMobileUnifiedTranscript({
+        targetIndex: 8,
+        activeSegmentId: "segment-8",
+        lastAutoScrolledSegmentId: "segment-7",
+        userScrollSuppressed: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAutoScrollMobileUnifiedTranscript({
+        targetIndex: null,
+        activeSegmentId: "segment-8",
+        lastAutoScrolledSegmentId: "segment-7",
+        userScrollSuppressed: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAutoScrollMobileUnifiedTranscript({
+        targetIndex: 8,
+        activeSegmentId: "segment-8",
+        lastAutoScrolledSegmentId: "segment-8",
+        userScrollSuppressed: false,
+      }),
+    ).toBe(false);
+  });
+
   it("falls back to the highest measured transcript row when the target is not measured", () => {
     expect(
       getMobileUnifiedTranscriptFallbackIndex({
@@ -143,5 +185,142 @@ describe("mobile unified player layout", () => {
         targetIndex: 12,
       }),
     ).toBeNull();
+  });
+
+  it("loads collocations around the currently visible transcript window", () => {
+    const segments = Array.from({ length: 80 }, (_, index) => ({
+      id: `segment-${index}`,
+      text: `Sentence ${index}`,
+    }));
+
+    expect(
+      getMobileUnifiedCollocationWindowTexts({
+        segments,
+        visibleStartIndex: 60,
+        visibleEndIndex: 64,
+        prefetchAhead: 3,
+      }),
+    ).toEqual({
+      visibleTexts: [
+        "Sentence 60",
+        "Sentence 61",
+        "Sentence 62",
+        "Sentence 63",
+        "Sentence 64",
+      ],
+      aheadTexts: ["Sentence 65", "Sentence 66", "Sentence 67"],
+    });
+  });
+
+  it("uses localized collocation cache updates for transcript rows", () => {
+    expect(getMobileUnifiedCollocationLoaderOptions()).toEqual({
+      prefetchAhead: 10,
+      publishCacheVersion: false,
+      windowLoadDebounceMs: 180,
+    });
+  });
+
+  it("allows lookup presses only for the current playback transcript row", () => {
+    expect(
+      shouldEnableMobileUnifiedTranscriptLookup({
+        transcriptTextHidden: false,
+        playbackActive: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldEnableMobileUnifiedTranscriptLookup({
+        transcriptTextHidden: true,
+        playbackActive: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldEnableMobileUnifiedTranscriptLookup({
+        transcriptTextHidden: false,
+        playbackActive: false,
+        spanVariant: "word",
+      }),
+    ).toBe(false);
+    expect(
+      shouldEnableMobileUnifiedTranscriptLookup({
+        transcriptTextHidden: false,
+        playbackActive: false,
+        spanVariant: "collocation",
+      }),
+    ).toBe(false);
+    expect(
+      shouldEnableMobileUnifiedTranscriptLookup({
+        transcriptTextHidden: false,
+        playbackActive: true,
+        spanVariant: "word",
+      }),
+    ).toBe(true);
+  });
+
+  it("shows collocation previews for the active transcript row plus two nearby rows", () => {
+    expect(
+      isMobileUnifiedTranscriptCollocationPreviewRow({
+        rowIndex: 7,
+        activeIndex: 10,
+        previewRadius: 2,
+      }),
+    ).toBe(false);
+    expect(
+      isMobileUnifiedTranscriptCollocationPreviewRow({
+        rowIndex: 8,
+        activeIndex: 10,
+        previewRadius: 2,
+      }),
+    ).toBe(true);
+    expect(
+      isMobileUnifiedTranscriptCollocationPreviewRow({
+        rowIndex: 10,
+        activeIndex: 10,
+        previewRadius: 2,
+      }),
+    ).toBe(true);
+    expect(
+      isMobileUnifiedTranscriptCollocationPreviewRow({
+        rowIndex: 12,
+        activeIndex: 10,
+        previewRadius: 2,
+      }),
+    ).toBe(true);
+    expect(
+      isMobileUnifiedTranscriptCollocationPreviewRow({
+        rowIndex: 13,
+        activeIndex: 10,
+        previewRadius: 2,
+      }),
+    ).toBe(false);
+    expect(
+      isMobileUnifiedTranscriptCollocationPreviewRow({
+        rowIndex: 10,
+        activeIndex: null,
+        previewRadius: 2,
+      }),
+    ).toBe(false);
+  });
+
+  it("does not reselect the current playback row before opening lookup", () => {
+    expect(
+      shouldSelectMobileUnifiedSegmentForLookup({
+        segmentSelected: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldSelectMobileUnifiedSegmentForLookup({
+        segmentSelected: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("uses bounded transcript list rendering batches on mobile", () => {
+    expect(getMobileUnifiedTranscriptListPerformanceProps()).toEqual({
+      initialNumToRender: 8,
+      maxToRenderPerBatch: 6,
+      updateCellsBatchingPeriod: 80,
+      windowSize: 7,
+      removeClippedSubviews: true,
+    });
   });
 });

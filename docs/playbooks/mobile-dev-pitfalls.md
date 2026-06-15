@@ -856,7 +856,59 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 
 ---
 
-## 21. 小型连续动画卡顿 (Equalizer / Pulsing Indicator)
+## 21. Mobile Transcript / Large List JS 线程阻塞
+
+### Symptom
+
+移动端 transcript、subtitle、review sentence list 等长列表出现这些现象时，不要只从网络请求数量判断问题：
+
+- 快速滚动后出现 `VirtualizedList: You have a large list that is slow to update`。
+- 新区域像是在等待加载，滚动边界卡住或短暂白屏。
+- 停滚后点击某一行，音频/业务动作已经执行，但选中样式、当前行高亮或附近装饰晚一拍出现。
+- 播放中的 auto-follow 在用户滚动或等待加载时把列表拉回旧位置。
+
+### Root Cause
+
+这类问题通常是 JS thread 上的同步渲染峰值，而不只是请求慢：
+
+- 每个可见 row 都构建 token tree、`Pressable`、订阅 store，会让新 cell mount 变重。
+- collocation/highlight 等装饰结果返回后，如果通过全局版本、`extraData` 或不稳定 render callback 触发大范围 rerender，会放大卡顿。
+- 点击 row 时如果同一帧同时做选中样式、seek 状态更新、bridge 调用、analytics、装饰预加载和 rich token 切换，视觉反馈会被排队。
+- `scrollToIndexFailed` 在用户滚动期间 fallback 到最高已测量行或 0，会表现为“突然自动回去”。
+- `requestAnimationFrame` / `setTimeout` 只能错峰，不能替代减少同步工作；JS thread 忙时它们也会延迟。
+
+### Working Approach
+
+长列表交互路径要按优先级拆开：先响应用户可见反馈，再做音频/网络/装饰工作。
+
+1. **滚动中保持轻量 row**：非 critical row 只渲染普通 `Text` 和必要的低成本高亮；不要订阅 collocation snapshot，不构建 token spans，不创建 token-level `Pressable`。
+2. **rich window 要有明确边界**：只让当前播放行、选中行或小半径邻近行渲染 collocation/semantic token tree。半径变大前必须真机快速滚动验证。
+3. **显示范围和点击范围分离**：可以在当前行 `+/-N` 显示 collocation preview，但 lookup 点击能力应保持在真正需要交互的行，避免每个 preview row 都生成大量 pressable token。
+4. **render callback 必须稳定**：不要让 `renderItem` 或 row 的 `renderText` callback 捕获 active index、playback seconds、collocation version 等高频变化。把这些状态降成 row-level boolean props，并让 memo 比较只重渲染状态实际变化的 row。
+5. **局部订阅，不全局刷新**：collocation store 更新应通知相关句子/row；不要用列表级 `extraData`、全局 cache version 或父组件大对象变化刷新整批 mounted rows。
+6. **滚动期间合并可见窗口加载**：`onViewableItemsChanged` 只记录最后可见窗口；active scroll 中不要每一屏都触发 foreground batch。停滚/idle 后再加载最后窗口。当前播放行及小范围邻近行可以单独即时加载。
+7. **点击反馈优先**：row press 先取消 pending auto-scroll/collocation flush，先提交选中样式；seek、analytics、预加载和 rich hydration 放到下一帧或低优先级任务。不要在 press handler 的同一同步段里切换重 token tree。
+8. **auto-follow 尊重用户滚动**：用户拖动、fling、等待加载或刚点击 row 时，清掉 pending `scrollToIndex` retry，并延长 suppress window。`onScrollToIndexFailed` 在用户滚动期间不要 fallback 到旧测量位置或 0。
+9. **batch API 不等于无卡顿**：后端 batch 能减少请求数，但如果多个 batch 并发返回后触发大量 row render，仍会卡。先控制触发频率、并发范围和通知范围。
+10. **`VirtualizedList` warning 先看 mount/render 成本**：如果加载完成后同一区间继续滚动不卡，优先减少新 row mount 的 React tree、批量渲染参数和装饰订阅，不要先优化 `onScroll`。
+
+### Guardrails
+
+- 不要为了“提前加载”盲目调大 `initialNumToRender`、`maxToRenderPerBatch` 或 `windowSize`；这常把卡顿集中到更大的 commit。
+- 不要让 selected/current 状态直接导致同一帧从 plain text 切到 rich interactive token tree；样式反馈和 rich hydration 要解耦。
+- 不要让远处 collocation/prefetch 结果改变 mounted row 的 token 数量、key 或 wrapper 结构。
+- 不要把音频 seek 成功当作 UI 已响应；用户首先感知的是 row pressed/selected 样式是否在下一帧出现。
+- 不要用模拟器流畅度替代真机验证；这类问题必须用 Android 真机快速 fling、停滚点击、播放 auto-follow、连续跳转一起测。
+
+### Useful Files
+
+- `apps/mobile/app/player/[sourceType]/[contentId].tsx`
+- `apps/mobile/src/features/player/UnifiedPlayerPanels.tsx`
+- `apps/mobile/src/features/player/mobileUnifiedPlayerLayout.ts`
+
+---
+
+## 22. 小型连续动画卡顿 (Equalizer / Pulsing Indicator)
 
 ### Symptom
 
@@ -898,7 +950,7 @@ WorkletsError: [Worklets] Native part of Worklets doesn't seem to be initialized
 
 ---
 
-## 22. ReviewHub 封面比例和占位
+## 23. ReviewHub 封面比例和占位
 
 ### Symptom
 
@@ -937,7 +989,7 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 
 ---
 
-## 23. 横向滑动切换不连贯或卡顿
+## 24. 横向滑动切换不连贯或卡顿
 
 ### Symptom
 

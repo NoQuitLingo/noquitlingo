@@ -43,6 +43,7 @@ type BackendOverrideSettingsLike = {
 
 let platformAdaptersInitialized = false;
 let settingsStoreUnsubscribe: (() => void) | null = null;
+let backendSettingsKey = "";
 
 const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 
@@ -85,6 +86,28 @@ function resolveApiBaseUrlFromSettings(
     console.warn("[Platform] Invalid backend override URL, using fallback.");
     return fallbackApiBaseUrl;
   }
+}
+
+function getBackendSettingsKey(settings: BackendOverrideSettingsLike): string {
+  return `${Boolean(settings.backendOverrideEnabled)}::${settings.backendBaseUrl?.trim() || ""}`;
+}
+
+export function shouldSyncApiBaseUrlForSettingsChange({
+  previousBackendSettingsKey,
+  settings,
+  syncApiBaseUrlFromRuntime,
+}: {
+  previousBackendSettingsKey: string;
+  settings: BackendOverrideSettingsLike;
+  syncApiBaseUrlFromRuntime: (settings: BackendOverrideSettingsLike) => void;
+}): string {
+  const nextBackendSettingsKey = getBackendSettingsKey(settings);
+  if (nextBackendSettingsKey === previousBackendSettingsKey) {
+    return previousBackendSettingsKey;
+  }
+
+  syncApiBaseUrlFromRuntime(settings);
+  return nextBackendSettingsKey;
 }
 
 async function resolveLegacyBackendOriginFromStorage(
@@ -254,8 +277,15 @@ export function initializePlatformAdapters() {
   void syncApiBaseUrlFromRuntime().then(() => refreshActiveNativePodcastSyncScopeId());
 
   settingsStoreUnsubscribe?.();
+  backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());
   settingsStoreUnsubscribe = useSettingsStore.subscribe((state) => {
-    void syncApiBaseUrlFromRuntime(state);
+    backendSettingsKey = shouldSyncApiBaseUrlForSettingsChange({
+      previousBackendSettingsKey: backendSettingsKey,
+      settings: state,
+      syncApiBaseUrlFromRuntime: (nextSettings) => {
+        void syncApiBaseUrlFromRuntime(nextSettings);
+      },
+    });
   });
 }
 

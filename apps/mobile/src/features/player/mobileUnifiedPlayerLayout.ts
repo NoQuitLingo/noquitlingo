@@ -1,5 +1,23 @@
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 
+type TranscriptTextSegment = {
+  text?: string | null;
+};
+
+const transcriptListPerformanceProps = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 6,
+  updateCellsBatchingPeriod: 80,
+  windowSize: 7,
+  removeClippedSubviews: true,
+};
+
+const collocationLoaderOptions = {
+  prefetchAhead: 10,
+  publishCacheVersion: false,
+  windowLoadDebounceMs: 180,
+};
+
 export type MobileUnifiedPlayerPrimarySection = "playback";
 
 export type MobileUnifiedPlayerToolSection =
@@ -85,6 +103,22 @@ export function getMobileUnifiedTranscriptAutoScrollIndex({
   return index >= 0 ? index : null;
 }
 
+export function shouldAutoScrollMobileUnifiedTranscript({
+  targetIndex,
+  activeSegmentId,
+  lastAutoScrolledSegmentId,
+  userScrollSuppressed,
+}: {
+  targetIndex: number | null;
+  activeSegmentId?: string | null;
+  lastAutoScrolledSegmentId?: string | null;
+  userScrollSuppressed: boolean;
+}) {
+  if (targetIndex === null || !activeSegmentId) return false;
+  if (userScrollSuppressed) return false;
+  return lastAutoScrolledSegmentId !== activeSegmentId;
+}
+
 export function getMobileUnifiedTranscriptFallbackIndex({
   highestMeasuredFrameIndex,
   targetIndex,
@@ -94,4 +128,74 @@ export function getMobileUnifiedTranscriptFallbackIndex({
 }) {
   if (highestMeasuredFrameIndex < 0) return null;
   return Math.max(0, Math.min(targetIndex, highestMeasuredFrameIndex));
+}
+
+export function getMobileUnifiedTranscriptListPerformanceProps() {
+  return transcriptListPerformanceProps;
+}
+
+export function getMobileUnifiedCollocationLoaderOptions() {
+  return collocationLoaderOptions;
+}
+
+export function getMobileUnifiedCollocationWindowTexts({
+  segments,
+  visibleStartIndex,
+  visibleEndIndex,
+  prefetchAhead,
+}: {
+  segments: TranscriptTextSegment[];
+  visibleStartIndex: number;
+  visibleEndIndex: number;
+  prefetchAhead: number;
+}) {
+  if (!segments.length) {
+    return { visibleTexts: [], aheadTexts: [] };
+  }
+
+  const startIndex = Math.max(0, Math.floor(visibleStartIndex));
+  const endIndex = Math.max(startIndex, Math.floor(visibleEndIndex));
+  const visibleTexts = segments
+    .slice(startIndex, endIndex + 1)
+    .map((segment) => segment.text || "")
+    .filter((text) => text.trim().length > 0);
+  const aheadTexts = segments
+    .slice(endIndex + 1, endIndex + 1 + Math.max(0, prefetchAhead))
+    .map((segment) => segment.text || "")
+    .filter((text) => text.trim().length > 0);
+
+  return { visibleTexts, aheadTexts };
+}
+
+export function shouldEnableMobileUnifiedTranscriptLookup({
+  transcriptTextHidden,
+  playbackActive = true,
+}: {
+  transcriptTextHidden: boolean;
+  playbackActive?: boolean;
+  spanVariant?: string;
+}) {
+  if (transcriptTextHidden) return false;
+  return playbackActive;
+}
+
+export function shouldSelectMobileUnifiedSegmentForLookup({
+  segmentSelected,
+}: {
+  segmentSelected: boolean;
+}) {
+  return !segmentSelected;
+}
+
+export function isMobileUnifiedTranscriptCollocationPreviewRow({
+  rowIndex,
+  activeIndex,
+  previewRadius,
+}: {
+  rowIndex: number;
+  activeIndex: number | null;
+  previewRadius: number;
+}) {
+  if (activeIndex === null) return false;
+  return Math.abs(rowIndex - activeIndex) <= Math.max(0, previewRadius);
 }
