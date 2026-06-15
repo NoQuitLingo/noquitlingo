@@ -55,6 +55,29 @@ interface SentenceItem {
 }
 
 const EMPTY_COLLOCATIONS: Collocation[] = [];
+const SENTENCE_TEXT_SELECTOR = "[data-sentence-text]";
+
+export function collectSentenceElementsFromAddedNodes(
+  nodes: Iterable<Node>,
+): HTMLElement[] {
+  const sentenceElements: HTMLElement[] = [];
+
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement)) {
+      continue;
+    }
+
+    if (node.matches(SENTENCE_TEXT_SELECTOR)) {
+      sentenceElements.push(node);
+    }
+
+    sentenceElements.push(
+      ...Array.from(node.querySelectorAll<HTMLElement>(SENTENCE_TEXT_SELECTOR)),
+    );
+  }
+
+  return sentenceElements;
+}
 
 interface ReadingArticle extends ContentBundle {
   id: string;
@@ -605,20 +628,26 @@ const ReaderView = ({
 
     const observedElements = new WeakSet<Element>();
 
+    const attachSentenceObservers = (sentenceEls: Iterable<HTMLElement>) => {
+      let attached = false;
+      for (const el of sentenceEls) {
+        if (!observedElements.has(el)) {
+          observer.observe(el);
+          observedElements.add(el);
+          attached = true;
+        }
+      }
+      return attached;
+    };
+
     const attachObserversInContainer = () => {
       const container = mainRef.current;
       if (!container) return false;
       const sentenceEls = container.querySelectorAll<HTMLElement>(
-        "[data-sentence-text]",
+        SENTENCE_TEXT_SELECTOR,
       );
       if (!sentenceEls.length) return false;
-      sentenceEls.forEach((el) => {
-        if (!observedElements.has(el)) {
-          observer.observe(el);
-          observedElements.add(el);
-        }
-      });
-      return true;
+      return attachSentenceObservers(sentenceEls);
     };
 
     // Try immediately, then one delayed retry for first paint.
@@ -634,8 +663,12 @@ const ReaderView = ({
     const container = mainRef.current;
     const mutationObserver =
       container !== null
-        ? new MutationObserver(() => {
-            attachObserversInContainer();
+        ? new MutationObserver((mutations) => {
+            mutations.forEach((mutation) => {
+              attachSentenceObservers(
+                collectSentenceElementsFromAddedNodes(mutation.addedNodes),
+              );
+            });
           })
         : null;
 

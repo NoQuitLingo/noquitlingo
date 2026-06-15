@@ -18,7 +18,7 @@
     "dist:linux": "pnpm build && pnpm build:sidecar:backend && electron-builder --linux",
     "publish:win": "pnpm build && pnpm build:sidecar:backend && electron-builder --win --publish always --config.win.signAndEditExecutable=true",
     "preview": "electron-vite preview",
-    "test:smoke": "node scripts/smoke-test.mjs",
+    "test:smoke": "node scripts/file-system-ipc-bounds.test.mjs && node scripts/smoke-test.mjs",
     "test:e2e": "pnpm build && node scripts/e2e-runtime.mjs",
     "test:managed-env": "pnpm build && node scripts/managed-backend-env.test.mjs",
     "lint": "tsc --noEmit",

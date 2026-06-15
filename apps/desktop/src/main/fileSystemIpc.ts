@@ -10,7 +10,6 @@ import {
 import {
   existsSync,
   mkdirSync,
-  readFileSync,
   renameSync,
   unlinkSync,
   writeFileSync,
@@ -37,12 +36,10 @@ import {
 import { isValidNativePathName } from "./pathSecurity";
 
 const MAX_READ_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_LIST_DIRECTORY_ENTRIES = 2000;
 
-async function isDesktopReadableFileAllowed(
-  filePath: string,
-  isDesktopPathAllowed: (targetPath: string) => boolean,
-): Promise<boolean> {
-  if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+async function isReadableFileWithinSize(filePath: string): Promise<boolean> {
+  if (!filePath || !existsSync(filePath)) {
     return false;
   }
 
@@ -52,6 +49,17 @@ async function isDesktopReadableFileAllowed(
   } catch {
     return false;
   }
+}
+
+async function isDesktopReadableFileAllowed(
+  filePath: string,
+  isDesktopPathAllowed: (targetPath: string) => boolean,
+): Promise<boolean> {
+  if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+    return false;
+  }
+
+  return isReadableFileWithinSize(filePath);
 }
 
 interface RegisterFileSystemIpcHandlersOptions {
@@ -145,8 +153,13 @@ export function registerFileSystemIpcHandlers({
         return null;
       }
 
+      if (!(await isReadableFileWithinSize(selectedPath))) {
+        logDesktop(`Selected file is too large or unreadable: ${selectedPath}`);
+        return null;
+      }
+
       try {
-        const bytes = readFileSync(selectedPath);
+        const bytes = await readFileAsync(selectedPath);
         return {
           fileName: basename(selectedPath),
           mimeType: "application/octet-stream",
@@ -462,16 +475,17 @@ export function registerFileSystemIpcHandlers({
     }
 
     try {
-      const names = await readdirAsync(directoryPath);
+      const dirents = await readdirAsync(directoryPath, { withFileTypes: true });
       const entries = await Promise.all(
-        names.map(async (name) => {
+        dirents.slice(0, MAX_LIST_DIRECTORY_ENTRIES).map(async (dirent) => {
+          const name = dirent.name;
           const fullPath = join(directoryPath, name);
           try {
             const stats = await statAsync(fullPath);
             return {
               name,
               path: fullPath,
-              isDirectory: stats.isDirectory(),
+              isDirectory: dirent.isDirectory(),
               size: stats.size,
               mtimeMs: stats.mtimeMs,
             };

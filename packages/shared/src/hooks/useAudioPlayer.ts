@@ -180,7 +180,40 @@ function getSegmentBounds(segment: AudioSegment): {
   return { start, end };
 }
 
-function findActiveSegmentIndex(
+interface ActiveSegmentEntry {
+  originalIndex: number;
+  start: number;
+  end: number;
+}
+
+export interface ActiveSegmentLookup {
+  segments: AudioSegment[];
+  entries: ActiveSegmentEntry[];
+  canUseIndexedLookup: boolean;
+}
+
+export function buildActiveSegmentLookup(
+  segments: AudioSegment[],
+): ActiveSegmentLookup {
+  const entries = segments.map((segment, originalIndex) => ({
+    originalIndex,
+    ...getSegmentBounds(segment),
+  }));
+
+  let canUseIndexedLookup = true;
+  for (let i = 1; i < entries.length; i++) {
+    const previous = entries[i - 1];
+    const current = entries[i];
+    if (current.start < previous.start || current.start < previous.end) {
+      canUseIndexedLookup = false;
+      break;
+    }
+  }
+
+  return { segments, entries, canUseIndexedLookup };
+}
+
+function findActiveSegmentIndexLinear(
   time: number,
   segments: AudioSegment[],
   tolerance: number,
@@ -245,6 +278,58 @@ function findActiveSegmentIndex(
   return -1;
 }
 
+function findActiveSegmentIndexFromIndex(
+  time: number,
+  lookup: ActiveSegmentLookup,
+  tolerance: number,
+): number {
+  const { entries } = lookup;
+  if (entries.length === 0) return -1;
+
+  let low = 0;
+  let high = entries.length - 1;
+  let candidateIndex = -1;
+  const latestStartWithinTolerance = time + tolerance;
+
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    if (entries[mid].start <= latestStartWithinTolerance) {
+      candidateIndex = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+
+  for (let i = candidateIndex; i >= 0; i--) {
+    const entry = entries[i];
+    if (entry.end + tolerance <= time) {
+      break;
+    }
+    if (time >= entry.start - tolerance && time < entry.end + tolerance) {
+      return entry.originalIndex;
+    }
+  }
+
+  const finalEntry = entries[entries.length - 1];
+  if (time >= finalEntry.end) {
+    return finalEntry.originalIndex;
+  }
+
+  return -1;
+}
+
+export function findActiveSegmentIndex(
+  time: number,
+  lookup: ActiveSegmentLookup,
+  tolerance: number,
+): number {
+  if (!lookup.canUseIndexedLookup) {
+    return findActiveSegmentIndexLinear(time, lookup.segments, tolerance);
+  }
+  return findActiveSegmentIndexFromIndex(time, lookup, tolerance);
+}
+
 // ============================================================
 // Hook Implementation
 // ============================================================
@@ -277,14 +362,18 @@ export function useAudioPlayer(
   const [loopSegmentIndex, setLoopSegmentIndex] = useState<number | null>(null);
   const lastLoopJumpRef = useRef(0);
 
+  const activeSegmentLookup = useMemo(() => {
+    return buildActiveSegmentLookup(segments);
+  }, [segments]);
+
   // Computed: active segment index
   const activeSegmentIndex = useMemo(() => {
     return findActiveSegmentIndex(
       currentTime,
-      segments,
+      activeSegmentLookup,
       SEGMENT_SYNC_TOLERANCE_SECONDS,
     );
-  }, [currentTime, segments]);
+  }, [activeSegmentLookup, currentTime]);
 
   // Computed: progress percentage
   const progress = useMemo(() => {

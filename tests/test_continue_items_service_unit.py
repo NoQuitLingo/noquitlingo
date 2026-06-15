@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy import event
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -480,6 +481,107 @@ async def test_podcast_continue_marks_normal_playback_single_without_context(db_
     )
     assert item.get("playlist_id") is None
     assert item.get("next_episode_id") is None
+
+
+@pytest.mark.asyncio
+async def test_podcast_continue_fallback_uses_bounded_joined_candidate_query(
+    db_session,
+    db_engine,
+):
+    user_id = "podcast_continue_joined_candidates"
+    unsubscribed_feed = PodcastFeed(
+        rss_url="https://example.com/unsubscribed-continue.xml",
+        title="Unsubscribed Feed",
+    )
+    subscribed_feed = PodcastFeed(
+        rss_url="https://example.com/subscribed-continue.xml",
+        title="Subscribed Feed",
+    )
+    unsubscribed_episode = PodcastEpisode(
+        feed=unsubscribed_feed,
+        guid="unsubscribed-candidate-guid",
+        title="Unsubscribed Candidate",
+        audio_url="https://example.com/unsubscribed.mp3",
+        duration_seconds=600,
+        transcript_status="none",
+    )
+    near_end_episode = PodcastEpisode(
+        feed=subscribed_feed,
+        guid="near-end-candidate-guid",
+        title="Near End Candidate",
+        audio_url="https://example.com/near-end.mp3",
+        duration_seconds=600,
+        transcript_status="none",
+    )
+    valid_episode = PodcastEpisode(
+        feed=subscribed_feed,
+        guid="valid-candidate-guid",
+        title="Valid Candidate",
+        audio_url="https://example.com/valid.mp3",
+        duration_seconds=600,
+        transcript_status="none",
+    )
+    db_session.add_all(
+        [
+            unsubscribed_feed,
+            subscribed_feed,
+            unsubscribed_episode,
+            near_end_episode,
+            valid_episode,
+        ]
+    )
+    await db_session.flush()
+
+    db_session.add(PodcastFeedSubscription(user_id=user_id, feed_id=subscribed_feed.id))
+    db_session.add_all(
+        [
+            PodcastEpisodeProgress(
+                user_id=user_id,
+                episode_id=unsubscribed_episode.id,
+                position_seconds=120,
+                duration_seconds=600,
+                is_finished=False,
+                last_mode="podcast_normal",
+                last_synced_at=datetime(2026, 6, 15, 12, 3, tzinfo=UTC),
+            ),
+            PodcastEpisodeProgress(
+                user_id=user_id,
+                episode_id=near_end_episode.id,
+                position_seconds=599,
+                duration_seconds=600,
+                is_finished=False,
+                last_mode="podcast_normal",
+                last_synced_at=datetime(2026, 6, 15, 12, 2, tzinfo=UTC),
+            ),
+            PodcastEpisodeProgress(
+                user_id=user_id,
+                episode_id=valid_episode.id,
+                position_seconds=120,
+                duration_seconds=600,
+                is_finished=False,
+                last_mode="podcast_normal",
+                last_synced_at=datetime(2026, 6, 15, 12, 1, tzinfo=UTC),
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    select_count = 0
+
+    def count_selects(_conn, _cursor, statement, _parameters, _context, _executemany):
+        nonlocal select_count
+        if statement.lstrip().upper().startswith("SELECT"):
+            select_count += 1
+
+    event.listen(db_engine.sync_engine, "before_cursor_execute", count_selects)
+    try:
+        item = await _build_podcast_continue_item(db_session, user_id)
+    finally:
+        event.remove(db_engine.sync_engine, "before_cursor_execute", count_selects)
+
+    assert item is not None
+    assert item["content_id"] == str(valid_episode.id)
+    assert select_count <= 3
 
 
 @pytest.mark.asyncio

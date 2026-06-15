@@ -5,7 +5,11 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.learning import vocabulary as router
-from app.models.learning.vocabulary_schemas import VocabularyContext
+from app.models.learning.vocabulary_schemas import (
+    UnfamiliarItem,
+    UnfamiliarItemsResponse,
+    VocabularyContext,
+)
 
 
 class _ExecResult:
@@ -275,32 +279,54 @@ async def test_get_lookup_logs_supports_offset_param():
 
 
 @pytest.mark.asyncio
-async def test_get_difficult_words_merges_and_excludes_mastered():
+async def test_get_difficult_words_projects_canonical_unfamiliar_items(monkeypatch):
     user = SimpleNamespace(user_id_str="u1")
-    review_rows = [(["Hard", "Mastered"],), (["phrase one"],), (None,)]
-    prof_rows = [("Fresh",), ("mastered",)]
-    slr_rows = [(["from_slr"], ["phrase from slr"])]
-    lookup_rows = [("from_lookup",), ("mastered",)]
-    mastered_rows = [("Mastered",)]
-    db = _FakeDB(
-        [
-            _ExecResult(rows=review_rows),
-            _ExecResult(rows=prof_rows),
-            _ExecResult(rows=slr_rows),
-            _ExecResult(rows=lookup_rows),
-            _ExecResult(rows=mastered_rows),
-        ]
+    calls = []
+
+    async def _fetch_unfamiliar_items(**kwargs):
+        calls.append(kwargs)
+        return UnfamiliarItemsResponse(
+            items=[
+                UnfamiliarItem(
+                    text="hard",
+                    item_type="word",
+                    encounter_count=3,
+                    source_types=["epub"],
+                    in_review_queue=True,
+                    sample_contexts=[],
+                ),
+                UnfamiliarItem(
+                    text="phrase one",
+                    item_type="phrase",
+                    encounter_count=1,
+                    source_types=["sentence_study"],
+                    in_review_queue=False,
+                    sample_contexts=[],
+                ),
+            ],
+            total=2,
+            limit=100,
+            offset=0,
+        )
+
+    monkeypatch.setattr(router, "fetch_unfamiliar_items", _fetch_unfamiliar_items)
+
+    db = _FakeDB([])
+
+    out = await router.get_difficult_words(
+        db=db,
+        current_user=user,
     )
 
-    out = await router.get_difficult_words(db=db, current_user=user)
-    assert set(out.words) == {
-        "hard",
-        "phrase one",
-        "fresh",
-        "from_slr",
-        "phrase from slr",
-        "from_lookup",
-    }
+    assert out.words == ["hard", "phrase one"]
+    assert len(calls) == 1
+    assert calls[0]["db"] is db
+    assert calls[0]["user_id"] == "u1"
+    assert calls[0]["limit"] == 100
+    assert calls[0]["offset"] == 0
+    assert calls[0]["item_type"] == "all"
+    assert calls[0]["sort"] == "recent"
+    assert calls[0]["q"] is None
 
 
 def _build_unfamiliar_db():

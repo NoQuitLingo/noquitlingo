@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, desc
+from sqlalchemy import select, desc
 from typing import Any, Dict, List, Literal, Optional, Set
 from datetime import timedelta
 import hashlib
@@ -11,7 +11,6 @@ from app.models.orm import (
     VocabLearningLog,
     ReviewItem,
     WordProficiency,
-    SentenceLearningRecord,
     User,
 )
 from app.services.learning.vocabulary_service import (
@@ -284,109 +283,20 @@ async def get_difficult_words(
     db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """
-    Get a list of words/phrases the user has struggled with.
-    Combines:
-    1. Active Review Items (where difficulty_type='vocabulary' or 'both')
-    2. WordProficiency entries with high difficulty score or 'learning' status
+    Compatibility wrapper for legacy clients that expect `{ words: string[] }`.
 
-    Excludes words marked as 'mastered' in WordProficiency.
+    Canonical unfamiliar-item aggregation lives in `fetch_unfamiliar_items`.
     """
-
-    # 1. Fetch from Review Items (explicitly marked as unclear)
-    # Filter for items that have highlighted_items (JSON list of strings)
-    review_stmt = select(ReviewItem.highlighted_items).where(
-        ReviewItem.user_id == current_user.user_id_str,
-        ReviewItem.highlighted_items.isnot(None),
+    unfamiliar = await fetch_unfamiliar_items(
+        db=db,
+        user_id=current_user.user_id_str,
+        limit=100,
+        offset=0,
+        item_type="all",
+        sort="recent",
+        q=None,
     )
-
-    # 2. Fetch from Word Proficiency (high lookups / difficulty, excluding mastered)
-    prof_stmt = select(WordProficiency.word).where(
-        WordProficiency.user_id == current_user.user_id_str,
-        or_(
-            WordProficiency.status.in_(["new", "learning"]),
-            WordProficiency.huh_count > 0,
-        ),
-        WordProficiency.status != "mastered",  # Explicitly exclude mastered
-    )
-
-    # 2.5 Fetch global click history from sentence-study records
-    slr_stmt = (
-        select(
-            SentenceLearningRecord.word_clicks,
-            SentenceLearningRecord.phrase_clicks,
-        )
-        .where(SentenceLearningRecord.user_id == current_user.user_id_str)
-        .order_by(desc(SentenceLearningRecord.updated_at))
-        .limit(3000)
-    )
-
-    # 2.6 Fetch vocabulary lookup logs (all materials)
-    lookup_stmt = (
-        select(VocabLearningLog.word)
-        .where(VocabLearningLog.user_id == current_user.user_id_str)
-        .order_by(desc(VocabLearningLog.created_at))
-        .limit(3000)
-    )
-
-    # 3. Fetch mastered words to exclude from final result
-    mastered_stmt = select(WordProficiency.word).where(
-        WordProficiency.user_id == current_user.user_id_str,
-        WordProficiency.status == "mastered",
-    )
-
-    # Execute queries
-    review_result = await db.execute(review_stmt)
-    prof_result = await db.execute(prof_stmt)
-    slr_result = await db.execute(slr_stmt)
-    lookup_result = await db.execute(lookup_stmt)
-    mastered_result = await db.execute(mastered_stmt)
-
-    # Build mastered set first
-    mastered_set = set()
-    for (word,) in mastered_result.all():
-        if word:
-            mastered_set.add(word.lower().strip())
-
-    difficult_set = set()
-
-    # Process Review Items (highlighted_items is a JSON list of strings)
-    for (items,) in review_result.all():
-        if items and isinstance(items, list):
-            for item in items:
-                if isinstance(item, str):
-                    word_lower = item.lower().strip()
-                    # Exclude mastered words
-                    if word_lower not in mastered_set:
-                        difficult_set.add(word_lower)
-
-    # Process Proficiency Items (already filtered to exclude mastered in query)
-    for (word,) in prof_result.all():
-        if word:
-            word_lower = word.lower().strip()
-            if word_lower not in mastered_set:
-                difficult_set.add(word_lower)
-
-    # Process sentence-study click history
-    for word_clicks, phrase_clicks in slr_result.all():
-        for token in word_clicks or []:
-            if isinstance(token, str):
-                normalized = token.lower().strip()
-                if normalized and normalized not in mastered_set:
-                    difficult_set.add(normalized)
-        for token in phrase_clicks or []:
-            if isinstance(token, str):
-                normalized = token.lower().strip()
-                if normalized and normalized not in mastered_set:
-                    difficult_set.add(normalized)
-
-    # Process cross-material lookup logs
-    for (word,) in lookup_result.all():
-        if isinstance(word, str):
-            normalized = word.lower().strip()
-            if normalized and normalized not in mastered_set:
-                difficult_set.add(normalized)
-
-    return DifficultWordsResponse(words=list(difficult_set))
+    return DifficultWordsResponse(words=[item.text for item in unfamiliar.items])
 
 
 @router.get("/unfamiliar-items", response_model=UnfamiliarItemsResponse)

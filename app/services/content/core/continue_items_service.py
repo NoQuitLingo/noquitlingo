@@ -294,7 +294,19 @@ async def _build_podcast_continue_item(
         PodcastEpisodeProgress.updated_at,
     )
     podcast_query = (
-        select(PodcastEpisodeProgress)
+        select(PodcastEpisodeProgress, PodcastEpisode, PodcastFeed)
+        .join(
+            PodcastEpisode,
+            PodcastEpisodeProgress.episode_id == PodcastEpisode.id,
+        )
+        .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+        .join(
+            PodcastFeedSubscription,
+            and_(
+                PodcastFeedSubscription.feed_id == PodcastFeed.id,
+                PodcastFeedSubscription.user_id == user_id,
+            ),
+        )
         .where(
             PodcastEpisodeProgress.user_id == user_id,
             PodcastEpisodeProgress.is_finished.is_not(True),
@@ -381,29 +393,11 @@ async def _build_podcast_continue_item(
         podcast_result = await db.execute(
             podcast_query.offset(offset).limit(batch_size)
         )
-        candidate_progress_rows = podcast_result.scalars().all()
-        if not candidate_progress_rows:
+        candidate_rows = podcast_result.all()
+        if not candidate_rows:
             break
 
-        for candidate_progress in candidate_progress_rows:
-            row_result = await db.execute(
-                select(PodcastEpisode, PodcastFeed)
-                .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-                .join(
-                    PodcastFeedSubscription,
-                    PodcastFeedSubscription.feed_id == PodcastFeed.id,
-                )
-                .where(
-                    PodcastEpisode.id == candidate_progress.episode_id,
-                    PodcastFeedSubscription.user_id == user_id,
-                )
-            )
-            row = row_result.first()
-            if row is None:
-                continue
-
-            episode, feed = row
-
+        for candidate_progress, episode, feed in candidate_rows:
             duration_base = (
                 candidate_progress.duration_seconds
                 if candidate_progress.duration_seconds > 0
@@ -427,7 +421,7 @@ async def _build_podcast_continue_item(
             podcast_updated_at = _podcast_activity_at(candidate_progress)
             break
 
-        if podcast_row is not None or len(candidate_progress_rows) < batch_size:
+        if podcast_row is not None or len(candidate_rows) < batch_size:
             break
         offset += batch_size
 
