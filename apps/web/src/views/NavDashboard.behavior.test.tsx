@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,34 @@ const emptySourceSummary = () => ({
   schema_version: "1.0",
   collections: {
     reading: { count: 0, previews: [] },
+    podcast: { count: 0, previews: [] },
+    audiobook: { count: 0, previews: [] },
+    "visual-reading": { count: 0, previews: [] },
+  },
+});
+
+const sourceSummaryWithReadingPreviews = () => ({
+  schema_version: "1.0",
+  collections: {
+    reading: {
+      count: 2,
+      previews: [
+        {
+          id: "epub:901:book-one",
+          source_type: "epub",
+          item_id: "book-one",
+          title: "Book One",
+          subtitle: "Local EPUB Library",
+        },
+        {
+          id: "epub:902:book-two",
+          source_type: "epub",
+          item_id: "book-two",
+          title: "Book Two",
+          subtitle: "Local EPUB Library",
+        },
+      ],
+    },
     podcast: { count: 0, previews: [] },
     audiobook: { count: 0, previews: [] },
     "visual-reading": { count: 0, previews: [] },
@@ -651,6 +679,308 @@ describe("NavDashboard behavior", () => {
       screen.queryByRole("status", { name: /loading source collections/i }),
     ).not.toBeInTheDocument();
     windowScrollTo.mockRestore();
+  });
+
+  it("opens a collection from the home collection strip header", async () => {
+    const user = userEvent.setup();
+    const windowScrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: /open reading sources/i }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
+    ).toBeVisible();
+    windowScrollTo.mockRestore();
+  });
+
+  it("opens a collection when the home collection header chevron is clicked", async () => {
+    const windowScrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    const openButton = await screen.findByRole("button", {
+      name: /open reading sources/i,
+    });
+    const chevron = openButton.querySelector("svg");
+
+    expect(chevron).not.toBeNull();
+    fireEvent.click(chevron as SVGElement);
+
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
+    ).toBeVisible();
+    windowScrollTo.mockRestore();
+  });
+
+  it("requests enough source previews for home collection strips", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: /open reading sources/i });
+    expect(navMocks.getSourceSummary).toHaveBeenCalledWith({ previewLimit: 12 });
+  });
+
+  it("enters a collection when a mobile strip is pulled past the right edge and released", async () => {
+    const windowScrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
+    const rail = screen.getByTestId("collection-strip-rail-reading");
+    Object.defineProperty(rail, "scrollLeft", { configurable: true, value: 200 });
+    Object.defineProperty(rail, "clientWidth", { configurable: true, value: 300 });
+    Object.defineProperty(rail, "scrollWidth", { configurable: true, value: 500 });
+
+    fireEvent.touchStart(rail, { touches: [{ clientX: 120, clientY: 20 }] });
+    fireEvent.touchMove(rail, { touches: [{ clientX: 0, clientY: 20 }] });
+    fireEvent.touchEnd(rail);
+
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
+    ).toBeVisible();
+    windowScrollTo.mockRestore();
+  });
+
+  it("shows a stronger mobile pull affordance before entering a collection", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
+    const rail = screen.getByTestId("collection-strip-rail-reading");
+    Object.defineProperty(rail, "scrollLeft", { configurable: true, value: 200 });
+    Object.defineProperty(rail, "clientWidth", { configurable: true, value: 300 });
+    Object.defineProperty(rail, "scrollWidth", { configurable: true, value: 500 });
+
+    fireEvent.touchStart(rail, { touches: [{ clientX: 120, clientY: 20 }] });
+    fireEvent.touchMove(rail, { touches: [{ clientX: 0, clientY: 20 }] });
+
+    const affordance = screen.getByTestId("collection-pull-affordance-reading");
+    expect(affordance).toHaveAttribute("data-pull-state", "ready");
+    expect(rail.style.transform).toBe("");
+    expect(affordance.className).not.toContain("bg-[linear-gradient");
+    const progressButton = affordance.firstElementChild as HTMLElement;
+    expect(progressButton.className).toContain("bg-[conic-gradient");
+    expect(progressButton.style.getPropertyValue("--pull-progress")).toBe("1");
+    expect(progressButton.className).toContain("scale-110");
+  });
+
+  it("rolls mobile pull progress back when the same gesture returns below threshold", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
+    const rail = screen.getByTestId("collection-strip-rail-reading");
+    Object.defineProperty(rail, "scrollLeft", { configurable: true, value: 200 });
+    Object.defineProperty(rail, "clientWidth", { configurable: true, value: 300 });
+    Object.defineProperty(rail, "scrollWidth", { configurable: true, value: 500 });
+
+    fireEvent.touchStart(rail, { touches: [{ clientX: 120, clientY: 20 }] });
+    fireEvent.touchMove(rail, { touches: [{ clientX: 0, clientY: 20 }] });
+
+    const affordance = screen.getByTestId("collection-pull-affordance-reading");
+    const progressButton = affordance.firstElementChild as HTMLElement;
+    expect(affordance).toHaveAttribute("data-pull-state", "ready");
+    expect(progressButton.style.getPropertyValue("--pull-progress")).toBe("1");
+
+    fireEvent.touchMove(rail, { touches: [{ clientX: 120, clientY: 20 }] });
+
+    expect(affordance).toHaveAttribute("data-pull-state", "resting");
+    expect(progressButton.style.getPropertyValue("--pull-progress")).toBe("0");
+    expect(progressButton.className).toContain("scale-95");
+  });
+
+  it("pages a desktop collection strip to the right without exposing a scrollbar", async () => {
+    const user = userEvent.setup();
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: /open reading sources/i });
+    const rail = screen.getByTestId("collection-strip-rail-reading");
+    const scrollTo = vi.fn();
+    Object.defineProperty(rail, "scrollLeft", { configurable: true, value: 100 });
+    Object.defineProperty(rail, "clientWidth", { configurable: true, value: 500 });
+    Object.defineProperty(rail, "scrollWidth", { configurable: true, value: 1200 });
+    Object.defineProperty(rail, "scrollTo", { configurable: true, value: scrollTo });
+
+    fireEvent.scroll(rail);
+    const rightButton = screen.getByRole("button", {
+      name: /scroll reading sources right/i,
+    });
+    expect(rightButton.className).toContain("h-[156px]");
+    expect(rightButton.className).toContain("sm:h-[192px]");
+    await user.click(rightButton);
+
+    expect(scrollTo).toHaveBeenCalledWith({
+      left: 500,
+      behavior: "smooth",
+    });
+  });
+
+  it("pages a desktop collection strip to the end when less than one page remains", async () => {
+    const user = userEvent.setup();
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: /open reading sources/i });
+    const rail = screen.getByTestId("collection-strip-rail-reading");
+    const scrollTo = vi.fn();
+    Object.defineProperty(rail, "scrollLeft", { configurable: true, value: 620 });
+    Object.defineProperty(rail, "clientWidth", { configurable: true, value: 500 });
+    Object.defineProperty(rail, "scrollWidth", { configurable: true, value: 1200 });
+    Object.defineProperty(rail, "scrollTo", { configurable: true, value: scrollTo });
+
+    fireEvent.scroll(rail);
+    await user.click(screen.getByRole("button", { name: /scroll reading sources right/i }));
+
+    expect(scrollTo).toHaveBeenCalledWith({
+      left: 700,
+      behavior: "smooth",
+    });
+  });
+
+  it("keeps the right paging control until smooth scroll actually reaches the end", async () => {
+    const user = userEvent.setup();
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: /open reading sources/i });
+    const rail = screen.getByTestId("collection-strip-rail-reading");
+    const scrollTo = vi.fn();
+    Object.defineProperty(rail, "scrollLeft", { configurable: true, value: 620 });
+    Object.defineProperty(rail, "clientWidth", { configurable: true, value: 500 });
+    Object.defineProperty(rail, "scrollWidth", { configurable: true, value: 1200 });
+    Object.defineProperty(rail, "scrollTo", { configurable: true, value: scrollTo });
+
+    fireEvent.scroll(rail);
+    await user.click(screen.getByRole("button", { name: /scroll reading sources right/i }));
+
+    expect(screen.queryByRole("button", { name: /enter reading sources/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /scroll reading sources right/i })).toBeVisible();
+
+    Object.defineProperty(rail, "scrollLeft", { configurable: true, value: 700 });
+    fireEvent.scroll(rail);
+
+    expect(screen.getByRole("button", { name: /enter reading sources/i })).toBeVisible();
+  });
+
+  it("shows an enter collection control when a desktop strip reaches the end", async () => {
+    const user = userEvent.setup();
+    const windowScrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: /open reading sources/i });
+    const rail = screen.getByTestId("collection-strip-rail-reading");
+    Object.defineProperty(rail, "scrollLeft", { configurable: true, value: 700 });
+    Object.defineProperty(rail, "clientWidth", { configurable: true, value: 500 });
+    Object.defineProperty(rail, "scrollWidth", { configurable: true, value: 1200 });
+
+    fireEvent.scroll(rail);
+    const enterButton = screen.getByRole("button", {
+      name: /enter reading sources/i,
+    });
+    expect(enterButton.className).toContain("bg-[linear-gradient(90deg");
+    expect(enterButton.className).not.toContain("surface-canvas");
+    expect(enterButton.className).toContain("action-primary-bg");
+    expect(enterButton.className).toContain("backdrop-blur");
+    expect(enterButton.className).toContain("h-[156px]");
+    expect(enterButton.className).toContain("sm:h-[192px]");
+    expect(enterButton.className).toContain("transition-[opacity,transform]");
+    expect(enterButton.className).toContain("translate-x-0");
+    await user.click(enterButton);
+
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
+    ).toBeVisible();
+    windowScrollTo.mockRestore();
+  });
+
+  it("allows vertical page gestures to pass through the mobile cover strip", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: /open reading sources/i });
+    const rail = screen.getByTestId("collection-strip-rail-reading");
+
+    expect(rail.className).toContain("touch-auto");
+    expect(rail.className).not.toContain("touch-pan-x");
   });
 
   it("shows source loading state for direct source links until collection details are available", async () => {

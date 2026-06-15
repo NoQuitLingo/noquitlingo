@@ -65,36 +65,6 @@ function ContinueCardSkeleton({ index }: { index: number }) {
   );
 }
 
-function CollectionCardSkeleton({ index }: { index: number }) {
-  const toneClass = coverToneClasses[index % coverToneClasses.length];
-
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface-card/95 p-4 shadow-card backdrop-blur-xl sm:rounded-[2rem] sm:p-6">
-      <SkeletonSheen />
-      <div className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b ${toneClass}`} />
-      <div className="relative flex items-center justify-between gap-3 sm:gap-5">
-        <div className="min-w-0 flex-1 space-y-3">
-          <SkeletonBlock className="h-4 w-1/2 sm:h-5" />
-          <div className="space-y-2">
-            <SkeletonBlock className="h-3 w-full" />
-            <SkeletonBlock className="h-3 w-2/3" />
-          </div>
-          <SkeletonBlock className="h-3 w-24" />
-        </div>
-        <div className="flex w-[84px] shrink-0 -space-x-5 justify-end sm:w-[108px] sm:-space-x-7">
-          {[0, 1, 2].map((item) => (
-            <div
-              key={item}
-              className={`h-14 w-10 rounded-lg border border-border-subtle bg-gradient-to-br ${toneClass} shadow-soft`}
-              style={{ opacity: 1 - item * 0.14, zIndex: 3 - item + index }}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function SourceCardSkeleton({ index }: { index: number }) {
   const toneClass = coverToneClasses[index % coverToneClasses.length];
 
@@ -164,11 +134,26 @@ export function NavCollectionsLoadingSkeleton() {
       role="status"
       aria-live="polite"
       aria-label="Loading source collections"
-      className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+      className="space-y-6 sm:space-y-7"
     >
       <span className="sr-only">Loading source collections</span>
-      {[0, 1, 2].map((item) => (
-        <CollectionCardSkeleton key={item} index={item} />
+      {[0, 1, 2, 3].map((item) => (
+        <div key={item} className="overflow-hidden">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <SkeletonBlock className="h-5 w-40" />
+              <SkeletonBlock className="mt-2 h-3 w-24" />
+            </div>
+            <SkeletonBlock className="h-4 w-4 rounded-full" />
+          </div>
+          <div className="flex gap-3 overflow-hidden sm:gap-4">
+            {[0, 1, 2, 3, 4].map((cover) => (
+              <div key={cover} className="w-[104px] shrink-0 sm:w-[128px]">
+                <SourceCardSkeleton index={cover + item} />
+              </div>
+            ))}
+          </div>
+        </div>
       ))}
     </div>
   );
