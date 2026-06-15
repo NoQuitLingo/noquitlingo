@@ -19,14 +19,12 @@ import {
 } from "@lumoralingo/shared";
 import { apiGet } from "@lumoralingo/api";
 import {
-  AlertTriangle,
   BarChart2,
   BookOpen,
   Brain,
   Clock,
   Download,
   FileText,
-  Lightbulb,
   RefreshCw,
   Target,
 } from "lucide-react-native";
@@ -438,75 +436,6 @@ export default function StatsScreen() {
           <PodcastRanking channels={podcastChannels} />
         </SectionCard>
 
-        {profile && profile.unclear_count > 0 ? (
-          <SectionCard
-            title="Problem Distribution"
-            icon={<AlertTriangle size={16} color={CHART_COLORS.review} />}
-          >
-            <View>
-              {[
-                {
-                  label: "Vocabulary",
-                  count: profile.vocab_gap_count,
-                  color: CHART_COLORS.reading,
-                },
-                {
-                  label: "Grammar",
-                  count: profile.grammar_gap_count,
-                  color: CHART_COLORS.voice,
-                },
-                {
-                  label: "Meaning",
-                  count: profile.meaning_gap_count || 0,
-                  color: CHART_COLORS.review,
-                },
-                {
-                  label: "Collocation",
-                  count: profile.collocation_gap_count,
-                  color: CHART_COLORS.podcast,
-                },
-              ].map((item, index) => (
-                <View
-                  key={`${item.label}-${index}`}
-                  className="flex-row items-center mb-3"
-                >
-                  <Text className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    {item.label}
-                  </Text>
-                  <View className="relative h-2 flex-1 overflow-hidden rounded-full bg-surface-raised mr-3">
-                    <View
-                      className="absolute inset-y-0 left-0 rounded-full"
-                      style={{
-                        width: `${Math.min((item.count / profile.unclear_count) * 100, 100)}%`,
-                        backgroundColor: item.color,
-                      }}
-                    />
-                  </View>
-                  <Text
-                    className="w-8 text-right text-xs font-mono font-bold"
-                    style={{ color: item.color }}
-                  >
-                    {item.count}
-                  </Text>
-                </View>
-              ))}
-            </View>
-
-            <View
-              className="mt-3 pt-3 border-t border-border-default flex-row justify-between"
-              style={nativeWindFallbacks.borderTopDefault}
-            >
-              <Text className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                Total: {profile.total_sentences_studied} sentences
-              </Text>
-              <Text className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                {profile.clear_count} cleared / {profile.unclear_count} needs
-                work
-              </Text>
-            </View>
-          </SectionCard>
-        ) : null}
-
         <SectionCard
           title="Memory Curve"
           icon={<Brain size={16} color={CHART_COLORS.reading} />}
@@ -515,22 +444,6 @@ export default function StatsScreen() {
             data={memory_curve as MemoryCurveData | undefined}
           />
         </SectionCard>
-
-        {profile?.insights && profile.insights.length > 0 ? (
-          <SectionCard
-            title="Insights"
-            icon={<Lightbulb size={16} color={CHART_COLORS.review} />}
-          >
-            {profile.insights.map((insight: string, index: number) => (
-              <Text
-                key={`${index}-${insight.slice(0, 12)}`}
-                className="text-text-secondary text-sm mb-2 font-serif leading-relaxed"
-              >
-                • {insight}
-              </Text>
-            ))}
-          </SectionCard>
-        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

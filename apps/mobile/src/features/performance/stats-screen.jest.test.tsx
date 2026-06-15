@@ -187,6 +187,38 @@ describe("StatsScreen", () => {
     });
   });
 
+  it("does not render the Problem Distribution panel", () => {
+    mockUsePerformanceStats.mockReturnValue({
+      ...loadedStats,
+      profile: {
+        ...loadedStats.profile,
+        unclear_count: 4,
+        vocab_gap_count: 1,
+        grammar_gap_count: 1,
+        meaning_gap_count: 1,
+        collocation_gap_count: 1,
+      },
+    });
+
+    render(<StatsScreen />);
+
+    expect(screen.queryByText("Problem Distribution")).toBeNull();
+  });
+
+  it("does not render the Insights panel", () => {
+    mockUsePerformanceStats.mockReturnValue({
+      ...loadedStats,
+      profile: {
+        ...loadedStats.profile,
+        insights: ["Review long sentences more often"],
+      },
+    });
+
+    render(<StatsScreen />);
+
+    expect(screen.queryByText("Insights")).toBeNull();
+  });
+
   it("exports Learning Trends data as a Web-compatible CSV", async () => {
     jest.mocked(apiGet).mockResolvedValue({
       daily: [
