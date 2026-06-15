@@ -22,6 +22,14 @@ export type UnclearMark = {
   id: string;
   text: string;
   markTime: number;
+  sentenceIndex?: number;
+  sourceId?: string;
+  startTime?: number;
+  endTime?: number;
+  markCount?: number;
+  jumpCount?: number;
+  lastMarkedAt?: string;
+  autoReplayCountUsed?: number;
 };
 
 export type PodcastReviewUnclearMark = {

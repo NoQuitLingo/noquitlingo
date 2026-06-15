@@ -719,7 +719,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   isBookmarked?: boolean;
   wordbookHighlights: Set<string>;
   focusListeningTranscriptRevealOnDemand: boolean;
-  onPress: () => void;
+  onPress: (segment: SegmentItem) => void;
   onToggleBookmark?: (segment: SegmentItem) => void;
   renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
 }) {
@@ -730,7 +730,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
         transcriptRowStyles.base,
         selected ? transcriptRowStyles.active : transcriptRowStyles.inactive,
       ]}
-      onPress={onPress}
+      onPress={() => onPress(segment)}
       activeOpacity={0.82}
     >
       <View className="flex-row items-center justify-between gap-2 mb-0.5">
@@ -808,7 +808,7 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     isBookmarked?: boolean;
     wordbookHighlights: Set<string>;
     focusListeningTranscriptRevealOnDemand: boolean;
-    onPress: () => void;
+    onPress: (segment: SegmentItem) => void;
     onToggleBookmark?: (segment: SegmentItem) => void;
     renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
   },
@@ -818,7 +818,7 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     isBookmarked?: boolean;
     wordbookHighlights: Set<string>;
     focusListeningTranscriptRevealOnDemand: boolean;
-    onPress: () => void;
+    onPress: (segment: SegmentItem) => void;
     onToggleBookmark?: (segment: SegmentItem) => void;
     renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
   },
@@ -830,6 +830,7 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     prev.wordbookHighlights === next.wordbookHighlights &&
     prev.focusListeningTranscriptRevealOnDemand ===
       next.focusListeningTranscriptRevealOnDemand &&
+    prev.onPress === next.onPress &&
     prev.onToggleBookmark === next.onToggleBookmark &&
     prev.renderText === next.renderText
   );

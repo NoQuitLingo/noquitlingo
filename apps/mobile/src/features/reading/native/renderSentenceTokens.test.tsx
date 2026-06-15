@@ -223,6 +223,35 @@ describe("buildNativeSentenceTokenSpans", () => {
     );
   });
 
+  it("can render collocations as one phrase span for player transcript parity", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Hungary is now threatening to block a loan.",
+        showHighlights: true,
+        preserveWordBoundaries: false,
+        collocations: [
+          {
+            text: "threatening to block",
+            start_word_idx: 3,
+            end_word_idx: 5,
+            key_word: "block",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "threatening to block",
+        lookupText: "threatening to block",
+        variant: "collocation",
+      }),
+    );
+    expect(
+      spans.filter((span) => span.lookupText === "threatening to block"),
+    ).toHaveLength(1);
+  });
+
   it("applies study-word styling to isolated tokens", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({

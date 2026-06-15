@@ -1,10 +1,12 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { audiobookApi, podcastApi } from "@lumoralingo/api";
+import { useDownloadStore } from "@lumoralingo/store";
 
-import { getApiBaseUrl } from "../../lib/platform-init";
+import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
+import { getScopedPodcastDownload } from "../podcast/downloadScope";
 import type { SegmentItem, UnifiedSourceType } from "./unifiedPlayerTypes";
-import { normalizeAudioUrl } from "./unifiedPlayerUtils";
+import { resolveUnifiedPlayerPlaybackUrl } from "./unifiedPlayerPlaybackUrl";
 
 type UseUnifiedPlayerContentOptions = {
   sourceType?: string | null;
@@ -17,6 +19,8 @@ export function useUnifiedPlayerContent({
   contentId,
   subtitleOffsetSeconds,
 }: UseUnifiedPlayerContentOptions) {
+  const podcastScopeKey = useActiveMobilePersistenceScopeKey();
+  const downloadMap = useDownloadStore((state) => state.downloads);
   const normalizedSourceType =
     sourceType === "podcast" || sourceType === "audiobook"
       ? (sourceType as UnifiedSourceType)
@@ -99,17 +103,32 @@ export function useUnifiedPlayerContent({
 
   const playbackUrl = useMemo(() => {
     if (!normalizedSourceType || !contentId) return null;
-    if (normalizedSourceType === "podcast") {
-      return normalizeAudioUrl(podcastQuery.data?.audio_url);
-    }
+    const episodeId = Number(contentId);
+    const downloadedPodcastAudioPath =
+      normalizedSourceType === "podcast" &&
+      Number.isFinite(episodeId) &&
+      episodeId > 0
+        ? getScopedPodcastDownload(downloadMap, episodeId, podcastScopeKey)
+            ?.localPath
+        : null;
 
-    const normalized = normalizeAudioUrl(audiobookQuery.data?.audio_url);
-    if (normalized) return normalized;
-    return `${getApiBaseUrl()}/api/content/audiobook/${encodeURIComponent(contentId)}/audio?track=0`;
+    return resolveUnifiedPlayerPlaybackUrl({
+      sourceType: normalizedSourceType,
+      contentId,
+      serverAudioUrl:
+        normalizedSourceType === "podcast"
+          ? podcastQuery.data?.audio_url
+          : audiobookQuery.data?.audio_url,
+      downloadedAudioPath: downloadedPodcastAudioPath,
+      podcastDownloadScopeReady:
+        normalizedSourceType !== "podcast" || podcastScopeKey !== null,
+    });
   }, [
     audiobookQuery.data?.audio_url,
     contentId,
+    downloadMap,
     normalizedSourceType,
+    podcastScopeKey,
     podcastQuery.data?.audio_url,
   ]);
 

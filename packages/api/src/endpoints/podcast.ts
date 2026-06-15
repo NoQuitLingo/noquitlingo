@@ -331,6 +331,20 @@ interface EpisodeBatchItem {
   };
 }
 
+function parseApiErrorMessage(text: string, fallback: string) {
+  if (!text) return fallback;
+  try {
+    const payload = JSON.parse(text) as { detail?: unknown; message?: unknown };
+    const detail = payload.detail ?? payload.message;
+    if (typeof detail === "string" && detail.trim()) {
+      return detail.trim();
+    }
+  } catch {
+    // Plain-text error bodies are already user-readable enough to surface.
+  }
+  return text;
+}
+
 export const podcastApi = {
   async search(query: string, limit = 20) {
     return apiGet(
@@ -583,7 +597,9 @@ export const podcastApi = {
 
     if (!response.ok) {
       const text = await response.text();
-      throw new Error(text || "Failed to start mobile transcription");
+      throw new Error(
+        parseApiErrorMessage(text, "Failed to start mobile transcription"),
+      );
     }
 
     return response.json() as Promise<PodcastTranscriptionJobResponse>;

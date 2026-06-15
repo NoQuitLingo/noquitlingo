@@ -51,7 +51,7 @@ export const renderHighlightedText = (text: string, highlights: Set<string>) => 
 
 export const normalizeAudioUrl = (audioUrl?: string | null): string | null => {
   if (!audioUrl) return null;
-  if (audioUrl.startsWith("http://") || audioUrl.startsWith("https://")) {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(audioUrl)) {
     return audioUrl;
   }
   return `${getApiBaseUrl()}${audioUrl}`;

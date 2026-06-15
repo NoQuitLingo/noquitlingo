@@ -359,6 +359,33 @@ export const buildNativeSentenceTokenSpans = ({
       !suppressCollocationForStudyWord &&
       !isKnownCollocation
     ) {
+      if (!preserveWordBoundaries) {
+        const startTokenIndex = wordIndexMap[collocation.start_word_idx];
+        const endWordTokenIndex = wordIndexMap[collocation.end_word_idx];
+        const afterEndTokenIndex = endWordTokenIndex + 1;
+        const charStart = tokenStartOffsets[startTokenIndex] ?? 0;
+        const charEnd =
+          (tokenStartOffsets[endWordTokenIndex] ?? charStart) +
+          (tokens[endWordTokenIndex]?.length ?? 0);
+        const isStudiedPhrase = showHighlights && collocation.isStudiedPhrase;
+
+        spans.push({
+          key: `coll-${collocation.start_word_idx}-${collocation.end_word_idx}`,
+          text: tokens.slice(startTokenIndex, afterEndTokenIndex).join(""),
+          lookupText: collocationLookupKey,
+          variant: isStudiedPhrase ? "study-phrase" : "collocation",
+          isWord: true,
+          tokenIndex: startTokenIndex,
+          wordIndex: collocation.start_word_idx,
+          charStart,
+          charEnd,
+        });
+
+        wordIndex = collocation.end_word_idx + 1;
+        tokenIndex = afterEndTokenIndex;
+        continue;
+      }
+
       let nextTokenIndex = tokenIndex;
       const isStudiedPhrase = showHighlights && collocation.isStudiedPhrase;
 

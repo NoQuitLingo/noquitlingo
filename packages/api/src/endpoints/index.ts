@@ -10,5 +10,6 @@ export * from "./sources";
 export * from "./analytics";
 export * from "./user-settings";
 export * from "./content-review";
+export * from "./study-basket";
 export * from "./contentProgress";
 export * from "./contentOcr";

@@ -296,6 +296,21 @@ describe("podcastApi", () => {
     });
   });
 
+  it("surfaces mobile transcription failure detail from the backend", async () => {
+    authFetchMock.mockResolvedValue({
+      ok: false,
+      text: async () => JSON.stringify({ detail: "faster-whisper is not installed" }),
+    });
+
+    await expect(
+      podcastApi.startMobileTranscriptionJob(42, {
+        fileUri: "file:///downloads/42.mp3",
+      }),
+    ).rejects.toMatchObject({
+      message: "faster-whisper is not installed",
+    });
+  });
+
   it("serializes channel source order for filtered current-list playback", async () => {
     apiPostMock.mockResolvedValue({ session_id: 123 });
 
