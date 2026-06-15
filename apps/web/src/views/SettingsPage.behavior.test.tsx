@@ -127,4 +127,74 @@ describe("SettingsPage Storybook opener", () => {
       );
     });
   });
+
+  it("positions upward dropdowns near their trigger instead of the viewport top", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 600,
+    });
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 390,
+    });
+
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function getMockRect(this: HTMLElement) {
+        if (this.getAttribute("aria-haspopup") === "listbox") {
+          return {
+            x: 100,
+            y: 500,
+            top: 500,
+            right: 340,
+            bottom: 540,
+            left: 100,
+            width: 240,
+            height: 40,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+
+        if (String(this.className).includes("fixed")) {
+          return {
+            x: 100,
+            y: 272,
+            top: 272,
+            right: 340,
+            bottom: 496,
+            left: 100,
+            width: 240,
+            height: 224,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          width: 0,
+          height: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      },
+    );
+
+    renderSettingsPage();
+
+    await user.click(
+      await screen.findByRole("button", { name: /0 \(mark only\)/i }),
+    );
+
+    const option = await screen.findByRole("button", { name: /1 loop/i });
+    const menu = option.closest(".fixed") as HTMLElement | null;
+
+    expect(menu).not.toBeNull();
+    await waitFor(() => {
+      expect(Number.parseFloat(menu?.style.top || "0")).toBeCloseTo(272);
+    });
+  });
 });

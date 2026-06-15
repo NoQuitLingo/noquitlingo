@@ -53,19 +53,12 @@ import { colorTokens, rgbaToken, shadowTokens } from "../src/styles/tokens";
 
 const styles = StyleSheet.create({
   sectionShell: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
-    borderRadius: 24,
-    padding: 6,
-    borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
-    ...shadowTokens.soft,
+    backgroundColor: "transparent",
   },
   rowShell: {
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.6),
-    borderRadius: 12,
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: colorTokens.surface.subtle,
+    backgroundColor: "transparent",
+    borderBottomWidth: 1,
+    borderBottomColor: colorTokens.border.subtle,
   },
   textInputShell: {
     backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.8),
@@ -94,6 +87,15 @@ const styles = StyleSheet.create({
   },
   disabledControl: {
     opacity: 0.5,
+  },
+  activeAccountAccent: {
+    backgroundColor: colorTokens.text.primary,
+    borderRadius: 999,
+    bottom: 12,
+    left: 0,
+    position: "absolute",
+    top: 12,
+    width: 3,
   },
 });
 
@@ -573,10 +575,10 @@ export default function SettingsScreen() {
 
   const Section = ({ title, children }: any) => (
     <View className="mb-8">
-      <Text className="text-text-muted text-xs font-bold uppercase tracking-wider mb-2 ml-4">
+      <Text className="text-text-primary text-lg font-serif font-bold mb-4">
         {title}
       </Text>
-      <View className="bg-surface-card" style={styles.sectionShell}>
+      <View style={styles.sectionShell}>
         {children}
       </View>
     </View>
@@ -595,7 +597,7 @@ export default function SettingsScreen() {
     <TouchableOpacity
       onPress={onPress}
       disabled={isSwitch}
-      className="flex-row items-center justify-between p-4 rounded-xl"
+      className="flex-row items-center justify-between py-4"
       style={styles.rowShell}
     >
       <View className="flex-row items-center">
@@ -630,14 +632,14 @@ export default function SettingsScreen() {
       className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
-      <ScrollView className="flex-1 px-4 pt-4">
+      <ScrollView className="flex-1 px-6 pt-6">
         <Text className="text-text-primary text-3xl font-serif font-bold mb-8">
           Settings
         </Text>
 
         <Section title="Account">
           <View
-            className="flex-row items-center p-4 rounded-xl"
+            className="flex-row items-center py-4"
             style={styles.rowShell}
           >
             <View className="w-12 h-12 rounded-full bg-action-primary-bg/20 items-center justify-center">
@@ -661,7 +663,7 @@ export default function SettingsScreen() {
           </View>
           <TouchableOpacity
             onPress={handleAddAccount}
-            className="flex-row items-center justify-between p-4 rounded-xl"
+            className="flex-row items-center justify-between py-4"
             style={styles.rowShell}
           >
             <View className="flex-row items-center">
@@ -674,7 +676,7 @@ export default function SettingsScreen() {
           </TouchableOpacity>
 
           {accounts.length > 0 ? (
-            <View className="px-2 pb-2">
+            <View className="pb-2">
               {accounts.map((account) => {
                 const isActive = account.id === activeAccountId;
                 const isSwitching = switchingAccountId === account.id;
@@ -682,9 +684,10 @@ export default function SettingsScreen() {
                 return (
                   <View
                     key={account.id}
-                    className="flex-row items-center justify-between rounded-xl px-3 py-3 mb-2"
+                    className={`relative flex-row items-center justify-between py-3 ${isActive ? "pl-3" : ""}`}
                     style={styles.rowShell}
                   >
+                    {isActive ? <View style={styles.activeAccountAccent} /> : null}
                     <View className="flex-1 pr-3">
                       <Text className="text-text-primary font-medium">
                         {account.email}
@@ -696,10 +699,10 @@ export default function SettingsScreen() {
                     <View className="flex-row items-center gap-2">
                       {isActive ? (
                         <View
-                          className="rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-2.5 py-1"
+                          className="h-8 rounded-lg border border-action-primary-bg/30 bg-action-primary-bg/10 px-3 items-center justify-center"
                           style={nativeWindFallbacks.primarySoft}
                         >
-                          <Text className="text-action-primary-bg text-[10px] font-bold uppercase">
+                          <Text className="text-action-primary-bg text-xs font-semibold">
                             Active
                           </Text>
                         </View>
@@ -712,12 +715,12 @@ export default function SettingsScreen() {
                             Boolean(switchingAccountId) ||
                             Boolean(removingAccountId)
                           }
-                          className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1"
+                          className="h-8 rounded-lg border border-border-default px-3 items-center justify-center"
                           style={nativeWindFallbacks.borderDefault}
                         >
                           <View className="flex-row items-center">
                             <ArrowLeftRight size={12} color={colorTokens.text.primary} />
-                            <Text className="text-text-primary text-[10px] font-bold uppercase ml-1">
+                            <Text className="text-text-primary text-xs font-semibold ml-1.5">
                               {isSwitching ? "Switching" : "Switch"}
                             </Text>
                           </View>
@@ -729,12 +732,12 @@ export default function SettingsScreen() {
                           Boolean(switchingAccountId) ||
                           Boolean(removingAccountId)
                         }
-                        className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1"
+                        className="h-8 rounded-lg border border-border-default px-3 items-center justify-center"
                         style={nativeWindFallbacks.borderDefault}
                       >
                         <View className="flex-row items-center">
                           <Trash2 size={12} color={colorTokens.status.error} />
-                          <Text className="text-action-destructive-bg text-[10px] font-bold uppercase ml-1">
+                          <Text className="text-action-destructive-bg text-xs font-semibold ml-1.5">
                             {isRemoving ? "Deleting" : "Delete"}
                           </Text>
                         </View>

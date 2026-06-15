@@ -42,9 +42,7 @@ const SettingsSection = ({
   icon: Icon,
   children,
 }: SettingsSectionProps) => (
-  <div className="bg-surface-card/95 backdrop-blur-xl border border-border p-4 sm:p-6 md:p-8 rounded-xl sm:rounded-2xl relative overflow-hidden group shadow-card">
-    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-action-primary-bg/0 via-action-primary-bg/30 to-action-primary-bg/0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
+  <section className="py-2 sm:py-3">
     <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
       <div className="p-1.5 sm:p-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/20 text-action-primary-bg">
         <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -55,7 +53,7 @@ const SettingsSection = ({
     <div className="space-y-5 sm:space-y-8 divide-y divide-border-default">
       {children}
     </div>
-  </div>
+  </section>
 );
 
 interface SettingsRowProps {
@@ -73,7 +71,7 @@ const SettingsRow = ({
   layout = "stacked",
   contentMode = "split",
 }: SettingsRowProps) => (
-  <div className="pt-5 sm:pt-6 first:pt-0">
+  <div className="pt-4 first:pt-0">
     {layout === "inline" ? (
       <>
         <div className="flex items-start justify-between gap-3">
@@ -97,7 +95,7 @@ const SettingsRow = ({
         <div className="mt-4 w-full">{children}</div>
       </>
     ) : (
-      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 sm:gap-6">
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 md:gap-6">
         <div className="flex-1">
           <h3 className="text-base font-medium tracking-wide text-text-primary">
             {title}
@@ -235,13 +233,14 @@ const Select = ({
       return;
     }
 
-    const updateMenuPosition = () => {
+    const updateMenuPosition = (measuredMenuHeight?: number) => {
       const triggerRect = triggerRef.current?.getBoundingClientRect();
       if (!triggerRect) {
         return;
       }
 
       const viewportPadding = 8;
+      const menuGap = 4;
       const preferredWidth = Math.max(triggerRect.width, 200);
       const width = Math.min(
         preferredWidth,
@@ -256,25 +255,37 @@ const Select = ({
         window.innerHeight - triggerRect.bottom - viewportPadding;
       const spaceAbove = triggerRect.top - viewportPadding;
       const placeAbove = spaceBelow < 220 && spaceAbove > spaceBelow;
-      const maxHeight = Math.max(
+      const availableHeight = Math.max(
         120,
-        placeAbove ? spaceAbove - 8 : spaceBelow - 8,
+        placeAbove ? spaceAbove - menuGap : spaceBelow - menuGap,
+      );
+      const estimatedMenuHeight = Math.min(
+        availableHeight,
+        measuredMenuHeight || options.length * 40 + 8,
       );
       const top = placeAbove
-        ? Math.max(viewportPadding, triggerRect.top - maxHeight - 8)
-        : triggerRect.bottom + 8;
+        ? Math.max(
+            viewportPadding,
+            triggerRect.top - estimatedMenuHeight - menuGap,
+          )
+        : triggerRect.bottom + menuGap;
 
-      setMenuPosition({ top, left, width, maxHeight });
+      setMenuPosition({ top, left, width, maxHeight: availableHeight });
     };
 
     updateMenuPosition();
-    window.addEventListener("resize", updateMenuPosition);
-    window.addEventListener("scroll", updateMenuPosition, true);
-    return () => {
-      window.removeEventListener("resize", updateMenuPosition);
-      window.removeEventListener("scroll", updateMenuPosition, true);
+    const syncMeasuredPosition = () => {
+      updateMenuPosition(menuRef.current?.getBoundingClientRect().height);
     };
-  }, [mode, open]);
+    const frameId = window.requestAnimationFrame(syncMeasuredPosition);
+    window.addEventListener("resize", syncMeasuredPosition);
+    window.addEventListener("scroll", syncMeasuredPosition, true);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.removeEventListener("resize", syncMeasuredPosition);
+      window.removeEventListener("scroll", syncMeasuredPosition, true);
+    };
+  }, [mode, open, options.length]);
 
   if (mode === "dropdown") {
     const selectedLabel = renderLabel(value);
@@ -650,7 +661,7 @@ const SettingsPage = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-3xl p-4 sm:p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
+        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           <div className="space-y-8 animate-in slide-in-from-bottom-10 duration-700">
             {/* General Settings */}
             <SettingsSection title="General Preferences" icon={Volume2}>
