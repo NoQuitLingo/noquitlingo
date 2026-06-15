@@ -85,16 +85,17 @@ import {
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
   CollocationPanel,
+  FocusListeningPanel,
   FocusUnclearPanel,
   StudyBasketDrawerContent,
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
-import { getMobilePlayerModeLabel } from "../../../src/features/player/mobilePlayerLabels";
 import {
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedCollocationLoaderOptions,
   getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedPlayerLayout,
+  getMobileUnifiedReplayTransitionCompletion,
   getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
@@ -103,6 +104,7 @@ import {
   shouldSelectMobileUnifiedSegmentForLookup,
   shouldEnableMobileUnifiedTranscriptLookup,
   shouldHideMobileUnifiedPlayerTranscript,
+  shouldShowMobileUnifiedFocusPanel,
 } from "../../../src/features/player/mobileUnifiedPlayerLayout";
 import { buildNativeSentenceTokenSpans } from "../../../src/features/reading/native/renderSentenceTokens";
 import { getNativeSentenceTokenStyle } from "../../../src/features/reading/native/NativeSentence";
@@ -263,7 +265,7 @@ export default function UnifiedPlayerRoute() {
   const [showStudyBasketDrawer, setShowStudyBasketDrawer] = useState(false);
   const [focusListeningActive, setFocusListeningActive] = useState(false);
 
-  const replayTransitionRef = useRef(false);
+  const [replayTransitionActive, setReplayTransitionActive] = useState(false);
   const wasAudioPlayingBeforeInspectRef = useRef(false);
   const inspectorOpenRef = useRef(false);
   const transcriptBrowsingActiveRef = useRef(false);
@@ -292,6 +294,7 @@ export default function UnifiedPlayerRoute() {
   const transcriptViewabilityConfigRef = useRef({
     itemVisiblePercentThreshold: 20,
   });
+  const lastFocusActionSegmentRef = useRef<SegmentItem | null>(null);
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -367,6 +370,7 @@ export default function UnifiedPlayerRoute() {
     title,
     adjustedSegments,
     playbackUrl,
+    artworkUrl,
   } = useUnifiedPlayerContent({
     sourceType,
     contentId,
@@ -380,6 +384,12 @@ export default function UnifiedPlayerRoute() {
       ),
     [adjustedSegments],
   );
+  const showFocusListeningPanel = normalizedSourceType
+    ? shouldShowMobileUnifiedFocusPanel({
+        sourceType: normalizedSourceType,
+        focusListeningActive,
+      })
+    : false;
 
   const {
     lookupItems,
@@ -518,6 +528,7 @@ export default function UnifiedPlayerRoute() {
 
   const resetReplay = useCallback(() => {
     setActiveReplayInfo(null);
+    setReplayTransitionActive(false);
   }, []);
 
   const {
@@ -570,6 +581,10 @@ export default function UnifiedPlayerRoute() {
     [adjustedSegments, currentAudioSeconds],
   );
   const actionSegment = selectedSegment ?? activeSegment;
+  if (actionSegment) {
+    lastFocusActionSegmentRef.current = actionSegment;
+  }
+  const focusActionSegment = actionSegment ?? lastFocusActionSegmentRef.current;
   const visualActiveSegmentId = selectedSegmentId ?? activeSegment?.id ?? null;
   const activeTranscriptSegmentIndex = activeSegment?.segmentIndex ?? null;
   const adjustedSegmentIds = useMemo(
@@ -759,15 +774,15 @@ export default function UnifiedPlayerRoute() {
   ]);
 
   useEffect(() => {
-    if (!adjustedSegments.length) return;
+    if (showFocusListeningPanel || !adjustedSegments.length) return;
     loadTranscriptCollocationWindowNow(
       0,
       Math.min(23, adjustedSegments.length - 1),
     );
-  }, [adjustedSegments.length, loadTranscriptCollocationWindowNow]);
+  }, [adjustedSegments.length, loadTranscriptCollocationWindowNow, showFocusListeningPanel]);
 
   useEffect(() => {
-    if (activeTranscriptSegmentIndex === null) return;
+    if (showFocusListeningPanel || activeTranscriptSegmentIndex === null) return;
     const startIndex = Math.max(
       0,
       activeTranscriptSegmentIndex - TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS,
@@ -782,7 +797,12 @@ export default function UnifiedPlayerRoute() {
       .filter((text) => text.trim().length > 0);
     if (!previewTexts.length) return;
     void loadCollocations(previewTexts);
-  }, [activeTranscriptSegmentIndex, adjustedSegments, loadCollocations]);
+  }, [
+    activeTranscriptSegmentIndex,
+    adjustedSegments,
+    loadCollocations,
+    showFocusListeningPanel,
+  ]);
 
   const activeWordbookSet = useMemo(
     () => toCustomWordbookSet(activeWordbookWords),
@@ -790,7 +810,7 @@ export default function UnifiedPlayerRoute() {
   );
 
   const activeWordbookHighlightsBySegmentId = useMemo(() => {
-    if (activeWordbookSet.size === 0) {
+    if (showFocusListeningPanel || activeWordbookSet.size === 0) {
       return {} as Record<string, Set<string>>;
     }
 
@@ -802,7 +822,7 @@ export default function UnifiedPlayerRoute() {
       );
     });
     return next;
-  }, [activeWordbookSet, adjustedSegments]);
+  }, [activeWordbookSet, adjustedSegments, showFocusListeningPanel]);
 
   const trackLookupItem = useCallback(
     (lookupText: string, segment: SegmentItem) => {
@@ -1074,7 +1094,7 @@ export default function UnifiedPlayerRoute() {
   }, [contentId, normalizedSourceType, router]);
 
   const markUnclear = () => {
-    const targetSegment = actionSegment;
+    const targetSegment = focusActionSegment;
     if (!targetSegment) {
       Alert.alert("No selection", "Select a sentence first.");
       return;
@@ -1195,7 +1215,7 @@ export default function UnifiedPlayerRoute() {
   );
 
   useEffect(() => {
-    if (!activeReplayInfo || !isAudioPlaying || replayTransitionRef.current) {
+    if (!activeReplayInfo || !isAudioPlaying || replayTransitionActive) {
       return;
     }
     const replaySegment = adjustedSegments.find(
@@ -1213,38 +1233,44 @@ export default function UnifiedPlayerRoute() {
       return;
     }
 
-    replayTransitionRef.current = true;
-    if (activeReplayInfo.remainingLoops > 1) {
+    setReplayTransitionActive(true);
+    const completion = getMobileUnifiedReplayTransitionCompletion({
+      remainingLoops: activeReplayInfo.remainingLoops,
+    });
+    if (completion.nextReplayInfo) {
       setActiveReplayInfo((prev) =>
         prev
           ? {
               ...prev,
-              remainingLoops: prev.remainingLoops - 1,
+              remainingLoops: completion.nextReplayInfo.remainingLoops,
             }
           : prev,
       );
-      void seekAudio(replayStart, "replay").finally(() => {
-        setTimeout(() => {
-          replayTransitionRef.current = false;
-        }, 120);
-      });
+      void seekAudio(replayStart, "replay");
+      setTimeout(() => {
+        setReplayTransitionActive(false);
+      }, 120);
       return;
     }
 
     setActiveReplayInfo(null);
-    void pauseAudio().finally(() => {
-      void seekAudio(replayStart, "replay").finally(() => {
-        setTimeout(() => {
-          replayTransitionRef.current = false;
-        }, 120);
+    if (completion.shouldPublishTransitionReset) {
+      setReplayTransitionActive(false);
+    }
+    if (completion.shouldPauseAfterFinalLoop) {
+      void pauseAudio().finally(() => {
+        if (completion.shouldSeekToStart) {
+          void seekAudio(replayStart, "replay");
+        }
       });
-    });
+    }
   }, [
     activeReplayInfo,
     adjustedSegments,
     currentAudioSeconds,
     isAudioPlaying,
     pauseAudio,
+    replayTransitionActive,
     seekAudio,
   ]);
 
@@ -1463,21 +1489,21 @@ export default function UnifiedPlayerRoute() {
     focusListeningActive,
     focusListeningTranscriptRevealOnDemand,
     hasSelectedSegment: Boolean(selectedSegmentId),
-    revealSelectionActive: false,
+    revealSelectionActive: focusListeningActive,
   });
-  const playerModeLabel = normalizedSourceType
-    ? getMobilePlayerModeLabel(normalizedSourceType, focusListeningActive)
-    : "";
   const mobileLayout = normalizedSourceType
-    ? getMobileUnifiedPlayerLayout({
-        sourceType: normalizedSourceType,
-        showSessionTools,
-      })
+      ? getMobileUnifiedPlayerLayout({
+          sourceType: normalizedSourceType,
+          showSessionTools,
+          focusListeningActive,
+        })
     : {
         primaryHeaderSections: [],
         headerControlRows: [],
         inlineToolSections: [],
         modalToolSections: [],
+        footerStatusKind: "statusAndPlayback" as const,
+        showsHeaderModeBadge: false,
       };
   const modalToolSections = mobileLayout.modalToolSections || [];
   const showToolsModal = showSessionTools && modalToolSections.length > 0;
@@ -1488,7 +1514,7 @@ export default function UnifiedPlayerRoute() {
     hasAudioPlayer: hasAudioPlayer(),
     isAudioBuffering,
     isAudioReady,
-    replayTransitionActive: replayTransitionRef.current,
+    replayTransitionActive,
   });
   const transcriptListPerformanceProps = getMobileUnifiedTranscriptListPerformanceProps();
   const handleTranscriptSegmentPress = useCallback(
@@ -1635,75 +1661,118 @@ export default function UnifiedPlayerRoute() {
             {title || fallbackTitle}
           </Text>
         </View>
-        <View
-          className="px-2.5 py-1 rounded-full bg-surface-card border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text className="text-text-secondary text-[10px] uppercase font-bold">
-            {playerModeLabel}
-          </Text>
-        </View>
       </View>
 
-      <View
-        className="px-3 py-2 border-b border-border-default bg-surface-canvas"
-        style={nativeWindFallbacks.borderBottomDefault}
-      >
+      {showFocusListeningPanel ? (
+        <View
+          className="px-4 py-2 border-b border-border-default bg-surface-canvas items-center"
+          style={nativeWindFallbacks.borderBottomDefault}
+        >
+          <View
+            className="flex-row rounded-lg border border-border-default bg-surface-raised overflow-hidden"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <TouchableOpacity
+              onPress={() => {
+                setSelectedSegmentId(null);
+                setShowSessionTools(false);
+                setFocusListeningActive(true);
+              }}
+              className="h-8 min-w-[76px] px-3 items-center justify-center"
+              style={{ backgroundColor: colorTokens.text.primary }}
+            >
+              <Text className="text-text-inverse text-[10px] uppercase font-bold">
+                Focus
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                setSelectedSegmentId(null);
+                setShowSessionTools(false);
+                setFocusListeningActive(false);
+              }}
+              className="h-8 min-w-[88px] px-3 items-center justify-center border-l border-border-default"
+              style={nativeWindFallbacks.borderLeftSubtle}
+            >
+              <Text className="text-text-muted text-[10px] uppercase font-bold">
+                Intensive
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View
+          className="px-3 py-2 border-b border-border-default bg-surface-canvas"
+          style={nativeWindFallbacks.borderBottomDefault}
+        >
         <View
           className="rounded-xl border border-border-default bg-surface-card px-3 py-2"
           style={nativeWindFallbacks.borderDefault}
         >
           <View className="flex-row items-center gap-2">
-            <View className="flex-1 min-w-0">
-              <Text className="text-text-muted text-[10px] uppercase font-bold">
-                Subtitle
-              </Text>
-              <View className="mt-1 flex-row items-center">
-                <TouchableOpacity
-                  className="h-8 w-8 rounded-lg bg-surface-raised border border-border-default items-center justify-center"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() =>
-                    setSubtitleOffsetSeconds(
-                      clamp(subtitleOffsetSeconds - 0.1, -5, 5),
-                    )
-                  }
-                >
-                  <Text className="text-text-secondary text-sm font-bold">-</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="mx-1 h-8 min-w-[52px] rounded-lg bg-surface-raised border border-border-default items-center justify-center px-2"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => setSubtitleOffsetSeconds(0)}
-                >
-                  <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                    {subtitleOffsetSeconds >= 0 ? "+" : ""}
-                    {subtitleOffsetSeconds.toFixed(1)}s
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="h-8 w-8 rounded-lg bg-surface-raised border border-border-default items-center justify-center"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() =>
-                    setSubtitleOffsetSeconds(
-                      clamp(subtitleOffsetSeconds + 0.1, -5, 5),
-                    )
-                  }
-                >
-                  <Text className="text-text-secondary text-sm font-bold">+</Text>
-                </TouchableOpacity>
+            {!showFocusListeningPanel ? (
+              <View className="flex-1 min-w-0">
+                <Text className="text-text-muted text-[10px] uppercase font-bold">
+                  Subtitle
+                </Text>
+                <View className="mt-1 flex-row items-center">
+                  <TouchableOpacity
+                    className="h-8 w-8 rounded-lg bg-surface-raised border border-border-default items-center justify-center"
+                    style={nativeWindFallbacks.borderDefault}
+                    onPress={() =>
+                      setSubtitleOffsetSeconds(
+                        clamp(subtitleOffsetSeconds - 0.1, -5, 5),
+                      )
+                    }
+                  >
+                    <Text className="text-text-secondary text-sm font-bold">-</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    className="mx-1 h-8 min-w-[52px] rounded-lg bg-surface-raised border border-border-default items-center justify-center px-2"
+                    style={nativeWindFallbacks.borderDefault}
+                    onPress={() => setSubtitleOffsetSeconds(0)}
+                  >
+                    <Text className="text-text-secondary text-[10px] font-bold uppercase">
+                      {subtitleOffsetSeconds >= 0 ? "+" : ""}
+                      {subtitleOffsetSeconds.toFixed(1)}s
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    className="h-8 w-8 rounded-lg bg-surface-raised border border-border-default items-center justify-center"
+                    style={nativeWindFallbacks.borderDefault}
+                    onPress={() =>
+                      setSubtitleOffsetSeconds(
+                        clamp(subtitleOffsetSeconds + 0.1, -5, 5),
+                      )
+                    }
+                  >
+                    <Text className="text-text-secondary text-sm font-bold">+</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
+            ) : (
+              <View className="flex-1 min-w-0">
+                <Text className="text-text-muted text-[10px] uppercase font-bold">
+                  Mode
+                </Text>
+                <Text className="mt-1 text-text-primary text-sm font-semibold">
+                  Listen-only focus
+                </Text>
+              </View>
+            )}
 
-            <TouchableOpacity
-              onPress={() => setShowSessionTools(true)}
-              className="h-9 px-3 rounded-lg bg-surface-raised border border-border-default flex-row items-center"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Settings2 size={14} color={colorTokens.text.secondary} />
-              <Text className="ml-1.5 text-text-secondary text-[10px] uppercase font-bold">
-                Tools
-              </Text>
-            </TouchableOpacity>
+            {!showFocusListeningPanel ? (
+              <TouchableOpacity
+                onPress={() => setShowSessionTools(true)}
+                className="h-9 px-3 rounded-lg bg-surface-raised border border-border-default flex-row items-center"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Settings2 size={14} color={colorTokens.text.secondary} />
+                <Text className="ml-1.5 text-text-secondary text-[10px] uppercase font-bold">
+                  Tools
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           {mobileLayout.headerControlRows.includes("modeSwitch") ? (
@@ -1713,33 +1782,47 @@ export default function UnifiedPlayerRoute() {
                 style={nativeWindFallbacks.borderDefault}
               >
                 <TouchableOpacity
-                  onPress={() => setFocusListeningActive(true)}
-                  className={`h-9 px-3 items-center justify-center ${
-                    focusListeningActive ? "bg-action-primary-bg/10" : ""
-                  }`}
+                  onPress={() => {
+                    setSelectedSegmentId(null);
+                    setShowSessionTools(false);
+                    setFocusListeningActive(true);
+                  }}
+                  className="h-9 px-3 items-center justify-center"
+                  style={
+                    focusListeningActive
+                      ? { backgroundColor: colorTokens.text.primary }
+                      : null
+                  }
                 >
                   <Text
                     className={`text-[10px] uppercase font-bold ${
                       focusListeningActive
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
+                        ? "text-text-inverse"
+                        : "text-text-muted"
                     }`}
                   >
                     Focus
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  onPress={() => setFocusListeningActive(false)}
-                  className={`h-9 px-3 items-center justify-center border-l border-border-default ${
-                    !focusListeningActive ? "bg-surface-card" : ""
-                  }`}
-                  style={nativeWindFallbacks.borderLeftDefault}
+                  onPress={() => {
+                    setSelectedSegmentId(null);
+                    setShowSessionTools(false);
+                    setFocusListeningActive(false);
+                  }}
+                  className="h-9 px-3 items-center justify-center border-l border-border-default"
+                  style={[
+                    nativeWindFallbacks.borderLeftSubtle,
+                    !focusListeningActive
+                      ? { backgroundColor: colorTokens.text.primary }
+                      : null,
+                  ]}
                 >
                   <Text
                     className={`text-[10px] uppercase font-bold ${
                       !focusListeningActive
-                        ? "text-text-primary"
-                        : "text-text-secondary"
+                        ? "text-text-inverse"
+                        : "text-text-muted"
                     }`}
                   >
                     Intensive
@@ -1756,104 +1839,134 @@ export default function UnifiedPlayerRoute() {
           ) : null}
         </View>
       </View>
+      )}
 
-      <View className="px-4 pt-4 pb-2 flex-row items-end justify-between">
-        <View className="flex-1 pr-3">
-          <Text className="text-text-primary text-lg font-bold">Transcript</Text>
-          <Text className="text-text-muted text-xs">
-            {adjustedSegments.length} segment{adjustedSegments.length === 1 ? "" : "s"} · tap a line to seek
-          </Text>
-        </View>
-        <Text className="text-text-muted text-[10px] uppercase font-bold">
-          {bookmarkedSentences.length} saved · {unclearMarks.length} unclear
-        </Text>
-      </View>
-
-      <FlatList
-        ref={transcriptListRef}
-        data={adjustedSegments}
-        keyExtractor={(segment) => segment.id}
-        className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
-        onScrollToIndexFailed={({ index, highestMeasuredFrameIndex }) => {
-          if (Date.now() < transcriptUserScrollSuppressUntilRef.current) {
-            pendingTranscriptAutoScrollRef.current = null;
-            return;
+      {showFocusListeningPanel ? (
+        <FocusListeningPanel
+          artworkUrl={artworkUrl}
+          currentTimeLabel={formatSeconds(currentAudioSeconds)}
+          activeSentenceLabel={
+            focusActionSegment ? `#${focusActionSegment.segmentIndex}` : "--"
           }
-          const fallbackIndex = getMobileUnifiedTranscriptFallbackIndex({
-            highestMeasuredFrameIndex,
-            targetIndex: index,
-          });
-          if (fallbackIndex === null) {
-            pendingTranscriptAutoScrollRef.current = null;
-          } else {
-            transcriptListRef.current?.scrollToIndex({
-              index: fallbackIndex,
-              animated: true,
-              viewPosition: 0.35,
-            });
+          unclearCount={unclearMarks.length}
+          replayLeadSeconds={DEFAULT_UNCLEAR_REWIND_SECONDS}
+          replayCount={unclearMarkAutoReplayCount}
+          canUseActions={Boolean(focusActionSegment)}
+          sentenceSaved={Boolean(
+            focusActionSegment && bookmarkedSegmentIds.has(focusActionSegment.id),
+          )}
+          onMarkUnclear={markUnclear}
+          onSaveSentence={() =>
+            focusActionSegment && toggleSegmentBookmark(focusActionSegment)
           }
-          const pending = pendingTranscriptAutoScrollRef.current;
-          if (!pending || pending.retriedAfterFailure) return;
-          pendingTranscriptAutoScrollRef.current = {
-            ...pending,
-            retriedAfterFailure: true,
-          };
-          if (transcriptAutoScrollRetryTimeoutRef.current) {
-            clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
-          }
-          transcriptAutoScrollRetryTimeoutRef.current = setTimeout(() => {
-            transcriptAutoScrollRetryTimeoutRef.current = null;
-            const currentPending = pendingTranscriptAutoScrollRef.current;
-            if (
-              currentPending?.segmentId !== pending.segmentId ||
-              currentPending.index !== pending.index
-            ) {
-              return;
-            }
-            transcriptListRef.current?.scrollToIndex({
-              index: pending.index,
-              animated: true,
-              viewPosition: 0.35,
-            });
-            lastTranscriptAutoScrolledSegmentIdRef.current = pending.segmentId;
-          }, 250);
-        }}
-        ListEmptyComponent={
-          <View
-            className="rounded-2xl border border-border-default bg-surface-card px-5 py-8 items-center"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="text-text-primary font-semibold">
-              No transcript segments available
-            </Text>
-            <Text className="text-text-muted text-sm text-center mt-2">
-              Audio can still play from the controls below.
+        />
+      ) : (
+        <>
+          <View className="px-4 pt-4 pb-2 flex-row items-end justify-between">
+            <View className="flex-1 pr-3">
+              <Text className="text-text-primary text-lg font-bold">Transcript</Text>
+              <Text className="text-text-muted text-xs">
+                {adjustedSegments.length} segment{adjustedSegments.length === 1 ? "" : "s"} · tap a line to seek
+              </Text>
+            </View>
+            <Text className="text-text-muted text-[10px] uppercase font-bold">
+              {bookmarkedSentences.length} saved · {unclearMarks.length} unclear
             </Text>
           </View>
-        }
-        renderItem={renderTranscriptSegment}
-        onScrollBeginDrag={beginTranscriptBrowse}
-        onScrollEndDrag={endTranscriptBrowse}
-        onMomentumScrollBegin={beginTranscriptBrowse}
-        onMomentumScrollEnd={endTranscriptBrowse}
-        onViewableItemsChanged={handleTranscriptViewableItemsChanged}
-        viewabilityConfig={transcriptViewabilityConfigRef.current}
-        {...transcriptListPerformanceProps}
-      />
+
+          <FlatList
+            ref={transcriptListRef}
+            data={adjustedSegments}
+            keyExtractor={(segment) => segment.id}
+            className="flex-1"
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
+            onScrollToIndexFailed={({ index, highestMeasuredFrameIndex }) => {
+              if (Date.now() < transcriptUserScrollSuppressUntilRef.current) {
+                pendingTranscriptAutoScrollRef.current = null;
+                return;
+              }
+              const fallbackIndex = getMobileUnifiedTranscriptFallbackIndex({
+                highestMeasuredFrameIndex,
+                targetIndex: index,
+              });
+              if (fallbackIndex === null) {
+                pendingTranscriptAutoScrollRef.current = null;
+              } else {
+                transcriptListRef.current?.scrollToIndex({
+                  index: fallbackIndex,
+                  animated: true,
+                  viewPosition: 0.35,
+                });
+              }
+              const pending = pendingTranscriptAutoScrollRef.current;
+              if (!pending || pending.retriedAfterFailure) return;
+              pendingTranscriptAutoScrollRef.current = {
+                ...pending,
+                retriedAfterFailure: true,
+              };
+              if (transcriptAutoScrollRetryTimeoutRef.current) {
+                clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
+              }
+              transcriptAutoScrollRetryTimeoutRef.current = setTimeout(() => {
+                transcriptAutoScrollRetryTimeoutRef.current = null;
+                const currentPending = pendingTranscriptAutoScrollRef.current;
+                if (
+                  currentPending?.segmentId !== pending.segmentId ||
+                  currentPending.index !== pending.index
+                ) {
+                  return;
+                }
+                transcriptListRef.current?.scrollToIndex({
+                  index: pending.index,
+                  animated: true,
+                  viewPosition: 0.35,
+                });
+                lastTranscriptAutoScrolledSegmentIdRef.current = pending.segmentId;
+              }, 250);
+            }}
+            ListEmptyComponent={
+              <View
+                className="rounded-2xl border border-border-default bg-surface-card px-5 py-8 items-center"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-primary font-semibold">
+                  No transcript segments available
+                </Text>
+                <Text className="text-text-muted text-sm text-center mt-2">
+                  Audio can still play from the controls below.
+                </Text>
+              </View>
+            }
+            renderItem={renderTranscriptSegment}
+            onScrollBeginDrag={beginTranscriptBrowse}
+            onScrollEndDrag={endTranscriptBrowse}
+            onMomentumScrollBegin={beginTranscriptBrowse}
+            onMomentumScrollEnd={endTranscriptBrowse}
+            onViewableItemsChanged={handleTranscriptViewableItemsChanged}
+            viewabilityConfig={transcriptViewabilityConfigRef.current}
+            {...transcriptListPerformanceProps}
+          />
+        </>
+      )}
 
       <View
         className="border-t border-border-default bg-surface-card px-4 pt-2 pb-3"
         style={nativeWindFallbacks.borderTopDefault}
       >
+        {mobileLayout.footerStatusKind !== "playbackOnly" ? (
         <View className="mb-2">
           <Text className="text-text-muted text-[10px] uppercase font-bold">
-            Now Playing
+            {showFocusListeningPanel ? "Focus Status" : "Now Playing"}
           </Text>
           <Text className="text-text-primary text-sm font-semibold" numberOfLines={1}>
-            {actionSegment?.text || activeSegment?.text || "Select a transcript line to focus."}
+            {showFocusListeningPanel
+              ? "Transcript hidden. Listen first, mark unclear moments."
+              : actionSegment?.text ||
+                activeSegment?.text ||
+                "Select a transcript line to focus."}
           </Text>
         </View>
+        ) : null}
 
         <View className="h-1.5 bg-surface-raised rounded-full overflow-hidden">
           <View
@@ -1919,7 +2032,7 @@ export default function UnifiedPlayerRoute() {
         )}
       </View>
 
-      {!showStudyBasketDrawer ? (
+      {!showStudyBasketDrawer && !showFocusListeningPanel ? (
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Open basket drawer"

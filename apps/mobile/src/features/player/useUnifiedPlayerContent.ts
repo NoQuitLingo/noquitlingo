@@ -6,6 +6,7 @@ import { useDownloadStore } from "@lumoralingo/store";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
 import type { SegmentItem, UnifiedSourceType } from "./unifiedPlayerTypes";
+import { resolveUnifiedPlayerArtworkUrl } from "./unifiedPlayerArtworkUrl";
 import { resolveUnifiedPlayerPlaybackUrl } from "./unifiedPlayerPlaybackUrl";
 
 type UseUnifiedPlayerContentOptions = {
@@ -132,6 +133,14 @@ export function useUnifiedPlayerContent({
     podcastQuery.data?.audio_url,
   ]);
 
+  const artworkUrl = useMemo(() => {
+    if (!normalizedSourceType) return null;
+    return resolveUnifiedPlayerArtworkUrl({
+      sourceType: normalizedSourceType,
+      contentId,
+    });
+  }, [contentId, normalizedSourceType]);
+
   const activeQuery =
     normalizedSourceType === "podcast"
       ? podcastQuery
@@ -150,5 +159,6 @@ export function useUnifiedPlayerContent({
     segments,
     adjustedSegments,
     playbackUrl,
+    artworkUrl,
   };
 }

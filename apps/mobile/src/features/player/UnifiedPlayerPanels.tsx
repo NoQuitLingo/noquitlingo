@@ -1,13 +1,15 @@
 import { memo, type ReactNode } from "react";
+import { Image } from "expo-image";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Bookmark, Plus, Repeat, Trash2 } from "lucide-react-native";
+import { Bookmark, Flag, Plus, Repeat, Trash2 } from "lucide-react-native";
 
 import CollocationLevelSwitch, {
   type CollocationDisplayLevel,
 } from "../../components/content/CollocationLevelSwitch";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../styles/tokens";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
+import { getMobileUnifiedFocusPanelPresentation } from "./mobileUnifiedPlayerLayout";
 import {
   type BookmarkedSentence,
   type LookupItem,
@@ -48,6 +50,30 @@ const transcriptRowStyles = StyleSheet.create({
   },
 });
 
+const focusPanelPresentation = getMobileUnifiedFocusPanelPresentation();
+
+const focusPanelStyles = StyleSheet.create({
+  artwork: {
+    width: focusPanelPresentation.artworkSize,
+    height: focusPanelPresentation.artworkSize,
+    borderRadius: 24,
+    backgroundColor: colorTokens.surface.raised,
+  },
+  content: {
+    alignSelf: "center",
+    maxWidth: 360,
+    width: "100%",
+  },
+  statSurface: {
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.42),
+    borderColor: colorTokens.border.subtle,
+  },
+  actionSurface: {
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.24),
+    borderColor: colorTokens.border.subtle,
+  },
+});
+
 function formatStudyBasketTime(seconds: number | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
     return "0:00";
@@ -61,6 +87,124 @@ function formatStudyBasketTime(seconds: number | undefined): string {
 
 function EmptyBasketSection({ children }: { children: string }) {
   return <Text className="text-text-muted text-xs">{children}</Text>;
+}
+
+export function FocusListeningPanel({
+  artworkUrl,
+  currentTimeLabel,
+  activeSentenceLabel,
+  unclearCount,
+  replayLeadSeconds,
+  replayCount,
+  canUseActions,
+  sentenceSaved,
+  onMarkUnclear,
+  onSaveSentence,
+}: {
+  artworkUrl?: string | null;
+  currentTimeLabel: string;
+  activeSentenceLabel: string;
+  unclearCount: number;
+  replayLeadSeconds: number;
+  replayCount: number;
+  canUseActions: boolean;
+  sentenceSaved: boolean;
+  onMarkUnclear: () => void;
+  onSaveSentence: () => void;
+}) {
+  return (
+    <View className="flex-1 px-5 py-2 justify-center">
+      <View className="items-center" style={focusPanelStyles.content}>
+        {artworkUrl ? (
+          <Image
+            source={{ uri: artworkUrl }}
+            style={focusPanelStyles.artwork}
+            contentFit="cover"
+          />
+        ) : (
+          <View
+            className="items-center justify-center border border-border-default"
+            style={[focusPanelStyles.artwork, nativeWindFallbacks.borderDefault]}
+          >
+            <Text className="text-text-muted text-[10px] uppercase font-bold">
+              Podcast
+            </Text>
+          </View>
+        )}
+
+        <Text className="mt-4 text-action-primary-bg text-[10px] uppercase font-bold tracking-widest text-center">
+          Focus Listening
+        </Text>
+        <Text className="mt-2 text-text-primary text-2xl font-bold text-center">
+          Listen first, read later
+        </Text>
+        <Text className="mt-2 text-text-muted text-sm leading-5 text-center">
+          Transcript is intentionally hidden to keep your ear in charge.
+        </Text>
+
+        <View className="mt-5 flex-row gap-2 self-stretch">
+          <FocusStat label="Time" value={currentTimeLabel} />
+          <FocusStat label="Sentence" value={activeSentenceLabel} />
+          <FocusStat label="Unclear" value={String(unclearCount)} />
+        </View>
+
+        <Text className="mt-5 self-start text-text-muted text-[10px] uppercase font-bold tracking-wider">
+          Quick Action
+        </Text>
+        <View className="mt-3 flex-row gap-2 self-stretch">
+          <TouchableOpacity
+            disabled={!canUseActions}
+            onPress={onMarkUnclear}
+            className="flex-1 h-10 rounded-full border flex-row items-center justify-center px-3"
+            style={[
+              focusPanelStyles.actionSurface,
+              !canUseActions ? { opacity: 0.45 } : null,
+            ]}
+          >
+            <Flag size={16} color={colorTokens.text.secondary} />
+            <Text className="ml-2 text-text-secondary text-[11px] uppercase font-bold">
+              Mark
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            disabled={!canUseActions}
+            onPress={onSaveSentence}
+            className="flex-1 h-10 rounded-full border flex-row items-center justify-center px-3"
+            style={[
+              focusPanelStyles.actionSurface,
+              !canUseActions ? { opacity: 0.45 } : null,
+            ]}
+          >
+            <Bookmark
+              size={16}
+              color={colorTokens.text.secondary}
+              fill={sentenceSaved ? colorTokens.text.secondary : "none"}
+            />
+            <Text className="ml-2 text-text-secondary text-[11px] uppercase font-bold">
+              {sentenceSaved ? "Saved" : "Save"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <Text className="mt-3 text-text-muted text-[11px] leading-4 text-center">
+          Mark rewinds {replayLeadSeconds}s and replays x{Math.max(1, replayCount)}. Save bookmarks the current sentence.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function FocusStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View
+      className="flex-1 rounded-lg border px-3 py-2"
+      style={focusPanelStyles.statSurface}
+    >
+      <Text className="text-text-muted text-[9px] uppercase font-bold">
+        {label}
+      </Text>
+      <Text className="mt-1 text-text-primary text-sm font-mono">{value}</Text>
+    </View>
+  );
 }
 
 export function StudyBasketDrawerContent({

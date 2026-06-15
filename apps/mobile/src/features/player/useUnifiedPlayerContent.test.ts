@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { setApiBaseUrl } from "../../lib/platform-init";
+import { resolveUnifiedPlayerArtworkUrl } from "./unifiedPlayerArtworkUrl";
 import { resolveUnifiedPlayerPlaybackUrl } from "./unifiedPlayerPlaybackUrl";
 
 describe("resolveUnifiedPlayerPlaybackUrl", () => {
@@ -35,6 +36,28 @@ describe("resolveUnifiedPlayerPlaybackUrl", () => {
         contentId: "42",
         serverAudioUrl: "https://cdn.example.com/42.mp3",
         podcastDownloadScopeReady: false,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("resolveUnifiedPlayerArtworkUrl", () => {
+  it("builds the current podcast episode artwork URL from the active backend", () => {
+    setApiBaseUrl("http://localhost:8000");
+
+    expect(
+      resolveUnifiedPlayerArtworkUrl({
+        sourceType: "podcast",
+        contentId: "42",
+      }),
+    ).toBe("http://localhost:8000/api/podcast/episode/42/artwork?variant=thumb");
+  });
+
+  it("does not build artwork for audiobook player content", () => {
+    expect(
+      resolveUnifiedPlayerArtworkUrl({
+        sourceType: "audiobook",
+        contentId: "book-1",
       }),
     ).toBeNull();
   });

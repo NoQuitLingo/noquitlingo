@@ -5,10 +5,13 @@ import {
   getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedPlayerLayout,
+  getMobileUnifiedFocusPanelPresentation,
+  getMobileUnifiedReplayTransitionCompletion,
   getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
   isMobileUnifiedTranscriptCollocationPreviewRow,
+  shouldShowMobileUnifiedFocusPanel,
   shouldSelectMobileUnifiedSegmentForLookup,
   shouldAutoScrollMobileUnifiedTranscript,
   shouldEnableMobileUnifiedTranscriptLookup,
@@ -64,7 +67,7 @@ describe("mobile unified player layout", () => {
         focusListeningTranscriptRevealOnDemand: true,
         hasSelectedSegment: false,
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("does not hide transcript text for regular playback selection", () => {
@@ -93,9 +96,66 @@ describe("mobile unified player layout", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
       showSessionTools: false,
+      focusListeningActive: false,
     });
 
     expect(layout.headerControlRows).toEqual(["subtitleTools", "modeSwitch"]);
+  });
+
+  it("uses a compact focus header and playback-only footer in podcast focus mode", () => {
+    const layout = getMobileUnifiedPlayerLayout({
+      sourceType: "podcast",
+      showSessionTools: false,
+      focusListeningActive: true,
+    });
+
+    expect(layout.headerControlRows).toEqual(["modeSwitch"]);
+    expect(layout.footerStatusKind).toBe("playbackOnly");
+    expect(layout.modalToolSections).toEqual([]);
+    expect(layout.showsHeaderModeBadge).toBe(false);
+  });
+
+  it("uses an unframed focus presentation with a large podcast cover", () => {
+    expect(getMobileUnifiedFocusPanelPresentation()).toEqual({
+      actionSurface: "quiet",
+      artworkSize: 184,
+      modeSwitchSelectedSurface: "solid",
+      statSurface: "subtle",
+      usesOuterFrame: false,
+    });
+  });
+
+  it("keeps subtitle tools and session tools in podcast intensive mode", () => {
+    const layout = getMobileUnifiedPlayerLayout({
+      sourceType: "podcast",
+      showSessionTools: true,
+      focusListeningActive: false,
+    });
+
+    expect(layout.headerControlRows).toEqual(["subtitleTools", "modeSwitch"]);
+    expect(layout.footerStatusKind).toBe("statusAndPlayback");
+    expect(layout.modalToolSections).toEqual(["focusUnclear", "collocations"]);
+  });
+
+  it("shows the listen-first focus panel only for podcast focus mode", () => {
+    expect(
+      shouldShowMobileUnifiedFocusPanel({
+        sourceType: "podcast",
+        focusListeningActive: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowMobileUnifiedFocusPanel({
+        sourceType: "podcast",
+        focusListeningActive: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowMobileUnifiedFocusPanel({
+        sourceType: "audiobook",
+        focusListeningActive: true,
+      }),
+    ).toBe(false);
   });
 
   it("allows starting audio while the inline player is created but not loaded yet", () => {
@@ -110,6 +170,26 @@ describe("mobile unified player layout", () => {
       playDisabled: false,
       seekDisabled: true,
       showPlayBusyIndicator: false,
+    });
+  });
+
+  it("publishes a replay transition reset after the final replay loop", () => {
+    expect(
+      getMobileUnifiedReplayTransitionCompletion({ remainingLoops: 1 }),
+    ).toEqual({
+      nextReplayInfo: null,
+      shouldPauseAfterFinalLoop: false,
+      shouldPublishTransitionReset: true,
+      shouldSeekToStart: false,
+    });
+
+    expect(
+      getMobileUnifiedReplayTransitionCompletion({ remainingLoops: 3 }),
+    ).toEqual({
+      nextReplayInfo: { remainingLoops: 2 },
+      shouldPauseAfterFinalLoop: false,
+      shouldPublishTransitionReset: true,
+      shouldSeekToStart: true,
     });
   });
 

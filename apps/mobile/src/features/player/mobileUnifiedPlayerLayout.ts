@@ -27,28 +27,40 @@ export type MobileUnifiedPlayerToolSection =
 export function getMobileUnifiedPlayerLayout({
   sourceType,
   showSessionTools,
+  focusListeningActive = false,
 }: {
   sourceType: UnifiedSourceType;
   showSessionTools: boolean;
+  focusListeningActive?: boolean;
 }): {
   primaryHeaderSections: MobileUnifiedPlayerPrimarySection[];
   headerControlRows: string[];
   inlineToolSections: MobileUnifiedPlayerToolSection[];
   modalToolSections: MobileUnifiedPlayerToolSection[];
+  footerStatusKind: "statusAndPlayback" | "playbackOnly";
+  showsHeaderModeBadge: boolean;
 } {
+  const showFocusLayout = sourceType === "podcast" && focusListeningActive;
   const toolSections: MobileUnifiedPlayerToolSection[] = showSessionTools
     ? [
-        ...(sourceType === "podcast" ? (["focusUnclear"] as const) : []),
+        ...(sourceType === "podcast" && !showFocusLayout
+          ? (["focusUnclear"] as const)
+          : []),
         "collocations",
       ]
     : [];
 
   return {
     primaryHeaderSections: ["playback"],
-    headerControlRows:
-      sourceType === "podcast" ? ["subtitleTools", "modeSwitch"] : ["subtitleTools"],
+    headerControlRows: showFocusLayout
+      ? ["modeSwitch"]
+      : sourceType === "podcast"
+        ? ["subtitleTools", "modeSwitch"]
+        : ["subtitleTools"],
     inlineToolSections: [],
-    modalToolSections: toolSections,
+    modalToolSections: showFocusLayout ? [] : toolSections,
+    footerStatusKind: showFocusLayout ? "playbackOnly" : "statusAndPlayback",
+    showsHeaderModeBadge: false,
   };
 }
 
@@ -66,9 +78,28 @@ export function shouldHideMobileUnifiedPlayerTranscript({
   return (
     focusListeningActive &&
     focusListeningTranscriptRevealOnDemand &&
-    hasSelectedSegment &&
-    revealSelectionActive
+    (!hasSelectedSegment || revealSelectionActive)
   );
+}
+
+export function shouldShowMobileUnifiedFocusPanel({
+  sourceType,
+  focusListeningActive,
+}: {
+  sourceType: UnifiedSourceType;
+  focusListeningActive: boolean;
+}) {
+  return sourceType === "podcast" && focusListeningActive;
+}
+
+export function getMobileUnifiedFocusPanelPresentation() {
+  return {
+    actionSurface: "quiet" as const,
+    artworkSize: 184,
+    modeSwitchSelectedSurface: "solid" as const,
+    statSurface: "subtle" as const,
+    usesOuterFrame: false,
+  };
 }
 
 export function getMobileUnifiedAudioControlsState({
@@ -88,6 +119,28 @@ export function getMobileUnifiedAudioControlsState({
     seekDisabled: !isAudioReady,
     showPlayBusyIndicator:
       replayTransitionActive || (isAudioReady && isAudioBuffering),
+  };
+}
+
+export function getMobileUnifiedReplayTransitionCompletion({
+  remainingLoops,
+}: {
+  remainingLoops: number;
+}) {
+  if (remainingLoops > 1) {
+    return {
+      nextReplayInfo: { remainingLoops: remainingLoops - 1 },
+      shouldPauseAfterFinalLoop: false,
+      shouldPublishTransitionReset: true,
+      shouldSeekToStart: true,
+    };
+  }
+
+  return {
+    nextReplayInfo: null,
+    shouldPauseAfterFinalLoop: false,
+    shouldPublishTransitionReset: true,
+    shouldSeekToStart: false,
   };
 }
 
