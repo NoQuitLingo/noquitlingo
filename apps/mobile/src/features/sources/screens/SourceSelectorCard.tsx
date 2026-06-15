@@ -32,6 +32,7 @@ const getSourceIcon = (source: LocalSourceLibrarySource) => {
 
 const countAvailableModes = (source: LocalSourceLibrarySource | null) => {
   if (!source) return 0;
+  if (source.source_type === "visual-reading" && source.items.length > 0) return 1;
   const modes = new Set<string>();
   for (const item of source.items) {
     for (const [mode, capability] of Object.entries(item.mode_capabilities ?? {})) {

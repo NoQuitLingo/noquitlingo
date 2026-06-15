@@ -107,18 +107,14 @@ export const styles = StyleSheet.create({
     marginBottom: 12,
   },
   libraryItemShell: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.97),
-    borderColor: colorTokens.border.subtle,
-    borderRadius: 16,
-    borderWidth: 1,
-    ...shadowTokens.soft,
     overflow: "visible",
   },
   libraryItemCover: {
-    borderColor: rgbaToken(colorTokens.surface.subtleRgb, 0.86),
+    borderColor: colorTokens.border.default,
     width: "100%",
     aspectRatio: 2 / 3,
     position: "relative",
+    ...shadowTokens.soft,
   },
   libraryCoverFallbackPanel: {
     borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.28),

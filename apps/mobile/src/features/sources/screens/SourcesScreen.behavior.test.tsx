@@ -91,6 +91,7 @@ vi.mock("lucide-react-native", () => {
     Images: Icon,
     MoreHorizontal: Icon,
     RefreshCw: Icon,
+    Target: Icon,
   };
 });
 
@@ -139,9 +140,7 @@ const localLibrary = {
           cover_url: null,
           cover: null,
           summary: null,
-          mode_capabilities: {
-            visual_reading: "native",
-          },
+          mode_capabilities: {},
           resources: {},
           published_at: null,
           updated_at: "2026-01-03T00:00:00Z",
@@ -219,10 +218,19 @@ describe("SourcesScreen local library", () => {
 
     fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
     expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
+    fireEvent.press(screen.getByLabelText("Open Comic One"));
+    expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(303, expect.anything());
+    expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/comic/comic-one");
+    expect(screen.queryByText("Study Modes")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
 
     expect(screen.getAllByText("Audio One").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Open In")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Open Audio One details"));
+    expect(screen.getByText("Back to Library")).toBeTruthy();
+    expect(screen.getByText("Study Modes")).toBeTruthy();
     fireEvent.press(screen.getByText("Casual"));
 
     await act(async () => {

@@ -77,7 +77,7 @@ describe("SourceLibraryView", () => {
               item_id: "comic-one",
               title: "Comic One",
               item_type: "comic_book",
-              mode_capabilities: { visual_reading: "native" },
+              mode_capabilities: {},
             },
           ],
         },
@@ -136,5 +136,49 @@ describe("SourceLibraryView", () => {
       expect(screen.getAllByText("Audio Book").length).toBeGreaterThan(0),
     );
     expect(screen.queryByText("Comic One")).not.toBeInTheDocument();
+  });
+
+  it("opens a collection-style detail page from a library item", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Open In")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/downloaded|local source/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Reading" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open Local Book details" }));
+
+    expect(screen.getByRole("button", { name: /back to library/i })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Study Modes" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Sentence Study/i }));
+
+    expect(sourcesApiMocks.openItem).toHaveBeenCalledWith(11, "sentence_study");
+    await waitFor(() =>
+      expect(routerMocks.navigate).toHaveBeenCalledWith("/reading?book_id=local-book"),
+    );
+  });
+
+  it("opens local comic items directly in the visual reader", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Local Library" });
+    await user.click(screen.getByRole("button", { name: /comics/i }));
+    await user.click(screen.getByRole("button", { name: "Open Comic One" }));
+
+    expect(sourcesApiMocks.openItem).not.toHaveBeenCalledWith(13, expect.anything());
+    expect(routerMocks.navigate).toHaveBeenCalledWith("/comic/comic-one");
+    expect(screen.queryByRole("heading", { name: "Study Modes" })).not.toBeInTheDocument();
   });
 });

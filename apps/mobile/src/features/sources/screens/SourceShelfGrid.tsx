@@ -15,22 +15,14 @@ import type {
   SourceShelfItem,
   SourceType,
 } from "@lumoralingo/api";
-import { Check, MoreHorizontal } from "lucide-react-native";
 
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
-import {
-  coverOverlayActionIconColor,
-  coverOverlayActionIconSize,
-} from "../coverOverlayActionStyles";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import {
-  formatModeLabel,
   formatShelfItemTime,
   getBookMonogram,
   getBookTone,
-  getCapabilityRank,
-  getDownloadTone,
   getFallbackIcon,
 } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
@@ -43,7 +35,7 @@ type SourceShelfGridProps = {
   isLoading: boolean;
   items: SourceShelfItem[];
   ListHeaderComponent?: ReactNode;
-  onOpenItem: (itemDbId: number, mode: string) => void;
+  onSelectItem: (item: SourceShelfItem) => void;
 };
 
 export function SourceShelfGrid({
@@ -54,7 +46,7 @@ export function SourceShelfGrid({
   isLoading,
   items,
   ListHeaderComponent,
-  onOpenItem,
+  onSelectItem,
 }: SourceShelfGridProps) {
   const renderItem = useCallback(
     ({ item }: { item: SourceShelfItem }) => (
@@ -63,10 +55,10 @@ export function SourceShelfGrid({
         download={downloadByItemId.get(item.item_db_id) ?? null}
         imageAuthToken={imageAuthToken}
         item={item}
-        onOpenItem={onOpenItem}
+        onSelectItem={onSelectItem}
       />
     ),
-    [activeSourceType, downloadByItemId, imageAuthToken, onOpenItem],
+    [activeSourceType, downloadByItemId, imageAuthToken, onSelectItem],
   );
 
   const renderEmpty = useCallback(
@@ -113,7 +105,7 @@ type SourceShelfItemCardProps = {
   download: SourceDownloadItem | null;
   imageAuthToken: string | null;
   item: SourceShelfItem;
-  onOpenItem: (itemDbId: number, mode: string) => void;
+  onSelectItem: (item: SourceShelfItem) => void;
 };
 
 const SourceShelfItemCard = memo(function SourceShelfItemCard({
@@ -121,25 +113,20 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
   download,
   imageAuthToken,
   item,
-  onOpenItem,
+  onSelectItem,
 }: SourceShelfItemCardProps) {
-  const sortedEntries = Object.entries(item.mode_capabilities ?? {}).sort(
-    (a, b) => {
-      const rankDiff = getCapabilityRank(b[1]) - getCapabilityRank(a[1]);
-      if (rankDiff !== 0) return rankDiff;
-      return a[0].localeCompare(b[0]);
-    },
-  );
-  const actionableEntries = sortedEntries.filter(
-    ([, capability]) => capability !== "unsupported",
-  );
   const tone = getBookTone(item.title);
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const CoverFallbackIcon = getFallbackIcon(activeSourceType);
 
   return (
     <View style={styles.libraryGridCell}>
-      <View style={styles.libraryItemShell} className="p-3">
+      <Pressable
+        accessibilityLabel={`Open ${item.title}${activeSourceType === "visual-reading" ? "" : " details"}`}
+        accessibilityRole="button"
+        onPress={() => onSelectItem(item)}
+        style={styles.libraryItemShell}
+      >
         <View className="relative">
           <View
             className="overflow-hidden rounded-[14px] border"
@@ -194,41 +181,6 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
               {getBookMonogram(item.title)}
             </Text>
 
-            {download ? (
-              <View
-                className="absolute left-3 top-3 rounded-full border px-2.5 py-1"
-                style={styles.libraryStatusBadge}
-              >
-                <Text
-                  className={`text-[10px] font-semibold uppercase ${getDownloadTone(download.status)}`}
-                >
-                  {download.status}
-                </Text>
-              </View>
-            ) : null}
-
-            <View style={styles.libraryCoverButtonRow}>
-              <View
-                style={[
-                  styles.coverActionButton,
-                  download?.status === "completed"
-                    ? styles.coverActionButtonCompleted
-                    : undefined,
-                ]}
-              >
-                {download?.status === "completed" ? (
-                  <Check
-                    size={coverOverlayActionIconSize}
-                    color={colorTokens.status.success}
-                  />
-                ) : (
-                  <MoreHorizontal
-                    size={coverOverlayActionIconSize}
-                    color={coverOverlayActionIconColor}
-                  />
-                )}
-              </View>
-            </View>
           </View>
         </View>
 
@@ -242,43 +194,8 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
           <Text className="mt-1 text-xs text-text-muted">
             {formatShelfItemTime(item, download)}
           </Text>
-
-          <Text className="mt-3 text-[11px] font-semibold uppercase tracking-[1px] text-text-muted">
-            Open In
-          </Text>
-          {actionableEntries.length > 0 ? (
-            <View className="mt-2 flex-row flex-wrap gap-1.5">
-              {actionableEntries.map(([mode, capability]) => (
-                <Pressable
-                  key={`${item.item_db_id}-${mode}`}
-                  className="rounded-full border px-2.5 py-1"
-                  style={
-                    capability === "native"
-                      ? styles.modeChipNative
-                      : styles.modeChipFallback
-                  }
-                  onPress={() => onOpenItem(item.item_db_id, mode)}
-                >
-                  <Text
-                    className={`text-[10px] font-semibold ${
-                      capability === "native"
-                        ? "text-text-primary"
-                        : "text-text-secondary"
-                    }`}
-                    numberOfLines={1}
-                  >
-                    {formatModeLabel(mode)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : (
-            <Text className="mt-1 text-xs text-text-muted">
-              No available mode.
-            </Text>
-          )}
         </View>
-      </View>
+      </Pressable>
     </View>
   );
 });
