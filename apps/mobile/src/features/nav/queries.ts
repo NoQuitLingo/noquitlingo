@@ -165,7 +165,7 @@ export async function fetchMobileNavContinueRecords(): Promise<
 }
 
 export async function fetchMobileNavSourceSummary(): Promise<MobileNavSourceSummary> {
-  return sourcesApi.getSourceSummary();
+  return sourcesApi.getSourceSummary({ previewLimit: 12 });
 }
 
 export async function fetchMobileNavCollectionSourceData(

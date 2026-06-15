@@ -163,11 +163,11 @@ function HomeCollectionCardSkeleton({
   return (
     <View
       testID="nav-home-collection-skeleton-card"
-      className="rounded-2xl border px-4 py-4"
-      style={styles.sourceCard}
+      className="border-t border-border-default py-5"
+      style={styles.collectionStrip}
     >
-      <View className="flex-row items-center justify-between">
-        <View className="flex-1 pr-3">
+      <View className="flex-row items-start justify-between gap-3">
+        <View className="flex-1">
           <SkeletonBlock pulse={pulse} height={16} width="56%" />
           <SkeletonBlock
             pulse={pulse}
@@ -181,28 +181,47 @@ function HomeCollectionCardSkeleton({
             width="64%"
             style={styles.tightLineSpacing}
           />
-          <SkeletonBlock
-            pulse={pulse}
-            height={12}
-            width={88}
-            style={styles.metaLine}
-          />
         </View>
-        <View className="h-14 w-[104px] flex-row items-end justify-end">
-          {[0, 1, 2].map((item) => (
-            <Animated.View
-              key={item}
-              style={[
-                styles.miniCover,
-                {
-                  marginLeft: item > 0 ? -12 : 0,
-                  opacity: pulse,
-                  zIndex: 3 - item,
-                },
-              ]}
+        <SkeletonBlock pulse={pulse} height={24} width={88} />
+      </View>
+      <View className="mt-4 flex-row overflow-hidden">
+        {[0, 1, 2].map((item) => (
+          <View key={item} className="mr-3" style={styles.collectionRailCard}>
+            <View
+              className="overflow-hidden rounded-xl border"
+              style={styles.coverCard}
+            >
+              <SkeletonBlock
+                pulse={pulse}
+                height={18}
+                width={52}
+                style={styles.coverTypePill}
+              />
+              <SkeletonBlock
+                pulse={pulse}
+                height={34}
+                width={42}
+                radius={14}
+                style={styles.coverGlyph}
+              />
+            </View>
+            <SkeletonBlock
+              pulse={pulse}
+              height={12}
+              width="86%"
+              style={styles.lineSpacing}
             />
-          ))}
-        </View>
+            <SkeletonBlock
+              pulse={pulse}
+              height={10}
+              width="60%"
+              style={styles.tightLineSpacing}
+            />
+          </View>
+        ))}
+      </View>
+      <View className="absolute right-4 top-[72px] h-9 w-9 items-center justify-center rounded-full border border-border-default">
+        <SkeletonBlock pulse={pulse} height={16} width={16} />
       </View>
       <SkeletonShimmer shimmer={shimmer} travelDistance={420} />
     </View>
@@ -293,22 +312,7 @@ export function NavHomeLoadingSkeleton({
         ))}
       </View>
 
-      <View className="mb-4 mt-7 flex-row items-end justify-between">
-        <View>
-          <Text className="text-text-primary text-lg font-bold">
-            Explore Collections
-          </Text>
-          <SkeletonBlock
-            pulse={pulse}
-            height={11}
-            width={190}
-            style={styles.lineSpacing}
-          />
-        </View>
-        <SkeletonBlock pulse={pulse} height={24} width={82} />
-      </View>
-
-      <View className="gap-2.5">
+      <View className="mt-7 gap-2.5">
         {[0, 1, 2].map((item) => (
           <HomeCollectionCardSkeleton
             key={item}
@@ -419,14 +423,13 @@ const styles = StyleSheet.create({
   heroLine: {
     marginTop: 12,
   },
-  metaLine: {
-    marginTop: 12,
-  },
-  sourceCard: {
+  collectionStrip: {
     position: "relative",
     overflow: "hidden",
-    backgroundColor: rgbaToken("249, 250, 251", 0.94),
-    borderColor: colorTokens.border.subtle,
+    borderColor: colorTokens.border.default,
+  },
+  collectionRailCard: {
+    width: 112,
   },
   sourceGridCard: {
     width: "48%",
@@ -438,11 +441,5 @@ const styles = StyleSheet.create({
     aspectRatio: 2 / 3,
     backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
     borderColor: colorTokens.border.subtle,
-  },
-  miniCover: {
-    width: 40,
-    height: 56,
-    borderRadius: 8,
-    backgroundColor: rgbaToken("107, 114, 128", 0.13),
   },
 });

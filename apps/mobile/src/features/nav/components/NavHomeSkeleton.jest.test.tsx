@@ -27,7 +27,7 @@ describe("NavHomeSkeleton", () => {
     expect(text).toContain("Loading home dashboard");
     expect(copy).not.toContain("Loading home dashboard");
     expect(text).toContain("Continue Learning");
-    expect(text).toContain("Explore Collections");
+    expect(text).not.toContain("Explore Collections");
   });
 
   it("renders animated shimmer overlays on the full mobile home skeleton", () => {
@@ -95,10 +95,15 @@ describe("NavHomeSkeleton", () => {
 
   it("keeps home collection placeholders visually separate from source grid placeholders", () => {
     const view = render(<NavHomeCollectionLoadingSkeleton />);
+    const collectionPlaceholders = view.UNSAFE_getAllByProps({
+      testID: "nav-home-collection-skeleton-card",
+    });
 
-    expect(
-      view.UNSAFE_getAllByProps({ testID: "nav-home-collection-skeleton-card" }),
-    ).not.toHaveLength(0);
+    expect(collectionPlaceholders).not.toHaveLength(0);
+    expect(collectionPlaceholders[0].props.className).toContain("border-t");
+    expect(collectionPlaceholders[0].props.className).not.toContain(
+      "rounded-2xl",
+    );
     expect(
       view.UNSAFE_queryAllByProps({ testID: "nav-source-grid-skeleton-card" }),
     ).toHaveLength(0);

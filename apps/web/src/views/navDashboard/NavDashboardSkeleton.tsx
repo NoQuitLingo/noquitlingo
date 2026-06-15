@@ -113,15 +113,6 @@ export function NavDashboardLoadingSkeleton() {
       </section>
 
       <section data-skeleton-section="collections">
-        <div className="mb-4 flex items-center justify-between gap-4 sm:mb-5">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight text-text-primary sm:text-xl">
-              Explore Collections
-            </h2>
-            <SkeletonBlock className="mt-2 h-3 w-56 max-w-full" />
-          </div>
-          <SkeletonBlock className="h-7 w-28" />
-        </div>
         <NavCollectionsLoadingSkeleton />
       </section>
     </main>

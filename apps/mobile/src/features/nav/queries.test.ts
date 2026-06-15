@@ -82,7 +82,7 @@ describe("mobile nav query keys", () => {
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
-  it("fetches source summary without waiting for full source-card requests", async () => {
+  it("fetches source summary with enough previews for home collection strips", async () => {
     const fetchSummary = (
       navQueries as {
         fetchMobileNavSourceSummary?: () => Promise<unknown>;
@@ -105,6 +105,9 @@ describe("mobile nav query keys", () => {
 
     await expect(fetchSummary!()).resolves.toBe(summary);
     expect(apiMocks.sourcesApi.getSourceSummary).toHaveBeenCalledTimes(1);
+    expect(apiMocks.sourcesApi.getSourceSummary).toHaveBeenCalledWith({
+      previewLimit: 12,
+    });
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 

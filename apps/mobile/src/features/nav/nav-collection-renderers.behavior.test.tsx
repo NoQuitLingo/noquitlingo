@@ -33,8 +33,37 @@ vi.hoisted(() => {
 const sourceSummary = {
   schema_version: "1.0",
   collections: {
-    reading: { count: 1, previews: [] },
-    podcast: { count: 1, previews: [] },
+    reading: {
+      count: 2,
+      previews: [
+        {
+          id: "epub:901:book-one",
+          source_type: "epub",
+          item_id: "book-one",
+          title: "Book One",
+          subtitle: "Local EPUB Library",
+        },
+        {
+          id: "epub:902:book-two",
+          source_type: "epub",
+          item_id: "book-two",
+          title: "Book Two",
+          subtitle: "Local EPUB Library",
+        },
+      ],
+    },
+    podcast: {
+      count: 1,
+      previews: [
+        {
+          id: "podcast:feed:daily-english",
+          source_type: "podcast",
+          item_id: "daily-english",
+          title: "Daily English",
+          subtitle: "Podcast Library",
+        },
+      ],
+    },
     audiobook: { count: 1, previews: [] },
     "visual-reading": { count: 1, previews: [] },
   },
@@ -42,9 +71,8 @@ const sourceSummary = {
 
 vi.mock("react-native", async () => {
   const React = await import("react");
-  const { createReactNativeMock } = await import(
-    "../../test/reactNativeTestingMocks"
-  );
+  const { createReactNativeMock } =
+    await import("../../test/reactNativeTestingMocks");
   const base = createReactNativeMock(React);
 
   return {
@@ -67,10 +95,22 @@ vi.mock("react-native", async () => {
 
 vi.mock("react-native-safe-area-context", async () => {
   const React = await import("react");
-  const { createSafeAreaContextMock } = await import(
-    "../../test/reactNativeTestingMocks"
-  );
+  const { createSafeAreaContextMock } =
+    await import("../../test/reactNativeTestingMocks");
   return createSafeAreaContextMock(React);
+});
+
+vi.mock("react-native-svg", async () => {
+  const React = await import("react");
+  const { createReactNativeMock } =
+    await import("../../test/reactNativeTestingMocks");
+  const base = createReactNativeMock(React);
+
+  return {
+    __esModule: true,
+    default: base.View,
+    Circle: base.View,
+  };
 });
 
 vi.mock("expo-router", () => ({
@@ -109,6 +149,7 @@ vi.mock("@lumoralingo/store", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  canOpenSentenceStudySourceMode: () => false,
   hasSentenceStudyCapableUnits: () => false,
   pickRandomPreviewSources: <T,>(items: T[], count: number) =>
     items.slice(0, count),
@@ -150,7 +191,8 @@ vi.mock("./queries", () => ({
     collectionId: string | null,
   ) => ({
     data:
-      collectionId === "visual-reading" && navScreenMocks.visualReadingDataEnabled
+      collectionId === "visual-reading" &&
+      navScreenMocks.visualReadingDataEnabled
         ? {
             subscriptions: [],
             downloads: [],
@@ -174,7 +216,10 @@ vi.mock("./queries", () => ({
     error: null,
     isLoading:
       Boolean(collectionId) &&
-      !(collectionId === "visual-reading" && navScreenMocks.visualReadingDataEnabled),
+      !(
+        collectionId === "visual-reading" &&
+        navScreenMocks.visualReadingDataEnabled
+      ),
     refetch: navScreenMocks.refetch,
   }),
 }));
@@ -187,10 +232,13 @@ vi.mock("lucide-react-native", () => {
     ArrowRight: Icon,
     BookOpen: Icon,
     Compass: Icon,
+    Download: Icon,
     Headphones: Icon,
+    ListMusic: Icon,
     MoreHorizontal: Icon,
     Radio: Icon,
     ScanText: Icon,
+    Search: Icon,
     Subtitles: Icon,
     Target: Icon,
   };
@@ -237,6 +285,50 @@ describe("mobile nav collection renderers", () => {
     });
   };
 
+  const getHomeCollectionPanGesture = (collectionId: string) => {
+    const rail = screen.getByTestId(
+      `mobile-home-collection-rail-${collectionId}`,
+    );
+    return rail.props.gesture.__gestures.find(
+      (candidate: { __type?: string }) => candidate.__type === "Pan",
+    );
+  };
+
+  const getAnimatedAffordanceStyle = (collectionId: string) => {
+    const affordance = screen.getByTestId(
+      `mobile-home-collection-pull-affordance-${collectionId}`,
+    );
+    const animatedStyle = affordance.props.style.find(
+      (item: { __animatedStyleFactory?: () => Record<string, unknown> }) =>
+        typeof item?.__animatedStyleFactory === "function",
+    );
+    return animatedStyle.__animatedStyleFactory();
+  };
+
+  const getAnimatedProgressProps = (collectionId: string) => {
+    const progressRing = screen.getByTestId(
+      `mobile-home-collection-pull-progress-ring-${collectionId}`,
+    );
+    return progressRing.props.animatedProps.__animatedPropsFactory();
+  };
+
+  const findAncestorWidth = (
+    node: ReturnType<typeof screen.getByLabelText>,
+  ): number | undefined => {
+    let current: typeof node | null = node;
+    while (current) {
+      const styles = Array.isArray(current.props.style)
+        ? current.props.style
+        : [current.props.style];
+      const width = styles.find(
+        (item) => item && typeof item.width === "number",
+      )?.width;
+      if (typeof width === "number") return width;
+      current = current.parent;
+    }
+    return undefined;
+  };
+
   it.each([
     ["Reading Sources", "Loading reading sources"],
     ["Audiobook Sources", "Loading audiobook sources"],
@@ -254,7 +346,9 @@ describe("mobile nav collection renderers", () => {
     expect(
       screen.getAllByTestId("nav-source-grid-skeleton-card").length,
     ).toBeGreaterThan(0);
-    expect(screen.queryByTestId("nav-home-collection-skeleton-card")).toBeNull();
+    expect(
+      screen.queryByTestId("nav-home-collection-skeleton-card"),
+    ).toBeNull();
   });
 
   it("opens the Reading Sources collection from the route parameter", async () => {
@@ -282,8 +376,231 @@ describe("mobile nav collection renderers", () => {
     });
     expect(screen.queryByLabelText("Loading reading sources")).toBeNull();
     expect(screen.queryByLabelText("Loading audiobook sources")).toBeNull();
-    expect(screen.queryByLabelText("Loading visual reading sources")).toBeNull();
+    expect(
+      screen.queryByLabelText("Loading visual reading sources"),
+    ).toBeNull();
     expect(screen.queryByLabelText("Loading source collections")).toBeNull();
+  });
+
+  it("renders home collection strips with preview source cards", async () => {
+    await renderNavScreen();
+
+    expect(screen.queryByText("Explore Collections")).toBeNull();
+    expect(screen.getByText("Reading Sources")).toBeTruthy();
+    expect(screen.getByText("2 sources")).toBeTruthy();
+    expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Book Two").length).toBeGreaterThan(0);
+    const readingStrip = screen.getByTestId(
+      "mobile-home-collection-strip-reading",
+    );
+    expect(readingStrip).toBeTruthy();
+    expect(readingStrip.props.className).not.toContain("rounded-2xl");
+    expect(readingStrip.props.className).toContain("border-t");
+    expect(
+      screen.getByTestId("mobile-home-collection-header-reading").props
+        .className ?? "",
+    ).not.toContain("px-4");
+    expect(
+      screen.getByTestId("mobile-home-collection-rail-reading").props
+        .contentContainerStyle,
+    ).toEqual(expect.objectContaining({ paddingLeft: 0 }));
+    expect(findAncestorWidth(screen.getByLabelText("Open Book One"))).toBe(112);
+    expect(
+      screen.getByTestId("mobile-home-collection-strip-podcast").props
+        .className,
+    ).toContain("border-t");
+    expect(
+      screen.getByTestId("mobile-home-collection-hub-hints-podcast"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId("mobile-home-collection-hub-hints-reading"),
+    ).toBeNull();
+  });
+
+  it("enters a collection when a home strip is pulled past the right edge and released", async () => {
+    await renderNavScreen();
+
+    const rail = screen.getByTestId("mobile-home-collection-rail-reading");
+    const panGesture = getHomeCollectionPanGesture("reading");
+    panGesture.__handlers.onBegin();
+    fireEvent.scroll(rail, {
+      nativeEvent: {
+        contentOffset: { x: 120, y: 0 },
+        contentSize: { width: 520, height: 180 },
+        layoutMeasurement: { width: 300, height: 180 },
+      },
+    });
+    await act(async () => {
+      panGesture.__handlers.onUpdate({ translationX: -120, translationY: 4 });
+    });
+    expect(getAnimatedAffordanceStyle("reading")).toEqual(
+      expect.objectContaining({ opacity: 0 }),
+    );
+
+    fireEvent.scroll(rail, {
+      nativeEvent: {
+        contentOffset: { x: 220, y: 0 },
+        contentSize: { width: 520, height: 180 },
+        layoutMeasurement: { width: 300, height: 180 },
+      },
+    });
+    await act(async () => {
+      panGesture.__handlers.onUpdate({ translationX: -120, translationY: 4 });
+    });
+    expect(getAnimatedAffordanceStyle("reading")).toEqual(
+      expect.objectContaining({ opacity: 0 }),
+    );
+    await act(async () => {
+      panGesture.__handlers.onUpdate({ translationX: -240, translationY: 4 });
+    });
+    expect(getAnimatedAffordanceStyle("reading")).toEqual(
+      expect.objectContaining({ opacity: 1 }),
+    );
+
+    await act(async () => {
+      panGesture.__handlers.onEnd({}, true);
+      await flushNavScreenMount();
+    });
+
+    expect(screen.getByLabelText("Loading reading sources")).toBeTruthy();
+    expect(screen.queryByText("Explore Collections")).toBeNull();
+  });
+
+  it("drives home strip pull feedback from the native gesture handler pan", async () => {
+    await renderNavScreen();
+
+    const rail = screen.getByTestId("mobile-home-collection-rail-reading");
+    fireEvent.scroll(rail, {
+      nativeEvent: {
+        contentOffset: { x: 220, y: 0 },
+        contentSize: { width: 520, height: 180 },
+        layoutMeasurement: { width: 300, height: 180 },
+      },
+    });
+
+    const panGesture = getHomeCollectionPanGesture("reading");
+    expect(panGesture).toBeTruthy();
+    panGesture.__handlers.onBegin();
+
+    await act(async () => {
+      panGesture.__handlers.onUpdate({ translationX: -56, translationY: 4 });
+    });
+
+    expect(getAnimatedAffordanceStyle("reading")).toEqual(
+      expect.objectContaining({
+        opacity: expect.closeTo(0.71, 2),
+        transform: expect.arrayContaining([
+          expect.objectContaining({ scale: expect.closeTo(0.99, 2) }),
+        ]),
+      }),
+    );
+    expect(getAnimatedProgressProps("reading")).toEqual(
+      expect.objectContaining({
+        strokeDashoffset: expect.closeTo(53.7, 1),
+      }),
+    );
+    const progressRing = screen.getByTestId(
+      "mobile-home-collection-pull-progress-ring-reading",
+    );
+    expect(progressRing.props.stroke).toBe(colorTokens.action.primaryBg);
+    const affordance = screen.getByTestId(
+      "mobile-home-collection-pull-affordance-reading",
+    );
+    expect(affordance.props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ height: 46, width: 46 }),
+      ]),
+    );
+
+    await act(async () => {
+      panGesture.__handlers.onUpdate({ translationX: -120, translationY: 4 });
+    });
+
+    expect(getAnimatedAffordanceStyle("reading")).toEqual(
+      expect.objectContaining({
+        opacity: 1,
+        transform: expect.arrayContaining([
+          expect.objectContaining({ scale: expect.closeTo(1.04, 2) }),
+        ]),
+      }),
+    );
+    expect(getAnimatedProgressProps("reading")).toEqual(
+      expect.objectContaining({
+        strokeDashoffset: 0,
+      }),
+    );
+
+    await act(async () => {
+      panGesture.__handlers.onEnd({}, true);
+      await flushNavScreenMount();
+    });
+
+    expect(screen.getByLabelText("Loading reading sources")).toBeTruthy();
+  });
+
+  it("enters a short home strip without requiring a prior end scroll event", async () => {
+    await renderNavScreen();
+
+    const rail = screen.getByTestId("mobile-home-collection-rail-reading");
+    const panGesture = getHomeCollectionPanGesture("reading");
+    rail.props.onLayout({ nativeEvent: { layout: { width: 300 } } });
+    rail.props.onContentSizeChange(240, 180);
+    panGesture.__handlers.onBegin();
+
+    await act(async () => {
+      panGesture.__handlers.onUpdate({ translationX: -120, translationY: 4 });
+    });
+    expect(getAnimatedAffordanceStyle("reading")).toEqual(
+      expect.objectContaining({ opacity: 1 }),
+    );
+
+    await act(async () => {
+      panGesture.__handlers.onEnd({}, true);
+      await flushNavScreenMount();
+    });
+
+    expect(screen.getByLabelText("Loading reading sources")).toBeTruthy();
+  });
+
+  it("cancels a ready home strip pull when the responder terminates", async () => {
+    await renderNavScreen();
+
+    const rail = screen.getByTestId("mobile-home-collection-rail-reading");
+    const panGesture = getHomeCollectionPanGesture("reading");
+    fireEvent.scroll(rail, {
+      nativeEvent: {
+        contentOffset: { x: 220, y: 0 },
+        contentSize: { width: 520, height: 180 },
+        layoutMeasurement: { width: 300, height: 180 },
+      },
+    });
+    panGesture.__handlers.onBegin();
+    await act(async () => {
+      panGesture.__handlers.onUpdate({ translationX: -120, translationY: 4 });
+    });
+
+    await act(async () => {
+      panGesture.__handlers.onEnd({}, false);
+      panGesture.__handlers.onFinalize();
+      await flushNavScreenMount();
+    });
+
+    expect(screen.queryByLabelText("Loading reading sources")).toBeNull();
+    expect(
+      screen.getByTestId("mobile-home-collection-strip-reading"),
+    ).toBeTruthy();
+  });
+
+  it("opens a preview source from a home collection strip", async () => {
+    await renderNavScreen();
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Open Book One"));
+      await flushNavScreenMount();
+    });
+
+    expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Explore Collections")).toBeNull();
   });
 
   it("starts a comic OCR batch scan from the Visual Reading collection card action", async () => {

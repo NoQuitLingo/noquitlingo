@@ -4,10 +4,17 @@ import { FlatList, Image, ScrollView, Text, View } from "react-native";
 export const useSharedValue = <T,>(initialValue: T) =>
   useRef({ value: initialValue }).current;
 
-export const useAnimatedStyle = (factory: () => Record<string, unknown>) =>
-  factory();
+export const useAnimatedStyle = (factory: () => Record<string, unknown>) => ({
+  ...factory(),
+  __animatedStyleFactory: factory,
+});
 
 export const useAnimatedReaction = () => undefined;
+
+export const useAnimatedProps = (factory: () => Record<string, unknown>) => ({
+  ...factory(),
+  __animatedPropsFactory: factory,
+});
 
 export const withTiming = <T,>(
   toValue: T,

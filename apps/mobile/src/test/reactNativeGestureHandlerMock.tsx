@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, type ReactNode } from "react";
 
 type GestureHandler = (...args: unknown[]) => unknown;
 type GestureCall = { method: string; args: unknown[] };
@@ -36,6 +36,7 @@ const CHAINABLE_METHODS = [
   "simultaneousWithExternalGesture",
   "withRef",
   "withTestId",
+  "runOnJS",
 ];
 
 const createGestureMock = (type: string, gestures?: unknown[]): ChainableGestureMock => {
@@ -70,11 +71,15 @@ export const Gesture = {
 };
 
 export function GestureDetector({
+  gesture,
   children,
 }: {
   gesture?: unknown;
   children: ReactNode;
 }) {
+  if (isValidElement(children)) {
+    return cloneElement(children, { gesture } as Record<string, unknown>);
+  }
   return <>{children}</>;
 }
 
