@@ -64,6 +64,8 @@ interface ReadingVirtualizedRendererProps {
   reserveReviewChromeSpace?: boolean;
 }
 
+const EMPTY_COLLOCATIONS: Collocation[] = [];
+
 const clampSentenceIndex = (value: number | undefined): number => {
   if (!Number.isFinite(value)) {
     return 0;
@@ -453,7 +455,7 @@ const ReadingVirtualizedRenderer = forwardRef<
         <div className="mb-4" onClick={handleClick}>
           {node.sentences.map((sentence, sentenceOffset) => {
             const sentenceIndex = node.sentenceStartIndex + sentenceOffset;
-            const collocations = getCollocations?.(sentence) || [];
+            const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
             return (
               <span
                 key={`s-${sentenceIndex}`}

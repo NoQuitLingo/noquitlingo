@@ -313,6 +313,7 @@ function ReadingScreen() {
     enabled: !!article,
     prefetchAhead: 24,
     publishBatchSize: 5,
+    publishCacheVersion: false,
     publishLoading: false,
   });
   const readingSentenceStudySourceId = useMemo(

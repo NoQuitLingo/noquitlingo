@@ -54,6 +54,8 @@ interface SentenceItem {
   text: string;
 }
 
+const EMPTY_COLLOCATIONS: Collocation[] = [];
+
 interface ReadingArticle extends ContentBundle {
   id: string;
   title: string;
@@ -864,7 +866,7 @@ const ReaderView = ({
                 {paragraphSentences.map((sentence, sentIdx) => {
                   const globalIdx = startIdx + sentIdx;
                   // Get collocations for this sentence (if loaded)
-                  const collocations = getCollocations?.(sentence) || [];
+                  const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
                   return (
                     <span
                       key={`s-${globalIdx}`}

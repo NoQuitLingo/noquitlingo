@@ -786,18 +786,31 @@ export const NativeSentence = React.memo(function NativeSentence({
     ],
   );
 
-  const spans = lightweight
-    ? []
-    : buildNativeSentenceTokenSpans({
-        text,
-        showHighlights,
-        highlightSet,
-        studyWordSet: effectiveStudyWordSet,
-        studyPhraseSet: effectiveStudyPhraseSet,
-        knownWords,
-        collocations,
-        preserveWordBoundaries: true,
-      });
+  const spans = React.useMemo(
+    () =>
+      lightweight
+        ? []
+        : buildNativeSentenceTokenSpans({
+            text,
+            showHighlights,
+            highlightSet,
+            studyWordSet: effectiveStudyWordSet,
+            studyPhraseSet: effectiveStudyPhraseSet,
+            knownWords,
+            collocations,
+            preserveWordBoundaries: true,
+          }),
+    [
+      collocations,
+      effectiveStudyPhraseSet,
+      effectiveStudyWordSet,
+      highlightSet,
+      knownWords,
+      lightweight,
+      showHighlights,
+      text,
+    ],
+  );
 
   const sentenceBody = lightweight ? (
     <Text style={sentenceTextStyle}>{text}</Text>

@@ -167,7 +167,7 @@ describe("NativePageReadingRenderer", () => {
     expect(image.props.style).toMatchObject({ aspectRatio: 1200 / 1800 });
   });
 
-  it("uses a portrait page fallback before remote image dimensions load", () => {
+  it("uses a portrait page fallback without probing remote image dimensions", () => {
     const nodes: NativeReadingNode[] = [
       {
         kind: "image",
@@ -187,7 +187,7 @@ describe("NativePageReadingRenderer", () => {
 
     const image = screen.UNSAFE_getByType("Image" as any);
     expect(image.props.style).toMatchObject({ aspectRatio: 2 / 3 });
-    expect(mockImageGetSize).toHaveBeenCalledOnce();
+    expect(mockImageGetSize).not.toHaveBeenCalled();
   });
 
   it("shows a clear empty state when no image pages are available", () => {

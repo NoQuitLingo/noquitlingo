@@ -26,6 +26,8 @@ export interface UseCollocationLoaderOptions {
   publishLoading?: boolean;
   /** Number of loaded sentences to publish per render update. */
   publishBatchSize?: number;
+  /** Publish broad hook cache-version updates. Disable when using collocationStore subscriptions. */
+  publishCacheVersion?: boolean;
 }
 
 /**
@@ -126,6 +128,7 @@ export function useCollocationLoader(
     enabled = true,
     publishLoading = true,
     publishBatchSize,
+    publishCacheVersion = true,
   } = options;
 
   // In-memory cache (persists across re-renders)
@@ -299,7 +302,9 @@ export function useCollocationLoader(
                 .map(({ sentence }) => hashSentence(sentence)),
             );
 
-            setVersion((v) => v + 1);
+            if (publishCacheVersion) {
+              setVersion((v) => v + 1);
+            }
 
             if (publishIndex + normalizedPublishBatchSize < publishItems.length) {
               await waitForNextFrame();
@@ -316,7 +321,13 @@ export function useCollocationLoader(
         }
       }
     },
-    [enabled, publishBatchSize, publishLoading, publishSentenceUpdates],
+    [
+      enabled,
+      publishBatchSize,
+      publishCacheVersion,
+      publishLoading,
+      publishSentenceUpdates,
+    ],
   );
 
   const collocationStore = useMemo<CollocationStore>(

@@ -563,6 +563,7 @@ export const NativePageReadingRenderer = forwardRef<
             node={item}
             imageUrl={imageUrl}
             fallbackAspectRatio={2 / 3}
+            resolveMissingDimensions={false}
             onPressImage={onImagePress}
           />
         </View>

@@ -11,6 +11,7 @@ import { SentenceBlock, ImageBlock, HeadingBlock } from "../shared";
 import { sliceBlocksForVisibleCount } from "./textProgressive";
 import { buildContentAssetUrl } from "../../../utils/mediaUrl";
 import { resolveReadingClickAction } from "../../reading/clickDelegation";
+import type { Collocation } from "../types";
 
 type LegacySentenceItem = string | { text?: string };
 type LegacyContentBundle = ContentBundle & {
@@ -18,6 +19,7 @@ type LegacyContentBundle = ContentBundle & {
 };
 
 const BATCH_SIZE = 20;
+const EMPTY_COLLOCATIONS: Collocation[] = [];
 
 /**
  * 文本内容渲染器
@@ -233,7 +235,7 @@ function TextContentRendererComponent({
                 {paragraphSentences.map((sentence, sentIdx) => {
                   const globalIdx = startIdx + sentIdx;
                   // Get collocations for this sentence via callback
-                  const collocations = getCollocations?.(sentence) || [];
+                  const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
                   return (
                     <span
                       key={`s-${globalIdx}`}
@@ -283,7 +285,7 @@ function TextContentRendererComponent({
               typeof sentenceObj === "string"
                 ? sentenceObj
                 : sentenceObj.text || "";
-            const collocations = getCollocations?.(text) || [];
+            const collocations = getCollocations?.(text) || EMPTY_COLLOCATIONS;
             return (
               <span key={`s-${sentIdx}`} data-sentence-idx={sentIdx}>
                 <SentenceBlock

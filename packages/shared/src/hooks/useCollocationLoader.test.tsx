@@ -38,10 +38,16 @@ afterAll(() => {
 
 function HookHarness({
   onValue,
+  publishCacheVersion,
 }: {
   onValue: (value: UseCollocationLoaderReturn) => void;
+  publishCacheVersion?: boolean;
 }) {
-  const value = useCollocationLoader({ enabled: true, prefetchAhead: 5 });
+  const value = useCollocationLoader({
+    enabled: true,
+    prefetchAhead: 5,
+    publishCacheVersion,
+  });
   onValue(value);
   return null;
 }
@@ -73,5 +79,53 @@ describe("useCollocationLoader", () => {
     expect(apiMocks.prefetchCollocations).toHaveBeenCalledWith([
       "Fresh upcoming sentence.",
     ]);
+  });
+
+  it("can publish sentence store updates without bumping the hook cache version", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentence = "This sentence has a useful collocation.";
+    const listener = vi.fn();
+    apiMocks.detectCollocationsBatch.mockResolvedValue({
+      results: {
+        [sentence]: [
+          {
+            text: "useful collocation",
+            start_word_idx: 4,
+            end_word_idx: 5,
+          },
+        ],
+      },
+    });
+
+    act(() => {
+      create(
+        <HookHarness
+          publishCacheVersion={false}
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    const initialCacheVersion = loader.cacheVersion;
+    const unsubscribe = loader.collocationStore.subscribeSentences(
+      [sentence],
+      listener,
+    );
+
+    await act(async () => {
+      await loader.loadCollocations([sentence]);
+    });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(loader.collocationStore.getCollocations(sentence)).toEqual([
+      {
+        text: "useful collocation",
+        start_word_idx: 4,
+        end_word_idx: 5,
+      },
+    ]);
+    expect(loader.cacheVersion).toBe(initialCacheVersion);
+
+    unsubscribe();
   });
 });
