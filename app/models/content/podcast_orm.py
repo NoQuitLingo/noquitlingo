@@ -350,7 +350,15 @@ class PodcastListeningSession(Base):
     """
 
     __tablename__ = "podcast_listening_sessions"
-    __table_args__ = (Index("idx_pls_user_started", "user_id", "started_at"),)
+    __table_args__ = (
+        Index("idx_pls_user_started", "user_id", "started_at"),
+        Index(
+            "uq_pls_user_session_token_hash",
+            "user_id",
+            "session_token_hash",
+            unique=True,
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, index=True)

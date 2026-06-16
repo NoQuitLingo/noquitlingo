@@ -322,6 +322,21 @@ export interface PodcastProgressRepairPayload {
   expected: PodcastProgressRepairExpectedState;
 }
 
+export interface NativeListeningCatchupPayload {
+  idempotency_key: string;
+  from_position_seconds: number;
+  to_position_seconds: number;
+  occurred_at: number;
+  playback_rate?: number;
+  listening_mode?: ListeningMode;
+}
+
+export interface NativeListeningCatchupResponse {
+  accepted: boolean;
+  applied_delta_seconds: number;
+  equivalent: boolean;
+}
+
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
   feed: {
@@ -662,6 +677,21 @@ export const podcastApi = {
       progress_update_policy: "repair_if_unchanged",
       expected: payload.expected,
     }) as Promise<PositionSyncResponse>;
+  },
+
+  async recordNativeListeningCatchup(
+    episodeId: number,
+    payload: NativeListeningCatchupPayload,
+  ) {
+    return apiPost(`/api/podcast/episode/${episodeId}/listening/native-catchup`, {
+      sync_kind: "native_listening_catchup",
+      idempotency_key: payload.idempotency_key,
+      from_position_seconds: payload.from_position_seconds,
+      to_position_seconds: payload.to_position_seconds,
+      occurred_at: payload.occurred_at,
+      playback_rate: payload.playback_rate ?? 1,
+      listening_mode: payload.listening_mode ?? "normal",
+    }) as Promise<NativeListeningCatchupResponse>;
   },
 
   // Session Management

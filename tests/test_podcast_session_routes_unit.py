@@ -3,9 +3,11 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.api.routers.content_interfaces import podcast_session_routes as router
 from app.models.content.podcast_schemas import (
+    NativeListeningCatchupRequest,
     PodcastCompletionSyncRequest,
     PodcastProgressRepairRequest,
     PositionSyncRequest,
@@ -220,3 +222,81 @@ async def test_typed_position_sync_endpoints(monkeypatch):
         "position_seconds": 5.0,
         "is_finished": False,
     }
+
+
+@pytest.mark.asyncio
+async def test_native_listening_catchup_route(monkeypatch):
+    captured = {}
+
+    async def fake_catchup(db, **kwargs):
+        captured.update(kwargs)
+        return {
+            "accepted": True,
+            "applied_delta_seconds": 40,
+            "equivalent": False,
+        }
+
+    monkeypatch.setattr(
+        router.podcast_service,
+        "record_native_listening_catchup",
+        fake_catchup,
+    )
+
+    result = await router.record_native_listening_catchup(
+        9,
+        NativeListeningCatchupRequest(
+            sync_kind="native_listening_catchup",
+            idempotency_key="scope:run-1:progress:12",
+            from_position_seconds=20,
+            to_position_seconds=70,
+            occurred_at=1780653600000,
+            playback_rate=1.25,
+            listening_mode="normal",
+        ),
+        user_id="u1",
+        db=object(),
+    )
+
+    assert result.accepted is True
+    assert result.applied_delta_seconds == 40
+    assert captured == {
+        "user_id": "u1",
+        "episode_id": 9,
+        "idempotency_key": "scope:run-1:progress:12",
+        "from_position_seconds": 20.0,
+        "to_position_seconds": 70.0,
+        "occurred_at": datetime.fromtimestamp(1780653600000 / 1000, tz=UTC),
+        "playback_rate": 1.25,
+        "listening_mode": "normal",
+    }
+
+
+def test_native_listening_catchup_request_rejects_non_finite_timestamp():
+    with pytest.raises(ValidationError):
+        NativeListeningCatchupRequest(
+            idempotency_key="bad-time",
+            from_position_seconds=0,
+            to_position_seconds=10,
+            occurred_at=float("inf"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_native_listening_catchup_route_rejects_impossible_timestamp():
+    with pytest.raises(HTTPException) as exc_info:
+        await router.record_native_listening_catchup(
+            9,
+            NativeListeningCatchupRequest.model_construct(
+                sync_kind="native_listening_catchup",
+                idempotency_key="bad-time",
+                from_position_seconds=0,
+                to_position_seconds=10,
+                occurred_at=10**30,
+                playback_rate=1,
+                listening_mode="normal",
+            ),
+            user_id="u1",
+            db=object(),
+        )
+
+    assert exc_info.value.status_code == 400

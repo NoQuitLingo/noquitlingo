@@ -1392,6 +1392,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/episode/{episode_id}/listening/native-catchup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Native Listening Catchup */
+        post: operations["record_native_listening_catchup_api_podcast_episode__episode_id__listening_native_catchup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/episode/{episode_id}/position/sync": {
         parameters: {
             query?: never;
@@ -3024,12 +3041,9 @@ export interface paths {
         };
         /**
          * Get Difficult Words
-         * @description Get a list of words/phrases the user has struggled with.
-         *     Combines:
-         *     1. Active Review Items (where difficulty_type='vocabulary' or 'both')
-         *     2. WordProficiency entries with high difficulty score or 'learning' status
+         * @description Compatibility wrapper for legacy clients that expect `{ words: string[] }`.
          *
-         *     Excludes words marked as 'mastered' in WordProficiency.
+         *     Canonical unfamiliar-item aggregation lives in `fetch_unfamiliar_items`.
          */
         get: operations["get_difficult_words_api_vocabulary_difficult_words_get"];
         put?: never;
@@ -6308,6 +6322,43 @@ export interface components {
          * @enum {string}
          */
         ModeCapabilityState: "native" | "derivable" | "unsupported";
+        /** NativeListeningCatchupRequest */
+        NativeListeningCatchupRequest: {
+            /**
+             * Sync Kind
+             * @default native_listening_catchup
+             * @constant
+             */
+            sync_kind: "native_listening_catchup";
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** From Position Seconds */
+            from_position_seconds: number;
+            /** To Position Seconds */
+            to_position_seconds: number;
+            /** Occurred At */
+            occurred_at: number;
+            /**
+             * Playback Rate
+             * @default 1
+             */
+            playback_rate: number;
+            /**
+             * Listening Mode
+             * @default normal
+             * @enum {string}
+             */
+            listening_mode: "normal" | "intensive";
+        };
+        /** NativeListeningCatchupResponse */
+        NativeListeningCatchupResponse: {
+            /** Accepted */
+            accepted: boolean;
+            /** Applied Delta Seconds */
+            applied_delta_seconds: number;
+            /** Equivalent */
+            equivalent: boolean;
+        };
         /** OPMLImportResult */
         OPMLImportResult: {
             /** Total */
@@ -10816,6 +10867,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PodcastPositionSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_native_listening_catchup_api_podcast_episode__episode_id__listening_native_catchup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeListeningCatchupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeListeningCatchupResponse"];
                 };
             };
             /** @description Validation Error */

@@ -528,7 +528,7 @@ export function useAudioPlayer(
       if (loopMode === "segment") {
         const nextSegmentIndex = findActiveSegmentIndex(
           clampedTime,
-          segments,
+          activeSegmentLookup,
           SEGMENT_SYNC_TOLERANCE_SECONDS,
         );
         if (nextSegmentIndex >= 0) {
@@ -536,7 +536,7 @@ export function useAudioPlayer(
         }
       }
     },
-    [loopMode, segments],
+    [activeSegmentLookup, loopMode],
   );
 
   const seekToSegment = useCallback(
@@ -579,7 +579,7 @@ export function useAudioPlayer(
           ? activeSegmentIndex
           : findActiveSegmentIndex(
               currentTime,
-              segments,
+              activeSegmentLookup,
               SEGMENT_SYNC_TOLERANCE_SECONDS,
             );
       if (currentIndex >= 0) {
@@ -587,7 +587,7 @@ export function useAudioPlayer(
       }
       return "segment";
     });
-  }, [activeSegmentIndex, currentTime, segments]);
+  }, [activeSegmentIndex, activeSegmentLookup, currentTime]);
 
   const setABStart = useCallback(() => {
     setLoopStart(currentTime);

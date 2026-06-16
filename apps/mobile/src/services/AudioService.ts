@@ -2500,8 +2500,8 @@ class AudioService {
         acks.push(this.toMedia3NativeProgressAck(snapshot.completion));
       }
 
-      const progressSynced = completionSynced
-        ? Boolean(snapshot.progress)
+      const progressSynced = snapshot.completion
+        ? completionSynced && Boolean(snapshot.progress)
         : await this.syncMedia3NativeProgressSnapshot(snapshot, syncScopeId);
       if (progressSynced && snapshot.progress) {
         acks.push(this.toMedia3NativeProgressAck(snapshot.progress));
@@ -2543,6 +2543,22 @@ class AudioService {
         positionSeconds,
         completion.episodeId,
       );
+      const playbackRate = this.safeNativeFactPlaybackRate(completion.playbackRate);
+      const preflight = await podcastApi.getPositionPreflight(completion.episodeId);
+      const catchupSynced = await this.recordNativeListeningCatchup(
+        completion,
+        preflight.position_seconds,
+        positionSeconds,
+        completion.completedAtMs,
+        playbackRate,
+        {
+          durationSeconds,
+          isFinished: true,
+          isPlaying: false,
+        },
+      );
+      if (!catchupSynced) return false;
+
       const response = await podcastApi.syncCompletionPosition(completion.episodeId, {
         position_seconds: positionSeconds,
         duration_seconds: durationSeconds,
@@ -2552,7 +2568,7 @@ class AudioService {
         ),
         device_id: await this.getDeviceId(),
         device_type: "android",
-        playback_rate: this.safeNativeFactPlaybackRate(completion.playbackRate),
+        playback_rate: playbackRate,
       });
       if (!this.isDurableCompletionSyncProof(response)) return false;
 
@@ -2596,6 +2612,21 @@ class AudioService {
         positionSeconds,
         progress.episodeId,
       );
+      const playbackRate = this.safeNativeFactPlaybackRate(progress.playbackRate);
+      const catchupSynced = await this.recordNativeListeningCatchup(
+        progress,
+        preflight.position_seconds,
+        positionSeconds,
+        progress.updatedAtMs,
+        playbackRate,
+        {
+          durationSeconds,
+          isFinished: false,
+          isPlaying: progress.isPlaying,
+        },
+      );
+      if (!catchupSynced) return false;
+
       const response = await podcastApi.repairPositionConditional(
         progress.episodeId,
         {
@@ -2603,7 +2634,7 @@ class AudioService {
           duration_seconds: durationSeconds,
           device_id: await this.getDeviceId(),
           device_type: "android",
-          playback_rate: this.safeNativeFactPlaybackRate(progress.playbackRate),
+          playback_rate: playbackRate,
           expected,
         },
       );
@@ -2621,6 +2652,84 @@ class AudioService {
       );
       return false;
     }
+  }
+
+  private async recordNativeListeningCatchup(
+    fact: NativePodcastProgressFact | NativePodcastCompletionFact,
+    fromPositionSeconds: number,
+    toPositionSeconds: number,
+    occurredAtMs: number,
+    playbackRate: number,
+    options: {
+      durationSeconds?: number;
+      isFinished?: boolean;
+      isPlaying?: boolean;
+    } = {},
+  ) {
+    const fromPosition = this.safeNativeFactPosition(fromPositionSeconds);
+    const toPosition = this.safeNativeFactPosition(toPositionSeconds);
+    if (this.sessionId && this.sessionEpisodeId === fact.episodeId) {
+      try {
+        if (options.isFinished) {
+          await this.endMedia3LedgerSessionCompletion(
+            fact.episodeId,
+            toPosition,
+            options.durationSeconds || toPosition,
+          );
+        } else {
+          await this.commitListeningSnapshot(
+            options.isPlaying === false ? "pause" : "heartbeat",
+            toPosition,
+            options.isPlaying !== false,
+            false,
+            options.durationSeconds,
+          );
+        }
+        return true;
+      } catch (error) {
+        console.warn(
+          "[AudioService] Failed to record Media3 native fact through active session:",
+          this.describeSyncError(error),
+        );
+        return false;
+      }
+    }
+
+    if (toPosition <= fromPosition) return true;
+
+    try {
+      const response = await podcastApi.recordNativeListeningCatchup(fact.episodeId, {
+        idempotency_key: this.buildNativeListeningCatchupKey(fact),
+        from_position_seconds: fromPosition,
+        to_position_seconds: toPosition,
+        occurred_at: this.safeNativeFactTimestamp(occurredAtMs, occurredAtMs),
+        playback_rate: playbackRate,
+        listening_mode: "normal",
+      });
+      return response.accepted !== false;
+    } catch (error) {
+      console.warn(
+        "[AudioService] Failed to record Media3 native listening catch-up:",
+        this.describeSyncError(error),
+      );
+      return false;
+    }
+  }
+
+  private buildNativeListeningCatchupKey(
+    fact: NativePodcastProgressFact | NativePodcastCompletionFact,
+  ) {
+    const sourceGeneration = Number.isFinite(fact.sourceGeneration)
+      ? fact.sourceGeneration
+      : "unknown-source";
+    return [
+      fact.syncScopeId,
+      fact.nativeRunId,
+      sourceGeneration,
+      fact.fact,
+      fact.snapshotSeq,
+      fact.episodeId,
+    ].join(":");
   }
 
   private toMedia3NativeProgressAck(

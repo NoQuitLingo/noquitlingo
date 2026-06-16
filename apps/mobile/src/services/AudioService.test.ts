@@ -98,6 +98,7 @@ vi.mock("@lumoralingo/api", () => ({
     getPositionPreflight: vi.fn(),
     syncCompletionPosition: vi.fn(),
     repairPositionConditional: vi.fn(),
+    recordNativeListeningCatchup: vi.fn(),
   },
   authService: {
     authFetch: vi.fn(),
@@ -248,6 +249,11 @@ describe("AudioService playback state", () => {
         server_timestamp: 0,
         progress_version: 1,
       },
+    });
+    vi.mocked((podcastApi as any).recordNativeListeningCatchup).mockResolvedValue({
+      accepted: true,
+      applied_delta_seconds: 10,
+      equivalent: false,
     });
     vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValue([]);
     vi.mocked(ackMedia3PodcastProgressSnapshots).mockResolvedValue([]);
@@ -4529,12 +4535,270 @@ describe("AudioService playback state", () => {
       device_type: "android",
       playback_rate: 1.25,
     });
+    expect((podcastApi as any).recordNativeListeningCatchup).toHaveBeenCalledWith(
+      42,
+      {
+        idempotency_key: "test-native-scope:run-1:7:completion:12:42",
+        from_position_seconds: 0,
+        to_position_seconds: 99,
+        occurred_at: 1780653600000,
+        playback_rate: 1.25,
+        listening_mode: "normal",
+      },
+    );
+    expect(
+      vi.mocked((podcastApi as any).recordNativeListeningCatchup).mock
+        .invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked((podcastApi as any).syncCompletionPosition).mock
+        .invocationCallOrder[0],
+    );
     expect(ackMedia3PodcastProgressSnapshots).toHaveBeenCalledWith([
       {
         syncScopeId: "test-native-scope",
         episodeId: 42,
         fact: "completion",
         snapshotSeq: 12,
+      },
+    ]);
+  });
+
+  it("uses the active v2 session instead of native catch-up for current completion snapshots", async () => {
+    await refreshActiveNativePodcastSyncScopeId();
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 42;
+    (audioService as any).sessionSeq = 6;
+    vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValue([
+      {
+        syncScopeId: "test-native-scope",
+        episodeId: 42,
+        completion: {
+          fact: "completion",
+          syncScopeId: "test-native-scope",
+          episodeId: 42,
+          reason: "auto_transition",
+          isPlaying: false,
+          completedAtMs: 1780653600000,
+          updatedAtMs: 1780653600000,
+          completedPositionSeconds: 99,
+          completedDurationSeconds: 100,
+          nativeRunId: "run-active-completion",
+          snapshotSeq: 12,
+          playbackRate: 1.25,
+          sourceGeneration: 7,
+        },
+      },
+    ] as any);
+
+    await (audioService as any).reconcileMedia3NativeProgressSnapshots("test");
+
+    expect((podcastApi as any).recordNativeListeningCatchup).not.toHaveBeenCalled();
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 123,
+        session_token: "token-123",
+        seq: 7,
+        position_seconds: 99,
+        duration_seconds: 100,
+        playback_rate: expect.any(Number),
+        reason: "end",
+        is_finished: true,
+      }),
+    );
+    expect((audioService as any).sessionId).toBeNull();
+    expect((podcastApi as any).syncCompletionPosition).toHaveBeenCalled();
+    expect(ackMedia3PodcastProgressSnapshots).toHaveBeenCalledWith([
+      {
+        syncScopeId: "test-native-scope",
+        episodeId: 42,
+        fact: "completion",
+        snapshotSeq: 12,
+      },
+    ]);
+  });
+
+  it("does not fall back to progress catch-up after completion catch-up already ran", async () => {
+    await refreshActiveNativePodcastSyncScopeId();
+    vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValue([
+      {
+        syncScopeId: "test-native-scope",
+        episodeId: 42,
+        completion: {
+          fact: "completion",
+          syncScopeId: "test-native-scope",
+          episodeId: 42,
+          reason: "auto_transition",
+          isPlaying: false,
+          completedAtMs: 1780653600000,
+          updatedAtMs: 1780653600000,
+          completedPositionSeconds: 99,
+          completedDurationSeconds: 100,
+          nativeRunId: "run-combined",
+          snapshotSeq: 12,
+          playbackRate: 1.25,
+          sourceGeneration: 7,
+        },
+        progress: {
+          fact: "progress",
+          syncScopeId: "test-native-scope",
+          episodeId: 42,
+          reason: "release",
+          isPlaying: false,
+          positionSeconds: 99,
+          durationSeconds: 100,
+          updatedAtMs: 1780653600000,
+          nativeRunId: "run-combined",
+          snapshotSeq: 12,
+          playbackRate: 1.25,
+          sourceGeneration: 7,
+        },
+      },
+    ] as any);
+    vi.mocked((podcastApi as any).syncCompletionPosition).mockResolvedValueOnce({
+      success: false,
+      outcome: "conflict",
+      applied: false,
+      equivalent: false,
+      conflict: true,
+      state: {
+        exists: true,
+        position_seconds: 0,
+        duration_seconds: 100,
+        is_finished: false,
+        server_timestamp: 0,
+        progress_version: 1,
+      },
+    });
+
+    await (audioService as any).reconcileMedia3NativeProgressSnapshots("test");
+
+    expect((podcastApi as any).recordNativeListeningCatchup).toHaveBeenCalledTimes(1);
+    expect((podcastApi as any).recordNativeListeningCatchup).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({
+        idempotency_key: "test-native-scope:run-combined:7:completion:12:42",
+      }),
+    );
+    expect((podcastApi as any).repairPositionConditional).not.toHaveBeenCalled();
+    expect(ackMedia3PodcastProgressSnapshots).not.toHaveBeenCalled();
+  });
+
+  it("records active-scope native progress snapshots as listening catch-up before repair", async () => {
+    await refreshActiveNativePodcastSyncScopeId();
+    vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValue([
+      {
+        syncScopeId: "test-native-scope",
+        episodeId: 42,
+        progress: {
+          fact: "progress",
+          syncScopeId: "test-native-scope",
+          episodeId: 42,
+          reason: "playing_checkpoint",
+          isPlaying: true,
+          positionSeconds: 70,
+          durationSeconds: 100,
+          updatedAtMs: 1780653600000,
+          nativeRunId: "run-progress",
+          snapshotSeq: 21,
+          playbackRate: 1.25,
+          sourceGeneration: 7,
+        },
+      },
+    ] as any);
+
+    await (audioService as any).reconcileMedia3NativeProgressSnapshots("test");
+
+    expect((podcastApi as any).recordNativeListeningCatchup).toHaveBeenCalledWith(
+      42,
+      {
+        idempotency_key: "test-native-scope:run-progress:7:progress:21:42",
+        from_position_seconds: 0,
+        to_position_seconds: 70,
+        occurred_at: 1780653600000,
+        playback_rate: 1.25,
+        listening_mode: "normal",
+      },
+    );
+    expect((podcastApi as any).repairPositionConditional).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({
+        position_seconds: 70,
+        duration_seconds: 100,
+      }),
+    );
+    expect(
+      vi.mocked((podcastApi as any).recordNativeListeningCatchup).mock
+        .invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked((podcastApi as any).repairPositionConditional).mock
+        .invocationCallOrder[0],
+    );
+    expect(ackMedia3PodcastProgressSnapshots).toHaveBeenCalledWith([
+      {
+        syncScopeId: "test-native-scope",
+        episodeId: 42,
+        fact: "progress",
+        snapshotSeq: 21,
+      },
+    ]);
+  });
+
+  it("uses the active v2 session instead of native catch-up for current progress snapshots", async () => {
+    await refreshActiveNativePodcastSyncScopeId();
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 42;
+    (audioService as any).sessionSeq = 4;
+    vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValue([
+      {
+        syncScopeId: "test-native-scope",
+        episodeId: 42,
+        progress: {
+          fact: "progress",
+          syncScopeId: "test-native-scope",
+          episodeId: 42,
+          reason: "playing_checkpoint",
+          isPlaying: true,
+          positionSeconds: 70,
+          durationSeconds: 100,
+          updatedAtMs: 1780653600000,
+          nativeRunId: "run-active-progress",
+          snapshotSeq: 21,
+          playbackRate: 1.25,
+          sourceGeneration: 7,
+        },
+      },
+    ] as any);
+
+    await (audioService as any).reconcileMedia3NativeProgressSnapshots("test");
+
+    expect((podcastApi as any).recordNativeListeningCatchup).not.toHaveBeenCalled();
+    expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 123,
+        session_token: "token-123",
+        seq: 5,
+        position_seconds: 70,
+        duration_seconds: 100,
+        reason: "heartbeat",
+        is_playing: true,
+        is_finished: false,
+      }),
+    );
+    expect((podcastApi as any).repairPositionConditional).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({
+        position_seconds: 70,
+        duration_seconds: 100,
+      }),
+    );
+    expect(ackMedia3PodcastProgressSnapshots).toHaveBeenCalledWith([
+      {
+        syncScopeId: "test-native-scope",
+        episodeId: 42,
+        fact: "progress",
+        snapshotSeq: 21,
       },
     ]);
   });

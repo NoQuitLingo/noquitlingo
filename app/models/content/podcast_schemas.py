@@ -79,6 +79,22 @@ class PodcastProgressRepairRequest(BaseModel):
     expected: PodcastProgressRepairExpectedState
 
 
+class NativeListeningCatchupRequest(BaseModel):
+    sync_kind: Literal["native_listening_catchup"] = "native_listening_catchup"
+    idempotency_key: str = Field(min_length=1)
+    from_position_seconds: float = Field(ge=0, allow_inf_nan=False)
+    to_position_seconds: float = Field(ge=0, allow_inf_nan=False)
+    occurred_at: float = Field(gt=0, allow_inf_nan=False)
+    playback_rate: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    listening_mode: Literal["normal", "intensive"] = "normal"
+
+
+class NativeListeningCatchupResponse(BaseModel):
+    accepted: bool
+    applied_delta_seconds: int
+    equivalent: bool
+
+
 class PodcastPositionSyncResponse(BaseModel):
     success: bool
     outcome: Literal["applied", "equivalent", "conflict", "ignored"]

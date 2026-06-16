@@ -1,5 +1,6 @@
+import math
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +19,8 @@ from app.models.content.podcast_schemas import (
     ListeningSessionStartV2Response,
     ListeningSnapshotIngestV2Request,
     ListeningSnapshotIngestV2Response,
+    NativeListeningCatchupRequest,
+    NativeListeningCatchupResponse,
     PodcastCompletionSyncRequest,
     PositionSyncRequest,
     PositionSyncResponse,
@@ -31,6 +34,8 @@ from app.services.content.podcast.podcast_playback_context_service import (
 from app.services.content.podcast.podcast_service import podcast_service
 
 router = APIRouter()
+NATIVE_CATCHUP_MIN_OCCURRED_AT_MS = 946684800000  # 2000-01-01T00:00:00Z
+NATIVE_CATCHUP_MAX_CLOCK_SKEW = timedelta(days=1)
 
 
 def _position_seconds(state) -> float:
@@ -293,6 +298,48 @@ async def repair_position(
         expected=request.expected.model_dump(),
     )
     return _typed_sync_response(result)
+
+
+@router.post(
+    "/episode/{episode_id}/listening/native-catchup",
+    response_model=NativeListeningCatchupResponse,
+)
+async def record_native_listening_catchup(
+    episode_id: int,
+    request: NativeListeningCatchupRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        now_utc = datetime.now(timezone.utc)
+        max_occurred_at_ms = int(
+            (now_utc + NATIVE_CATCHUP_MAX_CLOCK_SKEW).timestamp() * 1000
+        )
+        if (
+            not math.isfinite(float(request.occurred_at))
+            or request.occurred_at < NATIVE_CATCHUP_MIN_OCCURRED_AT_MS
+            or request.occurred_at > max_occurred_at_ms
+        ):
+            raise ValueError("occurred_at is outside supported range")
+
+        occurred_at = datetime.fromtimestamp(
+            request.occurred_at / 1000,
+            tz=timezone.utc,
+        )
+        result = await podcast_service.record_native_listening_catchup(
+            db,
+            user_id=user_id,
+            episode_id=episode_id,
+            idempotency_key=request.idempotency_key,
+            from_position_seconds=request.from_position_seconds,
+            to_position_seconds=request.to_position_seconds,
+            occurred_at=occurred_at,
+            playback_rate=request.playback_rate,
+            listening_mode=request.listening_mode,
+        )
+        return NativeListeningCatchupResponse(**result)
+    except (OverflowError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/episode/{episode_id}/position/sync")

@@ -1,8 +1,9 @@
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import (
@@ -25,6 +26,14 @@ class PodcastSessionService:
     PODCAST_V2_MAX_CLOCK_SKEW_SECONDS = 20.0
     PODCAST_V2_TOKEN_REQUIRED_REASONS = {"hidden", "pagehide"}
     PODCAST_STATS_CACHE_BUMP_INTERVAL_SECONDS = 45
+
+    @staticmethod
+    def _native_catchup_equivalent_response() -> Dict[str, Any]:
+        return {
+            "accepted": True,
+            "applied_delta_seconds": 0,
+            "equivalent": True,
+        }
 
     def __init__(self, update_episode_state_callback: Callable[..., Any]):
         self._update_episode_state = update_episode_state_callback
@@ -235,4 +244,88 @@ class PodcastSessionService:
             is_finished=is_finished,
             user_id=user_id,
         )
+
+    async def record_native_listening_catchup(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        episode_id: int,
+        idempotency_key: str,
+        from_position_seconds: float,
+        to_position_seconds: float,
+        occurred_at: datetime,
+        playback_rate: float = 1.0,
+        listening_mode: str = "normal",
+    ) -> Dict[str, Any]:
+        key = str(idempotency_key or "").strip()
+        if not key:
+            raise ValueError("idempotency_key is required")
+
+        dedupe_hash = hash_session_token(
+            f"native-catchup:{user_id}:{episode_id}:{key}"
+        )
+        existing = await db.execute(
+            select(PodcastListeningSession).where(
+                PodcastListeningSession.user_id == str(user_id),
+                PodcastListeningSession.session_token_hash == dedupe_hash,
+            )
+        )
+        if existing.scalars().first() is not None:
+            return self._native_catchup_equivalent_response()
+
+        from_position = max(0.0, float(from_position_seconds or 0.0))
+        to_position = max(0.0, float(to_position_seconds or 0.0))
+        playback_rate = max(0.25, float(playback_rate or 1.0))
+        delta_seconds = int(
+            round(max(0.0, to_position - from_position) / playback_rate)
+        )
+        if delta_seconds <= 0:
+            return self._native_catchup_equivalent_response()
+
+        occurred_at = ensure_utc_datetime(occurred_at) or datetime.now(timezone.utc)
+        session = PodcastListeningSession(
+            user_id=str(user_id),
+            episode_id=int(episode_id),
+            listening_mode=(
+                "intensive" if str(listening_mode).lower() == "intensive" else "normal"
+            ),
+            tracking_version=2,
+            session_token_hash=dedupe_hash,
+            started_at=occurred_at - timedelta(seconds=delta_seconds),
+            ended_at=occurred_at,
+            total_active_seconds=delta_seconds,
+            last_seq=1,
+            last_client_ts_ms=int(occurred_at.timestamp() * 1000),
+            last_server_ts=occurred_at,
+            last_position_seconds=to_position,
+            last_is_playing=False,
+            last_playback_rate=playback_rate,
+        )
+        try:
+            db.add(session)
+            await db.flush()
+            db.add(
+                PodcastListeningDelta(
+                    session_id=session.id,
+                    user_id=session.user_id,
+                    episode_id=session.episode_id,
+                    seq=1,
+                    delta_seconds=delta_seconds,
+                    occurred_at=occurred_at,
+                    ingest_source="native_catchup",
+                )
+            )
+
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            return self._native_catchup_equivalent_response()
+
+        await cache_service.bump_version("podcast", session.user_id)
+        return {
+            "accepted": True,
+            "applied_delta_seconds": delta_seconds,
+            "equivalent": False,
+        }
 

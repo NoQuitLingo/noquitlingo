@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -166,6 +166,97 @@ async def test_v2_ingest_duplicate_and_out_of_order_are_noop(db_session):
     )
     delta_count = len((await db_session.execute(delta_stmt)).scalars().all())
     assert delta_count == 2
+
+
+@pytest.mark.asyncio
+async def test_native_catchup_idempotently_records_delta(db_session):
+    episode = await _create_episode(db_session, "native-catchup")
+    occurred_at = datetime(2026, 6, 15, 16, 29, tzinfo=timezone.utc)
+
+    first = await podcast_service.record_native_listening_catchup(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        idempotency_key="test-native-scope:run-1:progress:12",
+        from_position_seconds=120,
+        to_position_seconds=420,
+        occurred_at=occurred_at,
+        playback_rate=1.5,
+        listening_mode="normal",
+    )
+    duplicate = await podcast_service.record_native_listening_catchup(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        idempotency_key="test-native-scope:run-1:progress:12",
+        from_position_seconds=120,
+        to_position_seconds=420,
+        occurred_at=occurred_at,
+        playback_rate=1.5,
+        listening_mode="normal",
+    )
+
+    assert first == {
+        "accepted": True,
+        "applied_delta_seconds": 200,
+        "equivalent": False,
+    }
+    assert duplicate == {
+        "accepted": True,
+        "applied_delta_seconds": 0,
+        "equivalent": True,
+    }
+
+    sessions = (
+        (
+            await db_session.execute(
+                select(PodcastListeningSession).where(
+                    PodcastListeningSession.user_id == "u1",
+                    PodcastListeningSession.episode_id == episode.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    deltas = (
+        (
+            await db_session.execute(
+                select(PodcastListeningDelta).where(
+                    PodcastListeningDelta.user_id == "u1",
+                    PodcastListeningDelta.episode_id == episode.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    assert len(sessions) == 1
+    assert sessions[0].tracking_version == 2
+    assert sessions[0].listening_mode == "normal"
+    assert sessions[0].total_active_seconds == 200
+    assert sessions[0].started_at.replace(
+        tzinfo=timezone.utc
+    ) == occurred_at - timedelta(seconds=200)
+    assert sessions[0].ended_at.replace(tzinfo=timezone.utc) == occurred_at
+    assert len(deltas) == 1
+    assert deltas[0].seq == 1
+    assert deltas[0].delta_seconds == 200
+    assert deltas[0].occurred_at.replace(tzinfo=timezone.utc) == occurred_at
+    assert deltas[0].ingest_source == "native_catchup"
+
+
+def test_session_token_hash_has_unique_user_index():
+    indexes = PodcastListeningSession.__table__.indexes
+
+    assert any(
+        index.name == "uq_pls_user_session_token_hash"
+        and index.unique
+        and [column.name for column in index.columns]
+        == ["user_id", "session_token_hash"]
+        for index in indexes
+    )
 
 
 @pytest.mark.asyncio

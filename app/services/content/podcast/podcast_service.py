@@ -788,6 +788,13 @@ class PodcastService:
             user_id=user_id,
         )
 
+    async def record_native_listening_catchup(
+        self,
+        db: AsyncSession,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        return await self.sessions.record_native_listening_catchup(db, **kwargs)
+
     async def get_recently_played(
         self, db: AsyncSession, user_id: str, limit: int = 10
     ) -> List[Dict[str, Any]]:

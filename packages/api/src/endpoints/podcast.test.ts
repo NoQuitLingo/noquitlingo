@@ -185,6 +185,37 @@ describe("podcastApi", () => {
     );
   });
 
+  it("sends typed native listening catch-up payload shape", async () => {
+    apiPostMock.mockResolvedValue({
+      accepted: true,
+      applied_delta_seconds: 40,
+      equivalent: false,
+    });
+
+    const response = await podcastApi.recordNativeListeningCatchup(42, {
+      idempotency_key: "scope:run-1:progress:12",
+      from_position_seconds: 20,
+      to_position_seconds: 70,
+      occurred_at: 1780653600000,
+      playback_rate: 1.25,
+      listening_mode: "normal",
+    });
+
+    expect(response.applied_delta_seconds).toBe(40);
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/podcast/episode/42/listening/native-catchup",
+      {
+        sync_kind: "native_listening_catchup",
+        idempotency_key: "scope:run-1:progress:12",
+        from_position_seconds: 20,
+        to_position_seconds: 70,
+        occurred_at: 1780653600000,
+        playback_rate: 1.25,
+        listening_mode: "normal",
+      },
+    );
+  });
+
   it("starts a production-owned podcast transcription job", async () => {
     apiPostMock.mockResolvedValue({
       status: "pending",

@@ -4195,6 +4195,63 @@
         }
       }
     },
+    "/api/podcast/episode/{episode_id}/listening/native-catchup": {
+      "post": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Record Native Listening Catchup",
+        "operationId": "record_native_listening_catchup_api_podcast_episode__episode_id__listening_native_catchup_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeListeningCatchupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeListeningCatchupResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/podcast/episode/{episode_id}/position/sync": {
       "post": {
         "tags": [
@@ -8837,7 +8894,7 @@
           "vocabulary"
         ],
         "summary": "Get Difficult Words",
-        "description": "Get a list of words/phrases the user has struggled with.\nCombines:\n1. Active Review Items (where difficulty_type='vocabulary' or 'both')\n2. WordProficiency entries with high difficulty score or 'learning' status\n\nExcludes words marked as 'mastered' in WordProficiency.",
+        "description": "Compatibility wrapper for legacy clients that expect `{ words: string[] }`.\n\nCanonical unfamiliar-item aggregation lives in `fetch_unfamiliar_items`.",
         "operationId": "get_difficult_words_api_vocabulary_difficult_words_get",
         "responses": {
           "200": {
@@ -16596,6 +16653,82 @@
           "unsupported"
         ],
         "title": "ModeCapabilityState"
+      },
+      "NativeListeningCatchupRequest": {
+        "properties": {
+          "sync_kind": {
+            "type": "string",
+            "const": "native_listening_catchup",
+            "title": "Sync Kind",
+            "default": "native_listening_catchup"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Idempotency Key"
+          },
+          "from_position_seconds": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "From Position Seconds"
+          },
+          "to_position_seconds": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "To Position Seconds"
+          },
+          "occurred_at": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Occurred At"
+          },
+          "playback_rate": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Playback Rate",
+            "default": 1.0
+          },
+          "listening_mode": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "intensive"
+            ],
+            "title": "Listening Mode",
+            "default": "normal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "from_position_seconds",
+          "to_position_seconds",
+          "occurred_at"
+        ],
+        "title": "NativeListeningCatchupRequest"
+      },
+      "NativeListeningCatchupResponse": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "applied_delta_seconds": {
+            "type": "integer",
+            "title": "Applied Delta Seconds"
+          },
+          "equivalent": {
+            "type": "boolean",
+            "title": "Equivalent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted",
+          "applied_delta_seconds",
+          "equivalent"
+        ],
+        "title": "NativeListeningCatchupResponse"
       },
       "OPMLImportResult": {
         "properties": {
