@@ -51,6 +51,16 @@ const sourceSummaryWithReadingPreviews = () => ({
   },
 });
 
+const sourceSummaryWithCountsButNoPreviews = () => ({
+  schema_version: "1.0",
+  collections: {
+    reading: { count: 1, previews: [] },
+    podcast: { count: 0, previews: [] },
+    audiobook: { count: 0, previews: [] },
+    "visual-reading": { count: 0, previews: [] },
+  },
+});
+
 const navMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   subscribeToPodcast: vi.fn(),
@@ -634,6 +644,23 @@ describe("NavDashboard behavior", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("links empty Reading Sources to the source library", async () => {
+    const user = userEvent.setup();
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
+
+    render(
+      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("No sources found")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Open Sources/i }));
+
+    expect(navMocks.navigate).toHaveBeenCalledWith("/sources");
+  });
+
   it("switches from the home Reading Sources card to source-card loading", async () => {
     const user = userEvent.setup();
     const windowScrollTo = vi
@@ -668,7 +695,7 @@ describe("NavDashboard behavior", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: /Reading Sources/i }),
+      await screen.findByRole("button", { name: /open reading sources/i }),
     );
 
     expect(
@@ -724,6 +751,85 @@ describe("NavDashboard behavior", () => {
 
     await screen.findByRole("button", { name: /open reading sources/i });
     expect(screen.queryByText("Explore Collections")).not.toBeInTheDocument();
+  });
+
+  it("shows setup-oriented home guidance when no history or sources exist", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText("Add a source to start learning"),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        /Choose a reading source, podcast, audiobook, or comic/i,
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: /Find Podcasts/i })[0],
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: /Open Sources/i })[0],
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: /Open Visual Reading/i })[0],
+    ).toBeVisible();
+    expect(screen.queryByText("Start Reading")).not.toBeInTheDocument();
+  });
+
+  it("shows setup cards for empty home collections", async () => {
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText(/Add an EPUB or reading source/i),
+    ).toBeVisible();
+    expect(screen.getByText(/Find a podcast channel/i)).toBeVisible();
+    expect(screen.getByText(/Add an audiobook/i)).toBeVisible();
+    expect(screen.getByText(/Add comics or image-page EPUBs/i)).toBeVisible();
+  });
+
+  it("shows browse cards when counts exist but previews are unavailable", async () => {
+    const user = userEvent.setup();
+    const windowScrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(
+      sourceSummaryWithCountsButNoPreviews(),
+    );
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    const browseReading = await screen.findByRole("button", {
+      name: /Browse all Reading Sources/i,
+    });
+    expect(screen.getByText(/1 source available/i)).toBeVisible();
+    expect(
+      screen.queryByText(/Add an EPUB or reading source/i),
+    ).not.toBeInTheDocument();
+
+    await user.click(browseReading);
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
+    ).toBeVisible();
+    windowScrollTo.mockRestore();
   });
 
   it("shows icon-only hub hints for Podcast Sources on the home strips", async () => {

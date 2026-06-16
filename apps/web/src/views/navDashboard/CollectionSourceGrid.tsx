@@ -12,6 +12,7 @@ import type { SourceCard } from "./types";
 export function CollectionSourceGrid({
   collectionDescription,
   collectionTitle,
+  emptyAction,
   emptyContent,
   error,
   loading,
@@ -26,6 +27,7 @@ export function CollectionSourceGrid({
 }: {
   collectionDescription: string;
   collectionTitle: string;
+  emptyAction?: { label: string; onClick: () => void };
   emptyContent?: ReactNode;
   error: string | null;
   loading: boolean;
@@ -156,6 +158,15 @@ export function CollectionSourceGrid({
           <p className="mt-2 text-sm leading-relaxed text-text-muted">
             Add or subscribe to a source to start learning from this collection.
           </p>
+          {emptyAction ? (
+            <button
+              type="button"
+              onClick={emptyAction.onClick}
+              className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              {emptyAction.label}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </main>

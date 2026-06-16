@@ -311,6 +311,10 @@ export function ReadingCollectionPanel({
     <CollectionSourceGrid
       collectionDescription={collectionDescription}
       collectionTitle={collectionTitle}
+      emptyAction={{
+        label: "Open Sources",
+        onClick: () => onNavigateMode("/sources"),
+      }}
       error={error}
       loading={loading}
       onBack={onBack}

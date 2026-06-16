@@ -22,6 +22,7 @@ const navScreenMocks = vi.hoisted(() => ({
   getComicOcrItemJob: vi.fn(),
   startComicOcrItemJob: vi.fn(),
   visualReadingDataEnabled: false,
+  sourceSummaryOverride: undefined as undefined | typeof sourceSummary,
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
 }));
@@ -181,7 +182,7 @@ vi.mock("./queries", () => ({
     refetch: navScreenMocks.refetch,
   }),
   useMobileNavSourceSummaryQuery: () => ({
-    data: sourceSummary,
+    data: navScreenMocks.sourceSummaryOverride ?? sourceSummary,
     error: null,
     isLoading: false,
     refetch: navScreenMocks.refetch,
@@ -251,6 +252,7 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.searchParams = {};
     navScreenMocks.refetch.mockReset();
     navScreenMocks.visualReadingDataEnabled = false;
+    navScreenMocks.sourceSummaryOverride = undefined;
     navScreenMocks.getComicOcrItemJob.mockReset();
     navScreenMocks.getComicOcrItemJob.mockResolvedValue({ job: null });
     navScreenMocks.startComicOcrItemJob.mockReset();
@@ -414,6 +416,75 @@ describe("mobile nav collection renderers", () => {
     ).toBeTruthy();
     expect(
       screen.queryByTestId("mobile-home-collection-hub-hints-reading"),
+    ).toBeNull();
+  });
+
+  it("shows setup-oriented hero actions when no history or sources exist", async () => {
+    navScreenMocks.sourceSummaryOverride = {
+      schema_version: "1.0",
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    };
+
+    await renderNavScreen();
+
+    expect(screen.getByText("Add a source to start learning")).toBeTruthy();
+    expect(screen.getByText(/Choose a reading source/)).toBeTruthy();
+    expect(screen.getAllByText("Find Podcasts").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Open Sources").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Open Visual Reading").length).toBeGreaterThan(
+      0,
+    );
+
+    await act(async () => {
+      fireEvent.press(screen.getAllByText("Find Podcasts")[0]);
+      await flushNavScreenMount();
+    });
+
+    expect(navScreenMocks.push).toHaveBeenCalledWith("/podcast?tab=search");
+  });
+
+  it("shows setup cards for empty home collections", async () => {
+    navScreenMocks.sourceSummaryOverride = {
+      schema_version: "1.0",
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    };
+
+    await renderNavScreen();
+
+    expect(screen.getByText(/Add an EPUB or reading source/i)).toBeTruthy();
+    expect(screen.getByText(/Find a podcast channel/i)).toBeTruthy();
+    expect(screen.getByText(/Add an audiobook/i)).toBeTruthy();
+    expect(screen.getByText(/Add comics or image-page EPUBs/i)).toBeTruthy();
+  });
+
+  it("shows browse cards when counts exist but previews are unavailable", async () => {
+    navScreenMocks.sourceSummaryOverride = {
+      schema_version: "1.0",
+      collections: {
+        reading: { count: 1, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    };
+
+    await renderNavScreen();
+
+    expect(screen.getByText("Choose Reading Source")).toBeTruthy();
+    expect(screen.getByText("Browse all Reading Sources")).toBeTruthy();
+    expect(screen.getByText("1 source available.")).toBeTruthy();
+    expect(
+      screen.queryByText("Open this collection to browse sources."),
     ).toBeNull();
   });
 

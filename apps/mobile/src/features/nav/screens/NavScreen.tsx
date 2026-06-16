@@ -47,6 +47,7 @@ import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 import { useNavBackHandler } from "../useNavBackHandler";
 import {
   getNoHistoryPrimaryPath,
+  isNavFullyEmpty,
   isProtectedAssetUrl,
   PODCAST_SOURCE_ENTRY_PATH,
   resolveAssetUrl,
@@ -55,6 +56,7 @@ import {
 import {
   CoverCard,
   NoHistoryTaskHero,
+  type NoHistoryTaskHeroAction,
   SectionHeader,
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
@@ -125,6 +127,58 @@ const COLLECTION_PULL_RING_CIRCUMFERENCE =
 const HOME_COLLECTION_SOURCE_CARD_MAX_WIDTH = 132;
 const HOME_COLLECTION_SOURCE_CARD_SCALE = 0.85;
 const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
+
+const COLLECTION_EMPTY_META: Record<
+  CollectionId,
+  {
+    setupDescription: string;
+    setupActionLabel: string;
+    setupPath: string;
+    browseActionLabel: string;
+    browseDescription: (count: number) => string;
+    heroLabel: string;
+  }
+> = {
+  reading: {
+    setupDescription:
+      "Add an EPUB or reading source to start reading and sentence study.",
+    setupActionLabel: "Open Sources",
+    setupPath: mobileRoutes.tabSources({ tab: "library" }),
+    browseActionLabel: "Browse all Reading Sources",
+    browseDescription: (count) =>
+      `${count} ${count === 1 ? "source" : "sources"} available.`,
+    heroLabel: "Choose Reading Source",
+  },
+  podcast: {
+    setupDescription:
+      "Find a podcast channel for normal or intensive listening.",
+    setupActionLabel: "Find Podcasts",
+    setupPath: mobileRoutes.podcastSearchTab(),
+    browseActionLabel: "Open Podcast Hub",
+    browseDescription: (count) =>
+      `${count} ${count === 1 ? "source" : "sources"} available.`,
+    heroLabel: "Open Podcast Hub",
+  },
+  audiobook: {
+    setupDescription:
+      "Add an audiobook to listen casually or study with subtitles.",
+    setupActionLabel: "Open Sources",
+    setupPath: mobileRoutes.tabSources({ tab: "library" }),
+    browseActionLabel: "Browse all Audiobooks",
+    browseDescription: (count) =>
+      `${count} ${count === 1 ? "source" : "sources"} available.`,
+    heroLabel: "Choose Audiobook",
+  },
+  "visual-reading": {
+    setupDescription: "Add comics or image-page EPUBs for visual reading.",
+    setupActionLabel: "Open Visual Reading",
+    setupPath: mobileRoutes.visualReadingLibrary(),
+    browseActionLabel: "Open Visual Reading",
+    browseDescription: (count) =>
+      `${count} ${count === 1 ? "source" : "sources"} available.`,
+    heroLabel: "Open Visual Reading",
+  },
+};
 
 const getComicOcrSourceId = (source: SourceCard) => `comic:${source.itemId}:0`;
 
@@ -976,6 +1030,13 @@ export default function NavScreen() {
       continueRecords,
     });
   }, [continueRecords]);
+  const hasSourceData = Boolean(sourceSummary);
+  const isNoHistoryAndAllSourcesEmpty =
+    hasSourceData &&
+    isNavFullyEmpty({
+      continueItemsCount: continueItems.length,
+      collectionCounts,
+    });
 
   const protectedCoverUrls = useMemo(() => {
     const urls = new Set<string>();
@@ -1099,6 +1160,16 @@ export default function NavScreen() {
       });
     },
     [router],
+  );
+
+  const openSetupDestination = useCallback(
+    (collectionId: CollectionId) => {
+      openPath(
+        COLLECTION_EMPTY_META[collectionId].setupPath,
+        "collection_setup",
+      );
+    },
+    [openPath],
   );
 
   const goHome = useCallback(() => {
@@ -1274,6 +1345,92 @@ export default function NavScreen() {
     openPath(getNoHistoryPrimaryPath(sourceType), "no_history_primary");
   };
 
+  const noHistoryHeroProps: {
+    title?: string;
+    description?: string;
+    actions: NoHistoryTaskHeroAction[];
+  } = (() => {
+    if (isNoHistoryAndAllSourcesEmpty) {
+      return {
+        title: "Add a source to start learning",
+        description:
+          "Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start.",
+        actions: [
+          {
+            id: "podcast-search",
+            label: "Find Podcasts",
+            onPress: () => openSetupDestination("podcast"),
+            variant: "primary",
+          },
+          {
+            id: "sources",
+            label: "Open Sources",
+            onPress: () => openSetupDestination("reading"),
+          },
+          {
+            id: "visual-reading",
+            label: "Open Visual Reading",
+            onPress: () => openSetupDestination("visual-reading"),
+          },
+        ],
+      };
+    }
+
+    if (hasSourceData) {
+      const actions: NoHistoryTaskHeroAction[] = [];
+      for (const collectionId of Object.keys(
+        COLLECTION_META,
+      ) as CollectionId[]) {
+        if ((collectionCounts[collectionId] || 0) <= 0) continue;
+        actions.push({
+          id: collectionId,
+          label: COLLECTION_EMPTY_META[collectionId].heroLabel,
+          onPress: () => openCollection(collectionId),
+          variant: actions.length === 0 ? "primary" : "secondary",
+        });
+        if (actions.length >= 3) break;
+      }
+
+      return {
+        title: "Start your first 5-minute session",
+        description:
+          "Choose a source and LumoraLingo will remember your progress here.",
+        actions:
+          actions.length > 0
+            ? actions
+            : [
+                {
+                  id: "podcast-search",
+                  label: "Find Podcasts",
+                  onPress: () => openSetupDestination("podcast"),
+                  variant: "primary",
+                },
+              ],
+      };
+    }
+
+    return {
+      actions: [
+        {
+          id: "reading",
+          label: "Start Reading",
+          onPress: () => handleNoHistoryPrimaryStart("reading"),
+          variant: "primary",
+        },
+        {
+          id: "podcast",
+          label: "Start Podcast",
+          onPress: () => handleNoHistoryPrimaryStart("podcast"),
+        },
+        {
+          id: "audiobook",
+          label: "Start Audiobook",
+          onPress: () => handleNoHistoryPrimaryStart("audiobook"),
+        },
+      ],
+    };
+  })();
+
   const sourceModes = useMemo<LearningMode[]>(() => {
     return buildSourceModes({ activeSource, epubDetails });
   }, [activeSource, epubDetails]);
@@ -1413,15 +1570,9 @@ export default function NavScreen() {
 
                 {continueItems.length === 0 ? (
                   <NoHistoryTaskHero
-                    onStartReading={() =>
-                      handleNoHistoryPrimaryStart("reading")
-                    }
-                    onStartPodcast={() =>
-                      handleNoHistoryPrimaryStart("podcast")
-                    }
-                    onStartAudiobook={() =>
-                      handleNoHistoryPrimaryStart("audiobook")
-                    }
+                    title={noHistoryHeroProps.title}
+                    description={noHistoryHeroProps.description}
+                    actions={noHistoryHeroProps.actions}
                   />
                 ) : (
                   <ScrollView
@@ -1524,6 +1675,8 @@ export default function NavScreen() {
                   <View className="mt-8">
                     {collections.map((collection) => {
                       const sourceList = homePreviewSources[collection.id];
+                      const emptyMeta = COLLECTION_EMPTY_META[collection.id];
+                      const hasAvailableSources = collection.count > 0;
 
                       return (
                         <View
@@ -1585,14 +1738,36 @@ export default function NavScreen() {
                               sources={sourceList}
                             />
                           ) : (
-                            <View className="px-4 pt-3">
-                              <Text
-                                className="text-text-muted text-xs leading-5"
-                                numberOfLines={2}
-                              >
-                                Open this collection to browse sources.
+                            <TouchableOpacity
+                              activeOpacity={0.76}
+                              accessibilityLabel={
+                                hasAvailableSources
+                                  ? emptyMeta.browseActionLabel
+                                  : emptyMeta.setupActionLabel
+                              }
+                              accessibilityRole="button"
+                              className="mt-4 rounded-2xl border border-border-default bg-surface-card px-4 py-4"
+                              style={nativeWindFallbacks.borderDefault}
+                              onPress={() =>
+                                hasAvailableSources
+                                  ? openCollection(collection.id)
+                                  : openSetupDestination(collection.id)
+                              }
+                            >
+                              <Text className="text-text-primary text-sm font-bold">
+                                {hasAvailableSources
+                                  ? emptyMeta.browseActionLabel
+                                  : emptyMeta.setupActionLabel}
                               </Text>
-                            </View>
+                              <Text className="text-text-muted text-xs mt-2 leading-5">
+                                {hasAvailableSources
+                                  ? emptyMeta.browseDescription(collection.count)
+                                  : emptyMeta.setupDescription}
+                              </Text>
+                              <Text className="text-action-primary-bg text-[11px] font-bold uppercase mt-3">
+                                {hasAvailableSources ? "Browse" : "Start setup"}
+                              </Text>
+                            </TouchableOpacity>
                           )}
                         </View>
                       );

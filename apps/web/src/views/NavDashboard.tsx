@@ -29,8 +29,9 @@ import {
 import { getContinueItems, getSourceSummary } from "../api/navDashboard";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
-import NavNoHistoryTaskHero from "../components/nav/NavNoHistoryTaskHero";
-import { getNoHistoryPrimaryPath } from "../utils/navNoHistoryRouting";
+import NavNoHistoryTaskHero, {
+  type NavNoHistoryTaskHeroAction,
+} from "../components/nav/NavNoHistoryTaskHero";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 import {
   applyDashboardRequestError,
@@ -96,6 +97,58 @@ const COLLECTION_META: Record<
     subtitle: "Image-based stories and comics",
     description: "Image-based stories and comics with saved page progress.",
     icon: Images,
+  },
+};
+
+const COLLECTION_EMPTY_META: Record<
+  CollectionId,
+  {
+    setupDescription: string;
+    setupActionLabel: string;
+    setupPath: string;
+    browseActionLabel: string;
+    browseDescription: (count: number) => string;
+    heroLabel: string;
+  }
+> = {
+  reading: {
+    setupDescription:
+      "Add an EPUB or reading source to start reading and sentence study.",
+    setupActionLabel: "Open Sources",
+    setupPath: "/sources",
+    browseActionLabel: "Browse all Reading Sources",
+    browseDescription: (count) =>
+      `${count} ${count === 1 ? "source" : "sources"} available.`,
+    heroLabel: "Choose Reading Source",
+  },
+  podcast: {
+    setupDescription:
+      "Find a podcast channel for normal or intensive listening.",
+    setupActionLabel: "Find Podcasts",
+    setupPath: "/podcast/search",
+    browseActionLabel: "Open Podcast Hub",
+    browseDescription: (count) =>
+      `${count} ${count === 1 ? "source" : "sources"} available.`,
+    heroLabel: "Open Podcast Hub",
+  },
+  audiobook: {
+    setupDescription:
+      "Add an audiobook to listen casually or study with subtitles.",
+    setupActionLabel: "Open Sources",
+    setupPath: "/sources",
+    browseActionLabel: "Browse all Audiobooks",
+    browseDescription: (count) =>
+      `${count} ${count === 1 ? "source" : "sources"} available.`,
+    heroLabel: "Choose Audiobook",
+  },
+  "visual-reading": {
+    setupDescription: "Add comics or image-page EPUBs for visual reading.",
+    setupActionLabel: "Open Visual Reading",
+    setupPath: "/comic",
+    browseActionLabel: "Open Visual Reading",
+    browseDescription: (count) =>
+      `${count} ${count === 1 ? "source" : "sources"} available.`,
+    heroLabel: "Open Visual Reading",
   },
 };
 
@@ -364,15 +417,14 @@ export default function NavDashboard() {
 
   const hasSourceData = sourceSummaryLoaded || Boolean(sourceSummary);
   const homeSourcesInitialLoading = sourceSummaryLoading && !hasSourceData;
-  const isHomeFullyEmpty =
+  const isNoHistoryAndAllSourcesEmpty =
     hasSourceData &&
     isNavFullyEmpty({
       continueItemsCount: continueItems.length,
       collectionCounts,
-      hasDefaultVisibleCollection: true,
     });
   const isNoHistoryHomeState =
-    hasSourceData && !isHomeFullyEmpty && continueItems.length === 0;
+    hasSourceData && continueItems.length === 0;
 
   const scrollToTop = useCallback(() => {
     const scrollContainer = contentScrollRef.current;
@@ -505,16 +557,70 @@ export default function NavDashboard() {
     }
   };
 
-  const handleNoHistoryPrimaryStart = useCallback(
-    (sourceType: "reading" | "podcast" | "audiobook") => {
-      if (sourceType === "podcast") {
-        openPodcastHub();
-        return;
-      }
-      navigate(getNoHistoryPrimaryPath(sourceType));
-    },
-    [navigate, openPodcastHub],
-  );
+  const openSetupDestination = (collectionId: CollectionId) => {
+    navigate(COLLECTION_EMPTY_META[collectionId].setupPath);
+  };
+
+  const noHistoryHeroProps: {
+    title?: string;
+    description?: string;
+    actions: NavNoHistoryTaskHeroAction[];
+  } = (() => {
+    if (isNoHistoryAndAllSourcesEmpty) {
+      return {
+        title: "Add a source to start learning",
+        description:
+          "Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start.",
+        actions: [
+          {
+            id: "podcast-search",
+            label: "Find Podcasts",
+            onClick: () => openSetupDestination("podcast"),
+            variant: "primary",
+          },
+          {
+            id: "sources",
+            label: "Open Sources",
+            onClick: () => navigate("/sources"),
+          },
+          {
+            id: "visual-reading",
+            label: "Open Visual Reading",
+            onClick: () => openSetupDestination("visual-reading"),
+          },
+        ],
+      };
+    }
+
+    const actions: NavNoHistoryTaskHeroAction[] = [];
+    for (const collectionId of Object.keys(COLLECTION_META) as CollectionId[]) {
+      if ((collectionCounts[collectionId] || 0) <= 0) continue;
+      actions.push({
+        id: collectionId,
+        label: COLLECTION_EMPTY_META[collectionId].heroLabel,
+        onClick: () => openCollection(collectionId),
+        variant: actions.length === 0 ? "primary" : "secondary",
+      });
+      if (actions.length >= 3) break;
+    }
+
+    return {
+      title: "Start your first 5-minute session",
+      description:
+        "Choose a source and LumoraLingo will remember your progress here.",
+      actions:
+        actions.length > 0
+          ? actions
+          : [
+              {
+                id: "podcast-search",
+                label: "Find Podcasts",
+                onClick: () => openSetupDestination("podcast"),
+                variant: "primary",
+              },
+            ],
+    };
+  })();
 
   const openSource = (source: SourceCard) => {
     if (source.isProblem) {
@@ -727,15 +833,9 @@ export default function NavDashboard() {
                   </div>
                 ) : (
                   <NavNoHistoryTaskHero
-                    onStartReading={() =>
-                      handleNoHistoryPrimaryStart("reading")
-                    }
-                    onStartPodcast={() =>
-                      handleNoHistoryPrimaryStart("podcast")
-                    }
-                    onStartAudiobook={() =>
-                      handleNoHistoryPrimaryStart("audiobook")
-                    }
+                    title={noHistoryHeroProps.title}
+                    description={noHistoryHeroProps.description}
+                    actions={noHistoryHeroProps.actions}
                   />
                 )}
               </section>
@@ -763,6 +863,7 @@ export default function NavDashboard() {
                   <div className="space-y-6 sm:space-y-7">
                     {collections.map((collection) => {
                       const previews = homePreviewSources[collection.id];
+                      const emptyMeta = COLLECTION_EMPTY_META[collection.id];
                       const pullOffset =
                         collectionPullState?.collectionId === collection.id
                           ? collectionPullState.offset
@@ -928,7 +1029,38 @@ export default function NavDashboard() {
                                   </button>
                                 ))
                               ) : (
-                                <div className="h-[156px] w-[104px] shrink-0 rounded-xl border border-dashed border-border-default bg-surface-card/60 sm:h-[192px] sm:w-[128px]" />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    collection.count > 0
+                                      ? openCollection(collection.id)
+                                      : openSetupDestination(collection.id)
+                                  }
+                                  className="flex h-[156px] w-[176px] shrink-0 flex-col justify-between rounded-xl border border-dashed border-border-default bg-surface-card/80 p-3 text-left transition hover:border-action-primary-bg/40 hover:bg-surface-card sm:h-[192px] sm:w-[216px] sm:p-4"
+                                  aria-label={
+                                    collection.count > 0
+                                      ? emptyMeta.browseActionLabel
+                                      : emptyMeta.setupActionLabel
+                                  }
+                                >
+                                  <span>
+                                    <span className="block text-xs font-bold text-text-primary sm:text-sm">
+                                      {collection.count > 0
+                                        ? emptyMeta.browseActionLabel
+                                        : emptyMeta.setupActionLabel}
+                                    </span>
+                                    <span className="mt-2 block text-[11px] leading-4 text-text-muted sm:text-xs sm:leading-5">
+                                      {collection.count > 0
+                                        ? emptyMeta.browseDescription(
+                                            collection.count,
+                                          )
+                                        : emptyMeta.setupDescription}
+                                    </span>
+                                  </span>
+                                  <span className="text-[11px] font-semibold uppercase tracking-wider text-action-primary-bg">
+                                    {collection.count > 0 ? "Browse" : "Start setup"}
+                                  </span>
+                                </button>
                               )}
                             </div>
                             <div

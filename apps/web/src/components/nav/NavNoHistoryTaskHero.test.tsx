@@ -7,9 +7,15 @@ describe("NavNoHistoryTaskHero", () => {
   it("renders task-first onboarding content", () => {
     const html = renderToString(
       <NavNoHistoryTaskHero
-        onStartReading={() => undefined}
-        onStartPodcast={() => undefined}
-        onStartAudiobook={() => undefined}
+        actions={[
+          { id: "reading", label: "Start Reading", onClick: () => undefined },
+          { id: "podcast", label: "Start Podcast", onClick: () => undefined },
+          {
+            id: "audiobook",
+            label: "Start Audiobook",
+            onClick: () => undefined,
+          },
+        ]}
       />,
     );
 
@@ -22,9 +28,9 @@ describe("NavNoHistoryTaskHero", () => {
   it("marks no-history state for layout targeting", () => {
     const html = renderToString(
       <NavNoHistoryTaskHero
-        onStartReading={() => undefined}
-        onStartPodcast={() => undefined}
-        onStartAudiobook={() => undefined}
+        actions={[
+          { id: "reading", label: "Start Reading", onClick: () => undefined },
+        ]}
       />,
     );
 
@@ -34,9 +40,10 @@ describe("NavNoHistoryTaskHero", () => {
   it("renders only direct start actions", () => {
     const html = renderToString(
       <NavNoHistoryTaskHero
-        onStartReading={() => undefined}
-        onStartPodcast={() => undefined}
-        onStartAudiobook={() => undefined}
+        actions={[
+          { id: "reading", label: "Start Reading", onClick: () => undefined },
+          { id: "podcast", label: "Start Podcast", onClick: () => undefined },
+        ]}
       />,
     );
 
@@ -50,13 +57,45 @@ describe("NavNoHistoryTaskHero", () => {
   it("uses collection-consistent surface styling", () => {
     const html = renderToString(
       <NavNoHistoryTaskHero
-        onStartReading={() => undefined}
-        onStartPodcast={() => undefined}
-        onStartAudiobook={() => undefined}
+        actions={[
+          { id: "reading", label: "Start Reading", onClick: () => undefined },
+        ]}
       />,
     );
 
     expect(html).toContain("bg-surface-card/95");
     expect(html).not.toContain("from-surface-card");
+  });
+
+  it("renders setup-oriented copy and descriptor actions", () => {
+    const html = renderToString(
+      <NavNoHistoryTaskHero
+        title="Add a source to start learning"
+        description="Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start."
+        actions={[
+          {
+            id: "podcast-search",
+            label: "Find Podcasts",
+            onClick: () => undefined,
+            variant: "primary",
+          },
+          {
+            id: "sources",
+            label: "Open Sources",
+            onClick: () => undefined,
+          },
+          {
+            id: "visual-reading",
+            label: "Open Visual Reading",
+            onClick: () => undefined,
+          },
+        ]}
+      />,
+    );
+
+    expect(html).toContain("Add a source to start learning");
+    expect(html).toContain("Find Podcasts");
+    expect(html).toContain("Open Sources");
+    expect(html).toContain("Open Visual Reading");
   });
 });

@@ -284,63 +284,69 @@ export function MiniCoverStack({
   );
 }
 
+export type NoHistoryTaskHeroAction = {
+  id: string;
+  label: string;
+  onPress: () => void;
+  variant?: "primary" | "secondary";
+};
+
 export function NoHistoryTaskHero({
-  onStartReading,
-  onStartPodcast,
-  onStartAudiobook,
+  actions,
+  description = "One tap opens the real learning workspace.",
+  title = "Start your first 5-minute session",
 }: {
-  onStartReading: () => void;
-  onStartPodcast: () => void;
-  onStartAudiobook: () => void;
+  actions: NoHistoryTaskHeroAction[];
+  description?: string;
+  title?: string;
 }) {
+  const [primaryAction, ...secondaryActions] = actions;
+
   return (
     <View
       className="rounded-[32px] border px-5 py-5"
       style={surfaceStyles.glassCard}
     >
       <Text className="text-text-primary text-2xl font-bold tracking-tight">
-        Start your first 5-minute session
+        {title}
       </Text>
       <Text className="text-text-secondary text-sm mt-2 leading-5">
-        One tap opens the real learning workspace.
+        {description}
       </Text>
 
       <Text className="text-text-primary text-[10px] mt-4 uppercase font-bold">
         Quick actions
       </Text>
       <View className="mt-2 gap-2">
-        <TouchableOpacity
-          className="rounded-2xl bg-action-primary-bg px-4 py-3.5 flex-row items-center justify-center"
-          onPress={onStartReading}
-        >
-          <Text className="text-text-inverse text-sm font-semibold mr-1.5">
-            Start Reading
-          </Text>
-          <ArrowRight size={14} color={colorTokens.text.inverse} />
-        </TouchableOpacity>
+        {primaryAction ? (
+          <TouchableOpacity
+            className="rounded-2xl bg-action-primary-bg px-4 py-3.5 flex-row items-center justify-center"
+            onPress={primaryAction.onPress}
+          >
+            <Text className="text-text-inverse text-sm font-semibold mr-1.5">
+              {primaryAction.label}
+            </Text>
+            <ArrowRight size={14} color={colorTokens.text.inverse} />
+          </TouchableOpacity>
+        ) : null}
 
-        <View className="flex-row gap-2">
-          <TouchableOpacity
-            className="flex-1 rounded-2xl border border-border-default bg-surface-raised px-3 py-2.5 items-center"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={onStartPodcast}
-          >
-            <Text className="text-text-secondary text-xs font-semibold">
-              Start Podcast
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            className="flex-1 rounded-2xl border border-border-default bg-surface-raised px-3 py-2.5 items-center"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={onStartAudiobook}
-          >
-            <Text className="text-text-secondary text-xs font-semibold">
-              Start Audiobook
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {secondaryActions.length > 0 ? (
+          <View className="flex-row gap-2">
+            {secondaryActions.map((action) => (
+              <TouchableOpacity
+                key={action.id}
+                className="flex-1 rounded-2xl border border-border-default bg-surface-raised px-3 py-2.5 items-center"
+                style={nativeWindFallbacks.borderDefault}
+                onPress={action.onPress}
+              >
+                <Text className="text-text-secondary text-xs font-semibold">
+                  {action.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
       </View>
-
     </View>
   );
 }

@@ -26,9 +26,15 @@ describe("mobile nav entry behavior", () => {
 
     renderWithProviders(
       <NoHistoryTaskHero
-        onStartReading={onStartReading}
-        onStartPodcast={onStartPodcast}
-        onStartAudiobook={onStartAudiobook}
+        actions={[
+          { id: "reading", label: "Start Reading", onPress: onStartReading },
+          { id: "podcast", label: "Start Podcast", onPress: onStartPodcast },
+          {
+            id: "audiobook",
+            label: "Start Audiobook",
+            onPress: onStartAudiobook,
+          },
+        ]}
       />,
     );
 
@@ -40,5 +46,29 @@ describe("mobile nav entry behavior", () => {
     expect(onStartPodcast).toHaveBeenCalledTimes(1);
     expect(onStartAudiobook).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Find something to learn")).toBeNull();
+  });
+
+  it("renders setup copy from descriptor props", () => {
+    const onFindPodcasts = vi.fn();
+
+    renderWithProviders(
+      <NoHistoryTaskHero
+        title="Add a source to start learning"
+        description="Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start."
+        actions={[
+          {
+            id: "podcast-search",
+            label: "Find Podcasts",
+            onPress: onFindPodcasts,
+            variant: "primary",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Add a source to start learning")).toBeTruthy();
+    expect(screen.getByText(/Choose a reading source/)).toBeTruthy();
+    fireEvent.press(screen.getByText("Find Podcasts"));
+    expect(onFindPodcasts).toHaveBeenCalledTimes(1);
   });
 });
