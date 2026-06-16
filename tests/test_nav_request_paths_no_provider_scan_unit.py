@@ -43,18 +43,21 @@ async def _seed_nav_index(db_session, user_id: str):
         source_id="builtin:reading:local",
         source_type="reading",
         title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
         status="active",
     )
     visual_source = ContentSource(
         source_id="builtin:visual-reading:local",
         source_type="visual-reading",
         title="Local Comic Library",
+        detail_json={"provider": "builtin_local"},
         status="active",
     )
     audiobook_source = ContentSource(
         source_id="builtin:audiobook:local",
         source_type="audiobook",
         title="Local Audiobook Library",
+        detail_json={"provider": "builtin_local"},
         status="active",
     )
     db_session.add_all([reading_source, visual_source, audiobook_source])

@@ -12,7 +12,7 @@ from app.models.content.source_subscription_schemas import (
     SourceCollectionPreviewItem,
     SourceCollectionSummary,
 )
-from app.models.orm import ContentIndexState, ContentSource, DownloadRecord, SourceItem
+from app.models.orm import ContentIndexState, ContentSource, SourceItem
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
@@ -164,16 +164,6 @@ async def get_local_source_library(db: AsyncSession) -> LocalSourceLibraryRespon
     return LocalSourceLibraryResponse(sources=response_sources)
 
 
-async def _completed_download_item_ids(db: AsyncSession, user_id: str) -> set[int]:
-    result = await db.execute(
-        select(DownloadRecord.item_db_id)
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-    )
-    return {int(value) for value in result.scalars().all() if value is not None}
-
-
 def _safe_title(value: Any, fallback: str) -> str:
     if isinstance(value, str) and value.strip():
         return value.strip()
@@ -247,7 +237,7 @@ async def get_content_source_summary(
     cache_key = cache_service.namespaced(
         "content",
         "source-summary",
-        "cover-repair-v1",
+        "local-reading-v1",
         "u",
         user_id,
         "ver",
@@ -349,10 +339,6 @@ async def _build_content_source_summary(
     source_db_ids = [source.id for source in sources]
     item_groups = await _source_items_by_source_db_id(db, source_db_ids)
 
-    completed_download_item_ids: set[int] = set()
-    if "reading" in target_collections:
-        completed_download_item_ids = await _completed_download_item_ids(db, user_id)
-
     seen_reading_item_ids: set[str] = set()
     cover_repaired = False
 
@@ -362,12 +348,12 @@ async def _build_content_source_summary(
         is_builtin_local = source_subscription_service._is_builtin_local_source(source)
 
         if source_type == "reading":
+            if not is_builtin_local:
+                continue
             for item in items:
                 if item.item_id in seen_reading_item_ids:
                     continue
                 if not _can_open_reading_item(item):
-                    continue
-                if not is_builtin_local and item.id not in completed_download_item_ids:
                     continue
 
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}

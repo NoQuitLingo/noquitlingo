@@ -118,7 +118,7 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
     assert build_calls == [("refresh-db", "u1", 2, "reading")]
     assert swr.refresh_calls == [
         (
-            "content:source-summary:cover-repair-v1:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
+            "content:source-summary:local-reading-v1:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
             30,
             900,
         )
@@ -165,12 +165,12 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     assert second.collections["reading"].count == 1
     assert build_calls == [(request_db, "u1", 3, None)]
     assert swr.get_calls == [
-        "content:source-summary:cover-repair-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
-        "content:source-summary:cover-repair-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
     ]
     assert swr.set_calls == [
         (
-            "content:source-summary:cover-repair-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+            "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
             30,
             900,
         )
@@ -221,8 +221,8 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     assert first.collections["visual-reading"].count == 1
     assert second.collections["visual-reading"].count == 2
     assert swr.get_calls == [
-        "content:source-summary:cover-repair-v1:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
-        "content:source-summary:cover-repair-v1:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
+        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
+        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
     ]
 
 
@@ -236,9 +236,10 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     monkeypatch,
 ):
     reading_source = ContentSource(
-        source_id="reading:summary-indexed",
+        source_id="builtin:reading:local",
         source_type="reading",
-        title="Reading Source",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
         status="active",
     )
     audiobook_source = ContentSource(
@@ -284,16 +285,6 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
         detail_json={"format": "cbz", "page_count": 9},
     )
     db_session.add_all([reading_item, audio_item, comic_item])
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="u1",
-            source_db_id=reading_source.id,
-            item_db_id=reading_item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     await db_session.flush()
     monkeypatch.setattr(
         visual_reading_library_service,
@@ -365,9 +356,10 @@ async def test_content_source_summary_marks_visual_reading_problem_preview(db_se
 @pytest.mark.asyncio
 async def test_content_source_summary_can_build_one_collection_only(db_session, monkeypatch):
     reading_source = ContentSource(
-        source_id="reading:one-collection",
+        source_id="builtin:reading:local",
         source_type="reading",
-        title="Reading Source",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
         status="active",
     )
     audiobook_source = ContentSource(
@@ -395,16 +387,6 @@ async def test_content_source_summary_can_build_one_collection_only(db_session, 
         status="active",
     )
     db_session.add_all([reading_item, audio_item])
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="u1",
-            source_db_id=reading_source.id,
-            item_db_id=reading_item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     await db_session.flush()
 
     response = await source_summary_service._build_content_source_summary(
@@ -466,6 +448,65 @@ async def test_content_source_summary_omits_remote_audiobook_sources(db_session)
 
     assert response.collections["audiobook"].count == 1
     assert response.collections["audiobook"].previews[0].item_id == "local-audio"
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_omits_legacy_remote_reading_sources(db_session):
+    remote_source = ContentSource(
+        source_id="reading:legacy-remote",
+        source_type="reading",
+        title="Awesome English Ebooks - Economist",
+        detail_json={"provider": "builtin"},
+        status="active",
+    )
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add_all([remote_source, local_source])
+    await db_session.flush()
+    remote_item = SourceItem(
+        source_db_id=remote_source.id,
+        item_id="01_economist/te_2026.02.28/TheEconomist.2026.02.28.epub",
+        title="The Economist 2026-02-28",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+    )
+    local_item = SourceItem(
+        source_db_id=local_source.id,
+        item_id="local-book-cf6022eb1a7d0f9a",
+        title="The_Economist_2026-02-28",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+    )
+    db_session.add_all([remote_item, local_item])
+    await db_session.flush()
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=remote_source.id,
+            item_db_id=remote_item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="reading",
+    )
+
+    assert response.collections["reading"].count == 1
+    assert response.collections["reading"].previews[0].item_id == local_item.item_id
+    assert response.collections["reading"].previews[0].subtitle == "Local EPUB Library"
 
 
 @pytest.mark.asyncio
@@ -654,10 +695,10 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
     db_session,
 ):
     reading_source = ContentSource(
-        source_id="remote-reading-inline-cover",
+        source_id="builtin:reading:local",
         source_type="reading",
-        title="Remote Reading",
-        detail_json={"provider": "builtin"},
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
         status="active",
     )
     db_session.add(reading_source)
@@ -673,16 +714,6 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
         capabilities_json={"reading": "native"},
     )
     db_session.add(item)
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="u_inline",
-            source_db_id=reading_source.id,
-            item_db_id=item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     await db_session.flush()
 
     response = await source_summary_service._build_content_source_summary(
@@ -707,10 +738,10 @@ async def test_content_source_summary_backfills_inline_cover_thumbnail_metadata(
         SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
     )
     reading_source = ContentSource(
-        source_id="remote-reading-inline-cover-backfill",
+        source_id="builtin:reading:local",
         source_type="reading",
-        title="Remote Reading",
-        detail_json={"provider": "builtin"},
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
         status="active",
     )
     db_session.add(reading_source)
@@ -726,16 +757,6 @@ async def test_content_source_summary_backfills_inline_cover_thumbnail_metadata(
         capabilities_json={"reading": "native"},
     )
     db_session.add(item)
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="u_inline_backfill",
-            source_db_id=reading_source.id,
-            item_db_id=item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     await db_session.flush()
 
     response = await source_summary_service._build_content_source_summary(
