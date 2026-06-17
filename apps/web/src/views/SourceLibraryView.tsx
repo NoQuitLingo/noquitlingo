@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   ChevronLeft,
@@ -30,6 +30,11 @@ const formatItemCount = (count: number) => `${count} ${count === 1 ? "item" : "i
 const formatCompactCount = (count: number) => {
   if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
   return String(count);
+};
+
+const getSearchParamValue = (params: URLSearchParams, key: string) => {
+  const value = params.get(key)?.trim();
+  return value || null;
 };
 
 const formatSourceTypeShortLabel = (
@@ -670,10 +675,15 @@ function LocalShelfGrid({
 
 export default function SourceLibraryView() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [sources, setSources] = useState<LocalSourceLibrarySource[]>([]);
   const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
-  const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
-  const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<string | null>(null);
+  const [activeSourceId, setActiveSourceId] = useState<string | null>(() =>
+    getSearchParamValue(searchParams, "source_id"),
+  );
+  const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<string | null>(() =>
+    getSearchParamValue(searchParams, "collection"),
+  );
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshingShelf, setRefreshingShelf] = useState(false);
@@ -699,6 +709,16 @@ export default function SourceLibraryView() {
     shelfIndexingActiveRef.current = active;
     setShelfIndexingActive(active);
   }, []);
+
+  const updateLibrarySearchParams = useCallback(
+    (sourceId: string | null, collectionKey: string | null) => {
+      const nextParams = new URLSearchParams();
+      if (sourceId) nextParams.set("source_id", sourceId);
+      if (collectionKey) nextParams.set("collection", collectionKey);
+      setSearchParams(nextParams, { replace: true });
+    },
+    [setSearchParams],
+  );
 
   const loadData = useCallback(async (options?: { showLoading?: boolean }) => {
     const showLoading = options?.showLoading !== false;
@@ -784,13 +804,21 @@ export default function SourceLibraryView() {
     [filteredItems, selectedItemId],
   );
   useEffect(() => {
+    if (!activeSource) return;
     if (
       activeLibraryCollectionKey &&
       !libraryCollectionOptions.some((option) => option.key === activeLibraryCollectionKey)
     ) {
       setActiveLibraryCollectionKey(null);
+      updateLibrarySearchParams(activeSourceId, null);
     }
-  }, [activeLibraryCollectionKey, libraryCollectionOptions]);
+  }, [
+    activeLibraryCollectionKey,
+    activeSource,
+    activeSourceId,
+    libraryCollectionOptions,
+    updateLibrarySearchParams,
+  ]);
 
   useEffect(() => {
     if (selectedItemId != null && !selectedItem) {
@@ -802,7 +830,8 @@ export default function SourceLibraryView() {
     setActiveSourceId(sourceId);
     setActiveLibraryCollectionKey(null);
     setSelectedItemId(null);
-  }, []);
+    updateLibrarySearchParams(sourceId, null);
+  }, [updateLibrarySearchParams]);
 
   useEffect(() => {
     clearIndexPollTimeout();
@@ -1058,6 +1087,7 @@ export default function SourceLibraryView() {
                 onSelect={(collectionKey) => {
                   setActiveLibraryCollectionKey(collectionKey);
                   setSelectedItemId(null);
+                  updateLibrarySearchParams(activeSourceId, collectionKey);
                 }}
                 options={libraryCollectionOptions}
               />

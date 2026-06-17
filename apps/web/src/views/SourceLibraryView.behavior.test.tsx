@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SourceLibraryView from "./SourceLibraryView";
@@ -32,6 +32,81 @@ vi.mock("@lumoralingo/api", () => ({
 vi.mock("../components/layout/AppTopNav", () => ({
   default: () => <nav aria-label="Primary navigation" />,
 }));
+
+const localReadingLibraryWithCollections = () => ({
+  schema_version: "1.0",
+  sources: [
+    {
+      source_id: "builtin:reading:local",
+      source_type: "reading",
+      title: "Local EPUB Library",
+      summary: "Local books",
+      library_collections: [
+        {
+          collection_db_id: 91,
+          collection_key: "manual:english",
+          title: "英语",
+          summary: "自建 / 英语",
+          item_count: 1,
+          origin: "manual",
+          pinned_home: false,
+          home_sort_order: null,
+          match_rules: {
+            folder_keys: ["自建/英语"],
+            folder_prefixes: [],
+          },
+        },
+        {
+          collection_db_id: 92,
+          collection_key: "manual:ui-ux",
+          title: "UI UX",
+          summary: "自建 / UI UX",
+          item_count: 1,
+          origin: "manual",
+          pinned_home: false,
+          home_sort_order: null,
+          match_rules: {
+            folder_keys: ["自建/UI UX"],
+            folder_prefixes: [],
+          },
+        },
+      ],
+      items: [
+        {
+          item_db_id: 21,
+          item_id: "english-book",
+          title: "English Book",
+          item_type: "book",
+          mode_capabilities: { reading: "native" },
+          library_folder: {
+            root_kind: "folder",
+            folder_key: "自建/英语",
+            rel_path: "自建/英语/english-book.epub",
+            parent_dirs: ["自建", "英语"],
+          },
+        },
+        {
+          item_db_id: 22,
+          item_id: "ux-book",
+          title: "UX Book",
+          item_type: "book",
+          mode_capabilities: { reading: "native" },
+          library_folder: {
+            root_kind: "folder",
+            folder_key: "自建/UI UX",
+            rel_path: "自建/UI UX/ux-book.epub",
+            parent_dirs: ["自建", "UI UX"],
+          },
+        },
+      ],
+    },
+  ],
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="current-location">{`${location.pathname}${location.search}`}</output>;
+}
 
 describe("SourceLibraryView", () => {
   beforeEach(() => {
@@ -299,6 +374,56 @@ describe("SourceLibraryView", () => {
 
     expect(screen.getAllByText("English Book").length).toBeGreaterThan(0);
     expect(screen.getAllByText("UX Book").length).toBeGreaterThan(0);
+  });
+
+  it("persists the selected library collection in the URL", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce(
+      localReadingLibraryWithCollections(),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <LocationProbe />
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "英语" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("current-location").textContent).toContain(
+        "source_id=builtin%3Areading%3Alocal",
+      );
+      expect(screen.getByTestId("current-location").textContent).toContain(
+        "collection=manual%3Aenglish",
+      );
+    });
+  });
+
+  it("restores the selected library collection from the URL", async () => {
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce(
+      localReadingLibraryWithCollections(),
+    );
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/sources?source_id=builtin%3Areading%3Alocal&collection=manual%3Aenglish",
+        ]}
+      >
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("UX Book")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "英语" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("filters local shelf items by generated library collections", async () => {
