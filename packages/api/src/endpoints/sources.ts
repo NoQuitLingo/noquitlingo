@@ -22,9 +22,53 @@ export interface CoverResource {
   version?: string | null;
 }
 
+export interface LibraryFolderMetadata {
+  root_kind?: string | null;
+  folder_key?: string | null;
+  rel_path?: string | null;
+  parent_dirs?: string[];
+}
+
+export interface LibraryCollectionMatchRules {
+  folder_keys?: string[];
+  folder_prefixes?: string[];
+}
+
+export interface LocalSourceLibraryCollection {
+  collection_db_id: number;
+  collection_key: string;
+  title: string;
+  summary?: string | null;
+  item_count: number;
+  origin: "llm" | "fallback" | "manual" | string;
+  pinned_home: boolean;
+  home_sort_order?: number | null;
+  match_rules: LibraryCollectionMatchRules;
+}
+
 export interface SourceOpenResponse {
   path: string;
   query?: Record<string, string>;
+}
+
+export interface ContentIndexStatusResponse {
+  schema_version: string;
+  scope: string;
+  status: "idle" | "running" | "failed" | string;
+  rerun_requested: boolean;
+  generation: number;
+  started_at?: string | null;
+  completed_at?: string | null;
+  last_error?: string | null;
+  stats: Record<string, unknown>;
+}
+
+export interface ContentIndexRefreshResponse {
+  schema_version: string;
+  scope: string;
+  scopes: string[];
+  wait: boolean;
+  results: Record<string, unknown>;
 }
 
 export interface SourceDownloadItem {
@@ -75,6 +119,11 @@ export interface SourceShelfItem {
   summary?: string | null;
   mode_capabilities: Record<string, ModeCapability>;
   resources?: Record<string, unknown> | null;
+  library_folder?: LibraryFolderMetadata | null;
+  index_status?: string | null;
+  index_error?: string | null;
+  indexed_units?: number | null;
+  source_format?: string | null;
   published_at?: string | null;
   updated_at?: string | null;
 }
@@ -86,6 +135,7 @@ export interface LocalSourceLibrarySource {
   title: string;
   summary?: string | null;
   cover_url?: string | null;
+  library_collections?: LocalSourceLibraryCollection[];
   items: SourceShelfItem[];
 }
 
@@ -126,6 +176,24 @@ export const sourcesApi = {
       schema_version: string;
       sources: LocalSourceLibrarySource[];
     }>;
+  },
+
+  async getContentIndexStatus(options?: { scope?: string }) {
+    const params = new URLSearchParams();
+    params.set("scope", options?.scope ?? "reading");
+    return apiGet(
+      `/api/content/index/status?${params.toString()}`,
+    ) as Promise<ContentIndexStatusResponse>;
+  },
+
+  async refreshContentIndex(options?: { scope?: string; wait?: boolean }) {
+    const params = new URLSearchParams();
+    params.set("scope", options?.scope ?? "reading");
+    params.set("wait", String(options?.wait ?? false));
+    return apiPost(
+      `/api/content/index/refresh?${params.toString()}`,
+      {},
+    ) as Promise<ContentIndexRefreshResponse>;
   },
 
   async openItem(itemDbId: number, mode: string) {

@@ -483,6 +483,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/index/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Index Status */
+        get: operations["get_index_status_api_content_index_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/index/refresh": {
         parameters: {
             query?: never;
@@ -1386,6 +1403,23 @@ export interface paths {
         put?: never;
         /** Repair Position */
         post: operations["repair_position_api_podcast_episode__episode_id__position_progress_repair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/episode/{episode_id}/listening/native-catchup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Native Listening Catchup */
+        post: operations["record_native_listening_catchup_api_podcast_episode__episode_id__listening_native_catchup_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3024,12 +3058,9 @@ export interface paths {
         };
         /**
          * Get Difficult Words
-         * @description Get a list of words/phrases the user has struggled with.
-         *     Combines:
-         *     1. Active Review Items (where difficulty_type='vocabulary' or 'both')
-         *     2. WordProficiency entries with high difficulty score or 'learning' status
+         * @description Compatibility wrapper for legacy clients that expect `{ words: string[] }`.
          *
-         *     Excludes words marked as 'mastered' in WordProficiency.
+         *     Canonical unfamiliar-item aggregation lives in `fetch_unfamiliar_items`.
          */
         get: operations["get_difficult_words_api_vocabulary_difficult_words_get"];
         put?: never;
@@ -4452,6 +4483,50 @@ export interface components {
             /** Index */
             index: number;
         };
+        /** ContentIndexRefreshResponse */
+        ContentIndexRefreshResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Scope */
+            scope: string;
+            /** Scopes */
+            scopes?: string[];
+            /** Wait */
+            wait: boolean;
+            /** Results */
+            results?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ContentIndexStatusResponse */
+        ContentIndexStatusResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Scope */
+            scope: string;
+            /** Status */
+            status: string;
+            /** Rerun Requested */
+            rerun_requested: boolean;
+            /** Generation */
+            generation: number;
+            /** Started At */
+            started_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Last Error */
+            last_error?: string | null;
+            /** Stats */
+            stats?: {
+                [key: string]: unknown;
+            };
+        };
         /** ContentOcrBBox */
         ContentOcrBBox: {
             /** X */
@@ -4911,8 +4986,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /** Metadata Json */
-            metadata_json?: {
+            /** Metadata */
+            metadata?: {
                 [key: string]: unknown;
             };
         };
@@ -4983,8 +5058,8 @@ export interface components {
             last_marked_at?: string | null;
             /** Last Review Failed At */
             last_review_failed_at?: string | null;
-            /** Metadata Json */
-            metadata_json?: {
+            /** Metadata */
+            metadata?: {
                 [key: string]: unknown;
             };
         };
@@ -6051,6 +6126,24 @@ export interface components {
          * @enum {string}
          */
         LearningStatus: "unseen" | "learning" | "mastered";
+        /** LibraryCollectionMatchRules */
+        LibraryCollectionMatchRules: {
+            /** Folder Keys */
+            folder_keys?: string[];
+            /** Folder Prefixes */
+            folder_prefixes?: string[];
+        };
+        /** LibraryFolderMetadata */
+        LibraryFolderMetadata: {
+            /** Root Kind */
+            root_kind?: string | null;
+            /** Folder Key */
+            folder_key?: string | null;
+            /** Rel Path */
+            rel_path?: string | null;
+            /** Parent Dirs */
+            parent_dirs?: string[];
+        };
         /** ListeningSessionRequest */
         ListeningSessionRequest: {
             /** Episode Id */
@@ -6151,6 +6244,35 @@ export interface components {
             /** Last Seq */
             last_seq: number;
         };
+        /** LocalSourceLibraryCollection */
+        LocalSourceLibraryCollection: {
+            /** Collection Db Id */
+            collection_db_id: number;
+            /** Collection Key */
+            collection_key: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary?: string | null;
+            /**
+             * Item Count
+             * @default 0
+             */
+            item_count: number;
+            /**
+             * Origin
+             * @default fallback
+             */
+            origin: string;
+            /**
+             * Pinned Home
+             * @default false
+             */
+            pinned_home: boolean;
+            /** Home Sort Order */
+            home_sort_order?: number | null;
+            match_rules?: components["schemas"]["LibraryCollectionMatchRules"];
+        };
         /** LocalSourceLibraryItem */
         LocalSourceLibraryItem: {
             /** Item Db Id */
@@ -6174,6 +6296,15 @@ export interface components {
             resources?: {
                 [key: string]: unknown;
             };
+            library_folder?: components["schemas"]["LibraryFolderMetadata"] | null;
+            /** Index Status */
+            index_status?: string | null;
+            /** Index Error */
+            index_error?: string | null;
+            /** Indexed Units */
+            indexed_units?: number | null;
+            /** Source Format */
+            source_format?: string | null;
             /** Published At */
             published_at?: string | null;
             /** Updated At */
@@ -6203,6 +6334,8 @@ export interface components {
             summary?: string | null;
             /** Cover Url */
             cover_url?: string | null;
+            /** Library Collections */
+            library_collections?: components["schemas"]["LocalSourceLibraryCollection"][];
             /** Items */
             items?: components["schemas"]["LocalSourceLibraryItem"][];
         };
@@ -6308,6 +6441,43 @@ export interface components {
          * @enum {string}
          */
         ModeCapabilityState: "native" | "derivable" | "unsupported";
+        /** NativeListeningCatchupRequest */
+        NativeListeningCatchupRequest: {
+            /**
+             * Sync Kind
+             * @default native_listening_catchup
+             * @constant
+             */
+            sync_kind: "native_listening_catchup";
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** From Position Seconds */
+            from_position_seconds: number;
+            /** To Position Seconds */
+            to_position_seconds: number;
+            /** Occurred At */
+            occurred_at: number;
+            /**
+             * Playback Rate
+             * @default 1
+             */
+            playback_rate: number;
+            /**
+             * Listening Mode
+             * @default normal
+             * @enum {string}
+             */
+            listening_mode: "normal" | "intensive";
+        };
+        /** NativeListeningCatchupResponse */
+        NativeListeningCatchupResponse: {
+            /** Accepted */
+            accepted: boolean;
+            /** Applied Delta Seconds */
+            applied_delta_seconds: number;
+            /** Equivalent */
+            equivalent: boolean;
+        };
         /** OPMLImportResult */
         OPMLImportResult: {
             /** Total */
@@ -8150,6 +8320,12 @@ export interface components {
             sentence_index: number;
             /** Sentence Text */
             sentence_text: string;
+            /** Source Title */
+            source_title?: string | null;
+            /** Chapter Title */
+            chapter_title?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
             /** Highlighted Items */
             highlighted_items: string[];
             /** Difficulty Type */
@@ -8582,6 +8758,9 @@ export interface operations {
             query: {
                 item_id: string;
                 include_status?: boolean;
+                mode?: string | null;
+                limit?: number | null;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -9045,6 +9224,37 @@ export interface operations {
             };
         };
     };
+    get_index_status_api_content_index_status_get: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentIndexStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     refresh_index_api_content_index_refresh_post: {
         parameters: {
             query?: {
@@ -9063,7 +9273,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ContentIndexRefreshResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10810,6 +11020,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PodcastPositionSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_native_listening_catchup_api_podcast_episode__episode_id__listening_native_catchup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeListeningCatchupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeListeningCatchupResponse"];
                 };
             };
             /** @description Validation Error */

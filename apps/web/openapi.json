@@ -609,6 +609,51 @@
               "default": false,
               "title": "Include Status"
             }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mode"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 500,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
           }
         ],
         "responses": {
@@ -1438,6 +1483,54 @@
         ]
       }
     },
+    "/api/content/index/status": {
+      "get": {
+        "tags": [
+          "content-index"
+        ],
+        "summary": "Get Index Status",
+        "operationId": "get_index_status_api_content_index_status_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "reading",
+              "title": "Scope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentIndexStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/index/refresh": {
       "post": {
         "tags": [
@@ -1445,6 +1538,11 @@
         ],
         "summary": "Refresh Index",
         "operationId": "refresh_index_api_content_index_refresh_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "scope",
@@ -1472,7 +1570,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ContentIndexRefreshResponse"
+                }
               }
             }
           },
@@ -12400,6 +12500,112 @@
         ],
         "title": "ContentAnchor"
       },
+      "ContentIndexRefreshResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1.0"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "wait": {
+            "type": "boolean",
+            "title": "Wait"
+          },
+          "results": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "wait"
+        ],
+        "title": "ContentIndexRefreshResponse"
+      },
+      "ContentIndexStatusResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1.0"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "rerun_requested": {
+            "type": "boolean",
+            "title": "Rerun Requested"
+          },
+          "generation": {
+            "type": "integer",
+            "title": "Generation"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "stats": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Stats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "status",
+          "rerun_requested",
+          "generation"
+        ],
+        "title": "ContentIndexStatusResponse"
+      },
       "ContentOcrBBox": {
         "properties": {
           "x": {
@@ -15976,6 +16182,72 @@
         "title": "LearningStatus",
         "description": "\u5b66\u4e60\u72b6\u6001"
       },
+      "LibraryCollectionMatchRules": {
+        "properties": {
+          "folder_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Folder Keys"
+          },
+          "folder_prefixes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Folder Prefixes"
+          }
+        },
+        "type": "object",
+        "title": "LibraryCollectionMatchRules"
+      },
+      "LibraryFolderMetadata": {
+        "properties": {
+          "root_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Kind"
+          },
+          "folder_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Key"
+          },
+          "rel_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rel Path"
+          },
+          "parent_dirs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Parent Dirs"
+          }
+        },
+        "type": "object",
+        "title": "LibraryFolderMetadata"
+      },
       "ListeningSessionRequest": {
         "properties": {
           "episode_id": {
@@ -16218,6 +16490,69 @@
         ],
         "title": "ListeningSnapshotIngestV2Response"
       },
+      "LocalSourceLibraryCollection": {
+        "properties": {
+          "collection_db_id": {
+            "type": "integer",
+            "title": "Collection Db Id"
+          },
+          "collection_key": {
+            "type": "string",
+            "title": "Collection Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "item_count": {
+            "type": "integer",
+            "title": "Item Count",
+            "default": 0
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin",
+            "default": "fallback"
+          },
+          "pinned_home": {
+            "type": "boolean",
+            "title": "Pinned Home",
+            "default": false
+          },
+          "home_sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Sort Order"
+          },
+          "match_rules": {
+            "$ref": "#/components/schemas/LibraryCollectionMatchRules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection_db_id",
+          "collection_key",
+          "title"
+        ],
+        "title": "LocalSourceLibraryCollection"
+      },
       "LocalSourceLibraryItem": {
         "properties": {
           "item_db_id": {
@@ -16279,6 +16614,60 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Resources"
+          },
+          "library_folder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LibraryFolderMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "index_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Status"
+          },
+          "index_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Error"
+          },
+          "indexed_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indexed Units"
+          },
+          "source_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Format"
           },
           "published_at": {
             "anyOf": [
@@ -16370,6 +16759,13 @@
               }
             ],
             "title": "Cover Url"
+          },
+          "library_collections": {
+            "items": {
+              "$ref": "#/components/schemas/LocalSourceLibraryCollection"
+            },
+            "type": "array",
+            "title": "Library Collections"
           },
           "items": {
             "items": {

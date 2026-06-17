@@ -14,9 +14,22 @@ export const readingApi = {
   /**
    * Get list of articles with reading status
    */
-  async getArticlesWithStatus(filename?: string) {
+  async getArticlesWithStatus(
+    filename?: string,
+    options?: { limit?: number; offset?: number; mode?: string },
+  ) {
     const itemId = filename || "";
-    const params = new URLSearchParams({ item_id: itemId, include_status: "true" });
+    const params = new URLSearchParams({
+      item_id: itemId,
+      include_status: "true",
+      mode: options?.mode ?? "reading",
+    });
+    if (typeof options?.limit === "number") {
+      params.set("limit", String(options.limit));
+    }
+    if (typeof options?.offset === "number") {
+      params.set("offset", String(options.offset));
+    }
     return apiGet(`/api/content/units/epub?${params.toString()}`);
   },
 
