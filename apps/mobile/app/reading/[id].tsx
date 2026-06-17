@@ -150,6 +150,14 @@ const ANCHOR_COLLOCATION_BEFORE = 8;
 const ANCHOR_COLLOCATION_AFTER = 15;
 const NEAR_ANCHOR_COLLOCATION_BEFORE = 2;
 const NEAR_ANCHOR_COLLOCATION_AFTER = 8;
+const READER_COLLOCATION_WINDOW_FLUSH_DELAY_MS = 180;
+
+type PendingReaderCollocationWindow = {
+  articleSourceId: string;
+  direction: ReadingScrollDirection;
+  firstIndex: number;
+  lastIndex: number;
+};
 
 const buildSentenceRangeAroundIndex = (
   sentenceIndex: number | null | undefined,
@@ -543,6 +551,12 @@ function ReadingScreen() {
   const lastViewportCollocationAnchorRef = useRef<number | null>(null);
   const lastReaderCollocationLoadKeyRef = useRef("");
   const lastViewableCollocationRangeKeyRef = useRef("");
+  const isReaderScrollingRef = useRef(false);
+  const pendingViewableCollocationRangeRef =
+    useRef<PendingReaderCollocationWindow | null>(null);
+  const viewableCollocationFlushTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   // Words currently in-flight to `proficiencyApi.updateWordStatus(..., "mastered")`.
   // Why: avoid a race where a server-side log refresh runs before the proficiency
   // PUT commits and overwrites the optimistic "mastered" set with stale data.
@@ -556,6 +570,14 @@ function ReadingScreen() {
   const setRestorePhase = useCallback((phase: ReaderRestorePhase) => {
     restorePhaseRef.current = phase;
     setRestorePhaseState((previous) => (previous === phase ? previous : phase));
+  }, []);
+
+  const clearPendingReaderCollocationWindow = useCallback(() => {
+    pendingViewableCollocationRangeRef.current = null;
+    if (viewableCollocationFlushTimeoutRef.current) {
+      clearTimeout(viewableCollocationFlushTimeoutRef.current);
+      viewableCollocationFlushTimeoutRef.current = null;
+    }
   }, []);
 
   const scheduleDeferredMarkerWork = useCallback((work: () => void) => {
@@ -585,10 +607,11 @@ function ReadingScreen() {
       audioRef.current = null;
       deferredMarkerHandlesRef.current.forEach((handle) => handle.cancel?.());
       deferredMarkerHandlesRef.current.clear();
+      clearPendingReaderCollocationWindow();
       restoreSettleCancelRef.current?.();
       restoreSettleCancelRef.current = null;
     };
-  }, []);
+  }, [clearPendingReaderCollocationWindow]);
 
   const allSentences = useMemo(() => {
     if (!article?.blocks) return [] as string[];
@@ -611,6 +634,7 @@ function ReadingScreen() {
     }
     return id || "";
   }, [article?.source_id, id]);
+
   const tocItems = useMemo<EpubTocItem[]>(
     () => (Array.isArray(article?.metadata?.toc) ? article.metadata.toc : []),
     [article?.metadata?.toc],
@@ -841,6 +865,14 @@ function ReadingScreen() {
   const isContinueResumeRequest = resume === "1" || Boolean(resumeNonce);
   const shouldUsePinnedReadingRenderer =
     !isPageReader && (renderer === "pinned" || isContinueResumeRequest);
+
+  useEffect(() => {
+    isReaderScrollingRef.current = false;
+    setIsReaderScrolling(false);
+    clearPendingReaderCollocationWindow();
+    lastViewableCollocationRangeKeyRef.current = "";
+  }, [articleSourceId, clearPendingReaderCollocationWindow, isPageReader]);
+
   const restoreRequestKey = useMemo(() => {
     const normalizedSourceId = articleSourceId.trim();
     if (!normalizedSourceId) {
@@ -1026,6 +1058,11 @@ function ReadingScreen() {
   }, [isPageReader, isReaderScrolling, isRichWindowExpanded, visibleSentenceIndex]);
 
   const handleReaderScrollActivityChange = useCallback((isScrolling: boolean) => {
+    isReaderScrollingRef.current = isScrolling;
+    if (isScrolling && viewableCollocationFlushTimeoutRef.current) {
+      clearTimeout(viewableCollocationFlushTimeoutRef.current);
+      viewableCollocationFlushTimeoutRef.current = null;
+    }
     setIsReaderScrolling((previous) =>
       previous === isScrolling ? previous : isScrolling,
     );
@@ -1168,7 +1205,7 @@ function ReadingScreen() {
       if (!shouldSuppressAnchorReportForRestore(restorePhaseRef.current)) {
         lastKnownSentenceIndexRef.current = sentenceIndex;
       }
-      if (isReaderScrolling) {
+      if (isReaderScrollingRef.current) {
         return;
       }
       loadReaderCollocationWindowAtIndex(sentenceIndex, {
@@ -1176,7 +1213,7 @@ function ReadingScreen() {
         scope: "near",
       });
     },
-    [isReaderScrolling, loadReaderCollocationWindowAtIndex],
+    [loadReaderCollocationWindowAtIndex],
   );
 
   const collocationWindowAnchorIndex = visibleSentenceIndex ?? richWindowAnchorIndex;
@@ -1259,17 +1296,19 @@ function ReadingScreen() {
     resumeSentenceIndex ??
     0;
 
-  const handleViewableItemRangeChange = useCallback(
+  const loadReaderCollocationsForItemRange = useCallback(
     ({
+      articleSourceId: rangeArticleSourceId,
       direction,
       firstIndex,
       lastIndex,
-    }: {
-      firstIndex: number;
-      lastIndex: number;
-      direction: ReadingScrollDirection;
-    }) => {
+    }: PendingReaderCollocationWindow) => {
       if (isPageReader || !allSentences.length) {
+        return;
+      }
+
+      const normalizedSourceId = articleSourceId.trim();
+      if (!normalizedSourceId || rangeArticleSourceId !== normalizedSourceId) {
         return;
       }
 
@@ -1299,7 +1338,7 @@ function ReadingScreen() {
         (isScrollingUp ? LOOKAHEAD_BEFORE_UP : LOOKAHEAD_BEFORE_DOWN);
       const prefetchEnd =
         lastIndex + (isScrollingUp ? LOOKAHEAD_AFTER_UP : LOOKAHEAD_AFTER_DOWN);
-      const rangeKey = `${articleSourceId.trim()}:${direction}:${primaryStart}:${primaryEnd}:${prefetchStart}:${prefetchEnd}`;
+      const rangeKey = `${normalizedSourceId}:${direction}:${primaryStart}:${primaryEnd}:${prefetchStart}:${prefetchEnd}`;
       if (lastViewableCollocationRangeKeyRef.current === rangeKey) {
         return;
       }
@@ -1334,6 +1373,90 @@ function ReadingScreen() {
       readerBootstrapReady,
       resumeAnchor,
       restorePhase,
+    ],
+  );
+
+  const flushPendingReaderCollocationWindow = useCallback(() => {
+    if (viewableCollocationFlushTimeoutRef.current) {
+      clearTimeout(viewableCollocationFlushTimeoutRef.current);
+      viewableCollocationFlushTimeoutRef.current = null;
+    }
+
+    const pendingRange = pendingViewableCollocationRangeRef.current;
+    pendingViewableCollocationRangeRef.current = null;
+    if (!pendingRange) {
+      return;
+    }
+
+    loadReaderCollocationsForItemRange(pendingRange);
+  }, [loadReaderCollocationsForItemRange]);
+
+  const schedulePendingReaderCollocationWindowFlush = useCallback(() => {
+    if (!pendingViewableCollocationRangeRef.current) {
+      return;
+    }
+
+    if (viewableCollocationFlushTimeoutRef.current) {
+      clearTimeout(viewableCollocationFlushTimeoutRef.current);
+    }
+
+    viewableCollocationFlushTimeoutRef.current = setTimeout(() => {
+      viewableCollocationFlushTimeoutRef.current = null;
+      flushPendingReaderCollocationWindow();
+    }, READER_COLLOCATION_WINDOW_FLUSH_DELAY_MS);
+  }, [flushPendingReaderCollocationWindow]);
+
+  useEffect(() => {
+    if (isPageReader || isReaderScrolling) {
+      return;
+    }
+
+    schedulePendingReaderCollocationWindowFlush();
+  }, [
+    isPageReader,
+    isReaderScrolling,
+    schedulePendingReaderCollocationWindowFlush,
+  ]);
+
+  const handleViewableItemRangeChange = useCallback(
+    ({
+      direction,
+      firstIndex,
+      lastIndex,
+    }: {
+      firstIndex: number;
+      lastIndex: number;
+      direction: ReadingScrollDirection;
+    }) => {
+      const pendingRange: PendingReaderCollocationWindow = {
+        articleSourceId: articleSourceId.trim(),
+        direction,
+        firstIndex,
+        lastIndex,
+      };
+
+      if (
+        !shouldUsePinnedReadingRenderer &&
+        !isPageReader &&
+        isReaderScrollingRef.current
+      ) {
+        pendingViewableCollocationRangeRef.current = pendingRange;
+        if (viewableCollocationFlushTimeoutRef.current) {
+          clearTimeout(viewableCollocationFlushTimeoutRef.current);
+          viewableCollocationFlushTimeoutRef.current = null;
+        }
+        return;
+      }
+
+      clearPendingReaderCollocationWindow();
+      loadReaderCollocationsForItemRange(pendingRange);
+    },
+    [
+      articleSourceId,
+      clearPendingReaderCollocationWindow,
+      isPageReader,
+      loadReaderCollocationsForItemRange,
+      shouldUsePinnedReadingRenderer,
     ],
   );
 
