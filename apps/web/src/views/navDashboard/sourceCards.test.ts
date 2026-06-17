@@ -186,12 +186,12 @@ describe("buildSourceSummaryPreviewSources", () => {
               item_id: "local-book-drm",
               title: "DRM Book",
               subtitle: "Local EPUB Library",
-              summary: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
-              stat: "Conversion failed",
+              summary: "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
+              stat: "DRM blocked",
               is_problem: true,
-              problem_label: "Conversion failed",
+              problem_label: "DRM blocked",
               problem_detail:
-                "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+                "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
             },
           ],
         },
@@ -203,10 +203,10 @@ describe("buildSourceSummaryPreviewSources", () => {
 
     expect(sources.reading[0]).toMatchObject({
       itemId: "local-book-drm",
-      stat: "Conversion failed",
+      stat: "DRM blocked",
       isProblem: true,
-      problemLabel: "Conversion failed",
-      problemDetail: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+      problemLabel: "DRM blocked",
+      problemDetail: "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
     });
   });
 });

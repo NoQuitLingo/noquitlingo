@@ -84,6 +84,7 @@ const normalizeLookupText = (value: string) =>
 
 const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
   "reading_custom_wordbook_banner_dismissed_v1";
+const READING_UNITS_PAGE_SIZE = 80;
 
 const hasDismissedCustomWordbookBanner = () => {
   if (typeof window === "undefined") {
@@ -141,6 +142,20 @@ interface ArticleListItem {
     total: number;
   };
   status?: "not_started" | "in_progress" | "completed";
+}
+
+interface ArticleListResponse {
+  units?: ArticleListItem[];
+  total_units?: number;
+  offset?: number;
+  limit?: number;
+  has_more?: boolean;
+}
+
+interface ArticleListPageState {
+  total: number;
+  nextOffset: number;
+  hasMore: boolean;
 }
 
 interface ArticleSentence {
@@ -218,6 +233,11 @@ const ReadingMode = () => {
 
   // --- State ---
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
+  const [articleListPage, setArticleListPage] = useState<ArticleListPageState>({
+    total: 0,
+    nextOffset: 0,
+    hasMore: false,
+  });
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
   const [markingReadSourceIds, setMarkingReadSourceIds] = useState<Set<string>>(
@@ -229,6 +249,7 @@ const ReadingMode = () => {
     depth?: number;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
 
   // Books
   const [books, setBooks] = useState<BookItem[]>([]);
@@ -527,26 +548,67 @@ const ReadingMode = () => {
   }, []);
 
   // --- Actions ---
-  const fetchArticleList = useCallback(async (filename: string) => {
-    if (!filename) return;
-    setIsLoading(true);
-    try {
-      // Use merged endpoint for better performance (single request instead of two)
-      const data = await getEpubUnitsWithStatus(filename);
-      const articlesData = (data.units || []) as ArticleListItem[];
-
-      setArticles(
-        articlesData.sort((a, b) => {
-          const timeA = getUnifiedArticleActivityTimestamp(a);
-          const timeB = getUnifiedArticleActivityTimestamp(b);
-          return timeB - timeA;
-        }),
-      );
-    } catch (e) {
-      console.error(e);
-    }
-    setIsLoading(false);
+  const sortArticleListItems = useCallback((items: ArticleListItem[]) => {
+    return [...items].sort((a, b) => {
+      const timeA = getUnifiedArticleActivityTimestamp(a);
+      const timeB = getUnifiedArticleActivityTimestamp(b);
+      return timeB - timeA;
+    });
   }, []);
+
+  const fetchArticleList = useCallback(
+    async (
+      filename: string,
+      options: { append?: boolean; offset?: number } = {},
+    ) => {
+      if (!filename) return;
+      const append = Boolean(options.append);
+      const offset = Math.max(0, options.offset || 0);
+      if (append) {
+        setIsLoadingMoreArticles(true);
+      } else {
+        setIsLoading(true);
+        setArticles([]);
+        setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
+      }
+      try {
+        // Use merged endpoint for better performance (single request instead of two)
+        const data = (await getEpubUnitsWithStatus(filename, {
+          limit: READING_UNITS_PAGE_SIZE,
+          offset,
+        })) as ArticleListResponse;
+        const articlesData = Array.isArray(data.units) ? data.units : [];
+        const responseOffset = Number.isFinite(Number(data.offset))
+          ? Number(data.offset)
+          : offset;
+        const nextOffset = responseOffset + articlesData.length;
+        const totalUnits = Number.isFinite(Number(data.total_units))
+          ? Number(data.total_units)
+          : nextOffset;
+        const hasMore = Boolean(data.has_more ?? nextOffset < totalUnits);
+
+        setArticles((prev) => {
+          if (!append) {
+            return sortArticleListItems(articlesData);
+          }
+          const merged = new Map<string, ArticleListItem>();
+          prev.forEach((item) => merged.set(item.source_id, item));
+          articlesData.forEach((item) => merged.set(item.source_id, item));
+          return sortArticleListItems(Array.from(merged.values()));
+        });
+        setArticleListPage({ total: totalUnits, nextOffset, hasMore });
+      } catch (e) {
+        console.error(e);
+      } finally {
+        if (append) {
+          setIsLoadingMoreArticles(false);
+        } else {
+          setIsLoading(false);
+        }
+      }
+    },
+    [sortArticleListItems],
+  );
 
   const handleMarkArticleRead = useCallback(
     async (article: ArticleListItem) => {
@@ -1695,11 +1757,32 @@ const ReadingMode = () => {
     });
   }, [selectedArticle?.id]);
 
+  const handleLoadMoreArticles = useCallback(() => {
+    if (
+      !selectedBookFilename ||
+      isLoadingMoreArticles ||
+      !articleListPage.hasMore
+    ) {
+      return;
+    }
+    void fetchArticleList(selectedBookFilename, {
+      append: true,
+      offset: articleListPage.nextOffset,
+    });
+  }, [
+    articleListPage.hasMore,
+    articleListPage.nextOffset,
+    fetchArticleList,
+    isLoadingMoreArticles,
+    selectedBookFilename,
+  ]);
+
   // --- Views ---
   if (!selectedArticle) {
     return (
       <ArticleListView
         articles={articles}
+        totalArticleCount={articleListPage.total}
         isLoading={isLoading}
         onArticleClick={(sourceId) => loadArticle(sourceId)}
         onArticleMarkRead={handleMarkArticleRead}
@@ -1707,6 +1790,9 @@ const ReadingMode = () => {
         books={books}
         selectedBookFilename={selectedBookFilename}
         onBookSelect={setSelectedBookFilename}
+        hasMore={articleListPage.hasMore}
+        isLoadingMore={isLoadingMoreArticles}
+        onLoadMore={handleLoadMoreArticles}
       />
     );
   }

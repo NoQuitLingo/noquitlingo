@@ -21,7 +21,15 @@ describe("reading api", () => {
     );
 
     expect(mockedApiGet).toHaveBeenCalledWith(
-      "/api/content/units/epub?item_id=01_economist%2Fte_2026.02.28%2FTheEconomist.2026.02.28.epub&include_status=true",
+      "/api/content/units/epub?item_id=01_economist%2Fte_2026.02.28%2FTheEconomist.2026.02.28.epub&include_status=true&mode=reading",
+    );
+  });
+
+  it("passes pagination parameters for reading unit pages", async () => {
+    await getEpubUnitsWithStatus("book-one", { limit: 80, offset: 160 });
+
+    expect(mockedApiGet).toHaveBeenCalledWith(
+      "/api/content/units/epub?item_id=book-one&include_status=true&mode=reading&limit=80&offset=160",
     );
   });
 });

@@ -1,14 +1,16 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SourceLibraryView from "./SourceLibraryView";
 
 const sourcesApiMocks = vi.hoisted(() => ({
   getLocalSourceLibrary: vi.fn(),
+  getContentIndexStatus: vi.fn(),
   listDownloads: vi.fn(),
   openItem: vi.fn(),
+  refreshContentIndex: vi.fn(),
 }));
 
 const routerMocks = vi.hoisted(() => ({
@@ -34,12 +36,32 @@ vi.mock("../components/layout/AppTopNav", () => ({
 describe("SourceLibraryView", () => {
   beforeEach(() => {
     sourcesApiMocks.getLocalSourceLibrary.mockReset();
+    sourcesApiMocks.getContentIndexStatus.mockReset();
     sourcesApiMocks.listDownloads.mockReset();
     sourcesApiMocks.openItem.mockReset();
+    sourcesApiMocks.refreshContentIndex.mockReset();
     routerMocks.navigate.mockReset();
 
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
+      schema_version: "1.0",
+      scope: "reading",
+      status: "idle",
+      rerun_requested: false,
+      generation: 1,
+      started_at: null,
+      completed_at: null,
+      last_error: null,
+      stats: {},
+    });
     sourcesApiMocks.listDownloads.mockResolvedValue({ items: [] });
     sourcesApiMocks.openItem.mockResolvedValue({ path: "/reading", query: { book_id: "local-book" } });
+    sourcesApiMocks.refreshContentIndex.mockResolvedValue({
+      schema_version: "1.0",
+      scope: "reading",
+      scopes: ["reading"],
+      wait: false,
+      results: { reading: { status: "scheduled" } },
+    });
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -98,6 +120,10 @@ describe("SourceLibraryView", () => {
         },
       ],
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("shows a builtin source selector and switches between builtin item shelves", async () => {
@@ -180,5 +206,1068 @@ describe("SourceLibraryView", () => {
     expect(sourcesApiMocks.openItem).not.toHaveBeenCalledWith(13, expect.anything());
     expect(routerMocks.navigate).toHaveBeenCalledWith("/comic/comic-one");
     expect(screen.queryByRole("heading", { name: "Study Modes" })).not.toBeInTheDocument();
+  });
+
+  it("filters local shelf items by library collection", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          library_collections: [
+            {
+              collection_db_id: 91,
+              collection_key: "manual:english",
+              title: "英语",
+              summary: "自建 / 英语",
+              item_count: 1,
+              origin: "manual",
+              pinned_home: false,
+              home_sort_order: null,
+              match_rules: {
+                folder_keys: ["自建/英语"],
+                folder_prefixes: [],
+              },
+            },
+            {
+              collection_db_id: 92,
+              collection_key: "manual:ui-ux",
+              title: "UI UX",
+              summary: "自建 / UI UX",
+              item_count: 1,
+              origin: "manual",
+              pinned_home: false,
+              home_sort_order: null,
+              match_rules: {
+                folder_keys: ["自建/UI UX"],
+                folder_prefixes: [],
+              },
+            },
+          ],
+          items: [
+            {
+              item_db_id: 21,
+              item_id: "english-book",
+              title: "English Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              library_folder: {
+                root_kind: "folder",
+                folder_key: "自建/英语",
+                rel_path: "自建/英语/english-book.epub",
+                parent_dirs: ["自建", "英语"],
+              },
+            },
+            {
+              item_db_id: 22,
+              item_id: "ux-book",
+              title: "UX Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              library_folder: {
+                root_kind: "folder",
+                folder_key: "自建/UI UX",
+                rel_path: "自建/UI UX/ux-book.epub",
+                parent_dirs: ["自建", "UI UX"],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("UX Book").length).toBeGreaterThan(0);
+    expect(screen.getByRole("group", { name: /library collections/i })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "英语" }));
+
+    expect(screen.getAllByText("English Book").length).toBeGreaterThan(0);
+    expect(screen.queryByText("UX Book")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /all collections/i }));
+
+    expect(screen.getAllByText("English Book").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("UX Book").length).toBeGreaterThan(0);
+  });
+
+  it("filters local shelf items by generated library collections", async () => {
+    const user = userEvent.setup();
+    const seriesRoot = "AliYunPanDownload/文件/来自分享/Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）";
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          library_collections: [
+            {
+              collection_db_id: 101,
+              collection_key: "auto:mth",
+              title: "Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）",
+              summary: seriesRoot.replaceAll("/", " / "),
+              item_count: 2,
+              origin: "fallback",
+              pinned_home: false,
+              home_sort_order: null,
+              match_rules: {
+                folder_keys: [],
+                folder_prefixes: [seriesRoot],
+              },
+            },
+          ],
+          items: [
+            {
+              item_db_id: 51,
+              item_id: "mth-01",
+              title: "01 Dinosaurs Before Dark",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              library_folder: {
+                root_kind: "folder",
+                folder_key: `${seriesRoot}/01 Dinosaurs Before Dark`,
+                rel_path: `${seriesRoot}/01 Dinosaurs Before Dark/book.epub`,
+                parent_dirs: [...seriesRoot.split("/"), "01 Dinosaurs Before Dark"],
+              },
+            },
+            {
+              item_db_id: 52,
+              item_id: "mth-02",
+              title: "02 The Knight at Dawn",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              library_folder: {
+                root_kind: "folder",
+                folder_key: `${seriesRoot}/02 The Knight at Dawn`,
+                rel_path: `${seriesRoot}/02 The Knight at Dawn/book.epub`,
+                parent_dirs: [...seriesRoot.split("/"), "02 The Knight at Dawn"],
+              },
+            },
+            {
+              item_db_id: 53,
+              item_id: "standalone",
+              title: "Standalone Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              library_folder: {
+                root_kind: "folder",
+                folder_key: "自建/英语",
+                rel_path: "自建/英语/standalone.epub",
+                parent_dirs: ["自建", "英语"],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("01 Dinosaurs Before Dark")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("02 The Knight at Dawn").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Standalone Book").length).toBeGreaterThan(0);
+    expect(screen.getByRole("group", { name: /library collections/i })).toBeVisible();
+    expect(
+      screen.getByRole("button", {
+        name: "Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", {
+        name: `${seriesRoot.replaceAll("/", " / ")} / 01 Dinosaurs Before Dark`,
+      }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）",
+      }),
+    );
+
+    expect(screen.getAllByText("01 Dinosaurs Before Dark").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("02 The Knight at Dawn").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Standalone Book")).not.toBeInTheDocument();
+  });
+
+  it("refreshes the shelf in the background and reloads when indexing is idle", async () => {
+    vi.useFakeTimers();
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 31,
+                item_id: "old-book",
+                title: "Old Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 31,
+                item_id: "old-book",
+                title: "Old Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+              {
+                item_db_id: 32,
+                item_id: "fresh-book",
+                title: "Fresh Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      });
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Old Book").length).toBeGreaterThan(0),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /refresh shelf/i }));
+
+    expect(sourcesApiMocks.refreshContentIndex).toHaveBeenCalledWith({
+      scope: "reading",
+      wait: false,
+    });
+    expect(screen.queryByText(/refreshing shelf in background/i)).not.toBeInTheDocument();
+
+    await vi.waitFor(() => expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByText("Fresh Book").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Indexing shelf" })).toBeDisabled();
+
+    await vi.advanceTimersByTimeAsync(2500);
+
+    await vi.waitFor(() => expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: /refresh shelf/i })).toBeEnabled(),
+    );
+  });
+
+  it("reloads shelf data while background reading indexing is running", async () => {
+    vi.useFakeTimers();
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 45,
+                item_id: "watch-book",
+                title: "Watch Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 45,
+                item_id: "watch-book",
+                title: "Watch Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+                index_status: "indexing",
+              },
+            ],
+          },
+        ],
+      });
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValueOnce({
+      schema_version: "1.0",
+      scope: "reading",
+      status: "running",
+      rerun_requested: false,
+      generation: 7,
+      started_at: "2026-06-16T12:00:00+00:00",
+      completed_at: null,
+      last_error: null,
+      stats: {},
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Watch Book").length).toBeGreaterThan(0),
+    );
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2),
+    );
+    await vi.waitFor(() =>
+      expect(screen.getByLabelText("Index status: Indexing")).toBeVisible(),
+    );
+  });
+
+  it("updates button indexing progress without reloading the whole shelf", async () => {
+    vi.useFakeTimers();
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
+      schema_version: "1.0",
+      scope: "reading",
+      status: "running",
+      rerun_requested: false,
+      generation: 8,
+      started_at: "2026-06-16T12:00:00+00:00",
+      completed_at: null,
+      last_error: null,
+      stats: {
+        phase: "building_units",
+        processed_items: 12,
+        total_items: 46,
+        current_item: { title: "Progress Book" },
+      },
+    });
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 46,
+                item_id: "progress-book",
+                title: "Progress Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+                index_status: "indexing",
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 46,
+                item_id: "progress-book",
+                title: "Progress Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+                index_status: "indexing",
+                indexed_units: 12,
+              },
+            ],
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Progress Book").length).toBeGreaterThan(0),
+    );
+    expect(screen.queryByText("12 units")).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(2500);
+
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Indexing 12/46 · Progress Book" }),
+      ).toBeVisible(),
+    );
+    expect(screen.queryByText("12 units")).not.toBeInTheDocument();
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the refresh button in indexing state while shelf items are pending", async () => {
+    vi.useFakeTimers();
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
+      schema_version: "1.0",
+      scope: "reading",
+      status: "idle",
+      rerun_requested: false,
+      generation: 8,
+      started_at: null,
+      completed_at: null,
+      last_error: null,
+      stats: {},
+    });
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 47,
+              item_id: "pending-book",
+              title: "Pending Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              index_status: "indexing",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Pending Book").length).toBeGreaterThan(0),
+    );
+    const button = screen.getByRole("button", { name: "Indexing shelf" });
+    const spinner = screen.getByTestId("shelf-refresh-spinner");
+
+    expect(button).toHaveTextContent("Indexing shelf");
+    expect(spinner).toHaveClass("animate-spin");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(2500);
+
+    await vi.waitFor(() => expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Indexing shelf" })).toBe(button);
+    expect(screen.getByTestId("shelf-refresh-spinner")).toBe(spinner);
+  });
+
+  it("does not reload the whole shelf on repeated running status polling", async () => {
+    vi.useFakeTimers();
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
+      schema_version: "1.0",
+      scope: "reading",
+      status: "running",
+      rerun_requested: false,
+      generation: 8,
+      started_at: "2026-06-16T12:00:00+00:00",
+      completed_at: null,
+      last_error: null,
+      stats: {},
+    });
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 47,
+              item_id: "steady-indexing-book",
+              title: "Steady Indexing Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              index_status: "indexing",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Steady Indexing Book").length).toBeGreaterThan(0),
+    );
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(2500);
+    await vi.waitFor(() => expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1));
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.waitFor(() => expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(2));
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows backend indexing progress from status polling", async () => {
+    vi.useFakeTimers();
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
+      schema_version: "1.0",
+      scope: "reading",
+      status: "running",
+      rerun_requested: false,
+      generation: 9,
+      started_at: "2026-06-16T12:00:00+00:00",
+      completed_at: null,
+      last_error: null,
+      stats: {
+        phase: "building_units",
+        processed_items: 2,
+        total_items: 46,
+        current_item: { title: "Big EPUB" },
+      },
+    });
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 47,
+              item_id: "big-epub",
+              title: "Big EPUB",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              index_status: "indexing",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Big EPUB").length).toBeGreaterThan(0),
+    );
+    expect(screen.queryByText(/Indexing 2\/46/)).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(2500);
+
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Indexing 2/46 · Big EPUB" }),
+      ).toBeVisible(),
+    );
+    expect(screen.getByRole("button", { name: "Indexing 2/46 · Big EPUB" })).toHaveTextContent(
+      "Indexing 2/46",
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("detects backend periodic indexing after the page first sees idle status", async () => {
+    vi.useFakeTimers();
+    sourcesApiMocks.getContentIndexStatus
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        scope: "reading",
+        status: "idle",
+        rerun_requested: false,
+        generation: 9,
+        started_at: null,
+        completed_at: null,
+        last_error: null,
+        stats: {},
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        scope: "reading",
+        status: "running",
+        rerun_requested: false,
+        generation: 10,
+        started_at: "2026-06-16T12:05:00+00:00",
+        completed_at: null,
+        last_error: null,
+        stats: {
+          phase: "building_units",
+          processed_items: 0,
+          total_items: 3,
+          current_item: { title: "Periodic Book" },
+        },
+      });
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 48,
+              item_id: "periodic-book",
+              title: "Periodic Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Periodic Book").length).toBeGreaterThan(0),
+    );
+
+    await vi.advanceTimersByTimeAsync(2500);
+
+    expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Indexing 0/3 · Periodic Book")).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(10000);
+
+    await vi.waitFor(() =>
+      expect(screen.getByText("Indexing 0/3 · Periodic Book")).toBeVisible(),
+    );
+  });
+
+  it("reloads shelf data when idle status reports a new generation", async () => {
+    vi.useFakeTimers();
+    sourcesApiMocks.getContentIndexStatus
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        scope: "reading",
+        status: "idle",
+        rerun_requested: false,
+        generation: 9,
+        started_at: null,
+        completed_at: null,
+        last_error: null,
+        stats: {},
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        scope: "reading",
+        status: "idle",
+        rerun_requested: false,
+        generation: 10,
+        started_at: "2026-06-16T12:05:00+00:00",
+        completed_at: "2026-06-16T12:05:02+00:00",
+        last_error: null,
+        stats: { phase: "complete" },
+      });
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 49,
+                item_id: "old-book",
+                title: "Old Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 50,
+                item_id: "new-book",
+                title: "New Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Old Book").length).toBeGreaterThan(0),
+    );
+
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(10000);
+
+    await vi.waitFor(() =>
+      expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2),
+    );
+    expect(screen.getAllByText("New Book").length).toBeGreaterThan(0);
+  });
+
+  it("shows per-book indexing status and disables study actions while indexing", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 51,
+                item_id: "indexing-book",
+                title: "Indexing Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native", sentence_study: "native" },
+                index_status: "indexing",
+              },
+              {
+                item_db_id: 52,
+                item_id: "queued-book",
+                title: "Queued Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native", sentence_study: "native" },
+                index_status: "queued",
+              },
+            ],
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Indexing Book")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Indexing")).toBeVisible();
+    expect(
+      within(screen.getByRole("button", { name: "Open Queued Book details" })).getByLabelText(
+        "Index status: Queued",
+      ),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Open Indexing Book details" }));
+
+    expect(screen.getByText("Generating reading units. This book will be available when indexing finishes.")).toBeVisible();
+    const readingButton = screen.getByRole("button", { name: /Reading/i });
+    const sentenceStudyButton = screen.getByRole("button", { name: /Sentence Study/i });
+    expect(readingButton).toBeDisabled();
+    expect(sentenceStudyButton).toBeDisabled();
+
+    await user.click(sentenceStudyButton);
+    expect(sourcesApiMocks.openItem).not.toHaveBeenCalled();
+  });
+
+  it("uses Reading Resources failure wording and light badge text for index states", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 61,
+              item_id: "drm-book",
+              title: "DRM Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              index_status: "failed",
+              index_error: "ebook-convert failed: DRMError",
+              source_format: "azw3",
+            },
+            {
+              item_db_id: 62,
+              item_id: "indexing-book",
+              title: "Indexing Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              index_status: "indexing",
+            },
+            {
+              item_db_id: 63,
+              item_id: "large-book",
+              title: "Large Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+              index_status: "too_many_units",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("DRM Book")).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Index status: DRM blocked")).toBeVisible();
+    expect(screen.queryByLabelText("Index status: Index failed")).not.toBeInTheDocument();
+    const indexingBadge = screen.getByLabelText("Index status: Indexing");
+    expect(indexingBadge).toHaveClass("text-text-inverse");
+    expect(indexingBadge).toHaveClass("py-1");
+    expect(indexingBadge.querySelector('[aria-hidden="true"]')).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Index status: Too large")).toHaveClass("text-text-inverse");
+
+    await user.click(screen.getByRole("button", { name: "Open DRM Book details" }));
+
+    expect(screen.getByText("DRM blocked")).toBeVisible();
+    expect(
+      screen.getByText("AZW3 DRM blocked. Import a DRM-free EPUB instead."),
+    ).toBeVisible();
+    const readingButton = screen.getByRole("button", { name: /Reading/i });
+    const sentenceStudyButton = screen.getByRole("button", { name: /Sentence Study/i });
+    expect(readingButton).toBeDisabled();
+    expect(sentenceStudyButton).toBeDisabled();
+
+    await user.click(readingButton);
+    expect(sourcesApiMocks.openItem).not.toHaveBeenCalled();
+  });
+
+  it("labels unsupported local reading formats instead of generic not ready", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 71,
+              item_id: "pdf-book",
+              title: "PDF Book",
+              item_type: "book",
+              mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+              index_status: "pending_materialization",
+              source_format: "pdf",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("PDF Book")).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Index status: Unsupported")).toBeVisible();
+    expect(screen.queryByText("Not ready")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open PDF Book details" }));
+
+    expect(screen.getByText("Unsupported")).toBeVisible();
+    expect(screen.getByText("PDF reading is not supported yet.")).toBeVisible();
+    expect(screen.getByText("No available mode.")).toBeVisible();
+  });
+
+  it("sorts unsupported and DRM-blocked local books after actionable books", async () => {
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 81,
+              item_id: "pdf-book",
+              title: "PDF Book",
+              item_type: "book",
+              mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+              index_status: "pending_materialization",
+              source_format: "pdf",
+            },
+            {
+              item_db_id: 82,
+              item_id: "ready-book",
+              title: "Ready Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              index_status: "indexed",
+            },
+            {
+              item_db_id: 83,
+              item_id: "drm-book",
+              title: "DRM Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              index_status: "failed",
+              index_error: "ebook-convert failed: DRMError",
+              source_format: "azw3",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^Open .* details$/ })).toHaveLength(3),
+    );
+    const shelfButtons = screen
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label") ?? "")
+      .filter((label) => label.startsWith("Open "));
+
+    expect(shelfButtons).toEqual([
+      "Open Ready Book details",
+      "Open PDF Book details",
+      "Open DRM Book details",
+    ]);
+  });
+
+  it("allows Reading but keeps Sentence Study disabled for too-large books", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 91,
+              item_id: "large-book",
+              title: "Large Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              index_status: "too_many_units",
+              index_error: "1822 units exceeds limit 1000",
+              indexed_units: 1822,
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByLabelText("Index status: Too large")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Open Large Book details" }));
+
+    expect(screen.getByText("Too large")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Reading is available, but Sentence Study indexing was skipped because this book generated too many reading units. Split it into smaller EPUBs or raise the indexing limit to study it by sentence.",
+      ),
+    ).toBeVisible();
+    const readingButton = screen.getByRole("button", { name: /Reading/i });
+    const sentenceStudyButton = screen.getByRole("button", { name: /Sentence Study/i });
+    expect(readingButton).toBeEnabled();
+    expect(sentenceStudyButton).toBeDisabled();
+
+    await user.click(readingButton);
+    expect(sourcesApiMocks.openItem).toHaveBeenCalledWith(91, "reading");
   });
 });

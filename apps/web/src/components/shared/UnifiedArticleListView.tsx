@@ -71,14 +71,18 @@ interface PodcastContextState {
 
 interface UnifiedArticleListViewProps {
   articles: ArticleItem[];
+  totalArticleCount?: number;
   books?: BookItem[];
   selectedBookId?: string;
   onBookSelect: (bookId: string) => void;
   onArticleSelect: (sourceId: string) => void;
   onArticleMarkRead?: (article: ArticleItem) => void | Promise<void>;
   markingReadSourceIds?: Set<string>;
+  onLoadMore?: () => void;
   onBack?: () => void;
   isLoading?: boolean;
+  isLoadingMore?: boolean;
+  hasMore?: boolean;
   title?: string;
   icon?: ComponentType<{ size?: number; className?: string }>;
   showSearch?: boolean;
@@ -127,6 +131,7 @@ const getStatusConfig = (status?: ArticleStatus) => {
 const UnifiedArticleListView = ({
   // Data
   articles,
+  totalArticleCount,
   books = [],
   selectedBookId, // Can be filename or ID
 
@@ -135,10 +140,13 @@ const UnifiedArticleListView = ({
   onArticleSelect,
   onArticleMarkRead,
   markingReadSourceIds,
+  onLoadMore,
   onBack, // Optional custom back handler
 
   // Status
   isLoading,
+  isLoadingMore = false,
+  hasMore = false,
 
   // Configuration
   title = "Reading Mode",
@@ -172,6 +180,14 @@ const UnifiedArticleListView = ({
     (b) => b.filename === selectedBookId || b.id === selectedBookId,
   );
   const currentBookTitle = currentBook ? currentBook.title : "Library";
+  const displayedArticleTotal =
+    typeof totalArticleCount === "number" && totalArticleCount > articles.length
+      ? totalArticleCount
+      : articles.length;
+  const articleCountLabel =
+    displayedArticleTotal > articles.length
+      ? `${articles.length}/${displayedArticleTotal}`
+      : String(articles.length);
 
   // Calculate scores and sort articles
   const { rankedArticles, bestMatchSourceId } = useMemo(() => {
@@ -567,7 +583,7 @@ const UnifiedArticleListView = ({
                   Articles
                 </span>
                 <span className="text-sm font-bold text-text-primary font-mono leading-none">
-                  {articles.length}
+                  {articleCountLabel}
                 </span>
               </div>
             </div>
@@ -629,6 +645,26 @@ const UnifiedArticleListView = ({
                   )}
                 </div>
               </>
+            )}
+
+            {hasMore && filteredArticles.length > 0 && (
+              <div className="flex justify-center py-8">
+                <button
+                  type="button"
+                  onClick={onLoadMore}
+                  disabled={isLoadingMore || !onLoadMore}
+                  className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-5 py-3 text-sm font-semibold text-text-primary shadow-sm transition hover:border-action-primary-bg/50 hover:text-action-primary-bg disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isLoadingMore ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      Loading more chapters...
+                    </>
+                  ) : (
+                    `Load more chapters (${articles.length}/${displayedArticleTotal})`
+                  )}
+                </button>
+              </div>
             )}
 
             {/* Empty State */}

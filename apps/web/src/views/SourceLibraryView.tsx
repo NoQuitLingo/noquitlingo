@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import {
+  type LocalSourceLibraryCollection,
   type LocalSourceLibrarySource,
   type SourceDownloadItem,
   type SourceShelfItem,
@@ -54,6 +55,28 @@ const BUILTIN_LOCAL_SOURCE_IDS = new Set([
 const isBuiltinLocalSource = (source: LocalSourceLibrarySource) =>
   BUILTIN_LOCAL_SOURCE_IDS.has(source.source_id);
 
+type LibraryCollectionOption = {
+  count: number;
+  key: string;
+  label: string;
+  matchRules: LocalSourceLibraryCollection["match_rules"];
+  summary?: string | null;
+};
+
+const libraryCollectionMatchesItem = (
+  item: SourceShelfItem,
+  option: LibraryCollectionOption,
+) => {
+  const folderKey = item.library_folder?.folder_key?.trim();
+  if (!folderKey) return false;
+  const exactKeys = option.matchRules?.folder_keys ?? [];
+  if (exactKeys.includes(folderKey)) return true;
+  const prefixes = option.matchRules?.folder_prefixes ?? [];
+  return prefixes.some(
+    (prefix) => folderKey === prefix || folderKey.startsWith(`${prefix}/`),
+  );
+};
+
 const getShelfBookAccent = (seed: string) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const variants = [
@@ -92,6 +115,174 @@ const getShelfModeDescription = (mode: string) => {
   if (mode === "audiobook_casual") return "Listen casually from the audiobook player.";
   if (mode === "audiobook_timeline") return "Study the audiobook with timeline subtitles.";
   return "Open this item in the selected learning mode.";
+};
+
+const READING_INDEX_PENDING_STATUSES = new Set(["discovered", "queued", "indexing"]);
+const READING_INDEX_BLOCKING_STATUSES = new Set([
+  ...READING_INDEX_PENDING_STATUSES,
+  "failed",
+  "not_downloaded",
+  "not_ready",
+  "pending_materialization",
+]);
+const READING_INDEX_ACTIVE_POLL_MS = 2000;
+const READING_INDEX_IDLE_POLL_MS = 10000;
+
+const normalizeShelfIndexStatus = (item: SourceShelfItem) => {
+  const status = item.index_status?.trim();
+  return status || null;
+};
+
+const isDrmIndexFailure = (item: SourceShelfItem) =>
+  item.index_error?.toLowerCase().includes("drm") ?? false;
+
+const formatFailedReadingIndexDetail = (item: SourceShelfItem) => {
+  const sourceFormat = item.source_format?.trim().toUpperCase() ?? "";
+  if (isDrmIndexFailure(item)) {
+    return sourceFormat && sourceFormat !== "EPUB"
+      ? `${sourceFormat} DRM blocked. Import a DRM-free EPUB instead.`
+      : "DRM blocked. Import a DRM-free EPUB instead.";
+  }
+  return sourceFormat && sourceFormat !== "EPUB"
+    ? `${sourceFormat} conversion failed. Import a DRM-free EPUB instead.`
+    : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
+};
+
+const formatFailedReadingIndexLabel = (item: SourceShelfItem) =>
+  isDrmIndexFailure(item) ? "DRM blocked" : "Conversion failed";
+
+const formatUnsupportedReadingDetail = (item: SourceShelfItem) => {
+  const sourceFormat = item.source_format?.trim().toUpperCase() ?? "";
+  if (sourceFormat === "PDF") return "PDF reading is not supported yet.";
+  if (sourceFormat) return `${sourceFormat} reading is not supported yet.`;
+  return "This local book format is not supported for Reading yet.";
+};
+
+const getShelfItemSortRank = (item: SourceShelfItem) => {
+  const status = normalizeShelfIndexStatus(item);
+  if (status === "failed" && isDrmIndexFailure(item)) return 100;
+  if (status === "pending_materialization") return 90;
+  if (status === "failed") return 85;
+  if (status === "too_many_units") return 80;
+  if (status === "not_downloaded" || status === "not_ready") return 70;
+  if (status && READING_INDEX_PENDING_STATUSES.has(status)) return 20;
+  return 0;
+};
+
+const formatIndexedUnitsLabel = (item: SourceShelfItem) => {
+  const count = item.indexed_units;
+  if (typeof count !== "number" || count <= 0) return null;
+  return `${count} ${count === 1 ? "unit" : "units"}`;
+};
+
+const formatReadingIndexProgressLabel = (stats: Record<string, unknown>) => {
+  const totalItems = typeof stats.total_items === "number" ? stats.total_items : null;
+  const processedItems =
+    typeof stats.processed_items === "number" ? stats.processed_items : null;
+  const currentItem =
+    stats.current_item && typeof stats.current_item === "object"
+      ? (stats.current_item as Record<string, unknown>)
+      : null;
+  const currentTitle =
+    typeof currentItem?.title === "string" && currentItem.title.trim()
+      ? currentItem.title.trim()
+      : null;
+
+  if (typeof processedItems === "number" && typeof totalItems === "number" && totalItems > 0) {
+    return `Indexing ${processedItems}/${totalItems}${currentTitle ? ` · ${currentTitle}` : ""}`;
+  }
+  return currentTitle ? `Indexing · ${currentTitle}` : "Indexing shelf";
+};
+
+const sourcesHavePendingReadingIndexes = (sourceList: LocalSourceLibrarySource[]) =>
+  sourceList.some(
+    (source) =>
+      source.source_type === "reading" &&
+      source.items.some((item) => isReadingIndexPending(item)),
+  );
+
+const getShelfIndexPresentation = (item: SourceShelfItem) => {
+  const status = normalizeShelfIndexStatus(item);
+  if (!status || status === "indexed") return null;
+  if (status === "indexing") {
+    return {
+      label: "Indexing",
+      detail: "Generating reading units. This book will be available when indexing finishes.",
+      progressLabel: formatIndexedUnitsLabel(item),
+      tone: "info",
+    };
+  }
+  if (status === "discovered" || status === "queued") {
+    return {
+      label: "Queued",
+      detail: "Waiting for background indexing before reading modes become available.",
+      tone: "info",
+    };
+  }
+  if (status === "too_many_units") {
+    return {
+      label: "Too large",
+      detail:
+        "Reading is available, but Sentence Study indexing was skipped because this book generated too many reading units. Split it into smaller EPUBs or raise the indexing limit to study it by sentence.",
+      progressLabel: formatIndexedUnitsLabel(item),
+      tone: "warning",
+    };
+  }
+  if (status === "failed") {
+    return {
+      label: formatFailedReadingIndexLabel(item),
+      detail: formatFailedReadingIndexDetail(item),
+      tone: "warning",
+    };
+  }
+  if (status === "pending_materialization") {
+    return {
+      label: "Unsupported",
+      detail: formatUnsupportedReadingDetail(item),
+      tone: "warning",
+    };
+  }
+  if (status === "not_downloaded") {
+    return {
+      label: "Download required",
+      detail: "Download this item before Reading modes are available.",
+      tone: "muted",
+    };
+  }
+  if (status === "not_ready") {
+    return {
+      label: "Unavailable",
+      detail: item.index_error || "This item is not available for reading modes yet.",
+      tone: "muted",
+    };
+  }
+  return {
+    label: "Not ready",
+    detail: item.index_error || "This book is not ready for reading modes yet.",
+    tone: "muted",
+  };
+};
+
+const isReadingIndexPending = (item: SourceShelfItem) => {
+  const status = normalizeShelfIndexStatus(item);
+  return status ? READING_INDEX_PENDING_STATUSES.has(status) : false;
+};
+
+const isReadingModeBlockedByIndex = (item: SourceShelfItem, mode: string) => {
+  if (mode !== "reading" && mode !== "sentence_study") return false;
+  const status = normalizeShelfIndexStatus(item);
+  if (status === "too_many_units") return mode === "sentence_study";
+  return status ? READING_INDEX_BLOCKING_STATUSES.has(status) : false;
+};
+
+const indexBadgeClass = (tone: string) => {
+  if (tone === "warning") {
+    return "border-status-warning-fg/45 bg-surface-inverse/55 text-text-inverse shadow-card backdrop-blur-xl ring-1 ring-text-inverse/10";
+  }
+  if (tone === "info") {
+    return "border-status-info-fg/40 bg-surface-inverse/55 text-text-inverse shadow-card backdrop-blur-xl ring-1 ring-text-inverse/10";
+  }
+  return "border-text-inverse/25 bg-surface-inverse/55 text-text-inverse shadow-card backdrop-blur-xl ring-1 ring-text-inverse/10";
 };
 
 const getShelfModeIcon = (mode: string) => {
@@ -194,6 +385,67 @@ function SourceSwitcher({
   );
 }
 
+function LibraryCollectionFilter({
+  activeCollectionKey,
+  itemCount,
+  onSelect,
+  options,
+}: {
+  activeCollectionKey: string | null;
+  itemCount: number;
+  onSelect: (collectionKey: string | null) => void;
+  options: LibraryCollectionOption[];
+}) {
+  if (options.length === 0) return null;
+
+  const buttonClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25 ${
+      active
+        ? "bg-action-primary-bg text-text-inverse"
+        : "bg-surface-card text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+    }`;
+
+  return (
+    <div className="mb-4 sm:mb-5">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
+        Library collections
+      </p>
+      <div
+        className="flex flex-wrap gap-2"
+        role="group"
+        aria-label="Library collections"
+      >
+        <button
+          type="button"
+          aria-pressed={activeCollectionKey == null}
+          onClick={() => onSelect(null)}
+          className={buttonClass(activeCollectionKey == null)}
+        >
+          <span>All collections</span>
+          <span aria-hidden="true" className="text-[10px] opacity-70">
+            {formatCompactCount(itemCount)}
+          </span>
+        </button>
+        {options.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            aria-pressed={activeCollectionKey === option.key}
+            onClick={() => onSelect(option.key)}
+            className={buttonClass(activeCollectionKey === option.key)}
+            title={option.summary ?? option.label}
+          >
+            <span>{option.label}</span>
+            <span aria-hidden="true" className="text-[10px] opacity-70">
+              {formatCompactCount(option.count)}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function buildLocalShelfSourceCard({
   activeSourceType,
   download,
@@ -251,6 +503,7 @@ function LocalShelfDetail({
 }) {
   const sourceCard = buildLocalShelfSourceCard({ activeSourceType, download, item });
   const sourceModes = buildLocalShelfModes(item);
+  const indexState = getShelfIndexPresentation(item);
 
   return (
     <main className="relative z-10 mx-auto w-full max-w-5xl px-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-5 sm:pb-20 sm:pt-8 lg:px-10">
@@ -274,6 +527,13 @@ function LocalShelfDetail({
             {sourceCard.summary}
           </p>
 
+          {indexState ? (
+            <div className="mb-6 rounded-2xl border border-border-default bg-surface-card/95 p-4 text-sm text-text-muted shadow-soft">
+              <p className="mb-1 font-semibold text-text-primary">{indexState.label}</p>
+              <p>{indexState.detail}</p>
+            </div>
+          ) : null}
+
           <div className="mb-3 flex items-center justify-between sm:mb-4">
             <h2 className="text-lg font-bold text-text-primary">Study Modes</h2>
             <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
@@ -285,12 +545,16 @@ function LocalShelfDetail({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {sourceModes.map((mode) => {
                 const ModeIcon = mode.icon;
+                const blocked = isReadingModeBlockedByIndex(item, mode.id);
                 return (
                   <button
                     key={mode.id}
                     type="button"
-                    onClick={() => void onOpen(item.item_db_id, mode.path)}
-                    className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card"
+                    disabled={blocked}
+                    onClick={() => {
+                      if (!blocked) void onOpen(item.item_db_id, mode.path);
+                    }}
+                    className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 disabled:hover:border-border disabled:hover:shadow-soft"
                   >
                     <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-canvas text-text-primary transition group-hover:bg-action-primary-bg group-hover:text-text-inverse">
                       <ModeIcon className="h-5 w-5" />
@@ -328,6 +592,7 @@ function LocalShelfGrid({
       {items.map((item, index) => {
         const download = downloadByItemId.get(item.item_db_id) ?? null;
         const coverImageUrl = resolveListCoverImageUrl(item);
+        const indexState = getShelfIndexPresentation(item);
         const CoverFallbackIcon =
           activeSourceType === "audiobook"
             ? Headphones
@@ -371,6 +636,21 @@ function LocalShelfGrid({
               <span className="absolute bottom-2 left-2 text-base font-bold text-text-inverse/95">
                 {getShelfBookMonogram(item.title)}
               </span>
+              {indexState ? (
+                <span
+                  aria-label={`Index status: ${indexState.label}`}
+                  className={`absolute right-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
+                    indexState.tone,
+                  )}`}
+                >
+                  <span>{indexState.label}</span>
+                  {indexState.progressLabel ? (
+                    <span className="text-[10px] font-semibold text-text-inverse/80">
+                      {indexState.progressLabel}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
             </div>
 
             <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
@@ -393,12 +673,36 @@ export default function SourceLibraryView() {
   const [sources, setSources] = useState<LocalSourceLibrarySource[]>([]);
   const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
+  const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<string | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshingShelf, setRefreshingShelf] = useState(false);
+  const [shelfIndexingActive, setShelfIndexingActive] = useState(false);
+  const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const indexPollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastReadingIndexGenerationRef = useRef<number | null>(null);
+  const hasPendingReadingIndexesRef = useRef(false);
+  const shelfIndexingActiveRef = useRef(false);
+  const lastReadingIndexStatusActiveRef = useRef(false);
+  const lastPendingIdleReloadGenerationRef = useRef<number | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const clearIndexPollTimeout = useCallback(() => {
+    if (indexPollTimeoutRef.current) {
+      clearTimeout(indexPollTimeoutRef.current);
+      indexPollTimeoutRef.current = null;
+    }
+  }, []);
+
+  const setShelfIndexingActiveValue = useCallback((active: boolean) => {
+    if (shelfIndexingActiveRef.current === active) return;
+    shelfIndexingActiveRef.current = active;
+    setShelfIndexingActive(active);
+  }, []);
+
+  const loadData = useCallback(async (options?: { showLoading?: boolean }) => {
+    const showLoading = options?.showLoading !== false;
+    if (showLoading) setLoading(true);
     setMessage(null);
     try {
       const [library, downloadList] = await Promise.all([
@@ -408,6 +712,12 @@ export default function SourceLibraryView() {
       const nextSources = Array.isArray(library.sources)
         ? library.sources.filter(isBuiltinLocalSource)
         : [];
+      const nextHasPendingReadingIndexes = sourcesHavePendingReadingIndexes(nextSources);
+      hasPendingReadingIndexesRef.current = nextHasPendingReadingIndexes;
+      if (nextHasPendingReadingIndexes) {
+        setShelfIndexingActiveValue(true);
+        setReadingIndexProgressLabel((current) => current ?? "Indexing shelf");
+      }
       setSources(nextSources);
       setDownloads(Array.isArray(downloadList.items) ? downloadList.items : []);
       setActiveSourceId((current) =>
@@ -418,13 +728,15 @@ export default function SourceLibraryView() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Failed to load sources.");
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
-  }, []);
+  }, [setShelfIndexingActiveValue]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => clearIndexPollTimeout, [clearIndexPollTimeout]);
 
   const activeSource = useMemo(
     () => sources.find((source) => source.source_id === activeSourceId) ?? null,
@@ -435,7 +747,31 @@ export default function SourceLibraryView() {
     for (const item of downloads) map.set(item.item_db_id, item);
     return map;
   }, [downloads]);
-  const activeItemCount = activeSource?.items.length ?? 0;
+  const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
+    return (activeSource?.library_collections ?? [])
+      .filter((collection) => collection.item_count > 0)
+      .map((collection) => ({
+        count: collection.item_count,
+        key: collection.collection_key,
+        label: collection.title,
+        matchRules: collection.match_rules,
+        summary: collection.summary,
+      }));
+  }, [activeSource]);
+  const filteredItems = useMemo(() => {
+    const items = activeSource?.items ?? [];
+    const activeCollection = activeLibraryCollectionKey
+      ? libraryCollectionOptions.find((option) => option.key === activeLibraryCollectionKey)
+      : null;
+    const visibleItems = activeCollection
+      ? items.filter((item) => libraryCollectionMatchesItem(item, activeCollection))
+      : items;
+    return visibleItems
+      .map((item, index) => ({ index, item }))
+      .sort((a, b) => getShelfItemSortRank(a.item) - getShelfItemSortRank(b.item) || a.index - b.index)
+      .map(({ item }) => item);
+  }, [activeLibraryCollectionKey, activeSource, libraryCollectionOptions]);
+  const activeItemCount = filteredItems.length;
   const activeModeCount = useMemo(
     () => countAvailableModes(activeSource),
     [activeSource],
@@ -444,9 +780,17 @@ export default function SourceLibraryView() {
     () =>
       selectedItemId == null
         ? null
-        : activeSource?.items.find((item) => item.item_db_id === selectedItemId) ?? null,
-    [activeSource, selectedItemId],
+        : filteredItems.find((item) => item.item_db_id === selectedItemId) ?? null,
+    [filteredItems, selectedItemId],
   );
+  useEffect(() => {
+    if (
+      activeLibraryCollectionKey &&
+      !libraryCollectionOptions.some((option) => option.key === activeLibraryCollectionKey)
+    ) {
+      setActiveLibraryCollectionKey(null);
+    }
+  }, [activeLibraryCollectionKey, libraryCollectionOptions]);
 
   useEffect(() => {
     if (selectedItemId != null && !selectedItem) {
@@ -456,8 +800,127 @@ export default function SourceLibraryView() {
 
   const handleSelectSource = useCallback((sourceId: string) => {
     setActiveSourceId(sourceId);
+    setActiveLibraryCollectionKey(null);
     setSelectedItemId(null);
   }, []);
+
+  useEffect(() => {
+    clearIndexPollTimeout();
+    let cancelled = false;
+
+    const scheduleNextPoll = (delayMs: number) => {
+      indexPollTimeoutRef.current = setTimeout(() => {
+        void pollIndexStatus();
+      }, delayMs);
+    };
+
+    const pollIndexStatus = async () => {
+      let shouldPollActively =
+        hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current;
+      try {
+        const status = await sourcesApi.getContentIndexStatus({ scope: "reading" });
+        if (cancelled) return;
+
+        const isRunning = status.status === "running";
+        const statusActive = isRunning || status.rerun_requested;
+        const generation = typeof status.generation === "number" ? status.generation : null;
+        const generationKey = generation ?? -1;
+        const generationChanged =
+          generation !== null &&
+          lastReadingIndexGenerationRef.current !== null &&
+          generation !== lastReadingIndexGenerationRef.current;
+        if (generation !== null) {
+          lastReadingIndexGenerationRef.current = generation;
+        }
+        if (statusActive) {
+          lastPendingIdleReloadGenerationRef.current = null;
+          setShelfIndexingActiveValue(true);
+          setReadingIndexProgressLabel(
+            isRunning ? formatReadingIndexProgressLabel(status.stats ?? {}) : "Indexing shelf",
+          );
+        }
+
+        const shouldReloadForActiveStart =
+          statusActive &&
+          !lastReadingIndexStatusActiveRef.current &&
+          !hasPendingReadingIndexesRef.current;
+        const shouldReloadForActiveFinish =
+          !statusActive && lastReadingIndexStatusActiveRef.current;
+        const shouldReloadForPendingIdle =
+          !statusActive &&
+          hasPendingReadingIndexesRef.current &&
+          lastPendingIdleReloadGenerationRef.current !== generationKey;
+
+        if (
+          generationChanged ||
+          shouldReloadForActiveStart ||
+          shouldReloadForActiveFinish ||
+          shouldReloadForPendingIdle
+        ) {
+          await loadData({ showLoading: false });
+          if (cancelled) return;
+          if (!statusActive && hasPendingReadingIndexesRef.current) {
+            lastPendingIdleReloadGenerationRef.current = generationKey;
+          }
+        }
+
+        if (!statusActive && !hasPendingReadingIndexesRef.current) {
+          setShelfIndexingActiveValue(false);
+          setReadingIndexProgressLabel(null);
+        } else if (!statusActive) {
+          setShelfIndexingActiveValue(true);
+          setReadingIndexProgressLabel((current) => current ?? "Indexing shelf");
+        }
+        shouldPollActively =
+          statusActive || hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current;
+        lastReadingIndexStatusActiveRef.current = statusActive;
+      } catch {
+        if (cancelled) return;
+
+        if (hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current) {
+          setShelfIndexingActiveValue(true);
+          setReadingIndexProgressLabel((current) => current ?? "Indexing shelf");
+        }
+        shouldPollActively =
+          hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current;
+      }
+
+      if (!cancelled) {
+        scheduleNextPoll(
+          shouldPollActively
+            ? READING_INDEX_ACTIVE_POLL_MS
+            : READING_INDEX_IDLE_POLL_MS,
+        );
+      }
+    };
+
+    scheduleNextPoll(READING_INDEX_ACTIVE_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearIndexPollTimeout();
+    };
+  }, [
+    clearIndexPollTimeout,
+    loadData,
+    setShelfIndexingActiveValue,
+  ]);
+
+  const handleRefreshShelf = useCallback(async () => {
+    setMessage(null);
+    setShelfIndexingActiveValue(true);
+    setReadingIndexProgressLabel("Indexing shelf");
+    setRefreshingShelf(true);
+    try {
+      await sourcesApi.refreshContentIndex({ scope: "reading", wait: false });
+      await loadData({ showLoading: false });
+    } catch (error) {
+      setShelfIndexingActiveValue(false);
+      setReadingIndexProgressLabel(null);
+      setMessage(error instanceof Error ? error.message : "Failed to refresh shelf.");
+    } finally {
+      setRefreshingShelf(false);
+    }
+  }, [loadData, setShelfIndexingActiveValue]);
 
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
@@ -482,6 +945,17 @@ export default function SourceLibraryView() {
     },
     [navigate],
   );
+
+  const shelfIndexingActionLabel = shelfIndexingActive
+    ? readingIndexProgressLabel || "Indexing shelf"
+    : null;
+  const shelfActionLabel = refreshingShelf
+    ? "Refreshing..."
+    : shelfIndexingActionLabel || "Refresh Shelf";
+  const shelfActionAriaLabel = refreshingShelf
+    ? "Refreshing shelf"
+    : shelfIndexingActionLabel || "Refresh shelf";
+  const shelfActionBusy = loading || refreshingShelf || shelfIndexingActive;
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
@@ -515,13 +989,27 @@ export default function SourceLibraryView() {
             </div>
             <button
               type="button"
-              aria-label="Refresh shelf"
-              onClick={() => void loadData()}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg text-text-inverse shadow-accent transition-colors hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
-              disabled={loading}
+              aria-label={shelfActionAriaLabel}
+              onClick={() => void handleRefreshShelf()}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg text-text-inverse shadow-accent transition-colors hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:max-w-[18rem] sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
+              disabled={shelfActionBusy}
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Refresh Shelf</span>
+              <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
+                <RefreshCw
+                  className={`absolute inset-0 h-4 w-4 transition-opacity ${
+                    shelfActionBusy ? "opacity-0" : "opacity-100"
+                  }`}
+                />
+                <RefreshCw
+                  data-testid="shelf-refresh-spinner"
+                  className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
+                    shelfActionBusy ? "opacity-100" : "opacity-0"
+                  }`}
+                />
+              </span>
+              <span className="hidden min-w-0 truncate sm:block">
+                {shelfActionLabel}
+              </span>
             </button>
           </header>
 
@@ -550,24 +1038,36 @@ export default function SourceLibraryView() {
                   onSelect={handleSelectSource}
                 />
                 {activeSource ? (
-                  <p className="mt-2 truncate text-xs text-text-muted">
-                    <span className="font-semibold text-text-secondary">
-                      {activeSource.title}
-                    </span>
-                    <span aria-hidden="true"> - </span>
-                    {formatItemCount(activeItemCount)}
-                    <span aria-hidden="true"> - </span>
-                    {activeModeCount} modes
-                  </p>
+                  <>
+                    <p className="mt-2 truncate text-xs text-text-muted">
+                      <span className="font-semibold text-text-secondary">
+                        {activeSource.title}
+                      </span>
+                      <span aria-hidden="true"> - </span>
+                      {formatItemCount(activeItemCount)}
+                      <span aria-hidden="true"> - </span>
+                      {activeModeCount} modes
+                    </p>
+                  </>
                 ) : null}
               </section>
 
-              {activeSource && activeSource.items.length > 0 ? (
+              <LibraryCollectionFilter
+                activeCollectionKey={activeLibraryCollectionKey}
+                itemCount={activeSource?.items.length ?? 0}
+                onSelect={(collectionKey) => {
+                  setActiveLibraryCollectionKey(collectionKey);
+                  setSelectedItemId(null);
+                }}
+                options={libraryCollectionOptions}
+              />
+
+              {activeSource && filteredItems.length > 0 ? (
                 <section aria-label={`${activeSource.title} shelf items`}>
                   <LocalShelfGrid
                     activeSourceType={activeSource.source_type}
                     downloadByItemId={downloadByItemId}
-                    items={activeSource.items}
+                    items={filteredItems}
                     onSelectItem={handleSelectItem}
                   />
                 </section>

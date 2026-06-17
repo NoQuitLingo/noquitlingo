@@ -36,6 +36,7 @@ interface BookItem {
 
 interface ArticleListViewProps {
   articles: ArticleItem[];
+  totalArticleCount?: number;
   isLoading?: boolean;
   books?: BookItem[];
   selectedBookFilename?: string;
@@ -43,6 +44,9 @@ interface ArticleListViewProps {
   onArticleClick: (sourceId: string) => void;
   onArticleMarkRead?: (article: ArticleItem) => void | Promise<void>;
   markingReadSourceIds?: Set<string>;
+  onLoadMore?: () => void;
+  isLoadingMore?: boolean;
+  hasMore?: boolean;
 }
 
 const ArticleListView = (props: ArticleListViewProps) => {

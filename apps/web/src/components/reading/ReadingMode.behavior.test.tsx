@@ -322,6 +322,7 @@ describe("ReadingMode behavior", () => {
     await waitFor(() => {
       expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
         "book-one",
+        { limit: 80, offset: 0 },
       );
     });
   });
@@ -363,6 +364,74 @@ describe("ReadingMode behavior", () => {
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();
     expect(await screen.findByText("COMPLETED")).toBeVisible();
+  });
+
+  it("loads reading unit pages incrementally", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({
+      items: [{ id: "book-one", title: "Book One", size_bytes: 1024 }],
+    });
+    readingApiMocks.getEpubUnitsWithStatus.mockImplementation(
+      async (_bookId: string, options?: { offset?: number }) => {
+        if ((options?.offset || 0) === 0) {
+          return {
+            total_units: 2,
+            offset: 0,
+            limit: 80,
+            has_more: true,
+            units: [
+              {
+                source_id: "epub:book-one:0",
+                title: "Chapter One",
+                sentence_count: 12,
+                progress_total: 12,
+                progress_unit: "sentence",
+                status: "not_started",
+              },
+            ],
+          };
+        }
+        return {
+          total_units: 2,
+          offset: 1,
+          limit: 80,
+          has_more: false,
+          units: [
+            {
+              source_id: "epub:book-one:1",
+              title: "Chapter Two",
+              sentence_count: 8,
+              progress_total: 8,
+              progress_unit: "sentence",
+              status: "not_started",
+            },
+          ],
+        };
+      },
+    );
+
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/reading?book_id=book-one"]}>
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByText("Chapter One");
+    expect(screen.queryByText("Chapter Two")).not.toBeInTheDocument();
+    expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
+      "book-one",
+      { limit: 80, offset: 0 },
+    );
+
+    await user.click(screen.getByRole("button", { name: /load more chapters/i }));
+
+    await screen.findByText("Chapter Two");
+    expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenLastCalledWith(
+      "book-one",
+      { limit: 80, offset: 1 },
+    );
   });
 
   it("starts article review with an empty sidebar instead of persisted lookup logs", async () => {

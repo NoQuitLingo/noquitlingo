@@ -223,14 +223,18 @@ export function ReadingCollectionPanel({
         const sourceFormat = safeTitle(catalogMeta?.sourceFormat, "")
           .trim()
           .toUpperCase();
-        const failureLabel =
+        const sourceProblemLabel = source.problemLabel?.trim() || "";
+        const sourceProblemDetail = source.problemDetail?.trim() || "";
+        const fallbackFailureLabel =
           failedConversion && sourceFormat && sourceFormat !== "EPUB"
             ? `${sourceFormat} conversion failed`
             : "Conversion failed";
-        const failureSummary =
+        const fallbackFailureSummary =
           failedConversion && sourceFormat && sourceFormat !== "EPUB"
-            ? `${failureLabel}. Import a DRM-free EPUB instead.`
+            ? `${fallbackFailureLabel}. Import a DRM-free EPUB instead.`
             : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
+        const failureLabel = sourceProblemLabel || fallbackFailureLabel;
+        const failureSummary = sourceProblemDetail || fallbackFailureSummary;
         const problemDetail = failedConversion
           ? failureSummary
           : detailError || source.problemDetail;
@@ -244,7 +248,7 @@ export function ReadingCollectionPanel({
             undefined,
           stat: hasProblem
             ? failedConversion
-              ? "Conversion failed"
+              ? failureLabel
               : detailError
                 ? "Unavailable"
                 : source.stat
@@ -256,7 +260,7 @@ export function ReadingCollectionPanel({
                 summary: problemDetail || source.summary,
                 isProblem: true,
                 problemLabel: failedConversion
-                  ? "Conversion failed"
+                  ? failureLabel
                   : source.problemLabel || "Unavailable",
                 problemDetail,
               }

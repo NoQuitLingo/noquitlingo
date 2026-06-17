@@ -1366,12 +1366,12 @@ describe("NavDashboard behavior", () => {
                       title: "DRM Book",
                       subtitle: "Local EPUB Library",
                       summary:
-                        "AZW3 conversion failed. Import a DRM-free EPUB instead.",
-                      stat: "Conversion failed",
+                        "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
+                      stat: "DRM blocked",
                       is_problem: true,
-                      problem_label: "Conversion failed",
+                      problem_label: "DRM blocked",
                       problem_detail:
-                        "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+                        "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
                     },
                   ],
                 }
