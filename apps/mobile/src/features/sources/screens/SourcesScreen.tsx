@@ -11,25 +11,38 @@ import {
   sourcesApi,
 } from "@lumoralingo/api";
 import { Image } from "expo-image";
-import { BookOpen, ChevronLeft, Headphones, Images, Target } from "lucide-react-native";
+import {
+  BookOpen,
+  ChevronLeft,
+  Headphones,
+  Images,
+  Target,
+} from "lucide-react-native";
 
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { useNavBackHandler } from "../../nav/useNavBackHandler";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { SourceSelectorCard } from "./SourceSelectorCard";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 import { styles } from "./SourcesScreen.styles";
 import {
+  type LibraryCollectionOption,
   formatModeLabel,
   formatShelfItemTime,
   getBookMonogram,
   getBookTone,
   getCapabilityRank,
   getFallbackIcon,
+  getShelfIndexPresentation,
+  getShelfItemSortRank,
+  isReadingIndexPending,
+  isReadingModeBlockedByIndex,
   isBuiltinLocalSource,
+  libraryCollectionMatchesItem,
 } from "./SourcesScreen.helpers";
 import {
   EmptySourcesPrompt,
@@ -40,11 +53,16 @@ import {
 } from "./SourcesScreenParts";
 
 const getModeDescription = (mode: string) => {
-  if (mode === "reading") return "Open the local reading workspace for this book.";
-  if (mode === "sentence_study") return "Study this book through sentence-level practice.";
-  if (mode === "visual_reading") return "Open the visual reader with saved page progress.";
-  if (mode === "audiobook_casual") return "Listen casually from the audiobook player.";
-  if (mode === "audiobook_timeline") return "Study the audiobook with timeline subtitles.";
+  if (mode === "reading")
+    return "Open the local reading workspace for this book.";
+  if (mode === "sentence_study")
+    return "Study this book through sentence-level practice.";
+  if (mode === "visual_reading")
+    return "Open the visual reader with saved page progress.";
+  if (mode === "audiobook_casual")
+    return "Listen casually from the audiobook player.";
+  if (mode === "audiobook_timeline")
+    return "Study the audiobook with timeline subtitles.";
   return "Open this item in the selected learning mode.";
 };
 
@@ -60,6 +78,88 @@ const formatSourceTypeLabel = (sourceType?: SourceType) => {
   if (sourceType === "visual-reading") return "Comics";
   return "Books";
 };
+
+const READING_INDEX_POLL_MS = 3000;
+const READING_INDEX_REFRESH_POLL_WINDOW_MS = 15000;
+
+const formatCompactCount = (count: number) => {
+  if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
+  return String(count);
+};
+
+function LibraryCollectionFilter({
+  activeCollectionKey,
+  itemCount,
+  onSelect,
+  options,
+}: {
+  activeCollectionKey: string | null;
+  itemCount: number;
+  onSelect: (collectionKey: string | null) => void;
+  options: LibraryCollectionOption[];
+}) {
+  if (options.length === 0) return null;
+
+  const renderChip = ({
+    count,
+    key,
+    label,
+  }: {
+    count: number;
+    key: string | null;
+    label: string;
+  }) => {
+    const active = activeCollectionKey === key;
+    return (
+      <Pressable
+        key={key ?? "all"}
+        accessibilityLabel={`${label}, ${count} items`}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        onPress={() => onSelect(key)}
+        style={[
+          styles.collectionFilterChip,
+          active
+            ? styles.collectionFilterChipActive
+            : styles.collectionFilterChipInactive,
+        ]}
+      >
+        <Text
+          className={active ? "text-text-inverse" : "text-text-secondary"}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+        <Text
+          className={active ? "text-text-inverse" : "text-text-muted"}
+          numberOfLines={1}
+        >
+          {formatCompactCount(count)}
+        </Text>
+      </Pressable>
+    );
+  };
+
+  return (
+    <View style={styles.collectionFilterSection}>
+      <Text style={styles.collectionFilterTitle}>Library collections</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.collectionFilterContent}
+      >
+        {renderChip({ count: itemCount, key: null, label: "All collections" })}
+        {options.map((option) =>
+          renderChip({
+            count: option.count,
+            key: option.key,
+            label: option.label,
+          }),
+        )}
+      </ScrollView>
+    </View>
+  );
+}
 
 function SourceShelfDetail({
   activeSourceType,
@@ -79,6 +179,7 @@ function SourceShelfDetail({
   const tone = getBookTone(item.title);
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const CoverFallbackIcon = getFallbackIcon(activeSourceType);
+  const indexState = getShelfIndexPresentation(item);
   const modes = Object.entries(item.mode_capabilities ?? {})
     .sort((a, b) => {
       const rankDiff = getCapabilityRank(b[1]) - getCapabilityRank(a[1]);
@@ -109,7 +210,10 @@ function SourceShelfDetail({
         >
           {coverImageUrl ? (
             <Image
-              source={buildSourceCoverImageSource(coverImageUrl, imageAuthToken)}
+              source={buildSourceCoverImageSource(
+                coverImageUrl,
+                imageAuthToken,
+              )}
               style={sourceDetailStyles.coverMedia}
               contentFit="cover"
               cachePolicy="memory-disk"
@@ -117,7 +221,13 @@ function SourceShelfDetail({
           ) : (
             <View style={sourceDetailStyles.coverFallbackPanel}>
               <CoverFallbackIcon size={22} color={tone.text} />
-              <Text style={[sourceDetailStyles.coverFallbackTitle, { color: tone.text }]} numberOfLines={3}>
+              <Text
+                style={[
+                  sourceDetailStyles.coverFallbackTitle,
+                  { color: tone.text },
+                ]}
+                numberOfLines={3}
+              >
                 {item.title}
               </Text>
             </View>
@@ -129,13 +239,28 @@ function SourceShelfDetail({
         </View>
 
         <View style={sourceDetailStyles.heroText}>
-          <Text style={sourceDetailStyles.typePill}>{formatSourceTypeLabel(activeSourceType)}</Text>
+          <Text style={sourceDetailStyles.typePill}>
+            {formatSourceTypeLabel(activeSourceType)}
+          </Text>
           <Text style={sourceDetailStyles.title} numberOfLines={4}>
             {item.title}
           </Text>
-          <Text style={sourceDetailStyles.subtitle}>{formatShelfItemTime(item, download)}</Text>
+          <Text style={sourceDetailStyles.subtitle}>
+            {formatShelfItemTime(item, download)}
+          </Text>
         </View>
       </View>
+
+      {indexState ? (
+        <View style={sourceDetailStyles.indexNotice}>
+          <Text style={sourceDetailStyles.indexNoticeTitle}>
+            {indexState.label}
+          </Text>
+          <Text style={sourceDetailStyles.indexNoticeText}>
+            {indexState.detail}
+          </Text>
+        </View>
+      ) : null}
 
       <View style={sourceDetailStyles.sectionHeaderRow}>
         <Text style={sourceDetailStyles.sectionTitle}>Study Modes</Text>
@@ -146,31 +271,53 @@ function SourceShelfDetail({
         {modes.length > 0 ? (
           modes.map(([mode, capability]) => {
             const ModeIcon = getModeIcon(mode);
+            const blocked = isReadingModeBlockedByIndex(item, mode);
             return (
               <Pressable
                 key={mode}
                 accessibilityRole="button"
-                onPress={() => onOpenItem(item.item_db_id, mode)}
+                disabled={blocked}
+                onPress={() => {
+                  if (!blocked) onOpenItem(item.item_db_id, mode);
+                }}
                 style={[
                   sourceDetailStyles.modeCard,
-                  capability === "native" ? sourceDetailStyles.modeCardNative : null,
+                  capability === "native"
+                    ? sourceDetailStyles.modeCardNative
+                    : null,
+                  blocked ? sourceDetailStyles.modeCardDisabled : null,
                 ]}
               >
                 <View style={sourceDetailStyles.modeIconWrap}>
                   <ModeIcon size={18} color={colorTokens.text.primary} />
                 </View>
                 <View style={sourceDetailStyles.modeTextBlock}>
-                  <Text style={sourceDetailStyles.modeTitle}>{formatModeLabel(mode)}</Text>
-                  <Text style={sourceDetailStyles.modeDescription} numberOfLines={2}>
+                  <Text style={sourceDetailStyles.modeTitle}>
+                    {formatModeLabel(mode)}
+                  </Text>
+                  <Text
+                    style={sourceDetailStyles.modeDescription}
+                    numberOfLines={2}
+                  >
                     {getModeDescription(mode)}
                   </Text>
+                  {blocked ? (
+                    <Text
+                      style={sourceDetailStyles.modeBlockedText}
+                      numberOfLines={2}
+                    >
+                      {indexState?.label ?? "Not ready"}
+                    </Text>
+                  ) : null}
                 </View>
               </Pressable>
             );
           })
         ) : (
           <View style={sourceDetailStyles.emptyModeCard}>
-            <Text style={sourceDetailStyles.modeDescription}>No available mode.</Text>
+            <Text style={sourceDetailStyles.modeDescription}>
+              No available mode.
+            </Text>
           </View>
         )}
       </View>
@@ -258,6 +405,25 @@ const sourceDetailStyles = StyleSheet.create({
     justifyContent: "center",
     minWidth: 0,
   },
+  indexNotice: {
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    borderColor: colorTokens.border.default,
+    borderRadius: 18,
+    borderWidth: 1,
+    marginTop: 18,
+    padding: 14,
+  },
+  indexNoticeText: {
+    color: colorTokens.text.muted,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 4,
+  },
+  indexNoticeTitle: {
+    color: colorTokens.text.primary,
+    fontSize: 13,
+    fontWeight: "800",
+  },
   modeCard: {
     alignItems: "center",
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.97),
@@ -272,6 +438,15 @@ const sourceDetailStyles = StyleSheet.create({
   modeCardNative: {
     borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.26),
     backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
+  },
+  modeCardDisabled: {
+    opacity: 0.55,
+  },
+  modeBlockedText: {
+    color: colorTokens.status.warning,
+    fontSize: 11,
+    fontWeight: "800",
+    marginTop: 6,
   },
   modeDescription: {
     color: colorTokens.text.muted,
@@ -357,9 +532,14 @@ export function SourcesScreen({
   const [sources, setSources] = useState<LocalSourceLibrarySource[]>([]);
   const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
+  const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<
+    string | null
+  >(null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [readingIndexRefreshPollUntil, setReadingIndexRefreshPollUntil] =
+    useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
 
@@ -386,32 +566,39 @@ export function SourcesScreen({
     };
   }, []);
 
-  const loadData = useCallback(async (mode: "initial" | "refresh" = "initial") => {
-    if (mode === "initial") setLoading(true);
-    if (mode === "refresh") setRefreshing(true);
-    setMessage(null);
-    try {
-      const [library, downloadList] = await Promise.all([
-        sourcesApi.getLocalSourceLibrary(),
-        sourcesApi.listDownloads(),
-      ]);
-      const nextSources = Array.isArray(library.sources)
-        ? library.sources.filter(isBuiltinLocalSource)
-        : [];
-      setSources(nextSources);
-      setDownloads(Array.isArray(downloadList.items) ? downloadList.items : []);
-      setActiveSourceId((current) =>
-        current && nextSources.some((source) => source.source_id === current)
-          ? current
-          : nextSources[0]?.source_id ?? null,
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Failed to load sources.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const loadData = useCallback(
+    async (mode: "initial" | "refresh" | "silent" = "initial") => {
+      if (mode === "initial") setLoading(true);
+      if (mode === "refresh") setRefreshing(true);
+      if (mode !== "silent") setMessage(null);
+      try {
+        const [library, downloadList] = await Promise.all([
+          sourcesApi.getLocalSourceLibrary(),
+          sourcesApi.listDownloads(),
+        ]);
+        const nextSources = Array.isArray(library.sources)
+          ? library.sources.filter(isBuiltinLocalSource)
+          : [];
+        setSources(nextSources);
+        setDownloads(
+          Array.isArray(downloadList.items) ? downloadList.items : [],
+        );
+        setActiveSourceId((current) =>
+          current && nextSources.some((source) => source.source_id === current)
+            ? current
+            : (nextSources[0]?.source_id ?? null),
+        );
+      } catch (error) {
+        setMessage(
+          error instanceof Error ? error.message : "Failed to load sources.",
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     void loadData();
@@ -428,12 +615,57 @@ export function SourcesScreen({
     return map;
   }, [downloads]);
 
+  const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
+    return (activeSource?.library_collections ?? [])
+      .filter((collection) => collection.item_count > 0)
+      .map((collection) => ({
+        count: collection.item_count,
+        key: collection.collection_key,
+        label: collection.title,
+        matchRules: collection.match_rules,
+        summary: collection.summary,
+      }));
+  }, [activeSource]);
+
+  const filteredItems = useMemo(() => {
+    const items = activeSource?.items ?? [];
+    const activeCollection = activeLibraryCollectionKey
+      ? libraryCollectionOptions.find(
+          (option) => option.key === activeLibraryCollectionKey,
+        )
+      : null;
+    const visibleItems = activeCollection
+      ? items.filter((item) =>
+          libraryCollectionMatchesItem(item, activeCollection),
+        )
+      : items;
+    return visibleItems
+      .map((item, index) => ({ index, item }))
+      .sort(
+        (a, b) =>
+          getShelfItemSortRank(a.item) - getShelfItemSortRank(b.item) ||
+          a.index - b.index,
+      )
+      .map(({ item }) => item);
+  }, [activeLibraryCollectionKey, activeSource, libraryCollectionOptions]);
+
+  const hasPendingReadingIndexes = useMemo(
+    () =>
+      sources.some(
+        (source) =>
+          source.source_type === "reading" &&
+          source.items.some((item) => isReadingIndexPending(item)),
+      ),
+    [sources],
+  );
+
   const selectedItem = useMemo(
     () =>
       selectedItemId == null
         ? null
-        : activeSource?.items.find((item) => item.item_db_id === selectedItemId) ?? null,
-    [activeSource, selectedItemId],
+        : (filteredItems.find((item) => item.item_db_id === selectedItemId) ??
+          null),
+    [filteredItems, selectedItemId],
   );
 
   useEffect(() => {
@@ -442,10 +674,83 @@ export function SourcesScreen({
     }
   }, [selectedItem, selectedItemId]);
 
+  useEffect(() => {
+    if (
+      activeLibraryCollectionKey &&
+      !libraryCollectionOptions.some(
+        (option) => option.key === activeLibraryCollectionKey,
+      )
+    ) {
+      setActiveLibraryCollectionKey(null);
+    }
+  }, [activeLibraryCollectionKey, libraryCollectionOptions]);
+
+  useEffect(() => {
+    if (!hasPendingReadingIndexes && readingIndexRefreshPollUntil == null) {
+      return;
+    }
+
+    let cancelled = false;
+    const pollReadingIndex = async () => {
+      try {
+        await sourcesApi.getContentIndexStatus({ scope: "reading" });
+      } catch {
+        // Keep the shelf refresh loop lightweight even if status polling fails.
+      }
+      if (cancelled) return;
+      await loadData("silent");
+      if (cancelled) return;
+      if (
+        readingIndexRefreshPollUntil != null &&
+        Date.now() >= readingIndexRefreshPollUntil &&
+        !hasPendingReadingIndexes
+      ) {
+        setReadingIndexRefreshPollUntil(null);
+      }
+    };
+
+    void pollReadingIndex();
+    const timer = setInterval(() => {
+      void pollReadingIndex();
+    }, READING_INDEX_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [hasPendingReadingIndexes, loadData, readingIndexRefreshPollUntil]);
+
   const handleSelectSource = useCallback((sourceId: string) => {
     setActiveSourceId(sourceId);
+    setActiveLibraryCollectionKey(null);
     setSelectedItemId(null);
   }, []);
+
+  const handleBackFromDetail = useCallback(() => {
+    setSelectedItemId(null);
+  }, []);
+
+  useNavBackHandler({
+    enabled: selectedItem != null,
+    onBack: handleBackFromDetail,
+  });
+
+  const handleRefreshShelf = useCallback(async () => {
+    setRefreshing(true);
+    setMessage(null);
+    try {
+      await sourcesApi.refreshContentIndex({ scope: "reading", wait: false });
+      setReadingIndexRefreshPollUntil(
+        Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS,
+      );
+      await loadData("refresh");
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Failed to refresh shelf.",
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadData]);
 
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
@@ -510,16 +815,25 @@ export function SourcesScreen({
       {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
       <SourcesPageTitle
         isRefreshPending={refreshing}
-        onRefresh={() => void loadData("refresh")}
+        onRefresh={() => void handleRefreshShelf()}
       />
       <SourcesMessageBanner message={message} />
       {sources.length > 0 ? (
-          <SourceSelectorCard
-            activeSource={activeSource}
-            sources={sources}
-            onSelectSource={handleSelectSource}
-          />
+        <SourceSelectorCard
+          activeSource={activeSource}
+          sources={sources}
+          onSelectSource={handleSelectSource}
+        />
       ) : null}
+      <LibraryCollectionFilter
+        activeCollectionKey={activeLibraryCollectionKey}
+        itemCount={activeSource?.items.length ?? 0}
+        onSelect={(collectionKey) => {
+          setActiveLibraryCollectionKey(collectionKey);
+          setSelectedItemId(null);
+        }}
+        options={libraryCollectionOptions}
+      />
     </>
   );
 
@@ -537,10 +851,12 @@ export function SourcesScreen({
           <LoadingSourcesCard />
         ) : sources.length === 0 ? (
           <View style={styles.foregroundLayer} className="px-4 pt-4">
-            {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
+            {hideBack ? null : (
+              <SourcesBackButton onPress={() => router.back()} />
+            )}
             <SourcesPageTitle
               isRefreshPending={refreshing}
-              onRefresh={() => void loadData("refresh")}
+              onRefresh={() => void handleRefreshShelf()}
             />
             <SourcesMessageBanner message={message} />
             <EmptySourcesPrompt />
@@ -552,7 +868,7 @@ export function SourcesScreen({
               download={downloadByItemId.get(selectedItem.item_db_id) ?? null}
               imageAuthToken={imageAuthToken}
               item={selectedItem}
-              onBack={() => setSelectedItemId(null)}
+              onBack={handleBackFromDetail}
               onOpenItem={(itemDbId, mode) => void openItem(itemDbId, mode)}
             />
           </View>
@@ -564,7 +880,7 @@ export function SourcesScreen({
               downloadByItemId={downloadByItemId}
               imageAuthToken={imageAuthToken}
               isLoading={refreshing}
-              items={activeSource?.items ?? []}
+              items={filteredItems}
               ListHeaderComponent={header}
               onSelectItem={handleSelectItem}
             />

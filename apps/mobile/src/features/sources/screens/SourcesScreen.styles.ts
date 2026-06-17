@@ -44,6 +44,38 @@ export const styles = StyleSheet.create({
     gap: 8,
     marginTop: 8,
   },
+  collectionFilterSection: {
+    marginBottom: 14,
+  },
+  collectionFilterTitle: {
+    color: colorTokens.text.muted,
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    marginBottom: 8,
+    textTransform: "uppercase",
+  },
+  collectionFilterContent: {
+    gap: 8,
+    paddingRight: 16,
+  },
+  collectionFilterChip: {
+    alignItems: "center",
+    borderColor: colorTokens.border.default,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
+    minHeight: 34,
+    paddingHorizontal: 12,
+  },
+  collectionFilterChipActive: {
+    backgroundColor: colorTokens.action.primaryBg,
+    borderColor: colorTokens.action.primaryBg,
+  },
+  collectionFilterChipInactive: {
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+  },
   sourceSegmentedControl: {
     flexDirection: "row",
     gap: 4,
@@ -121,8 +153,40 @@ export const styles = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.78),
   },
   libraryStatusBadge: {
-    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.8),
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.92),
+    alignItems: "center",
+    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.72),
+    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.72),
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 4,
+    maxWidth: "88%",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    position: "absolute",
+    right: 8,
+    top: 8,
+    zIndex: 20,
+  },
+  libraryStatusBadgeInfo: {
+    borderColor: rgbaToken(colorTokens.status.infoRgb, 0.45),
+  },
+  libraryStatusBadgeWarning: {
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.55),
+  },
+  libraryStatusBadgeMuted: {
+    borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.25),
+  },
+  libraryStatusBadgeText: {
+    color: colorTokens.text.inverse,
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  libraryStatusHint: {
+    color: colorTokens.text.muted,
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 4,
   },
   libraryCoverButtonRow: {
     position: "absolute",

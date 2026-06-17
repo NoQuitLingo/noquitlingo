@@ -8,7 +8,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { memo, type ReactNode, useCallback } from "react";
+import { memo, type ReactElement, useCallback } from "react";
 import { Image } from "expo-image";
 import type {
   SourceDownloadItem,
@@ -24,8 +24,16 @@ import {
   getBookMonogram,
   getBookTone,
   getFallbackIcon,
+  getShelfIndexPresentation,
+  type ShelfIndexPresentation,
 } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
+
+const getIndexBadgeToneStyle = (tone: ShelfIndexPresentation["tone"]) => {
+  if (tone === "warning") return styles.libraryStatusBadgeWarning;
+  if (tone === "info") return styles.libraryStatusBadgeInfo;
+  return styles.libraryStatusBadgeMuted;
+};
 
 type SourceShelfGridProps = {
   activeSourceType?: SourceType;
@@ -34,7 +42,7 @@ type SourceShelfGridProps = {
   imageAuthToken: string | null;
   isLoading: boolean;
   items: SourceShelfItem[];
-  ListHeaderComponent?: ReactNode;
+  ListHeaderComponent?: ReactElement | null;
   onSelectItem: (item: SourceShelfItem) => void;
 };
 
@@ -86,7 +94,7 @@ export function SourceShelfGrid({
       keyExtractor={(item) => String(item.item_db_id)}
       renderItem={renderItem}
       ListEmptyComponent={renderEmpty}
-      ListHeaderComponent={ListHeaderComponent ? () => <>{ListHeaderComponent}</> : undefined}
+      ListHeaderComponent={ListHeaderComponent}
       numColumns={2}
       columnWrapperStyle={styles.libraryGridRow}
       contentContainerStyle={[styles.libraryListContent, contentContainerStyle]}
@@ -118,6 +126,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
   const tone = getBookTone(item.title);
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const CoverFallbackIcon = getFallbackIcon(activeSourceType);
+  const indexState = getShelfIndexPresentation(item);
 
   return (
     <View style={styles.libraryGridCell}>
@@ -134,7 +143,10 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
           >
             {coverImageUrl ? (
               <Image
-                source={buildSourceCoverImageSource(coverImageUrl, imageAuthToken)}
+                source={buildSourceCoverImageSource(
+                  coverImageUrl,
+                  imageAuthToken,
+                )}
                 style={styles.coverMediaFill}
                 contentFit="cover"
                 cachePolicy="memory-disk"
@@ -170,7 +182,10 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
             <View
               style={{
                 ...StyleSheet.absoluteFillObject,
-                backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.14),
+                backgroundColor: rgbaToken(
+                  colorTokens.action.primaryBgRgb,
+                  0.14,
+                ),
               }}
             />
 
@@ -181,6 +196,24 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
               {getBookMonogram(item.title)}
             </Text>
 
+            {indexState ? (
+              <View
+                accessibilityLabel={`Index status: ${indexState.label}`}
+                style={[
+                  styles.libraryStatusBadge,
+                  getIndexBadgeToneStyle(indexState.tone),
+                ]}
+              >
+                <Text style={styles.libraryStatusBadgeText} numberOfLines={1}>
+                  {indexState.label}
+                </Text>
+                {indexState.progressLabel ? (
+                  <Text style={styles.libraryStatusBadgeText} numberOfLines={1}>
+                    {indexState.progressLabel}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         </View>
 
@@ -194,6 +227,11 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
           <Text className="mt-1 text-xs text-text-muted">
             {formatShelfItemTime(item, download)}
           </Text>
+          {indexState ? (
+            <Text style={styles.libraryStatusHint} numberOfLines={2}>
+              {indexState.detail}
+            </Text>
+          ) : null}
         </View>
       </Pressable>
     </View>

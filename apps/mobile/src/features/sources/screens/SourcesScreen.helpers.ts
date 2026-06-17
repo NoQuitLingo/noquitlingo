@@ -1,5 +1,6 @@
-import { BookOpen, Headphones } from "lucide-react-native";
+import { BookOpen, Headphones, Images } from "lucide-react-native";
 import type {
+  LocalSourceLibraryCollection,
   LocalSourceLibrarySource,
   SourceDownloadItem,
   SourceShelfItem,
@@ -47,10 +48,179 @@ export const getCapabilityRank = (capability: string) => {
   return 0;
 };
 
+const READING_INDEX_PENDING_STATUSES = new Set([
+  "discovered",
+  "queued",
+  "indexing",
+  "pending",
+]);
+
+const READING_INDEX_BLOCKING_STATUSES = new Set([
+  ...READING_INDEX_PENDING_STATUSES,
+  "failed",
+  "not_downloaded",
+  "not_ready",
+  "pending_materialization",
+]);
+
+export type ShelfIndexPresentation = {
+  label: string;
+  detail: string;
+  progressLabel?: string | null;
+  tone: "info" | "muted" | "warning";
+};
+
+export type LibraryCollectionOption = {
+  count: number;
+  key: string;
+  label: string;
+  matchRules: LocalSourceLibraryCollection["match_rules"];
+  summary?: string | null;
+};
+
+const normalizeShelfIndexStatus = (item: SourceShelfItem) => {
+  const status = item.index_status?.trim();
+  return status || null;
+};
+
+const isDrmIndexFailure = (item: SourceShelfItem) =>
+  item.index_error?.toLowerCase().includes("drm") ?? false;
+
+const formatIndexedUnitsLabel = (item: SourceShelfItem) => {
+  const count = item.indexed_units;
+  if (typeof count !== "number" || count <= 0) return null;
+  return `${count} ${count === 1 ? "unit" : "units"}`;
+};
+
+const formatFailedReadingIndexDetail = (item: SourceShelfItem) => {
+  const sourceFormat = item.source_format?.trim().toUpperCase() ?? "";
+  if (isDrmIndexFailure(item)) {
+    return sourceFormat && sourceFormat !== "EPUB"
+      ? `${sourceFormat} DRM blocked. Import a DRM-free EPUB.`
+      : "DRM blocked. Import a DRM-free EPUB.";
+  }
+  return sourceFormat && sourceFormat !== "EPUB"
+    ? `${sourceFormat} conversion failed. Import a DRM-free EPUB.`
+    : "This book could not be indexed. Import a valid DRM-free EPUB.";
+};
+
+const formatUnsupportedReadingDetail = (item: SourceShelfItem) => {
+  const sourceFormat = item.source_format?.trim().toUpperCase() ?? "";
+  if (sourceFormat === "PDF") return "PDF reading is not supported yet.";
+  if (sourceFormat) return `${sourceFormat} reading is not supported yet.`;
+  return "This local book format is not supported for Reading yet.";
+};
+
+export const isReadingIndexPending = (item: SourceShelfItem) => {
+  const status = normalizeShelfIndexStatus(item);
+  return status ? READING_INDEX_PENDING_STATUSES.has(status) : false;
+};
+
+export const isReadingModeBlockedByIndex = (
+  item: SourceShelfItem,
+  mode: string,
+) => {
+  if (mode !== "reading" && mode !== "sentence_study") return false;
+  const status = normalizeShelfIndexStatus(item);
+  if (status === "too_many_units") return mode === "sentence_study";
+  return status ? READING_INDEX_BLOCKING_STATUSES.has(status) : false;
+};
+
+export const getShelfItemSortRank = (item: SourceShelfItem) => {
+  const status = normalizeShelfIndexStatus(item);
+  if (status === "failed" && isDrmIndexFailure(item)) return 100;
+  if (status === "pending_materialization") return 90;
+  if (status === "failed") return 85;
+  if (status === "too_many_units") return 80;
+  if (status === "not_downloaded" || status === "not_ready") return 70;
+  if (status && READING_INDEX_PENDING_STATUSES.has(status)) return 20;
+  return 0;
+};
+
+export const getShelfIndexPresentation = (
+  item: SourceShelfItem,
+): ShelfIndexPresentation | null => {
+  const status = normalizeShelfIndexStatus(item);
+  if (!status || status === "indexed") return null;
+  if (status === "indexing") {
+    return {
+      label: "Indexing",
+      detail: "Reading units are being generated.",
+      progressLabel: formatIndexedUnitsLabel(item),
+      tone: "info",
+    };
+  }
+  if (status === "discovered" || status === "queued" || status === "pending") {
+    return {
+      label: "Queued",
+      detail: "Waiting for background indexing.",
+      tone: "info",
+    };
+  }
+  if (status === "too_many_units") {
+    return {
+      label: "Too large",
+      detail: "Reading is available, but Sentence Study indexing was skipped.",
+      progressLabel: formatIndexedUnitsLabel(item),
+      tone: "warning",
+    };
+  }
+  if (status === "failed") {
+    return {
+      label: isDrmIndexFailure(item) ? "DRM blocked" : "Conversion failed",
+      detail: formatFailedReadingIndexDetail(item),
+      tone: "warning",
+    };
+  }
+  if (status === "pending_materialization") {
+    return {
+      label: "Unsupported",
+      detail: formatUnsupportedReadingDetail(item),
+      tone: "warning",
+    };
+  }
+  if (status === "not_downloaded") {
+    return {
+      label: "Download required",
+      detail: "Download this item before Reading modes are available.",
+      tone: "muted",
+    };
+  }
+  if (status === "not_ready") {
+    return {
+      label: "Unavailable",
+      detail:
+        item.index_error || "This item is not ready for reading modes yet.",
+      tone: "muted",
+    };
+  }
+  return {
+    label: "Not ready",
+    detail: item.index_error || "This book is not ready for reading modes yet.",
+    tone: "muted",
+  };
+};
+
+export const libraryCollectionMatchesItem = (
+  item: SourceShelfItem,
+  option: LibraryCollectionOption,
+) => {
+  const folderKey = item.library_folder?.folder_key?.trim();
+  if (!folderKey) return false;
+  const exactKeys = option.matchRules?.folder_keys ?? [];
+  if (exactKeys.includes(folderKey)) return true;
+  const prefixes = option.matchRules?.folder_prefixes ?? [];
+  return prefixes.some(
+    (prefix) => folderKey === prefix || folderKey.startsWith(`${prefix}/`),
+  );
+};
+
 export const getDownloadTone = (status: string) => {
   if (status === "completed") return "text-action-primary-bg";
-  if (status === "downloading" || status === "queued") return "text-action-info-bg";
-  if (status === "failed" || status === "missing") return "text-action-destructive-bg";
+  if (status === "downloading" || status === "queued")
+    return "text-action-info-bg";
+  if (status === "failed" || status === "missing")
+    return "text-action-destructive-bg";
   return "text-text-muted";
 };
 
@@ -98,7 +268,10 @@ export const formatShelfItemTime = (
   download: SourceDownloadItem | null,
 ) => {
   const value =
-    download?.updated_at || download?.created_at || item.published_at || item.updated_at;
+    download?.updated_at ||
+    download?.created_at ||
+    item.published_at ||
+    item.updated_at;
   if (!value) return "No local timestamp";
   const ts = new Date(value);
   if (Number.isNaN(ts.getTime())) return "No local timestamp";
@@ -111,5 +284,6 @@ export const formatShelfItemTime = (
 
 export const getFallbackIcon = (sourceType?: string) => {
   if (sourceType === "audiobook") return Headphones;
+  if (sourceType === "visual-reading") return Images;
   return BookOpen;
 };

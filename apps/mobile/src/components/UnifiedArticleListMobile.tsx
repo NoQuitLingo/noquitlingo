@@ -35,7 +35,9 @@ interface BookItem {
   article_count?: number;
   total_articles?: number;
   total_units?: number;
+  indexed_units?: number | null;
   index_status?: string | null;
+  index_error?: string | null;
   source_format?: string | null;
 }
 
@@ -63,6 +65,27 @@ interface ArticleItem {
 type MetricType = "words" | "sentences";
 
 type BookArticleCountMap = Record<string, number>;
+
+const READING_UNITS_PAGE_SIZE = 80;
+const MOBILE_READING_INDEX_PENDING_STATUSES = new Set([
+  "discovered",
+  "queued",
+  "indexing",
+  "pending",
+]);
+const MOBILE_READING_INDEX_BLOCKING_STATUSES = new Set([
+  ...MOBILE_READING_INDEX_PENDING_STATUSES,
+  "failed",
+  "not_downloaded",
+  "not_ready",
+  "pending_materialization",
+]);
+
+interface ArticleListPageState {
+  total: number;
+  nextOffset: number;
+  hasMore: boolean;
+}
 
 const normalizeBookIdentifier = (value?: string | null) => {
   const text = typeof value === "string" ? value.trim() : "";
@@ -93,10 +116,68 @@ const findMobileBookByIdentifier = (
   );
 };
 
-export const isMobileBookUnavailable = (book?: BookItem | null) =>
-  book?.index_status === "failed";
+const normalizeMobileBookIndexStatus = (book?: BookItem | null) => {
+  const status = book?.index_status?.trim();
+  return status || null;
+};
 
-export const getMobileUnavailableBookMessage = (book?: BookItem | null) => {
+export const isMobileBookUnavailable = (
+  book?: BookItem | null,
+  metricType: MetricType = "words",
+) => {
+  const status = normalizeMobileBookIndexStatus(book);
+  if (!status) return false;
+  if (status === "too_many_units") return metricType === "sentences";
+  return MOBILE_READING_INDEX_BLOCKING_STATUSES.has(status);
+};
+
+const getMobileBookStatusLabel = (
+  book?: BookItem | null,
+  metricType: MetricType = "words",
+) => {
+  const status = normalizeMobileBookIndexStatus(book);
+  if (status === "failed") return "Conversion failed";
+  if (status === "pending_materialization") return "Unsupported";
+  if (status === "too_many_units" && metricType === "sentences") {
+    return "Too large for study";
+  }
+  if (status === "too_many_units") return null;
+  if (status === "indexing") return "Indexing";
+  if (status === "queued" || status === "discovered" || status === "pending") {
+    return "Queued for indexing";
+  }
+  if (status === "not_downloaded") return "Download required";
+  if (status === "not_ready") return "Not ready";
+  return null;
+};
+
+export const getMobileUnavailableBookMessage = (
+  book?: BookItem | null,
+  metricType: MetricType = "words",
+) => {
+  const status = normalizeMobileBookIndexStatus(book);
+  if (status === "too_many_units" && metricType === "sentences") {
+    return "This book is too large for Sentence Study. Reading is still available.";
+  }
+  if (MOBILE_READING_INDEX_PENDING_STATUSES.has(status ?? "")) {
+    return "This book is still being indexed. Refresh the shelf and try again when indexing finishes.";
+  }
+  if (status === "pending_materialization") {
+    const sourceFormat =
+      typeof book?.source_format === "string" && book.source_format.trim()
+        ? book.source_format.trim().toUpperCase()
+        : null;
+    return sourceFormat
+      ? `${sourceFormat} reading is not supported yet.`
+      : "This local book format is not supported for Reading yet.";
+  }
+  if (status === "not_downloaded") {
+    return "Download this item before opening Reading modes.";
+  }
+  if (status === "not_ready") {
+    return book?.index_error || "This book is not ready for reading modes yet.";
+  }
+
   const sourceFormat =
     typeof book?.source_format === "string" && book.source_format.trim()
       ? book.source_format.trim().toUpperCase()
@@ -113,22 +194,29 @@ export const resolveMobileSelectedBookId = (
   books: BookItem[],
   initialBookId?: string | null,
   previousBookId?: string | null,
+  metricType: MetricType = "words",
 ) => {
   const initialMatch = findMobileBookByIdentifier(books, initialBookId);
   if (initialMatch) return getMobileBookKey(initialMatch);
 
   const previousMatch = findMobileBookByIdentifier(books, previousBookId);
-  if (previousMatch && !isMobileBookUnavailable(previousMatch)) {
+  if (previousMatch && !isMobileBookUnavailable(previousMatch, metricType)) {
     return getMobileBookKey(previousMatch);
   }
 
-  const firstAvailable = books.find((book) => !isMobileBookUnavailable(book));
+  const firstAvailable = books.find(
+    (book) => !isMobileBookUnavailable(book, metricType),
+  );
   return firstAvailable ? getMobileBookKey(firstAvailable) : null;
 };
 
 const getBookInlineArticleCount = (book: BookItem) => {
   const count = Number(
-    book.article_count ?? book.total_articles ?? book.total_units ?? NaN,
+    book.article_count ??
+      book.total_articles ??
+      book.total_units ??
+      book.indexed_units ??
+      NaN,
   );
   return Number.isFinite(count) && count >= 0 ? count : null;
 };
@@ -151,8 +239,11 @@ const getBookArticleCount = (
 export const getMobileBookArticleCountLabel = (
   book: BookItem,
   articleCountsByBookKey: BookArticleCountMap,
+  metricType: MetricType = "words",
 ) => {
-  if (isMobileBookUnavailable(book)) return "Conversion failed";
+  if (isMobileBookUnavailable(book, metricType)) {
+    return getMobileBookStatusLabel(book, metricType) ?? "Not ready";
+  }
 
   const count = getBookArticleCount(book, articleCountsByBookKey);
   if (count === null) return "Articles loading";
@@ -295,7 +386,8 @@ export interface UnifiedArticleListMobileDataSource {
     ...args: Parameters<typeof sentenceStudyApi.getBooks>
   ) => ReturnType<typeof sentenceStudyApi.getBooks>;
   getArticles: (
-    ...args: Parameters<typeof sentenceStudyApi.getArticles>
+    itemId?: string,
+    options?: { limit?: number; offset?: number },
   ) => ReturnType<typeof sentenceStudyApi.getArticles>;
   putProgress: (
     ...args: Parameters<typeof contentProgressApi.putProgress>
@@ -335,6 +427,11 @@ export default function UnifiedArticleListMobile({
   const [loadedArticlesBookId, setLoadedArticlesBookId] = useState<
     string | null
   >(null);
+  const [articleListPage, setArticleListPage] = useState<ArticleListPageState>({
+    total: 0,
+    nextOffset: 0,
+    hasMore: false,
+  });
   const [selectedBookId, setSelectedBookId] = useState<string | null>(
     initialBookId ?? null,
   );
@@ -342,6 +439,7 @@ export default function UnifiedArticleListMobile({
     useState<BookArticleCountMap>({});
   const [isLoadingBooks, setIsLoadingBooks] = useState(true);
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
+  const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
   const [articleLoadError, setArticleLoadError] = useState<string | null>(null);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
   const [markingReadSourceIds, setMarkingReadSourceIds] = useState<Set<string>>(
@@ -349,12 +447,14 @@ export default function UnifiedArticleListMobile({
   );
   const hasFocusedOnceRef = useRef(false);
   const booksRef = useRef<BookItem[]>([]);
+  const articleListPageRef = useRef(articleListPage);
+  const loadedArticleCountRef = useRef(articles.length);
   const selectedBookIdRef = useRef(selectedBookId);
   const articleDataSource = useMemo<UnifiedArticleListMobileDataSource>(
     () =>
       dataSource ?? {
         getBooks: (...args) => sentenceStudyApi.getBooks(...args),
-        getArticles: (...args) => sentenceStudyApi.getArticles(...args),
+        getArticles: (itemId) => sentenceStudyApi.getArticles(itemId),
         putProgress: (...args) => contentProgressApi.putProgress(...args),
       },
     [dataSource],
@@ -367,6 +467,14 @@ export default function UnifiedArticleListMobile({
   useEffect(() => {
     booksRef.current = books;
   }, [books]);
+
+  useEffect(() => {
+    articleListPageRef.current = articleListPage;
+  }, [articleListPage]);
+
+  useEffect(() => {
+    loadedArticleCountRef.current = articles.length;
+  }, [articles.length]);
 
   useEffect(() => {
     const loadBooks = async () => {
@@ -386,7 +494,12 @@ export default function UnifiedArticleListMobile({
           return next;
         });
         setSelectedBookId((prev) => {
-          return resolveMobileSelectedBookId(items, initialBookId, prev);
+          return resolveMobileSelectedBookId(
+            items,
+            initialBookId,
+            prev,
+            metricType,
+          );
         });
       } catch (error) {
         console.error("Failed to load books:", error);
@@ -395,12 +508,14 @@ export default function UnifiedArticleListMobile({
       }
     };
     void loadBooks();
-  }, [articleDataSource, initialBookId]);
+  }, [articleDataSource, initialBookId, metricType]);
 
   useEffect(() => {
     if (!initialBookId || books.length === 0) return;
-    setSelectedBookId(resolveMobileSelectedBookId(books, initialBookId, null));
-  }, [books, initialBookId]);
+    setSelectedBookId(
+      resolveMobileSelectedBookId(books, initialBookId, null, metricType),
+    );
+  }, [books, initialBookId, metricType]);
 
   useEffect(() => {
     if (!isBookModalVisible || books.length === 0) return;
@@ -408,7 +523,7 @@ export default function UnifiedArticleListMobile({
     const missingBooks = books.filter(
       (book) =>
         getMobileBookKey(book) &&
-        !isMobileBookUnavailable(book) &&
+        !isMobileBookUnavailable(book, metricType) &&
         getBookArticleCount(book, articleCountsByBookKey) === null,
     );
     if (missingBooks.length === 0) return;
@@ -423,6 +538,7 @@ export default function UnifiedArticleListMobile({
           try {
             const data = (await articleDataSource.getArticles(
               bookKey,
+              metricType === "words" ? { limit: 1, offset: 0 } : undefined,
             )) as Record<string, unknown>;
             const count = resolveArticleCountFromResponse(data);
             return count === null ? null : { book, count };
@@ -456,40 +572,84 @@ export default function UnifiedArticleListMobile({
     return () => {
       cancelled = true;
     };
-  }, [articleCountsByBookKey, articleDataSource, books, isBookModalVisible]);
+  }, [
+    articleCountsByBookKey,
+    articleDataSource,
+    books,
+    isBookModalVisible,
+    metricType,
+  ]);
 
   const loadArticles = useCallback(
-    async ({ showLoading = true }: { showLoading?: boolean } = {}) => {
+    async ({
+      append = false,
+      limit,
+      offset = 0,
+      showLoading = true,
+    }: {
+      append?: boolean;
+      limit?: number;
+      offset?: number;
+      showLoading?: boolean;
+    } = {}) => {
       if (!selectedBookId) {
         setArticles([]);
         setLoadedArticlesBookId(null);
         setArticleLoadError(null);
+        setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
+        setIsLoadingMoreArticles(false);
         return;
       }
 
       const requestBookId = selectedBookId;
+      const requestLimit = Math.max(
+        1,
+        Math.floor(limit ?? READING_UNITS_PAGE_SIZE),
+      );
+      const requestOffset = Math.max(0, Math.floor(offset));
+      const shouldPageArticles = metricType === "words";
       const selectedBook = findMobileBookByIdentifier(
         booksRef.current,
         requestBookId,
       );
 
-      if (isMobileBookUnavailable(selectedBook)) {
+      if (isMobileBookUnavailable(selectedBook, metricType)) {
         setArticles([]);
         setLoadedArticlesBookId(requestBookId);
-        setArticleLoadError(getMobileUnavailableBookMessage(selectedBook));
+        setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
+        setIsLoadingMoreArticles(false);
+        setArticleLoadError(
+          getMobileUnavailableBookMessage(selectedBook, metricType),
+        );
         return;
       }
 
-      if (showLoading) {
+      if (append) {
+        setIsLoadingMoreArticles(true);
+      } else if (showLoading) {
+        setIsLoadingMoreArticles(false);
         setIsLoadingArticles(true);
+        setArticles([]);
+        setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
+      } else {
+        setIsLoadingMoreArticles(false);
       }
       setArticleLoadError(null);
       try {
-        const data = await articleDataSource.getArticles(requestBookId);
+        const data = await articleDataSource.getArticles(
+          requestBookId,
+          shouldPageArticles
+            ? { limit: requestLimit, offset: requestOffset }
+            : undefined,
+        );
         if (selectedBookIdRef.current !== requestBookId) return;
         const loadedArticles = (data.units ||
           data.articles ||
           []) as ArticleItem[];
+        const filteredArticles = filterArticlesForMetric(
+          loadedArticles,
+          metricType,
+        );
         const count = resolveArticleCountFromResponse(
           data as Record<string, unknown>,
         );
@@ -500,18 +660,51 @@ export default function UnifiedArticleListMobile({
             return next;
           });
         }
-        setArticles(filterArticlesForMetric(loadedArticles, metricType));
+        setArticles((prev) => {
+          if (!append) return filteredArticles;
+          const merged = new Map<string, ArticleItem>();
+          prev.forEach((article, index) => {
+            const key =
+              article.source_id || `${requestBookId}:${article.index ?? index}`;
+            merged.set(key, article);
+          });
+          filteredArticles.forEach((article, index) => {
+            const key =
+              article.source_id ||
+              `${requestBookId}:${article.index ?? requestOffset + index}`;
+            merged.set(key, article);
+          });
+          return Array.from(merged.values());
+        });
+        const responseOffset = Number.isFinite(Number(data.offset))
+          ? Number(data.offset)
+          : requestOffset;
+        const nextOffset = responseOffset + loadedArticles.length;
+        const totalUnits =
+          count ?? (shouldPageArticles ? nextOffset : loadedArticles.length);
+        const hasMore = shouldPageArticles
+          ? Boolean(data.has_more ?? nextOffset < totalUnits)
+          : false;
+        setArticleListPage({ total: totalUnits, nextOffset, hasMore });
         setLoadedArticlesBookId(requestBookId);
         setArticleLoadError(null);
       } catch (error) {
         if (selectedBookIdRef.current !== requestBookId) return;
         console.error("Failed to load articles:", error);
-        setArticles([]);
+        if (!append) {
+          setArticles([]);
+        }
         setLoadedArticlesBookId(requestBookId);
-        setArticleLoadError(getMobileArticleLoadErrorMessage(error));
+        if (!append) {
+          setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
+        }
+        if (!append) {
+          setArticleLoadError(getMobileArticleLoadErrorMessage(error));
+        }
       } finally {
-        if (selectedBookIdRef.current !== requestBookId) return;
-        if (showLoading) {
+        if (append) {
+          setIsLoadingMoreArticles(false);
+        } else if (showLoading && selectedBookIdRef.current === requestBookId) {
           setIsLoadingArticles(false);
         }
       }
@@ -523,6 +716,7 @@ export default function UnifiedArticleListMobile({
     if (!selectedBookId) {
       setArticles([]);
       setArticleLoadError(null);
+      setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
       return;
     }
 
@@ -543,9 +737,49 @@ export default function UnifiedArticleListMobile({
         return;
       }
 
-      void loadArticles({ showLoading: false });
-    }, [isLoadingBooks, loadArticles, selectedBookId]),
+      const currentPage = articleListPageRef.current;
+      const refreshLimit =
+        metricType === "words"
+          ? Math.max(
+              READING_UNITS_PAGE_SIZE,
+              currentPage.nextOffset,
+              loadedArticleCountRef.current,
+            )
+          : undefined;
+      void loadArticles({ limit: refreshLimit, showLoading: false });
+    }, [
+      isLoadingBooks,
+      loadArticles,
+      metricType,
+      selectedBookId,
+    ]),
   );
+
+  const handleLoadMoreArticles = useCallback(() => {
+    if (
+      metricType !== "words" ||
+      !selectedBookId ||
+      isLoadingArticles ||
+      isLoadingMoreArticles ||
+      !articleListPage.hasMore
+    ) {
+      return;
+    }
+
+    void loadArticles({
+      append: true,
+      offset: articleListPage.nextOffset,
+      showLoading: false,
+    });
+  }, [
+    articleListPage.hasMore,
+    articleListPage.nextOffset,
+    isLoadingArticles,
+    isLoadingMoreArticles,
+    loadArticles,
+    metricType,
+    selectedBookId,
+  ]);
 
   const currentBook = useMemo(
     () => findMobileBookByIdentifier(books, selectedBookId),
@@ -806,6 +1040,15 @@ export default function UnifiedArticleListMobile({
     selectedBookId && loadedArticlesBookId !== selectedBookId,
   );
 
+  const articleListFooter = isLoadingMoreArticles ? (
+    <View className="items-center py-4">
+      <ActivityIndicator color={colorTokens.text.primary} size="small" />
+      <Text className="mt-2 text-xs text-text-muted">
+        Loading more chapters...
+      </Text>
+    </View>
+  ) : null;
+
   if (isLoadingBooks || isLoadingArticles || isAwaitingSelectedBookArticles) {
     return (
       <View
@@ -818,7 +1061,10 @@ export default function UnifiedArticleListMobile({
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <View className="flex-1 px-4 pt-4">
         <View className="flex-row items-center justify-between mb-6">
           {onBackPress ? (
@@ -888,6 +1134,9 @@ export default function UnifiedArticleListMobile({
             data={articleListRows}
             renderItem={renderArticleListRow}
             keyExtractor={(item) => item.key}
+            ListFooterComponent={articleListFooter}
+            onEndReached={handleLoadMoreArticles}
+            onEndReachedThreshold={0.4}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 100 }}
             initialNumToRender={12}
@@ -949,7 +1198,7 @@ export default function UnifiedArticleListMobile({
               keyExtractor={(item) => item.id || item.filename || item.title}
               renderItem={({ item }) => {
                 const key = getMobileBookKey(item);
-                const isUnavailable = isMobileBookUnavailable(item);
+                const isUnavailable = isMobileBookUnavailable(item, metricType);
                 const isSelected = Boolean(
                   selectedBookId &&
                   getMobileBookAliases(item).includes(selectedBookId),
@@ -1002,6 +1251,7 @@ export default function UnifiedArticleListMobile({
                       {getMobileBookArticleCountLabel(
                         item,
                         articleCountsByBookKey,
+                        metricType,
                       )}
                     </Text>
                   </TouchableOpacity>

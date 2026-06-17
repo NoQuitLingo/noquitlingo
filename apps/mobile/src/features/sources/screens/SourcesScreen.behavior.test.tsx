@@ -15,6 +15,7 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   openItem: vi.fn(),
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
+  useNavBackHandler: vi.fn(),
 }));
 
 vi.mock("react-native", async () => {
@@ -50,6 +51,10 @@ vi.mock("expo-router", () => ({
     back: sourcesScreenMocks.back,
     push: sourcesScreenMocks.push,
   }),
+}));
+
+vi.mock("../../nav/useNavBackHandler", () => ({
+  useNavBackHandler: sourcesScreenMocks.useNavBackHandler,
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -193,6 +198,7 @@ describe("SourcesScreen local library", () => {
     });
     sourcesScreenMocks.trackEvent.mockReset();
     sourcesScreenMocks.trackScreenView.mockReset();
+    sourcesScreenMocks.useNavBackHandler.mockReset();
   });
 
   const renderSourcesScreen = async () => {
@@ -244,5 +250,23 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith(
       "/player/audiobook/audio-one",
     );
+  });
+
+  it("uses hardware back to leave shelf detail before route navigation", async () => {
+    await renderSourcesScreen();
+
+    fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
+    fireEvent.press(screen.getByLabelText("Open Audio One details"));
+
+    const latestBackHandlerCall = sourcesScreenMocks.useNavBackHandler.mock.calls.at(-1)?.[0];
+    expect(latestBackHandlerCall).toMatchObject({ enabled: true });
+
+    act(() => {
+      latestBackHandlerCall.onBack();
+    });
+
+    expect(screen.queryByText("Study Modes")).toBeNull();
+    expect(screen.getAllByText("Audio One").length).toBeGreaterThan(0);
+    expect(sourcesScreenMocks.back).not.toHaveBeenCalled();
   });
 });
