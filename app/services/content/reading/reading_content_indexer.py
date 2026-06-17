@@ -171,6 +171,16 @@ async def _has_completed_server_download(db: AsyncSession, item: SourceItem) -> 
     return record_id is not None
 
 
+def _skip_reason_for_missing_filename(item: SourceItem, source: ContentSource) -> str:
+    if source.source_id == BUILTIN_READING_SOURCE_ID:
+        return (
+            "awaiting_local_epub"
+            if _should_materialize_local_epub(item)
+            else "unsupported_local_format"
+        )
+    return "missing_epub_file"
+
+
 def _build_entries_for_filename(filename: str) -> tuple[str, list[dict[str, Any]]]:
     provider = EpubProvider()
     book_id = provider.get_book_id(filename) or filename
@@ -252,6 +262,14 @@ async def index_reading_content(
         generation,
         refreshed_source_items,
     )
+    completed_download_exists = (
+        select(DownloadRecord.id)
+        .where(DownloadRecord.item_db_id == SourceItem.id)
+        .where(DownloadRecord.storage_backend == "server_fs")
+        .where(DownloadRecord.status == "completed")
+        .limit(1)
+        .exists()
+    )
     rows = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -259,6 +277,10 @@ async def index_reading_content(
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
+        .where(
+            (ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+            | completed_download_exists
+        )
     )
     items = rows.all()
     cleanup_source_item_ids: list[int] = []
@@ -349,7 +371,7 @@ async def index_reading_content(
                 source.source_id == BUILTIN_READING_SOURCE_ID
                 and _has_failed_local_materialization(item)
             ):
-                record_skip("cached_materialization_failed")
+                record_skip("previous_conversion_failed")
                 continue
             status = (
                 "pending_materialization"
@@ -358,7 +380,7 @@ async def index_reading_content(
             )
             _set_index_detail(item, status=status)
             cleanup_source_item_ids.append(item.id)
-            record_skip(status)
+            record_skip(_skip_reason_for_missing_filename(item, source))
             await _persist_index_progress(db, commit=commit_progress)
             continue
 
@@ -366,17 +388,17 @@ async def index_reading_content(
             if not await _has_completed_server_download(db, item):
                 _set_index_detail(item, status="not_downloaded", filename=filename)
                 cleanup_source_item_ids.append(item.id)
-                record_skip("not_downloaded")
+                record_skip("remote_download_missing")
                 await _persist_index_progress(db, commit=commit_progress)
                 continue
 
         current_fingerprint = _fingerprint(item, filename)
         if _has_current_terminal_index_status(item, filename, "indexed"):
-            record_skip("cached_indexed")
+            record_skip("already_indexed")
             continue
         if _has_current_terminal_index_status(item, filename, "too_many_units"):
             if _too_many_units_still_exceeds_current_limit(item):
-                record_skip("cached_too_many_units")
+                record_skip("previously_too_large")
                 stats["too_many_units"] += 1
                 continue
             logger.info(

@@ -168,7 +168,7 @@ async def test_index_reading_content_logs_progress(db_session, monkeypatch, capl
 
 
 @pytest.mark.asyncio
-async def test_index_reading_content_summarizes_skipped_items_without_progress_logs(
+async def test_index_reading_content_summarizes_skipped_items_with_friendly_reasons(
     db_session, monkeypatch, caplog
 ):
     source = await _reading_source(db_session)
@@ -190,12 +190,15 @@ async def test_index_reading_content_summarizes_skipped_items_without_progress_l
             status="completed",
         )
     )
-    await _book_item(db_session, source, item_id="not-downloaded.epub")
+    local_source = await _reading_source(
+        db_session,
+        source_id="builtin:reading:local",
+    )
     await _book_item(
         db_session,
-        source,
-        item_id="missing-file",
-        detail={"title": "Missing file"},
+        local_source,
+        item_id="local-pdf",
+        detail={"local_book_id": "local-pdf", "source_format": "pdf"},
     )
     calls = []
     _patch_epub_indexing(monkeypatch, calls, {})
@@ -207,11 +210,11 @@ async def test_index_reading_content_summarizes_skipped_items_without_progress_l
     stats = await index_reading_content(db_session, generation=8)
 
     assert calls == []
-    assert stats["skipped"] == 3
+    assert stats["skipped"] == 2
     assert "Reading index progress:" not in caplog.text
     assert (
-        "Reading index skipped items summary: generation=8 skipped=3 "
-        "reasons={'cached_indexed': 1, 'not_downloaded': 1, 'not_ready': 1}"
+        "Reading index skipped items summary: generation=8 skipped=2 "
+        "reasons={'already_indexed': 1, 'unsupported_local_format': 1}"
     ) in caplog.text
 
 
@@ -362,7 +365,7 @@ def test_reading_index_fingerprint_includes_epub_unit_model_version(monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_index_reading_content_skips_remote_item_without_completed_download(
+async def test_index_reading_content_ignores_remote_item_without_completed_download(
     db_session, monkeypatch
 ):
     source = await _reading_source(db_session)
@@ -376,8 +379,9 @@ async def test_index_reading_content_skips_remote_item_without_completed_downloa
     await db_session.refresh(item)
     assert calls == []
     assert count == 0
-    assert stats["skipped"] == 1
-    assert item.detail_json["index_status"] == "not_downloaded"
+    assert stats["items"] == 0
+    assert stats["skipped"] == 0
+    assert item.detail_json == {"filename": "remote-book.epub"}
 
 
 @pytest.mark.asyncio
