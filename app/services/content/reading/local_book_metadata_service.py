@@ -7,6 +7,7 @@ from pathlib import Path
 from app.services.content.reading.book_conversion_service import (
     BookConversionError,
     ensure_local_book_epub,
+    has_current_local_book_epub,
     is_ebook_converter_available,
 )
 from app.services.content.reading.local_book_cache_names import (
@@ -35,48 +36,31 @@ def enrich_local_book_metadata(
     allow_conversion: bool = True,
     runner: Callable[[list[str], int], str] | None = None,
 ) -> LocalBookMetadataResult:
+    cover_url = build_local_book_cover_url(record)
+
     if record.primary_format in CONVERTIBLE_FORMATS:
-        cached_path = build_local_book_cache_path(record, converted_epub_dir)
-        if _has_cached_epub(cached_path):
+        if has_current_local_book_epub(record, converted_epub_dir) or build_local_book_cache_path(
+            record, converted_epub_dir
+        ).is_file():
             return LocalBookMetadataResult(
-                cover_url=build_local_book_cover_url(record),
+                cover_url=cover_url,
                 epub_filename=build_local_book_cache_filename(record),
                 metadata_status="ready",
                 metadata_message=None,
             )
 
-    cover_url = build_local_book_cover_url(record)
-    if cover_url:
-        if record.primary_format in CONVERTIBLE_FORMATS:
-            if not is_ebook_converter_available(converter_binary):
-                return LocalBookMetadataResult(
-                    cover_url=cover_url,
-                    epub_filename=None,
-                    metadata_status="needs_tool",
-                    metadata_message=(
-                        "ebook-convert is required to convert MOBI/AZW/AZW3 local books "
-                        "to EPUB."
-                    ),
-                )
-            if not allow_conversion:
-                return LocalBookMetadataResult(
-                    cover_url=cover_url,
-                    epub_filename=None,
-                    metadata_status="needs_conversion",
-                    metadata_message=None,
-                )
-
+    if record.primary_format == "pdf":
         return LocalBookMetadataResult(
             cover_url=cover_url,
             epub_filename=None,
-            metadata_status="ready",
-            metadata_message=None,
+            metadata_status="unsupported",
+            metadata_message="PDF reading is not supported yet.",
         )
 
-    if record.primary_format in CONVERTIBLE_FORMATS and not allow_conversion:
+    if record.primary_format in CONVERTIBLE_FORMATS:
         if not is_ebook_converter_available(converter_binary):
             return LocalBookMetadataResult(
-                cover_url=None,
+                cover_url=cover_url,
                 epub_filename=None,
                 metadata_status="needs_tool",
                 metadata_message=(
@@ -84,19 +68,20 @@ def enrich_local_book_metadata(
                     "to EPUB."
                 ),
             )
-        return LocalBookMetadataResult(
-            cover_url=None,
-            epub_filename=None,
-            metadata_status="needs_conversion",
-            metadata_message=None,
-        )
+        if not allow_conversion:
+            return LocalBookMetadataResult(
+                cover_url=cover_url,
+                epub_filename=None,
+                metadata_status="needs_conversion",
+                metadata_message=None,
+            )
 
-    if record.primary_format == "pdf":
+    if cover_url:
         return LocalBookMetadataResult(
-            cover_url=None,
+            cover_url=cover_url,
             epub_filename=None,
-            metadata_status="unsupported",
-            metadata_message="Cover extraction is not supported for PDF yet.",
+            metadata_status="ready",
+            metadata_message=None,
         )
 
     if record.primary_format not in CONVERTIBLE_FORMATS:
@@ -135,10 +120,6 @@ def enrich_local_book_metadata(
         metadata_status="ready",
         metadata_message=None,
     )
-
-
-def _has_cached_epub(path: Path) -> bool:
-    return path.is_file() and path.stat().st_size > 0
 
 
 def _is_missing_converter_error(message: str) -> bool:

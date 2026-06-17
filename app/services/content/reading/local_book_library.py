@@ -10,6 +10,8 @@ from pathlib import Path
 SUPPORTED_BOOK_FORMATS = {"epub", "mobi", "azw", "azw3", "pdf"}
 FORMAT_PREFERENCE = ("epub", "mobi", "azw3", "azw", "pdf")
 CONVERTIBLE_FORMATS = {"mobi", "azw", "azw3"}
+SUPPORTED_COVER_STEMS = ("cover", "folder", "poster", "thumbnail", "front")
+SUPPORTED_COVER_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 IGNORED_DIR_NAMES = {".caltrash", "__pycache__"}
 IGNORED_DIR_SUFFIXES = (".tmp", ".download", ".part")
 
@@ -35,6 +37,10 @@ class LocalBookRecord:
     cover_path: Path | None
     metadata_path: Path | None
     status: str
+    library_root_kind: str = "canonical"
+    library_folder_key: str | None = None
+    library_rel_path: str | None = None
+    original_parent_dirs: tuple[str, ...] = ()
 
 
 def parse_calibre_metadata_opf(path: Path) -> dict[str, str | None]:
@@ -81,7 +87,12 @@ def parse_calibre_metadata_opf(path: Path) -> dict[str, str | None]:
     return metadata
 
 
-def scan_local_book_library(root: Path) -> list[LocalBookRecord]:
+def scan_local_book_library(
+    root: Path,
+    *,
+    library_root_kind: str = "canonical",
+    library_folder_prefix: str | None = None,
+) -> list[LocalBookRecord]:
     library_root = Path(root).expanduser()
     if not library_root.exists():
         return []
@@ -109,6 +120,8 @@ def scan_local_book_library(root: Path) -> list[LocalBookRecord]:
                     supported_files,
                     metadata_path=metadata_path,
                     metadata=parse_calibre_metadata_opf(metadata_path),
+                    library_root_kind=library_root_kind,
+                    library_folder_prefix=library_folder_prefix,
                 )
             )
             seen_metadata_folders.add(dir_path)
@@ -125,6 +138,8 @@ def scan_local_book_library(root: Path) -> list[LocalBookRecord]:
                     supported_files,
                     metadata_path=None,
                     metadata={},
+                    library_root_kind=library_root_kind,
+                    library_folder_prefix=library_folder_prefix,
                 )
             )
         else:
@@ -136,6 +151,8 @@ def scan_local_book_library(root: Path) -> list[LocalBookRecord]:
                         (file_path,),
                         metadata_path=None,
                         metadata={"title": file_path.stem},
+                        library_root_kind=library_root_kind,
+                        library_folder_prefix=library_folder_prefix,
                     )
                 )
 
@@ -149,6 +166,8 @@ def _record_from_group(
     *,
     metadata_path: Path | None,
     metadata: dict[str, str | None],
+    library_root_kind: str = "canonical",
+    library_folder_prefix: str | None = None,
 ) -> LocalBookRecord:
     formats = tuple(
         LocalBookFormat(
@@ -163,8 +182,20 @@ def _record_from_group(
     primary_path = primary.path if primary else None
     title = metadata.get("title") or _derive_title(folder, primary_path)
     cover_path = _find_cover_path(folder)
+    folder_key, rel_path, parent_dirs = _library_folder_metadata(
+        root,
+        folder,
+        primary_path,
+        prefix=library_folder_prefix,
+    )
     return LocalBookRecord(
-        id=_build_record_id(root, folder, metadata, primary_path),
+        id=_build_record_id(
+            root,
+            folder,
+            metadata,
+            primary_path,
+            identity_prefix=f"folder:{library_folder_prefix}" if library_folder_prefix else None,
+        ),
         root=root,
         folder=folder,
         title=title,
@@ -176,7 +207,37 @@ def _record_from_group(
         cover_path=cover_path,
         metadata_path=metadata_path,
         status=_status_for_primary_format(primary_format),
+        library_root_kind=library_root_kind,
+        library_folder_key=folder_key,
+        library_rel_path=rel_path,
+        original_parent_dirs=parent_dirs,
     )
+
+
+def _library_folder_metadata(
+    root: Path,
+    folder: Path,
+    primary_path: Path | None,
+    *,
+    prefix: str | None,
+) -> tuple[str | None, str | None, tuple[str, ...]]:
+    if not prefix:
+        return None, None, ()
+
+    target = primary_path or folder
+    try:
+        relative = target.relative_to(root)
+    except ValueError:
+        relative = target
+    rel_parts = tuple(part for part in relative.parts if part)
+    if primary_path is not None and primary_path.name:
+        parent_parts = rel_parts[:-1]
+    else:
+        parent_parts = rel_parts
+    all_parent_parts = (prefix, *parent_parts)
+    folder_key = "/".join(all_parent_parts) if all_parent_parts else prefix
+    rel_path = "/".join((prefix, *rel_parts)) if rel_parts else prefix
+    return folder_key, rel_path, all_parent_parts
 
 
 def _local_xml_name(name: str) -> str:
@@ -240,10 +301,11 @@ def _derive_title(folder: Path, primary_path: Path | None) -> str:
 
 
 def _find_cover_path(folder: Path) -> Path | None:
-    for name in ("cover.jpg", "cover.jpeg", "cover.png"):
-        candidate = folder / name
-        if candidate.is_file():
-            return candidate
+    for stem in SUPPORTED_COVER_STEMS:
+        for suffix in SUPPORTED_COVER_SUFFIXES:
+            candidate = folder / f"{stem}{suffix}"
+            if candidate.is_file():
+                return candidate
     return None
 
 
@@ -252,6 +314,8 @@ def _build_record_id(
     folder: Path,
     metadata: dict[str, str | None],
     primary_path: Path | None,
+    *,
+    identity_prefix: str | None = None,
 ) -> str:
     if metadata.get("uuid"):
         key = f"uuid:{metadata['uuid']}"
@@ -262,6 +326,9 @@ def _build_record_id(
             relative = (primary_path or folder).relative_to(root)
         except ValueError:
             relative = primary_path or folder
-        key = f"path:{relative.as_posix()}"
+        relative_key = relative.as_posix()
+        key = f"path:{identity_prefix}/{relative_key}" if identity_prefix else f"path:{relative_key}"
+    if identity_prefix and not key.startswith("path:"):
+        key = f"{identity_prefix}/{key}"
     digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
     return f"local-book-{digest}"

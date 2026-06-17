@@ -68,6 +68,21 @@ async def fail_generation(
     await db.flush()
 
 
+async def update_generation_progress(
+    db: AsyncSession,
+    scope: str,
+    generation: int,
+    stats: dict[str, Any],
+) -> None:
+    state = await _get_state(db, scope)
+    if state is None or int(state.generation or 0) != generation:
+        return
+    state.status = "running"
+    state.stats_json = dict(stats or {})
+    state.updated_at = utc_now()
+    await db.flush()
+
+
 async def request_rerun(db: AsyncSession, scope: str, reason: str) -> None:
     state = await _ensure_state(db, scope)
     state.rerun_requested = True

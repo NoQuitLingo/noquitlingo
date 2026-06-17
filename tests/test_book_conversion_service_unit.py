@@ -89,7 +89,42 @@ def test_ensure_epub_converts_mobi_with_runner(tmp_path):
     assert calls[0][1] == 123
 
 
-def test_ensure_epub_migrates_legacy_cache_and_log(tmp_path):
+def test_ensure_epub_rebuilds_cached_output_when_source_changes(tmp_path):
+    item = record(tmp_path, title="Changing Book", record_id="local-book-feedface12345678")
+    cache_dir = tmp_path / "cache"
+    outputs = [b"converted-v1", b"converted-v2"]
+    calls = []
+
+    def runner(cmd, timeout):
+        calls.append((cmd, timeout))
+        Path(cmd[2]).write_bytes(outputs[len(calls) - 1])
+        return ""
+
+    filename = ensure_local_book_epub(
+        item,
+        local_epub_dir=tmp_path / "downloads" / "epub",
+        converted_epub_dir=cache_dir,
+        converter_binary="ebook-convert",
+        timeout_seconds=123,
+        runner=runner,
+    )
+    item.primary_path.write_bytes(b"changed-source")
+
+    second_filename = ensure_local_book_epub(
+        item,
+        local_epub_dir=tmp_path / "downloads" / "epub",
+        converted_epub_dir=cache_dir,
+        converter_binary="ebook-convert",
+        timeout_seconds=123,
+        runner=runner,
+    )
+
+    assert second_filename == filename
+    assert len(calls) == 2
+    assert (cache_dir / "changing-book-feedface.epub").read_bytes() == b"converted-v2"
+
+
+def test_ensure_epub_rebuilds_legacy_cache_without_source_fingerprint(tmp_path):
     item = record(
         tmp_path,
         title="Legacy Cached Book",
@@ -101,9 +136,12 @@ def test_ensure_epub_migrates_legacy_cache_and_log(tmp_path):
     legacy_log = cache_dir / "local-book-deadbeef12345678.log"
     legacy_epub.write_bytes(b"legacy-epub")
     legacy_log.write_text("legacy-log", encoding="utf-8")
+    calls = []
 
-    def fail_runner(_cmd, _timeout):
-        raise AssertionError("existing legacy cache should skip conversion")
+    def runner(cmd, timeout):
+        calls.append((cmd, timeout))
+        Path(cmd[2]).write_bytes(b"converted")
+        return ""
 
     filename = ensure_local_book_epub(
         item,
@@ -111,16 +149,15 @@ def test_ensure_epub_migrates_legacy_cache_and_log(tmp_path):
         converted_epub_dir=cache_dir,
         converter_binary="ebook-convert",
         timeout_seconds=123,
-        runner=fail_runner,
+        runner=runner,
     )
 
     assert filename == "local-cache/legacy-cached-book-deadbeef.epub"
+    assert len(calls) == 1
     assert not legacy_epub.exists()
     assert not legacy_log.exists()
-    assert (cache_dir / "legacy-cached-book-deadbeef.epub").read_bytes() == b"legacy-epub"
-    assert (cache_dir / "legacy-cached-book-deadbeef.log").read_text(
-        encoding="utf-8"
-    ) == "legacy-log"
+    assert (cache_dir / "legacy-cached-book-deadbeef.epub").read_bytes() == b"converted"
+    assert (cache_dir / "legacy-cached-book-deadbeef.source.json").is_file()
 
 
 def test_ensure_epub_requires_converter_for_mobi(tmp_path, monkeypatch):
@@ -134,6 +171,45 @@ def test_ensure_epub_requires_converter_for_mobi(tmp_path, monkeypatch):
             converter_binary="",
             timeout_seconds=300,
         )
+
+
+def test_ensure_epub_missing_source_error_omits_absolute_path(tmp_path):
+    item = record(tmp_path, fmt="epub", name="missing.epub")
+    source_path = item.primary_path
+    source_path.unlink()
+
+    with pytest.raises(BookConversionError) as exc_info:
+        ensure_local_book_epub(
+            item,
+            local_epub_dir=tmp_path / "downloads" / "epub",
+            converted_epub_dir=tmp_path / "cache",
+            converter_binary="",
+            timeout_seconds=300,
+        )
+
+    assert str(exc_info.value) == "Local book source file does not exist."
+    assert str(source_path) not in str(exc_info.value)
+
+
+def test_ensure_epub_converter_error_omits_absolute_path(tmp_path):
+    item = record(tmp_path, fmt="mobi", name="private/book.mobi")
+    source_path = item.primary_path
+
+    def runner(cmd, timeout):
+        raise RuntimeError(f"failed to convert {cmd[1]}")
+
+    with pytest.raises(BookConversionError) as exc_info:
+        ensure_local_book_epub(
+            item,
+            local_epub_dir=tmp_path / "downloads" / "epub",
+            converted_epub_dir=tmp_path / "cache",
+            converter_binary="ebook-convert",
+            timeout_seconds=300,
+            runner=runner,
+        )
+
+    assert str(exc_info.value) == "ebook-convert failed."
+    assert str(source_path) not in str(exc_info.value)
 
 
 def test_converter_availability_uses_configured_binary_without_shell_lookup(monkeypatch):

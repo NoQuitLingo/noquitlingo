@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Annotated, Any, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -14,11 +14,89 @@ from app.services.content_providers.comic.provider import ComicProvider
 
 router = APIRouter()
 
+READING_UNIT_SUMMARY_FIELDS = {
+    "index",
+    "title",
+    "preview",
+    "source_id",
+    "sentence_count",
+    "progress_total",
+    "content_profile",
+    "progress_unit",
+    "capabilities",
+    "content_progress",
+    "reading_progress",
+    "study_progress",
+    "status",
+    "last_studied_at",
+    "topics",
+    "difficulty_hint",
+    "has_review_items",
+}
+
+
+def _normalize_units_response(response: dict[str, Any]) -> dict[str, Any]:
+    if "units" in response or not isinstance(response.get("articles"), list):
+        return response
+    articles = response["articles"]
+    return {
+        **response,
+        "total_units": response.get("total_articles", len(articles)),
+        "units": articles,
+    }
+
+
+def _lightweight_unit_payload(unit: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: value for key, value in unit.items() if key in READING_UNIT_SUMMARY_FIELDS
+    }
+
+
+def _paginate_units_response(
+    response: dict[str, Any],
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+    lightweight: bool = False,
+) -> dict[str, Any]:
+    normalized = _normalize_units_response(response)
+    units = normalized.get("units")
+    if not isinstance(units, list):
+        return normalized
+
+    total_units = int(
+        normalized.get("total_units") or normalized.get("total_articles") or len(units)
+    )
+    safe_offset = max(int(offset or 0), 0)
+    safe_limit = None if limit is None else max(int(limit), 0)
+    paged_units = units
+    if safe_limit is not None:
+        paged_units = units[safe_offset : safe_offset + safe_limit]
+    elif safe_offset:
+        paged_units = units[safe_offset:]
+
+    if lightweight:
+        paged_units = [_lightweight_unit_payload(unit) for unit in paged_units]
+
+    paged = {
+        **normalized,
+        "total_units": total_units,
+        "offset": safe_offset,
+        "limit": safe_limit,
+        "has_more": safe_offset + len(paged_units) < total_units,
+        "units": paged_units,
+    }
+    if "articles" in paged:
+        paged["articles"] = paged_units
+    return paged
+
 
 async def _list_content_units_response(
     *,
     source_type: str,
     item_id: str,
+    limit: int | None = None,
+    offset: int = 0,
     user_id: str,
     db: AsyncSession,
 ):
@@ -28,6 +106,8 @@ async def _list_content_units_response(
             user_id=user_id,
             source_type=source_type,
             item_id=item_id,
+            limit=limit,
+            offset=offset,
         )
 
     if source_type != SourceType.EPUB.value:
@@ -40,6 +120,8 @@ async def _list_content_units_response(
         user_id=user_id,
         source_type=source_type,
         item_id=item_id,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -47,6 +129,9 @@ async def _list_content_units_with_status_response(
     *,
     source_type: str,
     item_id: str,
+    mode: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
     user_id: str,
     db: AsyncSession,
 ):
@@ -56,6 +141,8 @@ async def _list_content_units_with_status_response(
             user_id=user_id,
             source_type=source_type,
             item_id=item_id,
+            limit=limit,
+            offset=offset,
         )
 
     if source_type != SourceType.EPUB.value:
@@ -75,10 +162,18 @@ async def _list_content_units_with_status_response(
         source_type,
         "item",
         item_id,
+        "mode",
+        mode or "",
+        "limit",
+        str(limit or ""),
+        "offset",
+        str(offset or 0),
     )
     cached = await cache_service.get(cache_key)
     if cached is not None:
-        return cached
+        return (
+            _normalize_units_response(cached) if isinstance(cached, dict) else cached
+        )
 
     try:
         response = await content_index_query_service.list_indexed_units(
@@ -87,6 +182,9 @@ async def _list_content_units_with_status_response(
             source_type=source_type,
             item_id=item_id,
             include_status=True,
+            limit=limit,
+            offset=offset,
+            lightweight=mode == "reading",
         )
     except HTTPException as exc:
         if exc.status_code != 404 or exc.detail != "Indexed content units not ready":
@@ -96,6 +194,7 @@ async def _list_content_units_with_status_response(
                 db=db,
                 user_id=user_id,
                 item_reference=item_id,
+                allow_too_many_units=mode == "reading",
             )
         )
         if not fallback_filename:
@@ -104,6 +203,12 @@ async def _list_content_units_with_status_response(
             filename=fallback_filename,
             user_id=user_id,
             db=db,
+        )
+        response = _paginate_units_response(
+            response,
+            limit=limit,
+            offset=offset,
+            lightweight=mode == "reading",
         )
     await cache_service.set(cache_key, response, ttl_seconds=60)
     return response
@@ -143,20 +248,28 @@ async def get_content_units_query(
     source_type: str,
     item_id: str = Query(...),
     include_status: bool = Query(False),
+    mode: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    limit: Annotated[int | None, Query(ge=1, le=500)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """Return units for arbitrary item ids through query parameters."""
     if include_status:
         return await _list_content_units_with_status_response(
             source_type=source_type,
             item_id=item_id,
+            mode=mode,
+            limit=limit,
+            offset=offset,
             user_id=user_id,
             db=db,
         )
     return await _list_content_units_response(
         source_type=source_type,
         item_id=item_id,
+        limit=limit,
+        offset=offset,
         user_id=user_id,
         db=db,
     )
@@ -189,6 +302,7 @@ async def get_content_units_with_status(
     return await _list_content_units_with_status_response(
         source_type=source_type,
         item_id=item_id,
+        mode=None,
         user_id=user_id,
         db=db,
     )

@@ -1,7 +1,7 @@
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.orm import (
@@ -34,6 +34,7 @@ from app.services.core.source_id import parse_source_id
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
+READING_INDEX_PENDING_STATUSES = {"discovered", "queued", "indexing"}
 
 
 def _detail(item: SourceItem) -> dict[str, Any]:
@@ -75,9 +76,7 @@ async def _indexed_epub_items(
     items: list[tuple[SourceItem, ContentSource]] = []
     for item, source in result.all():
         filename = _filename(item)
-        is_local = source.source_id == BUILTIN_READING_SOURCE_ID or filename.startswith(
-            "local-cache/"
-        )
+        is_local = source.source_id == BUILTIN_READING_SOURCE_ID
         if is_local:
             items.append((item, source))
         elif item.id in completed_downloads:
@@ -89,6 +88,8 @@ async def resolve_indexed_epub_filename(
     db: AsyncSession,
     user_id: str,
     item_reference: str,
+    *,
+    allow_too_many_units: bool = False,
 ) -> str | None:
     rows = await _indexed_epub_items(db, user_id)
     row = next(
@@ -104,19 +105,12 @@ async def resolve_indexed_epub_filename(
     item, source = row
     if source.source_id == BUILTIN_READING_SOURCE_ID:
         detail = _detail(item)
-        filename = detail.get("epub_filename") or detail.get("filename")
-        if isinstance(filename, str) and filename.startswith("local-cache/"):
-            return filename
-        index_error = detail.get("index_error")
-        if detail.get("index_status") == "failed" and isinstance(index_error, str):
-            raise HTTPException(
-                status_code=422,
-                detail={
-                    "message": "Local book conversion failed",
-                    "item_id": item.item_id,
-                    "error": index_error,
-                },
-            )
+        _raise_for_failed_local_book(detail, item)
+        index_status = detail.get("index_status")
+        if index_status in READING_INDEX_PENDING_STATUSES:
+            return None
+        if index_status == "too_many_units" and not allow_too_many_units:
+            return None
         if isinstance(detail.get("local_book_id"), str):
             from app.services.content.subscription.source_subscription_service import (
                 materialize_local_book_epub,
@@ -133,7 +127,23 @@ async def resolve_indexed_epub_filename(
                         "error": str(exc),
                     },
                 ) from exc
+        return None
     return _filename(item)
+
+
+def _raise_for_failed_local_book(detail: dict[str, Any], item: SourceItem) -> None:
+    index_error = detail.get("index_error")
+    if detail.get("index_status") == "failed":
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Local book conversion failed",
+                "item_id": item.item_id,
+                "error": index_error
+                if isinstance(index_error, str)
+                else "Local book couldn't be indexed.",
+            },
+        )
 
 
 def _epub_item_matches(item: SourceItem, item_reference: str) -> bool:
@@ -182,7 +192,7 @@ async def list_indexed_epub_catalog(
     return items
 
 
-def _unit_payload(unit: SourceItemUnit) -> dict[str, Any]:
+def _unit_payload(unit: SourceItemUnit, *, lightweight: bool = False) -> dict[str, Any]:
     detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
     payload = {
         "index": unit.unit_index,
@@ -195,9 +205,10 @@ def _unit_payload(unit: SourceItemUnit) -> dict[str, Any]:
         "progress_unit": unit.progress_unit,
         "capabilities": dict(unit.capabilities_json or {}),
     }
-    for field in EPUB_UNIT_METADATA_FIELDS:
-        if field in detail:
-            payload[field] = detail.get(field)
+    if not lightweight:
+        for field in EPUB_UNIT_METADATA_FIELDS:
+            if field in detail:
+                payload[field] = detail.get(field)
     return payload
 
 
@@ -245,14 +256,40 @@ async def _attach_epub_unit_statuses(
         unit["status"] = status
 
 
-async def _active_units(db: AsyncSession, source_item_id: int) -> list[SourceItemUnit]:
-    units_result = await db.execute(
-        select(SourceItemUnit)
-        .where(SourceItemUnit.source_item_id == source_item_id)
-        .where(SourceItemUnit.status == "active")
-        .order_by(SourceItemUnit.unit_index.asc())
+def _normalize_pagination(
+    limit: int | None,
+    offset: int | None,
+) -> tuple[int | None, int]:
+    safe_limit = None if limit is None else max(int(limit), 0)
+    safe_offset = max(int(offset or 0), 0)
+    return safe_limit, safe_offset
+
+
+async def _active_units(
+    db: AsyncSession,
+    source_item_id: int,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> tuple[list[SourceItemUnit], int, int | None, int]:
+    safe_limit, safe_offset = _normalize_pagination(limit, offset)
+    filters = (
+        SourceItemUnit.source_item_id == source_item_id,
+        SourceItemUnit.status == "active",
     )
-    return list(units_result.scalars().all())
+    total_units = int(
+        await db.scalar(select(func.count(SourceItemUnit.id)).where(*filters)) or 0
+    )
+    query = (
+        select(SourceItemUnit)
+        .where(*filters)
+        .order_by(SourceItemUnit.unit_index.asc())
+        .offset(safe_offset)
+    )
+    if safe_limit is not None:
+        query = query.limit(safe_limit)
+    units_result = await db.execute(query)
+    return list(units_result.scalars().all()), total_units, safe_limit, safe_offset
 
 
 async def list_indexed_units(
@@ -261,17 +298,23 @@ async def list_indexed_units(
     source_type: str,
     item_id: str,
     include_status: bool = False,
+    limit: int | None = None,
+    offset: int = 0,
+    lightweight: bool = False,
 ) -> dict[str, Any]:
+    source: ContentSource | None = None
     if source_type == "epub":
         rows = await _indexed_epub_items(db, user_id)
-        item = next(
+        row = next(
             (
-                candidate
-                for candidate, _source in rows
+                (candidate, source)
+                for candidate, source in rows
                 if _epub_item_matches(candidate, item_id)
             ),
             None,
         )
+        item = row[0] if row is not None else None
+        source = row[1] if row is not None else None
     elif source_type == "comic":
         result = await db.execute(
             select(SourceItem)
@@ -290,10 +333,38 @@ async def list_indexed_units(
     if item is None:
         raise HTTPException(status_code=404, detail="Indexed content item not found")
 
-    units = await _active_units(db, item.id)
-    if not units:
+    if source_type == "epub" and source is not None:
+        if source.source_id == BUILTIN_READING_SOURCE_ID:
+            detail = _detail(item)
+            _raise_for_failed_local_book(detail, item)
+            if detail.get("index_status") in {
+                *READING_INDEX_PENDING_STATUSES,
+                "too_many_units",
+            }:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Indexed content units not ready",
+                )
+            filename = detail.get("epub_filename") or detail.get("filename") or item.item_id
+            if (
+                isinstance(filename, str)
+                and filename.startswith("local-cache/")
+                and not isinstance(detail.get("local_book_id"), str)
+            ):
+                raise HTTPException(
+                    status_code=404,
+                    detail="Indexed content units not ready",
+                )
+
+    units, total_units, safe_limit, safe_offset = await _active_units(
+        db,
+        item.id,
+        limit=limit,
+        offset=offset,
+    )
+    if total_units <= 0:
         raise HTTPException(status_code=404, detail="Indexed content units not ready")
-    unit_payloads = [_unit_payload(unit) for unit in units]
+    unit_payloads = [_unit_payload(unit, lightweight=lightweight) for unit in units]
     if include_status and source_type == "epub":
         await _attach_epub_unit_statuses(db, user_id, unit_payloads)
 
@@ -301,7 +372,10 @@ async def list_indexed_units(
         "source_type": source_type,
         "item_id": item.item_id,
         "title": item.title,
-        "total_units": len(units),
+        "total_units": total_units,
+        "offset": safe_offset,
+        "limit": safe_limit,
+        "has_more": safe_offset + len(units) < total_units,
         "toc": _detail(item).get("toc") or [],
         "units": unit_payloads,
     }

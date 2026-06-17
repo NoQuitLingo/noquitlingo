@@ -1,0 +1,93 @@
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+import pytest
+
+from app.models.orm import (
+    ContentSource,
+    LibraryCollectionGenerationState,
+    SourceItem,
+)
+from app.services.content.subscription import library_collection_service
+
+
+@pytest.mark.asyncio
+async def test_commit_collection_sync_rolls_back_integrity_errors():
+    class FakeSession:
+        def __init__(self):
+            self.rolled_back = False
+
+        async def commit(self):
+            raise IntegrityError("insert", {}, Exception("duplicate key"))
+
+        async def rollback(self):
+            self.rolled_back = True
+
+    session = FakeSession()
+
+    committed = await library_collection_service.commit_collection_sync(session)
+
+    assert committed is False
+    assert session.rolled_back is True
+
+
+@pytest.mark.asyncio
+async def test_ensure_collections_without_scheduler_does_not_leave_pending_llm(
+    db_session,
+    monkeypatch,
+):
+    class FakeLlmService:
+        model_name = "local-test-model"
+
+        def get_async_client(self):
+            return object()
+
+    monkeypatch.setattr(library_collection_service, "llm_service", FakeLlmService())
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    items = [
+        SourceItem(
+            source_db_id=source.id,
+            item_id="book-one",
+            title="Book One",
+            item_type="book",
+            status="active",
+            detail_json={"library_folder_key": "Series/Book One"},
+        ),
+        SourceItem(
+            source_db_id=source.id,
+            item_id="book-two",
+            title="Book Two",
+            item_type="book",
+            status="active",
+            detail_json={"library_folder_key": "Series/Book Two"},
+        ),
+    ]
+    db_session.add_all(items)
+    await db_session.flush()
+
+    collections = await library_collection_service.ensure_source_library_collections(
+        db_session,
+        user_id="default_user",
+        source=source,
+        items=items,
+        schedule_generation=None,
+    )
+
+    state = (
+        await db_session.execute(
+            select(LibraryCollectionGenerationState).where(
+                LibraryCollectionGenerationState.user_id == "default_user",
+                LibraryCollectionGenerationState.source_id == source.source_id,
+            )
+        )
+    ).scalars().one()
+    assert collections[0].title == "Series"
+    assert state.status == "fallback"
+    assert state.last_error == "LLM generation scheduler is not available."

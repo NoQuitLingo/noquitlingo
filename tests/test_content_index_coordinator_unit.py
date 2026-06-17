@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 import pytest
 
@@ -55,12 +56,34 @@ async def test_trigger_starts_background_scan_and_can_wait_for_idle():
     coordinator.register_scanner("reading", scanner)
 
     await coordinator.trigger("reading", reason="startup")
+    assert coordinator.is_running("reading") is True
     await asyncio.wait_for(started.wait(), timeout=1)
 
     assert calls == [1]
 
     release.set()
     await coordinator.wait_for_idle("reading")
+    assert coordinator.is_running("reading") is False
+
+
+@pytest.mark.asyncio
+async def test_run_now_logs_start_and_completion(caplog):
+    repo = FakeStateRepository()
+
+    async def scanner(context: ContentIndexRunContext) -> dict:
+        return {"indexed": context.generation}
+
+    coordinator = ContentIndexCoordinator(repo)
+    coordinator.register_scanner("reading", scanner)
+    caplog.set_level(
+        logging.INFO,
+        logger="app.services.content.index.content_index_coordinator",
+    )
+
+    await coordinator.run_now("reading", reason="manual")
+
+    assert "Content index scan started: scope=reading generation=1 reason=manual" in caplog.text
+    assert "Content index scan completed: scope=reading generation=1" in caplog.text
 
 
 @pytest.mark.asyncio

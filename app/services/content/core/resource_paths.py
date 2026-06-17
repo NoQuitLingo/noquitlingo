@@ -9,6 +9,7 @@ from app.config import settings
 @dataclass(frozen=True)
 class ContentResourcePaths:
     root: Path
+    library: Path
     local_books: Path
     local_comics: Path
     local_audiobooks: Path
@@ -26,6 +27,7 @@ class ContentResourcePaths:
         root_path = Path(root).expanduser()
         paths = cls(
             root=root_path,
+            library=root_path / "library",
             local_books=root_path / "library" / "books",
             local_comics=root_path / "library" / "comics",
             local_audiobooks=root_path / "library" / "audiobooks",
@@ -45,6 +47,7 @@ class ContentResourcePaths:
     def all_dirs(self) -> tuple[Path, ...]:
         return (
             self.root,
+            self.library,
             self.local_books,
             self.local_comics,
             self.local_audiobooks,

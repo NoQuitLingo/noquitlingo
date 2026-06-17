@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class DiscoverSourceType(str, Enum):
@@ -131,6 +131,32 @@ class SourceCollectionPreviewItem(BaseModel):
     problem_detail: Optional[str] = None
 
 
+class LibraryFolderMetadata(BaseModel):
+    root_kind: Optional[str] = None
+    folder_key: Optional[str] = None
+    rel_path: Optional[str] = None
+    parent_dirs: List[str] = Field(default_factory=list)
+
+
+class LibraryCollectionMatchRules(BaseModel):
+    folder_keys: List[str] = Field(default_factory=list)
+    folder_prefixes: List[str] = Field(default_factory=list)
+
+
+class LocalSourceLibraryCollection(BaseModel):
+    collection_db_id: int
+    collection_key: str
+    title: str
+    summary: Optional[str] = None
+    item_count: int = 0
+    origin: str = "fallback"
+    pinned_home: bool = False
+    home_sort_order: Optional[int] = None
+    match_rules: LibraryCollectionMatchRules = Field(
+        default_factory=LibraryCollectionMatchRules
+    )
+
+
 class SourceCollectionSummary(BaseModel):
     count: int = 0
     previews: List[SourceCollectionPreviewItem] = Field(default_factory=list)
@@ -151,6 +177,11 @@ class LocalSourceLibraryItem(BaseModel):
     summary: Optional[str] = None
     mode_capabilities: Dict[str, str] = Field(default_factory=dict)
     resources: Dict[str, Any] = Field(default_factory=dict)
+    library_folder: Optional[LibraryFolderMetadata] = None
+    index_status: Optional[str] = None
+    index_error: Optional[str] = None
+    indexed_units: Optional[int] = None
+    source_format: Optional[str] = None
     published_at: Optional[str] = None
     updated_at: Optional[datetime] = None
 
@@ -162,9 +193,37 @@ class LocalSourceLibrarySource(BaseModel):
     title: str
     summary: Optional[str] = None
     cover_url: Optional[str] = None
+    library_collections: List[LocalSourceLibraryCollection] = Field(default_factory=list)
     items: List[LocalSourceLibraryItem] = Field(default_factory=list)
 
 
 class LocalSourceLibraryResponse(BaseModel):
     schema_version: str = "1.0"
     sources: List[LocalSourceLibrarySource] = Field(default_factory=list)
+
+
+class ContentIndexStatusResponse(BaseModel):
+    schema_version: str = "1.0"
+    scope: str
+    status: str
+    rerun_requested: bool
+    generation: int
+    started_at: Optional[str] = None
+    completed_at: Optional[str] = None
+    last_error: Optional[str] = None
+    stats: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("started_at", "completed_at", mode="before")
+    @classmethod
+    def _serialize_datetime(cls, value: Any) -> Any:
+        if isinstance(value, datetime):
+            return value.isoformat()
+        return value
+
+
+class ContentIndexRefreshResponse(BaseModel):
+    schema_version: str = "1.0"
+    scope: str
+    scopes: List[str] = Field(default_factory=list)
+    wait: bool
+    results: Dict[str, Any] = Field(default_factory=dict)

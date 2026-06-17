@@ -31,6 +31,7 @@ SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic"}
 SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic"}
 SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
 MAX_ACTIVITY_DELTA_SECONDS = 300
+READING_INDEX_PENDING_STATUSES = {"discovered", "queued", "indexing"}
 
 
 @dataclass(frozen=True)
@@ -165,6 +166,14 @@ async def _user_can_access_indexed_epub_item(
         source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID
         or filename.startswith("local-cache/")
     ):
+        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+        status = detail.get("index_status")
+        if status in {*READING_INDEX_PENDING_STATUSES, "failed", "too_many_units"}:
+            return False
+        if filename.startswith("local-cache/") and not isinstance(
+            detail.get("local_book_id"), str
+        ):
+            return False
         return True
     return await _has_completed_download(db, user_id=user_id, source_item_id=item.id)
 
@@ -242,6 +251,76 @@ async def _resolve_indexed_epub_unit(
     return ("unit_missing" if saw_accessible_item else "inaccessible"), None
 
 
+async def _resolve_too_large_local_epub_provider_unit_metadata(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item_reference: str,
+    chapter_index: int,
+) -> ContentUnitProgressMetadata | None:
+    filename = await source_subscription_service.resolve_user_accessible_epub_filename(
+        db,
+        user_id=user_id,
+        item_reference=item_reference,
+    )
+    if not filename:
+        return None
+
+    item_rows = await _find_indexed_epub_item_rows(db, item_reference=item_reference)
+    if not item_rows and filename != item_reference:
+        item_rows = await _find_indexed_epub_item_rows(db, item_reference=filename)
+    if not any(
+        source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID
+        and _detail_dict(item).get("index_status") == "too_many_units"
+        and isinstance(_detail_dict(item).get("local_book_id"), str)
+        for item, source in item_rows
+    ):
+        return None
+
+    from app.services.content.core import content_catalog_service
+    from app.services.content_providers.epub_provider import EpubProvider
+
+    provider = EpubProvider()
+    articles = provider.get_articles(filename)
+    if chapter_index < 0 or chapter_index >= len(articles):
+        return None
+    article = articles[chapter_index]
+    if article.get("is_toc"):
+        return None
+
+    sentence_count = provider.get_block_sentence_count(article)
+    content_profile = content_catalog_service.get_article_content_profile(
+        article,
+        sentence_count,
+    )
+    progress_unit = content_catalog_service.normalize_article_progress_unit(
+        article,
+        content_profile,
+    )
+    if not content_catalog_service.should_include_article_unit(
+        sentence_count,
+        content_profile,
+    ):
+        return None
+    progress_total = content_catalog_service.get_article_progress_total(
+        article,
+        sentence_count,
+        progress_unit,
+    )
+    source_item_id = provider.get_book_id(filename) or filename
+    canonical_source_id = content_catalog_service.build_epub_source_id(
+        source_item_id,
+        chapter_index,
+        article,
+    )
+    return ContentUnitProgressMetadata(
+        canonical_source_id=canonical_source_id,
+        progress_unit=progress_unit,
+        total=progress_total,
+        title=article.get("title"),
+    )
+
+
 async def resolve_content_unit_progress_metadata(
     db: AsyncSession,
     *,
@@ -269,11 +348,27 @@ async def resolve_content_unit_progress_metadata(
         chapter_index=chapter_index,
     )
     if status in {"not_found", "inaccessible"}:
+        fallback_metadata = await _resolve_too_large_local_epub_provider_unit_metadata(
+            db,
+            user_id=user_id,
+            item_reference=item_id,
+            chapter_index=chapter_index,
+        )
+        if fallback_metadata is not None:
+            return fallback_metadata
         raise HTTPException(
             status_code=404,
             detail="EPUB not found or not accessible",
         )
     if unit is None:
+        fallback_metadata = await _resolve_too_large_local_epub_provider_unit_metadata(
+            db,
+            user_id=user_id,
+            item_reference=item_id,
+            chapter_index=chapter_index,
+        )
+        if fallback_metadata is not None:
+            return fallback_metadata
         await _trigger_content_index_refresh("reading")
         raise HTTPException(status_code=404, detail="Indexed EPUB unit not ready")
     return _metadata_from_unit(unit)

@@ -1,9 +1,17 @@
 import pytest
+import logging
 from sqlalchemy import func, select
 
-from app.models.orm import ContentSource, DownloadRecord, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentIndexState,
+    ContentSource,
+    DownloadRecord,
+    SourceItem,
+    SourceItemUnit,
+)
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.reading_content_indexer import index_reading_content
+from app.services.content.subscription import source_subscription_refresh
 
 
 @pytest.fixture(autouse=True)
@@ -112,6 +120,126 @@ async def test_index_reading_content_creates_units_for_completed_remote_download
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-remote-book.epub"
     assert item.detail_json["epub_unit_model_version"] == 2
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_logs_progress(db_session, monkeypatch, caplog):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    _patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": "epub:stable-book:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                    "content_profile": "prose",
+                    "capabilities_json": {"supports_sentence_study": True},
+                    "detail_json": {"filename": "remote-book.epub"},
+                }
+            ]
+        },
+    )
+    caplog.set_level(
+        logging.INFO,
+        logger="app.services.content.reading.reading_content_indexer",
+    )
+
+    await index_reading_content(db_session, generation=7)
+
+    assert "Reading index scan prepared: generation=7 items=1" in caplog.text
+    assert "Reading index progress: generation=7 processed=1/1" in caplog.text
+    assert "title=Book" in caplog.text
+    assert "Reading index scan complete: generation=7" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_persists_runtime_progress_snapshot(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        ContentIndexState(
+            scope="reading",
+            generation=7,
+            status="running",
+            stats_json={},
+        )
+    )
+    snapshots = []
+    original_persist = reading_content_indexer._persist_index_progress
+
+    async def capture_progress(db, *, commit):
+        await original_persist(db, commit=commit)
+        state = await db.scalar(
+            select(ContentIndexState).where(ContentIndexState.scope == "reading")
+        )
+        snapshots.append(dict(state.stats_json or {}))
+
+    _patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": "epub:stable-book:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                    "content_profile": "prose",
+                    "capabilities_json": {"supports_sentence_study": True},
+                    "detail_json": {"filename": "remote-book.epub"},
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "_persist_index_progress",
+        capture_progress,
+    )
+
+    await index_reading_content(db_session, generation=7)
+
+    assert any(
+        snapshot.get("phase") == "building_units"
+        and snapshot.get("processed_items") == 0
+        and snapshot.get("total_items") == 1
+        and snapshot.get("current_item", {}).get("title") == "Book"
+        for snapshot in snapshots
+    )
+    state = await db_session.scalar(
+        select(ContentIndexState).where(ContentIndexState.scope == "reading")
+    )
+    assert state.stats_json["phase"] == "complete"
+    assert state.stats_json["processed_items"] == 1
+    assert state.stats_json["total_items"] == 1
 
 
 @pytest.mark.asyncio
@@ -357,6 +485,66 @@ async def test_index_reading_content_preserves_failed_local_conversion_status(
 
 
 @pytest.mark.asyncio
+async def test_index_reading_content_retries_failed_local_conversion_after_source_changes(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session, source_id="builtin:reading:local")
+    item = await _book_item(
+        db_session,
+        source,
+        item_id="local-book-drm",
+        detail={
+            "local_book_id": "local-book-drm",
+            "source_format": "azw3",
+            "index_status": "failed",
+            "index_error": "ebook-convert failed: DRMError",
+            "index_fingerprint": "old-fingerprint",
+        },
+    )
+    item.checksum = "sha256:new"
+    await db_session.flush()
+    materialized = []
+    calls = []
+
+    async def fake_materialize(*, db, item, commit=True):
+        assert db is db_session
+        assert commit is False
+        materialized.append(item.item_id)
+        return "local-cache/local-book-drm.epub"
+
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "materialize_local_book_epub",
+        fake_materialize,
+        raising=False,
+    )
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "local-cache/local-book-drm.epub": [
+                {
+                    "source_id": "epub:stable-local-book-drm:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                }
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=2)
+
+    await db_session.refresh(item)
+    assert materialized == ["local-book-drm"]
+    assert calls == ["local-cache/local-book-drm.epub"]
+    assert stats["indexed_items"] == 1
+    assert item.detail_json["index_status"] == "indexed"
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_materializes_local_epub_before_indexing(
     db_session, monkeypatch
 ):
@@ -455,6 +643,168 @@ async def test_index_reading_content_indexes_materialized_local_book(
 
 
 @pytest.mark.asyncio
+async def test_index_reading_content_skips_current_indexed_item_on_rerun(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    state = ContentIndexState(
+        scope="reading",
+        generation=1,
+        status="running",
+        stats_json={},
+    )
+    db_session.add(state)
+    calls = []
+    entries_by_filename = {
+        "remote-book.epub": [
+            {
+                "source_id": "epub:stable-book:0",
+                "source_type": "epub",
+                "unit_index": 0,
+                "title": "Chapter 1",
+                "progress_unit": "sentence",
+                "progress_total": 10,
+            }
+        ]
+    }
+    _patch_epub_indexing(monkeypatch, calls, entries_by_filename)
+
+    await index_reading_content(db_session, generation=1)
+    state.generation = 2
+    state.status = "running"
+    await db_session.flush()
+    second_stats = await index_reading_content(db_session, generation=2)
+
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert calls == ["remote-book.epub"]
+    assert second_stats["skipped"] == 1
+    assert second_stats["indexed_units"] == 0
+    assert unit.status == "active"
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_skips_current_local_book_after_source_refresh(
+    db_session, monkeypatch
+):
+    source = await _reading_source(
+        db_session,
+        source_id="builtin:reading:local",
+    )
+    source.detail_json = {"provider": "builtin_local"}
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        size_bytes=None,
+        checksum="sha256:same",
+        status="active",
+        detail_json={
+            "local_book_id": "local-book",
+            "source_format": "epub",
+            "library_rel_path": "books/local-book.epub",
+            "epub_filename": "local-cache/local-book.epub",
+            "index_status": "indexed",
+            "indexed_units": 1,
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    detail = dict(item.detail_json)
+    detail["index_fingerprint"] = reading_content_indexer._fingerprint(
+        item,
+        "local-cache/local-book.epub",
+    )
+    item.detail_json = detail
+    await db_session.flush()
+
+    monkeypatch.setattr(
+        source_subscription_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda: [
+            {
+                "item_id": "local-book",
+                "item_type": "book",
+                "title": "Local Book",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "size_bytes": 12,
+                "checksum": "sha256:same",
+                "detail_json": {
+                    "local_book_id": "local-book",
+                    "source_format": "epub",
+                    "library_rel_path": "books/local-book.epub",
+                },
+            }
+        ],
+    )
+
+    async def refresh_with_source_sync(db):
+        changed, _ = await source_subscription_refresh.refresh_reading_source_items(
+            db=db,
+            source=source,
+            existing_items={"local-book": item},
+            builtin_local_provider="builtin_local",
+            fetch_json=lambda _url: None,
+        )
+        return changed
+
+    materialized = []
+
+    async def fake_materialize(*, db, item, commit=True):
+        materialized.append(item.item_id)
+        return "local-cache/local-book.epub"
+
+    calls = []
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "local-cache/local-book.epub": [
+                {
+                    "source_id": "epub:stable-local-book:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "refresh_builtin_reading_source_items",
+        refresh_with_source_sync,
+    )
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "materialize_local_book_epub",
+        fake_materialize,
+        raising=False,
+    )
+
+    stats = await index_reading_content(db_session, generation=2)
+
+    assert stats["skipped"] == 1
+    assert stats["indexed_units"] == 0
+    assert materialized == []
+    assert calls == []
+    assert item.detail_json["index_status"] == "indexed"
+    assert item.detail_json["epub_filename"] == "local-cache/local-book.epub"
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_rerun_updates_units_without_duplicates(
     db_session, monkeypatch
 ):
@@ -495,6 +845,8 @@ async def test_index_reading_content_rerun_updates_units_without_duplicates(
             "progress_total": 12,
         }
     ]
+    item.checksum = "changed-checksum"
+    await db_session.flush()
     await index_reading_content(db_session, generation=2)
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
@@ -503,3 +855,154 @@ async def test_index_reading_content_rerun_updates_units_without_duplicates(
     assert unit.title == "Chapter One"
     assert unit.progress_total == 12
     assert unit.indexed_generation == 2
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_cleans_stale_units_before_marking_item_indexed(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    _patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": "epub:stable-book:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                }
+            ]
+        },
+    )
+    cleanup_statuses = []
+
+    async def capture_cleanup(db, *, scope, source_item_ids, generation):
+        assert db is db_session
+        assert scope == "reading"
+        assert source_item_ids == [item.id]
+        assert generation == 1
+        cleanup_statuses.append(item.detail_json.get("index_status"))
+
+    monkeypatch.setattr(reading_content_indexer, "cleanup_stale_units", capture_cleanup)
+
+    await index_reading_content(db_session, generation=1)
+
+    assert cleanup_statuses[0] == "indexing"
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_marks_items_with_too_many_units_without_writing_units(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="huge-book.epub")
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    monkeypatch.setattr(reading_content_indexer, "MAX_READING_INDEX_UNITS_PER_ITEM", 2)
+    _patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "huge-book.epub": [
+                {
+                    "source_id": f"epub:huge:{index}",
+                    "source_type": "epub",
+                    "unit_index": index,
+                    "title": f"Chapter {index}",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                }
+                for index in range(3)
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
+    await db_session.refresh(item)
+    assert count == 0
+    assert stats["too_many_units"] == 1
+    assert item.detail_json["index_status"] == "too_many_units"
+    assert "3 units exceeds limit 2" in item.detail_json["index_error"]
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_reindexes_previous_too_many_units_within_current_limit(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="huge-book.epub")
+    fingerprint = reading_content_indexer._fingerprint(item, "huge-book.epub")
+    item.detail_json = {
+        "filename": "huge-book.epub",
+        "index_status": "too_many_units",
+        "index_fingerprint": fingerprint,
+        "indexed_units": 3,
+        "index_error": "3 units exceeds limit 2",
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    monkeypatch.setattr(reading_content_indexer, "MAX_READING_INDEX_UNITS_PER_ITEM", 10)
+    calls = []
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "huge-book.epub": [
+                {
+                    "source_id": f"epub:huge:{index}",
+                    "source_type": "epub",
+                    "unit_index": index,
+                    "title": f"Chapter {index}",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                    "content_profile": "prose",
+                    "capabilities_json": {"supports_sentence_study": True},
+                    "detail_json": {"filename": "huge-book.epub"},
+                }
+                for index in range(3)
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=2)
+
+    count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
+    await db_session.refresh(item)
+    assert calls == ["huge-book.epub"]
+    assert count == 3
+    assert stats["indexed_units"] == 3
+    assert stats["too_many_units"] == 0
+    assert item.detail_json["index_status"] == "indexed"

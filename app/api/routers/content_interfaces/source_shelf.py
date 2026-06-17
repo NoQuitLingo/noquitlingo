@@ -16,6 +16,8 @@ from app.services.content.subscription import source_subscription_service
 
 router = APIRouter()
 
+READING_INDEX_IN_PROGRESS_STATUSES = {"discovered", "queued", "indexing"}
+
 
 @router.get(
     "/api/shelf/items/{item_db_id}/modes", response_model=ModeCapabilitiesResponse
@@ -94,7 +96,19 @@ async def open_item(
             LearningMode.READING,
             LearningMode.SENTENCE_STUDY,
         }:
+            detail = item.detail_json if isinstance(item.detail_json, dict) else {}
             is_local_item = source_subscription_service.is_local_epub_source_item(item)
+            index_status = detail.get("index_status")
+            if is_local_item:
+                if index_status in READING_INDEX_IN_PROGRESS_STATUSES:
+                    raise ValueError("Book is still being indexed")
+                if index_status == "failed":
+                    raise ValueError("Book couldn't be indexed")
+                if (
+                    index_status == "too_many_units"
+                    and req.mode == LearningMode.SENTENCE_STUDY
+                ):
+                    raise ValueError("Book is too large for Sentence Study indexing")
             if not is_local_item:
                 has_download = await source_subscription_service.has_user_completed_native_download(
                     db, user_id=user_id, item_db_id=item.id
@@ -102,10 +116,7 @@ async def open_item(
                 if not has_download:
                     raise ValueError("Item is not downloaded yet")
             else:
-                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-                if isinstance(detail.get("local_book_id"), str) and not isinstance(
-                    detail.get("epub_filename"), str
-                ):
+                if isinstance(detail.get("local_book_id"), str):
                     epub_filename = (
                         await source_subscription_service.materialize_local_book_epub(
                             db=db,
@@ -120,6 +131,8 @@ async def open_item(
                     )
                     updated_detail["epub_filename"] = epub_filename
                     item.detail_json = updated_detail
+                else:
+                    raise ValueError("Local book source cannot be verified")
 
         return source_subscription_service.build_open_payload(item, req.mode)
     except ValueError as exc:

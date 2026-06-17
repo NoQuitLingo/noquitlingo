@@ -41,6 +41,7 @@ dependencies = [
     "antlr4-python3-runtime==4.9.3",
     "python-socks[asyncio]>=2.7.2",
     "Pillow>=11.0.0",
+    "pypdfium2>=5.9.0",
     "cachetools>=6.2.2",
 ]
 

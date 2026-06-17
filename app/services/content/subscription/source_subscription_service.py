@@ -1,4 +1,6 @@
 import base64
+import hashlib
+import json
 import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -60,6 +62,13 @@ BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
 BUILTIN_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:local"
 _DATE_TOKEN_PATTERN = re.compile(r"(20\d{2})[-./](\d{1,2})[-./](\d{1,2})")
+EPUB_UNIT_MODEL_VERSION = 2
+READING_INDEX_BLOCKING_STATUSES = {
+    "discovered",
+    "queued",
+    "indexing",
+    "failed",
+}
 
 SHARED_DOWNLOAD_USER_ID = download_ops.SHARED_DOWNLOAD_USER_ID
 _download_native_resource = download_ops._download_native_resource
@@ -750,11 +759,22 @@ async def resolve_user_accessible_epub_filename(
     user_id: str,
     item_reference: str,
 ) -> Optional[str]:
+    if is_local_epub_filename(item_reference):
+        return await _resolve_accessible_local_cache_epub(
+            db,
+            item_reference,
+            user_id=user_id,
+        )
+
     provider = EpubProvider()
     filename = provider.resolve_filename(item_reference)
     if filename:
         if is_local_epub_filename(filename):
-            return filename
+            return await _resolve_accessible_local_cache_epub(
+                db,
+                filename,
+                user_id=user_id,
+            )
         if await _user_has_completed_epub_download(db, user_id=user_id, filename=filename):
             return filename
     local_filename = await _resolve_user_accessible_local_book_epub_filename(
@@ -789,9 +809,8 @@ async def _resolve_user_accessible_local_book_epub_filename(
         return None
 
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    existing_filename = detail.get("epub_filename")
-    if isinstance(existing_filename, str) and is_local_epub_filename(existing_filename):
-        return existing_filename
+    if _local_book_index_blocks_reading(detail):
+        return None
     if not isinstance(detail.get("local_book_id"), str):
         return None
 
@@ -799,6 +818,45 @@ async def _resolve_user_accessible_local_book_epub_filename(
         return await materialize_local_book_epub(db, item, user_id=user_id)
     except ValueError:
         return None
+
+
+async def _resolve_accessible_local_cache_epub(
+    db: AsyncSession,
+    filename: str,
+    *,
+    user_id: str,
+) -> str | None:
+    stmt = (
+        select(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(ContentSource.status == "active")
+    )
+    result = await db.execute(stmt)
+    for item in result.scalars().all():
+        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+        candidates = (item.item_id, detail.get("epub_filename"), detail.get("filename"))
+        if filename in candidates:
+            if _local_book_index_blocks_reading(detail):
+                return None
+            if isinstance(detail.get("local_book_id"), str):
+                try:
+                    return await materialize_local_book_epub(
+                        db,
+                        item,
+                        user_id=user_id,
+                    )
+                except ValueError:
+                    return None
+            return None
+    return None
+
+
+def _local_book_index_blocks_reading(detail: dict[str, Any]) -> bool:
+    status = detail.get("index_status")
+    return isinstance(status, str) and status in READING_INDEX_BLOCKING_STATUSES
 
 
 async def has_user_completed_native_download(
@@ -839,29 +897,18 @@ def is_local_epub_source_item(item: SourceItem) -> bool:
 
 def _local_book_record_from_source_item(item: SourceItem) -> LocalBookRecord:
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    source_path_raw = detail.get("source_path")
     source_format = detail.get("source_format")
     local_book_id = detail.get("local_book_id")
     if not isinstance(local_book_id, str) or not local_book_id.strip():
         raise ValueError("Shelf item is not a local book")
-    if not isinstance(source_path_raw, str) or not source_path_raw.strip():
-        raise ValueError("Local book source path is missing")
     if not isinstance(source_format, str) or not source_format.strip():
         raise ValueError("Local book source format is missing")
 
-    source_path = Path(source_path_raw).expanduser()
-    source_root_raw = detail.get("source_root")
-    source_folder_raw = detail.get("source_folder")
-    root = (
-        Path(source_root_raw).expanduser()
-        if isinstance(source_root_raw, str) and source_root_raw.strip()
-        else source_path.parent
-    )
-    folder = (
-        Path(source_folder_raw).expanduser()
-        if isinstance(source_folder_raw, str) and source_folder_raw.strip()
-        else source_path.parent
-    )
+    source_path = _local_book_source_path_from_detail(detail)
+    if source_path is None:
+        raise ValueError("Local book source path is missing")
+    root = _local_book_root_from_detail(detail, source_path)
+    folder = source_path.parent
     size_bytes = (
         source_path.stat().st_size if source_path.is_file() else item.size_bytes or 0
     )
@@ -884,7 +931,85 @@ def _local_book_record_from_source_item(item: SourceItem) -> LocalBookRecord:
         cover_path=None,
         metadata_path=None,
         status=detail.get("status") if isinstance(detail.get("status"), str) else "ready",
+        library_root_kind=(
+            detail.get("library_root_kind")
+            if isinstance(detail.get("library_root_kind"), str)
+            else "canonical"
+        ),
+        library_folder_key=(
+            detail.get("library_folder_key")
+            if isinstance(detail.get("library_folder_key"), str)
+            else None
+        ),
+        library_rel_path=(
+            detail.get("library_rel_path")
+            if isinstance(detail.get("library_rel_path"), str)
+            else None
+        ),
+        original_parent_dirs=tuple(
+            value
+            for value in detail.get("original_parent_dirs", [])
+            if isinstance(value, str)
+        )
+        if isinstance(detail.get("original_parent_dirs"), list)
+        else (),
     )
+
+
+def _local_book_source_path_from_detail(detail: dict[str, Any]) -> Path | None:
+    rel_path = _safe_library_relative_path(detail.get("library_rel_path"))
+    library_root = getattr(content_paths, "library", None)
+    if library_root is None:
+        return None
+    root = Path(library_root).expanduser().resolve()
+    if rel_path is not None:
+        candidate = (root / rel_path).resolve()
+        if not candidate.is_relative_to(root):
+            return None
+        return candidate
+
+    source_path_raw = detail.get("source_path")
+    if not isinstance(source_path_raw, str) or not source_path_raw.strip():
+        return None
+    candidate = Path(source_path_raw).expanduser().resolve()
+    if not candidate.is_relative_to(root):
+        return None
+    return candidate
+
+
+def _local_book_root_from_detail(detail: dict[str, Any], source_path: Path) -> Path:
+    library_root = getattr(content_paths, "library", None)
+    if library_root is None:
+        return source_path.parent
+    root = Path(library_root).expanduser().resolve()
+    try:
+        rel_path = source_path.resolve().relative_to(root)
+    except (OSError, ValueError):
+        return source_path.parent
+    if not rel_path.parts:
+        return root
+    return root / rel_path.parts[0]
+
+
+def _safe_library_relative_path(value: Any) -> Path | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    path = Path(value)
+    if path.is_absolute() or any(part in {"", ".."} for part in path.parts):
+        return None
+    return path
+
+
+def _local_materialization_fingerprint(item: SourceItem, detail: dict[str, Any]) -> str:
+    payload = {
+        "checksum": item.checksum,
+        "filename": "local-materialization",
+        "size_bytes": item.size_bytes,
+        "source_format": detail.get("source_format"),
+        "epub_unit_model_version": EPUB_UNIT_MODEL_VERSION,
+    }
+    encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 async def materialize_local_book_epub(
@@ -895,10 +1020,6 @@ async def materialize_local_book_epub(
     user_id: str | None = None,
 ) -> str:
     detail = dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
-    existing_filename = detail.get("epub_filename")
-    if isinstance(existing_filename, str) and existing_filename.strip():
-        return existing_filename
-
     record = _local_book_record_from_source_item(item)
     try:
         filename = await run_in_threadpool(
@@ -914,6 +1035,7 @@ async def materialize_local_book_epub(
         now = utc_now()
         detail["index_status"] = "failed"
         detail["index_error"] = message
+        detail["index_fingerprint"] = _local_materialization_fingerprint(item, detail)
         detail["metadata_status"] = "failed"
         detail["metadata_message"] = message
         detail["indexed_at"] = now.isoformat()

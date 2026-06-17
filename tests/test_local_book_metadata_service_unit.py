@@ -217,6 +217,37 @@ def test_convertible_with_external_cover_and_missing_converter_keeps_cover_but_n
     )
 
 
+def test_pdf_with_cover_remains_unsupported(tmp_path, monkeypatch):
+    from app.services.content.reading import local_book_metadata_service
+
+    record = _record(
+        tmp_path,
+        record_id="local-book-pdf",
+        file_name="Book.pdf",
+        primary_format="pdf",
+    )
+    monkeypatch.setattr(
+        local_book_metadata_service,
+        "build_local_book_cover_url",
+        lambda _record: "/api/content/asset?source_id=local-book:local-book-pdf:0&path=cover",
+    )
+
+    result = enrich_local_book_metadata(
+        record,
+        local_epub_dir=tmp_path / "downloads" / "reading",
+        converted_epub_dir=tmp_path / "cache" / "converted-epub",
+        converter_binary="ebook-convert",
+        timeout_seconds=30,
+    )
+
+    assert result.cover_url == (
+        "/api/content/asset?source_id=local-book:local-book-pdf:0&path=cover"
+    )
+    assert result.epub_filename is None
+    assert result.metadata_status == "unsupported"
+    assert result.metadata_message == "PDF reading is not supported yet."
+
+
 def test_convertible_successful_conversion_returns_deterministic_cache_filename(
     tmp_path, monkeypatch
 ):

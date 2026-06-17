@@ -212,6 +212,7 @@ async def test_resolve_epub_unit_metadata_reads_index_without_provider_scan(
         progress_unit="sentence",
         progress_total=12,
         item_detail={
+            "local_book_id": "book.epub",
             "indexed_epub_book_id": "stable-book-id",
             "filename": "local-cache/book.epub",
         },
@@ -230,6 +231,84 @@ async def test_resolve_epub_unit_metadata_reads_index_without_provider_scan(
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 12
     assert metadata.title == "Indexed Chapter"
+
+
+@pytest.mark.asyncio
+async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_reading(
+    db_session, monkeypatch
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=source.id,
+            item_id="huge-book",
+            title="Huge Book",
+            item_type="book",
+            status="active",
+            detail_json={
+                "local_book_id": "huge-book",
+                "source_format": "epub",
+                "epub_filename": "local-cache/huge-book.epub",
+                "index_status": "too_many_units",
+            },
+        )
+    )
+    await db_session.flush()
+
+    async def _resolve_user_accessible_epub_filename(*_args, **_kwargs):
+        return "local-cache/huge-book.epub"
+
+    async def _trigger_content_index_refresh(*_args, **_kwargs):
+        raise AssertionError("too-large Reading progress must not request reindex")
+
+    class _Provider:
+        def get_book_id(self, filename):
+            assert filename == "local-cache/huge-book.epub"
+            return "huge-book"
+
+        def get_articles(self, filename):
+            assert filename == "local-cache/huge-book.epub"
+            return [
+                {
+                    "title": "Huge Chapter",
+                    "full_text": "One. Two. Three.",
+                    "blocks": [],
+                }
+            ]
+
+        def get_block_sentence_count(self, article):
+            assert article["title"] == "Huge Chapter"
+            return 3
+
+    import app.services.content_providers.epub_provider as epub_provider_module
+
+    monkeypatch.setattr(
+        service.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve_user_accessible_epub_filename,
+    )
+    monkeypatch.setattr(service, "_trigger_content_index_refresh", _trigger_content_index_refresh)
+    monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
+
+    metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="u_huge",
+        source_type="epub",
+        source_id="epub:huge-book:0",
+    )
+
+    assert metadata.canonical_source_id == "epub:huge-book:0"
+    assert metadata.progress_unit == "sentence"
+    assert metadata.total == 3
+    assert metadata.title == "Huge Chapter"
 
 
 @pytest.mark.asyncio
@@ -332,6 +411,39 @@ async def test_resolve_epub_unit_metadata_returns_progress_unit_and_total(db_ses
 
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 12
+
+
+@pytest.mark.asyncio
+async def test_resolve_epub_unit_metadata_rejects_unverifiable_local_cache(
+    db_session,
+    monkeypatch,
+):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="legacy-book",
+        item_title="Legacy Book",
+        unit_source_id="epub:legacy-book:0",
+        unit_source_type="epub",
+        unit_index=0,
+        unit_title="Chapter 1",
+        progress_unit="sentence",
+        progress_total=10,
+        item_detail={"epub_filename": "local-cache/legacy-book.epub"},
+    )
+    await db_session.commit()
+    monkeypatch.setattr(service, "EpubProvider", _provider_boom, raising=False)
+
+    with pytest.raises(HTTPException) as exc:
+        await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="user-1",
+            source_type="epub",
+            source_id="epub:legacy-book:0",
+        )
+
+    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio

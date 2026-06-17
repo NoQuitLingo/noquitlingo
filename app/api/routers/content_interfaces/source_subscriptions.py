@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -9,6 +9,9 @@ from app.models.content.source_subscription_schemas import (
     LocalSourceLibraryResponse,
 )
 from app.services.content.subscription import source_summary_service
+from app.services.content.subscription.library_collection_service import (
+    regenerate_library_collections_with_llm_in_new_session,
+)
 from app.services.content.subscription.source_subscription_service import (
     get_discover_source_detail,
 )
@@ -36,11 +39,29 @@ async def get_content_source_summary(
 
 @router.get("/api/content/local-source-library", response_model=LocalSourceLibraryResponse)
 async def get_local_source_library(
+    background_tasks: BackgroundTasks,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> LocalSourceLibraryResponse:
-    _ = user_id
-    return await source_summary_service.get_local_source_library(db)
+    def schedule_collection_generation(
+        target_user_id: str,
+        source_id: str,
+        fingerprint: str,
+        folder_keys: tuple[str, ...],
+    ) -> None:
+        background_tasks.add_task(
+            regenerate_library_collections_with_llm_in_new_session,
+            target_user_id,
+            source_id,
+            fingerprint,
+            folder_keys,
+        )
+
+    return await source_summary_service.get_local_source_library(
+        db,
+        user_id=user_id,
+        schedule_collection_generation=schedule_collection_generation,
+    )
 
 
 @router.get(

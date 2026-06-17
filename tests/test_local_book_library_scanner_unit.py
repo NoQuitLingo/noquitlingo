@@ -58,3 +58,65 @@ def test_scan_ignores_calibre_trash(tmp_path):
     (trash_dir / "Old Book.mobi").write_bytes(b"mobi")
 
     assert scan_local_book_library(tmp_path) == []
+
+
+def test_scan_records_library_folder_metadata(tmp_path):
+    root = tmp_path / "library" / "自建"
+    book_path = root / "英语" / "神奇树屋" / "book.epub"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"epub")
+
+    [record] = scan_local_book_library(
+        root,
+        library_root_kind="folder",
+        library_folder_prefix="自建",
+    )
+
+    assert record.library_root_kind == "folder"
+    assert record.library_folder_key == "自建/英语/神奇树屋"
+    assert record.library_rel_path == "自建/英语/神奇树屋/book.epub"
+    assert record.original_parent_dirs == ("自建", "英语", "神奇树屋")
+
+
+def test_scan_user_folder_prefix_avoids_path_id_collision(tmp_path):
+    canonical_root = tmp_path / "library" / "books"
+    user_root = tmp_path / "library" / "自建"
+    canonical_book = canonical_root / "book.epub"
+    user_book = user_root / "book.epub"
+    canonical_book.parent.mkdir(parents=True)
+    user_book.parent.mkdir(parents=True)
+    canonical_book.write_bytes(b"canonical")
+    user_book.write_bytes(b"user")
+
+    [canonical_record] = scan_local_book_library(canonical_root)
+    [user_record] = scan_local_book_library(
+        user_root,
+        library_root_kind="folder",
+        library_folder_prefix="自建",
+    )
+
+    assert canonical_record.id != user_record.id
+
+
+def test_scan_user_folder_prefix_avoids_calibre_uuid_id_collision(tmp_path):
+    first_root = tmp_path / "library" / "FolderA"
+    second_root = tmp_path / "library" / "FolderB"
+    first_dir = first_root / "Book (1)"
+    second_dir = second_root / "Book (1)"
+    write_calibre_opf(first_dir / "metadata.opf")
+    write_calibre_opf(second_dir / "metadata.opf")
+    (first_dir / "Book.epub").write_bytes(b"first")
+    (second_dir / "Book.epub").write_bytes(b"second")
+
+    [first_record] = scan_local_book_library(
+        first_root,
+        library_root_kind="folder",
+        library_folder_prefix="FolderA",
+    )
+    [second_record] = scan_local_book_library(
+        second_root,
+        library_root_kind="folder",
+        library_folder_prefix="FolderB",
+    )
+
+    assert first_record.id != second_record.id

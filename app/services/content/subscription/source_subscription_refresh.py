@@ -1,3 +1,6 @@
+import logging
+import hashlib
+from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
@@ -25,9 +28,12 @@ from app.services.content.reading.remote_reading_cover_cache_service import (
 )
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.core.resource_paths import content_paths
+from app.services.content.library_folders import discover_user_library_folders
 from app.services.content.subscription.source_subscription_discover import invalidate_discover_json
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 
+
+logger = logging.getLogger(__name__)
 
 CONTENT_INDEX_DETAIL_KEYS = {
     "index_status",
@@ -35,6 +41,15 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "indexed_epub_book_id",
     "index_fingerprint",
     "index_error",
+    "indexed_units",
+    "epub_filename",
+    "epub_unit_model_version",
+    "epub_parse_quality_status",
+    "epub_parse_report",
+}
+
+STALE_SOURCE_DETAIL_KEYS = {
+    *CONTENT_INDEX_DETAIL_KEYS,
 }
 
 
@@ -47,9 +62,56 @@ def _preserve_content_index_detail(
 
     merged = dict(payload_detail)
     for key in CONTENT_INDEX_DETAIL_KEYS:
-        if key not in merged and key in existing_detail:
+        if key in existing_detail:
             merged[key] = existing_detail[key]
     return merged
+
+
+def _clear_stale_source_detail(payload_detail: Dict[str, Any]) -> Dict[str, Any]:
+    cleared = dict(payload_detail)
+    for key in STALE_SOURCE_DETAIL_KEYS:
+        cleared.pop(key, None)
+    cleared["index_status"] = "discovered"
+    return cleared
+
+
+def _local_source_identity_changed(
+    existing: SourceItem,
+    *,
+    payload_detail: Dict[str, Any],
+    checksum: str | None,
+    size_bytes: int | None,
+) -> bool:
+    if existing.checksum != checksum:
+        return True
+    if existing.size_bytes != size_bytes:
+        return True
+    existing_detail = existing.detail_json if isinstance(existing.detail_json, dict) else {}
+    for key in ("local_book_id", "source_format"):
+        if existing_detail.get(key) != payload_detail.get(key):
+            return True
+    existing_rel_path = existing_detail.get("library_rel_path")
+    payload_rel_path = payload_detail.get("library_rel_path")
+    if existing_rel_path != payload_rel_path:
+        legacy_rel_path = _legacy_library_relative_path(existing_detail)
+        if legacy_rel_path != payload_rel_path:
+            return True
+    return False
+
+
+def _legacy_library_relative_path(detail: Dict[str, Any]) -> str | None:
+    source_path_raw = detail.get("source_path")
+    if not isinstance(source_path_raw, str) or not source_path_raw.strip():
+        return None
+    library_root = getattr(content_paths, "library", None)
+    if library_root is None:
+        return None
+    root = Path(library_root).expanduser().resolve()
+    try:
+        relative = Path(source_path_raw).expanduser().resolve().relative_to(root)
+    except (OSError, ValueError):
+        return None
+    return "/".join(relative.parts)
 
 
 def _podcast_mode_capabilities() -> Dict[str, str]:
@@ -120,6 +182,16 @@ def _local_book_size_bytes(record: LocalBookRecord) -> int | None:
     return None
 
 
+def _local_book_checksum(record: LocalBookRecord) -> str | None:
+    if record.primary_path is None or not record.primary_path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with record.primary_path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return f"sha256:{digest.hexdigest()}"
+
+
 def _local_book_summary(record: LocalBookRecord) -> str:
     if record.primary_format == "epub":
         return "Local EPUB resource"
@@ -146,9 +218,10 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
         "book_id": record.id,
         "local_book_id": record.id,
         "source_format": record.primary_format,
-        "source_path": str(record.primary_path) if record.primary_path else None,
-        "source_root": str(record.root),
-        "source_folder": str(record.folder),
+        "detected_format": record.primary_format,
+        "detected_kind": "reading",
+        "classification_origin": "extension",
+        "classification_confidence": "high",
         "status": record.status,
         "author": record.author,
         "lang": record.language,
@@ -158,11 +231,25 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
     }
     if metadata.epub_filename:
         detail["epub_filename"] = metadata.epub_filename
+    if record.library_root_kind:
+        detail["library_root_kind"] = record.library_root_kind
+    if record.library_folder_key:
+        detail["library_folder_key"] = record.library_folder_key
+    library_rel_path = record.library_rel_path or _library_relative_path(
+        record.primary_path
+    )
+    if library_rel_path:
+        detail["library_rel_path"] = library_rel_path
+    if record.original_parent_dirs:
+        detail["original_parent_dirs"] = list(record.original_parent_dirs)
     cover_metadata = (
         generate_local_book_cover_metadata(record) if metadata.cover_url else None
     )
     if cover_metadata:
         detail["cover"] = cover_metadata
+    checksum = _local_book_checksum(record)
+    if checksum:
+        detail["source_checksum"] = checksum
     return {
         "item_id": record.id,
         "item_type": "book",
@@ -178,14 +265,47 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
             metadata.epub_filename,
         ),
         "size_bytes": _local_book_size_bytes(record),
+        "checksum": checksum,
         "book_id": record.id,
         "filename": detail["filename"],
         "detail_json": detail,
     }
 
 
+def _library_relative_path(path: Path | None) -> str | None:
+    if path is None:
+        return None
+    library_root = getattr(content_paths, "library", None)
+    if library_root is None:
+        return None
+    root = Path(library_root).expanduser().resolve()
+    try:
+        relative = path.resolve().relative_to(root)
+    except (OSError, ValueError):
+        return None
+    return "/".join(relative.parts)
+
+
 def _local_book_entries(root) -> List[Dict[str, Any]]:
     return [_local_book_entry(record) for record in scan_local_book_library(root)]
+
+
+def _local_book_entries_for_builtin_library() -> List[Dict[str, Any]]:
+    entries = _local_book_entries(content_paths.local_books)
+    library_root = getattr(content_paths, "library", None)
+    if library_root is None:
+        return entries
+
+    for folder in discover_user_library_folders(library_root):
+        entries.extend(
+            _local_book_entry(record)
+            for record in scan_local_book_library(
+                folder.path,
+                library_root_kind=folder.root_kind,
+                library_folder_prefix=folder.key,
+            )
+        )
+    return entries
 
 
 def _audiobook_mode_capabilities() -> Dict[str, str]:
@@ -376,7 +496,12 @@ async def refresh_reading_source_items(
 
     is_builtin_local_source = source_detail.get("provider") == builtin_local_provider
     if is_builtin_local_source:
-        items = await run_in_threadpool(_local_book_entries, content_paths.local_books)
+        items = await run_in_threadpool(_local_book_entries_for_builtin_library)
+        logger.info(
+            "Reading source refresh discovered local entries: source_id=%s items=%s",
+            source.source_id,
+            len(items),
+        )
     else:
         items_url = source_detail.get("items_url")
         if not isinstance(items_url, str) or not items_url.strip():
@@ -385,8 +510,14 @@ async def refresh_reading_source_items(
         invalidate_discover_json(items_url)
         payload = await fetch_json(items_url)
         items = _coerce_source_items_payload(payload)
+        logger.info(
+            "Reading source refresh fetched remote entries: source_id=%s items=%s",
+            source.source_id,
+            len(items),
+        )
 
-    for entry in items:
+    total_items = len(items)
+    for index, entry in enumerate(items, start=1):
         item_id_raw = entry.get("item_id")
         if not isinstance(item_id_raw, str) or not item_id_raw.strip():
             continue
@@ -397,6 +528,17 @@ async def refresh_reading_source_items(
             trimmed_title = title_raw.strip()
             if trimmed_title:
                 title = trimmed_title
+        detail_raw = entry.get("detail_json")
+        detail = detail_raw if isinstance(detail_raw, dict) else {}
+        logger.info(
+            "Reading source refresh progress: source_id=%s processed=%s/%s item_id=%s title=%s library_rel_path=%s",
+            source.source_id,
+            index,
+            total_items,
+            item_id,
+            title,
+            detail.get("library_rel_path"),
+        )
         cover_url_value = (
             entry.get("cover_url") if isinstance(entry.get("cover_url"), str) else None
         )
@@ -415,12 +557,15 @@ async def refresh_reading_source_items(
         resources = resources_raw if isinstance(resources_raw, dict) else {}
         native_resources = resources.get("native")
         size_bytes = None
+        checksum = entry.get("checksum") if isinstance(entry.get("checksum"), str) else None
         primary_download_url = None
         if isinstance(native_resources, list) and native_resources:
             first = native_resources[0]
             if isinstance(first, dict):
                 if isinstance(first.get("size_bytes"), int):
                     size_bytes = first["size_bytes"]
+                if isinstance(first.get("checksum"), str):
+                    checksum = first["checksum"]
                 if isinstance(first.get("download_url"), str):
                     primary_download_url = first["download_url"]
 
@@ -440,9 +585,9 @@ async def refresh_reading_source_items(
             "book_id": entry.get("book_id"),
             "filename": entry.get("filename"),
         }
-        entry_detail = entry.get("detail_json")
-        if isinstance(entry_detail, dict):
-            payload_detail.update(entry_detail)
+        payload_detail.update(detail)
+        if is_builtin_local_source and "index_status" not in payload_detail:
+            payload_detail["index_status"] = "discovered"
         if primary_download_url:
             payload_detail["download_url"] = primary_download_url
 
@@ -456,6 +601,7 @@ async def refresh_reading_source_items(
                 summary=summary_value,
                 item_type=item_type,
                 size_bytes=size_bytes,
+                checksum=checksum,
                 status="active",
                 capabilities_json=capabilities,
                 detail_json=payload_detail,
@@ -463,6 +609,7 @@ async def refresh_reading_source_items(
             )
             db.add(item)
             await db.flush()
+            existing_items[item_id] = item
             if (
                 not is_builtin_local_source
                 and cover_url_value
@@ -508,6 +655,21 @@ async def refresh_reading_source_items(
                 payload_detail["cover"] = existing_cover
                 cover_url_value = None
 
+        source_identity_changed = is_builtin_local_source and _local_source_identity_changed(
+            existing,
+            payload_detail=payload_detail,
+            checksum=checksum,
+            size_bytes=size_bytes,
+        )
+        next_detail = (
+            _clear_stale_source_detail(payload_detail)
+            if source_identity_changed
+            else _preserve_content_index_detail(
+                payload_detail,
+                existing.detail_json,
+            )
+        )
+
         if _update_source_item_if_changed(
             existing,
             title=title,
@@ -515,16 +677,20 @@ async def refresh_reading_source_items(
             summary=summary_value,
             item_type=item_type,
             size_bytes=size_bytes,
+            checksum=checksum,
             status="active",
             capabilities_json=capabilities,
-            detail_json=_preserve_content_index_detail(
-                payload_detail,
-                existing.detail_json,
-            ),
+            detail_json=next_detail,
             resources_json=resources,
         ):
             changed += 1
 
+    logger.info(
+        "Reading source refresh complete: source_id=%s changed=%s active_items=%s",
+        source.source_id,
+        changed,
+        len(active_item_ids),
+    )
     return changed, active_item_ids
 
 

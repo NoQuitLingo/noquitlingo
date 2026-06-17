@@ -547,11 +547,11 @@ async def test_content_source_summary_marks_failed_local_conversion_preview(db_s
     )
 
     preview = response.collections["reading"].previews[0]
-    assert preview.stat == "Conversion failed"
+    assert preview.stat == "DRM blocked"
     assert preview.is_problem is True
-    assert preview.problem_label == "Conversion failed"
+    assert preview.problem_label == "DRM blocked"
     assert preview.problem_detail == (
-        "AZW3 conversion failed. Import a DRM-free EPUB instead."
+        "AZW3 DRM blocked. Import a DRM-free EPUB instead."
     )
 
 
@@ -644,7 +644,10 @@ async def test_local_source_library_returns_only_builtin_local_sources(db_sessio
     db_session.add_all([local_item, remote_item])
     await db_session.flush()
 
-    response = await source_summary_service.get_local_source_library(db_session)
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+    )
 
     assert [source.source_id for source in response.sources] == ["builtin:reading:local"]
     assert response.sources[0].items[0].item_db_id == local_item.id
@@ -683,7 +686,10 @@ async def test_local_source_library_filters_non_mode_capability_flags(db_session
     )
     await db_session.flush()
 
-    response = await source_summary_service.get_local_source_library(db_session)
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+    )
 
     assert response.sources[0].items[0].mode_capabilities == {
         "reading": "unsupported"

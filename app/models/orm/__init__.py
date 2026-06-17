@@ -8,8 +8,10 @@ from app.models.content.content_orm import (
     ContentIndexState,
     ContentOcrJob,
     ContentOcrResultRecord,
+    LibraryCollectionGenerationState,
     SourceItem,
     SourceItemUnit,
+    UserLibraryCollection,
     DownloadRecord,
 )
 from app.models.learning.learning_orm import (
@@ -57,8 +59,10 @@ __all__ = [
     "ContentIndexState",
     "ContentOcrJob",
     "ContentOcrResultRecord",
+    "LibraryCollectionGenerationState",
     "SourceItem",
     "SourceItemUnit",
+    "UserLibraryCollection",
     "DownloadRecord",
     "VocabLearningLog",
     "UserComprehensionProfile",

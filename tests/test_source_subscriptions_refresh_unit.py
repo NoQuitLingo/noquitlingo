@@ -1,0 +1,516 @@
+from types import SimpleNamespace
+import hashlib
+import logging
+
+import pytest
+from sqlalchemy import select
+
+from app.models.orm import ContentSource, SourceItem
+from app.services.content.reading.local_book_library import scan_local_book_library
+from app.services.content.subscription import source_subscription_refresh
+from app.services.content.subscription import source_subscription_service
+
+
+def test_local_book_entry_includes_library_folder_metadata(tmp_path):
+    root = tmp_path / "library" / "自建"
+    book_path = root / "英语" / "book.epub"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"epub")
+    [record] = scan_local_book_library(
+        root,
+        library_root_kind="folder",
+        library_folder_prefix="自建",
+    )
+
+    entry = source_subscription_refresh._local_book_entry(record)
+
+    detail = entry["detail_json"]
+    assert detail["library_root_kind"] == "folder"
+    assert detail["library_folder_key"] == "自建/英语"
+    assert detail["library_rel_path"] == "自建/英语/book.epub"
+    assert detail["original_parent_dirs"] == ["自建", "英语"]
+    assert detail["detected_format"] == "epub"
+    assert detail["detected_kind"] == "reading"
+    assert detail["classification_origin"] == "extension"
+    assert detail["classification_confidence"] == "high"
+    assert "source_path" not in detail
+    assert "source_root" not in detail
+    assert "source_folder" not in detail
+
+
+def test_local_book_entry_includes_primary_file_checksum(tmp_path):
+    root = tmp_path / "library" / "books"
+    book_path = root / "book.epub"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"epub-content")
+    [record] = scan_local_book_library(root)
+
+    entry = source_subscription_refresh._local_book_entry(record)
+
+    assert entry["checksum"] == "sha256:" + hashlib.sha256(b"epub-content").hexdigest()
+
+
+def test_local_book_record_from_source_item_resolves_relative_library_path(
+    monkeypatch,
+    tmp_path,
+):
+    library = tmp_path / "content" / "library"
+    book_path = library / "自建" / "英语" / "book.epub"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"epub")
+    monkeypatch.setattr(
+        source_subscription_service,
+        "content_paths",
+        SimpleNamespace(library=library),
+    )
+    item = SimpleNamespace(
+        item_type="book",
+        item_id="local-book",
+        title="Book",
+        size_bytes=None,
+        detail_json={
+            "local_book_id": "local-book",
+            "source_format": "epub",
+            "library_root_kind": "folder",
+            "library_folder_key": "自建/英语",
+            "library_rel_path": "自建/英语/book.epub",
+            "original_parent_dirs": ["自建", "英语"],
+        },
+    )
+
+    record = source_subscription_service._local_book_record_from_source_item(item)
+
+    assert record.primary_path == book_path
+    assert record.root == library / "自建"
+    assert record.folder == library / "自建" / "英语"
+
+
+def test_local_book_record_from_source_item_prefers_relative_path_over_legacy_absolute(
+    monkeypatch,
+    tmp_path,
+):
+    library = tmp_path / "content" / "library"
+    book_path = library / "自建" / "book.epub"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"epub")
+    stale_path = tmp_path / "outside" / "book.epub"
+    stale_path.parent.mkdir()
+    stale_path.write_bytes(b"stale")
+    monkeypatch.setattr(
+        source_subscription_service,
+        "content_paths",
+        SimpleNamespace(library=library),
+    )
+    item = SimpleNamespace(
+        item_type="book",
+        item_id="local-book",
+        title="Book",
+        size_bytes=None,
+        detail_json={
+            "local_book_id": "local-book",
+            "source_format": "epub",
+            "library_rel_path": "自建/book.epub",
+            "source_path": str(stale_path),
+            "source_root": str(stale_path.parent),
+            "source_folder": str(stale_path.parent),
+        },
+    )
+
+    record = source_subscription_service._local_book_record_from_source_item(item)
+
+    assert record.primary_path == book_path
+    assert record.root == library / "自建"
+    assert record.folder == library / "自建"
+
+
+def test_local_book_record_from_source_item_rejects_legacy_absolute_outside_library(
+    monkeypatch,
+    tmp_path,
+):
+    library = tmp_path / "content" / "library"
+    outside_path = tmp_path / "outside" / "book.epub"
+    outside_path.parent.mkdir()
+    outside_path.write_bytes(b"epub")
+    monkeypatch.setattr(
+        source_subscription_service,
+        "content_paths",
+        SimpleNamespace(library=library),
+    )
+    item = SimpleNamespace(
+        item_type="book",
+        item_id="local-book",
+        title="Book",
+        size_bytes=None,
+        detail_json={
+            "local_book_id": "local-book",
+            "source_format": "epub",
+            "source_path": str(outside_path),
+        },
+    )
+
+    with pytest.raises(ValueError, match="source path is missing"):
+        source_subscription_service._local_book_record_from_source_item(item)
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_scans_user_library_folders(
+    db_session,
+    monkeypatch,
+    tmp_path,
+):
+    library = tmp_path / "content" / "library"
+    local_books = library / "books"
+    local_books.mkdir(parents=True)
+    (local_books / "canonical.epub").write_bytes(b"canonical")
+    user_book = library / "自建" / "英语" / "book.epub"
+    user_book.parent.mkdir(parents=True)
+    user_book.write_bytes(b"user")
+    paths = SimpleNamespace(
+        library=library,
+        local_books=local_books,
+        downloaded_reading=tmp_path / "content" / "downloads" / "reading",
+        converted_epub_cache=tmp_path / "content" / "cache" / "converted-epub",
+    )
+    monkeypatch.setattr(source_subscription_refresh, "content_paths", paths)
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    changed, active_item_ids = await source_subscription_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={},
+        builtin_local_provider="builtin_local",
+        fetch_json=lambda _url: None,
+    )
+
+    result = await db_session.execute(select(SourceItem).order_by(SourceItem.title))
+    items = list(result.scalars().all())
+    assert changed == 2
+    assert len(active_item_ids) == 2
+    assert [item.title for item in items] == ["book", "canonical"]
+    canonical_item = next(item for item in items if item.title == "canonical")
+    assert canonical_item.detail_json["library_root_kind"] == "canonical"
+    assert canonical_item.detail_json["library_rel_path"] == "books/canonical.epub"
+    assert "source_path" not in canonical_item.detail_json
+    assert "source_root" not in canonical_item.detail_json
+    assert "source_folder" not in canonical_item.detail_json
+    user_item = next(item for item in items if item.title == "book")
+    assert user_item.detail_json["library_root_kind"] == "folder"
+    assert user_item.detail_json["library_folder_key"] == "自建/英语"
+    assert user_item.detail_json["library_rel_path"] == "自建/英语/book.epub"
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
+    db_session,
+    monkeypatch,
+    caplog,
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    monkeypatch.setattr(
+        source_subscription_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda: [
+            {
+                "item_id": "local-book-same",
+                "item_type": "book",
+                "title": "First",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "detail_json": {"library_rel_path": "A/book.epub"},
+            },
+            {
+                "item_id": "local-book-same",
+                "item_type": "book",
+                "title": "Second",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "detail_json": {"library_rel_path": "B/book.epub"},
+            },
+        ],
+    )
+    caplog.set_level(
+        logging.INFO,
+        logger="app.services.content.subscription.source_subscription_refresh",
+    )
+
+    changed, active_item_ids = await source_subscription_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={},
+        builtin_local_provider="builtin_local",
+        fetch_json=lambda _url: None,
+    )
+
+    result = await db_session.execute(select(SourceItem))
+    items = list(result.scalars().all())
+    assert changed == 2
+    assert active_item_ids == {"local-book-same"}
+    assert len(items) == 1
+    assert items[0].title == "Second"
+    assert items[0].detail_json["library_rel_path"] == "B/book.epub"
+    assert "Reading source refresh discovered local entries: source_id=builtin:reading:local items=2" in caplog.text
+    assert "Reading source refresh progress: source_id=builtin:reading:local processed=2/2" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_source_unchanged(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    existing = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        size_bytes=None,
+        checksum="sha256:same",
+        status="active",
+        capabilities_json={"reading": "native"},
+        resources_json={"native": []},
+        detail_json={
+            "published_at": None,
+            "author": None,
+            "lang": None,
+            "collection_id": None,
+            "is_latest": False,
+            "book_id": None,
+            "filename": None,
+            "local_book_id": "local-book",
+            "source_format": "epub",
+            "library_rel_path": "books/local-book.epub",
+            "epub_filename": "local-cache/local-book.epub",
+            "indexed_epub_book_id": "stable-local-book",
+            "epub_unit_model_version": 2,
+            "index_status": "indexed",
+            "index_fingerprint": "current-fingerprint",
+            "indexed_units": 3,
+            "epub_parse_quality_status": "ok",
+            "epub_parse_report": {"quality_status": "ok"},
+        },
+    )
+    db_session.add(existing)
+    await db_session.flush()
+
+    monkeypatch.setattr(
+        source_subscription_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda: [
+            {
+                "item_id": "local-book",
+                "item_type": "book",
+                "title": "Local Book",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "size_bytes": 12,
+                "checksum": "sha256:same",
+                "detail_json": {
+                    "local_book_id": "local-book",
+                    "source_format": "epub",
+                    "library_rel_path": "books/local-book.epub",
+                },
+            }
+        ],
+    )
+
+    changed, _ = await source_subscription_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={"local-book": existing},
+        builtin_local_provider="builtin_local",
+        fetch_json=lambda _url: None,
+    )
+
+    assert changed == 0
+    assert existing.detail_json["index_status"] == "indexed"
+    assert existing.detail_json["epub_filename"] == "local-cache/local-book.epub"
+    assert existing.detail_json["indexed_epub_book_id"] == "stable-local-book"
+    assert existing.detail_json["epub_unit_model_version"] == 2
+    assert existing.detail_json["epub_parse_quality_status"] == "ok"
+    assert existing.detail_json["epub_parse_report"] == {"quality_status": "ok"}
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_preserves_index_when_adding_relative_path_for_legacy_local_book(
+    db_session,
+    monkeypatch,
+    tmp_path,
+):
+    library = tmp_path / "content" / "library"
+    book_path = library / "books" / "local-book.epub"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"epub")
+    monkeypatch.setattr(
+        source_subscription_refresh,
+        "content_paths",
+        SimpleNamespace(library=library),
+    )
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    existing = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        size_bytes=None,
+        checksum="sha256:same",
+        status="active",
+        capabilities_json={"reading": "native"},
+        resources_json={"native": []},
+        detail_json={
+            "local_book_id": "local-book",
+            "source_format": "epub",
+            "source_path": str(book_path),
+            "source_root": str(library / "books"),
+            "source_folder": str(book_path.parent),
+            "epub_filename": "local-cache/local-book.epub",
+            "index_status": "indexed",
+            "index_fingerprint": "current-fingerprint",
+            "indexed_units": 3,
+        },
+    )
+    db_session.add(existing)
+    await db_session.flush()
+
+    monkeypatch.setattr(
+        source_subscription_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda: [
+            {
+                "item_id": "local-book",
+                "item_type": "book",
+                "title": "Local Book",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "size_bytes": 4,
+                "checksum": "sha256:same",
+                "detail_json": {
+                    "local_book_id": "local-book",
+                    "source_format": "epub",
+                    "library_rel_path": "books/local-book.epub",
+                },
+            }
+        ],
+    )
+
+    changed, _ = await source_subscription_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={"local-book": existing},
+        builtin_local_provider="builtin_local",
+        fetch_json=lambda _url: None,
+    )
+
+    assert changed == 1
+    assert existing.detail_json["library_rel_path"] == "books/local-book.epub"
+    assert existing.detail_json["index_status"] == "indexed"
+    assert existing.detail_json["epub_filename"] == "local-cache/local-book.epub"
+    assert existing.detail_json["index_fingerprint"] == "current-fingerprint"
+    assert "source_path" not in existing.detail_json
+    assert "source_root" not in existing.detail_json
+    assert "source_folder" not in existing.detail_json
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_clears_stale_index_when_local_source_changes(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    existing = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        size_bytes=12,
+        checksum="sha256:old",
+        status="active",
+        capabilities_json={"reading": "native"},
+        detail_json={
+            "local_book_id": "local-book",
+            "source_format": "epub",
+            "library_rel_path": "books/local-book.epub",
+            "epub_filename": "local-cache/local-book.epub",
+            "index_status": "indexed",
+            "index_fingerprint": "old-fingerprint",
+            "indexed_units": 3,
+        },
+    )
+    db_session.add(existing)
+    await db_session.flush()
+
+    monkeypatch.setattr(
+        source_subscription_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda: [
+            {
+                "item_id": "local-book",
+                "item_type": "book",
+                "title": "Local Book",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "size_bytes": 12,
+                "checksum": "sha256:new",
+                "detail_json": {
+                    "local_book_id": "local-book",
+                    "source_format": "epub",
+                    "library_rel_path": "books/local-book.epub",
+                },
+            }
+        ],
+    )
+
+    changed, _ = await source_subscription_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={"local-book": existing},
+        builtin_local_provider="builtin_local",
+        fetch_json=lambda _url: None,
+    )
+
+    assert changed == 1
+    assert existing.checksum == "sha256:new"
+    assert existing.detail_json["index_status"] == "discovered"
+    assert "index_fingerprint" not in existing.detail_json
+    assert "indexed_units" not in existing.detail_json
+    assert "epub_filename" not in existing.detail_json

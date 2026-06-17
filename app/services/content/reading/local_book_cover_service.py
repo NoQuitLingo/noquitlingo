@@ -138,6 +138,10 @@ def _read_cover_source(record: LocalBookRecord) -> tuple[bytes, str] | None:
     if external_cover is not None:
         return external_cover.read_bytes(), _guess_image_mime(external_cover)
 
+    pdf_cover = _read_pdf_first_page_cover(record)
+    if pdf_cover is not None:
+        return pdf_cover
+
     epub_path = _safe_cover_epub_path(record)
     if epub_path is None:
         return None
@@ -258,6 +262,8 @@ def _safe_cache_segment(value: str) -> str:
 def local_book_record_has_cover(record: LocalBookRecord) -> bool:
     if _safe_existing_cover_path(record) is not None:
         return True
+    if record.primary_format == "pdf" and _safe_primary_pdf_path(record) is not None:
+        return True
     epub_path = _safe_cover_epub_path(record)
     if epub_path is None:
         return False
@@ -298,6 +304,15 @@ def _safe_cover_epub_path(record: LocalBookRecord) -> Path | None:
     return None
 
 
+def _safe_primary_pdf_path(record: LocalBookRecord) -> Path | None:
+    if record.primary_format != "pdf" or record.primary_path is None:
+        return None
+    source_path = record.primary_path.resolve()
+    if source_path.is_file() and _is_relative_to(source_path, record.root):
+        return source_path
+    return None
+
+
 def _is_relative_to(path: Path, root: Path) -> bool:
     try:
         path.resolve().relative_to(root.resolve())
@@ -322,6 +337,34 @@ def _read_epub_cover_asset(epub_path: Path) -> tuple[bytes, str] | None:
     return data, media_type or _guess_image_mime(Path(resource_path))
 
 
+def _read_pdf_first_page_cover(record: LocalBookRecord) -> tuple[bytes, str] | None:
+    pdf_path = _safe_primary_pdf_path(record)
+    if pdf_path is None:
+        return None
+
+    try:
+        import pypdfium2 as pdfium
+
+        pdf = pdfium.PdfDocument(str(pdf_path))
+        try:
+            if len(pdf) == 0:
+                return None
+            page = pdf[0]
+            try:
+                bitmap = page.render(scale=1.5)
+                image = bitmap.to_pil()
+            finally:
+                page.close()
+        finally:
+            pdf.close()
+
+        output = BytesIO()
+        image.save(output, format="PNG")
+        return output.getvalue(), "image/png"
+    except Exception:
+        return None
+
+
 def _resolve_epub_cover_asset(epub_path: Path) -> tuple[str, str | None] | None:
     package = _read_package_or_none(epub_path)
     if package is not None and package.cover_resource_id:
@@ -331,6 +374,10 @@ def _resolve_epub_cover_asset(epub_path: Path) -> tuple[str, str | None] | None:
 
     cover_path = _compute_book_cover_path(epub_path)
     if not cover_path:
+        if package is not None:
+            fallback = _resolve_epub_fallback_image_resource(package)
+            if fallback is not None:
+                return fallback.normalized_path, fallback.media_type
         return None
 
     candidates = [cover_path]
@@ -349,7 +396,25 @@ def _resolve_epub_cover_asset(epub_path: Path) -> tuple[str, str | None] | None:
         except (FileNotFoundError, ValueError):
             continue
         return candidate, _guess_image_mime(Path(candidate))
+
     return None
+
+
+def _resolve_epub_fallback_image_resource(package: EpubPackage):
+    image_resources = [
+        resource
+        for resource in package.manifest.values()
+        if resource.media_type and resource.media_type.lower().startswith("image/")
+    ]
+    if not image_resources:
+        return None
+
+    cover_tokens = ("cover", "front", "title", "folder", "poster", "thumbnail")
+    for resource in image_resources:
+        haystack = f"{resource.item_id} {resource.href} {resource.normalized_path}".lower()
+        if any(token in haystack for token in cover_tokens):
+            return resource
+    return image_resources[0]
 
 
 def _read_package_or_none(epub_path: Path) -> EpubPackage | None:

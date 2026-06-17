@@ -148,6 +148,86 @@ class ContentSource(Base):
     )
 
 
+class UserLibraryCollection(Base):
+    """User-visible group of local library folders."""
+
+    __tablename__ = "user_library_collections"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_id",
+            "collection_key",
+            name="uq_user_library_collections_key",
+        ),
+        Index(
+            "idx_user_library_collections_source_status",
+            "user_id",
+            "source_id",
+            "status",
+        ),
+        Index(
+            "idx_user_library_collections_home",
+            "user_id",
+            "pinned_home",
+            "home_sort_order",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    collection_key: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    match_rules_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    origin: Mapped[str] = mapped_column(Text, default="fallback")
+    fingerprint: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    pinned_home: Mapped[bool] = mapped_column(Boolean, default=False)
+    home_sort_order: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(Text, default="active")
+    customized_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+
+
+class LibraryCollectionGenerationState(Base):
+    """LLM/fallback generation state for local library folder collections."""
+
+    __tablename__ = "library_collection_generation_states"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_id",
+            name="uq_library_collection_generation_source",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    folder_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    strategy: Mapped[str] = mapped_column(Text, default="fallback")
+    status: Mapped[str] = mapped_column(Text, default="fallback")
+    model: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    groups_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class SourceItem(Base):
     """Source shelf item metadata."""
 

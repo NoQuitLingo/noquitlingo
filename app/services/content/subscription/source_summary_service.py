@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import AsyncSessionLocal
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
+    LibraryFolderMetadata,
     LocalSourceLibraryItem,
     LocalSourceLibraryResponse,
     LocalSourceLibrarySource,
@@ -20,6 +21,7 @@ from app.services.content.core.cover_resource_service import (
 from app.services.content.reading.remote_reading_cover_repair_service import (
     ensure_remote_reading_cover_resource,
 )
+from app.services.content.subscription import library_collection_service
 from app.services.content.subscription import source_subscription_service
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.core.cache_service import cache_service
@@ -107,7 +109,14 @@ async def _active_sources_by_collection(
     return list(result.scalars().all())
 
 
-async def get_local_source_library(db: AsyncSession) -> LocalSourceLibraryResponse:
+async def get_local_source_library(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    schedule_collection_generation: (
+        library_collection_service.ScheduleCollectionGeneration | None
+    ) = None,
+) -> LocalSourceLibraryResponse:
     result = await db.execute(
         select(ContentSource)
         .where(ContentSource.source_id.in_(LOCAL_SOURCE_IDS))
@@ -124,8 +133,18 @@ async def get_local_source_library(db: AsyncSession) -> LocalSourceLibraryRespon
     order = {source_id: index for index, source_id in enumerate(LOCAL_SOURCE_IDS)}
     response_sources: list[LocalSourceLibrarySource] = []
     for source in sorted(sources, key=lambda item: order.get(item.source_id, 999)):
+        source_items = item_groups.get(source.id, [])
+        library_collections = (
+            await library_collection_service.ensure_source_library_collections(
+                db,
+                user_id=user_id,
+                source=source,
+                items=source_items,
+                schedule_generation=schedule_collection_generation,
+            )
+        )
         library_items: list[LocalSourceLibraryItem] = []
-        for item in item_groups.get(source.id, []):
+        for item in source_items:
             detail = item.detail_json if isinstance(item.detail_json, dict) else {}
             published_at = detail.get("published_at") if isinstance(detail.get("published_at"), str) else None
             library_items.append(
@@ -145,6 +164,27 @@ async def get_local_source_library(db: AsyncSession) -> LocalSourceLibraryRespon
                         if isinstance(item.resources_json, dict)
                         else {}
                     ),
+                    library_folder=_library_folder_metadata(detail),
+                    index_status=(
+                        detail.get("index_status")
+                        if isinstance(detail.get("index_status"), str)
+                        else None
+                    ),
+                    index_error=(
+                        detail.get("index_error")
+                        if isinstance(detail.get("index_error"), str)
+                        else None
+                    ),
+                    indexed_units=(
+                        detail.get("indexed_units")
+                        if isinstance(detail.get("indexed_units"), int)
+                        else None
+                    ),
+                    source_format=(
+                        detail.get("source_format")
+                        if isinstance(detail.get("source_format"), str)
+                        else None
+                    ),
                     published_at=published_at,
                     updated_at=item.updated_at,
                 )
@@ -157,6 +197,7 @@ async def get_local_source_library(db: AsyncSession) -> LocalSourceLibraryRespon
                 title=_safe_title(source.title, "Local Source"),
                 summary=source.summary,
                 cover_url=source.cover_url,
+                library_collections=library_collections,
                 items=library_items,
             )
         )
@@ -177,11 +218,51 @@ def _local_library_mode_capabilities(raw: Any) -> dict[str, str]:
     return {mode.value: state.value for mode, state in capabilities.items()}
 
 
+def _library_folder_metadata(detail: dict[str, Any]) -> LibraryFolderMetadata | None:
+    root_kind = detail.get("library_root_kind")
+    folder_key = detail.get("library_folder_key")
+    rel_path = detail.get("library_rel_path")
+    parent_dirs_raw = detail.get("original_parent_dirs")
+    parent_dirs = (
+        [value for value in parent_dirs_raw if isinstance(value, str)]
+        if isinstance(parent_dirs_raw, list)
+        else []
+    )
+    has_metadata = any(
+        isinstance(value, str) and value.strip()
+        for value in (root_kind, folder_key, rel_path)
+    ) or bool(parent_dirs)
+    if not has_metadata:
+        return None
+    return LibraryFolderMetadata(
+        root_kind=root_kind if isinstance(root_kind, str) else None,
+        folder_key=folder_key if isinstance(folder_key, str) else None,
+        rel_path=rel_path if isinstance(rel_path, str) else None,
+        parent_dirs=parent_dirs,
+    )
+
+
 def _failed_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | None:
     if detail.get("index_status") != "failed":
         return None
 
     source_format = _safe_title(detail.get("source_format"), "").upper()
+    index_error = _safe_title(detail.get("index_error"), "")
+    is_drm_blocked = "drm" in index_error.lower()
+    if is_drm_blocked:
+        problem_detail = (
+            f"{source_format} DRM blocked. Import a DRM-free EPUB instead."
+            if source_format and source_format != "EPUB"
+            else "DRM blocked. Import a DRM-free EPUB instead."
+        )
+        return {
+            "summary": problem_detail,
+            "stat": "DRM blocked",
+            "is_problem": True,
+            "problem_label": "DRM blocked",
+            "problem_detail": problem_detail,
+        }
+
     problem_detail = (
         f"{source_format} conversion failed. Import a DRM-free EPUB instead."
         if source_format and source_format != "EPUB"

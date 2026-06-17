@@ -475,6 +475,84 @@ async def test_units_query_endpoint_supports_slash_item_ids_with_status(db_sessi
 
 
 @pytest.mark.asyncio
+async def test_units_query_endpoint_paginates_lightweight_reading_payload(db_session):
+    user_id = "u_reading_page"
+    item = await _seed_indexed_epub(db_session, user_id=user_id)
+    db_session.add_all(
+        [
+            SourceItemUnit(
+                source_item_id=item.id,
+                source_id="epub:stable-book:1",
+                source_type="epub",
+                unit_index=1,
+                title="Unit B",
+                preview="Preview B",
+                progress_unit="sentence",
+                progress_total=6,
+                content_profile="prose",
+                capabilities_json={"supports_sentence_study": True},
+                detail_json={
+                    "filename": "book-1.epub",
+                    "sentence_count": 6,
+                    "epub_parse_report": {"large": "x" * 4096},
+                },
+                status="active",
+                indexed_generation=1,
+            ),
+            SourceItemUnit(
+                source_item_id=item.id,
+                source_id="epub:stable-book:2",
+                source_type="epub",
+                unit_index=2,
+                title="Unit C",
+                preview="Preview C",
+                progress_unit="sentence",
+                progress_total=7,
+                content_profile="prose",
+                capabilities_json={"supports_sentence_study": True},
+                detail_json={"filename": "book-1.epub", "sentence_count": 7},
+                status="active",
+                indexed_generation=1,
+            ),
+        ]
+    )
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="epub",
+            source_id="epub:stable-book:1",
+            anchor_kind="sentence",
+            anchor_index=1,
+            updated_at=datetime(2026, 3, 1, 9, 0, 0),
+        )
+    )
+    await db_session.flush()
+
+    response = await _request_catalog_router(
+        db_session,
+        user_id=user_id,
+        path="/api/content/units/epub",
+        params={
+            "item_id": "book-1.epub",
+            "include_status": "true",
+            "mode": "reading",
+            "limit": "2",
+            "offset": "1",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["total_units"] == 3
+    assert payload["offset"] == 1
+    assert payload["limit"] == 2
+    assert payload["has_more"] is False
+    assert [unit["title"] for unit in payload["units"]] == ["Unit B", "Unit C"]
+    assert payload["units"][0]["status"] == "in_progress"
+    assert "epub_parse_report" not in payload["units"][0]
+
+
+@pytest.mark.asyncio
 async def test_comic_catalog_and_units_read_index_without_provider_scan(
     db_session, monkeypatch
 ):
@@ -662,7 +740,7 @@ async def test_get_content_units_does_not_blocking_refresh_when_units_missing(
 
 
 @pytest.mark.asyncio
-async def test_get_content_units_with_status_falls_back_to_legacy_articles_when_index_still_missing(
+async def test_get_content_units_with_status_normalizes_legacy_articles_when_index_still_missing(
     db_session, monkeypatch
 ):
     await _seed_indexed_epub(
@@ -711,7 +789,8 @@ async def test_get_content_units_with_status_falls_back_to_legacy_articles_when_
         db_session,
     )
 
-    assert payload["articles"][0]["title"] == "Legacy Unit A"
+    assert payload["units"][0]["title"] == "Legacy Unit A"
+    assert payload["total_units"] == 1
     assert fallback_calls == [
         {"filename": "book-1.epub", "user_id": "u_fallback", "db": db_session}
     ]
@@ -870,6 +949,213 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
             "db": db_session,
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_get_content_units_with_status_reading_mode_falls_back_for_too_large_local_book(
+    db_session, monkeypatch
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="huge-book",
+        title="Huge Book",
+        item_type="book",
+        status="active",
+        detail_json={
+            "local_book_id": "huge-book",
+            "source_path": "unused.epub",
+            "source_format": "epub",
+            "epub_filename": "local-cache/huge-book.epub",
+            "index_status": "too_many_units",
+        },
+        capabilities_json={},
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    fallback_calls = []
+
+    async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
+        assert db is db_session
+        assert materialized_item.item_id == "huge-book"
+        return "local-cache/huge-book.epub"
+
+    async def _legacy_articles_with_status(*, filename: str, user_id: str, db):
+        fallback_calls.append({"filename": filename, "user_id": user_id, "db": db})
+        return {
+            "filename": filename,
+            "total_articles": 1,
+            "articles": [
+                {
+                    "source_id": "epub:huge-book:0",
+                    "title": "Huge Chapter",
+                    "index": 0,
+                    "sentence_count": 5,
+                    "status": "not_started",
+                }
+            ],
+        }
+
+    import app.services.content.subscription.source_subscription_service as source_subscription_service
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "materialize_local_book_epub",
+        _materialize_local_book_epub,
+    )
+    monkeypatch.setattr(
+        router.content_catalog_service,
+        "list_epub_articles_with_status",
+        _legacy_articles_with_status,
+    )
+
+    with pytest.raises(HTTPException) as blocked:
+        await router.get_content_units_query(
+            "epub",
+            "huge-book",
+            True,
+            None,
+            "u_huge",
+            db_session,
+        )
+    assert blocked.value.status_code == 404
+    assert fallback_calls == []
+
+    payload = await router.get_content_units_query(
+        "epub",
+        "huge-book",
+        True,
+        "reading",
+        "u_huge",
+        db_session,
+    )
+
+    assert payload["units"][0]["title"] == "Huge Chapter"
+    assert payload["articles"][0]["title"] == "Huge Chapter"
+    assert fallback_calls == [
+        {
+            "filename": "local-cache/huge-book.epub",
+            "user_id": "u_huge",
+            "db": db_session,
+        }
+    ]
+
+    with pytest.raises(HTTPException) as blocked_after_cache:
+        await router.get_content_units_query(
+            "epub",
+            "huge-book",
+            True,
+            None,
+            "u_huge",
+            db_session,
+        )
+    assert blocked_after_cache.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_units_query_endpoint_paginates_lightweight_legacy_reading_fallback(
+    db_session, monkeypatch
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="huge-book-page",
+        title="Huge Book Page",
+        item_type="book",
+        status="active",
+        detail_json={
+            "local_book_id": "huge-book-page",
+            "source_path": "unused.epub",
+            "source_format": "epub",
+            "epub_filename": "local-cache/huge-book-page.epub",
+            "index_status": "too_many_units",
+        },
+        capabilities_json={},
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
+        assert db is db_session
+        assert materialized_item.item_id == "huge-book-page"
+        return "local-cache/huge-book-page.epub"
+
+    async def _legacy_articles_with_status(*, filename: str, user_id: str, db):
+        return {
+            "filename": filename,
+            "total_articles": 2,
+            "articles": [
+                {
+                    "source_id": "epub:huge-book-page:0",
+                    "title": "Huge Chapter One",
+                    "index": 0,
+                    "sentence_count": 5,
+                    "status": "not_started",
+                    "epub_parse_report": {"large": "x" * 4096},
+                },
+                {
+                    "source_id": "epub:huge-book-page:1",
+                    "title": "Huge Chapter Two",
+                    "index": 1,
+                    "sentence_count": 6,
+                    "status": "not_started",
+                    "epub_parse_report": {"large": "y" * 4096},
+                },
+            ],
+        }
+
+    import app.services.content.subscription.source_subscription_service as source_subscription_service
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "materialize_local_book_epub",
+        _materialize_local_book_epub,
+    )
+    monkeypatch.setattr(
+        router.content_catalog_service,
+        "list_epub_articles_with_status",
+        _legacy_articles_with_status,
+    )
+
+    response = await _request_catalog_router(
+        db_session,
+        user_id="u_huge_page",
+        path="/api/content/units/epub",
+        params={
+            "item_id": "huge-book-page",
+            "include_status": "true",
+            "mode": "reading",
+            "limit": "1",
+            "offset": "1",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["total_units"] == 2
+    assert payload["offset"] == 1
+    assert payload["limit"] == 1
+    assert payload["has_more"] is False
+    assert [unit["title"] for unit in payload["units"]] == ["Huge Chapter Two"]
+    assert "epub_parse_report" not in payload["units"][0]
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
@@ -10,6 +11,7 @@ from app.core.datetime_utils import utc_now
 from app.models.orm import ContentSource, DownloadRecord, SourceItem
 from app.services.content.index.content_index_repository import (
     cleanup_stale_units,
+    update_generation_progress,
     upsert_source_item_unit,
 )
 from app.services.content.reading.epub_index_builder import build_epub_unit_index_entries
@@ -18,8 +20,11 @@ from app.services.content.subscription.source_subscription_service import materi
 from app.services.content_providers.epub_provider import EpubProvider
 
 
+logger = logging.getLogger(__name__)
+
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_UNIT_MODEL_VERSION = 2
+MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 
 
 def _detail_dict(item: SourceItem) -> dict[str, Any]:
@@ -49,10 +54,81 @@ def _should_materialize_local_epub(item: SourceItem) -> bool:
 
 def _has_failed_local_materialization(item: SourceItem) -> bool:
     detail = _detail_dict(item)
+    if not isinstance(detail.get("local_book_id"), str):
+        return False
+    if detail.get("index_status") != "failed":
+        return False
+    fingerprint = detail.get("index_fingerprint")
+    if not isinstance(fingerprint, str):
+        return item.checksum is None
+    return fingerprint == _materialization_fingerprint(item)
+
+
+def _has_current_terminal_index_status(
+    item: SourceItem,
+    filename: str,
+    status: str,
+) -> bool:
+    detail = _detail_dict(item)
     return (
-        isinstance(detail.get("local_book_id"), str)
-        and detail.get("index_status") == "failed"
+        detail.get("index_status") == status
+        and detail.get("index_fingerprint") == _fingerprint(item, filename)
     )
+
+
+def _too_many_units_still_exceeds_current_limit(item: SourceItem) -> bool:
+    detail = _detail_dict(item)
+    try:
+        indexed_units = int(detail.get("indexed_units") or 0)
+    except (TypeError, ValueError):
+        indexed_units = 0
+    return indexed_units > MAX_READING_INDEX_UNITS_PER_ITEM
+
+
+async def _persist_index_progress(db: AsyncSession, *, commit: bool) -> None:
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+
+
+def _runtime_item_payload(
+    item: SourceItem,
+    source: ContentSource,
+    *,
+    filename: str | None = None,
+) -> dict[str, Any]:
+    detail = _detail_dict(item)
+    return {
+        "item_db_id": item.id,
+        "item_id": item.item_id,
+        "title": item.title,
+        "source_id": source.source_id,
+        "filename": filename,
+        "library_rel_path": detail.get("library_rel_path"),
+    }
+
+
+async def _update_runtime_progress(
+    db: AsyncSession,
+    *,
+    generation: int,
+    stats: dict[str, Any],
+    phase: str,
+    processed_items: int,
+    total_items: int,
+    current_item: dict[str, Any] | None = None,
+) -> None:
+    payload = dict(stats)
+    payload.update(
+        {
+            "phase": phase,
+            "processed_items": processed_items,
+            "total_items": total_items,
+            "current_item": current_item,
+        }
+    )
+    await update_generation_progress(db, "reading", generation, payload)
 
 
 async def refresh_builtin_reading_source_items(db: AsyncSession) -> int:
@@ -78,6 +154,10 @@ def _fingerprint(item: SourceItem, filename: str) -> str:
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _materialization_fingerprint(item: SourceItem) -> str:
+    return _fingerprint(item, "local-materialization")
 
 
 async def _has_completed_server_download(db: AsyncSession, item: SourceItem) -> bool:
@@ -124,6 +204,7 @@ def _set_index_detail(
     book_id: str | None = None,
     fingerprint: str | None = None,
     error: str | None = None,
+    indexed_units: int | None = None,
     epub_parse_quality_status: str | None = None,
     epub_parse_report: dict[str, Any] | None = None,
 ) -> None:
@@ -137,6 +218,8 @@ def _set_index_detail(
     detail["epub_unit_model_version"] = EPUB_UNIT_MODEL_VERSION
     if fingerprint:
         detail["index_fingerprint"] = fingerprint
+    if indexed_units is not None:
+        detail["indexed_units"] = indexed_units
     if epub_parse_quality_status:
         detail["epub_parse_quality_status"] = epub_parse_quality_status
     else:
@@ -157,9 +240,18 @@ async def index_reading_content(
     db: AsyncSession,
     *,
     generation: int,
+    commit_progress: bool = False,
 ) -> dict[str, Any]:
     await db.flush()
+    logger.info("Reading index source refresh starting: generation=%s", generation)
     refreshed_source_items = await refresh_builtin_reading_source_items(db)
+    if refreshed_source_items:
+        await _persist_index_progress(db, commit=commit_progress)
+    logger.info(
+        "Reading index source refresh complete: generation=%s changed=%s",
+        generation,
+        refreshed_source_items,
+    )
     rows = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -169,17 +261,43 @@ async def index_reading_content(
         .where(SourceItem.status == "active")
     )
     items = rows.all()
-    source_item_ids = [item.id for item, _source in items]
+    cleanup_source_item_ids: list[int] = []
     stats = {
         "items": len(items),
         "indexed_items": 0,
         "indexed_units": 0,
         "skipped": 0,
         "failed": 0,
+        "too_many_units": 0,
         "refreshed_source_items": refreshed_source_items,
     }
+    logger.info(
+        "Reading index scan prepared: generation=%s items=%s refreshed_source_items=%s",
+        generation,
+        len(items),
+        refreshed_source_items,
+    )
 
-    for item, source in items:
+    total_items = len(items)
+    await _update_runtime_progress(
+        db,
+        generation=generation,
+        stats=stats,
+        phase="prepared",
+        processed_items=0,
+        total_items=total_items,
+    )
+    await _persist_index_progress(db, commit=commit_progress)
+    for index, (item, source) in enumerate(items, start=1):
+        logger.info(
+            "Reading index progress: generation=%s processed=%s/%s item_id=%s title=%s source_id=%s",
+            generation,
+            index,
+            total_items,
+            item.item_id,
+            item.title,
+            source.source_id,
+        )
         filename = _resolve_epub_filename(item)
         if (
             not filename
@@ -187,15 +305,46 @@ async def index_reading_content(
             and _should_materialize_local_epub(item)
             and not _has_failed_local_materialization(item)
         ):
+            _set_index_detail(item, status="indexing")
+            await _update_runtime_progress(
+                db,
+                generation=generation,
+                stats=stats,
+                phase="materializing",
+                processed_items=index - 1,
+                total_items=total_items,
+                current_item=_runtime_item_payload(item, source),
+            )
+            await _persist_index_progress(db, commit=commit_progress)
             try:
+                logger.info(
+                    "Reading index materializing local book: generation=%s item_id=%s title=%s",
+                    generation,
+                    item.item_id,
+                    item.title,
+                )
                 filename = await materialize_local_book_epub(
                     db=db,
                     item=item,
                     commit=False,
                 )
             except ValueError as exc:
-                _set_index_detail(item, status="failed", error=str(exc))
+                logger.warning(
+                    "Reading index materialization failed: generation=%s item_id=%s title=%s error=%s",
+                    generation,
+                    item.item_id,
+                    item.title,
+                    exc,
+                )
+                _set_index_detail(
+                    item,
+                    status="failed",
+                    fingerprint=_materialization_fingerprint(item),
+                    error=str(exc),
+                )
+                cleanup_source_item_ids.append(item.id)
                 stats["failed"] += 1
+                await _persist_index_progress(db, commit=commit_progress)
                 continue
 
         if not filename:
@@ -211,25 +360,109 @@ async def index_reading_content(
                 else "not_ready"
             )
             _set_index_detail(item, status=status)
+            cleanup_source_item_ids.append(item.id)
             stats["skipped"] += 1
+            await _persist_index_progress(db, commit=commit_progress)
             continue
 
         if source.source_id != BUILTIN_READING_SOURCE_ID:
             if not await _has_completed_server_download(db, item):
                 _set_index_detail(item, status="not_downloaded", filename=filename)
+                cleanup_source_item_ids.append(item.id)
                 stats["skipped"] += 1
+                await _persist_index_progress(db, commit=commit_progress)
                 continue
 
+        current_fingerprint = _fingerprint(item, filename)
+        if _has_current_terminal_index_status(item, filename, "indexed"):
+            stats["skipped"] += 1
+            continue
+        if _has_current_terminal_index_status(item, filename, "too_many_units"):
+            if _too_many_units_still_exceeds_current_limit(item):
+                stats["skipped"] += 1
+                stats["too_many_units"] += 1
+                continue
+            logger.info(
+                "Reading index retrying previously oversized EPUB within current "
+                "limit: generation=%s item_id=%s title=%s filename=%s "
+                "indexed_units=%s limit=%s",
+                generation,
+                item.item_id,
+                item.title,
+                filename,
+                _detail_dict(item).get("indexed_units"),
+                MAX_READING_INDEX_UNITS_PER_ITEM,
+            )
+        cleanup_source_item_ids.append(item.id)
+
+        _set_index_detail(
+            item,
+            status="indexing",
+            filename=filename,
+            fingerprint=current_fingerprint,
+        )
+        await _update_runtime_progress(
+            db,
+            generation=generation,
+            stats=stats,
+            phase="building_units",
+            processed_items=index - 1,
+            total_items=total_items,
+            current_item=_runtime_item_payload(item, source, filename=filename),
+        )
+        await _persist_index_progress(db, commit=commit_progress)
+
         try:
+            logger.info(
+                "Reading index building EPUB units: generation=%s item_id=%s title=%s filename=%s",
+                generation,
+                item.item_id,
+                item.title,
+                filename,
+            )
             book_id, entries = await run_in_threadpool(
                 _build_entries_for_filename, filename
             )
         except Exception as exc:
+            logger.warning(
+                "Reading index EPUB unit build failed: generation=%s item_id=%s title=%s filename=%s error=%s",
+                generation,
+                item.item_id,
+                item.title,
+                filename,
+                exc,
+            )
             _set_index_detail(item, status="failed", filename=filename, error=str(exc))
             stats["failed"] += 1
+            await _persist_index_progress(db, commit=commit_progress)
             continue
 
-        current_fingerprint = _fingerprint(item, filename)
+        if len(entries) > MAX_READING_INDEX_UNITS_PER_ITEM:
+            error = (
+                f"{len(entries)} units exceeds limit "
+                f"{MAX_READING_INDEX_UNITS_PER_ITEM}"
+            )
+            logger.warning(
+                "Reading index skipped oversized EPUB units: generation=%s item_id=%s title=%s filename=%s %s",
+                generation,
+                item.item_id,
+                item.title,
+                filename,
+                error,
+            )
+            _set_index_detail(
+                item,
+                status="too_many_units",
+                filename=filename,
+                fingerprint=current_fingerprint,
+                error=error,
+                indexed_units=len(entries),
+            )
+            stats["skipped"] += 1
+            stats["too_many_units"] += 1
+            await _persist_index_progress(db, commit=commit_progress)
+            continue
+
         parse_quality_status, parse_report = _extract_epub_parse_detail(entries)
         for entry in entries:
             await upsert_source_item_unit(
@@ -240,22 +473,49 @@ async def index_reading_content(
                 generation=generation,
             )
             stats["indexed_units"] += 1
+        await cleanup_stale_units(
+            db,
+            scope="reading",
+            source_item_ids=[item.id],
+            generation=generation,
+        )
         _set_index_detail(
             item,
             status="indexed",
             filename=filename,
             book_id=book_id,
             fingerprint=current_fingerprint,
+            indexed_units=len(entries),
             epub_parse_quality_status=parse_quality_status,
             epub_parse_report=parse_report,
         )
         stats["indexed_items"] += 1
+        await _persist_index_progress(db, commit=commit_progress)
+        logger.info(
+            "Reading index item indexed: generation=%s processed=%s/%s item_id=%s units=%s stats=%s",
+            generation,
+            index,
+            total_items,
+            item.item_id,
+            len(entries),
+            stats,
+        )
 
     await cleanup_stale_units(
         db,
         scope="reading",
-        source_item_ids=source_item_ids,
+        source_item_ids=cleanup_source_item_ids,
         generation=generation,
     )
     await db.flush()
+    await _update_runtime_progress(
+        db,
+        generation=generation,
+        stats=stats,
+        phase="complete",
+        processed_items=total_items,
+        total_items=total_items,
+    )
+    await _persist_index_progress(db, commit=commit_progress)
+    logger.info("Reading index scan complete: generation=%s stats=%s", generation, stats)
     return stats
