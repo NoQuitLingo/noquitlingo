@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 
@@ -52,3 +53,19 @@ def test_get_audio_file_supports_common_formats(
     audio_path, mime_type = result
     assert audio_path.name == audio_name
     assert mime_type == expected_mime
+
+
+def test_list_audiobooks_detects_front_webp_cover(tmp_path: Path):
+    provider = AudiobookProvider()
+    provider.AUDIOBOOK_DIR = tmp_path
+    book_dir = _create_book_with_audio(tmp_path, "book-front-cover", "audio.mp3")
+    Image.new("RGB", (640, 640), "blue").save(book_dir / "front.webp")
+
+    [book] = provider.list_audiobooks()
+
+    assert book["cover_image_url"] == "/api/content/audiobook/book-front-cover/cover"
+    cover = provider.get_cover_file("book-front-cover")
+    assert cover is not None
+    cover_path, mime_type = cover
+    assert cover_path.name == "front.webp"
+    assert mime_type == "image/webp"

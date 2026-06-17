@@ -191,7 +191,7 @@ class AudiobookProvider(BaseContentProvider):
             except (ValueError, RuntimeError):
                 continue
 
-        for stem in ("cover", "folder", "poster", "thumbnail"):
+        for stem in ("cover", "folder", "poster", "thumbnail", "front"):
             for ext in self.SUPPORTED_COVER:
                 candidate = book_path / f"{stem}{ext}"
                 if candidate.exists():
@@ -205,7 +205,7 @@ class AudiobookProvider(BaseContentProvider):
                 continue
             if any(
                 token in file_path.stem.lower()
-                for token in ("cover", "folder", "poster", "thumb")
+                for token in ("cover", "folder", "poster", "thumb", "front")
             ):
                 return file_path, None
 
