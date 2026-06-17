@@ -11,7 +11,7 @@ from app.models.orm import (
 )
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.reading_content_indexer import index_reading_content
-from app.services.content.subscription import source_subscription_refresh
+from app.services.content import source_item_refresh
 
 
 @pytest.fixture(autouse=True)
@@ -165,6 +165,54 @@ async def test_index_reading_content_logs_progress(db_session, monkeypatch, capl
     assert "Reading index progress: generation=7 processed=1/1" in caplog.text
     assert "title=Book" in caplog.text
     assert "Reading index scan complete: generation=7" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_summarizes_skipped_items_without_progress_logs(
+    db_session, monkeypatch, caplog
+):
+    source = await _reading_source(db_session)
+    cached = await _book_item(db_session, source, item_id="cached-book.epub")
+    cached.detail_json = {
+        "filename": "cached-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": reading_content_indexer._fingerprint(
+            cached,
+            "cached-book.epub",
+        ),
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=cached.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    await _book_item(db_session, source, item_id="not-downloaded.epub")
+    await _book_item(
+        db_session,
+        source,
+        item_id="missing-file",
+        detail={"title": "Missing file"},
+    )
+    calls = []
+    _patch_epub_indexing(monkeypatch, calls, {})
+    caplog.set_level(
+        logging.INFO,
+        logger="app.services.content.reading.reading_content_indexer",
+    )
+
+    stats = await index_reading_content(db_session, generation=8)
+
+    assert calls == []
+    assert stats["skipped"] == 3
+    assert "Reading index progress:" not in caplog.text
+    assert (
+        "Reading index skipped items summary: generation=8 skipped=3 "
+        "reasons={'cached_indexed': 1, 'not_downloaded': 1, 'not_ready': 1}"
+    ) in caplog.text
 
 
 @pytest.mark.asyncio
@@ -729,7 +777,7 @@ async def test_index_reading_content_skips_current_local_book_after_source_refre
     await db_session.flush()
 
     monkeypatch.setattr(
-        source_subscription_refresh,
+        source_item_refresh,
         "_local_book_entries_for_builtin_library",
         lambda: [
             {
@@ -750,7 +798,7 @@ async def test_index_reading_content_skips_current_local_book_after_source_refre
     )
 
     async def refresh_with_source_sync(db):
-        changed, _ = await source_subscription_refresh.refresh_reading_source_items(
+        changed, _ = await source_item_refresh.refresh_reading_source_items(
             db=db,
             source=source,
             existing_items={"local-book": item},

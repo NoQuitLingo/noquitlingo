@@ -50,7 +50,7 @@ from app.services.content.subscription.source_subscription_discover import (
 )
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content.subscription import source_subscription_downloads as download_ops
-from app.services.content.subscription import source_subscription_refresh as refresh_ops
+from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
 
 

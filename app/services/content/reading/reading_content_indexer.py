@@ -288,16 +288,13 @@ async def index_reading_content(
         total_items=total_items,
     )
     await _persist_index_progress(db, commit=commit_progress)
+    skip_reasons: dict[str, int] = {}
+
+    def record_skip(reason: str) -> None:
+        stats["skipped"] += 1
+        skip_reasons[reason] = skip_reasons.get(reason, 0) + 1
+
     for index, (item, source) in enumerate(items, start=1):
-        logger.info(
-            "Reading index progress: generation=%s processed=%s/%s item_id=%s title=%s source_id=%s",
-            generation,
-            index,
-            total_items,
-            item.item_id,
-            item.title,
-            source.source_id,
-        )
         filename = _resolve_epub_filename(item)
         if (
             not filename
@@ -352,7 +349,7 @@ async def index_reading_content(
                 source.source_id == BUILTIN_READING_SOURCE_ID
                 and _has_failed_local_materialization(item)
             ):
-                stats["skipped"] += 1
+                record_skip("cached_materialization_failed")
                 continue
             status = (
                 "pending_materialization"
@@ -361,7 +358,7 @@ async def index_reading_content(
             )
             _set_index_detail(item, status=status)
             cleanup_source_item_ids.append(item.id)
-            stats["skipped"] += 1
+            record_skip(status)
             await _persist_index_progress(db, commit=commit_progress)
             continue
 
@@ -369,17 +366,17 @@ async def index_reading_content(
             if not await _has_completed_server_download(db, item):
                 _set_index_detail(item, status="not_downloaded", filename=filename)
                 cleanup_source_item_ids.append(item.id)
-                stats["skipped"] += 1
+                record_skip("not_downloaded")
                 await _persist_index_progress(db, commit=commit_progress)
                 continue
 
         current_fingerprint = _fingerprint(item, filename)
         if _has_current_terminal_index_status(item, filename, "indexed"):
-            stats["skipped"] += 1
+            record_skip("cached_indexed")
             continue
         if _has_current_terminal_index_status(item, filename, "too_many_units"):
             if _too_many_units_still_exceeds_current_limit(item):
-                stats["skipped"] += 1
+                record_skip("cached_too_many_units")
                 stats["too_many_units"] += 1
                 continue
             logger.info(
@@ -393,6 +390,15 @@ async def index_reading_content(
                 _detail_dict(item).get("indexed_units"),
                 MAX_READING_INDEX_UNITS_PER_ITEM,
             )
+        logger.info(
+            "Reading index progress: generation=%s processed=%s/%s item_id=%s title=%s source_id=%s",
+            generation,
+            index,
+            total_items,
+            item.item_id,
+            item.title,
+            source.source_id,
+        )
         cleanup_source_item_ids.append(item.id)
 
         _set_index_detail(
@@ -458,7 +464,7 @@ async def index_reading_content(
                 error=error,
                 indexed_units=len(entries),
             )
-            stats["skipped"] += 1
+            record_skip("too_many_units")
             stats["too_many_units"] += 1
             await _persist_index_progress(db, commit=commit_progress)
             continue
@@ -517,5 +523,12 @@ async def index_reading_content(
         total_items=total_items,
     )
     await _persist_index_progress(db, commit=commit_progress)
+    if skip_reasons:
+        logger.info(
+            "Reading index skipped items summary: generation=%s skipped=%s reasons=%s",
+            generation,
+            stats["skipped"],
+            dict(sorted(skip_reasons.items())),
+        )
     logger.info("Reading index scan complete: generation=%s stats=%s", generation, stats)
     return stats

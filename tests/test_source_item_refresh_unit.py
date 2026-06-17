@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.models.orm import ContentSource, SourceItem
 from app.services.content.reading.local_book_library import scan_local_book_library
-from app.services.content.subscription import source_subscription_refresh
+from app.services.content import source_item_refresh
 from app.services.content.subscription import source_subscription_service
 
 
@@ -22,7 +22,7 @@ def test_local_book_entry_includes_library_folder_metadata(tmp_path):
         library_folder_prefix="自建",
     )
 
-    entry = source_subscription_refresh._local_book_entry(record)
+    entry = source_item_refresh._local_book_entry(record)
 
     detail = entry["detail_json"]
     assert detail["library_root_kind"] == "folder"
@@ -45,7 +45,7 @@ def test_local_book_entry_includes_primary_file_checksum(tmp_path):
     book_path.write_bytes(b"epub-content")
     [record] = scan_local_book_library(root)
 
-    entry = source_subscription_refresh._local_book_entry(record)
+    entry = source_item_refresh._local_book_entry(record)
 
     assert entry["checksum"] == "sha256:" + hashlib.sha256(b"epub-content").hexdigest()
 
@@ -171,7 +171,7 @@ async def test_refresh_reading_source_items_scans_user_library_folders(
         downloaded_reading=tmp_path / "content" / "downloads" / "reading",
         converted_epub_cache=tmp_path / "content" / "cache" / "converted-epub",
     )
-    monkeypatch.setattr(source_subscription_refresh, "content_paths", paths)
+    monkeypatch.setattr(source_item_refresh, "content_paths", paths)
     source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -182,7 +182,7 @@ async def test_refresh_reading_source_items_scans_user_library_folders(
     db_session.add(source)
     await db_session.flush()
 
-    changed, active_item_ids = await source_subscription_refresh.refresh_reading_source_items(
+    changed, active_item_ids = await source_item_refresh.refresh_reading_source_items(
         db=db_session,
         source=source,
         existing_items={},
@@ -224,7 +224,7 @@ async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
     await db_session.flush()
 
     monkeypatch.setattr(
-        source_subscription_refresh,
+        source_item_refresh,
         "_local_book_entries_for_builtin_library",
         lambda: [
             {
@@ -247,10 +247,10 @@ async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
     )
     caplog.set_level(
         logging.INFO,
-        logger="app.services.content.subscription.source_subscription_refresh",
+        logger="app.services.content.source_item_refresh",
     )
 
-    changed, active_item_ids = await source_subscription_refresh.refresh_reading_source_items(
+    changed, active_item_ids = await source_item_refresh.refresh_reading_source_items(
         db=db_session,
         source=source,
         existing_items={},
@@ -266,7 +266,11 @@ async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
     assert items[0].title == "Second"
     assert items[0].detail_json["library_rel_path"] == "B/book.epub"
     assert "Reading source refresh discovered local entries: source_id=builtin:reading:local items=2" in caplog.text
-    assert "Reading source refresh progress: source_id=builtin:reading:local processed=2/2" in caplog.text
+    assert "Reading source refresh progress:" not in caplog.text
+    assert (
+        "Reading source refresh items summary: source_id=builtin:reading:local "
+        "items=2 valid=2 created=1 updated=1 unchanged=0 skipped_invalid_item_id=0"
+    ) in caplog.text
 
 
 @pytest.mark.asyncio
@@ -318,7 +322,7 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
     await db_session.flush()
 
     monkeypatch.setattr(
-        source_subscription_refresh,
+        source_item_refresh,
         "_local_book_entries_for_builtin_library",
         lambda: [
             {
@@ -338,7 +342,7 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
         ],
     )
 
-    changed, _ = await source_subscription_refresh.refresh_reading_source_items(
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
         db=db_session,
         source=source,
         existing_items={"local-book": existing},
@@ -366,7 +370,7 @@ async def test_refresh_reading_source_items_preserves_index_when_adding_relative
     book_path.parent.mkdir(parents=True)
     book_path.write_bytes(b"epub")
     monkeypatch.setattr(
-        source_subscription_refresh,
+        source_item_refresh,
         "content_paths",
         SimpleNamespace(library=library),
     )
@@ -405,7 +409,7 @@ async def test_refresh_reading_source_items_preserves_index_when_adding_relative
     await db_session.flush()
 
     monkeypatch.setattr(
-        source_subscription_refresh,
+        source_item_refresh,
         "_local_book_entries_for_builtin_library",
         lambda: [
             {
@@ -425,7 +429,7 @@ async def test_refresh_reading_source_items_preserves_index_when_adding_relative
         ],
     )
 
-    changed, _ = await source_subscription_refresh.refresh_reading_source_items(
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
         db=db_session,
         source=source,
         existing_items={"local-book": existing},
@@ -480,7 +484,7 @@ async def test_refresh_reading_source_items_clears_stale_index_when_local_source
     await db_session.flush()
 
     monkeypatch.setattr(
-        source_subscription_refresh,
+        source_item_refresh,
         "_local_book_entries_for_builtin_library",
         lambda: [
             {
@@ -500,7 +504,7 @@ async def test_refresh_reading_source_items_clears_stale_index_when_local_source
         ],
     )
 
-    changed, _ = await source_subscription_refresh.refresh_reading_source_items(
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
         db=db_session,
         source=source,
         existing_items={"local-book": existing},

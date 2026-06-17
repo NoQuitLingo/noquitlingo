@@ -517,11 +517,20 @@ async def refresh_reading_source_items(
         )
 
     total_items = len(items)
-    for index, entry in enumerate(items, start=1):
+    summary = {
+        "valid": 0,
+        "created": 0,
+        "updated": 0,
+        "unchanged": 0,
+        "skipped_invalid_item_id": 0,
+    }
+    for entry in items:
         item_id_raw = entry.get("item_id")
         if not isinstance(item_id_raw, str) or not item_id_raw.strip():
+            summary["skipped_invalid_item_id"] += 1
             continue
         item_id: str = item_id_raw.strip()
+        summary["valid"] += 1
         title: str = item_id
         title_raw = entry.get("title")
         if isinstance(title_raw, str):
@@ -530,15 +539,6 @@ async def refresh_reading_source_items(
                 title = trimmed_title
         detail_raw = entry.get("detail_json")
         detail = detail_raw if isinstance(detail_raw, dict) else {}
-        logger.info(
-            "Reading source refresh progress: source_id=%s processed=%s/%s item_id=%s title=%s library_rel_path=%s",
-            source.source_id,
-            index,
-            total_items,
-            item_id,
-            title,
-            detail.get("library_rel_path"),
-        )
         cover_url_value = (
             entry.get("cover_url") if isinstance(entry.get("cover_url"), str) else None
         )
@@ -628,6 +628,7 @@ async def refresh_reading_source_items(
                     item.detail_json = payload_detail
                     item.cover_url = None
             changed += 1
+            summary["created"] += 1
             continue
 
         if (
@@ -684,7 +685,20 @@ async def refresh_reading_source_items(
             resources_json=resources,
         ):
             changed += 1
+            summary["updated"] += 1
+        else:
+            summary["unchanged"] += 1
 
+    logger.info(
+        "Reading source refresh items summary: source_id=%s items=%s valid=%s created=%s updated=%s unchanged=%s skipped_invalid_item_id=%s",
+        source.source_id,
+        total_items,
+        summary["valid"],
+        summary["created"],
+        summary["updated"],
+        summary["unchanged"],
+        summary["skipped_invalid_item_id"],
+    )
     logger.info(
         "Reading source refresh complete: source_id=%s changed=%s active_items=%s",
         source.source_id,
