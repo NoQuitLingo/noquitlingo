@@ -290,11 +290,27 @@ export const usePodcastDownloadManager = ({
           episode,
           desktopDirectoryPath,
           (received: number, total: number) => {
-            const progress = Math.round((received / total) * 100);
-            setDownloadState((prev) => ({
-              ...prev,
-              [episodeId]: { status: "downloading", progress },
-            }));
+            if (total <= 0) {
+              return;
+            }
+
+            const progress = Math.max(
+              0,
+              Math.min(100, Math.round((received / total) * 100)),
+            );
+            setDownloadState((prev) => {
+              const current = prev[episodeId];
+              if (
+                current?.status === "downloading" &&
+                current.progress === progress
+              ) {
+                return prev;
+              }
+              return {
+                ...prev,
+                [episodeId]: { status: "downloading", progress },
+              };
+            });
           },
           controller.signal,
         );

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -111,6 +111,34 @@ describe("PodcastDownloadsView", () => {
     expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
     expect(screen.getByText("Downloading")).toBeInTheDocument();
     expect(screen.getByText("64%")).toBeInTheDocument();
+  });
+
+  it("does not refetch metadata when only download progress changes", async () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
+    expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1);
+
+    const previousContext = mocks.usePodcast();
+    mocks.usePodcast.mockReturnValue({
+      ...previousContext,
+      downloadState: {
+        42: { status: "downloading", progress: 65 },
+      },
+    });
+
+    rerender(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("65%")).toBeInTheDocument();
+    await waitFor(() => expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1));
   });
 
   it("uses an inline status description instead of a summary card", async () => {

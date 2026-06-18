@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  downloadEpisodeForRuntime: vi.fn(),
+  loadOfflineEpisodeIds: vi.fn(async () => []),
+  getStorageEstimate: vi.fn(async () => ({
+    used: 0,
+    quota: 0,
+    usedMB: "0",
+    quotaMB: "0",
+  })),
+}));
+
+vi.mock("../../utils/offline", () => ({
+  getStorageEstimate: mocks.getStorageEstimate,
+}));
+
+vi.mock("../../utils/podcastOfflineStorage", () => ({
+  clearOfflineForRuntime: vi.fn(async () => true),
+  downloadEpisodeForRuntime: mocks.downloadEpisodeForRuntime,
+  loadOfflineEpisodeIds: mocks.loadOfflineEpisodeIds,
+  removeOfflineEpisodeForRuntime: vi.fn(async () => true),
+}));
+
+vi.mock("../../utils/podcastOfflineScope", () => ({
+  getPodcastOfflineScope: () => ({ scopeHash: "scope" }),
+}));
+
+vi.mock("../../utils/desktopBridge", () => ({
+  getDesktopSystemPath: vi.fn(async () => "D:/Downloads"),
+  listDesktopTasks: vi.fn(async () => []),
+  removeDesktopTask: vi.fn(async () => undefined),
+  upsertDesktopTask: vi.fn(async () => undefined),
+}));
+
+import { usePodcastDownloadManager } from "./usePodcastDownloadManager";
+
+describe("usePodcastDownloadManager", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.loadOfflineEpisodeIds.mockResolvedValue([]);
+  });
+
+  it("keeps duplicate and indeterminate progress updates stable", async () => {
+    let onProgress: ((received: number, total: number) => void) | undefined;
+    let finishDownload: (() => void) | undefined;
+
+    mocks.downloadEpisodeForRuntime.mockImplementation(
+      async (_desktopRuntime, _episode, _directory, progressCallback) => {
+        onProgress = progressCallback;
+        await new Promise<void>((resolve) => {
+          finishDownload = resolve;
+        });
+      },
+    );
+
+    const renderedProgress: Array<number | undefined> = [];
+    const { result } = renderHook(() => {
+      const value = usePodcastDownloadManager({
+        desktopRuntime: false,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      });
+      renderedProgress.push(value.downloadState[42]?.progress);
+      return value;
+    });
+
+    void act(() => {
+      void result.current.startDownload({
+        id: 42,
+        title: "Episode",
+        audio_url: "https://cdn.example/episode.mp3",
+      });
+    });
+
+    await waitFor(() => expect(onProgress).toBeDefined());
+    await waitFor(() => expect(result.current.downloadState[42]?.progress).toBe(0));
+
+    act(() => onProgress?.(1, 0));
+    expect(result.current.downloadState[42]?.progress).toBe(0);
+
+    act(() => onProgress?.(1, 100));
+    await waitFor(() => expect(result.current.downloadState[42]?.progress).toBe(1));
+
+    act(() => onProgress?.(1, 100));
+    expect(result.current.downloadState[42]?.progress).toBe(1);
+    expect(renderedProgress).not.toContain(Infinity);
+
+    act(() => finishDownload?.());
+    await waitFor(() => expect(result.current.downloadState[42]).toBeUndefined());
+  });
+});

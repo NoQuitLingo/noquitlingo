@@ -5,6 +5,8 @@ import type {
   OpenDirectoryDialogRequest,
   OpenFileDialogRequest,
   PickFileDialogRequest,
+  CancelPodcastEpisodeDownloadToPathRequest,
+  DownloadPodcastEpisodeToPathRequest,
   SaveFileDialogRequest,
   SaveFileToPathRequest,
   WriteTextFileRequest,
@@ -134,6 +136,84 @@ export function sanitizeSaveFileToPathRequest(
     fileName,
     dataBase64,
   };
+}
+
+function sanitizeTransferId(raw: unknown): string {
+  const transferId = typeof raw === "string" ? raw.trim() : "";
+  return /^[A-Za-z0-9_-]{1,120}$/.test(transferId) ? transferId : "";
+}
+
+function sanitizeDownloadHeaders(
+  raw: unknown,
+): Record<string, string> | undefined {
+  if (!isRecord(raw)) {
+    return undefined;
+  }
+
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== "string") {
+      continue;
+    }
+    const headerName = key.trim();
+    const headerValue = value.trim();
+    if (
+      !headerName ||
+      !headerValue ||
+      /[\r\n]/.test(headerName + headerValue)
+    ) {
+      continue;
+    }
+    headers[headerName] = headerValue;
+  }
+
+  return Object.keys(headers).length > 0 ? headers : undefined;
+}
+
+export function sanitizeDownloadPodcastEpisodeToPathRequest(
+  raw: unknown,
+): DownloadPodcastEpisodeToPathRequest | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const transferId = sanitizeTransferId(raw.transferId);
+  const url = typeof raw.url === "string" ? raw.url.trim() : "";
+  const directoryPath =
+    typeof raw.directoryPath === "string" ? raw.directoryPath.trim() : "";
+  const fileName = typeof raw.fileName === "string" ? raw.fileName.trim() : "";
+
+  if (!transferId || !url || !directoryPath || !fileName) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  return {
+    transferId,
+    url,
+    directoryPath,
+    fileName,
+    headers: sanitizeDownloadHeaders(raw.headers),
+  };
+}
+
+export function sanitizeCancelPodcastEpisodeDownloadToPathRequest(
+  raw: unknown,
+): CancelPodcastEpisodeDownloadToPathRequest | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const transferId = sanitizeTransferId(raw.transferId);
+  return transferId ? { transferId } : null;
 }
 
 export function sanitizeWriteTextFileRequest(

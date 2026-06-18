@@ -12,6 +12,9 @@ export const IPC_CHANNELS = {
   pickFileFromDialog: "desktop:pick-file-from-dialog",
   saveFileToDialog: "desktop:save-file-to-dialog",
   saveFileToPath: "desktop:save-file-to-path",
+  downloadPodcastEpisodeToPath: "desktop:podcast-download-to-path",
+  cancelPodcastEpisodeDownloadToPath: "desktop:podcast-download-cancel",
+  podcastDownloadProgress: "desktop:podcast-download-progress",
   getSettingsSnapshot: "desktop:get-settings-snapshot",
   saveSettingsSnapshot: "desktop:save-settings-snapshot",
   exportDiagnosticsBundle: "desktop:export-diagnostics-bundle",
@@ -142,6 +145,24 @@ export type SaveFileToPathRequest = {
   dataBase64: string;
 };
 
+export type DownloadPodcastEpisodeToPathRequest = {
+  transferId: string;
+  url: string;
+  directoryPath: string;
+  fileName: string;
+  headers?: Record<string, string>;
+};
+
+export type CancelPodcastEpisodeDownloadToPathRequest = {
+  transferId: string;
+};
+
+export type PodcastDownloadProgressPayload = {
+  transferId: string;
+  received: number;
+  total: number;
+};
+
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
@@ -193,6 +214,13 @@ export type LumoraDesktopApi = {
   saveFileToPath: (
     request: SaveFileToPathRequest,
   ) => Promise<SaveFileToPathResult>;
+  downloadPodcastEpisodeToPath: (
+    request: DownloadPodcastEpisodeToPathRequest,
+    onProgress?: (payload: PodcastDownloadProgressPayload) => void,
+  ) => Promise<SaveFileToPathResult>;
+  cancelPodcastEpisodeDownloadToPath: (
+    request: CancelPodcastEpisodeDownloadToPathRequest,
+  ) => Promise<boolean>;
   getSettingsSnapshot: () => Promise<Record<string, unknown> | null>;
   saveSettingsSnapshot: (settings: Record<string, unknown>) => Promise<boolean>;
   exportDiagnosticsBundle: () => Promise<string | null>;

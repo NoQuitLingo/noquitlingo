@@ -281,6 +281,10 @@ export function activateAccountById(
   return origin;
 }
 
+export function getAuthBaseUrl(): string {
+  return authService.getBaseUrl();
+}
+
 export function removeAccountById(
   accountId: string,
   storage?: StorageLike,

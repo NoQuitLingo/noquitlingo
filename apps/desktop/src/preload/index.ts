@@ -15,6 +15,9 @@ import type {
   SaveFileDialogRequest,
   SaveFileToPathResult,
   SaveFileToPathRequest,
+  DownloadPodcastEpisodeToPathRequest,
+  CancelPodcastEpisodeDownloadToPathRequest,
+  PodcastDownloadProgressPayload,
   WriteTextFileRequest,
   LumoraDesktopApi,
 } from "../shared/ipc";
@@ -97,6 +100,53 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       } satisfies SaveFileToPathResult;
     }
     return result as SaveFileToPathResult;
+  },
+  downloadPodcastEpisodeToPath: async (
+    request: DownloadPodcastEpisodeToPathRequest,
+    onProgress?: (payload: PodcastDownloadProgressPayload) => void,
+  ) => {
+    const progressHandler = (
+      _event: Electron.IpcRendererEvent,
+      payload: unknown,
+    ) => {
+      if (!onProgress || !payload || typeof payload !== "object") {
+        return;
+      }
+      const progress = payload as PodcastDownloadProgressPayload;
+      if (progress.transferId === request.transferId) {
+        onProgress(progress);
+      }
+    };
+
+    ipcRenderer.on(IPC_CHANNELS.podcastDownloadProgress, progressHandler);
+    try {
+      const result = await ipcRenderer.invoke(
+        IPC_CHANNELS.downloadPodcastEpisodeToPath,
+        request,
+      );
+      if (!result || typeof result !== "object") {
+        return {
+          ok: false,
+          errorCode: "write_failed",
+          errorMessage: "Unknown response from desktop runtime.",
+        } satisfies SaveFileToPathResult;
+      }
+      return result as SaveFileToPathResult;
+    } finally {
+      ipcRenderer.removeListener(
+        IPC_CHANNELS.podcastDownloadProgress,
+        progressHandler,
+      );
+    }
+  },
+  cancelPodcastEpisodeDownloadToPath: async (
+    request: CancelPodcastEpisodeDownloadToPathRequest,
+  ) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.cancelPodcastEpisodeDownloadToPath,
+      request,
+    );
+    return Boolean(result);
   },
   getSettingsSnapshot: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.getSettingsSnapshot);

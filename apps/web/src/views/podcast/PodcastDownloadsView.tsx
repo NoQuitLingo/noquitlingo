@@ -194,10 +194,17 @@ export default function PodcastDownloadsView() {
       return next;
     });
   }, []);
-  const downloadStateCount = useMemo(
-    () => Object.keys(downloadState).length,
-    [downloadState],
-  );
+  const episodeMetadataIdsKey = useMemo(() => {
+    const offlineIds = Array.from(offlineEpisodes);
+    const downloadingIds = Object.entries(downloadState)
+      .filter(
+        ([_, state]) =>
+          state.status === "downloading" || state.status === "error",
+      )
+      .map(([id]) => Number(id));
+
+    return [...new Set([...offlineIds, ...downloadingIds])].join(",");
+  }, [offlineEpisodes, downloadState]);
   const transcriptHintEpisodeId = useMemo(
     () =>
       episodes.find(
@@ -246,17 +253,9 @@ export default function PodcastDownloadsView() {
 
   // Load offline episodes
   const loadEpisodes = useCallback(async () => {
-    // Collect IDs: both completed (offlineEpisodes) and currently downloading (downloadState)
-    const offlineIds = Array.from(offlineEpisodes);
-    const downloadingIds = Object.entries(downloadState)
-      .filter(
-        ([_, state]) =>
-          state.status === "downloading" || state.status === "error",
-      )
-      .map(([id]) => Number(id));
-
-    // Merge unique IDs
-    const allIds = [...new Set([...offlineIds, ...downloadingIds])];
+    const allIds = episodeMetadataIdsKey
+      ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
+      : [];
 
     if (allIds.length === 0) {
       setEpisodes([]);
@@ -290,24 +289,12 @@ export default function PodcastDownloadsView() {
     } finally {
       setLoading(false);
     }
-  }, [offlineEpisodes, downloadState]);
+  }, [episodeMetadataIdsKey]);
 
   useEffect(() => {
-    // Only trigger full reload if the SET of IDs changes, not on every progress update
-    // We handle progress updates via the downloadState object directly in render
-
-    // This effect might be too aggressive if triggered on every downloadState change (progress)
-    // Ideally we only reload if a NEW episode starts downloading or finishes (and wasn't in list)
-
-    // Simplification: Load once on mount, and then rely on context updates?
-    // No, we need the episode METADATA (title, image) which isn't in context.
-
-    // Optimization: Debounce or check if IDs actually changed?
-    // For now, let's trust that users don't have 100s of active downloads.
-    // We can optimize by only fetching NEW ids.
-
+    // Metadata reloads only when the ordered episode ID set changes; progress renders from downloadState.
     void loadEpisodes();
-  }, [offlineEpisodes.size, downloadStateCount, loadEpisodes]); // Only reload when counts change
+  }, [loadEpisodes]);
 
   useEffect(() => {
     void loadFavoriteIds();

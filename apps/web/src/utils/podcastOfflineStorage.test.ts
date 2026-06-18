@@ -15,6 +15,11 @@ const {
   downloadEpisodeMock,
   authFetchMock,
   saveBlobToDesktopPathMock,
+  downloadPodcastEpisodeToDesktopPathMock,
+  getAccessTokenMock,
+  isTokenExpiredMock,
+  refreshAccessTokenMock,
+  getAuthBaseUrlMock,
   statDesktopPathMock,
   setDesktopExportedAudioPathMock,
   getValidatedDesktopExportedAudioPathMock,
@@ -27,6 +32,11 @@ const {
   downloadEpisodeMock: vi.fn(),
   authFetchMock: vi.fn(),
   saveBlobToDesktopPathMock: vi.fn(),
+  downloadPodcastEpisodeToDesktopPathMock: vi.fn(),
+  getAccessTokenMock: vi.fn(async () => "access-token"),
+  isTokenExpiredMock: vi.fn(async () => false),
+  refreshAccessTokenMock: vi.fn(async () => undefined),
+  getAuthBaseUrlMock: vi.fn(() => "https://backend.example"),
   statDesktopPathMock: vi.fn(),
   setDesktopExportedAudioPathMock: vi.fn(),
   getValidatedDesktopExportedAudioPathMock: vi.fn(),
@@ -45,6 +55,10 @@ const {
 
 vi.mock("../api/auth", () => ({
   authFetch: authFetchMock,
+  getAccessToken: getAccessTokenMock,
+  isTokenExpired: isTokenExpiredMock,
+  refreshAccessToken: refreshAccessTokenMock,
+  getAuthBaseUrl: getAuthBaseUrlMock,
 }));
 
 vi.mock("../api/podcast", () => ({
@@ -53,6 +67,7 @@ vi.mock("../api/podcast", () => ({
 
 vi.mock("./desktopBridge", () => ({
   saveBlobToDesktopPath: saveBlobToDesktopPathMock,
+  downloadPodcastEpisodeToDesktopPath: downloadPodcastEpisodeToDesktopPathMock,
   statDesktopPath: statDesktopPathMock,
   deleteDesktopPath: vi.fn(),
 }));
@@ -127,6 +142,19 @@ describe("downloadEpisodeForRuntime", () => {
       ok: true,
       savedPath: "D:/Downloads/podcasts/ep.mp3",
     });
+    downloadPodcastEpisodeToDesktopPathMock.mockImplementation(
+      async (
+        _request: unknown,
+        onProgress?: (received: number, total: number) => void,
+      ) => {
+        onProgress?.(2, 5);
+        onProgress?.(5, 5);
+        return {
+          ok: true,
+          savedPath: "D:/Downloads/podcasts/ep.mp3",
+        };
+      },
+    );
     statDesktopPathMock.mockResolvedValue({
       exists: true,
       isDirectory: false,
@@ -298,6 +326,20 @@ describe("downloadEpisodeForRuntime", () => {
 
     expect(onProgress).toHaveBeenCalledWith(2, 5);
     expect(onProgress).toHaveBeenCalledWith(5, 5);
-    expect(saveBlobToDesktopPathMock).toHaveBeenCalledTimes(1);
+    expect(authFetchMock).not.toHaveBeenCalled();
+    expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledTimes(1);
+    expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        directoryPath: "D:/Downloads/podcasts",
+        fileName: "30002_Streaming Episode.mp3",
+        url: "https://backend.example/api/podcast/episode/30002/download",
+        headers: {
+          Authorization: "Bearer access-token",
+        },
+      }),
+      onProgress,
+      undefined,
+    );
+    expect(saveBlobToDesktopPathMock).not.toHaveBeenCalled();
   });
 });

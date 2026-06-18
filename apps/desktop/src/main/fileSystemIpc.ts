@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import {
   mkdir as mkdirAsync,
+  open as openAsync,
   readdir as readdirAsync,
   readFile as readFileAsync,
   stat as statAsync,
@@ -26,6 +27,8 @@ import { basename, dirname, join } from "node:path";
 import { IPC_CHANNELS, type SaveFileToPathResult } from "../shared/ipc";
 import {
   resolveUniqueFilePath,
+  sanitizeCancelPodcastEpisodeDownloadToPathRequest,
+  sanitizeDownloadPodcastEpisodeToPathRequest,
   sanitizeOpenDirectoryDialogRequest,
   sanitizeOpenFileDialogRequest,
   sanitizePickFileDialogRequest,
@@ -75,6 +78,8 @@ export function registerFileSystemIpcHandlers({
   isDesktopPathAllowed,
   logDesktop,
 }: RegisterFileSystemIpcHandlersOptions): void {
+  const activePodcastDownloads = new Map<string, AbortController>();
+
   ipcMain.handle(
     IPC_CHANNELS.openFileDialog,
     async (_event, rawRequest: unknown) => {
@@ -274,6 +279,154 @@ export function registerFileSystemIpcHandlers({
           errorMessage: message,
         } satisfies SaveFileToPathResult;
       }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.downloadPodcastEpisodeToPath,
+    async (_event, rawRequest: unknown) => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.downloadPodcastEpisodeToPath);
+      const request = sanitizeDownloadPodcastEpisodeToPathRequest(rawRequest);
+      if (!request) {
+        return {
+          ok: false,
+          errorCode: "invalid_request",
+          errorMessage: "Invalid podcast download request payload.",
+        } satisfies SaveFileToPathResult;
+      }
+
+      let tempPath: string | null = null;
+      const controller = new AbortController();
+      activePodcastDownloads.set(request.transferId, controller);
+
+      try {
+        if (!isDesktopPathAllowed(request.directoryPath)) {
+          return {
+            ok: false,
+            errorCode: "invalid_request",
+            errorMessage: "Directory path is outside allowed desktop roots.",
+          } satisfies SaveFileToPathResult;
+        }
+
+        mkdirSync(request.directoryPath, { recursive: true });
+
+        const targetPath = resolveUniqueFilePath(
+          request.directoryPath,
+          request.fileName,
+        );
+        tempPath = [`${targetPath}.tmp`, request.transferId, String(Date.now())]
+          .join("-");
+
+        const response = await fetch(request.url, {
+          headers: request.headers,
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error(`Download failed (${response.status})`);
+        }
+        if (!response.body) {
+          throw new Error("Download response did not include a readable body.");
+        }
+
+        const contentLengthHeader = response.headers.get("content-length");
+        const total = contentLengthHeader
+          ? Number.parseInt(contentLengthHeader, 10)
+          : 0;
+        let received = 0;
+        let lastProgressSentAt = 0;
+        let lastProgressPercent = -1;
+
+        const sendProgress = (force = false): void => {
+          const now = Date.now();
+          const progressTotal = total > 0 ? total : received;
+          const progressPercent = progressTotal > 0
+            ? Math.round((received / progressTotal) * 100)
+            : 0;
+          if (
+            !force &&
+            progressPercent === lastProgressPercent &&
+            now - lastProgressSentAt < 250
+          ) {
+            return;
+          }
+
+          lastProgressSentAt = now;
+          lastProgressPercent = progressPercent;
+          _event.sender.send(IPC_CHANNELS.podcastDownloadProgress, {
+            transferId: request.transferId,
+            received,
+            total: progressTotal,
+          });
+        };
+
+        const reader = response.body.getReader();
+        const fileHandle = await openAsync(tempPath, "w");
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+              break;
+            }
+            if (!value || value.byteLength === 0) {
+              continue;
+            }
+
+            await fileHandle.write(value);
+            received += value.byteLength;
+            sendProgress();
+          }
+        } finally {
+          await fileHandle.close().catch(() => undefined);
+        }
+
+        sendProgress(true);
+
+        renameSync(tempPath, targetPath);
+        tempPath = null;
+
+        return {
+          ok: true,
+          savedPath: targetPath,
+        } satisfies SaveFileToPathResult;
+      } catch (error) {
+        if (tempPath && existsSync(tempPath)) {
+          await unlinkAsync(tempPath).catch(() => undefined);
+        }
+
+        const message = error instanceof Error ? error.message : String(error);
+        logDesktop(`Failed to download podcast episode to path: ${message}`);
+        return {
+          ok: false,
+          errorCode: "write_failed",
+          errorMessage: message,
+        } satisfies SaveFileToPathResult;
+      } finally {
+        activePodcastDownloads.delete(request.transferId);
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.cancelPodcastEpisodeDownloadToPath,
+    (_event, rawRequest: unknown) => {
+      assertTrustedIpcSender(
+        _event,
+        IPC_CHANNELS.cancelPodcastEpisodeDownloadToPath,
+      );
+      const request = sanitizeCancelPodcastEpisodeDownloadToPathRequest(
+        rawRequest,
+      );
+      if (!request) {
+        return false;
+      }
+
+      const activeDownload = activePodcastDownloads.get(request.transferId);
+      if (!activeDownload) {
+        return false;
+      }
+
+      activeDownload.abort();
+      return true;
     },
   );
 

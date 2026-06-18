@@ -1,6 +1,11 @@
-import { authFetch } from "../api/auth";
 import {
-  cacheAudioBlob,
+  authFetch,
+  getAccessToken,
+  getAuthBaseUrl,
+  isTokenExpired,
+  refreshAccessToken,
+} from "../api/auth";
+import {
   clearPodcastCache,
   downloadEpisodeForOffline,
   getOfflineEpisodeIds,
@@ -8,7 +13,7 @@ import {
 } from "./offline";
 import {
   deleteDesktopPath,
-  saveBlobToDesktopPath,
+  downloadPodcastEpisodeToDesktopPath,
   statDesktopPath,
   type SaveFileToPathResult,
 } from "./desktopBridge";
@@ -133,59 +138,39 @@ async function removeDesktopRecordsMismatchingCurrentBackend(): Promise<boolean>
   return removed;
 }
 
-async function downloadDesktopEpisodeBlob(
-  episodeId: number,
-  signal?: AbortSignal,
-  onProgress?: ProgressCallback,
-): Promise<Blob> {
-  const response = await authFetch(
-    `/api/podcast/episode/${episodeId}/download`,
-    {
-      signal: signal || undefined,
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Download failed (${response.status})`);
+function createDesktopDownloadTransferId(episodeId: number): string {
+  const randomId =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `podcast-${episodeId}-${randomId}`.replace(/[^A-Za-z0-9_-]/g, "-");
+}
+
+function resolveDesktopDownloadUrl(path: string): string {
+  const baseUrl = getAuthBaseUrl().trim().replace(/\/+$/g, "");
+  if (baseUrl) {
+    return `${baseUrl}${path}`;
   }
 
-  const contentType = response.headers.get("content-type") || "audio/mpeg";
-  const contentLengthHeader = response.headers.get("content-length");
-  const totalSize = contentLengthHeader
-    ? Number.parseInt(contentLengthHeader, 10)
-    : 0;
-
-  if (!response.body) {
-    if (onProgress) onProgress(1, 100);
-    const blob = await response.blob();
-    if (onProgress) onProgress(100, 100);
-    return blob;
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}${path}`;
   }
 
-  const reader = response.body.getReader();
-  const chunks: BlobPart[] = [];
-  let received = 0;
+  return path;
+}
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    if (!value) {
-      continue;
-    }
-
-    chunks.push(value.slice());
-    received += value.byteLength;
-    if (totalSize > 0) {
-      onProgress?.(received, totalSize);
+async function getDesktopDownloadHeaders(): Promise<Record<string, string>> {
+  let token = await getAccessToken();
+  if (token && (await isTokenExpired())) {
+    try {
+      await refreshAccessToken();
+      token = await getAccessToken();
+    } catch {
+      token = null;
     }
   }
 
-  if (totalSize <= 0) {
-    onProgress?.(100, 100);
-  }
-
-  return new Blob(chunks, { type: contentType });
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function withEpisodeLock<T>(
@@ -310,24 +295,17 @@ export async function downloadEpisodeForRuntime(
       return;
     }
 
-    const blob = await downloadDesktopEpisodeBlob(
-      episode.id,
-      signal,
+    const downloadPath = `/api/podcast/episode/${episode.id}/download`;
+    const result: SaveFileToPathResult = await downloadPodcastEpisodeToDesktopPath(
+      {
+        transferId: createDesktopDownloadTransferId(episode.id),
+        url: resolveDesktopDownloadUrl(downloadPath),
+        directoryPath: desktopDirectoryPath,
+        fileName,
+        headers: await getDesktopDownloadHeaders(),
+      },
       onProgress,
-    );
-
-    const cacheKeys = [
-      episode.audio_url,
-      `/api/podcast/episode/${episode.id}/download`,
-    ];
-    for (const key of cacheKeys) {
-      await cacheAudioBlob(key, blob, blob.type || "audio/mpeg");
-    }
-
-    const result: SaveFileToPathResult = await saveBlobToDesktopPath(
-      desktopDirectoryPath,
-      fileName,
-      blob,
+      signal,
     );
 
     if (!result.ok || !result.savedPath) {

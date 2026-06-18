@@ -137,6 +137,23 @@ export type DesktopApi = {
     fileName: string;
     dataBase64: string;
   }) => Promise<SaveFileToPathResult>;
+  downloadPodcastEpisodeToPath?: (
+    request: {
+      transferId: string;
+      url: string;
+      directoryPath: string;
+      fileName: string;
+      headers?: Record<string, string>;
+    },
+    onProgress?: (payload: {
+      transferId: string;
+      received: number;
+      total: number;
+    }) => void,
+  ) => Promise<SaveFileToPathResult>;
+  cancelPodcastEpisodeDownloadToPath?: (request: {
+    transferId: string;
+  }) => Promise<boolean>;
   readTextFile?: (filePath: string) => Promise<string | null>;
   readBinaryFile?: (
     filePath: string,
@@ -350,6 +367,61 @@ export async function saveBlobToDesktopPath(
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const dataBase64 = bytesToBase64(bytes);
   return desktopApi.saveFileToPath({ directoryPath, fileName, dataBase64 });
+}
+
+export async function downloadPodcastEpisodeToDesktopPath(
+  request: {
+    transferId: string;
+    url: string;
+    directoryPath: string;
+    fileName: string;
+    headers?: Record<string, string>;
+  },
+  onProgress?: (received: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<SaveFileToPathResult> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.downloadPodcastEpisodeToPath) {
+    return {
+      ok: false,
+      errorCode: "write_failed",
+      errorMessage: "Desktop runtime unavailable.",
+    };
+  }
+
+  const abortDownload = () => {
+    void desktopApi.cancelPodcastEpisodeDownloadToPath?.({
+      transferId: request.transferId,
+    });
+  };
+
+  if (signal?.aborted) {
+    abortDownload();
+    return {
+      ok: false,
+      errorCode: "write_failed",
+      errorMessage: "Download aborted.",
+    };
+  }
+
+  signal?.addEventListener("abort", abortDownload, { once: true });
+  try {
+    return await desktopApi.downloadPodcastEpisodeToPath(request, (payload) => {
+      onProgress?.(payload.received, payload.total);
+    });
+  } finally {
+    signal?.removeEventListener("abort", abortDownload);
+  }
+}
+
+export async function cancelPodcastEpisodeDownloadToDesktopPath(
+  transferId: string,
+): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.cancelPodcastEpisodeDownloadToPath) {
+    return false;
+  }
+  return desktopApi.cancelPodcastEpisodeDownloadToPath({ transferId });
 }
 
 export async function readDesktopTextFile(
