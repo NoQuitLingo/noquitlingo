@@ -72,6 +72,16 @@ def test_llm_init_with_minimax_provider():
         )
 
 
+def test_primary_kwargs_disable_deepseek_v4_thinking_by_default():
+    service = LLMService()
+    service.provider = "deepseek"
+    service.model_name = "deepseek-v4-flash"
+
+    kwargs = service._build_primary_completion_kwargs()
+
+    assert kwargs["extra_body"]["thinking"] == {"type": "disabled"}
+
+
 @pytest.mark.asyncio
 async def test_chat_complete_async_success():
     service = LLMService()
@@ -117,3 +127,45 @@ async def test_polish_text():
         assert messages[0]["role"] == "system"
         assert messages[1]["content"] == "ctx"
         assert messages[2]["content"] == "Bad grammar"
+
+
+@pytest.mark.asyncio
+async def test_create_primary_json_completion_uses_named_tool_call():
+    service = LLMService()
+    service.provider = "deepseek"
+    service.model_name = "deepseek-v4-flash"
+    mock_client = AsyncMock()
+    mock_tool_call = MagicMock()
+    mock_tool_call.function.arguments = '{"answer":"ok"}'
+    mock_completion = MagicMock()
+    mock_completion.choices = [
+        MagicMock(message=MagicMock(content=None, tool_calls=[mock_tool_call]))
+    ]
+    mock_client.chat.completions.create.return_value = mock_completion
+    service.async_client = mock_client
+
+    result = await service.create_primary_json_completion(
+        messages=[{"role": "user", "content": "Return ok"}],
+        json_tool={
+            "name": "return_test_payload",
+            "description": "Return a test payload.",
+            "parameters": {
+                "type": "object",
+                "properties": {"answer": {"type": "string"}},
+                "required": ["answer"],
+                "additionalProperties": False,
+            },
+        },
+        empty_content_retries=1,
+    )
+
+    assert result == '{"answer":"ok"}'
+    mock_client.chat.completions.create.assert_called_once()
+    _, kwargs = mock_client.chat.completions.create.call_args
+    assert kwargs["model"] == "deepseek-v4-flash"
+    assert kwargs["tools"][0]["function"]["name"] == "return_test_payload"
+    assert kwargs["tool_choice"] == {
+        "type": "function",
+        "function": {"name": "return_test_payload"},
+    }
+    assert kwargs["extra_body"]["thinking"] == {"type": "disabled"}

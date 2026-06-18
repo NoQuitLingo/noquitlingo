@@ -26,6 +26,37 @@ from app.services.core.llm import llm_service
 AUTO_COLLECTION_ORIGINS = {"fallback", "llm"}
 MAX_LLM_GROUPS = 40
 
+LIBRARY_COLLECTIONS_JSON_TOOL: dict[str, Any] = {
+    "name": "return_library_collections",
+    "description": "Return user-facing collections for local library folder paths.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "collections": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "title": {"type": "string"},
+                        "folder_prefixes": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                        },
+                        "folder_keys": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                        },
+                    },
+                    "required": ["title", "folder_prefixes", "folder_keys"],
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "required": ["collections"],
+        "additionalProperties": False,
+    },
+}
+
 
 @dataclass(frozen=True)
 class LibraryCollectionSpec:
@@ -427,7 +458,15 @@ def _clean_match_rules(raw: Any) -> dict[str, list[str]]:
     rules: dict[str, list[str]] = {}
     for key in ("folder_keys", "folder_prefixes"):
         values = raw_dict.get(key)
-        cleaned = [value.strip() for value in values if isinstance(value, str) and value.strip()] if isinstance(values, list) else []
+        cleaned = (
+            [
+                value.strip()
+                for value in values
+                if isinstance(value, str) and value.strip()
+            ]
+            if isinstance(values, list)
+            else []
+        )
         if cleaned:
             rules[key] = sorted(dict.fromkeys(cleaned))
     return rules
@@ -490,6 +529,7 @@ async def _generate_llm_collection_specs(
         ],
         temperature=0,
         max_tokens=3000,
+        json_tool=LIBRARY_COLLECTIONS_JSON_TOOL,
         empty_content_retries=1,
     )
     data = json.loads(response)
@@ -519,11 +559,15 @@ def _validate_llm_groups(
         if not isinstance(title, str) or not title.strip():
             continue
         rules = _clean_match_rules(group)
-        exact_keys = [key for key in rules.get("folder_keys", []) if key in folder_key_set]
+        exact_keys = [
+            key for key in rules.get("folder_keys", []) if key in folder_key_set
+        ]
         prefixes = [
             prefix
             for prefix in rules.get("folder_prefixes", [])
-            if any(key == prefix or key.startswith(f"{prefix}/") for key in folder_key_set)
+            if any(
+                key == prefix or key.startswith(f"{prefix}/") for key in folder_key_set
+            )
         ]
         clean_rules: dict[str, list[str]] = {}
         if exact_keys:

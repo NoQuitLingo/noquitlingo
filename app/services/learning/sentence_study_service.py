@@ -11,7 +11,7 @@ import logging
 import re
 from typing import Dict, List, Optional, Any
 from cachetools import TTLCache
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, delete
@@ -45,6 +45,54 @@ CJK_TOKEN_REGEX = re.compile(
     r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\U00020000-\U0002CEAF]"
 )
 
+IMAGE_SUITABILITY_JSON_TOOL: Dict[str, Any] = {
+    "name": "return_image_suitability",
+    "description": "Return whether a word is suitable for educational image generation.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "reasoning": {"type": "string"},
+            "suitable": {"type": "boolean"},
+            "image_prompt": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        },
+        "required": ["reasoning", "suitable", "image_prompt"],
+        "additionalProperties": False,
+    },
+}
+
+COLLOCATION_JSON_TOOL: Dict[str, Any] = {
+    "name": "return_sentence_collocations",
+    "description": "Return useful English multi-word expressions for learners.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "collocations": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string"},
+                        "key_word": {"type": "string"},
+                        "start_word_idx": {"type": "integer"},
+                        "end_word_idx": {"type": "integer"},
+                        "difficulty": {"type": "integer"},
+                    },
+                    "required": [
+                        "text",
+                        "key_word",
+                        "start_word_idx",
+                        "end_word_idx",
+                        "difficulty",
+                    ],
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "required": ["collocations"],
+        "additionalProperties": False,
+    },
+}
+
 
 # =============================================================================
 # In-Memory Caches
@@ -57,7 +105,9 @@ _simplify_cache = TTLCache(maxsize=300, ttl=86400)  # 300 entries, 24h TTL
 _explain_cache = TTLCache(maxsize=500, ttl=86400)  # 500 entries, 24h TTL
 
 # Cache for article overviews (key: title hash, value: overview dict)
-_overview_cache = TTLCache(maxsize=100, ttl=3600)  # 100 entries, 1h TTL (lower: summary is time-sensitive)
+_overview_cache = TTLCache(
+    maxsize=100, ttl=3600
+)  # 100 entries, 1h TTL (lower: summary is time-sensitive)
 
 # Cache for collocation detection (key: sentence hash, value: collocations list)
 _collocation_cache = TTLCache(maxsize=300, ttl=86400)  # 300 entries, 24h TTL
@@ -327,7 +377,7 @@ class SentenceStudyService:
                 )
             )
             to_delete = int(count_result.scalar() or 0)
-            result = await db.execute(
+            await db.execute(
                 delete(ContextExplanationCache).where(
                     ContextExplanationCache.created_at < cutoff
                 )
@@ -950,8 +1000,6 @@ class SentenceStudyService:
         Non-streaming version of word explanation for mobile/React Native.
         Returns complete explanation text.
         """
-        import json
-
         resolved_style = self._resolve_explain_style(style)
         model_signature = self._get_model_signature()
         prompt_version = EXPLAIN_PROMPT_VERSION
@@ -976,7 +1024,7 @@ class SentenceStudyService:
                 logger.info(f"[explain_word_sync] DB cache hit for {cache_key}")
                 return db_cached
 
-        logger.info(f"[explain_word_sync] Cache miss, calling LLM...")
+        logger.info("[explain_word_sync] Cache miss, calling LLM...")
 
         context = self._build_sentence_context(
             sentence=sentence,
@@ -1041,6 +1089,7 @@ class SentenceStudyService:
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=200,  # Increased for longer prompts
                 temperature=0.1,
+                json_tool=IMAGE_SUITABILITY_JSON_TOOL,
                 empty_content_retries=1,
             )
             if not content:
@@ -1053,7 +1102,7 @@ class SentenceStudyService:
                     f"[Image Detection] word='{word}', reasoning={result.get('reasoning')}, suitable={result.get('suitable')}, prompt={result.get('image_prompt')[:80] if result.get('image_prompt') else 'N/A'}..."
                 )
                 return result
-            except:
+            except json.JSONDecodeError:
                 logger.warning(
                     f"[Image Detection] Failed to parse JSON: {content[:200]}"
                 )
@@ -1362,6 +1411,7 @@ class SentenceStudyService:
                     model=self.llm.model_name,
                     max_tokens=max_tokens,
                     temperature=0.1,
+                    json_tool=COLLOCATION_JSON_TOOL,
                     empty_content_retries=1,
                 )
 

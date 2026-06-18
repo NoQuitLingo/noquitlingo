@@ -10,8 +10,11 @@ from app.services.learning.practice_ai_service import PracticeAIService
 async def test_recommendation_uses_llm_json(monkeypatch):
     service = PracticeAIService()
 
-    async def fake_complete(*, messages, max_tokens=None, temperature=None):
+    async def fake_complete(
+        *, messages, max_tokens=None, temperature=None, json_tool=None
+    ):
         assert "Do not act as a translator" in messages[0]["content"]
+        assert json_tool["name"] == "return_practice_recommendation"
         return json.dumps(
             {
                 "goal": "Practice one sentence about today",
@@ -136,3 +139,33 @@ async def test_memory_extraction_falls_back_to_empty_list(monkeypatch):
     result = await service.extract_memory_candidates({"steps": []})
 
     assert result == []
+
+
+@pytest.mark.asyncio
+async def test_memory_extraction_accepts_tool_items_wrapper(monkeypatch):
+    service = PracticeAIService()
+
+    async def fake_complete(**_kwargs):
+        return json.dumps(
+            {
+                "items": [
+                    {
+                        "kind": "tense_pattern",
+                        "content": "Practice past tense narration.",
+                        "confidence": 0.8,
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(service, "_complete_json", fake_complete)
+
+    result = await service.extract_memory_candidates({"steps": []})
+
+    assert result == [
+        {
+            "kind": "tense_pattern",
+            "content": "Practice past tense narration.",
+            "confidence": 0.8,
+        }
+    ]

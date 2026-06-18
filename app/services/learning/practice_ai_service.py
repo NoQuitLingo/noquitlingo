@@ -26,6 +26,104 @@ Return strict JSON only.
 """.strip()
 
 
+def _json_object_tool(
+    name: str, description: str, properties: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "name": name,
+        "description": description,
+        "parameters": {
+            "type": "object",
+            "properties": properties,
+            "required": list(properties.keys()),
+            "additionalProperties": False,
+        },
+    }
+
+
+NULLABLE_STRING_SCHEMA = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+
+PRACTICE_RECOMMENDATION_JSON_TOOL = _json_object_tool(
+    "return_practice_recommendation",
+    "Return a practice task recommendation.",
+    {
+        "goal": {"type": "string"},
+        "why_this_task": {"type": "string"},
+        "starter_prompt": {"type": "string"},
+        "expected_user_action": {"type": "string"},
+        "difficulty": {"type": "string", "enum": ["easy", "core", "stretch"]},
+        "feedback_style": {"type": "string"},
+        "next_step_policy": {"type": "string"},
+    },
+)
+
+PRACTICE_TURN_JSON_TOOL = _json_object_tool(
+    "return_practice_turn_decision",
+    "Return the next practice conversation turn decision.",
+    {
+        "assistant_message": {"type": "string"},
+        "next_action": {"type": "string"},
+        "context_used": {"type": "array", "items": {"type": "string"}},
+        "loop_state": {"type": "object"},
+        "suggested_memory_candidates": {
+            "type": "array",
+            "items": {"type": "object"},
+        },
+        "session_summary": NULLABLE_STRING_SCHEMA,
+    },
+)
+
+PRACTICE_FEEDBACK_JSON_TOOL = _json_object_tool(
+    "return_practice_feedback",
+    "Return concise feedback for one learner answer.",
+    {
+        "positive_note": {"type": "string"},
+        "one_priority_fix": {"type": "string"},
+        "natural_version": {"type": "string"},
+        "revision_prompt": {"type": "string"},
+        "optional_deep_dive": NULLABLE_STRING_SCHEMA,
+        "suggested_memory_candidates": {
+            "type": "array",
+            "items": {"type": "object"},
+        },
+    },
+)
+
+PRACTICE_SESSION_SUMMARY_JSON_TOOL = _json_object_tool(
+    "return_practice_session_summary",
+    "Return a summary of the completed practice session.",
+    {
+        "session_summary": {"type": "string"},
+        "skills_practiced": {"type": "array", "items": {"type": "string"}},
+        "usable_expressions": {"type": "array", "items": {"type": "string"}},
+        "suggested_review_points": {
+            "type": "array",
+            "items": {"type": "object"},
+        },
+        "next_recommendation": NULLABLE_STRING_SCHEMA,
+        "memory_candidates": {"type": "array", "items": {"type": "object"}},
+    },
+)
+
+PRACTICE_MEMORY_CANDIDATES_JSON_TOOL = _json_object_tool(
+    "return_practice_memory_candidates",
+    "Return reusable future recommendation memories.",
+    {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string"},
+                    "content": {"type": "string"},
+                    "confidence": {"type": "number"},
+                },
+            },
+        }
+    },
+)
+
+
 class PracticeAIService:
     async def _complete_json(
         self,
@@ -33,11 +131,13 @@ class PracticeAIService:
         messages: list[dict[str, str]],
         max_tokens: int | None = None,
         temperature: float | None = None,
+        json_tool: dict[str, Any] | None = None,
     ) -> str:
         return await llm_service.create_primary_json_completion(
             messages=messages,
             max_tokens=max_tokens,
             temperature=temperature,
+            json_tool=json_tool,
             empty_content_retries=1,
         )
 
@@ -65,10 +165,14 @@ class PracticeAIService:
             content = await self._complete_json(
                 messages=[
                     {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
-                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                    {
+                        "role": "user",
+                        "content": json.dumps(payload, ensure_ascii=False),
+                    },
                 ],
                 max_tokens=800,
                 temperature=0.4,
+                json_tool=PRACTICE_RECOMMENDATION_JSON_TOOL,
             )
             return PracticeRecommendation.model_validate_json(content)
         except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
@@ -115,10 +219,14 @@ class PracticeAIService:
             content = await self._complete_json(
                 messages=[
                     {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
-                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                    {
+                        "role": "user",
+                        "content": json.dumps(payload, ensure_ascii=False),
+                    },
                 ],
                 max_tokens=1000,
                 temperature=0.45,
+                json_tool=PRACTICE_TURN_JSON_TOOL,
             )
             return PracticeTurnDecision.model_validate_json(content)
         except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
@@ -158,10 +266,14 @@ class PracticeAIService:
             content = await self._complete_json(
                 messages=[
                     {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
-                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                    {
+                        "role": "user",
+                        "content": json.dumps(payload, ensure_ascii=False),
+                    },
                 ],
                 max_tokens=1000,
                 temperature=0.3,
+                json_tool=PRACTICE_FEEDBACK_JSON_TOOL,
             )
             return PracticeAIFeedback.model_validate_json(content)
         except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
@@ -193,10 +305,14 @@ class PracticeAIService:
             content = await self._complete_json(
                 messages=[
                     {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
-                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                    {
+                        "role": "user",
+                        "content": json.dumps(payload, ensure_ascii=False),
+                    },
                 ],
                 max_tokens=1000,
                 temperature=0.3,
+                json_tool=PRACTICE_SESSION_SUMMARY_JSON_TOOL,
             )
             parsed = json.loads(content)
             if not isinstance(parsed, dict):
@@ -235,18 +351,26 @@ class PracticeAIService:
         payload = {
             "session_context": session_context,
             "instruction": "Extract only reusable future recommendation memories.",
-            "required_shape": [{"kind": "string", "content": "string", "confidence": 0.5}],
+            "required_shape": [
+                {"kind": "string", "content": "string", "confidence": 0.5}
+            ],
         }
         try:
             content = await self._complete_json(
                 messages=[
                     {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
-                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                    {
+                        "role": "user",
+                        "content": json.dumps(payload, ensure_ascii=False),
+                    },
                 ],
                 max_tokens=700,
                 temperature=0.2,
+                json_tool=PRACTICE_MEMORY_CANDIDATES_JSON_TOOL,
             )
             parsed = json.loads(content)
+            if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+                parsed = parsed["items"]
             if not isinstance(parsed, list):
                 raise ValueError("memory candidates must be a list")
             return [item for item in parsed if isinstance(item, dict)]

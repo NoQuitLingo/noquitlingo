@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com/v1"
     DEEPSEEK_MODEL_NAME: str = Field(
-        default="deepseek-chat",
+        default="deepseek-v4-flash",
         validation_alias=AliasChoices("DEEPSEEK_MODEL_NAME", "MODEL_NAME"),
     )
     MINIMAX_API_KEY: str = ""

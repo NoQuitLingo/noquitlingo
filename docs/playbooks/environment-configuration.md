@@ -12,7 +12,7 @@ Create a `.env` file in the project root. Use `.env.example` for the full option
 ```env
 # Required for LLM features
 DEEPSEEK_API_KEY=your_key
-MODEL_NAME=deepseek-chat
+MODEL_NAME=deepseek-v4-flash
 
 # Required for Voice feature
 GEMINI_API_KEY=your_key

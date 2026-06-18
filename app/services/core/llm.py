@@ -100,7 +100,7 @@ class LLMService:
         return {
             "provider": {
                 "type": "open_ai",
-                "model": self.model_name or "deepseek-chat",
+                "model": self.model_name or "deepseek-v4-flash",
                 "temperature": temperature,
             },
             "endpoint": {
@@ -142,9 +142,12 @@ class LLMService:
             **kwargs,
         )
 
-    def _provider_extra_body(self) -> Dict[str, Any]:
+    def _provider_extra_body(self, model: Optional[str] = None) -> Dict[str, Any]:
         if self.provider == "minimax":
             return {"reasoning_split": True}
+        resolved_model = (model or self.model_name or "").strip()
+        if self.provider == "deepseek" and resolved_model.startswith("deepseek-v4-"):
+            return {"thinking": {"type": "disabled"}}
         return {}
 
     def _build_primary_completion_kwargs(
@@ -155,9 +158,12 @@ class LLMService:
         temperature: Optional[float] = None,
         stream: bool = False,
         response_format: Optional[Dict[str, str]] = None,
+        tools: Optional[List[Dict[str, Any]]] = None,
+        tool_choice: Optional[Any] = None,
         extra_body: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        kwargs: Dict[str, Any] = {"model": model or self.model_name}
+        resolved_model = model or self.model_name
+        kwargs: Dict[str, Any] = {"model": resolved_model}
         if max_tokens is not None:
             kwargs["max_tokens"] = max_tokens
         if temperature is not None:
@@ -168,8 +174,12 @@ class LLMService:
             kwargs["stream"] = True
         if response_format is not None:
             kwargs["response_format"] = response_format
+        if tools is not None:
+            kwargs["tools"] = tools
+        if tool_choice is not None:
+            kwargs["tool_choice"] = tool_choice
 
-        merged_extra = self._provider_extra_body()
+        merged_extra = self._provider_extra_body(resolved_model)
         if extra_body:
             merged_extra.update(extra_body)
         if merged_extra:
@@ -186,6 +196,8 @@ class LLMService:
         temperature: Optional[float] = None,
         stream: bool = False,
         response_format: Optional[Dict[str, str]] = None,
+        tools: Optional[List[Dict[str, Any]]] = None,
+        tool_choice: Optional[Any] = None,
         extra_body: Optional[Dict[str, Any]] = None,
         empty_content_retries: int = 0,
     ):
@@ -204,6 +216,8 @@ class LLMService:
                 temperature=temperature,
                 stream=stream,
                 response_format=response_format,
+                tools=tools,
+                tool_choice=tool_choice,
                 extra_body=extra_body,
             )
 
@@ -227,9 +241,12 @@ class LLMService:
                 return response
 
             content = None
+            tool_calls = None
             if getattr(response, "choices", None):
-                content = getattr(response.choices[0].message, "content", None)
-            if content:
+                message = response.choices[0].message
+                content = getattr(message, "content", None)
+                tool_calls = getattr(message, "tool_calls", None)
+            if content or tool_calls:
                 return response
 
             if attempt >= attempts - 1:
@@ -247,8 +264,49 @@ class LLMService:
         max_tokens: Optional[int] = None,
         temperature: Optional[float] = None,
         extra_body: Optional[Dict[str, Any]] = None,
+        json_tool: Optional[Dict[str, Any]] = None,
         empty_content_retries: int = 0,
     ) -> str:
+        if json_tool is not None:
+            tool_name = str(json_tool.get("name") or "").strip()
+            parameters = json_tool.get("parameters")
+            if not tool_name or not isinstance(parameters, dict):
+                raise ValueError("json_tool must include name and parameters")
+
+            tool_extra_body = dict(extra_body or {})
+            if self.provider == "deepseek":
+                tool_extra_body["thinking"] = {"type": "disabled"}
+
+            response = await self.create_primary_chat_completion(
+                messages=messages,
+                model=model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                tools=[
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": tool_name,
+                            "description": json_tool.get("description") or tool_name,
+                            "parameters": parameters,
+                        },
+                    }
+                ],
+                tool_choice={"type": "function", "function": {"name": tool_name}},
+                extra_body=tool_extra_body or None,
+                empty_content_retries=empty_content_retries,
+            )
+
+            message = response.choices[0].message
+            tool_calls = getattr(message, "tool_calls", None) or []
+            if not tool_calls:
+                raise RuntimeError("Primary LLM returned no tool call")
+
+            arguments = getattr(tool_calls[0].function, "arguments", None)
+            if not arguments:
+                raise RuntimeError("Primary LLM returned empty tool arguments")
+            return str(arguments).strip()
+
         response = await self.create_primary_chat_completion(
             messages=messages,
             model=model,

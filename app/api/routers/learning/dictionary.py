@@ -8,7 +8,7 @@ from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.core.llm import llm_service
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
-from typing import Literal, Union
+from typing import Any, Literal, Union
 from app.api.deps.auth import get_current_user_id
 from app.services.dictionary.query_service import dictionary_query_service
 import logging
@@ -21,6 +21,22 @@ router = APIRouter()
 class DictionaryContextRequest(BaseModel):
     word: str
     sentence: str
+
+
+DICTIONARY_CONTEXT_JSON_TOOL: dict[str, Any] = {
+    "name": "return_dictionary_context",
+    "description": "Return contextual dictionary explanation and image suitability.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "explanation": {"type": "string"},
+            "needs_image": {"type": "boolean"},
+            "image_prompt": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        },
+        "required": ["explanation", "needs_image", "image_prompt"],
+        "additionalProperties": False,
+    },
+}
 
 
 @router.get("/dict-assets/{file_path:path}")
@@ -111,6 +127,7 @@ async def api_dict_context(
             model=llm_service.model_name,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
+            json_tool=DICTIONARY_CONTEXT_JSON_TOOL,
             empty_content_retries=1,
         )
 

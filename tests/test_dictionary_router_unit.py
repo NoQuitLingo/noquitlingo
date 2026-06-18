@@ -1,13 +1,8 @@
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from lumoralingo_dictionary.schemas.collins import (
-    CollinsEntry,
-    CollinsSense,
-    CollinsWord,
-)
+from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 from app.api.routers.learning import dictionary as router
@@ -86,63 +81,37 @@ async def test_context_paths(monkeypatch):
     )
     assert "not configured" in no_client["explanation"]
 
-    class _Resp:
-        choices = [
-            type(
-                "C",
-                (),
-                {
-                    "message": type(
-                        "M",
-                        (),
-                        {
-                            "content": '{"explanation":"ok","needs_image":true,"image_prompt":"p"}'
-                        },
-                    )()
-                },
-            )()
-        ]
+    async def fake_json_completion(**kwargs):
+        assert kwargs["json_tool"]["name"] == "return_dictionary_context"
+        return '{"explanation":"ok","needs_image":true,"image_prompt":"p"}'
 
-    class _Client:
-        class chat:
-            class completions:
-                @staticmethod
-                async def create(**_kwargs):
-                    return _Resp()
-
-    monkeypatch.setattr(router.llm_service, "async_client", _Client())
+    monkeypatch.setattr(router.llm_service, "async_client", object())
+    monkeypatch.setattr(
+        router.llm_service, "create_primary_json_completion", fake_json_completion
+    )
     parsed = await router.api_dict_context(
         router.DictionaryContextRequest(word="a", sentence="b")
     )
     assert parsed == {"explanation": "ok", "needs_image": True, "image_prompt": "p"}
 
-    class _RespText:
-        choices = [
-            type("C", (), {"message": type("M", (), {"content": "plain text"})()})()
-        ]
+    async def fake_text_completion(**_kwargs):
+        return "plain text"
 
-    class _ClientText:
-        class chat:
-            class completions:
-                @staticmethod
-                async def create(**_kwargs):
-                    return _RespText()
-
-    monkeypatch.setattr(router.llm_service, "async_client", _ClientText())
+    monkeypatch.setattr(
+        router.llm_service, "create_primary_json_completion", fake_text_completion
+    )
     fallback = await router.api_dict_context(
         router.DictionaryContextRequest(word="a", sentence="b")
     )
     assert fallback["explanation"] == "plain text"
     assert fallback["needs_image"] is False
 
-    class _ClientErr:
-        class chat:
-            class completions:
-                @staticmethod
-                async def create(**_kwargs):
-                    raise RuntimeError("llm down")
+    async def fail_completion(**_kwargs):
+        raise RuntimeError("llm down")
 
-    monkeypatch.setattr(router.llm_service, "async_client", _ClientErr())
+    monkeypatch.setattr(
+        router.llm_service, "create_primary_json_completion", fail_completion
+    )
     err = await router.api_dict_context(
         router.DictionaryContextRequest(word="a", sentence="b")
     )
@@ -180,11 +149,11 @@ async def test_dictionary_routes_delegate_to_query_service(monkeypatch):
     monkeypatch.setattr(router, "get_collins_word", _collins)
     monkeypatch.setattr(router, "get_ldoce_word", _ldoce)
     c = await router.get_dictionary_word("collins", "run")
-    l = await router.get_dictionary_word("ldoce", "run")
+    ldoce_result = await router.get_dictionary_word("ldoce", "run")
     fallback = await router.get_dictionary_word("unknown", "run")  # type: ignore[arg-type]
     assert collins.found is True
     assert ldoce.found is True
     assert calls == [("collins", "alpha"), ("ldoce", "beta")]
     assert c.found is True
-    assert l.found is True
+    assert ldoce_result.found is True
     assert fallback.found is False
