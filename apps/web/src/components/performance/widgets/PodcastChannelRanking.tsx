@@ -20,6 +20,9 @@ function formatDuration(seconds: number): string {
   if (hours > 0) {
     return `${hours}h ${minutes}m`;
   }
+  if (minutes === 0 && safeSeconds > 0) {
+    return `${safeSeconds}s`;
+  }
   return `${minutes}m`;
 }
 
