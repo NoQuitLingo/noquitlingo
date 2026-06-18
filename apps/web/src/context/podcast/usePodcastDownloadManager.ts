@@ -43,6 +43,7 @@ interface UsePodcastDownloadManagerParams {
   authReady: boolean;
   scopeRefreshKey: string;
   desktopContentDownloadDir?: string;
+  useBackendAudioProxy?: boolean;
   updateDesktopContentDownloadDir: (path: string) => void;
   addToast: (
     message: string,
@@ -55,6 +56,7 @@ export const usePodcastDownloadManager = ({
   authReady,
   scopeRefreshKey,
   desktopContentDownloadDir,
+  useBackendAudioProxy = false,
   updateDesktopContentDownloadDir,
   addToast,
 }: UsePodcastDownloadManagerParams) => {
@@ -313,6 +315,7 @@ export const usePodcastDownloadManager = ({
             });
           },
           controller.signal,
+          useBackendAudioProxy,
         );
 
         setDownloadState((prev) => {
@@ -352,7 +355,13 @@ export const usePodcastDownloadManager = ({
         delete abortControllersRef.current[episodeId];
       }
     },
-    [offlineEpisodes, addToast, desktopRuntime, resolveDesktopDownloadDir],
+    [
+      offlineEpisodes,
+      addToast,
+      desktopRuntime,
+      resolveDesktopDownloadDir,
+      useBackendAudioProxy,
+    ],
   );
 
   const removeDownload = useCallback(

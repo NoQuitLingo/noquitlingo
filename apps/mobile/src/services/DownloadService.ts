@@ -7,7 +7,7 @@ import {
   type DownloadResumable,
   type DownloadProgressData,
 } from "expo-file-system/legacy";
-import { useDownloadStore } from "@lumoralingo/store";
+import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
 import type { PodcastEpisode } from "@lumoralingo/api";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {
@@ -154,8 +154,15 @@ class DownloadService {
         store.updateActiveDownload(episode.id, { progress, scopeId }, scopeId);
       };
 
+      const downloadUri = useSettingsStore.getState().podcastProxyPlaybackEnabled
+        ? await buildPodcastBackendProxyPlaybackUri(episode.id)
+        : episode.audio_url;
+      if (!downloadUri) {
+        throw new Error("Episode audio URL is missing");
+      }
+
       const downloadResumable = createDownloadResumable(
-        await buildPodcastBackendProxyPlaybackUri(episode.id),
+        downloadUri,
         localPath,
         {},
         callback,

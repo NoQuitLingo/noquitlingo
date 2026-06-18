@@ -332,10 +332,8 @@ describe("downloadEpisodeForRuntime", () => {
       expect.objectContaining({
         directoryPath: "D:/Downloads/podcasts",
         fileName: "30002_Streaming Episode.mp3",
-        url: "https://backend.example/api/podcast/episode/30002/download",
-        headers: {
-          Authorization: "Bearer access-token",
-        },
+        url: "https://cdn.example/streaming.mp3",
+        headers: undefined,
       }),
       onProgress,
       undefined,

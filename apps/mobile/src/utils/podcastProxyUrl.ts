@@ -6,10 +6,8 @@ import { authService } from "@lumoralingo/api";
  * param so the native player / download manager can authenticate without
  * an Authorization header.
  *
- * Used both for streaming playback (`AudioService`) and offline downloads
- * (`DownloadService`). Routing offline downloads through the proxy lets
- * the backend read-ahead disk cache absorb the SOCKS5/CloudFront
- * handshake latency that otherwise starves the player on CN networks.
+ * Used by streaming playback (`AudioService`) and offline downloads
+ * (`DownloadService`) when Podcast Audio Proxy is enabled.
  */
 export async function buildPodcastBackendProxyPlaybackUri(
   episodeId: number,

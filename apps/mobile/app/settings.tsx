@@ -1009,7 +1009,7 @@ export default function SettingsScreen() {
           />
           <Item
             icon={Cloud}
-            label="Backend Proxy Playback"
+            label="Podcast Audio Proxy"
             isSwitch
             switchValue={podcastProxyPlaybackEnabled}
             onSwitch={setPodcastProxyPlaybackEnabled}

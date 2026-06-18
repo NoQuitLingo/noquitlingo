@@ -251,6 +251,7 @@ export async function downloadEpisodeForRuntime(
   desktopDirectoryPath: string | null,
   onProgress?: ProgressCallback,
   signal?: AbortSignal,
+  useBackendAudioProxy = false,
 ): Promise<void> {
   return withEpisodeLock(episode.id, async () => {
     if (!desktopRuntime) {
@@ -260,6 +261,7 @@ export async function downloadEpisodeForRuntime(
         onProgress,
         signal || null,
         episode.file_size || null,
+        useBackendAudioProxy,
       );
       console.info(`[Offline] Cached web episode ${episode.id}`);
       return;
@@ -295,14 +297,22 @@ export async function downloadEpisodeForRuntime(
       return;
     }
 
-    const downloadPath = `/api/podcast/episode/${episode.id}/download`;
+    const proxyDownloadPath = `/api/podcast/episode/${episode.id}/download`;
+    const downloadUrl = useBackendAudioProxy
+      ? resolveDesktopDownloadUrl(proxyDownloadPath)
+      : episode.audio_url;
+    if (!downloadUrl) {
+      throw new Error("Podcast episode audio URL is missing.");
+    }
     const result: SaveFileToPathResult = await downloadPodcastEpisodeToDesktopPath(
       {
         transferId: createDesktopDownloadTransferId(episode.id),
-        url: resolveDesktopDownloadUrl(downloadPath),
+        url: downloadUrl,
         directoryPath: desktopDirectoryPath,
         fileName,
-        headers: await getDesktopDownloadHeaders(),
+        headers: useBackendAudioProxy
+          ? await getDesktopDownloadHeaders()
+          : undefined,
       },
       onProgress,
       signal,

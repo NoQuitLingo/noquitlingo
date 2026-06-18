@@ -238,6 +238,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       ? String(user?.id || user?.email || user?.username || "auth")
       : "anon",
     desktopContentDownloadDir: settings.desktopContentDownloadDir,
+    useBackendAudioProxy: settings.podcastProxyPlaybackEnabled,
     updateDesktopContentDownloadDir: (path) => {
       updateSetting("desktopContentDownloadDir", path);
     },

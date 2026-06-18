@@ -25,7 +25,10 @@ vi.mock("@lumoralingo/store", () => {
   const useDownloadStore = Object.assign(vi.fn(), {
     getState: vi.fn(() => mocks.storeState),
   });
-  return { useDownloadStore };
+  const useSettingsStore = Object.assign(vi.fn(), {
+    getState: vi.fn(() => ({ podcastProxyPlaybackEnabled: false })),
+  });
+  return { useDownloadStore, useSettingsStore };
 });
 
 vi.mock("expo-file-system/legacy", () => ({

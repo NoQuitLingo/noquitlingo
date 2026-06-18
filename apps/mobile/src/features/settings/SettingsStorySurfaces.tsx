@@ -128,7 +128,7 @@ export function SettingsPlaybackCacheSurface({ cacheInfo }: { cacheInfo: Setting
     <SettingsFrame title="Podcast Cache">
       <SettingsSection title="Podcast">
         <SettingsRow icon={Gauge} label="Default Podcast Speed" value="1.5x" />
-        <SettingsRow icon={Cloud} label="Backend Proxy Playback" switchValue />
+        <SettingsRow icon={Cloud} label="Podcast Audio Proxy" switchValue />
         <View className="p-4 rounded-xl" style={styles.rowShell}>
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">

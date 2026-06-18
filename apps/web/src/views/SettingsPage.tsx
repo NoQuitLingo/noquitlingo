@@ -917,8 +917,8 @@ const SettingsPage = () => {
               </SettingsRow>
 
               <SettingsRow
-                title="Backend Proxy Playback"
-                description="Route podcast audio playback through the backend. Useful when CDN playback is blocked or needs the backend outbound proxy."
+                title="Podcast Audio Proxy"
+                description="Route podcast playback and downloads through the current backend. Turn off to connect to podcast audio hosts directly and avoid backend bandwidth."
                 layout="inline"
               >
                 <Toggle

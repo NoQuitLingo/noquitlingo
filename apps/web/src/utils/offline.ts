@@ -114,102 +114,123 @@ export async function downloadEpisodeForOffline(
   onProgress?: ProgressCallback,
   signal: AbortSignal | null = null,
   knownFileSize: number | null = null,
+  useBackendAudioProxy = false,
 ) {
   if (!audioUrl) {
     throw new Error("Audio URL is required for direct download");
   }
 
-  // ── Step 1: Try direct CORS download from CDN ──
-  // Determine file size via HEAD or Range probe, then chunked download.
-  // This is the fastest path and puts no load on the backend.
-  let corsSucceeded = false;
-  let corsVerified = false;
+  if (!useBackendAudioProxy) {
+    // Direct mode avoids backend bandwidth. If the CDN cannot be downloaded
+    // directly, the user can enable Podcast Audio Proxy and retry.
+    let corsSucceeded = false;
+    let corsVerified = false;
+    let directDownloadError: unknown = null;
 
-  try {
-    console.log(`[Offline] Attempting direct CORS download from: ${audioUrl}`);
-
-    let totalSize = knownFileSize || 0;
-    let contentType = "audio/mpeg";
-
-    // 1a: CORS HEAD to get content-length (also verifies CORS support)
     try {
-      const headResponse = await fetch(audioUrl, {
-        method: "HEAD",
-        mode: "cors",
-        signal: signal || undefined,
-      });
-      if (headResponse.ok) {
-        corsVerified = true;
-        if (!totalSize) {
-          const cl = headResponse.headers.get("content-length");
-          totalSize = cl ? Number.parseInt(cl, 10) : 0;
-        }
-        contentType = headResponse.headers.get("content-type") || contentType;
-      }
-    } catch (headError) {
-      if (signal?.aborted) throw headError;
-      console.warn("[Offline] CORS HEAD failed, will try CORS GET probe");
-    }
+      console.log(`[Offline] Attempting direct CORS download from: ${audioUrl}`);
 
-    // 1b: CORS GET probe — many CDNs reject HEAD but accept GET with Range
-    if (!corsVerified) {
+      let totalSize = knownFileSize || 0;
+      let contentType = "audio/mpeg";
+
+      // 1a: CORS HEAD to get content-length (also verifies CORS support)
       try {
-        const probeResponse = await fetch(audioUrl, {
-          headers: { Range: "bytes=0-0" },
+        const headResponse = await fetch(audioUrl, {
+          method: "HEAD",
           mode: "cors",
           signal: signal || undefined,
         });
-        if (probeResponse.ok || probeResponse.status === 206) {
+        if (headResponse.ok) {
           corsVerified = true;
           if (!totalSize) {
-            const rangeHeader = probeResponse.headers.get("content-range");
-            if (rangeHeader) {
-              const match = rangeHeader.match(/\/(\d+)/);
-              if (match) totalSize = Number.parseInt(match[1], 10);
-            }
+            const cl = headResponse.headers.get("content-length");
+            totalSize = cl ? Number.parseInt(cl, 10) : 0;
           }
-          contentType =
-            probeResponse.headers.get("content-type") || contentType;
+          contentType = headResponse.headers.get("content-type") || contentType;
         }
-      } catch (probeError) {
-        if (signal?.aborted) throw probeError;
-        console.warn("[Offline] CORS GET probe also failed — CDN has no CORS");
+      } catch (headError) {
+        if (signal?.aborted) throw headError;
+        console.warn("[Offline] CORS HEAD failed, will try CORS GET probe");
       }
+
+      // 1b: CORS GET probe - many CDNs reject HEAD but accept GET with Range
+      if (!corsVerified) {
+        try {
+          const probeResponse = await fetch(audioUrl, {
+            headers: { Range: "bytes=0-0" },
+            mode: "cors",
+            signal: signal || undefined,
+          });
+          if (probeResponse.ok || probeResponse.status === 206) {
+            corsVerified = true;
+            if (!totalSize) {
+              const rangeHeader = probeResponse.headers.get("content-range");
+              if (rangeHeader) {
+                const match = rangeHeader.match(/\/(\d+)/);
+                if (match) totalSize = Number.parseInt(match[1], 10);
+              }
+            }
+            contentType =
+              probeResponse.headers.get("content-type") || contentType;
+          }
+        } catch (probeError) {
+          if (signal?.aborted) throw probeError;
+          console.warn("[Offline] CORS GET probe also failed - CDN has no CORS");
+        }
+      }
+
+      // 1c: CORS verified and we have a size -> chunked download from CDN
+      if (corsVerified && totalSize > 0) {
+        await performChunkedDownload(
+          audioUrl,
+          audioUrl,
+          totalSize,
+          contentType,
+          onProgress,
+          signal,
+        );
+        updateOfflineIndex(episodeId);
+        console.log(`[Offline] Direct CORS download successful for ${episodeId}`);
+        corsSucceeded = true;
+      } else if (corsVerified) {
+        await performStreamDownload(
+          audioUrl,
+          audioUrl,
+          contentType,
+          onProgress,
+          signal,
+        );
+        updateOfflineIndex(episodeId);
+        console.log(
+          `[Offline] Direct CORS stream download successful for ${episodeId}`,
+        );
+        corsSucceeded = true;
+      }
+    } catch (corsError) {
+      if (signal?.aborted) {
+        console.log("[Offline] Download cancelled by user");
+        throw corsError;
+      }
+      directDownloadError = corsError;
+      console.warn(
+        `[Offline] Direct CDN download failed for ${episodeId}`,
+        corsError,
+      );
     }
 
-    // 1c: CORS verified and we have a size → chunked download from CDN
-    if (corsVerified && totalSize > 0) {
-      await performChunkedDownload(
-        audioUrl,
-        audioUrl,
-        totalSize,
-        contentType,
-        onProgress,
-        signal,
-      );
-      updateOfflineIndex(episodeId);
-      console.log(`[Offline] Direct CORS download successful for ${episodeId}`);
-      corsSucceeded = true;
-    }
-  } catch (corsError) {
-    if (signal?.aborted) {
-      console.log("[Offline] Download cancelled by user");
-      throw corsError;
-    }
-    console.warn(
-      `[Offline] Direct CDN download failed for ${episodeId}, falling back to backend proxy`,
-      corsError,
-    );
+    if (corsSucceeded) return true;
+
+    throw directDownloadError instanceof Error
+      ? directDownloadError
+      : new Error(
+          "Direct podcast download failed. Enable Podcast Audio Proxy to route downloads through the backend.",
+        );
   }
 
-  if (corsSucceeded) return true;
-
-  // ── Step 2 (last resort): Backend proxy ──
-  // CDN doesn't support CORS or chunked download failed.
-  // Same-origin proxy guarantees a readable response.
+  // Backend audio proxy: used only when Podcast Audio Proxy is enabled.
   const proxyUrl = `/api/podcast/episode/${episodeId}/download`;
   console.warn(
-    `[Offline] CDN not directly downloadable, using backend proxy: ${proxyUrl}`,
+    `[Offline] Podcast Audio Proxy enabled, using backend proxy: ${proxyUrl}`,
   );
 
   try {
@@ -249,7 +270,7 @@ export async function downloadEpisodeForOffline(
     if (signal?.aborted) {
       console.log("[Offline] Download cancelled by user");
     } else {
-      console.error("[Offline] Download failed (all strategies):", proxyError);
+      console.error("[Offline] Backend proxy download failed:", proxyError);
     }
     throw proxyError;
   }
