@@ -133,6 +133,7 @@ const formatSeconds = (seconds: number): string => {
   const hours = Math.floor(safeSeconds / 3600);
   const minutes = Math.floor((safeSeconds % 3600) / 60);
   if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes === 0 && safeSeconds > 0) return `${safeSeconds}s`;
   return `${minutes}m`;
 };
 
@@ -706,9 +707,10 @@ export const PodcastRanking = ({
       </View>
 
       {sorted.map((channel, index) => {
+        const relativeSeconds = Math.max(0, channel.total_seconds) / maxSeconds;
         const width =
           channel.total_seconds > 0
-            ? Math.max((channel.total_seconds / maxSeconds) * 100, 8)
+            ? Math.max(Math.sqrt(relativeSeconds) * 100, 3)
             : 0;
         const percent =
           totalSeconds > 0 ? (channel.total_seconds / totalSeconds) * 100 : 0;

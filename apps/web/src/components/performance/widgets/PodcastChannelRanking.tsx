@@ -61,9 +61,10 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
       </div>
 
       {channels.map((channel, index) => {
+        const relativeSeconds = Math.max(0, channel.total_seconds) / maxSeconds;
         const barWidth = Math.max(
-          (channel.total_seconds / maxSeconds) * 100,
-          channel.total_seconds > 0 ? 8 : 0,
+          Math.sqrt(relativeSeconds) * 100,
+          channel.total_seconds > 0 ? 3 : 0,
         );
         const percent =
           totalSeconds > 0 ? (channel.total_seconds / totalSeconds) * 100 : 0;
