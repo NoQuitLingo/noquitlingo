@@ -97,4 +97,54 @@ describe("PerformanceWidgets", () => {
     );
     expect(screen.getByText("TOTAL 15m")).toBeTruthy();
   });
+
+  it("reserves right inset for the default latest selected trend bar", () => {
+    const dailyData = Array.from({ length: 60 }, (_, index) => ({
+      date: `2026-01-${String(index + 1).padStart(2, "0")}`,
+      total: 900,
+      reading: 300,
+      visual_reading: 120,
+      sentence_study: 180,
+      voice: 60,
+      review: 60,
+      podcast_normal: 60,
+      podcast_intensive: 120,
+    }));
+
+    const view = render(<DailyTrendChart dailyData={dailyData} />);
+    const segmentStacks = view.UNSAFE_getAllByProps({
+      testID: "daily-trend-segment-stack",
+    });
+    let chartContent = segmentStacks[0]?.parent;
+    while (
+      chartContent &&
+      !String(chartContent.props.className ?? "").includes("relative h-40")
+    ) {
+      chartContent = chartContent.parent;
+    }
+    const rawScrollableWidth = dailyData.length * 8 + (dailyData.length - 1) * 3;
+
+    expect(chartContent?.props.style).toEqual(
+      expect.objectContaining({ paddingRight: 10 }),
+    );
+    expect(chartContent?.props.style.width).toBeGreaterThanOrEqual(
+      rawScrollableWidth + 18,
+    );
+  });
+
+  it("keeps the latest activity cell away from the right clipping edge", () => {
+    const view = render(
+      <LearningActivityHeatmap
+        dailyData={[{ date: "2026-06-07", total: 333 * 60 } as any]}
+      />,
+    );
+
+    const heatmapContent = view.UNSAFE_getByProps({
+      testID: "learning-activity-heatmap-content",
+    });
+
+    expect(heatmapContent.props.style).toEqual(
+      expect.objectContaining({ paddingRight: 20 }),
+    );
+  });
 });

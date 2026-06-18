@@ -43,4 +43,16 @@ describe("StudyContributionGraph", () => {
       "no-scrollbar",
     );
   });
+
+  it("keeps the latest day away from the right clipping edge", () => {
+    const { container } = render(
+      <StudyContributionGraph
+        dailyData={[{ date: "2026-06-07", total: 333 * 60 }]}
+      />,
+    );
+
+    const scrollContent = container.querySelector(".overflow-x-auto > div");
+
+    expect(scrollContent).toHaveStyle({ paddingRight: "20px" });
+  });
 });

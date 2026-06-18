@@ -29,6 +29,8 @@ const ACTIVITY_THEME = {
   ],
 };
 
+const CALENDAR_END_PADDING_PX = 20;
+
 const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -152,7 +154,10 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
           ref={scrollContainerRef}
           className="no-scrollbar w-full overflow-x-auto overscroll-x-contain pb-1"
         >
-          <div className="w-max min-w-full">
+          <div
+            className="w-max min-w-full"
+            style={{ paddingRight: CALENDAR_END_PADDING_PX }}
+          >
             <ActivityCalendar
               data={activityData}
               blockSize={blockSize}

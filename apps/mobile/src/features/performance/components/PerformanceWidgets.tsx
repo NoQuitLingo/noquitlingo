@@ -82,6 +82,10 @@ const CONTRIBUTION_COLORS = [
   colorTokens.status.success,
 ];
 
+const DAILY_TREND_SIDE_PADDING_PX = 8;
+const DAILY_TREND_END_PADDING_PX = 2;
+const HEATMAP_END_PADDING_PX = 20;
+
 const styles = StyleSheet.create({
   sectionSurface: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.95),
@@ -269,6 +273,8 @@ export const DailyTrendChart = ({
   const maxTotal = Math.max(...sortedData.map((d) => Number(d.total || 0)), 1);
   const barGap = 3;
   const minBarWidth = 8;
+  const chartHorizontalInset =
+    DAILY_TREND_SIDE_PADDING_PX * 2 + DAILY_TREND_END_PADDING_PX;
   const viewportWidth = Math.max(
     220,
     containerWidth > 0
@@ -276,11 +282,14 @@ export const DailyTrendChart = ({
       : Dimensions.get("window").width - 120,
   );
   const desiredBarWidth =
-    (viewportWidth - barGap * (sortedData.length - 1)) / sortedData.length;
+    (viewportWidth - chartHorizontalInset - barGap * (sortedData.length - 1)) /
+    sortedData.length;
   const useScrollableLayout = desiredBarWidth < minBarWidth;
   const barWidth = useScrollableLayout ? minBarWidth : desiredBarWidth;
   const contentWidth = useScrollableLayout
-    ? sortedData.length * barWidth + (sortedData.length - 1) * barGap + 4
+    ? sortedData.length * barWidth +
+      (sortedData.length - 1) * barGap +
+      chartHorizontalInset
     : viewportWidth;
   const activeDay =
     activeBarIndex !== null && activeBarIndex < sortedData.length
@@ -328,8 +337,13 @@ export const DailyTrendChart = ({
           }}
         >
           <View
-            className="relative h-40 border-l border-b border-border-default flex-row items-end px-2"
-            style={{ width: contentWidth }}
+            className="relative h-40 border-l border-b border-border-default flex-row items-end"
+            style={{
+              width: contentWidth,
+              paddingLeft: DAILY_TREND_SIDE_PADDING_PX,
+              paddingRight:
+                DAILY_TREND_SIDE_PADDING_PX + DAILY_TREND_END_PADDING_PX,
+            }}
           >
             {sortedData.map((d, idx) => {
               const safeTotal = d.total > 0 ? d.total : 1;
@@ -542,7 +556,10 @@ export const LearningActivityHeatmap = ({
           heatmapRef.current?.scrollToEnd({ animated: false });
         }}
       >
-        <View>
+        <View
+          testID="learning-activity-heatmap-content"
+          style={{ paddingRight: HEATMAP_END_PADDING_PX }}
+        >
           <View className="flex-row mb-1" style={{ paddingLeft: 26 }}>
             {monthLabels.map((label, index) => (
               <View
