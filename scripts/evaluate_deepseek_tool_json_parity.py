@@ -16,6 +16,7 @@ sys.path.append(str(Path(__file__).parent.parent))
 from sqlalchemy import desc, select
 
 from app.api.routers.learning.dictionary import DICTIONARY_CONTEXT_JSON_TOOL
+from app.api.routers.learning.dictionary import _should_suppress_dictionary_image
 from app.core.db import AsyncSessionLocal
 from app.models.ai_tools.cache_orm import (
     ContextExplanationCache,
@@ -209,7 +210,7 @@ async def _run_case(case: EvalCase) -> dict[str, Any]:
     new_ok = True
     try:
         old_result = await _json_mode_call(case.scenario)
-        old_validated = old_result["validated"]
+        old_validated = _apply_dictionary_postprocess(case, old_result["validated"])
     except Exception as exc:
         old_ok = False
         old_result = {"error": f"{type(exc).__name__}: {exc}"}
@@ -217,7 +218,7 @@ async def _run_case(case: EvalCase) -> dict[str, Any]:
 
     try:
         new_result = await _tool_call(case.scenario)
-        new_validated = new_result["validated"]
+        new_validated = _apply_dictionary_postprocess(case, new_result["validated"])
     except Exception as exc:
         new_ok = False
         new_result = {"error": f"{type(exc).__name__}: {exc}"}
@@ -249,6 +250,39 @@ async def _run_case(case: EvalCase) -> dict[str, Any]:
         "comparison": comparison,
         "risk_flags": risk_flags,
     }
+
+
+def _apply_dictionary_postprocess(
+    case: EvalCase, value: dict[str, Any]
+) -> dict[str, Any]:
+    if "dictionary" not in case.scenario.name or not isinstance(value, dict):
+        return value
+    word, sentence = _extract_dictionary_prompt_fields(case.scenario.messages)
+    if value.get("needs_image") and _should_suppress_dictionary_image(word, sentence):
+        result = dict(value)
+        result["needs_image"] = False
+        result["image_prompt"] = None
+        return result
+    if not value.get("needs_image"):
+        result = dict(value)
+        result["image_prompt"] = None
+        return result
+    return value
+
+
+def _extract_dictionary_prompt_fields(
+    messages: list[dict[str, str]],
+) -> tuple[str, str]:
+    content = "\n".join(message.get("content", "") for message in messages)
+    word = ""
+    sentence = ""
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("Word:"):
+            word = stripped.partition(":")[2].strip().strip('"')
+        elif stripped.startswith("Sentence:"):
+            sentence = stripped.partition(":")[2].strip().strip('"')
+    return word, sentence
 
 
 def _risk_flags(case: EvalCase, comparison: dict[str, Any]) -> list[str]:

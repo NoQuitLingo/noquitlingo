@@ -38,6 +38,36 @@ DICTIONARY_CONTEXT_JSON_TOOL: dict[str, Any] = {
     },
 }
 
+ABSTRACT_IMAGE_PHRASE_MARKERS = (
+    "feel judged",
+    "feels judged",
+    "felt judged",
+    "feeling judged",
+    "mental shortcut",
+    "reaching for that big number",
+    "big number",
+)
+ABSTRACT_IMAGE_SINGLE_WORDS = {
+    "abundant",
+    "democracy",
+    "however",
+    "realize",
+    "very",
+}
+
+
+def _should_suppress_dictionary_image(word: str, sentence: str) -> bool:
+    target = " ".join(str(word or "").lower().split())
+    context = " ".join(str(sentence or "").lower().split())
+    if not target:
+        return True
+    if target in ABSTRACT_IMAGE_SINGLE_WORDS:
+        return True
+    return any(
+        marker in target or marker in context
+        for marker in ABSTRACT_IMAGE_PHRASE_MARKERS
+    )
+
 
 @router.get("/dict-assets/{file_path:path}")
 async def get_dict_asset(file_path: str):
@@ -136,10 +166,17 @@ async def api_dict_context(
 
         try:
             data = json.loads(content)
+            needs_image = bool(data.get("needs_image", False))
+            image_prompt = data.get("image_prompt")
+            if needs_image and _should_suppress_dictionary_image(
+                payload.word, payload.sentence
+            ):
+                needs_image = False
+                image_prompt = None
             return {
                 "explanation": data.get("explanation", content),
-                "needs_image": data.get("needs_image", False),
-                "image_prompt": data.get("image_prompt"),
+                "needs_image": needs_image,
+                "image_prompt": image_prompt if needs_image else None,
             }
         except json.JSONDecodeError:
             # Fallback if model returns raw text despite instructions

@@ -145,6 +145,45 @@ def test_collocation_normalization_realigns_shifted_word_indices():
     ]
 
 
+def test_collocation_normalization_filters_low_value_plain_noun_phrases():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "She made a difficult decision after taking into account all the evidence."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [
+            {
+                "text": "made a difficult decision",
+                "key_word": "decision",
+                "start_word_idx": 1,
+                "end_word_idx": 4,
+                "difficulty": 3,
+            },
+            {
+                "text": "taking into account",
+                "key_word": "account",
+                "start_word_idx": 6,
+                "end_word_idx": 8,
+                "difficulty": 2,
+            },
+            {
+                "text": "all the evidence",
+                "key_word": "evidence",
+                "start_word_idx": 9,
+                "end_word_idx": 11,
+                "difficulty": 1,
+            },
+        ],
+        words,
+    )
+
+    assert [item["text"] for item in normalized] == [
+        "made a difficult decision",
+        "taking into account",
+    ]
+
+
 @pytest.mark.asyncio
 async def test_stream_simplification_cached_and_error_paths(monkeypatch):
     service = ss_mod.SentenceStudyService()

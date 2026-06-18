@@ -44,6 +44,39 @@ LATIN_LETTER_REGEX = re.compile(r"[A-Za-z]")
 CJK_TOKEN_REGEX = re.compile(
     r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\U00020000-\U0002CEAF]"
 )
+LOW_VALUE_PHRASE_STARTERS = {
+    "a",
+    "an",
+    "the",
+    "this",
+    "that",
+    "these",
+    "those",
+    "all",
+    "some",
+    "many",
+    "much",
+    "several",
+}
+PHRASE_STRUCTURE_MARKERS = {
+    "about",
+    "after",
+    "at",
+    "by",
+    "for",
+    "from",
+    "in",
+    "into",
+    "of",
+    "on",
+    "out",
+    "over",
+    "through",
+    "to",
+    "up",
+    "with",
+    "without",
+}
 
 IMAGE_SUITABILITY_JSON_TOOL: Dict[str, Any] = {
     "name": "return_image_suitability",
@@ -522,9 +555,33 @@ class SentenceStudyService:
         normalized: List[Dict[str, Any]] = []
         for item in items:
             fixed = self._normalize_collocation_item(item, words)
-            if fixed:
+            if fixed and not self._is_low_value_plain_noun_phrase(fixed, words):
                 normalized.append(fixed)
         return normalized
+
+    def _is_low_value_plain_noun_phrase(
+        self, item: Dict[str, Any], words: List[str]
+    ) -> bool:
+        try:
+            start = int(item.get("start_word_idx"))
+            end = int(item.get("end_word_idx"))
+        except (TypeError, ValueError):
+            return False
+        if start < 0 or end < start or end >= len(words):
+            return False
+        tokens = [self._normalize_word_token(word) for word in words[start : end + 1]]
+        tokens = [token for token in tokens if token]
+        if len(tokens) < 2:
+            return False
+        if tokens[0] not in LOW_VALUE_PHRASE_STARTERS:
+            return False
+        if any(token in PHRASE_STRUCTURE_MARKERS for token in tokens[1:]):
+            return False
+        try:
+            difficulty = int(item.get("difficulty", 2))
+        except (TypeError, ValueError):
+            difficulty = 2
+        return difficulty <= 1
 
     def _extract_first_json_block(self, text: str) -> Optional[str]:
         """Extract first balanced JSON object/array block from text."""

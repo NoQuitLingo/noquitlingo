@@ -118,6 +118,33 @@ async def test_context_paths(monkeypatch):
     assert "error occurred" in err["explanation"]
 
 
+@pytest.mark.asyncio
+async def test_context_image_decision_suppresses_abstract_psychological_states(
+    monkeypatch,
+):
+    async def fake_json_completion(**_kwargs):
+        return (
+            '{"explanation":"感到被评判。",'
+            '"needs_image":true,'
+            '"image_prompt":"A worried person surrounded by judging shadows."}'
+        )
+
+    monkeypatch.setattr(router.llm_service, "async_client", object())
+    monkeypatch.setattr(
+        router.llm_service, "create_primary_json_completion", fake_json_completion
+    )
+
+    parsed = await router.api_dict_context(
+        router.DictionaryContextRequest(
+            word="feel judged",
+            sentence="Many students refuse to speak because they feel judged.",
+        )
+    )
+
+    assert parsed["needs_image"] is False
+    assert parsed["image_prompt"] is None
+
+
 def test_dictionary_router_no_longer_exposes_legacy_lookup_adapter():
     assert hasattr(router, "api_dict_lookup") is False
 
