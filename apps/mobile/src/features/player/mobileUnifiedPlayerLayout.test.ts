@@ -11,6 +11,7 @@ import {
   getMobileUnifiedFocusPanelPresentation,
   getMobileUnifiedReplayTransitionCompletion,
   getMobileUnifiedTranscriptListPerformanceProps,
+  getMobileUnifiedTranscriptVisualActiveIndex,
   getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
   isMobileUnifiedTranscriptCollocationPreviewRow,
@@ -397,6 +398,32 @@ describe("mobile unified player layout", () => {
         previewRadius: 2,
       }),
     ).toBe(false);
+  });
+
+  it("keeps transcript highlight window on the last active row during timing gaps", () => {
+    expect(
+      getMobileUnifiedTranscriptVisualActiveIndex({
+        activeIndex: 12,
+        stickyIndex: 10,
+        segmentCount: 30,
+      }),
+    ).toBe(12);
+
+    expect(
+      getMobileUnifiedTranscriptVisualActiveIndex({
+        activeIndex: null,
+        stickyIndex: 12,
+        segmentCount: 30,
+      }),
+    ).toBe(12);
+
+    expect(
+      getMobileUnifiedTranscriptVisualActiveIndex({
+        activeIndex: null,
+        stickyIndex: 99,
+        segmentCount: 30,
+      }),
+    ).toBeNull();
   });
 
   it("does not reselect the current playback row before opening lookup", () => {

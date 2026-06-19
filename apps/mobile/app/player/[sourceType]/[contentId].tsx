@@ -103,6 +103,7 @@ import {
   getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
+  getMobileUnifiedTranscriptVisualActiveIndex,
   isMobileUnifiedTranscriptCollocationPreviewRow,
   shouldAutoScrollMobileUnifiedTranscript,
   shouldSelectMobileUnifiedSegmentForLookup,
@@ -301,6 +302,8 @@ export default function UnifiedPlayerRoute() {
   const lastFocusActionSegmentRef = useRef<SegmentItem | null>(null);
   const previousActiveSegmentsRef = useRef<readonly SegmentItem[] | null>(null);
   const previousActiveSegmentIndexRef = useRef<number | null>(null);
+  const stickyTranscriptActiveSegmentIndexRef = useRef<number | null>(null);
+  const stickyTranscriptContentKeyRef = useRef<string | null>(null);
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -478,6 +481,8 @@ export default function UnifiedPlayerRoute() {
     transcriptBrowsingActiveRef.current = false;
     previousActiveSegmentsRef.current = null;
     previousActiveSegmentIndexRef.current = null;
+    stickyTranscriptActiveSegmentIndexRef.current = null;
+    stickyTranscriptContentKeyRef.current = null;
   }, [contentId, normalizedSourceType, setLookupItems]);
 
   useEffect(() => {
@@ -594,17 +599,38 @@ export default function UnifiedPlayerRoute() {
     previousActiveSegmentsRef.current = adjustedSegments;
     previousActiveSegmentIndexRef.current = activeSegmentIndex;
   }, [activeSegmentIndex, adjustedSegments]);
+  const stickyTranscriptContentKey = `${normalizedSourceType || ""}:${contentId || ""}`;
+  if (stickyTranscriptContentKeyRef.current !== stickyTranscriptContentKey) {
+    stickyTranscriptContentKeyRef.current = stickyTranscriptContentKey;
+    stickyTranscriptActiveSegmentIndexRef.current = null;
+  }
+  useEffect(() => {
+    if (activeSegmentIndex !== null) {
+      stickyTranscriptActiveSegmentIndexRef.current = activeSegmentIndex;
+    }
+  }, [activeSegmentIndex]);
   const activeSegment =
     activeSegmentIndex === null
       ? null
       : adjustedSegments[activeSegmentIndex] ?? null;
+  const visualActiveSegmentIndex = getMobileUnifiedTranscriptVisualActiveIndex({
+    activeIndex: activeSegmentIndex,
+    stickyIndex: stickyTranscriptActiveSegmentIndexRef.current,
+    segmentCount: adjustedSegments.length,
+  });
+  const visualActiveSegment =
+    visualActiveSegmentIndex === null
+      ? null
+      : adjustedSegments[visualActiveSegmentIndex] ?? null;
   const actionSegment = selectedSegment ?? activeSegment;
   if (actionSegment) {
     lastFocusActionSegmentRef.current = actionSegment;
   }
   const focusActionSegment = actionSegment ?? lastFocusActionSegmentRef.current;
-  const visualActiveSegmentId = selectedSegmentId ?? activeSegment?.id ?? null;
-  const activeTranscriptSegmentIndex = activeSegment?.segmentIndex ?? null;
+  const visualActiveSegmentId =
+    selectedSegmentId ?? activeSegment?.id ?? visualActiveSegment?.id ?? null;
+  const activeTranscriptSegmentIndex =
+    visualActiveSegment?.segmentIndex ?? null;
   const adjustedSegmentIds = useMemo(
     () => adjustedSegments.map((segment) => segment.id),
     [adjustedSegments],

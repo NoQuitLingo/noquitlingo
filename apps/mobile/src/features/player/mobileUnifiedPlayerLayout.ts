@@ -156,6 +156,30 @@ export function getMobileUnifiedTranscriptAutoScrollIndex({
   return index >= 0 ? index : null;
 }
 
+const isValidTranscriptIndex = (
+  index: number | null | undefined,
+  segmentCount: number,
+) =>
+  typeof index === "number" &&
+  Number.isInteger(index) &&
+  index >= 0 &&
+  index < segmentCount;
+
+export function getMobileUnifiedTranscriptVisualActiveIndex({
+  activeIndex,
+  stickyIndex,
+  segmentCount,
+}: {
+  activeIndex: number | null;
+  stickyIndex?: number | null;
+  segmentCount: number;
+}) {
+  const safeSegmentCount = Math.max(0, Math.floor(segmentCount));
+  if (isValidTranscriptIndex(activeIndex, safeSegmentCount)) return activeIndex;
+  if (isValidTranscriptIndex(stickyIndex, safeSegmentCount)) return stickyIndex;
+  return null;
+}
+
 export function shouldAutoScrollMobileUnifiedTranscript({
   targetIndex,
   activeSegmentId,
