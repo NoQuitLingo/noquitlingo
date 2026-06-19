@@ -1,7 +1,26 @@
-import { apiDelete, apiGet, apiPost } from "./auth";
+import {
+  LEGACY_ACCESS_TOKEN_KEY,
+  readAccountRegistry,
+} from "../auth/accountProfiles";
+import {
+  apiDelete,
+  apiGet,
+  apiPost as authApiPost,
+  getAuthBaseUrl,
+} from "./auth";
+
+export const apiPost = async (...args: Parameters<typeof authApiPost>) => {
+  const response = await authApiPost(...args);
+  if (args[0] === "/api/vocabulary/log") {
+    invalidateUnfamiliarItemsCache();
+  }
+  return response;
+};
 
 export const explainInContext = async (word: string, sentence: string) => {
-  return apiPost("/api/dictionary/context", { word, sentence });
+  const response = await apiPost("/api/dictionary/context", { word, sentence });
+  invalidateUnfamiliarItemsCache();
+  return response;
 };
 
 // Vocabulary
@@ -82,9 +101,11 @@ export interface DeleteVocabularyLookupResponse {
 }
 
 export const deleteVocabularyLookup = async (logId: number) => {
-  return apiDelete(
+  const response = (await apiDelete(
     `/api/vocabulary/logs/${logId}`,
-  ) as Promise<DeleteVocabularyLookupResponse>;
+  )) as DeleteVocabularyLookupResponse;
+  invalidateUnfamiliarItemsCache();
+  return response;
 };
 
 export interface VocabularyLookupLogItem {
@@ -151,23 +172,150 @@ export interface UnfamiliarItemsResponse {
   offset: number;
 }
 
-export const getUnfamiliarItems = async (
+const UNFAMILIAR_ITEMS_CACHE_TTL_MS = 60 * 1000;
+const UNFAMILIAR_ITEMS_CACHE_MAX_ENTRIES = 20;
+const unfamiliarItemsCache = new Map<
+  string,
+  { timestamp: number; data: UnfamiliarItemsResponse }
+>();
+const unfamiliarItemsInFlight = new Map<
+  string,
+  Promise<UnfamiliarItemsResponse>
+>();
+let unfamiliarItemsCacheGeneration = 0;
+
+function getBrowserStorage(): Storage | null {
+  try {
+    if (typeof window === "undefined") {
+      return null;
+    }
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function fingerprintCacheScopeValue(value: string): string {
+  if (!value) {
+    return "";
+  }
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (hash * 31 + value.charCodeAt(index)) | 0;
+  }
+  return String(hash);
+}
+
+function getUnfamiliarItemsCacheScope(): string {
+  const authBackendOrigin = getAuthBaseUrl();
+  const storage = getBrowserStorage();
+  if (!storage) {
+    return [authBackendOrigin, "", ""].join("|");
+  }
+
+  try {
+    const registry = readAccountRegistry(storage);
+    const activeAccountId = registry.activeAccountId || "";
+    const activeAccountBackendOrigin =
+      registry.accounts.find((account) => account.id === activeAccountId)
+        ?.backendBaseUrl || "";
+    const activeAccountToken = activeAccountId
+      ? registry.tokensByAccountId[activeAccountId]?.accessToken || ""
+      : "";
+    const legacyToken = storage.getItem(LEGACY_ACCESS_TOKEN_KEY) || "";
+    const tokenScope = fingerprintCacheScopeValue(
+      activeAccountId ? activeAccountToken : legacyToken,
+    );
+
+    return [
+      activeAccountBackendOrigin || authBackendOrigin,
+      activeAccountId,
+      tokenScope,
+    ].join("|");
+  } catch {
+    return [authBackendOrigin, "", ""].join("|");
+  }
+}
+
+export function invalidateUnfamiliarItemsCache() {
+  unfamiliarItemsCacheGeneration += 1;
+  unfamiliarItemsCache.clear();
+  unfamiliarItemsInFlight.clear();
+}
+
+export const getUnfamiliarItems = (
   type: UnfamiliarItemType = "all",
   sort: UnfamiliarSortType = "recent",
   limit: number = 100,
   offset: number = 0,
   query?: string,
-) => {
+): Promise<UnfamiliarItemsResponse> => {
+  const normalizedQuery = query?.trim() ?? "";
+  const cacheKey = [
+    getUnfamiliarItemsCacheScope(),
+    type,
+    sort,
+    limit,
+    offset,
+    normalizedQuery,
+  ].join("|");
+  const now = Date.now();
+  const cached = unfamiliarItemsCache.get(cacheKey);
+  if (cached) {
+    if (now - cached.timestamp < UNFAMILIAR_ITEMS_CACHE_TTL_MS) {
+      return Promise.resolve(cached.data);
+    }
+    unfamiliarItemsCache.delete(cacheKey);
+  }
+
+  const inFlight = unfamiliarItemsInFlight.get(cacheKey);
+  if (inFlight) {
+    return inFlight;
+  }
+
   const params = new URLSearchParams({
     item_type: type,
     sort,
     limit: String(limit),
     offset: String(offset),
   });
-  if (query && query.trim()) {
-    params.set("q", query.trim());
+  if (normalizedQuery) {
+    params.set("q", normalizedQuery);
   }
-  return apiGet(
-    `/api/vocabulary/unfamiliar-items?${params.toString()}`,
-  ) as Promise<UnfamiliarItemsResponse>;
+  const url = `/api/vocabulary/unfamiliar-items?${params.toString()}`;
+  let apiGetPromise: Promise<UnfamiliarItemsResponse>;
+  try {
+    apiGetPromise = Promise.resolve(
+      apiGet(url) as Promise<UnfamiliarItemsResponse>,
+    );
+  } catch (error) {
+    return Promise.reject(error);
+  }
+
+  const requestGeneration = unfamiliarItemsCacheGeneration;
+  let request: Promise<UnfamiliarItemsResponse>;
+  request = apiGetPromise
+    .then((data) => {
+      if (requestGeneration !== unfamiliarItemsCacheGeneration) {
+        return data;
+      }
+
+      unfamiliarItemsCache.delete(cacheKey);
+      unfamiliarItemsCache.set(cacheKey, { timestamp: Date.now(), data });
+      while (unfamiliarItemsCache.size > UNFAMILIAR_ITEMS_CACHE_MAX_ENTRIES) {
+        const oldestKey = unfamiliarItemsCache.keys().next().value;
+        if (typeof oldestKey !== "string") {
+          break;
+        }
+        unfamiliarItemsCache.delete(oldestKey);
+      }
+      return data;
+    })
+    .finally(() => {
+      if (unfamiliarItemsInFlight.get(cacheKey) === request) {
+        unfamiliarItemsInFlight.delete(cacheKey);
+      }
+    });
+  unfamiliarItemsInFlight.set(cacheKey, request);
+  return request;
 };

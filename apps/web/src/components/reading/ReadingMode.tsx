@@ -26,11 +26,13 @@ import type {
 } from "../content/types";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
-import { apiGet, apiPost, apiPut } from "../../api/auth";
+import { apiGet, apiPut } from "../../api/auth";
 import {
+  apiPost,
   deleteVocabularyLookup,
   getUnfamiliarItems,
   getVocabularyLookupLogs,
+  invalidateUnfamiliarItemsCache,
   type VocabularyLookupLogItem,
 } from "../../api/client";
 import {
@@ -367,6 +369,10 @@ const ReadingMode = () => {
     onLookupLogged: (payload) => {
       if (isContentReviewMode) {
         return;
+      }
+
+      if (typeof payload.id === "number") {
+        invalidateUnfamiliarItemsCache();
       }
 
       const normalizedText = normalizeLookupText(
@@ -1431,6 +1437,7 @@ const ReadingMode = () => {
           word: lowerWord,
           status: isCurrentlyKnown ? "learning" : "mastered",
         });
+        invalidateUnfamiliarItemsCache();
         addToast(
           isCurrentlyKnown
             ? `Marked "${word}" as learning`
@@ -1447,6 +1454,7 @@ const ReadingMode = () => {
       closeInspector,
       isContentReviewMode,
       lookupItems,
+      invalidateUnfamiliarItemsCache,
       rebuildContentReviewStudySets,
       selectedArticle,
     ],

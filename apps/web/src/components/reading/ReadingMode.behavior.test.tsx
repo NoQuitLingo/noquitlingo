@@ -26,16 +26,20 @@ const sharedMocks = vi.hoisted(() => ({
   handleWordClick: vi.fn(),
 }));
 
+const apiPostMock = vi.hoisted(() => vi.fn());
+
 const apiAuthMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
-  apiPost: vi.fn(),
+  apiPost: apiPostMock,
   apiPut: vi.fn(),
 }));
 
 const apiClientMocks = vi.hoisted(() => ({
+  apiPost: apiPostMock,
   deleteVocabularyLookup: vi.fn(),
   getUnfamiliarItems: vi.fn(),
   getVocabularyLookupLogs: vi.fn(),
+  invalidateUnfamiliarItemsCache: vi.fn(),
 }));
 
 vi.mock("./ReaderView", () => ({
@@ -80,6 +84,14 @@ vi.mock("./ReaderView", () => ({
         Mark opaque
       </button>
     </div>
+  ),
+}));
+
+vi.mock("./WordInspector", () => ({
+  default: (props: { onMarkAsKnown: (word: string) => void | Promise<void> }) => (
+    <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
+      Mark selected known
+    </button>
   ),
 }));
 
@@ -151,6 +163,7 @@ describe("ReadingMode behavior", () => {
     apiClientMocks.deleteVocabularyLookup.mockReset();
     apiClientMocks.getUnfamiliarItems.mockReset();
     apiClientMocks.getVocabularyLookupLogs.mockReset();
+    apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     window.localStorage.clear();
     readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
     readingApiMocks.markReadingUnitCompleted.mockResolvedValue({
@@ -247,6 +260,109 @@ describe("ReadingMode behavior", () => {
         expect.objectContaining({ logLookups: true }),
       );
     });
+  });
+
+  it("invalidates unfamiliar items when shared lookup logging succeeds in normal reading mode", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/reading?book_id=book-one"]}>
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await waitFor(() => {
+      expect(sharedMocks.useWordExplainer).toHaveBeenCalledWith(
+        expect.objectContaining({ logLookups: true }),
+      );
+    });
+
+    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls.at(-1)
+      ?.at(0) as
+      | {
+          onLookupLogged?: (payload: {
+            id?: number;
+            lookupWord: string;
+            selectedText: string;
+            contextSentence: string;
+            sourceType: string;
+            sourceId?: string | null;
+          }) => void;
+        }
+      | undefined;
+
+    act(() => {
+      latestExplainerOptions?.onLookupLogged?.({
+        id: 123,
+        lookupWord: "x",
+        selectedText: "x",
+        contextSentence: "",
+        sourceType: "epub",
+        sourceId: null,
+      });
+    });
+
+    expect(apiClientMocks.invalidateUnfamiliarItemsCache).toHaveBeenCalledTimes(
+      1,
+    );
+  });
+
+  it("invalidates unfamiliar items after successfully marking a word as known", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    apiAuthMocks.apiPut.mockResolvedValueOnce({ status: "mastered" });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByText("Chapter One");
+    await user.click(screen.getByRole("button", { name: /mark selected known/i }));
+
+    await waitFor(() => {
+      expect(apiAuthMocks.apiPut).toHaveBeenCalledWith("/api/proficiency/word", {
+        word: "opaque",
+        status: "mastered",
+      });
+    });
+    expect(apiClientMocks.invalidateUnfamiliarItemsCache).toHaveBeenCalledTimes(
+      1,
+    );
+  });
+
+  it("does not invalidate unfamiliar items when marking a word as known fails", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    apiAuthMocks.apiPut.mockRejectedValueOnce(new Error("sync failed"));
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByText("Chapter One");
+    await user.click(screen.getByRole("button", { name: /mark selected known/i }));
+
+    await waitFor(() => {
+      expect(apiAuthMocks.apiPut).toHaveBeenCalledWith("/api/proficiency/word", {
+        word: "opaque",
+        status: "mastered",
+      });
+    });
+    expect(apiClientMocks.invalidateUnfamiliarItemsCache).not.toHaveBeenCalled();
   });
 
   it("does not show the custom wordbook import banner after it is dismissed", async () => {
