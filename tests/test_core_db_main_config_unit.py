@@ -139,13 +139,38 @@ def test_content_index_settings_defaults():
     assert settings.CONTENT_INDEX_STARTUP_DELAY_SECONDS == 3
 
 
-def test_comic_page_cache_cleanup_settings_defaults():
-    settings = Settings()
+def test_comic_page_cache_cleanup_settings_defaults(monkeypatch):
+    for name in (
+        "COMIC_PAGE_CACHE_MAX_BYTES",
+        "COMIC_PAGE_CACHE_MAX_AGE_DAYS",
+        "COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS",
+        "COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(_env_file=None)
 
     assert settings.COMIC_PAGE_CACHE_MAX_BYTES == 10 * 1024 * 1024 * 1024
     assert settings.COMIC_PAGE_CACHE_MAX_AGE_DAYS == 30
     assert settings.COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS == 24 * 60 * 60
     assert settings.COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED is True
+
+
+def test_background_work_cap_settings_defaults(monkeypatch):
+    for name in (
+        "TRANSCRIPTION_MAX_CONCURRENT_JOBS",
+        "TRANSCRIPTION_MAX_QUEUED_JOBS",
+        "CONTENT_OCR_MAX_CONCURRENT_JOBS",
+        "CONTENT_OCR_MAX_QUEUED_JOBS",
+        "PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(_env_file=None)
+
+    assert settings.TRANSCRIPTION_MAX_CONCURRENT_JOBS == 1
+    assert settings.TRANSCRIPTION_MAX_QUEUED_JOBS == 2
+    assert settings.CONTENT_OCR_MAX_CONCURRENT_JOBS == 1
+    assert settings.CONTENT_OCR_MAX_QUEUED_JOBS == 2
+    assert settings.PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS == 2
 
 
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):

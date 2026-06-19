@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from fastapi import HTTPException
 from types import SimpleNamespace
@@ -179,6 +181,41 @@ async def test_start_transcription_job_returns_existing_running_status(monkeypat
 
     assert response.status == "processing"
     assert response.message == "Transcription already processing."
+
+
+@pytest.mark.asyncio
+async def test_start_transcription_job_maps_overload_to_429(monkeypatch):
+    async def fake_ensure_episode_transcription_access(**kwargs):
+        _ = kwargs
+
+    async def fake_queue_episode_transcription(**kwargs):
+        _ = kwargs
+        raise router.podcast_transcription_service.TranscriptionCapacityExceededError(
+            "Transcription capacity is full"
+        )
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.start_transcription_job(
+            42,
+            req=router.StartTranscriptionRequest(),
+            user_id="u1",
+            db=object(),
+        )
+
+    assert exc.value.status_code == 429
+    assert "capacity" in str(exc.value.detail).lower()
 
 
 @pytest.mark.asyncio
@@ -560,6 +597,67 @@ async def test_start_mobile_transcription_job_cleans_upload_on_unexpected_queue_
     )
 
     with pytest.raises(RuntimeError):
+        await router.start_mobile_transcription_job(
+            42,
+            request=SimpleNamespace(base_url="https://app.example.com/"),
+            file=object(),
+            force=False,
+            user_id="u1",
+            db=object(),
+        )
+
+    assert cleaned == ["/tmp/t.mp3"]
+
+
+@pytest.mark.asyncio
+async def test_start_mobile_transcription_job_cleans_upload_on_queue_cancellation(
+    monkeypatch,
+):
+    cleaned = []
+
+    async def fake_ensure_episode_transcription_access(**kwargs):
+        _ = kwargs
+
+    async def fake_stage_mobile_transcription_upload(**kwargs):
+        _ = kwargs
+        return SimpleNamespace(
+            audio_url="https://app.example.com/api/podcast/transcription-artifacts/t",
+            file_path="/tmp/t.mp3",
+        )
+
+    async def fake_queue_episode_transcription(**kwargs):
+        _ = kwargs
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(
+        router.settings,
+        "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
+        "https://app.example.com",
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "stage_mobile_transcription_upload",
+        fake_stage_mobile_transcription_upload,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "cleanup_transcription_artifact",
+        lambda file_path: cleaned.append(file_path),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
         await router.start_mobile_transcription_job(
             42,
             request=SimpleNamespace(base_url="https://app.example.com/"),

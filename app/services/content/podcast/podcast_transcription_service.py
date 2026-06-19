@@ -3,6 +3,7 @@ import json
 import logging
 import re
 import secrets
+import shutil
 import tempfile
 import time
 from dataclasses import dataclass
@@ -19,6 +20,11 @@ from app.core.db import AsyncSessionLocal
 from app.core.datetime_utils import parse_datetime_string, utc_now
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeedSubscription
 from app.services.transcription import AudioInput
+from app.services.transcription.job_limiter import (
+    BoundedJobLimiter,
+    JobReservation,
+    transcription_job_limiter,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +75,10 @@ class TranscriptionAlreadyRunningError(ValueError):
     def __init__(self, status: str):
         self.status = status
         super().__init__(f"Transcription already {status}. Use force=true to restart.")
+
+
+class TranscriptionCapacityExceededError(RuntimeError):
+    pass
 
 
 class EpisodeAccessDeniedError(PermissionError):
@@ -168,7 +178,7 @@ async def stage_mobile_transcription_upload(
                         "Uploaded audio file is too large"
                     )
                 await run_in_threadpool(file_obj.write, chunk)
-    except Exception:
+    except BaseException:
         cleanup_transcription_artifact(file_path)
         raise
 
@@ -190,11 +200,15 @@ async def stage_mobile_transcription_upload(
         "created_at": utc_now().isoformat(),
         "expires_at": expires_at.isoformat(),
     }
-    await run_in_threadpool(
-        metadata_path.write_text,
-        json.dumps(metadata, ensure_ascii=True),
-        encoding="utf-8",
-    )
+    try:
+        await run_in_threadpool(
+            metadata_path.write_text,
+            json.dumps(metadata, ensure_ascii=True),
+            encoding="utf-8",
+        )
+    except BaseException:
+        cleanup_transcription_artifact(file_path)
+        raise
 
     return StagedTranscriptionAudio(
         token=token,
@@ -294,21 +308,41 @@ async def queue_episode_transcription(
     cleanup_file_path: Optional[str | Path] = None,
     create_task_fn: Optional[Callable[[Any], Any]] = None,
     run_job_fn: Optional[Callable[..., Any]] = None,
+    job_limiter: Optional[BoundedJobLimiter] = None,
 ) -> str:
     episode = await db.get(PodcastEpisode, episode_id, with_for_update=True)
     if not episode:
         raise EpisodeNotFoundError("Episode not found")
 
+    original_status = episode.transcript_status
     if episode.transcript_status in ("processing", "pending"):
         raise TranscriptionAlreadyRunningError(episode.transcript_status)
 
-    episode.transcript_status = "pending"
-    await db.commit()
+    limiter = job_limiter or transcription_job_limiter
+    reservation = limiter.try_reserve()
+    if reservation is None:
+        raise TranscriptionCapacityExceededError(
+            "Transcription capacity is full. Try again later."
+        )
+
+    try:
+        episode.transcript_status = "pending"
+        await db.commit()
+    except BaseException:
+        try:
+            rollback = getattr(db, "rollback", None)
+            if callable(rollback):
+                await rollback()
+        finally:
+            episode.transcript_status = original_status
+            await reservation.release()
+        raise
 
     schedule = create_task_fn or asyncio.create_task
     run_job = run_job_fn or run_transcription_job
-    schedule(
-        run_job(
+    job_coro = None
+    try:
+        job_coro = run_job(
             episode_id=episode_id,
             audio_url=audio_url_override or episode.audio_url,
             remote_url=remote_url,
@@ -317,8 +351,19 @@ async def queue_episode_transcription(
             remote_provider=remote_provider,
             remote_model=remote_model,
             cleanup_file_path=str(cleanup_file_path) if cleanup_file_path else None,
+            job_reservation=reservation,
         )
-    )
+        schedule(job_coro)
+    except BaseException:
+        close = getattr(job_coro, "close", None) if job_coro is not None else None
+        if callable(close):
+            close()
+        try:
+            episode.transcript_status = original_status
+            await db.commit()
+        finally:
+            await reservation.release()
+        raise
     return "pending"
 
 
@@ -335,30 +380,45 @@ async def run_transcription_job(
     session_factory: Callable[[], Any] = AsyncSessionLocal,
     run_in_threadpool_fn: Callable[..., Any] = run_in_threadpool,
     audio_input_cls: Any = AudioInput,
+    job_reservation: JobReservation | None = None,
 ) -> None:
     import httpx
     from urllib.parse import urlparse
 
-    started_at = time.perf_counter()
-    logger.info("Starting transcription for episode %s", episode_id)
-
-    async def run_with_heartbeat(coro, *, label: str, interval_sec: float = 15.0):
-        task = asyncio.create_task(coro)
-        while True:
-            try:
-                return await asyncio.wait_for(
-                    asyncio.shield(task), timeout=interval_sec
-                )
-            except asyncio.TimeoutError:
-                elapsed = time.perf_counter() - started_at
-                logger.info(
-                    "Transcription heartbeat episode=%s stage=%s elapsed=%.1fs",
-                    episode_id,
-                    label,
-                    elapsed,
-                )
+    audio_input: Optional[AudioInput] = None
+    temp_dir: Optional[Path] = None
 
     try:
+        if job_reservation is not None:
+            await job_reservation.wait_for_start()
+
+        started_at = time.perf_counter()
+        logger.info("Starting transcription for episode %s", episode_id)
+
+        async def run_with_heartbeat(coro, *, label: str, interval_sec: float = 15.0):
+            task = asyncio.create_task(coro)
+            try:
+                while True:
+                    done, _pending = await asyncio.wait(
+                        {task}, timeout=interval_sec
+                    )
+                    if task in done:
+                        return await task
+                    elapsed = time.perf_counter() - started_at
+                    logger.info(
+                        "Transcription heartbeat episode=%s stage=%s elapsed=%.1fs",
+                        episode_id,
+                        label,
+                        elapsed,
+                    )
+            except asyncio.CancelledError:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+                raise
+
         async with session_factory() as db:
             await db.execute(
                 update(PodcastEpisode)
@@ -371,8 +431,6 @@ async def run_transcription_job(
         provider_name = (remote_provider or "").strip().lower()
         use_remote_audio_url = bool(remote_url) or provider_name == "aliyun_official"
         local_path = (local_file_path or "").strip()
-        audio_input: Optional[AudioInput] = None
-        temp_dir: Optional[Path] = None
 
         if local_path:
             local_audio_path = Path(local_path)
@@ -481,13 +539,19 @@ async def run_transcription_job(
             time.perf_counter() - started_at,
         )
 
+    except asyncio.CancelledError:
+        logger.info("Transcription cancelled for episode %s", episode_id)
         try:
-            audio_input.cleanup()
-            if temp_dir and temp_dir.exists():
-                temp_dir.rmdir()
-        except Exception as exc:
-            logger.warning("Failed to cleanup temp files: %s", exc)
-
+            async with session_factory() as db:
+                await db.execute(
+                    update(PodcastEpisode)
+                    .where(PodcastEpisode.id == episode_id)
+                    .values(transcript_status="failed")
+                )
+                await db.commit()
+        except Exception as db_exc:
+            logger.error("Failed to update cancelled transcription to failed: %s", db_exc)
+        raise
     except Exception as exc:
         import traceback
 
@@ -509,6 +573,15 @@ async def run_transcription_job(
         except Exception as db_exc:
             logger.error("Failed to update status to failed: %s", db_exc)
     finally:
+        if job_reservation is not None:
+            await job_reservation.release()
+        try:
+            if audio_input is not None:
+                audio_input.cleanup()
+            if temp_dir and temp_dir.exists():
+                await run_in_threadpool_fn(shutil.rmtree, temp_dir)
+        except Exception as exc:
+            logger.warning("Failed to cleanup temp files: %s", exc)
         if cleanup_file_path:
             try:
                 await run_in_threadpool_fn(

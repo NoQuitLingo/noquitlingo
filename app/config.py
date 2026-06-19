@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS: int = 24 * 60 * 60
     COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED: bool = True
     CONTENT_OCR_PROVIDER: str = "local"
+    CONTENT_OCR_MAX_CONCURRENT_JOBS: int = 1
+    CONTENT_OCR_MAX_QUEUED_JOBS: int = 2
     BAIDU_AISTUDIO_ACCESS_TOKEN: str = ""
 
     # LLM Settings
@@ -111,6 +113,8 @@ class Settings(BaseSettings):
     TRANSCRIPTION_STAGING_PUBLIC_BASE_URL: str = ""
     TRANSCRIPTION_STAGING_TTL_SECONDS: int = 6 * 60 * 60
     TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES: int = 512 * 1024 * 1024
+    TRANSCRIPTION_MAX_CONCURRENT_JOBS: int = 1
+    TRANSCRIPTION_MAX_QUEUED_JOBS: int = 2
 
     # Podcast proxy read-ahead disk cache. Sits in front of /episode/{id}/download
     # so a single long-lived upstream stream feeds many client range requests
@@ -119,6 +123,7 @@ class Settings(BaseSettings):
     # fall through to the legacy pass-through. Files are deleted once the
     # prefetcher completes and the last reader disconnects.
     PODCAST_PROXY_CACHE_MAX_BYTES: int = 5 * 1024 * 1024 * 1024
+    PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS: int = 2
     # If a client range starts more than this many bytes past the contiguous
     # downloaded prefix, the request is served pass-through instead of waiting
     # for the prefetcher to catch up — treats it as a real seek.

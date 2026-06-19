@@ -12,6 +12,7 @@ from app.models.content.source_subscription_schemas import (
     PrepareModeRequest,
     PrepareModeResponse,
 )
+from app.services.content.podcast import podcast_transcription_service
 from app.services.content.subscription import source_subscription_service
 
 router = APIRouter()
@@ -58,6 +59,8 @@ async def prepare_mode(
         response = await source_subscription_service.prepare_mode_for_item(
             db, user_id, item, req.mode
         )
+    except podcast_transcription_service.TranscriptionCapacityExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return response
@@ -135,6 +138,8 @@ async def open_item(
                     raise ValueError("Local book source cannot be verified")
 
         return source_subscription_service.build_open_payload(item, req.mode)
+    except podcast_transcription_service.TranscriptionCapacityExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

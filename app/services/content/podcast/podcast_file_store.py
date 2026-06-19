@@ -61,6 +61,7 @@ class PodcastFileStore:
         self._lock = asyncio.Lock()
         self._download_tasks: dict[int, asyncio.Task] = {}
         self._retries: dict[int, int] = {}
+        self._download_byte_reservations: dict[int, int] = {}
 
     # ------------------------------------------------------------------ public
 
@@ -76,6 +77,14 @@ class PodcastFileStore:
             if self.is_complete(episode_id):
                 return
             if episode_id in self._download_tasks:
+                return
+            max_downloads = max(0, settings.PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS)
+            if max_downloads <= 0 or len(self._download_tasks) >= max_downloads:
+                logger.info(
+                    "Podcast cache warm skipped: active_downloads=%s max_downloads=%s",
+                    len(self._download_tasks),
+                    max_downloads,
+                )
                 return
             self._retries[episode_id] = 0
             self._download_tasks[episode_id] = asyncio.create_task(
@@ -124,16 +133,17 @@ class PodcastFileStore:
     ) -> None:
         """Download with retry and exponential backoff.
 
-        Every failure path in ``_download_one`` raises an exception so that
-        this loop can decide whether to retry or give up.
+        ``_download_one`` returns False when warming is intentionally skipped,
+        and raises when the attempt should fail or retry.
         """
         host = upstream_host(upstream_url)
 
         while True:
             exc_info: BaseException | None = None
             failed = False
+            cached = False
             try:
-                await self._download_one(episode_id, upstream_url)
+                cached = await self._download_one(episode_id, upstream_url)
             except _DownloadFailed as exc:
                 # Non-retryable: upstream refuses us. Give up immediately.
                 logger.warning(
@@ -194,12 +204,18 @@ class PodcastFileStore:
                 await asyncio.sleep(delay)
                 continue
 
-            # Success path.
-            logger.info(
-                "Podcast cache download complete: episode_id=%s host=%s",
-                episode_id,
-                host,
-            )
+            if cached:
+                logger.info(
+                    "Podcast cache download complete: episode_id=%s host=%s",
+                    episode_id,
+                    host,
+                )
+            else:
+                logger.info(
+                    "Podcast cache download skipped: episode_id=%s host=%s",
+                    episode_id,
+                    host,
+                )
             async with self._lock:
                 self._download_tasks.pop(episode_id, None)
                 self._retries.pop(episode_id, None)
@@ -207,20 +223,16 @@ class PodcastFileStore:
 
     async def _download_one(
         self, episode_id: int, upstream_url: str
-    ) -> None:
+    ) -> bool:
         """Single attempt: stream upstream to .partial, rename on success.
 
         Raises:
-            _DownloadFailed: upstream returned an error status or missing
-                Content-Length — not worth retrying.
+            _DownloadFailed: upstream returned an error status or invalid body size.
             Exception: any network-level error — caller should retry.
         """
         partial_path = self._partial_path(episode_id)
         bin_path = self._bin_path(episode_id)
         meta_path = self._metadata_path(bin_path)
-
-        # Ensure space through the public API (acquires lock internally).
-        await self.evict_lru(200 * 1024 * 1024)
 
         headers: dict[str, str] = {
             "User-Agent": BROWSER_USER_AGENT,
@@ -257,47 +269,74 @@ class PodcastFileStore:
                         total_size = int(raw)
 
                 if total_size is None:
-                    raise _DownloadFailed(
-                        f"Upstream missing Content-Length for"
-                        f" episode {episode_id} host={host}"
+                    logger.info(
+                        "Podcast cache warm dropped: missing content length"
+                        " episode_id=%s host=%s",
+                        episode_id,
+                        host,
                     )
+                    return False
 
-                content_type = (
-                    get_header(resp.headers, "Content-Type")
-                    or content_type_for_audio_url(upstream_url)
-                )
-
-                # Stream body to .partial
-                downloaded = 0
-                with partial_path.open("wb") as fp:
-                    async for chunk in resp.aiter_bytes(
-                        chunk_size=_DOWNLOAD_CHUNK_BYTES
-                    ):
-                        if not chunk:
-                            continue
-                        fp.write(chunk)
-                        fp.flush()
-                        downloaded += len(chunk)
-
-                if downloaded != total_size and total_size > 0:
-                    partial_path.unlink(missing_ok=True)
-                    raise _DownloadFailed(
-                        f"Size mismatch: expected {total_size} got"
-                        f" {downloaded} for episode {episode_id}"
-                    )
-
-                # Write metadata companion file
-                if content_type:
-                    meta_path.write_text(content_type)
-
-                # Atomic rename: .partial → .bin
-                partial_path.rename(bin_path)
-                logger.info(
-                    "Podcast cache download finished: episode_id=%s"
-                    " bytes=%s",
+                reserved_bytes = await self._try_reserve_download_bytes(
                     episode_id,
-                    downloaded,
+                    total_size,
                 )
+                if not reserved_bytes:
+                    logger.info(
+                        "Podcast cache warm dropped: episode_id=%s host=%s"
+                        " required_bytes=%s max_bytes=%s",
+                        episode_id,
+                        host,
+                        total_size,
+                        settings.PODCAST_PROXY_CACHE_MAX_BYTES,
+                    )
+                    return False
+
+                try:
+                    content_type = (
+                        get_header(resp.headers, "Content-Type")
+                        or content_type_for_audio_url(upstream_url)
+                    )
+
+                    # Stream body to .partial
+                    downloaded = 0
+                    with partial_path.open("wb") as fp:
+                        async for chunk in resp.aiter_bytes(
+                            chunk_size=_DOWNLOAD_CHUNK_BYTES
+                        ):
+                            if not chunk:
+                                continue
+                            if downloaded + len(chunk) > total_size:
+                                partial_path.unlink(missing_ok=True)
+                                raise _DownloadFailed(
+                                    f"Size mismatch: expected {total_size} got more"
+                                    f" than declared for episode {episode_id}"
+                                )
+                            fp.write(chunk)
+                            downloaded += len(chunk)
+
+                    if downloaded != total_size and total_size > 0:
+                        partial_path.unlink(missing_ok=True)
+                        raise _DownloadFailed(
+                            f"Size mismatch: expected {total_size} got"
+                            f" {downloaded} for episode {episode_id}"
+                        )
+
+                    # Write metadata companion file
+                    if content_type:
+                        meta_path.write_text(content_type)
+
+                    # Atomic rename: .partial → .bin
+                    partial_path.rename(bin_path)
+                    logger.info(
+                        "Podcast cache download finished: episode_id=%s"
+                        " bytes=%s",
+                        episode_id,
+                        downloaded,
+                    )
+                    return True
+                finally:
+                    await self._release_download_byte_reservation(episode_id)
             finally:
                 await resp.aclose()
         finally:
@@ -307,9 +346,10 @@ class PodcastFileStore:
 
     async def _evict_lru_locked(self, required_bytes: int) -> bool:
         """Must be called inside ``self._lock``."""
-        current = self._current_usage_locked()
+        current = self._current_usage_locked(exclude_reserved_partials=True)
+        reserved = sum(self._download_byte_reservations.values())
         limit = settings.PODCAST_PROXY_CACHE_MAX_BYTES
-        if current + required_bytes <= limit:
+        if current + reserved + required_bytes <= limit:
             return True
 
         downloading_ids = set(self._download_tasks.keys())
@@ -334,7 +374,7 @@ class PodcastFileStore:
 
         entries.sort(key=lambda x: x[0])
 
-        to_free = current + required_bytes - limit
+        to_free = current + reserved + required_bytes - limit
         freed = 0
         for _atime, path in entries:
             try:
@@ -363,15 +403,46 @@ class PodcastFileStore:
 
         return freed >= to_free
 
-    def _current_usage_locked(self) -> int:
+    async def _try_reserve_download_bytes(
+        self,
+        episode_id: int,
+        required_bytes: int,
+    ) -> bool:
+        async with self._lock:
+            self._download_byte_reservations.pop(episode_id, None)
+            if not await self._evict_lru_locked(required_bytes):
+                return False
+            self._download_byte_reservations[episode_id] = required_bytes
+            return True
+
+    async def _release_download_byte_reservation(self, episode_id: int) -> None:
+        async with self._lock:
+            self._download_byte_reservations.pop(episode_id, None)
+
+    def _current_usage_locked(
+        self,
+        *,
+        exclude_reserved_partials: bool = False,
+    ) -> int:
         total = 0
         try:
             for entry in self._dir.iterdir():
-                if entry.name.endswith(_BIN_SUFFIX):
+                if not (
+                    entry.name.endswith(_BIN_SUFFIX)
+                    or entry.name.endswith(_PARTIAL_SUFFIX)
+                ):
+                    continue
+                if exclude_reserved_partials and entry.name.endswith(_PARTIAL_SUFFIX):
                     try:
-                        total += entry.stat().st_size
-                    except OSError:
+                        episode_id = int(entry.name[: -len(_PARTIAL_SUFFIX)])
+                    except ValueError:
+                        episode_id = None
+                    if episode_id in self._download_byte_reservations:
                         continue
+                try:
+                    total += entry.stat().st_size
+                except OSError:
+                    continue
         except OSError:
             pass
         return total

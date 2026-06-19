@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from types import SimpleNamespace
@@ -8,6 +9,16 @@ from fastapi import HTTPException
 from starlette.datastructures import UploadFile
 
 from app.api.routers.content_interfaces import transcription as router
+from app.services.transcription.job_limiter import BoundedJobLimiter
+
+
+@pytest.fixture(autouse=True)
+def _fresh_transcription_limiter(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "transcription_job_limiter",
+        BoundedJobLimiter(max_concurrent=100, max_queued=100),
+    )
 
 
 class _DummyAudioInput:
@@ -16,6 +27,31 @@ class _DummyAudioInput:
 
     def cleanup(self):
         self.cleaned = True
+
+
+def _install_captured_create_task(monkeypatch):
+    real_create_task = asyncio.create_task
+    tasks = []
+
+    def fake_create_task(coro):
+        task = real_create_task(coro)
+        tasks.append(task)
+        return task
+
+    monkeypatch.setattr(router, "asyncio", SimpleNamespace(create_task=fake_create_task))
+    return tasks
+
+
+async def _fake_run_job_release(
+    _job_id,
+    audio_input,
+    remote_url=None,
+    reservation=None,
+):
+    _ = remote_url
+    audio_input.cleanup()
+    if reservation is not None:
+        await reservation.release()
 
 
 def _make_request(
@@ -232,6 +268,93 @@ async def test_transcribe_audio_validation_and_success(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_transcribe_audio_returns_429_and_cleans_upload_when_limiter_full(
+    tmp_path,
+    monkeypatch,
+):
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    held = limiter.try_reserve()
+    assert held is not None
+    monkeypatch.setattr(router, "transcription_job_limiter", limiter)
+
+    temp_dir = tmp_path / "direct_upload"
+    temp_dir.mkdir()
+    monkeypatch.setattr(router.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
+
+    cleaned = []
+
+    class _AudioInputUpload:
+        def __init__(self, _local_path, _is_temp):
+            self.path = _local_path
+            self.is_temp = _is_temp
+
+        def cleanup(self):
+            cleaned.append(self.path)
+            self.path.unlink(missing_ok=True)
+            self.path.parent.rmdir()
+
+    async def fail_run_in_threadpool(func, *args, **kwargs):
+        if getattr(func, "__name__", "") == "_save_upload_to_path":
+            return func(*args, **kwargs)
+        raise AssertionError("direct transcription should not start when limiter is full")
+
+    monkeypatch.setattr(router, "AudioInput", _AudioInputUpload)
+    monkeypatch.setattr(router, "run_in_threadpool", fail_run_in_threadpool)
+
+    try:
+        upload = UploadFile(filename="sample.wav", file=BytesIO(b"abc"))
+        with pytest.raises(HTTPException) as exc:
+            await router.transcribe_audio(file=upload, audio_url=None, api_key="k1")
+    finally:
+        await held.release()
+
+    assert exc.value.status_code == 429
+    assert cleaned == [temp_dir / "sample.wav"]
+    assert not temp_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_reserves_and_releases_limiter(monkeypatch):
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    monkeypatch.setattr(router, "transcription_job_limiter", limiter)
+
+    class _AudioFactory:
+        @staticmethod
+        def from_url(_url):
+            return _DummyAudioInput()
+
+    class _Result:
+        def to_dict(self):
+            return {"segments": []}
+
+    class _Engine:
+        def is_available(self):
+            return True
+
+        def transcribe(self, _audio_input):
+            assert limiter.active_count == 1
+            assert limiter.reserved_count == 1
+            return _Result()
+
+    async def run_tp(func):
+        return func()
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+    monkeypatch.setattr(router, "get_default_engine", lambda remote_url=None: _Engine())
+    monkeypatch.setattr(router, "run_in_threadpool", run_tp)
+
+    response = await router.transcribe_audio(
+        file=None,
+        audio_url="https://ok",
+        api_key="k1",
+    )
+
+    assert response == {"segments": []}
+    assert limiter.reserved_count == 0
+    assert limiter.active_count == 0
+
+
+@pytest.mark.asyncio
 async def test_submit_job_and_poll_status(monkeypatch):
     router._jobs.clear()
 
@@ -243,14 +366,8 @@ async def test_submit_job_and_poll_status(monkeypatch):
     monkeypatch.setattr(router, "AudioInput", _AudioFactory)
     monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job123"))
 
-    created_tasks = []
-
-    def fake_create_task(coro):
-        created_tasks.append(coro)
-        coro.close()
-        return SimpleNamespace()
-
-    monkeypatch.setattr(router.asyncio, "create_task", fake_create_task)
+    monkeypatch.setattr(router, "_run_job", _fake_run_job_release)
+    created_tasks = _install_captured_create_task(monkeypatch)
 
     submitted = await router.submit_transcription_job(
         file=None,
@@ -260,6 +377,7 @@ async def test_submit_job_and_poll_status(monkeypatch):
     assert submitted == {"job_id": "job123", "status": router._JobStatus.PENDING}
     assert "job123" in router._jobs
     assert len(created_tasks) == 1
+    await asyncio.gather(*created_tasks)
 
     pending = await router.get_transcription_job_status("job123", api_key="k1")
     assert pending["status"] == router._JobStatus.PENDING
@@ -277,6 +395,78 @@ async def test_submit_job_and_poll_status(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await router.get_transcription_job_status("missing", api_key="k1")
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_submit_job_returns_429_without_creating_job_when_limiter_full(
+    monkeypatch,
+):
+    router._jobs.clear()
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    held = limiter.try_reserve()
+    assert held is not None
+    monkeypatch.setattr(router, "transcription_job_limiter", limiter)
+
+    from_url_calls = []
+
+    class _AudioFactory:
+        @staticmethod
+        def from_url(url):
+            from_url_calls.append(url)
+            return _DummyAudioInput()
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+
+    try:
+        with pytest.raises(HTTPException) as exc:
+            await router.submit_transcription_job(
+                file=None,
+                audio_url="https://ok",
+                api_key="k1",
+            )
+    finally:
+        await held.release()
+
+    assert exc.value.status_code == 429
+    assert "transcription" in str(exc.value.detail).lower()
+    assert from_url_calls == []
+    assert router._jobs == {}
+
+
+@pytest.mark.asyncio
+async def test_submit_job_releases_limiter_after_background_job(monkeypatch):
+    router._jobs.clear()
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    monkeypatch.setattr(router, "transcription_job_limiter", limiter)
+
+    class _AudioFactory:
+        @staticmethod
+        def from_url(_url):
+            return _DummyAudioInput()
+
+    async def fake_run_in_threadpool(func):
+        return {"text": "done"}
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
+    monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job-release"))
+    created_tasks = _install_captured_create_task(monkeypatch)
+
+    response = await router.submit_transcription_job(
+        file=None,
+        audio_url="https://ok",
+        api_key="k1",
+    )
+
+    assert response == {"job_id": "job-release", "status": router._JobStatus.PENDING}
+    for _ in range(20):
+        if limiter.reserved_count == 0:
+            break
+        await asyncio.sleep(0.01)
+
+    assert router._jobs["job-release"]["status"] == router._JobStatus.COMPLETED
+    assert limiter.reserved_count == 0
+    await asyncio.gather(*created_tasks)
 
 
 @pytest.mark.asyncio
@@ -315,6 +505,25 @@ async def test_transcribe_audio_file_path_success_and_save_error(tmp_path, monke
     with pytest.raises(HTTPException) as exc:
         await router.transcribe_audio(file=upload2, audio_url=None, api_key="k1")
     assert exc.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_upload_cancellation_cleans_temp_dir(tmp_path, monkeypatch):
+    temp_dir = tmp_path / "direct_upload_cancel"
+    temp_dir.mkdir()
+    monkeypatch.setattr(router.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
+
+    async def cancel_save(_source_file, destination):
+        destination.write_bytes(b"partial")
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(router, "_save_upload_file", cancel_save)
+
+    upload = UploadFile(filename="sample.wav", file=BytesIO(b"abc"))
+    with pytest.raises(asyncio.CancelledError):
+        await router.transcribe_audio(file=upload, audio_url=None, api_key="k1")
+
+    assert not temp_dir.exists()
 
 
 @pytest.mark.asyncio
@@ -409,20 +618,15 @@ async def test_submit_job_validation_file_paths_and_status_fallback(
     monkeypatch.setattr(router, "AudioInput", _AudioInputOk)
     monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job-file"))
 
-    tasks = []
-
-    def fake_create_task(coro):
-        tasks.append(coro)
-        coro.close()
-        return SimpleNamespace()
-
-    monkeypatch.setattr(router.asyncio, "create_task", fake_create_task)
+    monkeypatch.setattr(router, "_run_job", _fake_run_job_release)
+    tasks = _install_captured_create_task(monkeypatch)
     upload2 = UploadFile(filename="job.wav", file=BytesIO(b"abc"))
     submitted = await router.submit_transcription_job(
         file=upload2, audio_url=None, api_key="k1"
     )
     assert submitted["job_id"] == "job-file"
     assert len(tasks) == 1
+    await asyncio.gather(*tasks)
 
     router._jobs["job-file"]["status"] = router._JobStatus.FAILED
     router._jobs["job-file"]["error"] = None
@@ -442,6 +646,113 @@ async def test_submit_job_validation_file_paths_and_status_fallback(
 
 
 @pytest.mark.asyncio
+async def test_submit_job_upload_cancellation_releases_limiter_and_cleans_temp_dir(
+    tmp_path,
+    monkeypatch,
+):
+    router._jobs.clear()
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    monkeypatch.setattr(router, "transcription_job_limiter", limiter)
+    temp_dir = tmp_path / "job_upload_cancel"
+    temp_dir.mkdir()
+    monkeypatch.setattr(router.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
+
+    async def cancel_save(_source_file, destination):
+        destination.write_bytes(b"partial")
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(router, "_save_upload_file", cancel_save)
+
+    upload = UploadFile(filename="job.wav", file=BytesIO(b"abc"))
+    with pytest.raises(asyncio.CancelledError):
+        await router.submit_transcription_job(
+            file=upload,
+            audio_url=None,
+            api_key="k1",
+        )
+
+    assert limiter.reserved_count == 0
+    assert router._jobs == {}
+    assert not temp_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_submit_job_schedule_cancellation_cleans_job_audio_and_reservation(
+    monkeypatch,
+):
+    router._jobs.clear()
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    monkeypatch.setattr(router, "transcription_job_limiter", limiter)
+    audio = _DummyAudioInput()
+
+    class _AudioFactory:
+        @staticmethod
+        def from_url(_url):
+            return audio
+
+    def cancel_create_task(coro):
+        coro.close()
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+    monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job-cancel"))
+    monkeypatch.setattr(router, "asyncio", SimpleNamespace(create_task=cancel_create_task))
+
+    with pytest.raises(asyncio.CancelledError):
+        await router.submit_transcription_job(
+            file=None,
+            audio_url="https://ok",
+            api_key="k1",
+        )
+
+    assert audio.cleaned is True
+    assert router._jobs == {}
+    assert limiter.reserved_count == 0
+
+
+@pytest.mark.asyncio
+async def test_submit_job_registration_cancellation_cleans_audio_and_reservation(
+    monkeypatch,
+):
+    router._jobs.clear()
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    monkeypatch.setattr(router, "transcription_job_limiter", limiter)
+    audio = _DummyAudioInput()
+
+    class _AudioFactory:
+        @staticmethod
+        def from_url(_url):
+            return audio
+
+    class _CancellingJobsLock:
+        def __init__(self):
+            self.enters = 0
+
+        async def __aenter__(self):
+            self.enters += 1
+            if self.enters == 2:
+                raise asyncio.CancelledError()
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+    monkeypatch.setattr(router, "_jobs_lock", _CancellingJobsLock())
+
+    with pytest.raises(asyncio.CancelledError):
+        await router.submit_transcription_job(
+            file=None,
+            audio_url="https://ok",
+            api_key="k1",
+        )
+
+    assert audio.cleaned is True
+    assert router._jobs == {}
+    assert limiter.reserved_count == 0
+
+
+@pytest.mark.asyncio
 async def test_submit_job_upload_save_runs_in_threadpool(tmp_path, monkeypatch):
     router._jobs.clear()
     temp_dir = tmp_path / "job_upload_threadpool"
@@ -455,15 +766,9 @@ async def test_submit_job_upload_save_runs_in_threadpool(tmp_path, monkeypatch):
         calls.append(getattr(func, "__name__", repr(func)))
         return func(*args, **kwargs)
 
-    created_tasks = []
-
-    def fake_create_task(coro):
-        created_tasks.append(coro)
-        coro.close()
-        return SimpleNamespace()
-
+    monkeypatch.setattr(router, "_run_job", _fake_run_job_release)
+    created_tasks = _install_captured_create_task(monkeypatch)
     monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
-    monkeypatch.setattr(router.asyncio, "create_task", fake_create_task)
 
     upload = UploadFile(filename="job.wav", file=BytesIO(b"abc"))
     submitted = await router.submit_transcription_job(
@@ -474,13 +779,15 @@ async def test_submit_job_upload_save_runs_in_threadpool(tmp_path, monkeypatch):
     assert "_save_upload_to_path" in calls
     assert (temp_dir / "job.wav").exists()
     assert len(created_tasks) == 1
+    await asyncio.gather(*created_tasks)
 
 
 @pytest.mark.asyncio
 async def test_submit_job_accepts_local_file_path_for_loopback_runtime(monkeypatch):
     router._jobs.clear()
 
-    created_tasks = []
+    monkeypatch.setattr(router, "_run_job", _fake_run_job_release)
+    created_tasks = _install_captured_create_task(monkeypatch)
 
     class _AudioInputLocal:
         def __init__(self, _local_path, _is_temp=False):
@@ -494,14 +801,8 @@ async def test_submit_job_accepts_local_file_path_for_loopback_runtime(monkeypat
         def cleanup(self):
             pass
 
-    def fake_create_task(coro):
-        created_tasks.append(coro)
-        coro.close()
-        return SimpleNamespace()
-
     monkeypatch.setattr(router, "AudioInput", _AudioInputLocal)
     monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job-local"))
-    monkeypatch.setattr(router.asyncio, "create_task", fake_create_task)
 
     submitted = await router.submit_transcription_job(
         file=None,
@@ -513,6 +814,7 @@ async def test_submit_job_accepts_local_file_path_for_loopback_runtime(monkeypat
     assert submitted == {"job_id": "job-local", "status": router._JobStatus.PENDING}
     assert len(created_tasks) == 1
     assert router._jobs["job-local"]["status"] == router._JobStatus.PENDING
+    await asyncio.gather(*created_tasks)
 
 
 @pytest.mark.asyncio

@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,6 +74,8 @@ async def start_transcription_job(
             status=exc.status,
             message=f"Transcription already {exc.status}.",
         )
+    except podcast_transcription_service.TranscriptionCapacityExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except podcast_transcription_service.EpisodeAccessDeniedError as exc:
         raise HTTPException(
             status_code=403,
@@ -96,6 +100,7 @@ async def start_mobile_transcription_job(
     db: AsyncSession = Depends(get_db),
 ):
     artifact = None
+    artifact_owned_by_worker = False
     try:
         await podcast_transcription_service.ensure_episode_transcription_access(
             db=db,
@@ -122,10 +127,11 @@ async def start_mobile_transcription_job(
             audio_url_override=artifact.audio_url,
             cleanup_file_path=artifact.file_path,
         )
+        artifact_owned_by_worker = True
     except podcast_transcription_service.MobileTranscriptionUploadError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except podcast_transcription_service.TranscriptionAlreadyRunningError as exc:
-        if artifact is not None:
+        if artifact is not None and not artifact_owned_by_worker:
             podcast_transcription_service.cleanup_transcription_artifact(
                 artifact.file_path
             )
@@ -133,8 +139,14 @@ async def start_mobile_transcription_job(
             status=exc.status,
             message=f"Transcription already {exc.status}.",
         )
+    except podcast_transcription_service.TranscriptionCapacityExceededError as exc:
+        if artifact is not None and not artifact_owned_by_worker:
+            podcast_transcription_service.cleanup_transcription_artifact(
+                artifact.file_path
+            )
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except podcast_transcription_service.EpisodeAccessDeniedError as exc:
-        if artifact is not None:
+        if artifact is not None and not artifact_owned_by_worker:
             podcast_transcription_service.cleanup_transcription_artifact(
                 artifact.file_path
             )
@@ -143,13 +155,19 @@ async def start_mobile_transcription_job(
             detail="Podcast episode access denied",
         ) from exc
     except podcast_transcription_service.EpisodeNotFoundError as exc:
-        if artifact is not None:
+        if artifact is not None and not artifact_owned_by_worker:
             podcast_transcription_service.cleanup_transcription_artifact(
                 artifact.file_path
             )
         raise HTTPException(status_code=404, detail="Episode not found") from exc
+    except asyncio.CancelledError:
+        if artifact is not None and not artifact_owned_by_worker:
+            podcast_transcription_service.cleanup_transcription_artifact(
+                artifact.file_path
+            )
+        raise
     except Exception:
-        if artifact is not None:
+        if artifact is not None and not artifact_owned_by_worker:
             podcast_transcription_service.cleanup_transcription_artifact(
                 artifact.file_path
             )

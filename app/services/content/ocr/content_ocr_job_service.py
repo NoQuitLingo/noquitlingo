@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, update
 
+from app.config import settings
 from app.core.datetime_utils import utc_now
 from app.core.db import AsyncSessionLocal
 from app.models.content.content_orm import ContentOcrJob
@@ -20,13 +22,24 @@ from app.services.content.comic.comic_asset_service import resolve_indexed_comic
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrBadRequest,
     ContentOcrNotFound,
+    ContentOcrOverloaded,
     ContentOcrService,
 )
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.core.source_id import parse_strict_source_id
+from app.services.transcription.job_limiter import BoundedJobLimiter, JobReservation
 
+
+logger = logging.getLogger(__name__)
 
 PageCountResolver = Callable[..., int | Awaitable[int]]
+_UNLIMITED_TEST_QUEUE_SIZE = 1_000_000
+
+
+content_ocr_job_limiter = BoundedJobLimiter(
+    max_concurrent=settings.CONTENT_OCR_MAX_CONCURRENT_JOBS,
+    max_queued=settings.CONTENT_OCR_MAX_QUEUED_JOBS,
+)
 
 
 class ContentOcrJobService:
@@ -37,6 +50,8 @@ class ContentOcrJobService:
         ocr_service: ContentOcrService | None = None,
         page_count_resolver: PageCountResolver | None = None,
         comic_provider_factory: Callable[[], object] = ComicProvider,
+        job_limiter: BoundedJobLimiter | None = None,
+        create_task_fn: Callable[[Any], Any] | None = None,
     ) -> None:
         self._schedule_background = schedule_background
         self._ocr_service = ocr_service or ContentOcrService(
@@ -44,6 +59,19 @@ class ContentOcrJobService:
         )
         self._page_count_resolver = page_count_resolver
         self._comic_provider_factory = comic_provider_factory
+        if job_limiter is not None:
+            self._job_limiter = job_limiter
+        elif schedule_background:
+            self._job_limiter = content_ocr_job_limiter
+        else:
+            self._job_limiter = BoundedJobLimiter(
+                max_concurrent=_UNLIMITED_TEST_QUEUE_SIZE,
+                max_queued=_UNLIMITED_TEST_QUEUE_SIZE,
+            )
+        self._create_task_fn = create_task_fn or asyncio.create_task
+        self._job_reservations: dict[int, JobReservation] = {}
+        self._item_start_locks: dict[tuple[str, str], asyncio.Lock] = {}
+        self._item_start_locks_guard = asyncio.Lock()
 
     async def start_item_job(
         self,
@@ -54,20 +82,40 @@ class ContentOcrJobService:
         force: bool = False,
     ) -> ContentOcrJobResponse:
         canonical_source_id = self._validate_comic_source_id(source_id)
-        if not force:
-            existing = await self._find_latest_job(
+        start_lock = await self._get_item_start_lock(user_id, canonical_source_id)
+        async with start_lock:
+            return await self._start_item_job_locked(
                 db,
                 user_id=user_id,
                 source_id=canonical_source_id,
-                statuses=("queued", "processing"),
+                force=force,
             )
-            if existing is not None:
-                return self._to_response(existing)
+
+    async def _start_item_job_locked(
+        self,
+        db,
+        *,
+        user_id: str,
+        source_id: str,
+        force: bool = False,
+    ) -> ContentOcrJobResponse:
+        existing = await self._find_latest_job(
+            db,
+            user_id=user_id,
+            source_id=source_id,
+            statuses=("queued", "processing"),
+        )
+        if existing is not None:
+            return self._to_response(existing)
+
+        reservation = self._job_limiter.try_reserve()
+        if reservation is None:
+            raise ContentOcrOverloaded("Content OCR capacity is full. Try again later.")
 
         job = ContentOcrJob(
             user_id=user_id,
             source_type=SourceType.COMIC.value,
-            source_id=canonical_source_id,
+            source_id=source_id,
             target_scope="item",
             trigger="manual_item_batch",
             status="queued",
@@ -78,14 +126,54 @@ class ContentOcrJobService:
             failed_targets=0,
             force_rescan=force,
         )
-        db.add(job)
-        await db.commit()
-        await db.refresh(job)
+        try:
+            db.add(job)
+            await db.commit()
+            await db.refresh(job)
+        except BaseException as exc:
+            try:
+                if isinstance(exc, asyncio.CancelledError):
+                    job.status = "cancelled"
+                else:
+                    job.status = "failed"
+                    job.last_error = str(exc)
+                job.completed_at = utc_now()
+                await db.commit()
+            except Exception:
+                pass
+            finally:
+                await reservation.release()
+            raise
 
         if self._schedule_background:
-            asyncio.create_task(self._run_job(job.id))
+            job_coro = self._run_job(job.id, reservation=reservation)
+            try:
+                self._create_task_fn(job_coro)
+            except BaseException as exc:
+                close = getattr(job_coro, "close", None)
+                if callable(close):
+                    close()
+                try:
+                    job.status = "failed"
+                    job.last_error = str(exc)
+                    job.completed_at = utc_now()
+                    await db.commit()
+                finally:
+                    await reservation.release()
+                raise
+        else:
+            self._job_reservations[job.id] = reservation
 
         return self._to_response(job)
+
+    async def _get_item_start_lock(self, user_id: str, source_id: str) -> asyncio.Lock:
+        key = (user_id, source_id)
+        async with self._item_start_locks_guard:
+            lock = self._item_start_locks.get(key)
+            if lock is None:
+                lock = asyncio.Lock()
+                self._item_start_locks[key] = lock
+            return lock
 
     async def get_latest_item_job(
         self,
@@ -108,65 +196,130 @@ class ContentOcrJobService:
         self,
         db,
         job_id: int,
+        reservation: JobReservation | None = None,
     ) -> ContentOcrJobResponse:
-        result = await db.execute(select(ContentOcrJob).where(ContentOcrJob.id == job_id))
-        job = result.scalar_one_or_none()
-        if job is None:
-            raise ContentOcrNotFound("OCR job not found")
-
+        reservation = reservation or self._job_reservations.pop(job_id, None)
         try:
-            total_targets = await self._resolve_page_count(db, job.source_id)
-            job.status = "processing"
-            job.started_at = job.started_at or utc_now()
-            job.total_targets = total_targets
-            await db.commit()
+            try:
+                result = await db.execute(
+                    select(ContentOcrJob).where(ContentOcrJob.id == job_id)
+                )
+            except asyncio.CancelledError:
+                await self._mark_job_terminal_with_fresh_session(
+                    job_id,
+                    status="cancelled",
+                )
+                raise
+            except Exception as exc:
+                await self._mark_job_terminal_with_fresh_session(
+                    job_id,
+                    status="failed",
+                    last_error=str(exc),
+                )
+                raise
+            job = result.scalar_one_or_none()
+            if job is None:
+                raise ContentOcrNotFound("OCR job not found")
 
-            for page_index in range(total_targets):
-                try:
-                    response = await self._ocr_service.scan_page_for_job(
-                        source_id=job.source_id,
-                        page_index=page_index,
-                        user_id=job.user_id,
-                        db=db,
-                        force=job.force_rescan,
-                    )
-                    if response.status == "ready":
-                        job.ready_targets += 1
-                    elif response.status == "no_text":
-                        job.no_text_targets += 1
-                    else:
+            try:
+                if reservation is not None:
+                    await reservation.wait_for_start()
+
+                total_targets = await self._resolve_page_count(db, job.source_id)
+                job.status = "processing"
+                job.started_at = job.started_at or utc_now()
+                job.total_targets = total_targets
+                await db.commit()
+
+                for page_index in range(total_targets):
+                    try:
+                        response = await self._ocr_service.scan_page_for_job(
+                            source_id=job.source_id,
+                            page_index=page_index,
+                            user_id=job.user_id,
+                            db=db,
+                            force=job.force_rescan,
+                        )
+                        if response.status == "ready":
+                            job.ready_targets += 1
+                        elif response.status == "no_text":
+                            job.no_text_targets += 1
+                        else:
+                            job.failed_targets += 1
+                    except Exception as exc:  # noqa: BLE001 - page-level failures are counted.
                         job.failed_targets += 1
-                except Exception as exc:  # noqa: BLE001 - page-level failures are counted.
-                    job.failed_targets += 1
-                    job.last_error = str(exc)
-                finally:
-                    job.processed_targets += 1
-                    await db.commit()
+                        job.last_error = str(exc)
+                    finally:
+                        job.processed_targets += 1
+                        await db.commit()
 
-            if (
-                job.processed_targets > 0
-                and job.failed_targets >= job.processed_targets
-                and job.ready_targets == 0
-                and job.no_text_targets == 0
-            ):
+                if (
+                    job.processed_targets > 0
+                    and job.failed_targets >= job.processed_targets
+                    and job.ready_targets == 0
+                    and job.no_text_targets == 0
+                ):
+                    job.status = "failed"
+                else:
+                    job.status = "completed"
+                job.completed_at = utc_now()
+                await db.commit()
+                await db.refresh(job)
+                return self._to_response(job)
+            except asyncio.CancelledError:
+                job.status = "cancelled"
+                job.completed_at = utc_now()
+                await db.commit()
+                await db.refresh(job)
+                raise
+            except Exception as exc:
                 job.status = "failed"
-            else:
-                job.status = "completed"
-            job.completed_at = utc_now()
-            await db.commit()
-            await db.refresh(job)
-            return self._to_response(job)
-        except Exception as exc:
-            job.status = "failed"
-            job.last_error = str(exc)
-            job.completed_at = utc_now()
-            await db.commit()
-            await db.refresh(job)
-            return self._to_response(job)
+                job.last_error = str(exc)
+                job.completed_at = utc_now()
+                await db.commit()
+                await db.refresh(job)
+                return self._to_response(job)
+        finally:
+            if reservation is not None:
+                await reservation.release()
 
-    async def _run_job(self, job_id: int) -> None:
+    async def _mark_job_terminal_with_fresh_session(
+        self,
+        job_id: int,
+        *,
+        status: str,
+        last_error: str | None = None,
+    ) -> None:
+        values: dict[str, Any] = {
+            "status": status,
+            "completed_at": utc_now(),
+        }
+        if last_error is not None:
+            values["last_error"] = last_error
+        try:
+            async with AsyncSessionLocal() as db:
+                await db.execute(
+                    update(ContentOcrJob)
+                    .where(ContentOcrJob.id == job_id)
+                    .values(**values)
+                )
+                await db.commit()
+        except Exception as exc:
+            logger.warning(
+                "Failed to mark OCR job %s as %s after pre-load failure: %s",
+                job_id,
+                status,
+                exc,
+            )
+
+    async def _run_job(
+        self,
+        job_id: int,
+        *,
+        reservation: JobReservation | None = None,
+    ) -> None:
         async with AsyncSessionLocal() as db:
-            await self.process_job_with_session(db, job_id)
+            await self.process_job_with_session(db, job_id, reservation=reservation)
 
     async def _find_latest_job(
         self,

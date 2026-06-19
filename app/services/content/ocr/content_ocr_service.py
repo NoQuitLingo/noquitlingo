@@ -38,6 +38,10 @@ class ContentOcrUnavailable(ContentOcrError):
     status_code = 503
 
 
+class ContentOcrOverloaded(ContentOcrError):
+    status_code = 429
+
+
 @dataclass(frozen=True)
 class ResolvedComicOcrTarget:
     source_id: str

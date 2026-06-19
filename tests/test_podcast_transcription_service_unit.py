@@ -1,9 +1,20 @@
+import asyncio
 from types import SimpleNamespace
 from io import BytesIO
 
 import pytest
 
 from app.services.content.podcast import podcast_transcription_service as transcription_service
+from app.services.transcription.job_limiter import BoundedJobLimiter
+
+
+@pytest.fixture(autouse=True)
+def _fresh_transcription_limiter(monkeypatch):
+    monkeypatch.setattr(
+        transcription_service,
+        "transcription_job_limiter",
+        BoundedJobLimiter(max_concurrent=100, max_queued=100),
+    )
 
 
 class _FakeDB:
@@ -21,6 +32,12 @@ class _FakeDB:
 
     async def commit(self):
         self.commits += 1
+
+
+class _CancellingCommitDB(_FakeDB):
+    async def commit(self):
+        self.commits += 1
+        raise asyncio.CancelledError()
 
 
 @pytest.mark.asyncio
@@ -106,6 +123,92 @@ async def test_queue_transcription_does_not_force_duplicate_running_episode():
 
 
 @pytest.mark.asyncio
+async def test_queue_transcription_overload_does_not_mark_episode_pending():
+    created_tasks = []
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    held = limiter.try_reserve()
+    assert held is not None
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    episode = SimpleNamespace(
+        id=15, transcript_status="none", audio_url="https://audio"
+    )
+    db = _FakeDB(episode)
+
+    try:
+        with pytest.raises(transcription_service.TranscriptionCapacityExceededError):
+            await transcription_service.queue_episode_transcription(
+                db=db,
+                episode_id=15,
+                create_task_fn=fake_create_task,
+                job_limiter=limiter,
+            )
+    finally:
+        await held.release()
+
+    assert episode.transcript_status == "none"
+    assert db.commits == 0
+    assert created_tasks == []
+
+
+@pytest.mark.asyncio
+async def test_queue_transcription_schedule_failure_reverts_pending_and_releases():
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    episode = SimpleNamespace(
+        id=16, transcript_status="none", audio_url="https://audio"
+    )
+    db = _FakeDB(episode)
+
+    def failing_create_task(coro):
+        coro.close()
+        raise RuntimeError("scheduler unavailable")
+
+    with pytest.raises(RuntimeError, match="scheduler unavailable"):
+        await transcription_service.queue_episode_transcription(
+            db=db,
+            episode_id=16,
+            create_task_fn=failing_create_task,
+            job_limiter=limiter,
+        )
+
+    assert episode.transcript_status == "none"
+    assert db.commits == 2
+    assert limiter.reserved_count == 0
+
+
+@pytest.mark.asyncio
+async def test_queue_transcription_pending_commit_cancellation_reverts_and_releases():
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    created_tasks = []
+    episode = SimpleNamespace(
+        id=17, transcript_status="none", audio_url="https://audio"
+    )
+    db = _CancellingCommitDB(episode)
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    with pytest.raises(asyncio.CancelledError):
+        await transcription_service.queue_episode_transcription(
+            db=db,
+            episode_id=17,
+            create_task_fn=fake_create_task,
+            job_limiter=limiter,
+        )
+
+    assert episode.transcript_status == "none"
+    assert db.commits == 1
+    assert created_tasks == []
+    assert limiter.reserved_count == 0
+
+
+@pytest.mark.asyncio
 async def test_queue_transcription_uses_uploaded_audio_url_and_cleanup_path():
     created_tasks = []
     run_kwargs = {}
@@ -140,6 +243,7 @@ async def test_queue_transcription_uses_uploaded_audio_url_and_cleanup_path():
     assert status == "pending"
     assert episode.transcript_status == "pending"
     assert len(created_tasks) == 1
+    assert run_kwargs.pop("job_reservation") is not None
     assert run_kwargs == {
         "episode_id": 14,
         "audio_url": "https://app.example.com/staged/upload-token",
@@ -160,6 +264,21 @@ class _FakeUploadFile:
 
     async def read(self, size: int = -1):
         return self._file.read(size)
+
+
+class _CancellingUploadFile:
+    filename = "episode.mp3"
+    content_type = "audio/mpeg"
+
+    def __init__(self):
+        self._reads = 0
+
+    async def read(self, size: int = -1):
+        _ = size
+        self._reads += 1
+        if self._reads == 1:
+            return b"partial"
+        raise asyncio.CancelledError()
 
 
 @pytest.mark.asyncio
@@ -189,6 +308,62 @@ async def test_stage_mobile_transcription_upload_writes_file_and_returns_artifac
         "https://app.example.com/api/podcast/transcription-artifacts/upload-token"
     )
     assert (tmp_path / "upload-token.json").exists()
+
+
+@pytest.mark.asyncio
+async def test_stage_mobile_transcription_upload_cleans_partial_file_on_cancellation(
+    tmp_path,
+):
+    with pytest.raises(asyncio.CancelledError):
+        await transcription_service.stage_mobile_transcription_upload(
+            file=_CancellingUploadFile(),
+            episode_id=42,
+            user_id="u1",
+            base_url="https://app.example.com/",
+            upload_dir=tmp_path,
+            max_bytes=100,
+            token_factory=lambda: "upload-token",
+        )
+
+    assert not (tmp_path / "upload-token.mp3").exists()
+    assert not (tmp_path / "upload-token.json").exists()
+
+
+@pytest.mark.asyncio
+async def test_stage_mobile_transcription_upload_cleans_audio_when_metadata_write_is_cancelled(
+    tmp_path,
+    monkeypatch,
+):
+    async def fake_run_in_threadpool(func, *args, **kwargs):
+        if getattr(func, "__name__", "") == "write_text":
+            raise asyncio.CancelledError()
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(
+        transcription_service,
+        "run_in_threadpool",
+        fake_run_in_threadpool,
+    )
+
+    upload = _FakeUploadFile(
+        b"mp3 bytes",
+        filename="episode.mp3",
+        content_type="audio/mpeg",
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await transcription_service.stage_mobile_transcription_upload(
+            file=upload,
+            episode_id=42,
+            user_id="u1",
+            base_url="https://app.example.com/",
+            upload_dir=tmp_path,
+            max_bytes=100,
+            token_factory=lambda: "upload-token",
+        )
+
+    assert not (tmp_path / "upload-token.mp3").exists()
+    assert not (tmp_path / "upload-token.json").exists()
 
 
 @pytest.mark.asyncio
@@ -259,6 +434,8 @@ async def test_run_transcription_job_streams_download_and_writes_chunks_via_thre
     monkeypatch,
 ):
     status_updates = []
+    temp_dir = tmp_path / "podcast_transcribe_tmp"
+    temp_dir.mkdir()
 
     class _FakeUpdateResult:
         def where(self, *args, **kwargs):
@@ -351,7 +528,7 @@ async def test_run_transcription_job_streams_download_and_writes_chunks_via_thre
             return _FakeResult()
         return func(*args, **kwargs)
 
-    monkeypatch.setattr(transcription_service.tempfile, "mkdtemp", lambda prefix: str(tmp_path))
+    monkeypatch.setattr(transcription_service.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
     monkeypatch.setattr(transcription_service, "update", lambda _model: _FakeUpdateResult())
 
     import httpx
@@ -366,7 +543,97 @@ async def test_run_transcription_job_streams_download_and_writes_chunks_via_thre
         audio_input_cls=_FakeAudioInput,
     )
 
-    assert (tmp_path / "audio.mp3").read_bytes() == b"abcdef"
+    assert not (temp_dir / "audio.mp3").exists()
+    assert not temp_dir.exists()
     assert "_append_bytes_to_file" in threadpool_calls
     assert status_updates[0]["transcript_status"] == "processing"
     assert status_updates[-1]["transcript_status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_run_transcription_job_cancels_asr_before_releasing_reservation(
+    tmp_path,
+    monkeypatch,
+):
+    status_updates = []
+    asr_started = asyncio.Event()
+    asr_cancelled = asyncio.Event()
+    asr_task_holder = {}
+    limiter = BoundedJobLimiter(max_concurrent=1, max_queued=0)
+    reservation = limiter.try_reserve()
+    assert reservation is not None
+    audio_path = tmp_path / "audio.mp3"
+    audio_path.write_bytes(b"audio")
+
+    class _FakeUpdateResult:
+        def where(self, *args, **kwargs):
+            _ = (args, kwargs)
+            return self
+
+        def values(self, **kwargs):
+            status_updates.append(kwargs)
+            return self
+
+    class _FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def execute(self, stmt):
+            _ = stmt
+
+        async def commit(self):
+            pass
+
+    class _FakeSessionFactory:
+        def __call__(self):
+            return _FakeSession()
+
+    class _FakeAudioInput:
+        @classmethod
+        def from_file(cls, path):
+            _ = path
+            return cls()
+
+        def cleanup(self):
+            pass
+
+    async def fake_run_in_threadpool(func, *args, **kwargs):
+        _ = (args, kwargs)
+        if getattr(func, "__name__", "") != "do_transcription":
+            return func(*args, **kwargs)
+        asr_task_holder["task"] = asyncio.current_task()
+        asr_started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            asr_cancelled.set()
+            raise
+
+    monkeypatch.setattr(transcription_service, "update", lambda _model: _FakeUpdateResult())
+
+    task = asyncio.create_task(
+        transcription_service.run_transcription_job(
+            episode_id=43,
+            audio_url="https://example.com/audio.mp3",
+            local_file_path=str(audio_path),
+            session_factory=_FakeSessionFactory(),
+            run_in_threadpool_fn=fake_run_in_threadpool,
+            audio_input_cls=_FakeAudioInput,
+            job_reservation=reservation,
+        )
+    )
+    await asr_started.wait()
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert asr_cancelled.is_set()
+    assert asr_task_holder["task"].done()
+    assert status_updates[0]["transcript_status"] == "processing"
+    assert status_updates[-1]["transcript_status"] == "failed"
+    assert limiter.reserved_count == 0
+    assert audio_path.exists()

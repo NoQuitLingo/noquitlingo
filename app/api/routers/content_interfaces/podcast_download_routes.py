@@ -526,11 +526,7 @@ async def download_episode(
         "Podcast cache miss (passthrough): episode_id=%s",
         episode_id,
     )
-    # Fire-and-forget background download.
-    asyncio.create_task(
-        podcast_file_store.need_download(episode_id, upstream_audio_url),
-        name=f"pcast-need-dl-{episode_id}",
-    )
+    await podcast_file_store.need_download(episode_id, upstream_audio_url)
     return await _passthrough_response(
         episode_id=episode_id,
         upstream_audio_url=upstream_audio_url,

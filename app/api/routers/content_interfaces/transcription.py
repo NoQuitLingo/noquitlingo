@@ -10,6 +10,7 @@ import ipaddress
 import logging
 import shutil
 import tempfile
+from asyncio import CancelledError
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Any, Optional
@@ -32,6 +33,10 @@ from app.config import settings
 from app.services.transcription import (
     AudioInput,
     get_default_engine,
+)
+from app.services.transcription.job_limiter import (
+    JobReservation,
+    transcription_job_limiter,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,6 +62,10 @@ _jobs_lock = asyncio.Lock()
 def _save_upload_to_path(source_file: Any, destination: Path) -> None:
     with open(destination, "wb") as buffer:
         shutil.copyfileobj(source_file, buffer)
+
+
+def _cleanup_temp_dir(temp_dir: Path) -> None:
+    shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 async def _save_upload_file(source_file: Any, destination: Path) -> None:
@@ -159,10 +168,13 @@ async def _run_job(
     job_id: str,
     audio_input: AudioInput,
     remote_url: str | None = None,
+    reservation: JobReservation | None = None,
 ) -> None:
-    await _set_job_state(job_id, status=_JobStatus.PROCESSING)
-
     try:
+        if reservation is not None:
+            await reservation.wait_for_start()
+
+        await _set_job_state(job_id, status=_JobStatus.PROCESSING)
 
         def do_transcription():
             engine = get_default_engine(remote_url=remote_url)
@@ -189,6 +201,8 @@ async def _run_job(
         )
     finally:
         audio_input.cleanup()
+        if reservation is not None:
+            await reservation.release()
 
 
 async def verify_api_key(
@@ -267,13 +281,11 @@ async def transcribe_audio(
             await _save_upload_file(file.file, audio_path)
             audio_input = AudioInput(_local_path=audio_path, _is_temp=True)
             source_label = safe_name
+        except CancelledError:
+            _cleanup_temp_dir(temp_dir)
+            raise
         except Exception:
-            try:
-                if audio_path.exists():
-                    audio_path.unlink()
-                temp_dir.rmdir()
-            except Exception:
-                pass
+            _cleanup_temp_dir(temp_dir)
             raise HTTPException(status_code=500, detail="Failed to save uploaded audio")
     else:
         try:
@@ -285,7 +297,16 @@ async def transcribe_audio(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
+    reservation = transcription_job_limiter.try_reserve()
+    if reservation is None:
+        audio_input.cleanup()
+        raise HTTPException(
+            status_code=429,
+            detail="Transcription capacity is full. Try again later.",
+        )
+
     try:
+        await reservation.wait_for_start()
         logger.info(
             "Received remote transcription request: %s (Key: %s...)",
             source_label,
@@ -319,6 +340,7 @@ async def transcribe_audio(
 
     finally:
         audio_input.cleanup()
+        await reservation.release()
 
 
 @router.post("/jobs", response_model=None)
@@ -356,64 +378,96 @@ async def submit_transcription_job(
             detail="Missing input. Provide file (multipart), audio_url, or local_file_path",
         )
 
+    if requested_local_file_path and api_key != LOCAL_RUNTIME_API_KEY_SENTINEL:
+        raise HTTPException(
+            status_code=400,
+            detail="local_file_path is only available to the local runtime",
+        )
+
+    reservation = transcription_job_limiter.try_reserve()
+    if reservation is None:
+        raise HTTPException(
+            status_code=429,
+            detail="Transcription capacity is full. Try again later.",
+        )
+
     source_label = "audio_url"
-    if file:
-        temp_dir = Path(tempfile.mkdtemp(prefix="remote_transcribe_job_"))
-        safe_name = Path(file.filename or "audio.bin").name
-        audio_path = temp_dir / safe_name
-        try:
-            await _save_upload_file(file.file, audio_path)
-            audio_input = AudioInput(_local_path=audio_path, _is_temp=True)
-            source_label = safe_name
-        except Exception:
+    audio_input: AudioInput | None = None
+    try:
+        if file:
+            temp_dir = Path(tempfile.mkdtemp(prefix="remote_transcribe_job_"))
+            safe_name = Path(file.filename or "audio.bin").name
+            audio_path = temp_dir / safe_name
             try:
-                if audio_path.exists():
-                    audio_path.unlink()
-                temp_dir.rmdir()
+                await _save_upload_file(file.file, audio_path)
+                audio_input = AudioInput(_local_path=audio_path, _is_temp=True)
+                source_label = safe_name
+            except CancelledError:
+                _cleanup_temp_dir(temp_dir)
+                raise
             except Exception:
-                pass
-            raise HTTPException(status_code=500, detail="Failed to save uploaded audio")
-    elif requested_local_file_path:
-        if api_key != LOCAL_RUNTIME_API_KEY_SENTINEL:
-            raise HTTPException(
-                status_code=400,
-                detail="local_file_path is only available to the local runtime",
-            )
-        try:
-            audio_input = AudioInput.from_file(requested_local_file_path)
-            source_label = requested_local_file_path
-        except FileNotFoundError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-    else:
-        try:
-            source_audio_url = requested_audio_url
-            if source_audio_url is None:
-                raise ValueError("Missing audio_url")
-            audio_input = AudioInput.from_url(source_audio_url)
-            source_label = source_audio_url
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+                _cleanup_temp_dir(temp_dir)
+                raise HTTPException(status_code=500, detail="Failed to save uploaded audio")
+        elif requested_local_file_path:
+            try:
+                audio_input = AudioInput.from_file(requested_local_file_path)
+                source_label = requested_local_file_path
+            except FileNotFoundError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+        else:
+            try:
+                source_audio_url = requested_audio_url
+                if source_audio_url is None:
+                    raise ValueError("Missing audio_url")
+                audio_input = AudioInput.from_url(source_audio_url)
+                source_label = source_audio_url
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+    except BaseException:
+        await reservation.release()
+        raise
 
     job_id = uuid4().hex
     now = datetime.now(timezone.utc)
+    job_registered = False
+    try:
+        async with _jobs_lock:
+            _jobs[job_id] = {
+                "job_id": job_id,
+                "status": _JobStatus.PENDING,
+                "result": None,
+                "error": None,
+                "created_at": now,
+                "updated_at": now,
+            }
+            job_registered = True
 
-    async with _jobs_lock:
-        _jobs[job_id] = {
-            "job_id": job_id,
-            "status": _JobStatus.PENDING,
-            "result": None,
-            "error": None,
-            "created_at": now,
-            "updated_at": now,
-        }
-
-    logger.info(
-        "Accepted async transcription job %s: %s (Key: %s...)",
-        job_id,
-        source_label,
-        api_key[:4],
-    )
-    asyncio.create_task(_run_job(job_id, audio_input, remote_url=requested_remote_url))
+        logger.info(
+            "Accepted async transcription job %s: %s (Key: %s...)",
+            job_id,
+            source_label,
+            api_key[:4],
+        )
+        asyncio.create_task(
+            _run_job(
+                job_id,
+                audio_input,
+                remote_url=requested_remote_url,
+                reservation=reservation,
+            )
+        )
+    except BaseException as exc:
+        if job_registered:
+            async with _jobs_lock:
+                _jobs.pop(job_id, None)
+        audio_input.cleanup()
+        await reservation.release()
+        if isinstance(exc, CancelledError):
+            raise
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to schedule transcription job",
+        ) from exc
 
     return {"job_id": job_id, "status": _JobStatus.PENDING}
 

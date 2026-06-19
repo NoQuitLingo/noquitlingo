@@ -251,6 +251,40 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_download_episode_awaits_file_store_download_trigger(monkeypatch):
+    async def fake_audio_url(db, episode_id):
+        return "https://cdn.example.com/audio/episode.mp3"
+
+    started = []
+
+    async def fake_need_download(episode_id, upstream_url):
+        started.append((episode_id, upstream_url))
+
+    async def fake_passthrough(*, episode_id, upstream_audio_url, client_range_header):
+        return SimpleNamespace(passthrough=True)
+
+    def fail_create_task(coro, *args, **kwargs):
+        coro.close()
+        raise AssertionError("download trigger should be awaited, not wrapped")
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    monkeypatch.setattr(router.podcast_file_store, "is_complete", lambda _episode_id: False)
+    monkeypatch.setattr(router.podcast_file_store, "need_download", fake_need_download)
+    monkeypatch.setattr(router, "_passthrough_response", fake_passthrough)
+    monkeypatch.setattr(router.asyncio, "create_task", fail_create_task)
+
+    response = await router.download_episode(
+        42,
+        SimpleNamespace(headers={}),
+        user_id="u1",
+        db=object(),
+    )
+
+    assert response.passthrough is True
+    assert started == [(42, "https://cdn.example.com/audio/episode.mp3")]
+
+
+@pytest.mark.asyncio
 async def test_download_episode_normalizes_spotify_megaphone_tracking_url(monkeypatch):
     _patch_httpx(monkeypatch)
 
