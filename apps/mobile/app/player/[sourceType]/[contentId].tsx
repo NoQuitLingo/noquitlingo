@@ -698,7 +698,7 @@ export default function UnifiedPlayerRoute() {
         segments: adjustedSegments,
         visibleStartIndex,
         visibleEndIndex,
-        prefetchAhead: 10,
+        prefetchAhead: collocationLoaderOptions.prefetchAhead,
       });
 
       if (visibleTexts.length) {
@@ -708,7 +708,12 @@ export default function UnifiedPlayerRoute() {
         prefetchCollocations(aheadTexts);
       }
     },
-    [adjustedSegments, loadCollocations, prefetchCollocations],
+    [
+      adjustedSegments,
+      collocationLoaderOptions.prefetchAhead,
+      loadCollocations,
+      prefetchCollocations,
+    ],
   );
 
   const scheduleTranscriptCollocationWindowLoad = useCallback(

@@ -26,6 +26,36 @@ describe("sentenceStudyApi", () => {
     ).rejects.toBe(error);
   });
 
+  it("sends all foreground batch collocation sentences so backend can reject over-limit requests", async () => {
+    apiPostMock.mockResolvedValue({ results: {} });
+    const sentences = Array.from(
+      { length: 11 },
+      (_, index) => `Sentence ${index}.`,
+    );
+
+    await sentenceStudyApi.detectCollocationsBatch(sentences);
+
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/sentence-study/detect-collocations-batch",
+      { sentences },
+    );
+  });
+
+  it("keeps best-effort prefetch requests capped at five sentences", async () => {
+    apiPostMock.mockResolvedValue({ status: "prefetching" });
+    const sentences = Array.from(
+      { length: 7 },
+      (_, index) => `Prefetch sentence ${index}.`,
+    );
+
+    await sentenceStudyApi.prefetchCollocations(sentences);
+
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/sentence-study/prefetch-collocations",
+      { sentences: sentences.slice(0, 5) },
+    );
+  });
+
   it("requests article units through a query item id", async () => {
     apiGetMock.mockResolvedValue({ units: [] });
 

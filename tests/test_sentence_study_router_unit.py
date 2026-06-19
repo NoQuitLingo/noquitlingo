@@ -174,21 +174,26 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
     monkeypatch.setattr(router, "AsyncSessionLocal", lambda: _Ctx())
 
     created = []
+    import asyncio
+
+    original_create_task = asyncio.create_task
 
     def _create_task(coro):
         created.append(coro)
         coro.close()
-        return SimpleNamespace()
-
-    import asyncio
+        return SimpleNamespace(
+            add_done_callback=lambda callback: callback(SimpleNamespace())
+        )
 
     monkeypatch.setattr(asyncio, "create_task", _create_task)
 
     pref = await router.prefetch_collocations(
         router.PrefetchCollocationsRequest(sentences=["a", "b", "c", "d", "e", "f"])
     )
-    assert pref == {"status": "prefetching", "count": 5}
+    assert pref == {"status": "prefetching", "count": 5, "dropped": 1}
     assert len(created) == 1
+
+    monkeypatch.setattr(asyncio, "create_task", original_create_task)
 
     batch = await router.detect_collocations_batch(
         router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
@@ -226,20 +231,25 @@ async def test_prefetch_collocations_logs_background_failures(monkeypatch):
 
     monkeypatch.setattr(router.log_collector, "log", _log)
 
+    import asyncio
+
     created = []
+    original_create_task = asyncio.create_task
 
     def _create_task(coro):
+        if created:
+            return original_create_task(coro)
         created.append(coro)
-        return SimpleNamespace()
-
-    import asyncio
+        return SimpleNamespace(
+            add_done_callback=lambda callback: callback(SimpleNamespace())
+        )
 
     monkeypatch.setattr(asyncio, "create_task", _create_task)
 
     pref = await router.prefetch_collocations(
         router.PrefetchCollocationsRequest(sentences=["broken sentence"])
     )
-    assert pref == {"status": "prefetching", "count": 1}
+    assert pref == {"status": "prefetching", "count": 1, "dropped": 0}
 
     await created[0]
 
@@ -533,7 +543,7 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     assert explain_resp.headers["x-accel-buffering"] == "no"
 
     colloc = await router.detect_collocations(
-        router.DetectCollocationsRequest(sentence="They take off at noon."), db=db
+        router.DetectCollocationsRequest(sentence="They take off at noon.")
     )
     assert colloc.collocations[0].text == "take off"
 

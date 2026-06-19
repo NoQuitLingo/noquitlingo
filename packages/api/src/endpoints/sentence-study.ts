@@ -95,15 +95,15 @@ export const sentenceStudyApi = {
     sentences: string[],
   ): Promise<{ results: Record<string, any[]> }> {
     return await apiPost("/api/sentence-study/detect-collocations-batch", {
-      sentences: sentences.slice(0, 10),
+      sentences,
     });
   },
 
   // Prefetch collocations (fire-and-forget)
   prefetchCollocations(sentences: string[]) {
-    if (!sentences?.length) return;
-    apiPost("/api/sentence-study/prefetch-collocations", {
+    if (!sentences?.length) return Promise.resolve();
+    return apiPost("/api/sentence-study/prefetch-collocations", {
       sentences: sentences.slice(0, 5),
-    }).catch(() => {});
+    });
   },
 };

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -294,10 +297,25 @@ describe("mobile unified player layout", () => {
 
   it("uses localized collocation cache updates for transcript rows", () => {
     expect(getMobileUnifiedCollocationLoaderOptions()).toEqual({
-      prefetchAhead: 10,
+      prefetchAhead: 5,
       publishCacheVersion: false,
       windowLoadDebounceMs: 180,
     });
+  });
+
+  it("keeps the player route transcript prefetch window single-sourced", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../../app/player/[sourceType]/[contentId].tsx",
+      ),
+      "utf8",
+    );
+
+    expect(source).toContain(
+      "prefetchAhead: collocationLoaderOptions.prefetchAhead",
+    );
+    expect(source).not.toContain("prefetchAhead: 10");
   });
 
   it("allows lookup presses only for the current playback transcript row", () => {

@@ -13,7 +13,7 @@ const transcriptListPerformanceProps = {
 };
 
 const collocationLoaderOptions = {
-  prefetchAhead: 10,
+  prefetchAhead: 5,
   publishCacheVersion: false,
   windowLoadDebounceMs: 180,
 };

@@ -1,5 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sentenceStudyApi } from "@lumoralingo/api";
+
+const PREFETCH_DEBOUNCE_MS = 250;
+const PREFETCH_BATCH_LIMIT = 5;
 
 /**
  * Collocation data structure returned by the API
@@ -140,6 +143,8 @@ export function useCollocationLoader(
   // Track background prefetch requests separately. A prefetch request warms the
   // backend cache only, so it must not make foreground loads skip the sentence.
   const prefetchedRef = useRef<Set<string>>(new Set());
+  const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestPrefetchSentencesRef = useRef<string[]>([]);
 
   // Loading state
   const [isLoading, setIsLoading] = useState(false);
@@ -339,6 +344,14 @@ export function useCollocationLoader(
     [getCollocationsStable, getSentencesSnapshot, subscribeSentences],
   );
 
+  useEffect(() => {
+    return () => {
+      if (prefetchTimerRef.current !== null) {
+        clearTimeout(prefetchTimerRef.current);
+      }
+    };
+  }, []);
+
   /**
    * Prefetch collocations for upcoming sentences (fire-and-forget)
    * Uses the backend's prefetch API which runs in background
@@ -347,28 +360,54 @@ export function useCollocationLoader(
     (sentences: string[]): void => {
       if (!enabled || !sentences?.length) return;
 
-      // Filter out already loaded, foreground-pending, or already-prefetched sentences.
-      const toFetch = sentences
-        .filter((s) => {
-          const hash = hashSentence(s);
-          return (
-            s &&
-            s.trim() &&
-            !cacheRef.current.has(hash) &&
-            !pendingRef.current.has(hash) &&
-            !prefetchedRef.current.has(hash)
-          );
-        })
-        .slice(0, prefetchAhead);
+      latestPrefetchSentencesRef.current = sentences;
 
-      if (!toFetch.length) return;
+      if (prefetchTimerRef.current !== null) {
+        clearTimeout(prefetchTimerRef.current);
+      }
 
-      toFetch.forEach((sentence) => {
-        prefetchedRef.current.add(hashSentence(sentence));
-      });
+      prefetchTimerRef.current = setTimeout(() => {
+        prefetchTimerRef.current = null;
 
-      // Fire-and-forget to backend
-      sentenceStudyApi.prefetchCollocations(toFetch);
+        const seen = new Set<string>();
+        const batchSize = Math.min(
+          PREFETCH_BATCH_LIMIT,
+          Math.max(0, Math.floor(prefetchAhead)),
+        );
+        const toFetch: string[] = [];
+
+        for (const sentence of latestPrefetchSentencesRef.current) {
+          if (toFetch.length >= batchSize) break;
+          if (!sentence?.trim()) continue;
+
+          const hash = hashSentence(sentence);
+          if (
+            seen.has(hash) ||
+            cacheRef.current.has(hash) ||
+            pendingRef.current.has(hash) ||
+            prefetchedRef.current.has(hash)
+          ) {
+            continue;
+          }
+
+          seen.add(hash);
+          toFetch.push(sentence);
+        }
+
+        if (!toFetch.length) return;
+
+        toFetch.forEach((sentence) => {
+          prefetchedRef.current.add(hashSentence(sentence));
+        });
+
+        try {
+          void sentenceStudyApi.prefetchCollocations(toFetch).catch((error) => {
+            console.error("[useCollocationLoader] Prefetch failed:", error);
+          });
+        } catch (error) {
+          console.error("[useCollocationLoader] Prefetch failed:", error);
+        }
+      }, PREFETCH_DEBOUNCE_MS);
     },
     [enabled, prefetchAhead],
   );

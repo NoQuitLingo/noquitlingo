@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     MINIMAX_API_KEY: str = ""
     MINIMAX_BASE_URL: str = "https://api.minimax.chat/v1"
     MINIMAX_MODEL_NAME: str = "MiniMax-M2.7"
+    COLLOCATION_MAX_CONCURRENT_DETECTIONS: int = 4
+    COLLOCATION_PREFETCH_MAX_CONCURRENT: int = 1
 
     # Voice / Gemini Settings
     GEMINI_API_KEY: str = ""  # Can also be set via GOOGLE_API_KEY in env if pydantic picks it up, but explicit is better

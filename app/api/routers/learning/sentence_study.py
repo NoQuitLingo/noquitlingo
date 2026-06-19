@@ -6,11 +6,13 @@ Refactored: Business logic delegated to sentence_study_service.
 Schemas extracted to: app/models/sentence_study_schemas.py
 """
 
+import asyncio
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
-from typing import Optional, List
+from typing import Any, Dict, Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case
+from app.config import settings
 from app.core.db import get_db, AsyncSessionLocal
 from app.core.datetime_utils import utc_now
 from app.models.orm import (
@@ -44,6 +46,106 @@ from app.api.deps.auth import get_current_user_id
 from app.services.core.log_collector import log_collector, LogLevel, LogCategory
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
+
+_collocation_detection_semaphore = asyncio.Semaphore(
+    max(1, settings.COLLOCATION_MAX_CONCURRENT_DETECTIONS)
+)
+_collocation_in_flight: Dict[str, asyncio.Task[List[Dict[str, Any]]]] = {}
+_collocation_prefetch_running: List[asyncio.Task[Any]] = []
+
+
+def _collocation_cache_key(sentence: str) -> str:
+    return sentence_study_service.get_collocation_cache_key(sentence)
+
+
+def _task_exception(task: asyncio.Task[Any]) -> BaseException | None:
+    try:
+        cancelled = getattr(task, "cancelled", lambda: False)
+        if cancelled():
+            return None
+        exception = getattr(task, "exception", None)
+        if exception is None:
+            return None
+        return exception()
+    except BaseException as exc:
+        return exc
+
+
+def _forget_collocation_task(
+    cache_key: str,
+    task: asyncio.Task[List[Dict[str, Any]]],
+) -> None:
+    if _collocation_in_flight.get(cache_key) is task:
+        _collocation_in_flight.pop(cache_key, None)
+
+
+async def _run_collocation_detection(sentence: str) -> List[Dict[str, Any]]:
+    async with _collocation_detection_semaphore:
+        async with AsyncSessionLocal() as isolated_db:
+            return await sentence_study_service.get_or_detect_collocations(
+                isolated_db, sentence
+            )
+
+
+def _get_or_start_collocation_task(
+    sentence: str,
+) -> asyncio.Task[List[Dict[str, Any]]]:
+    cache_key = _collocation_cache_key(sentence)
+    existing = _collocation_in_flight.get(cache_key)
+    if existing is not None:
+        return existing
+
+    task = asyncio.create_task(_run_collocation_detection(sentence))
+    _collocation_in_flight[cache_key] = task
+    task.add_done_callback(
+        lambda _done_task, key=cache_key, started_task=task: _forget_collocation_task(
+            key, started_task
+        )
+    )
+    return task
+
+
+async def _get_or_detect_collocations_bounded(
+    sentence: str,
+) -> List[Dict[str, Any]]:
+    return await asyncio.shield(_get_or_start_collocation_task(sentence))
+
+
+async def _prefetch_collocation_batch(sentences: List[str]) -> None:
+    for sentence in sentences:
+        try:
+            await _get_or_detect_collocations_bounded(sentence)
+        except Exception as e:
+            log_collector.log(
+                f"Collocation prefetch failed for sentence: {e}",
+                level=LogLevel.WARN,
+                category=LogCategory.GENERAL,
+                source="backend",
+            )
+
+
+def _start_prefetch_batch(sentences: List[str]) -> bool:
+    max_prefetch = max(0, settings.COLLOCATION_PREFETCH_MAX_CONCURRENT)
+    if max_prefetch <= 0 or len(_collocation_prefetch_running) >= max_prefetch:
+        return False
+
+    task = asyncio.create_task(_prefetch_collocation_batch(sentences))
+    _collocation_prefetch_running.append(task)
+
+    def _finish(done_task: asyncio.Task[Any]) -> None:
+        if task in _collocation_prefetch_running:
+            _collocation_prefetch_running.remove(task)
+        exception = _task_exception(done_task)
+        if exception is not None:
+            log_collector.log(
+                f"Collocation prefetch batch failed: {exception}",
+                level=LogLevel.WARN,
+                category=LogCategory.GENERAL,
+                source="backend",
+            )
+
+    task.add_done_callback(_finish)
+    return True
 
 
 # ============================================================
@@ -361,14 +463,11 @@ async def explain_word_sync(
 @router.post("/detect-collocations", response_model=DetectCollocationsResponse)
 async def detect_collocations(
     req: DetectCollocationsRequest,
-    db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
     """Detect common collocations/phrases in a sentence using LLM."""
     _ = user_id
-    collocations = await sentence_study_service.get_or_detect_collocations(
-        db=db, sentence=req.sentence
-    )
+    collocations = await _get_or_detect_collocations_bounded(req.sentence)
     # Convert dict to CollocationItem for type safety
     return DetectCollocationsResponse(
         collocations=[CollocationItem(**c) for c in collocations]
@@ -382,27 +481,35 @@ async def prefetch_collocations(
 ):
     """Background prefetch collocations for upcoming sentences (lookahead)."""
     _ = user_id
-    import asyncio
+    capped_sentences = req.sentences[:5]
+    dropped = max(0, len(req.sentences) - len(capped_sentences))
+    seen_keys = set()
+    sentences_to_prefetch: List[str] = []
 
-    sentences_to_prefetch = req.sentences[:5]
+    for sentence in capped_sentences:
+        if not sentence or not sentence.strip():
+            dropped += 1
+            continue
 
-    async def _prefetch():
-        async with AsyncSessionLocal() as new_db:
-            for sentence in sentences_to_prefetch:
-                try:
-                    await sentence_study_service.get_or_detect_collocations(
-                        new_db, sentence
-                    )
-                except Exception as e:
-                    log_collector.log(
-                        f"Collocation prefetch failed for sentence: {e}",
-                        level=LogLevel.WARN,
-                        category=LogCategory.GENERAL,
-                        source="backend",
-                    )
+        cache_key = _collocation_cache_key(sentence)
+        if cache_key in seen_keys or cache_key in _collocation_in_flight:
+            dropped += 1
+            continue
 
-    asyncio.create_task(_prefetch())
-    return {"status": "prefetching", "count": len(sentences_to_prefetch)}
+        seen_keys.add(cache_key)
+        sentences_to_prefetch.append(sentence)
+
+    started = False
+    if sentences_to_prefetch:
+        started = _start_prefetch_batch(sentences_to_prefetch)
+        if not started:
+            dropped += len(sentences_to_prefetch)
+
+    return {
+        "status": "prefetching",
+        "count": len(sentences_to_prefetch) if started else 0,
+        "dropped": dropped,
+    }
 
 
 @router.post(
@@ -418,18 +525,18 @@ async def detect_collocations_batch(
     Backend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.
     """
     _ = user_id
-    import asyncio
 
-    sentences = req.sentences[:10]  # Limit to 10 sentences
+    if len(req.sentences) > 10:
+        raise HTTPException(
+            status_code=400,
+            detail="detect-collocations-batch accepts max 10 sentences",
+        )
+
+    sentences = req.sentences
 
     async def detect_one(sentence: str):
         try:
-            # Use an isolated DB session per task to avoid concurrent transaction
-            # state conflicts when batch detection runs in parallel.
-            async with AsyncSessionLocal() as isolated_db:
-                collocations = await sentence_study_service.get_or_detect_collocations(
-                    db=isolated_db, sentence=sentence
-                )
+            collocations = await _get_or_detect_collocations_bounded(sentence)
             # Convert dict to CollocationItem
             return sentence, [CollocationItem(**c) for c in collocations]
         except Exception as e:
@@ -441,7 +548,8 @@ async def detect_collocations_batch(
             )
             return sentence, []
 
-    # Run all detections in parallel
+    # Run foreground detections in parallel; actual detection work is bounded and
+    # duplicate sentences share the same in-flight task.
     results = await asyncio.gather(*[detect_one(s) for s in sentences])
 
     return DetectCollocationsBatchResponse(results=dict(results))
