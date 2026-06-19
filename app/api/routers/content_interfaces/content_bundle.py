@@ -1,5 +1,4 @@
 import asyncio
-import copy
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -95,35 +94,31 @@ def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
         ],
     }
 
+    sentences = []
+    if bundle.blocks:
+        for block in bundle.blocks:
+            if block.type.value == "paragraph" and block.sentences:
+                for i, sentence in enumerate(block.sentences):
+                    sentence_payload = {"index": len(sentences), "text": sentence}
+                    if block.block_id:
+                        sentence_payload.update(
+                            {
+                                "anchor_id": f"{bundle.id}#{block.block_id}:s{i}",
+                                "block_id": block.block_id,
+                                "block_sentence_index": i,
+                            }
+                        )
+                    sentences.append(sentence_payload)
+    else:
+        for i, sentence in enumerate(getattr(bundle, "sentences", []) or []):
+            text = (
+                sentence if isinstance(sentence, str) else getattr(sentence, "text", "")
+            )
+            sentences.append({"index": i, "text": text})
+
+    payload["sentence_count"] = len(sentences)
     if include_sentences:
-        if bundle.blocks:
-            sentences = []
-            for block in bundle.blocks:
-                if block.type.value == "paragraph" and block.sentences:
-                    for i, sentence in enumerate(block.sentences):
-                        sentence_payload = {"index": len(sentences), "text": sentence}
-                        if block.block_id:
-                            sentence_payload.update(
-                                {
-                                    "anchor_id": f"{bundle.id}#{block.block_id}:s{i}",
-                                    "block_id": block.block_id,
-                                    "block_sentence_index": i,
-                                }
-                            )
-                        sentences.append(sentence_payload)
-            payload["sentences"] = sentences
-            payload["sentence_count"] = len(sentences)
-        else:
-            fallback_sentences = []
-            for i, sentence in enumerate(getattr(bundle, "sentences", []) or []):
-                text = (
-                    sentence
-                    if isinstance(sentence, str)
-                    else getattr(sentence, "text", "")
-                )
-                fallback_sentences.append({"index": i, "text": text})
-            payload["sentences"] = fallback_sentences
-            payload["sentence_count"] = len(fallback_sentences)
+        payload["sentences"] = sentences
 
     return payload
 
@@ -498,7 +493,7 @@ async def get_article_content(
             can_use_cache=can_use_cache,
         )
 
-        result = copy.deepcopy(core_cached)
+        result = dict(core_cached)
 
         if book_code:
             try:

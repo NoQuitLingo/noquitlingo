@@ -36,12 +36,14 @@ export const readingApi = {
   /**
    * Get single article detail
    */
-  async getArticleDetail(id: string) {
+  async getArticleDetail(id: string, options?: { includeSentences?: boolean }) {
     console.log("[readingApi.getArticleDetail] Requesting source_id:", id);
     try {
-      const data = await apiGet(
-        `/api/content/bundle?source_id=${encodeURIComponent(id)}`,
-      );
+      const params = new URLSearchParams({ source_id: id });
+      if (options?.includeSentences === false) {
+        params.set("include_sentences", "false");
+      }
+      const data = await apiGet(`/api/content/bundle?${params.toString()}`);
       console.log(
         "[readingApi.getArticleDetail] Response preview:",
         JSON.stringify(data).substring(0, 200),

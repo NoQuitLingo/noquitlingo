@@ -6,7 +6,7 @@ vi.mock("./auth", () => ({
 }));
 
 import { apiGet } from "./auth";
-import { getEpubUnitsWithStatus } from "./reading";
+import { getEpubUnitsWithStatus, getReadingBundle } from "./reading";
 
 const mockedApiGet = vi.mocked(apiGet);
 
@@ -30,6 +30,22 @@ describe("reading api", () => {
 
     expect(mockedApiGet).toHaveBeenCalledWith(
       "/api/content/units/epub?item_id=book-one&include_status=true&mode=reading&limit=80&offset=160",
+    );
+  });
+
+  it("keeps reading bundle requests sentence-inclusive by default", async () => {
+    await getReadingBundle("epub:book-one:0");
+
+    expect(mockedApiGet).toHaveBeenCalledWith(
+      "/api/content/bundle?source_id=epub%3Abook-one%3A0",
+    );
+  });
+
+  it("can request reading bundles without flattened sentences", async () => {
+    await getReadingBundle("epub:book-one:0", { includeSentences: false });
+
+    expect(mockedApiGet).toHaveBeenCalledWith(
+      "/api/content/bundle?source_id=epub%3Abook-one%3A0&include_sentences=false",
     );
   });
 });

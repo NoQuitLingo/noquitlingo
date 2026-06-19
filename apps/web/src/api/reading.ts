@@ -22,10 +22,25 @@ export const getEpubUnitsWithStatus = async (
   return apiGet(`/api/content/units/epub?${params.toString()}`);
 };
 
-export const getReadingBundle = async (sourceId: string, query: string) => {
-  return apiGet(
-    `/api/content/bundle?source_id=${encodeURIComponent(sourceId)}${query}`,
-  );
+type ReadingBundleOptions = {
+  includeSentences?: boolean;
+};
+
+export const getReadingBundle = async (
+  sourceId: string,
+  options: string | ReadingBundleOptions = "",
+) => {
+  if (typeof options === "string") {
+    return apiGet(
+      `/api/content/bundle?source_id=${encodeURIComponent(sourceId)}${options}`,
+    );
+  }
+
+  const params = new URLSearchParams({ source_id: sourceId });
+  if (options.includeSentences === false) {
+    params.set("include_sentences", "false");
+  }
+  return apiGet(`/api/content/bundle?${params.toString()}`);
 };
 
 export const markReadingUnitCompleted = async ({

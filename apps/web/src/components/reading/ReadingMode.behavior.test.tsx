@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "../ui";
 import ReadingMode from "./ReadingMode";
@@ -19,6 +19,14 @@ const readingApiMocks = vi.hoisted(() => ({
   getEpubUnitsWithStatus: vi.fn(),
   getReadingBundle: vi.fn(),
   markReadingUnitCompleted: vi.fn(),
+}));
+
+const readingTrackerMocks = vi.hoisted(() => ({
+  construct: vi.fn(),
+  start: vi.fn(),
+  end: vi.fn(),
+  setAnchor: vi.fn(),
+  getPendingReadingProgress: vi.fn(),
 }));
 
 const sharedMocks = vi.hoisted(() => ({
@@ -87,6 +95,18 @@ vi.mock("./ReaderView", () => ({
   ),
 }));
 
+vi.mock("../../utils/ReadingTracker", () => ({
+  default: vi.fn().mockImplementation((article: unknown, api: unknown) => {
+    readingTrackerMocks.construct(article, api);
+    return {
+      start: readingTrackerMocks.start,
+      end: readingTrackerMocks.end,
+      setAnchor: readingTrackerMocks.setAnchor,
+    };
+  }),
+  getPendingReadingProgress: readingTrackerMocks.getPendingReadingProgress,
+}));
+
 vi.mock("./WordInspector", () => ({
   default: (props: { onMarkAsKnown: (word: string) => void | Promise<void> }) => (
     <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
@@ -141,6 +161,10 @@ const getArticleReviewSidebar = () => {
 };
 
 describe("ReadingMode behavior", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     HTMLElement.prototype.scrollTo = vi.fn();
     window.scrollTo = vi.fn();
@@ -155,6 +179,14 @@ describe("ReadingMode behavior", () => {
     readingApiMocks.getEpubUnitsWithStatus.mockReset();
     readingApiMocks.getReadingBundle.mockReset();
     readingApiMocks.markReadingUnitCompleted.mockReset();
+    readingTrackerMocks.construct.mockReset();
+    readingTrackerMocks.start.mockReset();
+    readingTrackerMocks.end.mockReset();
+    readingTrackerMocks.setAnchor.mockReset();
+    readingTrackerMocks.getPendingReadingProgress.mockReset();
+    readingTrackerMocks.start.mockResolvedValue(undefined);
+    readingTrackerMocks.end.mockResolvedValue(undefined);
+    readingTrackerMocks.getPendingReadingProgress.mockReturnValue(null);
     sharedMocks.useWordExplainer.mockReset();
     sharedMocks.handleWordClick.mockReset();
     apiAuthMocks.apiGet.mockReset();
@@ -363,6 +395,104 @@ describe("ReadingMode behavior", () => {
       });
     });
     expect(apiClientMocks.invalidateUnfamiliarItemsCache).not.toHaveBeenCalled();
+  });
+
+  it("opens reading bundles without flattened sentences and tracks block-derived sentences", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [{ type: "paragraph", sentences: ["The rule was opaque."] }],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Chapter One")).toBeVisible();
+    expect(readingApiMocks.getReadingBundle).toHaveBeenCalledWith(
+      "epub:book-one:0",
+      { includeSentences: false },
+    );
+    await waitFor(() => {
+      expect(readingTrackerMocks.construct).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "epub:book-one:0",
+          sentences: ["The rule was opaque."],
+        }),
+        expect.anything(),
+      );
+    });
+  });
+
+  it("loads only the first lookup-log page while opening an article", async () => {
+    const idleCallbacks: IdleRequestCallback[] = [];
+    vi.stubGlobal(
+      "requestIdleCallback",
+      vi.fn((callback: IdleRequestCallback) => {
+        idleCallbacks.push(callback);
+        return idleCallbacks.length;
+      }),
+    );
+    vi.stubGlobal("cancelIdleCallback", vi.fn());
+
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [{ type: "paragraph", sentences: ["The rule was opaque."] }],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+    apiClientMocks.getVocabularyLookupLogs
+      .mockResolvedValueOnce(
+        Array.from({ length: 500 }, (_, index) => ({
+          id: index + 1,
+          word: `word-${index}`,
+          context_sentence: "The rule was opaque.",
+          source_id: "epub:book-one:0",
+          created_at: "2026-06-11T00:00:00Z",
+        })),
+      )
+      .mockResolvedValueOnce([]);
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Chapter One")).toBeVisible();
+    await waitFor(() => {
+      expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(1);
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(idleCallbacks).toHaveLength(1);
+    expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(1);
+    expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledWith(
+      "epub:book-one:0",
+      500,
+      0,
+    );
   });
 
   it("does not show the custom wordbook import banner after it is dismissed", async () => {
@@ -833,7 +963,7 @@ describe("ReadingMode behavior", () => {
     await waitFor(() => {
       expect(readingApiMocks.getReadingBundle).toHaveBeenCalledWith(
         "epub:book-one:1",
-        "",
+        { includeSentences: false },
       );
     });
     await waitFor(() => {

@@ -219,6 +219,134 @@ async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
     assert out == {"ok": True, "source_id": "epub:book:1"}
 
 
+def test_core_bundle_payload_omits_flat_sentences_but_counts_block_sentences():
+    bundle = ContentBundle(
+        id="epub:book:1",
+        source_type="epub",
+        title="Chapter",
+        full_text="First sentence. Second sentence.",
+        blocks=[
+            ContentBlock(
+                type="paragraph",
+                block_id="p1",
+                sentences=["First sentence.", "Second sentence."],
+            )
+        ],
+    )
+
+    payload = router._build_core_bundle_payload(bundle, include_sentences=False)
+
+    assert "sentences" not in payload
+    assert payload["sentence_count"] == 2
+    assert payload["full_text"] == "First sentence. Second sentence."
+
+
+def test_core_bundle_payload_omits_flat_sentences_but_counts_fallback_sentences():
+    bundle = ContentBundle(
+        id="epub:book:1",
+        source_type="epub",
+        title="Chapter",
+        sentences=[
+            ContentSentence(text="Fallback one."),
+            ContentSentence(text="Fallback two."),
+        ],
+    )
+
+    payload = router._build_core_bundle_payload(bundle, include_sentences=False)
+
+    assert "sentences" not in payload
+    assert payload["sentence_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
+    core_payload = {
+        "id": "epub:book:1",
+        "source_type": "epub",
+        "title": "Chapter",
+        "full_text": "A sentence.",
+        "metadata": {"filename": "book.epub"},
+        "highlights": [],
+        "study_highlights": [],
+        "blocks": [
+            {
+                "type": "paragraph",
+                "block_id": "p1",
+                "sentences": ["A sentence."],
+            }
+        ],
+        "sentence_count": 1,
+    }
+
+    class _CacheableDB:
+        async def execute(self, _stmt):
+            raise AssertionError("database should not be queried by this unit test")
+
+    monkeypatch.setattr(
+        router,
+        "parse_epub_source_id",
+        lambda _source_id: ("book", 1),
+    )
+
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        _ = user_id, item_reference
+        return "book.epub"
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+
+    async def _build_core(**_kwargs):
+        return core_payload
+
+    monkeypatch.setattr(router, "_build_epub_core_bundle_payload", _build_core)
+
+    async def _get_version(*_args):
+        return 1
+
+    monkeypatch.setattr(router.cache_service, "get_version", _get_version)
+    monkeypatch.setattr(
+        router.cache_service,
+        "namespaced",
+        lambda *parts: ":".join(parts),
+    )
+
+    async def _cache_get(key):
+        assert "bundle_overlay" in key
+        return {
+            "study_highlights": ["overlayword"],
+            "unclear_sentences": [{"sentence_index": 0, "reason": "unclear"}],
+        }
+
+    monkeypatch.setattr(router.cache_service, "get", _cache_get)
+
+    async def _resume_metadata(**_kwargs):
+        return {"resume_anchor": {"kind": "sentence", "index": 0}}
+
+    monkeypatch.setattr(
+        router.content_bundle_overlay_service,
+        "fetch_resume_overlay_metadata",
+        _resume_metadata,
+    )
+
+    result = await router.get_article_content(
+        "epub:book:1",
+        user_id="u1",
+        db=_CacheableDB(),
+    )
+
+    assert result["study_highlights"] == ["overlayword"]
+    assert result["unclear_sentences"] == [
+        {"sentence_index": 0, "reason": "unclear"}
+    ]
+    assert result["metadata"]["resume_anchor"] == {"kind": "sentence", "index": 0}
+    assert core_payload["study_highlights"] == []
+    assert "unclear_sentences" not in core_payload
+    assert core_payload["metadata"] == {"filename": "book.epub"}
+
+
 @pytest.mark.asyncio
 async def test_get_content_asset_validates_and_dispatches(monkeypatch):
     monkeypatch.setattr(router, "parse_source_id", lambda _sid: None)

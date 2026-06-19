@@ -87,6 +87,8 @@ const normalizeLookupText = (value: string) =>
 const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
   "reading_custom_wordbook_banner_dismissed_v1";
 const READING_UNITS_PAGE_SIZE = 80;
+const LOOKUP_LOG_PAGE_SIZE = 500;
+const DEFERRED_LOOKUP_LOG_DELAY_MS = 1200;
 
 const hasDismissedCustomWordbookBanner = () => {
   if (typeof window === "undefined") {
@@ -276,18 +278,21 @@ const ReadingMode = () => {
   const collectArticleSentences = useCallback(
     (article: ReadingArticleData | null): string[] => {
       if (!article) return [];
-      if (Array.isArray(article.sentences) && article.sentences.length > 0) {
-        return article.sentences.map((item) =>
-          typeof item === "string" ? item : item.text || "",
-        );
-      }
-
       const sentences: string[] = [];
       (article.blocks || []).forEach((block) => {
         if (Array.isArray(block.sentences) && block.sentences.length > 0) {
           sentences.push(...block.sentences);
         }
       });
+      if (sentences.length > 0) {
+        return sentences;
+      }
+
+      if (Array.isArray(article.sentences) && article.sentences.length > 0) {
+        return article.sentences.map((item) =>
+          typeof item === "string" ? item : item.text || "",
+        );
+      }
       return sentences;
     },
     [],
@@ -464,6 +469,10 @@ const ReadingMode = () => {
   const collocationFilterCacheRef = useRef(createCollocationFilterCache());
   const articleLoadEpochRef = useRef(0);
   const jumpRetryTimerRef = useRef<number | null>(null);
+  const lookupLogHydrationHandleRef = useRef<number | null>(null);
+  const lookupLogHydrationHandleKindRef = useRef<"idle" | "timeout" | null>(
+    null,
+  );
   const reviewSessionRequestEpochRef = useRef(0);
   const isUnmountedRef = useRef(false);
 
@@ -687,34 +696,92 @@ const ReadingMode = () => {
     }
   }, []);
 
-  const fetchAllLookupLogsForSource = useCallback(async (sourceId: string) => {
-    const pageSize = 500;
-    let offset = 0;
-    const allLogs: VocabularyLookupLogItem[] = [];
+  const cancelDeferredLookupLogHydration = useCallback(() => {
+    const handle = lookupLogHydrationHandleRef.current;
+    if (handle === null) return;
 
-    while (true) {
-      const page = await getVocabularyLookupLogs(sourceId, pageSize, offset);
-      if (!Array.isArray(page) || page.length === 0) {
-        break;
-      }
-      allLogs.push(...page);
-      if (page.length < pageSize) {
-        break;
-      }
-      offset += page.length;
+    if (
+      lookupLogHydrationHandleKindRef.current === "idle" &&
+      typeof window.cancelIdleCallback === "function"
+    ) {
+      window.cancelIdleCallback(handle);
+    } else {
+      window.clearTimeout(handle);
     }
-
-    return allLogs;
+    lookupLogHydrationHandleRef.current = null;
+    lookupLogHydrationHandleKindRef.current = null;
   }, []);
+
+  const scheduleDeferredLookupLogHydration = useCallback(
+    (callback: () => void) => {
+      cancelDeferredLookupLogHydration();
+
+      const run = () => {
+        lookupLogHydrationHandleRef.current = null;
+        lookupLogHydrationHandleKindRef.current = null;
+        callback();
+      };
+
+      if (typeof window.requestIdleCallback === "function") {
+        lookupLogHydrationHandleRef.current = window.requestIdleCallback(run, {
+          timeout: 3000,
+        });
+        lookupLogHydrationHandleKindRef.current = "idle";
+        return;
+      }
+
+      lookupLogHydrationHandleRef.current = window.setTimeout(
+        run,
+        DEFERRED_LOOKUP_LOG_DELAY_MS,
+      );
+      lookupLogHydrationHandleKindRef.current = "timeout";
+    },
+    [cancelDeferredLookupLogHydration],
+  );
+
+  const fetchLookupLogsPageForSource = useCallback(
+    async (sourceId: string, offset: number) => {
+      const page = await getVocabularyLookupLogs(
+        sourceId,
+        LOOKUP_LOG_PAGE_SIZE,
+        offset,
+      );
+      return Array.isArray(page) ? page : [];
+    },
+    [],
+  );
+
+  const fetchRemainingLookupLogsForSource = useCallback(
+    async (sourceId: string, initialOffset: number) => {
+      let offset = initialOffset;
+      const allLogs: VocabularyLookupLogItem[] = [];
+
+      while (true) {
+        const page = await fetchLookupLogsPageForSource(sourceId, offset);
+        if (page.length === 0) {
+          break;
+        }
+        allLogs.push(...page);
+        if (page.length < LOOKUP_LOG_PAGE_SIZE) {
+          break;
+        }
+        offset += page.length;
+      }
+
+      return allLogs;
+    },
+    [fetchLookupLogsPageForSource],
+  );
 
   const loadArticle = useCallback(
     async (sourceId: string) => {
       const loadEpoch = ++articleLoadEpochRef.current;
+      cancelDeferredLookupLogHydration();
       setIsLoading(true);
       try {
         const data = (await getReadingBundle(
           sourceId,
-          "",
+          { includeSentences: false },
         )) as ReadingArticleData;
 
         if (
@@ -827,7 +894,69 @@ const ReadingMode = () => {
             console.error("Failed to load global unfamiliar items:", error);
           });
 
-        void fetchAllLookupLogsForSource(sourceId)
+        const applyLookupLogs = (
+          logs: VocabularyLookupLogItem[],
+          merge: boolean,
+        ) => {
+          const mappedItemsAll = mapVocabularyLookupLogsToItems(
+            logs,
+            (sentence) => resolveSentenceIndex(data, sentence),
+            data.id,
+          );
+          const mappedItems = filterOutMasteredLookupItems(mappedItemsAll);
+          if (!isContentReviewMode) {
+            if (merge) {
+              setLookupItems((prev) =>
+                mappedItems.reduce(
+                  (nextItems, item) => upsertLookupItem(nextItems, item),
+                  prev,
+                ),
+              );
+            } else {
+              setLookupItems(mappedItems);
+            }
+          }
+          if (mappedItemsAll.length > 0) {
+            if (isContentReviewMode) {
+              const baseline = contentReviewBaselineStudySetsRef.current;
+              mappedItemsAll.forEach((item) => {
+                if (item.isMastered) return;
+                const normalized = normalizeLookupText(item.text);
+                if (!normalized) return;
+                if (normalized.includes(" ")) {
+                  baseline.phraseSet.add(normalized);
+                } else {
+                  baseline.wordSet.add(normalized);
+                }
+              });
+            }
+            setSelectedArticle((prev) => {
+              if (!prev) return prev;
+              const nextWordSet = new Set(prev.studyWordSet || []);
+              const nextPhraseSet = new Set(prev.studyPhraseSet || []);
+              const nextKnownWords = new Set(prev.knownWords || []);
+              mappedItemsAll.forEach((item) => {
+                if (item.isMastered) {
+                  nextKnownWords.add(item.text);
+                  return;
+                }
+                if (item.text.includes(" ")) {
+                  nextPhraseSet.add(item.text);
+                } else {
+                  nextWordSet.add(item.text);
+                }
+              });
+              return {
+                ...prev,
+                studyWordSet: nextWordSet,
+                studyPhraseSet: nextPhraseSet,
+                knownWords: nextKnownWords,
+              };
+            });
+          }
+        };
+
+        void fetchLookupLogsPageForSource(sourceId, 0)
           .then((logs) => {
             if (
               isUnmountedRef.current ||
@@ -835,53 +964,27 @@ const ReadingMode = () => {
             ) {
               return;
             }
-            const mappedItemsAll = mapVocabularyLookupLogsToItems(
-              logs,
-              (sentence) => resolveSentenceIndex(data, sentence),
-              data.id,
-            );
-            const mappedItems = filterOutMasteredLookupItems(mappedItemsAll);
-            if (!isContentReviewMode) {
-              setLookupItems(mappedItems);
+            applyLookupLogs(logs, false);
+            if (logs.length < LOOKUP_LOG_PAGE_SIZE) {
+              return;
             }
-            if (mappedItemsAll.length > 0) {
-              if (isContentReviewMode) {
-                const baseline = contentReviewBaselineStudySetsRef.current;
-                mappedItemsAll.forEach((item) => {
-                  if (item.isMastered) return;
-                  const normalized = normalizeLookupText(item.text);
-                  if (!normalized) return;
-                  if (normalized.includes(" ")) {
-                    baseline.phraseSet.add(normalized);
-                  } else {
-                    baseline.wordSet.add(normalized);
-                  }
-                });
-              }
-              setSelectedArticle((prev) => {
-                if (!prev) return prev;
-                const nextWordSet = new Set(prev.studyWordSet || []);
-                const nextPhraseSet = new Set(prev.studyPhraseSet || []);
-                const nextKnownWords = new Set(prev.knownWords || []);
-                mappedItemsAll.forEach((item) => {
-                  if (item.isMastered) {
-                    nextKnownWords.add(item.text);
+
+            scheduleDeferredLookupLogHydration(() => {
+              void fetchRemainingLookupLogsForSource(sourceId, logs.length)
+                .then((remainingLogs) => {
+                  if (
+                    isUnmountedRef.current ||
+                    loadEpoch !== articleLoadEpochRef.current ||
+                    remainingLogs.length === 0
+                  ) {
                     return;
                   }
-                  if (item.text.includes(" ")) {
-                    nextPhraseSet.add(item.text);
-                  } else {
-                    nextWordSet.add(item.text);
-                  }
+                  applyLookupLogs(remainingLogs, true);
+                })
+                .catch((error) => {
+                  console.error("Failed to load reading lookup logs:", error);
                 });
-                return {
-                  ...prev,
-                  studyWordSet: nextWordSet,
-                  studyPhraseSet: nextPhraseSet,
-                  knownWords: nextKnownWords,
-                };
-              });
-            }
+            });
           })
           .catch((error) => {
             console.error("Failed to load reading lookup logs:", error);
@@ -915,10 +1018,7 @@ const ReadingMode = () => {
             id: sourceId,
             source_type: data.source_type,
             title: data.title,
-            sentences:
-              data.sentences?.map((sentence) =>
-                typeof sentence === "string" ? sentence : sentence.text || "",
-              ) || [],
+            sentences: collectArticleSentences(data),
           },
           api,
         );
@@ -945,9 +1045,13 @@ const ReadingMode = () => {
     },
     [
       buildCustomHighlightSetForArticle,
-      fetchAllLookupLogsForSource,
+      cancelDeferredLookupLogHydration,
+      collectArticleSentences,
+      fetchLookupLogsPageForSource,
+      fetchRemainingLookupLogsForSource,
       isContentReviewMode,
       resolveSentenceIndex,
+      scheduleDeferredLookupLogHydration,
       shutdownTracker,
     ],
   );
@@ -1005,11 +1109,12 @@ const ReadingMode = () => {
         window.clearInterval(jumpRetryTimerRef.current);
         jumpRetryTimerRef.current = null;
       }
+      cancelDeferredLookupLogHydration();
       stopAndReleaseTts(ttsPlaybackRef.current);
       ttsPlaybackRef.current = null;
       void shutdownTracker();
     };
-  }, [shutdownTracker]);
+  }, [cancelDeferredLookupLogHydration, shutdownTracker]);
 
   useEffect(() => {
     setActiveReviewItemId(reviewItemId);
