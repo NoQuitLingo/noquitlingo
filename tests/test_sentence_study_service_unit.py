@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -116,6 +117,15 @@ def test_collocation_normalization_and_json_helpers():
     assert service._parse_collocation_payload("bad payload") is None
 
 
+def test_collocation_cache_key_includes_prompt_version():
+    service = ss_mod.SentenceStudyService()
+    sentence = "A sentence with a reusable expression."
+
+    assert service.get_collocation_cache_key(sentence) == hashlib.md5(
+        f"collocation:v2|{sentence}".encode()
+    ).hexdigest()
+
+
 def test_collocation_normalization_realigns_shifted_word_indices():
     service = ss_mod.SentenceStudyService()
     sentence = (
@@ -182,6 +192,158 @@ def test_collocation_normalization_filters_low_value_plain_noun_phrases():
         "made a difficult decision",
         "taking into account",
     ]
+
+
+def test_collocation_normalization_rejects_text_span_mismatches():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "Given scarcity, you look at the choices you face, evaluate, and then choose."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [
+            {
+                "text": "face choices",
+                "key_word": "face",
+                "start_word_idx": 8,
+                "end_word_idx": 8,
+                "difficulty": 2,
+            },
+            {
+                "text": "look at",
+                "key_word": "look",
+                "start_word_idx": 3,
+                "end_word_idx": 4,
+                "difficulty": 2,
+            },
+        ],
+        words,
+    )
+
+    assert [item["text"] for item in normalized] == ["look at"]
+
+
+def test_collocation_normalization_rejects_single_token_items():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "The long-serving official joined the rate-setting committee."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [
+            {
+                "text": "long-serving",
+                "key_word": "long-serving",
+                "start_word_idx": 1,
+                "end_word_idx": 1,
+                "difficulty": 2,
+            },
+            {
+                "text": "rate-setting committee",
+                "key_word": "committee",
+                "start_word_idx": 5,
+                "end_word_idx": 6,
+                "difficulty": 2,
+            },
+        ],
+        words,
+    )
+
+    assert [item["text"] for item in normalized] == ["rate-setting committee"]
+
+
+def test_collocation_normalization_preserves_model_visibility_priority():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "One of the most interesting things about exceptions is scope."
+    )
+
+    fixed = service._normalize_collocation_item(
+        {
+            "text": "one of the most interesting things",
+            "key_word": "things",
+            "start_word_idx": 0,
+            "end_word_idx": 5,
+            "difficulty": 1,
+        },
+        words,
+    )
+
+    assert fixed is not None
+    assert fixed["difficulty"] == 1
+
+
+def test_collocation_normalization_prefers_shorter_nested_expression():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "You faced then and there a difficult choice."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [
+            {
+                "text": "faced then and there",
+                "key_word": "faced",
+                "start_word_idx": 1,
+                "end_word_idx": 4,
+                "difficulty": 2,
+            },
+            {
+                "text": "then and there",
+                "key_word": "there",
+                "start_word_idx": 2,
+                "end_word_idx": 4,
+                "difficulty": 3,
+            },
+        ],
+        words,
+    )
+
+    assert [item["text"] for item in normalized] == ["then and there"]
+
+
+def test_collocation_normalization_keeps_broader_expression_at_equal_priority():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "They take advantage of every opportunity."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [
+            {
+                "text": "take advantage of",
+                "key_word": "advantage",
+                "start_word_idx": 1,
+                "end_word_idx": 3,
+                "difficulty": 2,
+            },
+            {
+                "text": "advantage of",
+                "key_word": "advantage",
+                "start_word_idx": 2,
+                "end_word_idx": 3,
+                "difficulty": 2,
+            },
+        ],
+        words,
+    )
+
+    assert "take advantage of" in [item["text"] for item in normalized]
+
+
+def test_collocation_prompts_define_visibility_layer_contract():
+    from app.services.learning.sentence_study_prompts import (
+        COLLOCATION_PROMPT,
+        COLLOCATION_RETRY_PROMPT,
+    )
+
+    combined = f"{COLLOCATION_PROMPT}\n{COLLOCATION_RETRY_PROMPT}".lower()
+
+    assert "display" in combined
+    assert "core" in combined
+    assert "full-only" in combined
+    assert "0-3 items" in combined
+    assert "when unsure" in combined
 
 
 @pytest.mark.asyncio

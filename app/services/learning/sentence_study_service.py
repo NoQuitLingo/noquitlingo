@@ -28,6 +28,7 @@ from app.services.learning.sentence_study_prompts import (
     SUPPORTED_EXPLAIN_STYLES,
     DEPRECATED_EXPLAIN_STYLES,
     EXPLAIN_PROMPT_VERSION,
+    COLLOCATION_PROMPT_VERSION,
     SIMPLIFY_PROMPTS,
     EXPLAIN_PROMPTS,
     COLLOCATION_PROMPT,
@@ -95,7 +96,7 @@ IMAGE_SUITABILITY_JSON_TOOL: Dict[str, Any] = {
 
 COLLOCATION_JSON_TOOL: Dict[str, Any] = {
     "name": "return_sentence_collocations",
-    "description": "Return useful English multi-word expressions for learners.",
+    "description": "Return reusable English multi-word expressions with display priority for learners.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -196,7 +197,9 @@ class SentenceStudyService:
         return hashlib.md5(title.encode()).hexdigest()
 
     def get_collocation_cache_key(self, sentence: str) -> str:
-        return hashlib.md5(sentence.encode()).hexdigest()
+        return hashlib.md5(
+            f"collocation:v{COLLOCATION_PROMPT_VERSION}|{sentence}".encode()
+        ).hexdigest()
 
     def get_image_suitability_cache_key(self, word: str, sentence: str) -> str:
         return hashlib.md5(f"{word}|{sentence}|image_check".encode()).hexdigest()
@@ -467,6 +470,8 @@ class SentenceStudyService:
             self._normalize_word_token(w) for w in phrase_tokens
         ]
         normalized_phrase_tokens = [w for w in normalized_phrase_tokens if w]
+        if len(normalized_phrase_tokens) < 2:
+            return None
 
         def _span_matches_phrase(start: int, end: int) -> bool:
             if start < 0 or end < start or end >= len(words):
@@ -483,6 +488,11 @@ class SentenceStudyService:
             found_span = self._find_phrase_span(words, phrase_tokens, start_idx)
             if found_span:
                 start_idx, end_idx = found_span
+            else:
+                return None
+
+        if not _span_matches_phrase(start_idx, end_idx):
+            return None
 
         if start_idx < 0 or end_idx < start_idx or end_idx >= len(words):
             return None
@@ -514,17 +524,16 @@ class SentenceStudyService:
             phrase_words = [w for w in phrase_words if w]
             key_word = phrase_words[0] if phrase_words else ""
 
-        difficulty_raw = item.get("difficulty", 2)
-        try:
-            difficulty = int(difficulty_raw)
-        except (TypeError, ValueError):
-            difficulty = 2
-        if difficulty < 1 or difficulty > 3:
-            difficulty = 2
-
-        estimated_difficulty = self._estimate_difficulty_from_phrase(text)
-        if difficulty == 2 and estimated_difficulty != 2:
-            difficulty = estimated_difficulty
+        difficulty_raw = item.get("difficulty")
+        if difficulty_raw is None:
+            difficulty = self._estimate_difficulty_from_phrase(text)
+        else:
+            try:
+                difficulty = int(difficulty_raw)
+            except (TypeError, ValueError):
+                difficulty = 2
+            if difficulty < 1 or difficulty > 3:
+                difficulty = 2
 
         confidence = item.get("confidence")
         if confidence is not None:
@@ -557,7 +566,59 @@ class SentenceStudyService:
             fixed = self._normalize_collocation_item(item, words)
             if fixed and not self._is_low_value_plain_noun_phrase(fixed, words):
                 normalized.append(fixed)
-        return normalized
+        return self._remove_nested_collocation_noise(normalized)
+
+    def _remove_nested_collocation_noise(
+        self, items: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        if len(items) < 2:
+            return items
+
+        keep: List[Dict[str, Any]] = []
+        seen_spans: set[tuple[int, int, str]] = set()
+        for idx, item in enumerate(items):
+            try:
+                start = int(item.get("start_word_idx"))
+                end = int(item.get("end_word_idx"))
+                difficulty = int(item.get("difficulty", 2))
+            except (TypeError, ValueError):
+                continue
+
+            text_key = " ".join(
+                token
+                for token in (
+                    self._normalize_word_token(word)
+                    for word in self._tokenize_sentence_words(str(item.get("text") or ""))
+                )
+                if token
+            )
+            span_key = (start, end, text_key)
+            if span_key in seen_spans:
+                continue
+            seen_spans.add(span_key)
+
+            span_len = end - start + 1
+            drop = False
+            for other_idx, other in enumerate(items):
+                if other_idx == idx:
+                    continue
+                try:
+                    other_start = int(other.get("start_word_idx"))
+                    other_end = int(other.get("end_word_idx"))
+                    other_difficulty = int(other.get("difficulty", 2))
+                except (TypeError, ValueError):
+                    continue
+                other_len = other_end - other_start + 1
+                if other_len >= span_len:
+                    continue
+                if start <= other_start and other_end <= end:
+                    if other_difficulty > difficulty:
+                        drop = True
+                        break
+
+            if not drop:
+                keep.append(item)
+        return keep
 
     def _is_low_value_plain_noun_phrase(
         self, item: Dict[str, Any], words: List[str]

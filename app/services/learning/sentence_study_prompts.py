@@ -13,6 +13,7 @@ DEPRECATED_EXPLAIN_STYLES = {
 }
 
 EXPLAIN_PROMPT_VERSION = 3
+COLLOCATION_PROMPT_VERSION = 2
 
 
 SIMPLIFY_PROMPTS = {
@@ -155,7 +156,7 @@ Keep English simple and clear.""",
 }
 
 
-COLLOCATION_PROMPT = """Analyze this sentence and identify useful English multi-word expressions for learners.
+COLLOCATION_PROMPT = """Analyze this sentence and identify a small set of reusable English multi-word expressions worth highlighting for learners.
 
 Sentence: "{sentence}"
 
@@ -167,10 +168,10 @@ Indices preserve original sentence positions. Missing indices are non-English or
 skipped tokens; do not include or bridge across missing indices.
 
 Internal taxonomy for analysis (do not add extra output fields):
-- collocation: common lexical combination (e.g., make a decision)
-- phrasal_verb: verb + particle/preposition unit (e.g., carry out)
-- fixed_expression: semi-fixed discourse chunk (e.g., in terms of)
-- idiom: non-literal or strongly conventionalized phrase (e.g., break the ice)
+- collocation: conventional lexical pairing or pattern learners can reuse across contexts
+- phrasal_verb: verb + particle/preposition unit with phrase-level meaning or function
+- fixed_expression: semi-fixed discourse/grammar chunk with stable form or function
+- idiom: non-literal or strongly conventionalized phrase
 
 Return a JSON object with this exact shape:
 {{
@@ -190,26 +191,46 @@ For each collocation item, provide:
 - "key_word": key dictionary word for lookup (single token from the collocation, optional)
 - "start_word_idx": starting word index
 - "end_word_idx": ending word index (inclusive)
-- "difficulty": integer level using this rubric:
-  - 1 = very common and transparent chunk (easy to infer from words)
-  - 2 = fixed or semi-fixed expression with moderate learning value
-  - 3 = idiomatic/formal/abstract expression likely hard for B1-B2 learners
+- "difficulty": display priority and learning value:
+  - 3 = high-priority item for basic/core/full display
+  - 2 = normal core item for core/full display
+  - 1 = full-only item with lower display priority
+
+What counts:
+- A phrase a learner should remember as an exact or semi-fixed unit.
+- A phrasal/prepositional verb unit, idiom, fixed expression, reusable discourse/grammar frame, restricted collocation, or established domain expression.
+- Prefer the shortest natural span that preserves the reusable expression.
+
+What does not count for core display:
+- Ordinary literal descriptions, loose adjective/noun pairs, loose verb/object phrases, broad clause fragments, and phrases useful only for this sentence.
+- These may be difficulty 1 only if useful for full-only display; otherwise omit them.
 
 Selection constraints:
-- Keep only phrase-level units with clear learning value.
-- Include idioms when present, even if meaning is non-literal.
-- Include phrasal verbs when verb + particle acts as one semantic unit.
-- Include fixed expressions when they are reusable discourse/grammar chunks.
-- Skip low-value fragments (e.g., "in the", "of the", "at the", "there is", "it is").
+- Prefer the shortest natural reusable span.
+- Prefer expressions a learner should remember as an exact or semi-fixed unit, not just understand once in context.
+- Prefer phrase-level meaning/function, stable form, conventional pairing, reusable grammar/discourse function, or established domain term status.
+- Do not fill a quota; return fewer items or an empty list when the sentence has few reusable units.
+- Skip low-value fragments and ordinary literal grammatical phrases whose meaning is obvious from the individual words.
 - Skip named entities, pure numbers, and punctuation-led spans.
 - Skip non-English/CJK tokens and any span that crosses missing word indices.
 - Only use indices present in the provided word list.
-- Prefer 2-4 items per sentence; if sentence has few useful units, return fewer.
 - Ensure start/end indices exactly match the phrase tokens in the provided word list.
 - key_word should be a useful dictionary headword from the phrase, not an article/preposition.
 - Do not include a "reasoning" field.
 
-Only include genuine multi-word expressions that act as a unit.
+Display priority rules:
+- Assign 3 only to idiomatic, non-transparent, formal/abstract, strongly conventionalized, or key domain expressions.
+- Assign 2 only when the exact wording is worth learning as a reusable unit because it has stable conventional form, phrase-level meaning/function, or strong collocational preference.
+- Assign 1 to transparent, weakly conventional, loose descriptive, ordinary literal, or mainly context-specific phrases.
+- Before assigning 2 or 3, check that the candidate is not merely a literal grammatical phrase whose meaning is obvious from the individual words.
+- When unsure between levels, choose the lower display priority.
+- Omit a candidate if it is not useful even for full-only display.
+
+Limits:
+- Return 0-3 items for most sentences.
+- Return more only when there are several clearly reusable units.
+- Prefer no item over a noisy item.
+
 Return ONLY valid JSON object, no markdown fences, no explanation."""
 
 
@@ -234,10 +255,16 @@ Only use English candidate tokens listed above. Missing indices are non-English
 or skipped tokens; do not include or bridge across them.
 
 Rules:
-- include useful collocations, phrasal verbs, fixed expressions, and idioms
+- include reusable collocations, phrasal verbs, fixed expressions, and idioms
 - exclude non-English/CJK tokens and spans crossing missing indices
-- exclude trivial fragments ("in the", "of the", "at the", etc.)
+- exclude trivial fragments and ordinary literal grammatical phrases
 - key_word must not be an article or preposition unless unavoidable
+- difficulty is display priority: 3=basic/core/full, 2=core/full, 1=full-only
+- assign 2 or 3 only when the exact wording is worth learning as a reusable unit
+- assign 1 to transparent, weakly conventional, loose descriptive, ordinary literal, or mainly context-specific phrases
+- when unsure, choose the lower display priority
+- prefer fewer high-quality items over noisy coverage
+- return 0-3 items for most sentences
 - max 4 collocations
 - no markdown, no commentary
 - do not include a "reasoning" field
