@@ -17,6 +17,9 @@ import {
 import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
+const DOWNLOAD_PROGRESS_MIN_UPDATE_INTERVAL_MS = 500;
+const DOWNLOAD_PROGRESS_MIN_DELTA = 0.005;
+const DOWNLOAD_PROGRESS_MAX_SILENCE_MS = 2000;
 
 const hashScopeId = (value: string) => {
   let hash = 0;
@@ -32,6 +35,9 @@ const buildDownloadKey = (scopeId: string, episodeId: number) =>
 
 class DownloadService {
   private downloadResumables: Record<string, DownloadResumable> = {};
+  private downloadAttemptTokens: Record<string, number> = {};
+  private downloadCleanupPromises: Record<string, Promise<void>> = {};
+  private nextDownloadAttemptToken = 1;
 
   private async getDownloadScope() {
     return getActiveMobilePersistenceScope();
@@ -108,6 +114,13 @@ class DownloadService {
   async downloadEpisode(episode: PodcastEpisode) {
     const scope = await this.getDownloadScope();
     const scopeId = scope.scopeId;
+    const downloadKey = buildDownloadKey(scopeId, episode.id);
+
+    const pendingCleanup = this.downloadCleanupPromises[downloadKey];
+    if (pendingCleanup) {
+      await pendingCleanup;
+    }
+
     const store = useDownloadStore.getState();
 
     if (
@@ -117,7 +130,9 @@ class DownloadService {
       return;
     }
 
-    const downloadKey = buildDownloadKey(scopeId, episode.id);
+    const attemptToken = this.nextDownloadAttemptToken;
+    this.nextDownloadAttemptToken += 1;
+    this.downloadAttemptTokens[downloadKey] = attemptToken;
 
     // Mark active before native filesystem preflight so the tapped row reacts immediately.
     store.updateActiveDownload(
@@ -130,16 +145,55 @@ class DownloadService {
       },
       scopeId,
     );
+    let lastProgressUpdateAt = Date.now();
+    let lastPublishedProgress = 0;
 
-    try {
-      const podcastDir = await this.ensurePodcastDirectory(scopeId);
-      if (
-        !getScopedPodcastActiveDownload(
+    const isCurrentDownloadAttempt = () =>
+      this.downloadAttemptTokens[downloadKey] === attemptToken;
+
+    const isDownloadStillActive = () =>
+      isCurrentDownloadAttempt() &&
+      Boolean(
+        getScopedPodcastActiveDownload(
           useDownloadStore.getState().activeDownloads,
           episode.id,
           scopeId,
-        )
-      ) {
+        ),
+      );
+
+    const publishProgress = (rawProgress: number, force = false) => {
+      if (!Number.isFinite(rawProgress)) {
+        return false;
+      }
+
+      if (!isDownloadStillActive()) {
+        return false;
+      }
+
+      const progress = Math.max(0, Math.min(1, rawProgress));
+      const now = Date.now();
+
+      if (!force) {
+        const elapsed = now - lastProgressUpdateAt;
+        const progressDelta = Math.abs(progress - lastPublishedProgress);
+        if (
+          elapsed < DOWNLOAD_PROGRESS_MIN_UPDATE_INTERVAL_MS ||
+          (progressDelta < DOWNLOAD_PROGRESS_MIN_DELTA &&
+            elapsed < DOWNLOAD_PROGRESS_MAX_SILENCE_MS)
+        ) {
+          return false;
+        }
+      }
+
+      store.updateActiveDownload(episode.id, { progress, scopeId }, scopeId);
+      lastPublishedProgress = progress;
+      lastProgressUpdateAt = now;
+      return true;
+    };
+
+    try {
+      const podcastDir = await this.ensurePodcastDirectory(scopeId);
+      if (!isDownloadStillActive()) {
         return;
       }
 
@@ -151,12 +205,16 @@ class DownloadService {
         }
 
         const progress = downloadProgress.totalBytesWritten / expected;
-        store.updateActiveDownload(episode.id, { progress, scopeId }, scopeId);
+        publishProgress(progress);
       };
 
       const downloadUri = useSettingsStore.getState().podcastProxyPlaybackEnabled
         ? await buildPodcastBackendProxyPlaybackUri(episode.id)
         : episode.audio_url;
+      if (!isDownloadStillActive()) {
+        return;
+      }
+
       if (!downloadUri) {
         throw new Error("Episode audio URL is missing");
       }
@@ -172,6 +230,10 @@ class DownloadService {
 
       const result = await downloadResumable.downloadAsync();
       if (result) {
+        if (!isDownloadStillActive()) {
+          return;
+        }
+
         // `downloadAsync` does not throw on HTTP errors — a 401 from the
         // podcast proxy (expired access token, etc.) silently writes the
         // ~144-byte JSON error body to disk as if it were the mp3. Reject
@@ -196,18 +258,15 @@ class DownloadService {
           }
         }
 
+        if (!publishProgress(1, true)) {
+          return;
+        }
         store.addDownload(episode, result.uri, size, scopeId);
         store.removeActiveDownload(episode.id, scopeId);
       }
     } catch (e) {
-      console.error("Download failed", e);
-      if (
-        getScopedPodcastActiveDownload(
-          useDownloadStore.getState().activeDownloads,
-          episode.id,
-          scopeId,
-        )
-      ) {
+      if (isDownloadStillActive()) {
+        console.error("Download failed", e);
         store.updateActiveDownload(
           episode.id,
           {
@@ -219,7 +278,10 @@ class DownloadService {
         );
       }
     } finally {
-      delete this.downloadResumables[downloadKey];
+      if (isCurrentDownloadAttempt()) {
+        delete this.downloadAttemptTokens[downloadKey];
+        delete this.downloadResumables[downloadKey];
+      }
     }
   }
 
@@ -265,26 +327,51 @@ class DownloadService {
     const scopeId = scope.scopeId;
     const downloadKey = buildDownloadKey(scopeId, episodeId);
 
+    const pendingCleanup = this.downloadCleanupPromises[downloadKey];
+    if (pendingCleanup) {
+      delete this.downloadAttemptTokens[downloadKey];
+      delete this.downloadResumables[downloadKey];
+      useDownloadStore.getState().removeActiveDownload(episodeId, scopeId);
+      await pendingCleanup;
+      return;
+    }
+
     // Cancel the in-flight download if it exists
+    delete this.downloadAttemptTokens[downloadKey];
+
     const resumable = this.downloadResumables[downloadKey];
     if (resumable) {
-      try {
-        await resumable.pauseAsync();
-      } catch {
-        // Ignore errors if already stopped
-      }
       delete this.downloadResumables[downloadKey];
     }
 
-    // Remove from active downloads
+    // Remove from active downloads before awaiting native pause so cancellation is terminal.
     useDownloadStore.getState().removeActiveDownload(episodeId, scopeId);
 
-    // Try to delete partially downloaded file
     const localPath = `${PODCAST_DIR}${hashScopeId(scopeId)}/${episodeId}.mp3`;
+    const cleanup = (async () => {
+      if (resumable) {
+        try {
+          await resumable.pauseAsync();
+        } catch {
+          // Ignore errors if already stopped
+        }
+      }
+
+      // Try to delete partially downloaded file before another same-key attempt starts.
+      try {
+        await deleteAsync(localPath, { idempotent: true });
+      } catch {
+        // File might not exist
+      }
+    })();
+
+    this.downloadCleanupPromises[downloadKey] = cleanup;
     try {
-      await deleteAsync(localPath, { idempotent: true });
-    } catch {
-      // File might not exist
+      await cleanup;
+    } finally {
+      if (this.downloadCleanupPromises[downloadKey] === cleanup) {
+        delete this.downloadCleanupPromises[downloadKey];
+      }
     }
   }
 
