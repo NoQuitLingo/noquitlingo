@@ -146,6 +146,12 @@ const PodcastContext = createContext<PodcastContextValue | undefined>(
   undefined,
 );
 
+const CURRENT_TIME_STATE_UPDATE_INTERVAL_MS = 250;
+
+function getMonotonicNowMs() {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
 export function PodcastProvider({ children }: { children: ReactNode }) {
   const { addToast } = useToast();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
@@ -167,6 +173,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   // Playback state
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const lastPlaybackCurrentTimeStateUpdateMsRef = useRef(
+    Number.NEGATIVE_INFINITY,
+  );
   const [duration, setDuration] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(
@@ -259,6 +268,26 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     listenedSecondsRef.current = listenedSeconds;
   }, [listenedSeconds]);
 
+  const publishCurrentTimeImmediate = useCallback((time: number) => {
+    const nextTime = Number.isFinite(time) ? time : 0;
+    setCurrentTime(nextTime);
+  }, []);
+
+  const publishCurrentTimeFromPlayback = useCallback((time: number) => {
+    const nextTime = Number.isFinite(time) ? time : 0;
+
+    const now = getMonotonicNowMs();
+    if (
+      now - lastPlaybackCurrentTimeStateUpdateMsRef.current <
+      CURRENT_TIME_STATE_UPDATE_INTERVAL_MS
+    ) {
+      return;
+    }
+
+    lastPlaybackCurrentTimeStateUpdateMsRef.current = now;
+    setCurrentTime(nextTime);
+  }, []);
+
   const commitActiveListeningElapsed = useCallback(() => {
     const startedAt = activeListeningSinceRef.current;
     if (startedAt === null) return;
@@ -326,7 +355,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const finalPosition = dur > 0 ? dur : audio.currentTime || 0;
 
       // Ensure UI is consistent at finish
-      setCurrentTime(finalPosition);
+      publishCurrentTimeImmediate(finalPosition);
       if (dur > 0) setDuration(dur);
 
       // Real-time UI update for lists
@@ -383,7 +412,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
       return true;
     },
-    [],
+    [publishCurrentTimeImmediate],
   );
 
   useEffect(() => {
@@ -397,6 +426,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       audioRef.current.preload = "metadata";
 
       audioRef.current.addEventListener("play", () => {
+        const audio = audioRef.current;
+        if (audio) {
+          publishCurrentTimeImmediate(audio.currentTime || 0);
+        }
         setIsPlaying(true);
         setIsLoading(false);
         setPlaybackErrorEpisodeId(null);
@@ -419,6 +452,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const audio = audioRef.current;
         if (!audio) return;
 
+        publishCurrentTimeImmediate(audio.currentTime || 0);
         setIsPlaying(false);
         if (!isFinishingRef.current) {
           realtimeCaptionControllerRef.current?.pause();
@@ -460,6 +494,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const audio = audioRef.current;
         if (!audio) return;
         setDuration(audio.duration);
+        publishCurrentTimeImmediate(audio.currentTime || 0);
         setIsLoading(false);
       });
 
@@ -471,7 +506,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
           const time = audio.currentTime;
           const dur = audio.duration;
-          setCurrentTime(time);
+          if (audio.paused) {
+            publishCurrentTimeImmediate(time);
+          } else {
+            publishCurrentTimeFromPlayback(time);
+          }
 
           // Fallback completion detection:
           // Some browsers/devices can miss 'ended' in edge cases.
@@ -538,7 +577,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         audioRef.current.src = "";
       }
     };
-  }, []);
+  }, [publishCurrentTimeFromPlayback, publishCurrentTimeImmediate]);
 
   const tryResumeInterruptedPlayback = useCallback(async () => {
     const audio = audioRef.current;
@@ -659,7 +698,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (!audio) return;
       const next = Math.max(0, (audio.currentTime || 0) - 15);
       audio.currentTime = next;
-      setCurrentTime(next);
+      publishCurrentTimeImmediate(next);
     });
 
     setActionHandlerSafely("seekforward", () => {
@@ -668,7 +707,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const dur = Number.isFinite(audio.duration) ? audio.duration : Infinity;
       const next = Math.max(0, Math.min(dur, (audio.currentTime || 0) + 30));
       audio.currentTime = next;
-      setCurrentTime(next);
+      publishCurrentTimeImmediate(next);
     });
 
     return () => {
@@ -687,6 +726,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     currentEpisode?.image_url,
     currentEpisode?.artwork,
     currentEpisode?.title,
+    publishCurrentTimeImmediate,
   ]);
 
   useEffect(() => {
@@ -875,6 +915,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Set new episode
       setCurrentEpisode(episode);
       setCurrentFeed(feed);
+      lastPlaybackCurrentTimeStateUpdateMsRef.current = Number.NEGATIVE_INFINITY;
+      publishCurrentTimeImmediate(0);
       setListenedSeconds(0);
       listenedSecondsRef.current = 0;
       activeListeningSinceRef.current = null;
@@ -938,9 +980,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         if (resumePosition > 0) {
           console.log("[Podcast] Seeking to:", resumePosition);
           audio.currentTime = resumePosition;
+          publishCurrentTimeImmediate(audio.currentTime || resumePosition);
           // Wait a tick for seek to complete
           await new Promise((resolve) => setTimeout(resolve, 100));
           console.log("[Podcast] After seek, currentTime:", audio.currentTime);
+        } else {
+          publishCurrentTimeImmediate(audio.currentTime || 0);
         }
 
         // Start session
@@ -1054,7 +1099,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         console.error("Failed to resolve podcast audio source:", error);
       }
     },
-    [playbackRate, settings.podcastProxyPlaybackEnabled],
+    [
+      playbackRate,
+      publishCurrentTimeImmediate,
+      settings.podcastProxyPlaybackEnabled,
+    ],
   );
 
   const playNextInQueue = useCallback(async () => {
@@ -1154,7 +1203,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     (seconds: number) => {
       if (audioRef.current) {
         audioRef.current.currentTime = seconds;
-        setCurrentTime(seconds);
+        publishCurrentTimeImmediate(seconds);
         setLiveCaptions((state) =>
           reduceLiveCaptionState(state, { type: "clear-partial" }),
         );
@@ -1168,24 +1217,29 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [currentEpisode],
+    [currentEpisode, publishCurrentTimeImmediate],
   );
 
   // Skip forward/backward
-  const skip = useCallback((seconds: number) => {
-    if (audioRef.current) {
-      audioRef.current.currentTime = Math.max(
-        0,
-        Math.min(
-          audioRef.current.duration,
-          audioRef.current.currentTime + seconds,
-        ),
-      );
-      setLiveCaptions((state) =>
-        reduceLiveCaptionState(state, { type: "clear-partial" }),
-      );
-    }
-  }, []);
+  const skip = useCallback(
+    (seconds: number) => {
+      if (audioRef.current) {
+        const nextTime = Math.max(
+          0,
+          Math.min(
+            audioRef.current.duration,
+            audioRef.current.currentTime + seconds,
+          ),
+        );
+        audioRef.current.currentTime = nextTime;
+        publishCurrentTimeImmediate(nextTime);
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, { type: "clear-partial" }),
+        );
+      }
+    },
+    [publishCurrentTimeImmediate],
+  );
 
   // Set playback rate
   const setPlaybackRate = useCallback(
@@ -1245,12 +1299,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     setIsPlaying(false);
     setSessionId(null);
     setListenedSeconds(0);
+    publishCurrentTimeImmediate(0);
     setPlaybackErrorEpisodeId(null);
     listenedSecondsRef.current = 0;
     activeListeningSinceRef.current = null;
     playbackQueueRef.current = null;
     queueIndexRef.current = -1;
-  }, []);
+  }, [publishCurrentTimeImmediate]);
 
   const clearLiveCaptions = useCallback(() => {
     setLiveCaptions((state) => reduceLiveCaptionState(state, { type: "clear" }));

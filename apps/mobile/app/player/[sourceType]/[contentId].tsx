@@ -75,6 +75,10 @@ import {
 import { useUnifiedPlayerLocalState } from "../../../src/features/player/useUnifiedPlayerLocalState";
 import { useUnifiedPlayerContent } from "../../../src/features/player/useUnifiedPlayerContent";
 import { useInlineExpoAudioPlayer } from "../../../src/features/player/useInlineExpoAudioPlayer";
+import {
+  findActiveSegmentIndexByTime,
+  getReusableActiveSegmentPreviousIndex,
+} from "../../../src/features/player/activeSegmentLookup";
 import { usePodcastIntensiveSessionTracking } from "../../../src/features/player/usePodcastIntensiveSessionTracking";
 import {
   clamp,
@@ -295,6 +299,8 @@ export default function UnifiedPlayerRoute() {
     itemVisiblePercentThreshold: 20,
   });
   const lastFocusActionSegmentRef = useRef<SegmentItem | null>(null);
+  const previousActiveSegmentsRef = useRef<readonly SegmentItem[] | null>(null);
+  const previousActiveSegmentIndexRef = useRef<number | null>(null);
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -470,6 +476,8 @@ export default function UnifiedPlayerRoute() {
     }
     pendingTranscriptCollocationWindowRef.current = null;
     transcriptBrowsingActiveRef.current = false;
+    previousActiveSegmentsRef.current = null;
+    previousActiveSegmentIndexRef.current = null;
   }, [contentId, normalizedSourceType, setLookupItems]);
 
   useEffect(() => {
@@ -571,15 +579,25 @@ export default function UnifiedPlayerRoute() {
     [adjustedSegments, selectedSegmentId],
   );
 
-  const activeSegment = useMemo(
+  const activeSegmentIndex = useMemo(
     () =>
-      adjustedSegments.find(
-        (segment) =>
-          currentAudioSeconds >= segment.startTime - 0.2 &&
-          currentAudioSeconds <= segment.endTime + 0.2,
-      ) ?? null,
+      findActiveSegmentIndexByTime(adjustedSegments, currentAudioSeconds, {
+        previousIndex: getReusableActiveSegmentPreviousIndex(
+          adjustedSegments,
+          previousActiveSegmentsRef.current,
+          previousActiveSegmentIndexRef.current,
+        ),
+      }),
     [adjustedSegments, currentAudioSeconds],
   );
+  useEffect(() => {
+    previousActiveSegmentsRef.current = adjustedSegments;
+    previousActiveSegmentIndexRef.current = activeSegmentIndex;
+  }, [activeSegmentIndex, adjustedSegments]);
+  const activeSegment =
+    activeSegmentIndex === null
+      ? null
+      : adjustedSegments[activeSegmentIndex] ?? null;
   const actionSegment = selectedSegment ?? activeSegment;
   if (actionSegment) {
     lastFocusActionSegmentRef.current = actionSegment;

@@ -8,7 +8,14 @@ import {
 import { trackEvent } from "../../utils/analyticsTracker";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { clamp } from "./unifiedPlayerUtils";
-import { getInlineExpoAudioSeekTargetMillis } from "./inlineExpoAudioPlayerTiming";
+import {
+  getInlineExpoAudioEffectivePositionMillis,
+  getInlineExpoAudioPositionBucket,
+  getInlineExpoAudioSeekTargetMillis,
+  getInlineExpoAudioStatusCommitDecision,
+  INLINE_EXPO_AUDIO_UPDATE_INTERVAL_MS,
+  type InlineExpoAudioStatusCommitSnapshot,
+} from "./inlineExpoAudioPlayerTiming";
 
 const OPTIMISTIC_AUDIO_STATE_MS = 900;
 
@@ -54,6 +61,12 @@ export function useInlineExpoAudioPlayer({
   const audioDurationMillisRef = useRef(1);
   const fallbackDurationMillisRef = useRef(1);
   const isAudioPlayingRef = useRef(false);
+  const committedAudioStatusRef = useRef<InlineExpoAudioStatusCommitSnapshot>({
+    positionBucket: 0,
+    durationMillis: 1,
+    isPlaying: false,
+    isBuffering: false,
+  });
   const optimisticPlaybackRef = useRef<{
     isPlaying: boolean;
     until: number;
@@ -69,14 +82,6 @@ export function useInlineExpoAudioPlayer({
     audioDurationMillis > 0
       ? clamp((audioPositionMillis / audioDurationMillis) * 100, 0, 100)
       : 0;
-
-  useEffect(() => {
-    audioPositionSecondsRef.current = currentAudioSeconds;
-  }, [currentAudioSeconds]);
-
-  useEffect(() => {
-    audioDurationMillisRef.current = audioDurationMillis;
-  }, [audioDurationMillis]);
 
   useEffect(() => {
     fallbackDurationMillisRef.current = Math.max(
@@ -97,6 +102,11 @@ export function useInlineExpoAudioPlayer({
     setIsAudioPlaying(false);
     isAudioPlayingRef.current = false;
     setIsAudioBuffering(false);
+    committedAudioStatusRef.current = {
+      ...committedAudioStatusRef.current,
+      isPlaying: false,
+      isBuffering: false,
+    };
     optimisticPlaybackRef.current = {
       isPlaying: false,
       until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
@@ -108,6 +118,10 @@ export function useInlineExpoAudioPlayer({
       optimisticPlaybackRef.current = null;
       setIsAudioPlaying(previousPlaying);
       isAudioPlayingRef.current = previousPlaying;
+      committedAudioStatusRef.current = {
+        ...committedAudioStatusRef.current,
+        isPlaying: previousPlaying,
+      };
       console.warn("[UnifiedPlayer] Failed to pause audio:", pauseError);
       return false;
     }
@@ -119,6 +133,11 @@ export function useInlineExpoAudioPlayer({
     setIsAudioPlaying(true);
     isAudioPlayingRef.current = true;
     setIsAudioBuffering(false);
+    committedAudioStatusRef.current = {
+      ...committedAudioStatusRef.current,
+      isPlaying: true,
+      isBuffering: false,
+    };
     optimisticPlaybackRef.current = {
       isPlaying: true,
       until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
@@ -130,6 +149,10 @@ export function useInlineExpoAudioPlayer({
       optimisticPlaybackRef.current = null;
       setIsAudioPlaying(previousPlaying);
       isAudioPlayingRef.current = previousPlaying;
+      committedAudioStatusRef.current = {
+        ...committedAudioStatusRef.current,
+        isPlaying: previousPlaying,
+      };
       console.warn("[UnifiedPlayer] Failed to play audio:", playError);
       return false;
     }
@@ -146,6 +169,11 @@ export function useInlineExpoAudioPlayer({
       setAudioPositionMillis(nextMillis);
       audioPositionSecondsRef.current = nextMillis / 1000;
       setIsAudioBuffering(false);
+      committedAudioStatusRef.current = {
+        ...committedAudioStatusRef.current,
+        positionBucket: getInlineExpoAudioPositionBucket(nextMillis),
+        isBuffering: false,
+      };
       optimisticSeekRef.current = {
         positionMillis: nextMillis,
         until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
@@ -234,16 +262,24 @@ export function useInlineExpoAudioPlayer({
       setAudioLoadFailed(false);
       setIsAudioBuffering(true);
       setAudioPositionMillis(0);
+      audioPositionSecondsRef.current = 0;
       setAudioDurationMillis(1);
       audioDurationMillisRef.current = 1;
       setIsAudioPlaying(false);
+      isAudioPlayingRef.current = false;
+      committedAudioStatusRef.current = {
+        positionBucket: 0,
+        durationMillis: 1,
+        isPlaying: false,
+        isBuffering: true,
+      };
       optimisticPlaybackRef.current = null;
       optimisticSeekRef.current = null;
 
       try {
         const sound = createAudioPlayer(
           { uri: playbackUrl },
-          { updateInterval: 200 },
+          { updateInterval: INLINE_EXPO_AUDIO_UPDATE_INTERVAL_MS },
         );
         const subscription = sound.addListener(
           "playbackStatusUpdate",
@@ -254,27 +290,27 @@ export function useInlineExpoAudioPlayer({
                 setIsAudioReady(false);
                 setAudioLoadFailed(true);
                 setIsAudioBuffering(false);
+                committedAudioStatusRef.current = {
+                  ...committedAudioStatusRef.current,
+                  isBuffering: false,
+                };
               }
               return;
             }
             setIsAudioReady(true);
             const now = Date.now();
             const playbackOverride = optimisticPlaybackRef.current;
+            let nextIsPlaying = status.playing;
             if (playbackOverride) {
               if (
                 playbackOverride.isPlaying === status.playing ||
                 now > playbackOverride.until
               ) {
                 optimisticPlaybackRef.current = null;
-                setIsAudioPlaying(status.playing);
-                isAudioPlayingRef.current = status.playing;
+                nextIsPlaying = status.playing;
               } else {
-                setIsAudioPlaying(playbackOverride.isPlaying);
-                isAudioPlayingRef.current = playbackOverride.isPlaying;
+                nextIsPlaying = playbackOverride.isPlaying;
               }
-            } else {
-              setIsAudioPlaying(status.playing);
-              isAudioPlayingRef.current = status.playing;
             }
             const keepOptimisticControlState =
               Boolean(playbackOverride && now <= playbackOverride.until) ||
@@ -282,30 +318,64 @@ export function useInlineExpoAudioPlayer({
                 optimisticSeekRef.current &&
                   now <= optimisticSeekRef.current.until,
               );
-            setIsAudioBuffering(
-              keepOptimisticControlState ? false : status.isBuffering,
-            );
+            const nextIsBuffering = keepOptimisticControlState
+              ? false
+              : status.isBuffering;
+            isAudioPlayingRef.current = nextIsPlaying;
             const seekOverride = optimisticSeekRef.current;
-            const positionMillis = status.currentTime * 1000;
+            const nativePositionMillis = status.currentTime * 1000;
+            let optimisticSeekActive = false;
+            let optimisticSeekPositionMillis: number | null = null;
             if (seekOverride) {
               const reachedSeekTarget =
-                Math.abs(positionMillis - seekOverride.positionMillis) < 450;
+                Math.abs(nativePositionMillis - seekOverride.positionMillis) < 450;
               if (reachedSeekTarget || now > seekOverride.until) {
                 optimisticSeekRef.current = null;
-                setAudioPositionMillis(positionMillis);
-                audioPositionSecondsRef.current = status.currentTime;
               } else {
-                setAudioPositionMillis(seekOverride.positionMillis);
-                audioPositionSecondsRef.current =
-                  seekOverride.positionMillis / 1000;
+                optimisticSeekActive = true;
+                optimisticSeekPositionMillis = seekOverride.positionMillis;
               }
-            } else {
-              setAudioPositionMillis(positionMillis);
-              audioPositionSecondsRef.current = status.currentTime;
             }
+            const displayPositionMillis =
+              getInlineExpoAudioEffectivePositionMillis({
+                nativePositionMillis,
+                optimisticSeekPositionMillis,
+                optimisticSeekActive,
+              });
+            audioPositionSecondsRef.current = displayPositionMillis / 1000;
             const durationMillis = status.duration * 1000 || 1;
             audioDurationMillisRef.current = durationMillis;
-            setAudioDurationMillis(durationMillis);
+            const previousCommitted = committedAudioStatusRef.current;
+            const commitDecision = getInlineExpoAudioStatusCommitDecision(
+              previousCommitted,
+              {
+                positionMillis: displayPositionMillis,
+                durationMillis,
+                isPlaying: nextIsPlaying,
+                isBuffering: nextIsBuffering,
+              },
+            );
+
+            if (previousCommitted.isPlaying !== nextIsPlaying) {
+              setIsAudioPlaying(nextIsPlaying);
+            }
+            if (previousCommitted.isBuffering !== nextIsBuffering) {
+              setIsAudioBuffering(nextIsBuffering);
+            }
+            if (commitDecision.shouldCommitPositionMillis) {
+              setAudioPositionMillis(displayPositionMillis);
+            }
+            if (commitDecision.shouldCommitDurationMillis) {
+              setAudioDurationMillis(durationMillis);
+            }
+            committedAudioStatusRef.current = {
+              positionBucket: commitDecision.positionBucket,
+              durationMillis: commitDecision.shouldCommitDurationMillis
+                ? durationMillis
+                : previousCommitted.durationMillis,
+              isPlaying: nextIsPlaying,
+              isBuffering: nextIsBuffering,
+            };
           },
         );
 
@@ -324,11 +394,19 @@ export function useInlineExpoAudioPlayer({
         soundStatusSubscriptionRef.current = subscription;
         setIsAudioReady(sound.isLoaded);
         setIsAudioBuffering(!sound.isLoaded);
+        committedAudioStatusRef.current = {
+          ...committedAudioStatusRef.current,
+          isBuffering: !sound.isLoaded,
+        };
       } catch {
         if (cancelled) return;
         setIsAudioReady(false);
         setAudioLoadFailed(true);
         setIsAudioBuffering(false);
+        committedAudioStatusRef.current = {
+          ...committedAudioStatusRef.current,
+          isBuffering: false,
+        };
       }
     };
 

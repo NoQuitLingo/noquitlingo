@@ -217,6 +217,8 @@ function Harness() {
       <span data-testid="finished-episodes">
         {Array.from(podcast.finishedEpisodes).join(",")}
       </span>
+      <span data-testid="current-time">{podcast.currentTime.toFixed(2)}</span>
+      <span data-testid="duration">{podcast.duration.toFixed(2)}</span>
     </div>
   );
 }
@@ -303,6 +305,7 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(firstTracker.end).toHaveBeenCalledWith(true);
     expect(firstTracker.end).not.toHaveBeenCalledWith(false);
+    expect(screen.getByTestId("current-time")).toHaveTextContent("60.00");
 
     await act(async () => {
       resolveFinishedEnd?.();
@@ -411,5 +414,138 @@ describe("PodcastProvider playlist completion", () => {
     });
 
     expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
+  });
+
+  it("throttles currentTime state updates from repeated playback timeupdates", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.currentTime = 10;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-time")).toHaveTextContent("10.00");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+      audio.currentTime = 10.1;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-time")).toHaveTextContent("10.00");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(149);
+      audio.currentTime = 10.24;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-time")).toHaveTextContent("10.00");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      audio.currentTime = 10.25;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-time")).toHaveTextContent("10.25");
+  });
+
+  it("flushes currentTime immediately when pausing after a throttled timeupdate", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.currentTime = 10;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+    expect(screen.getByTestId("current-time")).toHaveTextContent("10.00");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+      audio.currentTime = 10.1;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+    expect(screen.getByTestId("current-time")).toHaveTextContent("10.00");
+
+    await act(async () => {
+      audio.pause();
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-time")).toHaveTextContent("10.10");
+  });
+
+  it("flushes currentTime immediately when playback starts", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.paused = true;
+      audio.currentTime = 22.2;
+      await audio.play();
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-time")).toHaveTextContent("22.20");
+  });
+
+  it("flushes final currentTime immediately on near-end completion", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(firstEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+
+    await act(async () => {
+      audio.currentTime = 59.7;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-time")).toHaveTextContent("60.00");
+  });
+
+  it("updates currentTime immediately when loaded metadata applies a resume position", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(firstEpisode, feed, 12.5);
+    });
+    await finishMetadataLoad();
+
+    expect(audio.currentTime).toBe(12.5);
+    expect(screen.getByTestId("current-time")).toHaveTextContent("12.50");
+    expect(screen.getByTestId("duration")).toHaveTextContent("60.00");
+  });
+
+  it("updates currentTime immediately for seek and skip actions", async () => {
+    await startPlaylist();
+
+    act(() => {
+      latestPodcast?.seek(20);
+    });
+
+    expect(screen.getByTestId("current-time")).toHaveTextContent("20.00");
+
+    act(() => {
+      latestPodcast?.skip(15);
+    });
+
+    expect(audio.currentTime).toBe(35);
+    expect(screen.getByTestId("current-time")).toHaveTextContent("35.00");
   });
 });
