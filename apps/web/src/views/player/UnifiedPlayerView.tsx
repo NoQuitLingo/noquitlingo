@@ -26,6 +26,7 @@ import {
 } from "@lumoralingo/shared";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import {
+  COLLOCATION_SEGMENT_VISIBILITY_RADIUS,
   getCollocationVisibilitySegmentRanges,
   snapSegmentRangeToVisibilityBuckets,
   type SegmentRange,
@@ -100,12 +101,48 @@ export const WORD_INSPECTOR_SHELL_CLASSNAME =
   "w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-surface-card shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-[70] shadow-card rounded-t-2xl md:rounded-none";
 
 const STUDY_BASKET_JUMP_COLLLOCATION_DEFER_MS = 600;
+const FOCUS_FORWARD_PREFETCH_BUCKET_SIZE = 5;
+const FOCUS_FORWARD_PREFETCH_SEGMENT_COUNT = 40;
 
 export function getDeferredCollocationLoadDelayMs(
   deferUntilMs: number,
   nowMs: number,
 ): number {
   return Math.max(0, deferUntilMs - nowMs);
+}
+
+function getFocusForwardPrefetchSentences({
+  segments,
+  activeSegmentIndex,
+}: {
+  segments: AudioSegment[];
+  activeSegmentIndex: number;
+}): string[] {
+  if (!segments.length || activeSegmentIndex < 0) return [];
+
+  const start = Math.min(
+    segments.length,
+    activeSegmentIndex + COLLOCATION_SEGMENT_VISIBILITY_RADIUS + 1,
+  );
+  const end = Math.min(
+    segments.length,
+    start + FOCUS_FORWARD_PREFETCH_SEGMENT_COUNT,
+  );
+  const seen = new Set<string>();
+  const sentences: string[] = [];
+
+  segments.slice(start, end).forEach((segment) => {
+    const segmentSentences =
+      segment.sentences.length > 0 ? segment.sentences : [segment.text];
+    segmentSentences.forEach((sentence) => {
+      const normalized = sentence?.trim();
+      if (!normalized || seen.has(normalized)) return;
+      seen.add(normalized);
+      sentences.push(normalized);
+    });
+  });
+
+  return sentences;
 }
 
 export function shouldAutoPlayUnifiedPlayer({
@@ -142,12 +179,14 @@ export default function UnifiedPlayerView() {
   const wasPlayingRef = useRef(false);
   const prevSelectedWordRef = useRef<string | null>(null);
   const lastCollocationRangeKeyRef = useRef<string | null>(null);
+  const lastFocusPrefetchBucketRef = useRef<number | null>(null);
   const audiobookInitialSeekAppliedRef = useRef<string | null>(null);
 
   // Collocation loader for phrase highlighting
-  const { getCollocations, loadCollocations } = useCollocationLoader({
-    prefetchAhead: 3,
-  });
+  const { getCollocations, loadCollocations, prefetchCollocations } =
+    useCollocationLoader({
+      prefetchAhead: 5,
+    });
 
   // Word explanation
   const {
@@ -1144,7 +1183,36 @@ export default function UnifiedPlayerView() {
 
   useEffect(() => {
     lastCollocationRangeKeyRef.current = null;
+    lastFocusPrefetchBucketRef.current = null;
   }, [bundle?.id]);
+
+  useEffect(() => {
+    if (sourceType !== "podcast" || !focusListening || !audioState.isPlaying) {
+      return;
+    }
+    if (!segments.length || audioState.activeSegmentIndex < 0) return;
+
+    const currentBucket = Math.floor(
+      audioState.activeSegmentIndex / FOCUS_FORWARD_PREFETCH_BUCKET_SIZE,
+    );
+    if (lastFocusPrefetchBucketRef.current === currentBucket) return;
+    lastFocusPrefetchBucketRef.current = currentBucket;
+
+    const sentences = getFocusForwardPrefetchSentences({
+      segments,
+      activeSegmentIndex: audioState.activeSegmentIndex,
+    });
+    if (!sentences.length) return;
+
+    prefetchCollocations(sentences);
+  }, [
+    sourceType,
+    focusListening,
+    audioState.isPlaying,
+    audioState.activeSegmentIndex,
+    segments,
+    prefetchCollocations,
+  ]);
 
   const handleVisibleSegmentRangeChange = useCallback(
     (range: SegmentRange | null) => {

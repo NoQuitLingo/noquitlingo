@@ -399,12 +399,45 @@ export function useCollocationLoader(
         toFetch.forEach((sentence) => {
           prefetchedRef.current.add(hashSentence(sentence));
         });
+        const prefetchHashes = toFetch.map(hashSentence);
+        const releasePrefetched = () => {
+          prefetchHashes.forEach((hash) => {
+            prefetchedRef.current.delete(hash);
+          });
+        };
 
         try {
-          void sentenceStudyApi.prefetchCollocations(toFetch).catch((error) => {
+          const request = sentenceStudyApi.prefetchCollocations(toFetch) as
+            | Promise<{ count?: unknown }>
+            | {
+                then?: (
+                  onFulfilled: (response: { count?: unknown }) => void,
+                ) => {
+                  catch?: (onRejected: (error: unknown) => void) => unknown;
+                };
+                catch?: (onRejected: (error: unknown) => void) => unknown;
+              };
+          const onRejected = (error: unknown) => {
+            releasePrefetched();
             console.error("[useCollocationLoader] Prefetch failed:", error);
-          });
+          };
+
+          if (typeof request.then === "function") {
+            void request
+              .then((response) => {
+                const count = Number(
+                  (response as { count?: unknown } | undefined)?.count,
+                );
+                if (Number.isFinite(count) && count <= 0) {
+                  releasePrefetched();
+                }
+              })
+              .catch?.(onRejected);
+          } else if (typeof request.catch === "function") {
+            void request.catch(onRejected);
+          }
         } catch (error) {
+          releasePrefetched();
           console.error("[useCollocationLoader] Prefetch failed:", error);
         }
       }, PREFETCH_DEBOUNCE_MS);
