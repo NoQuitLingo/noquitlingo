@@ -1,9 +1,13 @@
 import React from "react";
+import { Pressable } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
-import { SourcesScreen } from "./SourcesScreen";
+import {
+  resetSourcesScreenShelfSession,
+  SourcesScreen,
+} from "./SourcesScreen";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -11,6 +15,8 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   back: vi.fn(),
   push: vi.fn(),
   getLocalSourceLibrary: vi.fn(),
+  legendListScrollState: { scroll: 0 },
+  legendListScrollToOffset: vi.fn(),
   listDownloads: vi.fn(),
   openItem: vi.fn(),
   trackEvent: vi.fn(),
@@ -44,6 +50,47 @@ vi.mock("expo-image", async () => {
     Image: (props: Record<string, unknown>) =>
       React.createElement("ExpoImage", { ...props, testID: "source-cover-image" }),
   };
+});
+
+vi.mock("@legendapp/list", async () => {
+  const React = await import("react");
+  const renderOptionalComponent = (
+    component: React.ComponentType<unknown> | React.ReactElement | null | undefined,
+  ) => {
+    if (!component) return null;
+    return typeof component === "function" ? React.createElement(component) : component;
+  };
+  const LegendList = React.forwardRef<unknown, Record<string, any>>((props, ref) => {
+    const {
+      data,
+      keyExtractor,
+      ListEmptyComponent,
+      ListHeaderComponent,
+      renderItem,
+      ...rest
+    } = props;
+    const items = Array.from(data ?? []);
+    React.useImperativeHandle(ref, () => ({
+      getState: () => sourcesScreenMocks.legendListScrollState,
+      scrollToOffset: sourcesScreenMocks.legendListScrollToOffset,
+    }));
+    return React.createElement(
+      "LegendList",
+      { ...rest, ref },
+      renderOptionalComponent(ListHeaderComponent),
+      items.length === 0
+        ? renderOptionalComponent(ListEmptyComponent)
+        : items.map((item, index) =>
+            React.createElement(
+              React.Fragment,
+              { key: keyExtractor?.(item, index) ?? index },
+              renderItem?.({ item, index }),
+            ),
+          ),
+    );
+  });
+  LegendList.displayName = "LegendList";
+  return { LegendList };
 });
 
 vi.mock("expo-router", () => ({
@@ -186,6 +233,8 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.push.mockReset();
     sourcesScreenMocks.getLocalSourceLibrary.mockReset();
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue(localLibrary);
+    sourcesScreenMocks.legendListScrollState.scroll = 0;
+    sourcesScreenMocks.legendListScrollToOffset.mockReset();
     sourcesScreenMocks.listDownloads.mockReset();
     sourcesScreenMocks.listDownloads.mockResolvedValue({
       schema_version: "1.0",
@@ -199,6 +248,7 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.trackEvent.mockReset();
     sourcesScreenMocks.trackScreenView.mockReset();
     sourcesScreenMocks.useNavBackHandler.mockReset();
+    resetSourcesScreenShelfSession();
   });
 
   const renderSourcesScreen = async () => {
@@ -252,6 +302,160 @@ describe("SourcesScreen local library", () => {
     );
   });
 
+  it("loads local shelf items in pages and keeps total counts stable", async () => {
+    sourcesScreenMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_db_id: 1,
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Reading Library",
+            summary: "Local EPUB books",
+            cover_url: null,
+            item_count: 236,
+            items_limit: 0,
+            items_offset: 0,
+            has_more_items: true,
+            library_collections: [
+              {
+                collection_db_id: 91,
+                collection_key: "manual:english",
+                title: "English",
+                summary: "Local / English",
+                item_count: 12,
+                origin: "manual",
+                pinned_home: false,
+                home_sort_order: null,
+                match_rules: { folder_keys: ["Local/English"], folder_prefixes: [] },
+              },
+            ],
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_db_id: 1,
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Reading Library",
+            summary: "Local EPUB books",
+            cover_url: null,
+            item_count: 236,
+            items_limit: 36,
+            items_offset: 0,
+            has_more_items: true,
+            library_collections: [],
+            items: [
+              {
+                item_db_id: 101,
+                item_id: "book-one",
+                title: "Book One",
+                item_type: "book",
+                cover_url: null,
+                cover: null,
+                summary: null,
+                mode_capabilities: { reading: "native" },
+                resources: {},
+                published_at: null,
+                updated_at: "2026-01-01T00:00:00Z",
+              },
+              {
+                item_db_id: 102,
+                item_id: "blocked-book",
+                title: "Blocked Book",
+                item_type: "book",
+                cover_url: null,
+                cover: null,
+                summary: null,
+                index_error: "DRM blocked",
+                index_status: "failed",
+                mode_capabilities: { reading: "native" },
+                resources: {},
+                published_at: null,
+                updated_at: "2026-01-01T00:00:00Z",
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_db_id: 1,
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Reading Library",
+            summary: "Local EPUB books",
+            cover_url: null,
+            item_count: 236,
+            items_limit: 36,
+            items_offset: 2,
+            has_more_items: false,
+            library_collections: [],
+            items: [
+              {
+                item_db_id: 103,
+                item_id: "book-two",
+                title: "Book Two",
+                item_type: "book",
+                cover_url: null,
+                cover: null,
+                summary: null,
+                mode_capabilities: { reading: "native" },
+                resources: {},
+                published_at: null,
+                updated_at: "2026-01-02T00:00:00Z",
+              },
+            ],
+          },
+        ],
+      });
+
+    await renderSourcesScreen();
+
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(1, {
+      itemsLimit: 0,
+    });
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(2, {
+      collectionKey: null,
+      itemsLimit: 36,
+      itemsOffset: 0,
+      sourceId: "builtin:reading:local",
+    });
+    expect(screen.getByLabelText("Books shelf, 236 items")).toBeTruthy();
+    expect(screen.getByLabelText("Open Book One details")).toBeTruthy();
+    expect(screen.getByLabelText("Open Blocked Book details")).toBeTruthy();
+    expect(screen.getByTestId("source-shelf-grid").type).toBe("LegendList");
+
+    fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
+      collectionKey: null,
+      itemsLimit: 36,
+      itemsOffset: 2,
+      sourceId: "builtin:reading:local",
+    });
+    const itemButtons = screen
+      .UNSAFE_getAllByType(Pressable)
+      .map((node) => node.props.accessibilityLabel)
+      .filter((label) => typeof label === "string" && label.startsWith("Open "));
+    expect(itemButtons).toEqual([
+      "Open Book One details",
+      "Open Blocked Book details",
+      "Open Book Two details",
+    ]);
+  });
+
   it("uses hardware back to leave shelf detail before route navigation", async () => {
     await renderSourcesScreen();
 
@@ -266,7 +470,74 @@ describe("SourcesScreen local library", () => {
     });
 
     expect(screen.queryByText("Study Modes")).toBeNull();
+    expect(screen.getByTestId("source-shelf-grid")).toBeTruthy();
     expect(screen.getAllByText("Audio One").length).toBeGreaterThan(0);
     expect(sourcesScreenMocks.back).not.toHaveBeenCalled();
+  });
+
+  it("restores the shelf scroll offset after returning from item details", async () => {
+    await renderSourcesScreen();
+
+    fireEvent(screen.getByTestId("source-shelf-grid"), "onScroll", {
+      nativeEvent: { contentOffset: { y: 1800 } },
+    });
+    sourcesScreenMocks.legendListScrollState.scroll = 1800;
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    expect(screen.getByText("Back to Library")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Back to Library"));
+
+    expect(screen.getByTestId("source-shelf-grid").props.initialScrollOffset).toBe(
+      1800,
+    );
+    expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
+      animated: false,
+      offset: 1800,
+    });
+  });
+
+  it("captures the current list scroll from LegendList when opening item details", async () => {
+    await renderSourcesScreen();
+
+    sourcesScreenMocks.legendListScrollState.scroll = 1750;
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    expect(screen.getByText("Back to Library")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Back to Library"));
+
+    expect(screen.getByTestId("source-shelf-grid").props.initialScrollOffset).toBe(
+      1750,
+    );
+  });
+
+  it("restores loaded shelf state and scroll offset after route remount", async () => {
+    const firstRender = renderWithProviders(<SourcesScreen hideBack />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    fireEvent(screen.getByTestId("source-shelf-grid"), "onScroll", {
+      nativeEvent: { contentOffset: { y: 2200 } },
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      firstRender.unmount();
+    });
+
+    sourcesScreenMocks.getLocalSourceLibrary.mockClear();
+    renderWithProviders(<SourcesScreen hideBack />);
+
+    expect(screen.getByText("Book One")).toBeTruthy();
+    expect(screen.getByTestId("source-shelf-grid").props.initialScrollOffset).toBe(
+      2200,
+    );
+    expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
+      animated: false,
+      offset: 2200,
+    });
+    expect(sourcesScreenMocks.getLocalSourceLibrary).not.toHaveBeenCalled();
   });
 });

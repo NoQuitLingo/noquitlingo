@@ -137,6 +137,10 @@ export interface LocalSourceLibrarySource {
   cover_url?: string | null;
   library_collections?: LocalSourceLibraryCollection[];
   items: SourceShelfItem[];
+  item_count?: number;
+  items_limit?: number | null;
+  items_offset?: number;
+  has_more_items?: boolean;
 }
 
 export interface SourceSummaryCollection {
@@ -171,8 +175,23 @@ export const sourcesApi = {
     return apiGet(`/api/content/source-summary${suffix}`) as Promise<SourceSummaryResponse>;
   },
 
-  async getLocalSourceLibrary() {
-    return apiGet("/api/content/local-source-library") as Promise<{
+  async getLocalSourceLibrary(options?: {
+    sourceId?: string | null;
+    collectionKey?: string | null;
+    itemsLimit?: number;
+    itemsOffset?: number;
+  }) {
+    const params = new URLSearchParams();
+    if (options?.sourceId) params.set("source_id", options.sourceId);
+    if (options?.collectionKey) params.set("collection_key", options.collectionKey);
+    if (typeof options?.itemsLimit === "number") {
+      params.set("items_limit", String(options.itemsLimit));
+    }
+    if (typeof options?.itemsOffset === "number") {
+      params.set("items_offset", String(options.itemsOffset));
+    }
+    const suffix = params.toString() ? `?${params.toString()}` : "";
+    return apiGet(`/api/content/local-source-library${suffix}`) as Promise<{
       schema_version: string;
       sources: LocalSourceLibrarySource[];
     }>;

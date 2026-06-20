@@ -47,7 +47,7 @@ export function SourceSelectorCard({
   sources,
   onSelectSource,
 }: SourceSelectorCardProps) {
-  const activeItemCount = activeSource?.items.length ?? 0;
+  const activeItemCount = activeSource?.item_count ?? activeSource?.items.length ?? 0;
   const activeModeCount = countAvailableModes(activeSource);
 
   return (
@@ -58,12 +58,13 @@ export function SourceSelectorCard({
       >
         {sources.map((source) => {
           const active = source.source_id === activeSource?.source_id;
+          const sourceItemCount = source.item_count ?? source.items.length;
           const label = formatSourceTypeShortLabel(source);
           const Icon = getSourceIcon(source);
           return (
             <Pressable
               key={source.source_id}
-              accessibilityLabel={`${label} shelf, ${formatItemCount(source.items.length)}`}
+              accessibilityLabel={`${label} shelf, ${formatItemCount(sourceItemCount)}`}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               onPress={() => onSelectSource(source.source_id)}
@@ -98,7 +99,7 @@ export function SourceSelectorCard({
                     active ? "text-text-inverse" : "text-text-muted"
                   }`}
                 >
-                  {formatCompactCount(source.items.length)}
+                  {formatCompactCount(sourceItemCount)}
                 </Text>
               </View>
             </Pressable>

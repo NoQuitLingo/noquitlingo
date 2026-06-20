@@ -40,6 +40,10 @@ async def get_content_source_summary(
 @router.get("/api/content/local-source-library", response_model=LocalSourceLibraryResponse)
 async def get_local_source_library(
     background_tasks: BackgroundTasks,
+    source_id: str | None = Query(default=None),
+    collection_key: str | None = Query(default=None),
+    items_limit: int | None = Query(default=None, ge=0, le=500),
+    items_offset: int = Query(default=0, ge=0),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> LocalSourceLibraryResponse:
@@ -60,6 +64,10 @@ async def get_local_source_library(
     return await source_summary_service.get_local_source_library(
         db,
         user_id=user_id,
+        source_id=source_id,
+        collection_key=collection_key,
+        items_limit=items_limit,
+        items_offset=items_offset,
         schedule_collection_generation=schedule_collection_generation,
     )
 

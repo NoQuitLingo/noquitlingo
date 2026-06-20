@@ -23,6 +23,11 @@ export const styles = StyleSheet.create({
   foregroundLayer: {
     flex: 1,
   },
+  detailOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colorTokens.surface.canvas,
+    zIndex: 10,
+  },
   glassCard: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
     borderRadius: 16,
@@ -132,10 +137,10 @@ export const styles = StyleSheet.create({
     paddingBottom: 140,
   },
   libraryGridRow: {
-    justifyContent: "space-between",
+    columnGap: 12,
   },
   libraryGridCell: {
-    width: "48.2%",
+    width: "100%",
     marginBottom: 12,
   },
   libraryItemShell: {

@@ -76,9 +76,10 @@ async def ensure_source_library_collections(
     user_id: str,
     source: ContentSource,
     items: list[SourceItem],
+    folder_counts: dict[str, int] | None = None,
     schedule_generation: ScheduleCollectionGeneration | None = None,
 ) -> list[LocalSourceLibraryCollection]:
-    folder_counts = _folder_counts(items)
+    folder_counts = folder_counts if folder_counts is not None else _folder_counts(items)
     if not folder_counts:
         return []
 

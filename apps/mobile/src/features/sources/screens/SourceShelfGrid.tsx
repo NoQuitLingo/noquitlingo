@@ -1,6 +1,7 @@
 import {
   ActivityIndicator,
-  FlatList,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   StyleSheet,
   type StyleProp,
@@ -8,7 +9,12 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { memo, type ReactElement, useCallback } from "react";
+import {
+  LegendList,
+  type ColumnWrapperStyle,
+  type LegendListRef,
+} from "@legendapp/list";
+import { memo, type ReactElement, useCallback, useEffect, useRef } from "react";
 import { Image } from "expo-image";
 import type {
   SourceDownloadItem,
@@ -42,7 +48,10 @@ type SourceShelfGridProps = {
   imageAuthToken: string | null;
   isLoading: boolean;
   items: SourceShelfItem[];
+  initialScrollOffset?: number;
   ListHeaderComponent?: ReactElement | null;
+  onEndReached?: () => void;
+  onScrollOffsetChange?: (offsetY: number) => void;
   onSelectItem: (item: SourceShelfItem) => void;
 };
 
@@ -53,9 +62,41 @@ export function SourceShelfGrid({
   imageAuthToken,
   isLoading,
   items,
+  initialScrollOffset = 0,
   ListHeaderComponent,
+  onEndReached,
+  onScrollOffsetChange,
   onSelectItem,
 }: SourceShelfGridProps) {
+  const listRef = useRef<LegendListRef>(null);
+  const restoredOffsetRef = useRef<number | null>(null);
+
+  const restoreScrollOffset = useCallback(() => {
+    if (initialScrollOffset <= 0 || items.length === 0) return;
+    listRef.current?.scrollToOffset({
+      animated: false,
+      offset: initialScrollOffset,
+    });
+  }, [initialScrollOffset, items.length]);
+
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      onScrollOffsetChange?.(Math.max(event.nativeEvent.contentOffset.y, 0));
+    },
+    [onScrollOffsetChange],
+  );
+
+  const handleSelectItem = useCallback(
+    (item: SourceShelfItem) => {
+      const currentScroll = listRef.current?.getState?.().scroll;
+      if (typeof currentScroll === "number") {
+        onScrollOffsetChange?.(Math.max(currentScroll, 0));
+      }
+      onSelectItem(item);
+    },
+    [onScrollOffsetChange, onSelectItem],
+  );
+
   const renderItem = useCallback(
     ({ item }: { item: SourceShelfItem }) => (
       <SourceShelfItemCard
@@ -63,10 +104,10 @@ export function SourceShelfGrid({
         download={downloadByItemId.get(item.item_db_id) ?? null}
         imageAuthToken={imageAuthToken}
         item={item}
-        onSelectItem={onSelectItem}
+        onSelectItem={handleSelectItem}
       />
     ),
-    [activeSourceType, downloadByItemId, imageAuthToken, onSelectItem],
+    [activeSourceType, downloadByItemId, handleSelectItem, imageAuthToken],
   );
 
   const renderEmpty = useCallback(
@@ -88,22 +129,35 @@ export function SourceShelfGrid({
     [isLoading],
   );
 
+  useEffect(() => {
+    if (initialScrollOffset <= 0 || items.length === 0) return;
+    if (restoredOffsetRef.current === initialScrollOffset) return;
+    restoredOffsetRef.current = initialScrollOffset;
+    restoreScrollOffset();
+  }, [initialScrollOffset, items.length, restoreScrollOffset]);
+
   return (
-    <FlatList
+    <LegendList
+      ref={listRef}
       data={items}
+      testID="source-shelf-grid"
       keyExtractor={(item) => String(item.item_db_id)}
       renderItem={renderItem}
       ListEmptyComponent={renderEmpty}
       ListHeaderComponent={ListHeaderComponent}
       numColumns={2}
-      columnWrapperStyle={styles.libraryGridRow}
+      columnWrapperStyle={styles.libraryGridRow as ColumnWrapperStyle}
       contentContainerStyle={[styles.libraryListContent, contentContainerStyle]}
+      initialScrollOffset={initialScrollOffset}
       keyboardShouldPersistTaps="handled"
-      removeClippedSubviews={false}
-      initialNumToRender={8}
-      maxToRenderPerBatch={6}
-      updateCellsBatchingPeriod={50}
-      windowSize={7}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.6}
+      onLoad={restoreScrollOffset}
+      onScroll={handleScroll}
+      scrollEventThrottle={16}
+      recycleItems
+      drawDistance={900}
+      getEstimatedItemSize={() => 250}
     />
   );
 }

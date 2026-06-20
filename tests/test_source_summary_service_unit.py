@@ -1,4 +1,5 @@
 import base64
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -656,6 +657,262 @@ async def test_local_source_library_returns_only_builtin_local_sources(db_sessio
         "reading": "native",
         "sentence_study": "native",
     }
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_can_page_source_items(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    items = [
+        SourceItem(
+            source_db_id=local_source.id,
+            item_id=f"local-book-{index}",
+            title=f"Local Book {index}",
+            item_type="book",
+            status="active",
+            capabilities_json={"reading": "native"},
+        )
+        for index in range(5)
+    ]
+    db_session.add_all(items)
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=2,
+        items_offset=1,
+    )
+
+    source = response.sources[0]
+    assert source.item_count == 5
+    assert source.items_limit == 2
+    assert source.items_offset == 1
+    assert source.has_more_items is True
+    assert [item.item_db_id for item in source.items] == [items[3].id, items[2].id]
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_pages_by_created_order_not_updated_order(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    base_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    older_updated_item = SourceItem(
+        source_db_id=local_source.id,
+        item_id="older-but-updated",
+        title="Older But Updated",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+        created_at=base_time,
+        updated_at=base_time + timedelta(days=10),
+    )
+    newer_item = SourceItem(
+        source_db_id=local_source.id,
+        item_id="newer-book",
+        title="Newer Book",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+        created_at=base_time + timedelta(days=1),
+        updated_at=base_time + timedelta(days=1),
+    )
+    newest_item = SourceItem(
+        source_db_id=local_source.id,
+        item_id="newest-book",
+        title="Newest Book",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+        created_at=base_time + timedelta(days=2),
+        updated_at=base_time + timedelta(days=2),
+    )
+    db_session.add_all([older_updated_item, newer_item, newest_item])
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=2,
+    )
+
+    assert [item.item_id for item in response.sources[0].items] == [
+        "newest-book",
+        "newer-book",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_can_return_counts_without_items(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id=f"local-book-{index}",
+                title=f"Local Book {index}",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            )
+            for index in range(3)
+        ]
+    )
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=0,
+    )
+
+    source = response.sources[0]
+    assert source.item_count == 3
+    assert source.items == []
+    assert source.items_limit == 0
+    assert source.has_more_items is True
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_metadata_count_includes_items_without_folder(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="folder-book",
+                title="Folder Book",
+                item_type="book",
+                status="active",
+                detail_json={"library_folder_key": "SeriesA"},
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="legacy-book",
+                title="Legacy Book",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=0,
+    )
+
+    source = response.sources[0]
+    assert source.item_count == 2
+    assert source.items == []
+    assert [collection.item_count for collection in source.library_collections] == [1]
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_pages_items_with_collection_filter(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="series-a-1",
+                title="Series A 1",
+                item_type="book",
+                status="active",
+                detail_json={"library_folder_key": "SeriesA"},
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="series-b-1",
+                title="Series B 1",
+                item_type="book",
+                status="active",
+                detail_json={"library_folder_key": "SeriesB"},
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="series-a-2",
+                title="Series A 2",
+                item_type="book",
+                status="active",
+                detail_json={"library_folder_key": "SeriesA"},
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    initial = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=1,
+    )
+    collection_key = next(
+        collection.collection_key
+        for collection in initial.sources[0].library_collections
+        if collection.title == "SeriesA"
+    )
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        collection_key=collection_key,
+        items_limit=1,
+    )
+
+    source = response.sources[0]
+    assert source.item_count == 2
+    assert source.has_more_items is True
+    assert [item.item_id for item in source.items] == ["series-a-2"]
 
 
 @pytest.mark.asyncio

@@ -199,6 +199,7 @@ describe("SourceLibraryView", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it("shows a builtin source selector and switches between builtin item shelves", async () => {
@@ -374,6 +375,252 @@ describe("SourceLibraryView", () => {
 
     expect(screen.getAllByText("English Book").length).toBeGreaterThan(0);
     expect(screen.getAllByText("UX Book").length).toBeGreaterThan(0);
+  });
+
+
+  it("loads local shelf items in pages automatically", async () => {
+    let triggerIntersection: () => void = () => {
+      throw new Error("IntersectionObserver was not initialized");
+    };
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      vi.fn((callback: IntersectionObserverCallback) => {
+        triggerIntersection = () => {
+          callback(
+            [{ isIntersecting: true } as IntersectionObserverEntry],
+            {} as IntersectionObserver,
+          );
+        };
+        return {
+          disconnect,
+          observe: vi.fn(),
+          takeRecords: vi.fn(() => []),
+          unobserve: vi.fn(),
+        };
+      }),
+    );
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 236,
+            items_limit: 0,
+            items_offset: 0,
+            has_more_items: true,
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 236,
+            items_limit: 36,
+            items_offset: 0,
+            has_more_items: true,
+            items: [
+              {
+                item_db_id: 21,
+                item_id: "first-book",
+                title: "First Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+              {
+                item_db_id: 23,
+                item_id: "pending-book",
+                title: "Pending Book",
+                item_type: "book",
+                index_status: "discovered",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 2,
+            items_limit: 36,
+            items_offset: 2,
+            has_more_items: false,
+            items: [
+              {
+                item_db_id: 22,
+                item_id: "second-book",
+                title: "Second Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("First Book")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Pending Book")).length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("button", { name: "Books shelf, 236 items" }),
+    ).toBeInTheDocument();
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(1, {
+      itemsLimit: 0,
+    });
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(2, {
+      collectionKey: null,
+      itemsLimit: 36,
+      itemsOffset: 0,
+      sourceId: "builtin:reading:local",
+    });
+
+    triggerIntersection();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Second Book").length).toBeGreaterThan(0);
+    });
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual(["First Book", "Pending Book", "Second Book"]);
+    expect(screen.getAllByText("First Book").length).toBeGreaterThan(0);
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
+      collectionKey: null,
+      itemsLimit: 36,
+      itemsOffset: 2,
+      sourceId: "builtin:reading:local",
+    });
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the all collections count when loading a collection page", async () => {
+    const user = userEvent.setup();
+    const collection = {
+      collection_db_id: 91,
+      collection_key: "manual:english",
+      title: "English",
+      summary: "Local / English",
+      item_count: 12,
+      origin: "manual",
+      pinned_home: false,
+      home_sort_order: null,
+      match_rules: {
+        folder_keys: ["Local/English"],
+        folder_prefixes: [],
+      },
+    };
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 236,
+            items_limit: 0,
+            items_offset: 0,
+            has_more_items: true,
+            library_collections: [collection],
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 236,
+            items_limit: 96,
+            items_offset: 0,
+            has_more_items: true,
+            library_collections: [collection],
+            items: [
+              {
+                item_db_id: 21,
+                item_id: "general-book",
+                title: "General Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 12,
+            items_limit: 96,
+            items_offset: 0,
+            has_more_items: false,
+            library_collections: [collection],
+            items: [
+              {
+                item_db_id: 22,
+                item_id: "english-book",
+                title: "English Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+                library_folder: {
+                  root_kind: "folder",
+                  folder_key: "Local/English",
+                  rel_path: "Local/English/book.epub",
+                  parent_dirs: ["Local", "English"],
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("General Book")).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "English" }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText("English Book").length).toBeGreaterThan(0);
+    });
+
+    expect(within(screen.getByRole("button", { name: "All collections" })).getByText("236"))
+      .toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "English" })).getByText("12"))
+      .toBeInTheDocument();
   });
 
   it("persists the selected library collection in the URL", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -51,6 +51,44 @@ import {
   SourcesMessageBanner,
   SourcesPageTitle,
 } from "./SourcesScreenParts";
+
+const LOCAL_LIBRARY_PAGE_SIZE = 36;
+
+type SourcesShelfSessionState = {
+  activeLibraryCollectionKey: string | null;
+  activeSourceId: string | null;
+  downloads: SourceDownloadItem[];
+  loadedLibraryCollectionKey: string | null;
+  scrollOffset: number;
+  sources: LocalSourceLibrarySource[];
+};
+
+let sourcesShelfSessionState: SourcesShelfSessionState | null = null;
+
+export const resetSourcesScreenShelfSession = () => {
+  sourcesShelfSessionState = null;
+};
+
+const mergeLocalSourceItems = (
+  existing: SourceShelfItem[],
+  incoming: SourceShelfItem[],
+) => {
+  const seen = new Set(existing.map((item) => item.item_db_id));
+  return [
+    ...existing,
+    ...incoming.filter((item) => !seen.has(item.item_db_id)),
+  ];
+};
+
+const sortLocalShelfPageItems = (items: SourceShelfItem[]) =>
+  items
+    .map((item, index) => ({ index, item }))
+    .sort(
+      (a, b) =>
+        getShelfItemSortRank(a.item) - getShelfItemSortRank(b.item) ||
+        a.index - b.index,
+    )
+    .map(({ item }) => item);
 
 const getModeDescription = (mode: string) => {
   if (mode === "reading")
@@ -529,19 +567,36 @@ export function SourcesScreen({
   hideBack?: boolean;
 } = {}) {
   const router = useRouter();
-  const [sources, setSources] = useState<LocalSourceLibrarySource[]>([]);
-  const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
-  const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
+  const initialShelfSessionRef = useRef(sourcesShelfSessionState);
+  const [sources, setSources] = useState<LocalSourceLibrarySource[]>(
+    () => initialShelfSessionRef.current?.sources ?? [],
+  );
+  const [downloads, setDownloads] = useState<SourceDownloadItem[]>(
+    () => initialShelfSessionRef.current?.downloads ?? [],
+  );
+  const [activeSourceId, setActiveSourceId] = useState<string | null>(
+    () => initialShelfSessionRef.current?.activeSourceId ?? null,
+  );
   const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<
     string | null
-  >(null);
+  >(() => initialShelfSessionRef.current?.activeLibraryCollectionKey ?? null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !initialShelfSessionRef.current?.sources.length,
+  );
+  const [loadingMoreShelf, setLoadingMoreShelf] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [readingIndexRefreshPollUntil, setReadingIndexRefreshPollUntil] =
     useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
+  const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<string | null>(
+    () => initialShelfSessionRef.current?.loadedLibraryCollectionKey ?? null,
+  );
+  const shelfPageRequestInFlightRef = useRef(false);
+  const shelfScrollOffsetRef = useRef(
+    initialShelfSessionRef.current?.scrollOffset ?? 0,
+  );
 
   useEffect(() => {
     trackScreenView("sources");
@@ -573,13 +628,33 @@ export function SourcesScreen({
       if (mode !== "silent") setMessage(null);
       try {
         const [library, downloadList] = await Promise.all([
-          sourcesApi.getLocalSourceLibrary(),
+          sourcesApi.getLocalSourceLibrary({ itemsLimit: 0 }),
           sourcesApi.listDownloads(),
         ]);
         const nextSources = Array.isArray(library.sources)
-          ? library.sources.filter(isBuiltinLocalSource)
+          ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
+              ...source,
+              items: sortLocalShelfPageItems(source.items),
+            }))
           : [];
-        setSources(nextSources);
+        setSources((current) => {
+          if (mode !== "silent") return nextSources;
+          return nextSources.map((nextSource) => {
+            const currentSource = current.find(
+              (source) => source.source_id === nextSource.source_id,
+            );
+            return {
+              ...nextSource,
+              items: nextSource.items.length
+                ? nextSource.items
+                : (currentSource?.items ?? []),
+              library_collections: nextSource.library_collections?.length
+                ? nextSource.library_collections
+                : currentSource?.library_collections,
+            };
+          });
+        });
+        if (mode !== "silent") setLoadedLibraryCollectionKey(null);
         setDownloads(
           Array.isArray(downloadList.items) ? downloadList.items : [],
         );
@@ -600,9 +675,94 @@ export function SourcesScreen({
     [],
   );
 
+  const loadSourcePage = useCallback(
+    async ({
+      collectionKey,
+      offset,
+      replace,
+      sourceId,
+    }: {
+      collectionKey: string | null;
+      offset: number;
+      replace: boolean;
+      sourceId: string;
+    }) => {
+      if (shelfPageRequestInFlightRef.current) return;
+      shelfPageRequestInFlightRef.current = true;
+      setLoadingMoreShelf(true);
+      setMessage(null);
+      try {
+        const library = await sourcesApi.getLocalSourceLibrary({
+          collectionKey,
+          itemsLimit: LOCAL_LIBRARY_PAGE_SIZE,
+          itemsOffset: offset,
+          sourceId,
+        });
+        const nextSource = Array.isArray(library.sources)
+          ? library.sources.find((source) => source.source_id === sourceId)
+          : null;
+        if (!nextSource || !isBuiltinLocalSource(nextSource)) return;
+        const nextSourceItems = sortLocalShelfPageItems(nextSource.items);
+        setSources((current) => {
+          const nextSources = current.map((source) => {
+            if (source.source_id !== sourceId) return source;
+            return {
+              ...source,
+              ...nextSource,
+              item_count:
+                collectionKey == null
+                  ? nextSource.item_count
+                  : (source.item_count ?? nextSource.item_count),
+              library_collections:
+                nextSource.library_collections?.length
+                  ? nextSource.library_collections
+                  : source.library_collections,
+              items: replace
+                ? nextSourceItems
+                : mergeLocalSourceItems(source.items, nextSourceItems),
+            };
+          });
+          return nextSources.some((source) => source.source_id === sourceId)
+            ? nextSources
+            : [...nextSources, { ...nextSource, items: nextSourceItems }];
+        });
+        if (replace) setLoadedLibraryCollectionKey(collectionKey);
+      } catch (error) {
+        setMessage(
+          error instanceof Error ? error.message : "Failed to load shelf items.",
+        );
+      } finally {
+        shelfPageRequestInFlightRef.current = false;
+        setLoadingMoreShelf(false);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
+    if (initialShelfSessionRef.current?.sources.length) return;
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (sources.length === 0 && downloads.length === 0 && activeSourceId == null) {
+      return;
+    }
+    sourcesShelfSessionState = {
+      activeLibraryCollectionKey,
+      activeSourceId,
+      downloads,
+      loadedLibraryCollectionKey,
+      scrollOffset: shelfScrollOffsetRef.current,
+      sources,
+    };
+  }, [
+    activeLibraryCollectionKey,
+    activeSourceId,
+    downloads,
+    loadedLibraryCollectionKey,
+    sources,
+  ]);
 
   const activeSource = useMemo(
     () => sources.find((source) => source.source_id === activeSourceId) ?? null,
@@ -627,27 +787,24 @@ export function SourcesScreen({
       }));
   }, [activeSource]);
 
+  const activeCollection = activeLibraryCollectionKey
+    ? (libraryCollectionOptions.find(
+        (option) => option.key === activeLibraryCollectionKey,
+      ) ?? null)
+    : null;
+
   const filteredItems = useMemo(() => {
     const items = activeSource?.items ?? [];
-    const activeCollection = activeLibraryCollectionKey
-      ? libraryCollectionOptions.find(
-          (option) => option.key === activeLibraryCollectionKey,
-        )
-      : null;
-    const visibleItems = activeCollection
+    return activeCollection
       ? items.filter((item) =>
           libraryCollectionMatchesItem(item, activeCollection),
         )
       : items;
-    return visibleItems
-      .map((item, index) => ({ index, item }))
-      .sort(
-        (a, b) =>
-          getShelfItemSortRank(a.item) - getShelfItemSortRank(b.item) ||
-          a.index - b.index,
-      )
-      .map(({ item }) => item);
-  }, [activeLibraryCollectionKey, activeSource, libraryCollectionOptions]);
+  }, [activeCollection, activeSource]);
+
+  const activeItemCount = activeCollection
+    ? activeCollection.count
+    : (activeSource?.item_count ?? filteredItems.length);
 
   const hasPendingReadingIndexes = useMemo(
     () =>
@@ -673,6 +830,23 @@ export function SourcesScreen({
       setSelectedItemId(null);
     }
   }, [selectedItem, selectedItemId]);
+
+  useEffect(() => {
+    if (!activeSourceId || !activeSource || activeSource.items.length > 0 || loadingMoreShelf) return;
+    if (!activeSource.has_more_items && (activeSource.item_count ?? 0) <= 0) return;
+    void loadSourcePage({
+      collectionKey: activeLibraryCollectionKey,
+      offset: 0,
+      replace: true,
+      sourceId: activeSourceId,
+    });
+  }, [
+    activeLibraryCollectionKey,
+    activeSource,
+    activeSourceId,
+    loadingMoreShelf,
+    loadSourcePage,
+  ]);
 
   useEffect(() => {
     if (
@@ -720,9 +894,74 @@ export function SourcesScreen({
   }, [hasPendingReadingIndexes, loadData, readingIndexRefreshPollUntil]);
 
   const handleSelectSource = useCallback((sourceId: string) => {
+    shelfScrollOffsetRef.current = 0;
     setActiveSourceId(sourceId);
     setActiveLibraryCollectionKey(null);
+    setLoadedLibraryCollectionKey(null);
     setSelectedItemId(null);
+  }, []);
+
+  const handleSelectLibraryCollection = useCallback(
+    (collectionKey: string | null) => {
+      const nextCollection = collectionKey
+        ? (libraryCollectionOptions.find((option) => option.key === collectionKey) ?? null)
+        : null;
+      const loadedCollectionCount = nextCollection
+        ? (activeSource?.items.filter((item) =>
+            libraryCollectionMatchesItem(item, nextCollection),
+          ).length ?? 0)
+        : (activeSource?.items.length ?? 0);
+      const shouldReloadPage = collectionKey == null
+        ? loadedLibraryCollectionKey != null
+        : Boolean(
+            activeSource?.has_more_items ||
+              (nextCollection && loadedCollectionCount < nextCollection.count),
+          );
+      shelfScrollOffsetRef.current = 0;
+      setActiveLibraryCollectionKey(collectionKey);
+      setSelectedItemId(null);
+      if (activeSourceId && shouldReloadPage) {
+        void loadSourcePage({
+          collectionKey,
+          offset: 0,
+          replace: true,
+          sourceId: activeSourceId,
+        });
+      }
+    },
+    [
+      activeSource,
+      activeSourceId,
+      libraryCollectionOptions,
+      loadedLibraryCollectionKey,
+      loadSourcePage,
+    ],
+  );
+
+  const handleLoadMoreShelfItems = useCallback(() => {
+    if (!activeSourceId || !activeSource || loadingMoreShelf || !activeSource.has_more_items) return;
+    void loadSourcePage({
+      collectionKey: activeLibraryCollectionKey,
+      offset: activeSource.items.length,
+      replace: false,
+      sourceId: activeSourceId,
+    });
+  }, [
+    activeLibraryCollectionKey,
+    activeSource,
+    activeSourceId,
+    loadingMoreShelf,
+    loadSourcePage,
+  ]);
+
+  const handleShelfScrollOffsetChange = useCallback((offsetY: number) => {
+    shelfScrollOffsetRef.current = offsetY;
+    if (sourcesShelfSessionState) {
+      sourcesShelfSessionState = {
+        ...sourcesShelfSessionState,
+        scrollOffset: offsetY,
+      };
+    }
   }, []);
 
   const handleBackFromDetail = useCallback(() => {
@@ -827,11 +1066,8 @@ export function SourcesScreen({
       ) : null}
       <LibraryCollectionFilter
         activeCollectionKey={activeLibraryCollectionKey}
-        itemCount={activeSource?.items.length ?? 0}
-        onSelect={(collectionKey) => {
-          setActiveLibraryCollectionKey(collectionKey);
-          setSelectedItemId(null);
-        }}
+        itemCount={activeItemCount}
+        onSelect={handleSelectLibraryCollection}
         options={libraryCollectionOptions}
       />
     </>
@@ -861,17 +1097,6 @@ export function SourcesScreen({
             <SourcesMessageBanner message={message} />
             <EmptySourcesPrompt />
           </View>
-        ) : selectedItem ? (
-          <View style={styles.foregroundLayer}>
-            <SourceShelfDetail
-              activeSourceType={activeSource?.source_type}
-              download={downloadByItemId.get(selectedItem.item_db_id) ?? null}
-              imageAuthToken={imageAuthToken}
-              item={selectedItem}
-              onBack={handleBackFromDetail}
-              onOpenItem={(itemDbId, mode) => void openItem(itemDbId, mode)}
-            />
-          </View>
         ) : (
           <View style={styles.foregroundLayer}>
             <SourceShelfGrid
@@ -879,11 +1104,26 @@ export function SourcesScreen({
               contentContainerStyle={pageContentContainerStyle}
               downloadByItemId={downloadByItemId}
               imageAuthToken={imageAuthToken}
-              isLoading={refreshing}
+              initialScrollOffset={shelfScrollOffsetRef.current}
+              isLoading={refreshing || loadingMoreShelf}
               items={filteredItems}
               ListHeaderComponent={header}
+              onEndReached={handleLoadMoreShelfItems}
+              onScrollOffsetChange={handleShelfScrollOffsetChange}
               onSelectItem={handleSelectItem}
             />
+            {selectedItem ? (
+              <View style={styles.detailOverlay}>
+                <SourceShelfDetail
+                  activeSourceType={activeSource?.source_type}
+                  download={downloadByItemId.get(selectedItem.item_db_id) ?? null}
+                  imageAuthToken={imageAuthToken}
+                  item={selectedItem}
+                  onBack={handleBackFromDetail}
+                  onOpenItem={(itemDbId, mode) => void openItem(itemDbId, mode)}
+                />
+              </View>
+            ) : null}
           </View>
         )}
       </View>

@@ -1,12 +1,13 @@
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import AsyncSessionLocal
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
     LibraryFolderMetadata,
+    LocalSourceLibraryCollection,
     LocalSourceLibraryItem,
     LocalSourceLibraryResponse,
     LocalSourceLibrarySource,
@@ -89,6 +90,102 @@ async def _source_items_by_source_db_id(
     }
 
 
+async def _source_item_counts_by_source_db_id(
+    db: AsyncSession,
+    source_db_ids: list[int],
+) -> dict[int, int]:
+    if not source_db_ids:
+        return {}
+
+    result = await db.execute(
+        select(SourceItem.source_db_id, func.count(SourceItem.id))
+        .where(SourceItem.source_db_id.in_(source_db_ids))
+        .where(SourceItem.status == "active")
+        .group_by(SourceItem.source_db_id)
+    )
+    return {source_db_id: int(count) for source_db_id, count in result.all()}
+
+
+async def _source_item_folder_counts_by_source_db_id(
+    db: AsyncSession,
+    source_db_ids: list[int],
+) -> dict[int, dict[str, int]]:
+    if not source_db_ids:
+        return {}
+
+    result = await db.execute(
+        select(SourceItem.source_db_id, SourceItem.detail_json)
+        .where(SourceItem.source_db_id.in_(source_db_ids))
+        .where(SourceItem.status == "active")
+    )
+    grouped: dict[int, dict[str, int]] = {}
+    for source_db_id, detail_raw in result.all():
+        detail = detail_raw if isinstance(detail_raw, dict) else {}
+        folder_key = detail.get("library_folder_key")
+        if not isinstance(folder_key, str) or not folder_key.strip():
+            continue
+        key = folder_key.strip()
+        counts = grouped.setdefault(source_db_id, {})
+        counts[key] = counts.get(key, 0) + 1
+    return grouped
+
+
+def _source_items_ordered_stmt(source_db_id: int):
+    return (
+        select(SourceItem)
+        .where(SourceItem.source_db_id == source_db_id)
+        .where(SourceItem.status == "active")
+        .order_by(SourceItem.created_at.desc(), SourceItem.id.desc())
+    )
+
+
+async def _source_item_page(
+    db: AsyncSession,
+    *,
+    source_db_id: int,
+    collection: LocalSourceLibraryCollection | None,
+    items_limit: int | None,
+    items_offset: int,
+) -> tuple[list[SourceItem], int]:
+    offset = max(items_offset, 0)
+    if collection is not None:
+        rules = collection.match_rules.model_dump(exclude_none=True)
+        rows = await db.execute(
+            select(SourceItem.id, SourceItem.detail_json)
+            .where(SourceItem.source_db_id == source_db_id)
+            .where(SourceItem.status == "active")
+            .order_by(SourceItem.created_at.desc(), SourceItem.id.desc())
+        )
+        matching_ids = [
+            item_id
+            for item_id, detail_raw in rows.all()
+            if _local_source_detail_matches_collection(detail_raw, rules)
+        ]
+        total = len(matching_ids)
+        page_ids = matching_ids[offset:] if items_limit is None else matching_ids[offset : offset + items_limit]
+        if not page_ids:
+            return [], total
+        items_by_id = {
+            item.id: item
+            for item in (
+                await db.execute(select(SourceItem).where(SourceItem.id.in_(page_ids)))
+            ).scalars().all()
+        }
+        return [items_by_id[item_id] for item_id in page_ids if item_id in items_by_id], total
+
+    count_result = await db.execute(
+        select(func.count(SourceItem.id))
+        .where(SourceItem.source_db_id == source_db_id)
+        .where(SourceItem.status == "active")
+    )
+    total = int(count_result.scalar_one() or 0)
+    stmt = _source_items_ordered_stmt(source_db_id).offset(offset)
+    if items_limit is not None:
+        stmt = stmt.limit(items_limit)
+    items = list((await db.execute(stmt)).scalars().all())
+    return items, total
+
+
 async def _active_sources_by_collection(
     db: AsyncSession,
     target_collections: set[str],
@@ -113,6 +210,10 @@ async def get_local_source_library(
     db: AsyncSession,
     *,
     user_id: str,
+    source_id: str | None = None,
+    collection_key: str | None = None,
+    items_limit: int | None = None,
+    items_offset: int = 0,
     schedule_collection_generation: (
         library_collection_service.ScheduleCollectionGeneration | None
     ) = None,
@@ -127,24 +228,51 @@ async def get_local_source_library(
         source
         for source in result.scalars().all()
         if source_subscription_service._is_builtin_local_source(source)
+        and (source_id is None or source.source_id == source_id)
     ]
-    item_groups = await _source_items_by_source_db_id(db, [source.id for source in sources])
+    source_db_ids = [source.id for source in sources]
+    folder_count_groups = await _source_item_folder_counts_by_source_db_id(db, source_db_ids)
 
     order = {source_id: index for index, source_id in enumerate(LOCAL_SOURCE_IDS)}
     response_sources: list[LocalSourceLibrarySource] = []
     for source in sorted(sources, key=lambda item: order.get(item.source_id, 999)):
-        source_items = item_groups.get(source.id, [])
+        folder_counts = folder_count_groups.get(source.id, {})
         library_collections = (
             await library_collection_service.ensure_source_library_collections(
                 db,
                 user_id=user_id,
                 source=source,
-                items=source_items,
+                items=[],
+                folder_counts=folder_counts,
                 schedule_generation=schedule_collection_generation,
             )
         )
         library_items: list[LocalSourceLibraryItem] = []
-        for item in source_items:
+        offset = max(items_offset, 0)
+        if items_limit is None:
+            limit = None
+        else:
+            limit = max(items_limit, 0)
+        active_collection = _find_local_source_collection(library_collections, collection_key)
+        if collection_key and active_collection is None:
+            paged_source_items = []
+            total_visible_items = 0
+        elif limit == 0:
+            paged_source_items = []
+            total_visible_items = (
+                active_collection.item_count
+                if active_collection is not None
+                else await _source_item_count(db, source.id)
+            )
+        else:
+            paged_source_items, total_visible_items = await _source_item_page(
+                db,
+                source_db_id=source.id,
+                collection=active_collection,
+                items_limit=limit,
+                items_offset=offset,
+            )
+        for item in paged_source_items:
             detail = item.detail_json if isinstance(item.detail_json, dict) else {}
             published_at = detail.get("published_at") if isinstance(detail.get("published_at"), str) else None
             library_items.append(
@@ -199,10 +327,50 @@ async def get_local_source_library(
                 cover_url=source.cover_url,
                 library_collections=library_collections,
                 items=library_items,
+                item_count=total_visible_items,
+                items_limit=limit,
+                items_offset=offset,
+                has_more_items=(offset + len(paged_source_items)) < total_visible_items,
             )
         )
 
     return LocalSourceLibraryResponse(sources=response_sources)
+
+
+async def _source_item_count(db: AsyncSession, source_db_id: int) -> int:
+    result = await db.execute(
+        select(func.count(SourceItem.id))
+        .where(SourceItem.source_db_id == source_db_id)
+        .where(SourceItem.status == "active")
+    )
+    return int(result.scalar_one() or 0)
+
+
+def _find_local_source_collection(
+    collections: list[LocalSourceLibraryCollection],
+    collection_key: str | None,
+) -> LocalSourceLibraryCollection | None:
+    if not collection_key:
+        return None
+    return next(
+        (
+            item
+            for item in collections
+            if item.collection_key == collection_key
+        ),
+        None,
+    )
+
+
+def _local_source_detail_matches_collection(
+    detail_raw: Any,
+    rules: dict[str, list[str]],
+) -> bool:
+    detail = detail_raw if isinstance(detail_raw, dict) else {}
+    folder_key = detail.get("library_folder_key")
+    if not isinstance(folder_key, str) or not folder_key.strip():
+        return False
+    return library_collection_service._folder_matches_rules(folder_key.strip(), rules)
 
 
 def _safe_title(value: Any, fallback: str) -> str:

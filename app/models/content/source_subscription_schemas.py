@@ -195,6 +195,10 @@ class LocalSourceLibrarySource(BaseModel):
     cover_url: Optional[str] = None
     library_collections: List[LocalSourceLibraryCollection] = Field(default_factory=list)
     items: List[LocalSourceLibraryItem] = Field(default_factory=list)
+    item_count: int = 0
+    items_limit: Optional[int] = None
+    items_offset: int = 0
+    has_more_items: bool = False
 
 
 class LocalSourceLibraryResponse(BaseModel):

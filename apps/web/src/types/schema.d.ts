@@ -6338,6 +6338,23 @@ export interface components {
             library_collections?: components["schemas"]["LocalSourceLibraryCollection"][];
             /** Items */
             items?: components["schemas"]["LocalSourceLibraryItem"][];
+            /**
+             * Item Count
+             * @default 0
+             */
+            item_count: number;
+            /** Items Limit */
+            items_limit?: number | null;
+            /**
+             * Items Offset
+             * @default 0
+             */
+            items_offset: number;
+            /**
+             * Has More Items
+             * @default false
+             */
+            has_more_items: boolean;
         };
         /**
          * LogEntryResponse
@@ -11460,7 +11477,12 @@ export interface operations {
     };
     get_local_source_library_api_content_local_source_library_get: {
         parameters: {
-            query?: never;
+            query?: {
+                source_id?: string | null;
+                collection_key?: string | null;
+                items_limit?: number | null;
+                items_offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11474,6 +11496,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocalSourceLibraryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
