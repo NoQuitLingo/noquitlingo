@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   getDeferredCollocationLoadDelayMs,
+  shouldAutoPlayUnifiedPlayer,
   WORD_INSPECTOR_SHELL_CLASSNAME,
 } from "./UnifiedPlayerView";
 
@@ -19,5 +20,27 @@ describe("getDeferredCollocationLoadDelayMs", () => {
 
   it("returns zero once the grace period has elapsed", () => {
     expect(getDeferredCollocationLoadDelayMs(1000, 1200)).toBe(0);
+  });
+});
+
+describe("shouldAutoPlayUnifiedPlayer", () => {
+  it("auto-plays podcast intensive resume links from continue cards", () => {
+    expect(
+      shouldAutoPlayUnifiedPlayer({
+        sourceType: "podcast",
+        autoplay: "1",
+        resume: "1",
+      }),
+    ).toBe(true);
+  });
+
+  it("does not auto-play ordinary podcast player opens", () => {
+    expect(
+      shouldAutoPlayUnifiedPlayer({
+        sourceType: "podcast",
+        autoplay: null,
+        resume: null,
+      }),
+    ).toBe(false);
   });
 });

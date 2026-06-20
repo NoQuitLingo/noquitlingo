@@ -34,7 +34,7 @@ def _iso(value: datetime | None) -> str | None:
 
 
 def _podcast_activity_at(progress: PodcastEpisodeProgress) -> datetime | None:
-    return progress.last_synced_at or progress.created_at or progress.updated_at
+    return progress.last_synced_at or progress.updated_at or progress.created_at
 
 
 def _podcast_continue_cover_url(episode: PodcastEpisode, feed: PodcastFeed) -> str | None:
@@ -290,8 +290,8 @@ async def _build_podcast_continue_item(
     )
     podcast_activity_at = func.coalesce(
         PodcastEpisodeProgress.last_synced_at,
-        PodcastEpisodeProgress.created_at,
         PodcastEpisodeProgress.updated_at,
+        PodcastEpisodeProgress.created_at,
     )
     podcast_query = (
         select(PodcastEpisodeProgress, PodcastEpisode, PodcastFeed)
@@ -309,7 +309,6 @@ async def _build_podcast_continue_item(
         )
         .where(
             PodcastEpisodeProgress.user_id == user_id,
-            PodcastEpisodeProgress.is_finished.is_not(True),
         )
         .order_by(
             podcast_activity_at.desc(),
@@ -324,6 +323,13 @@ async def _build_podcast_continue_item(
     ] | None = None
     podcast_progress_percent: float | None = None
     podcast_updated_at: datetime | None = None
+    context_progress_candidate: PodcastEpisodeProgress | None = None
+    context_row_candidate: tuple[
+        PodcastEpisode,
+        PodcastFeed,
+    ] | None = None
+    context_progress_percent: float | None = None
+    context_updated_at: datetime | None = None
 
     if playback_context and playback_context.current_episode_id:
         context_row_result = await db.execute(
@@ -365,8 +371,8 @@ async def _build_podcast_continue_item(
                 or not is_context_progress_finished
                 or has_active_replay_session
             ):
-                podcast_progress = context_progress
-                podcast_row = (episode, feed)
+                context_progress_candidate = context_progress
+                context_row_candidate = (episode, feed)
                 duration_base = (
                     context_progress.duration_seconds
                     if context_progress and context_progress.duration_seconds > 0
@@ -377,11 +383,11 @@ async def _build_podcast_continue_item(
                     if context_progress
                     else 0.0
                 )
-                podcast_progress_percent = calculate_progress_percent(
+                context_progress_percent = calculate_progress_percent(
                     position,
                     duration_base,
                 )
-                podcast_updated_at = (
+                context_updated_at = (
                     _podcast_activity_at(context_progress)
                     if context_progress
                     else playback_context.updated_at
@@ -389,7 +395,7 @@ async def _build_podcast_continue_item(
 
     batch_size = 20
     offset = 0
-    while podcast_row is None:
+    while True:
         podcast_result = await db.execute(
             podcast_query.offset(offset).limit(batch_size)
         )
@@ -398,6 +404,11 @@ async def _build_podcast_continue_item(
             break
 
         for candidate_progress, episode, feed in candidate_rows:
+            if (
+                bool(candidate_progress.is_finished)
+                and candidate_progress.last_mode != "podcast_intensive"
+            ):
+                continue
             duration_base = (
                 candidate_progress.duration_seconds
                 if candidate_progress.duration_seconds > 0
@@ -425,6 +436,21 @@ async def _build_podcast_continue_item(
             break
         offset += batch_size
 
+    if context_row_candidate is not None and (
+        podcast_row is None
+        or (
+            context_updated_at is not None
+            and (
+                podcast_updated_at is None
+                or context_updated_at >= podcast_updated_at
+            )
+        )
+    ):
+        podcast_progress = context_progress_candidate
+        podcast_row = context_row_candidate
+        podcast_progress_percent = context_progress_percent
+        podcast_updated_at = context_updated_at
+
     if not podcast_row:
         return None
 
@@ -451,6 +477,8 @@ async def _build_podcast_continue_item(
     next_episode_id: int | None = None
     next_episode_title: str | None = None
     path = f"/player/podcast/{episode.id}"
+    if mode == "podcast_intensive":
+        path = f"/player/podcast/{episode.id}?resume=1&autoplay=1"
 
     if mode == "podcast_normal":
         context = (

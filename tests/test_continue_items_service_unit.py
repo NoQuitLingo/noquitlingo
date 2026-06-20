@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import event
@@ -481,6 +481,126 @@ async def test_podcast_continue_marks_normal_playback_single_without_context(db_
     )
     assert item.get("playlist_id") is None
     assert item.get("next_episode_id") is None
+
+
+@pytest.mark.asyncio
+async def test_podcast_continue_resumes_finished_intensive_replay_mid_track(db_session):
+    feed = PodcastFeed(
+        rss_url="https://example.com/intensive-replay.xml",
+        title="Intensive Replay Feed",
+    )
+    episode = PodcastEpisode(
+        feed=feed,
+        guid="intensive-replay-guid",
+        title="Intensive Replay Episode",
+        audio_url="https://example.com/intensive-replay.mp3",
+        duration_seconds=900,
+        transcript_status="completed",
+        transcript_segments=[
+            {"text": "hello", "start_time": 0, "end_time": 2},
+        ],
+    )
+    db_session.add_all([feed, episode])
+    await db_session.flush()
+
+    db_session.add(PodcastFeedSubscription(user_id="u1", feed_id=feed.id))
+    db_session.add(
+        PodcastEpisodeProgress(
+            user_id="u1",
+            episode_id=episode.id,
+            position_seconds=312,
+            duration_seconds=900,
+            is_finished=True,
+            last_mode="podcast_intensive",
+        )
+    )
+    await db_session.commit()
+
+    item = await _build_podcast_continue_item(db_session, "u1")
+
+    assert item is not None
+    assert item["mode"] == "podcast_intensive"
+    assert item["is_finished"] is True
+    assert item["position_seconds"] == pytest.approx(312)
+    assert item["path"] == f"/player/podcast/{episode.id}?resume=1&autoplay=1"
+
+
+@pytest.mark.asyncio
+async def test_podcast_continue_prefers_newer_intensive_progress_over_old_context(
+    db_session,
+):
+    normal_feed = PodcastFeed(
+        rss_url="https://example.com/normal-context.xml",
+        title="Normal Context Feed",
+    )
+    intensive_feed = PodcastFeed(
+        rss_url="https://example.com/newer-intensive.xml",
+        title="Newer Intensive Feed",
+    )
+    normal_episode = PodcastEpisode(
+        feed=normal_feed,
+        guid="normal-context-guid",
+        title="Older Normal Episode",
+        audio_url="https://example.com/normal-context.mp3",
+        duration_seconds=600,
+        transcript_status="none",
+    )
+    intensive_episode = PodcastEpisode(
+        feed=intensive_feed,
+        guid="newer-intensive-guid",
+        title="Newer Intensive Episode",
+        audio_url="https://example.com/newer-intensive.mp3",
+        duration_seconds=1200,
+        transcript_status="completed",
+        transcript_segments=[
+            {"text": "hello", "start_time": 0, "end_time": 2},
+        ],
+    )
+    older = datetime(2026, 6, 19, 12, 0, tzinfo=UTC)
+    newer = older + timedelta(days=1)
+    db_session.add_all([normal_feed, intensive_feed, normal_episode, intensive_episode])
+    await db_session.flush()
+
+    db_session.add_all(
+        [
+            PodcastFeedSubscription(user_id="u1", feed_id=normal_feed.id),
+            PodcastFeedSubscription(user_id="u1", feed_id=intensive_feed.id),
+            PodcastPlaybackContext(
+                user_id="u1",
+                mode="channel",
+                source_type="channel",
+                source_id=str(normal_feed.id),
+                current_episode_id=normal_episode.id,
+                updated_at=older,
+            ),
+            PodcastEpisodeProgress(
+                user_id="u1",
+                episode_id=normal_episode.id,
+                position_seconds=120,
+                duration_seconds=600,
+                is_finished=False,
+                last_mode="podcast_normal",
+                last_synced_at=older,
+            ),
+            PodcastEpisodeProgress(
+                user_id="u1",
+                episode_id=intensive_episode.id,
+                position_seconds=185,
+                duration_seconds=1200,
+                is_finished=False,
+                last_mode="podcast_intensive",
+                last_synced_at=newer,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    item = await _build_podcast_continue_item(db_session, "u1")
+
+    assert item is not None
+    assert item["content_id"] == str(intensive_episode.id)
+    assert item["mode"] == "podcast_intensive"
+    assert item["path"] == f"/player/podcast/{intensive_episode.id}?resume=1&autoplay=1"
 
 
 @pytest.mark.asyncio

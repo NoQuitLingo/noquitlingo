@@ -108,6 +108,18 @@ export function getDeferredCollocationLoadDelayMs(
   return Math.max(0, deferUntilMs - nowMs);
 }
 
+export function shouldAutoPlayUnifiedPlayer({
+  sourceType,
+  autoplay,
+  resume,
+}: {
+  sourceType: string | undefined;
+  autoplay: string | null;
+  resume: string | null;
+}): boolean {
+  return sourceType === "podcast" && autoplay === "1" && resume === "1";
+}
+
 export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
@@ -218,6 +230,11 @@ export default function UnifiedPlayerView() {
     const raw = Number(searchParams.get("track") || 0);
     return Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
   }, [sourceType, searchParams]);
+  const shouldAutoPlay = shouldAutoPlayUnifiedPlayer({
+    sourceType,
+    autoplay: searchParams.get("autoplay"),
+    resume: searchParams.get("resume"),
+  });
 
   const focusQuickMarkEnabled = settings.focusListeningQuickMarkEnabled ?? true;
   const focusTranscriptRevealOnDemand =
@@ -479,6 +496,7 @@ export default function UnifiedPlayerView() {
     }),
     segments: subtitleSyncedSegments,
     initialPlaybackRate: settings.podcastSpeed || 1,
+    autoPlay: shouldAutoPlay,
   });
 
   const { markPodcastInteraction } = usePodcastSessionLifecycle({
