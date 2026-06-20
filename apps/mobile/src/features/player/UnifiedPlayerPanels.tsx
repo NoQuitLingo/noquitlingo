@@ -30,6 +30,12 @@ type SegmentReplayHandler = (
   offsetStart?: boolean,
 ) => Promise<void>;
 
+type FocusSaveSentenceButtonProps = {
+  canUseActions: boolean;
+  sentenceSaved: boolean;
+  onSaveSentence: () => void;
+};
+
 const transcriptRowStyles = StyleSheet.create({
   base: {
     borderLeftWidth: 4,
@@ -166,24 +172,11 @@ export function FocusListeningPanel({
               Mark
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            disabled={!canUseActions}
-            onPress={onSaveSentence}
-            className="flex-1 h-10 rounded-full border flex-row items-center justify-center px-3"
-            style={[
-              focusPanelStyles.actionSurface,
-              !canUseActions ? { opacity: 0.45 } : null,
-            ]}
-          >
-            <Bookmark
-              size={16}
-              color={colorTokens.text.secondary}
-              fill={sentenceSaved ? colorTokens.text.secondary : "none"}
-            />
-            <Text className="ml-2 text-text-secondary text-[11px] uppercase font-bold">
-              {sentenceSaved ? "Saved" : "Save"}
-            </Text>
-          </TouchableOpacity>
+          <FocusSaveSentenceButton
+            canUseActions={canUseActions}
+            sentenceSaved={sentenceSaved}
+            onSaveSentence={onSaveSentence}
+          />
         </View>
         <Text className="mt-3 text-text-muted text-[11px] leading-4 text-center">
           Mark rewinds {replayLeadSeconds}s and replays x{Math.max(1, replayCount)}. Save bookmarks the current sentence.
@@ -192,6 +185,34 @@ export function FocusListeningPanel({
     </View>
   );
 }
+
+export const FocusSaveSentenceButton = memo(function FocusSaveSentenceButton({
+  canUseActions,
+  sentenceSaved,
+  onSaveSentence,
+}: FocusSaveSentenceButtonProps) {
+  return (
+    <TouchableOpacity
+      testID="focus-save-sentence-button"
+      disabled={!canUseActions}
+      onPress={onSaveSentence}
+      className="flex-1 h-10 rounded-full border flex-row items-center justify-center px-3"
+      style={[
+        focusPanelStyles.actionSurface,
+        !canUseActions ? { opacity: 0.45 } : null,
+      ]}
+    >
+      <Bookmark
+        size={16}
+        color={colorTokens.text.secondary}
+        fill={sentenceSaved ? colorTokens.text.secondary : "none"}
+      />
+      <Text className="ml-2 text-text-secondary text-[11px] uppercase font-bold">
+        {sentenceSaved ? "Saved" : "Save"}
+      </Text>
+    </TouchableOpacity>
+  );
+});
 
 function FocusStat({ label, value }: { label: string; value: string }) {
   return (

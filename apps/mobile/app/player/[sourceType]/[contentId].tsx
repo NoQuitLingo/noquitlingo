@@ -1490,6 +1490,13 @@ export default function UnifiedPlayerRoute() {
     [bookmarkedSentences, contentId, normalizedSourceType, setBookmarkedSentences],
   );
 
+  const saveFocusActionSegment = useCallback(() => {
+    const targetSegment = lastFocusActionSegmentRef.current;
+    if (targetSegment) {
+      toggleSegmentBookmark(targetSegment);
+    }
+  }, [toggleSegmentBookmark]);
+
   const onMarkAsKnown = useCallback(
     async (word: string) => {
       const normalized = word.toLowerCase().trim();
@@ -1905,9 +1912,7 @@ export default function UnifiedPlayerRoute() {
             focusActionSegment && bookmarkedSegmentIds.has(focusActionSegment.id),
           )}
           onMarkUnclear={markUnclear}
-          onSaveSentence={() =>
-            focusActionSegment && toggleSegmentBookmark(focusActionSegment)
-          }
+          onSaveSentence={saveFocusActionSegment}
         />
       ) : (
         <>
