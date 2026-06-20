@@ -428,6 +428,7 @@ def _serve_from_cache(
             "Content-Type": content_type,
             "Content-Range": f"bytes {start}-{end}/{file_size}",
             "Content-Length": str(content_length),
+            "X-Accel-Buffering": "no",
         }
 
         async def iter_range() -> AsyncIterator[bytes]:
@@ -464,6 +465,7 @@ def _serve_from_cache(
         "Access-Control-Expose-Headers": PODCAST_EXPOSED_HEADERS,
         "Content-Type": content_type,
         "Content-Length": str(file_size),
+        "X-Accel-Buffering": "no",
     }
 
     async def iter_full() -> AsyncIterator[bytes]:

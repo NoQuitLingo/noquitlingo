@@ -3,6 +3,7 @@ import ipaddress
 import logging
 import os
 import socket
+import time
 import traceback
 import uuid
 from contextlib import asynccontextmanager
@@ -17,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import ClientDisconnect
 
 from app.api.router import api_router
 from app.config import settings
@@ -36,6 +38,14 @@ from app.services.core.log_collector import (
 )
 
 logger = logging.getLogger(__name__)
+request_duration_logger = logging.getLogger("app.request_duration")
+REQUEST_DURATION_EXCLUDED_PATHS = {"/health", "/api/verify/health"}
+DIAGNOSTIC_EXPOSE_HEADERS = [
+    "X-App-Process-Time-Ms",
+    "Content-Length",
+    "Content-Range",
+    "Accept-Ranges",
+]
 
 cache_service = None
 sweep_in_memory_caches = None
@@ -445,6 +455,111 @@ def configure_cors(app: FastAPI) -> None:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
         allow_headers=["*"],
+        expose_headers=DIAGNOSTIC_EXPOSE_HEADERS,
+    )
+
+
+def register_request_duration_middleware(app: FastAPI) -> None:
+    app.add_middleware(RequestDurationMiddleware)
+
+
+class RequestDurationMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        start = time.perf_counter()
+        status_code = 500
+        logged = False
+
+        async def send_with_duration(message):
+            nonlocal status_code, logged
+            should_log_after_send = False
+            if message["type"] == "http.response.start":
+                status_code = int(message.get("status", 500))
+                headers = list(message.get("headers", []))
+                process_ms = (time.perf_counter() - start) * 1000
+                headers.append(
+                    (b"x-app-process-time-ms", f"{process_ms:.1f}".encode("ascii"))
+                )
+                message = {**message, "headers": headers}
+            elif message["type"] == "http.response.body" and not message.get(
+                "more_body", False
+            ):
+                should_log_after_send = True
+
+            try:
+                await send(message)
+            except (asyncio.CancelledError, OSError):
+                if not logged:
+                    duration_ms = (time.perf_counter() - start) * 1000
+                    _log_request_duration(
+                        method=scope.get("method", ""),
+                        path=scope.get("path", ""),
+                        status_code=499,
+                        duration_ms=duration_ms,
+                    )
+                    logged = True
+                raise
+
+            if should_log_after_send:
+                duration_ms = (time.perf_counter() - start) * 1000
+                _log_request_duration(
+                    method=scope.get("method", ""),
+                    path=scope.get("path", ""),
+                    status_code=status_code,
+                    duration_ms=duration_ms,
+                )
+                logged = True
+
+        try:
+            await self.app(scope, receive, send_with_duration)
+        except (asyncio.CancelledError, ClientDisconnect):
+            if not logged:
+                duration_ms = (time.perf_counter() - start) * 1000
+                _log_request_duration(
+                    method=scope.get("method", ""),
+                    path=scope.get("path", ""),
+                    status_code=499,
+                    duration_ms=duration_ms,
+                )
+            raise
+        except Exception:
+            if not logged:
+                duration_ms = (time.perf_counter() - start) * 1000
+                _log_request_duration(
+                    method=scope.get("method", ""),
+                    path=scope.get("path", ""),
+                    status_code=500,
+                    duration_ms=duration_ms,
+                )
+            raise
+
+
+def _log_request_duration(
+    *,
+    method: str,
+    path: str,
+    status_code: int,
+    duration_ms: float,
+) -> None:
+    if path in REQUEST_DURATION_EXCLUDED_PATHS or not path.startswith("/api/"):
+        return
+
+    level = (
+        logging.WARNING if status_code >= 500 or duration_ms >= 1000 else logging.INFO
+    )
+    request_duration_logger.log(
+        level,
+        "HTTP request duration: method=%s path=%s status=%s duration_ms=%.1f",
+        method,
+        path,
+        status_code,
+        duration_ms,
     )
 
 
@@ -636,6 +751,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="LumoraLingo", lifespan=lifespan)
     register_exception_handlers(app)
     configure_cors(app)
+    register_request_duration_middleware(app)
     include_routers(app)
     register_remote_log_route(app)
     mount_frontend(app)

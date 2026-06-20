@@ -44,6 +44,7 @@ async def text_to_speech(
             headers={
                 "Content-Disposition": "inline",
                 "Content-Length": str(len(audio_data)),
+                "X-Accel-Buffering": "no",
             },
         )
     except Exception as e:

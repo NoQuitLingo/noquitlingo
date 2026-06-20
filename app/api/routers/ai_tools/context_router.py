@@ -110,6 +110,7 @@ async def get_context_audio(
         headers={
             "Content-Disposition": f"inline; filename=context_{context_id}.mp3",
             "Cache-Control": "public, max-age=3600",  # Cache for 1 hour
+            "X-Accel-Buffering": "no",
         },
     )
 

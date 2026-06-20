@@ -183,6 +183,7 @@ async def get_audio(book_id: str, track: int = Query(0, ge=0)):
         audio_path,
         media_type=mime_type,
         filename=audio_path.name,
+        headers={"X-Accel-Buffering": "no"},
     )
 
 
@@ -221,6 +222,7 @@ async def head_audio(book_id: str, track: int = Query(0, ge=0)):
         headers={
             "Content-Length": str(file_size),
             "Accept-Ranges": "bytes",
+            "X-Accel-Buffering": "no",
         },
     )
 

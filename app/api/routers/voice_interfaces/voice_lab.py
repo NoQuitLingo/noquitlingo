@@ -55,7 +55,11 @@ async def tts_endpoint(
         if provider == "google":
             media_type = "audio/wav"
 
-        return StreamingResponse(audio_gen(), media_type=media_type)
+        return StreamingResponse(
+            audio_gen(),
+            media_type=media_type,
+            headers={"X-Accel-Buffering": "no"},
+        )
     except HTTPException:
         raise
     except Exception as e:
