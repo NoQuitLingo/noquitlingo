@@ -109,9 +109,9 @@ const sentenceTokenRowStyle = {
 const sentenceContainerStyle = { marginBottom: 18 };
 const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
-// Slightly generous: scroll intent is detected via drag signals; this bound
-// only rejects clearly-swiping touches that never produced a scroll event.
-const TOKEN_FALLBACK_MAX_MOVE_PX = 20;
+// Keep this tighter than ScrollView's drag threshold: fast micro-drags may not
+// emit scroll signals, but should not open lookup sheets as accidental taps.
+const TOKEN_FALLBACK_MAX_MOVE_PX = 10;
 const TOKEN_DUPLICATE_COMMIT_WINDOW_MS = 250;
 const TOKEN_CANCELED_PRESS_SUPPRESSION_MS = 250;
 const TOKEN_STALE_DRAG_SCROLL_GAP_MS = 160;

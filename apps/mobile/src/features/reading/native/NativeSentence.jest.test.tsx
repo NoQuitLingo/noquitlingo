@@ -78,6 +78,49 @@ describe("NativeSentence", () => {
     }
   });
 
+  it("cancels a token lookup for a quick micro-drag without scroll signals", () => {
+    jest.useFakeTimers();
+    try {
+      const onWordPress = jest.fn();
+      const onBenchmarkEvent = jest.fn();
+      render(
+        <NativeSentence
+          text="Focus on clarity."
+          sentenceIndex={0}
+          onWordPress={onWordPress}
+          onBenchmarkEvent={onBenchmarkEvent}
+          getScrollTouchState={() => ({
+            isScrollActive: false,
+            isDragging: false,
+            isMomentum: false,
+            sinceScrollEndMs: null,
+            sinceMomentumEndMs: null,
+            sinceLastScrollEventMs: null,
+          })}
+        />,
+      );
+
+      const token = screen.getByTestId("token-0-focus");
+      fireEvent(token, "pressIn", touchEvent(10, 20));
+      fireEvent(token, "pressOut", touchEvent(10, 29));
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+
+      expect(onWordPress).not.toHaveBeenCalled();
+      expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "tap",
+          phase: "press-out-cancel",
+          cancelReason: "moved",
+          movePx: 9,
+        }),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("still cancels a token press during active drag movement", () => {
     const onWordPress = jest.fn();
     const onBenchmarkEvent = jest.fn();
