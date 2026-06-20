@@ -1,7 +1,7 @@
 import * as React from "react";
 // @ts-expect-error react-test-renderer types are not installed in this workspace.
 import { act, create } from "react-test-renderer";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { apiGet, apiPost, authFetch } = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -26,6 +26,10 @@ const flushPromises = async () => {
   await Promise.resolve();
   await Promise.resolve();
 };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("useWordExplainer lookup logging", () => {
   beforeEach(() => {
@@ -98,5 +102,73 @@ describe("useWordExplainer lookup logging", () => {
       source_type: "sentence_study",
       source_id: undefined,
     });
+  });
+
+  it("marks deferred dictionary lookups as inspecting before the timer fires", async () => {
+    vi.useFakeTimers();
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({
+        deferDictionaryLookup: true,
+        dictionaryLookupDelayMs: 350,
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    await act(async () => {
+      hook.handleWordClick("Hello", "Hello from OCR.");
+      await flushPromises();
+    });
+
+    expect(hook.isInspecting).toBe(true);
+    expect(apiGet).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+      await flushPromises();
+    });
+
+    expect(apiGet).toHaveBeenCalledWith("/api/dictionary/ldoce/hello");
+  });
+
+  it("publishes dictionary data before lookup completion clears inspecting", async () => {
+    let finishLog!: (value: { id: number }) => void;
+    apiGet.mockResolvedValue({ found: true, definitions: ["hello"] });
+    apiPost.mockReturnValue(
+      new Promise((resolve) => {
+        finishLog = resolve;
+      }),
+    );
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer();
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    await act(async () => {
+      hook.handleWordClick("Hello", "Hello from OCR.");
+      await flushPromises();
+    });
+
+    expect(hook.inspectorData?.found).toBe(true);
+    expect(hook.isInspecting).toBe(true);
+
+    await act(async () => {
+      finishLog({ id: 100 });
+      await flushPromises();
+    });
+
+    expect(hook.inspectorData?.found).toBe(true);
+    expect(hook.isInspecting).toBe(false);
   });
 });

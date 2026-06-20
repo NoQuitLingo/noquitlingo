@@ -1073,7 +1073,6 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
           return next;
         });
       }
-      setActiveOcrRegion(null);
       const contextText =
         normalizeComicOcrDisplayText(activeOcrRegion.text) ||
         activeOcrRegion.text;

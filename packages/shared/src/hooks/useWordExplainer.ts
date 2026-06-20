@@ -3,7 +3,6 @@ import {
   useEffect,
   useRef,
   useCallback,
-  startTransition,
 } from "react";
 import { parseJSONSSEStream } from "../utils/sseParser";
 import { apiPost, apiGet, authFetch } from "@lumoralingo/api";
@@ -180,7 +179,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   useEffect(() => {
     if (!lookupWord) {
       setInspectorData(null);
-      setIsInspecting(false);
+      if (!dictionaryLookupTimerRef.current) {
+        setIsInspecting(false);
+      }
       return;
     }
 
@@ -224,9 +225,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         // 1. Try initial lookup (either keyWord or full phrase)
         let combinedData = await fetchBothDictionaries(lookupWord);
         if (!cancelled) {
-          startTransition(() => {
-            setInspectorData(combinedData);
-          });
+          setInspectorData(combinedData);
         }
 
         // 2. Heuristic Fallback: If not found and it's a phrase, try to find a key word
@@ -378,9 +377,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             if (fallbackData.found) {
               combinedData = fallbackData;
               if (!cancelled) {
-                startTransition(() => {
-                  setInspectorData(combinedData);
-                });
+                setInspectorData(combinedData);
               }
             }
           }
@@ -438,6 +435,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         return;
       }
 
+      setIsInspecting(true);
       dictionaryLookupTimerRef.current = setTimeout(() => {
         dictionaryLookupTimerRef.current = null;
         setLookupWord(wordToLookup);

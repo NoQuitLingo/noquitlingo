@@ -304,6 +304,27 @@ describe("ComicReaderScreen OCR", () => {
     expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
   });
 
+  it("keeps the OCR text panel open behind dictionary lookups", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Hello"));
+    });
+
+    expect(comicReaderMocks.handleWordClick).toHaveBeenCalled();
+    expect(screen.getByTestId("comic-ocr-text-panel")).toBeTruthy();
+  });
+
   it("renders regular OCR words without underlines in the text panel", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
