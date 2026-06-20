@@ -6,6 +6,7 @@ import {
   coverOverlayActionIconColor,
   coverOverlayActionStyles,
 } from "../../features/sources/coverOverlayActionStyles";
+import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../styles/tokens";
 
 const meta = {
@@ -33,7 +34,10 @@ function ActionState({
           : undefined;
 
   return (
-    <View className="flex-row items-center justify-between rounded-xl border border-border-default bg-surface-card px-4 py-3">
+    <View
+      className="flex-row items-center justify-between rounded-xl border border-border-default bg-surface-card px-4 py-3"
+      style={nativeWindFallbacks.borderDefault}
+    >
       <Text className="text-text-secondary text-xs font-bold">{label}</Text>
       <TouchableOpacity
         accessibilityLabel={label}

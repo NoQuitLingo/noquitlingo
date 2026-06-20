@@ -4,7 +4,7 @@
  */
 
 import { usePodcast } from "../../context/PodcastContext";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import {
   Play,
   Pause,
@@ -27,6 +27,7 @@ import type {
   PodcastCurrentListResponse,
   PodcastPlaybackContext,
 } from "../../api/podcast";
+import { getCurrentPodcastListItems } from "./playerBarCurrentList";
 
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds)) return "0:00";
@@ -76,7 +77,6 @@ export type PlayerBarLiveCaptions = {
 
 export interface PlayerBarSurfaceProps {
   pathname: string;
-  navigate: (to: string) => void;
   currentEpisode: PlayerBarEpisode | null;
   currentFeed: PlayerBarFeed | null;
   isPlaying: boolean;
@@ -191,13 +191,6 @@ function buildPlaybackContextFromCurrentList(
   };
 }
 
-export function getCurrentPodcastListItems(
-  list: PodcastCurrentListResponse | null,
-): PodcastCurrentListItem[] {
-  if (!list) return [];
-  return list.items?.length ? list.items : [list.current_episode, ...list.upcoming];
-}
-
 function CurrentPlayingBarsIcon() {
   return (
     <span
@@ -307,7 +300,6 @@ export function CurrentPodcastListPanel({
 }
 
 export default function PlayerBar() {
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const {
     currentEpisode,
@@ -331,7 +323,6 @@ export default function PlayerBar() {
   return (
     <PlayerBarSurface
       pathname={pathname}
-      navigate={navigate}
       currentEpisode={currentEpisode}
       currentFeed={currentFeed}
       isPlaying={isPlaying}
@@ -354,7 +345,6 @@ export default function PlayerBar() {
 
 export function PlayerBarSurface({
   pathname,
-  navigate,
   currentEpisode,
   currentFeed,
   isPlaying,

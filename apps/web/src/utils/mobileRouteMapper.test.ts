@@ -11,7 +11,7 @@ describe("mobileRouteMapper", () => {
   it("maps stale sources discover routes to the mobile sources library tab", () => {
     expect(
       mapBackendRouteToMobile("/sources?tab=discover&source_type=podcast"),
-    ).toBe("/(tabs)/sources?tab=library");
+    ).toBe("/(tabs)/sources");
   });
 
   it("maps podcast preview routes with query params", () => {

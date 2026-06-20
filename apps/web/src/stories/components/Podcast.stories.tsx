@@ -176,7 +176,6 @@ function PodcastFavoriteGroupedRowsFixture() {
 
 const basePlayerBarProps: PlayerBarSurfaceProps = {
   pathname: "/podcast/feed/50",
-  navigate: noop,
   currentEpisode: fixtureEpisode,
   currentFeed: fixtureFeed,
   isPlaying: true,

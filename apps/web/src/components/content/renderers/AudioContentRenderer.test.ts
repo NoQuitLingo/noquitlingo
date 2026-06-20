@@ -4,7 +4,7 @@ import {
   stabilizeActiveSegmentCenter,
   shouldStabilizeActiveSegmentCenter,
   scrollActiveSegmentIntoView,
-} from "./AudioContentRenderer";
+} from "./audioContentRendererHelpers";
 
 describe("scrollActiveSegmentIntoView", () => {
   it("forces the active segment to the transcript center", () => {

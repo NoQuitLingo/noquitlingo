@@ -35,7 +35,7 @@ describe("ReadingContentReviewSidebar", () => {
 
     expect(html).toContain("Unclear words and phrases");
     expect(html).toContain("aptly titled");
-    expect(html).toContain("Complete Review");
+    expect(html).toContain("Complete &amp; Next");
     expect(html).toContain("Abandon");
     expect(html).toContain("Open article review panel");
   });

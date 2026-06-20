@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatTime } from "./AudioContentRenderer";
+import { formatTime } from "./audioContentRendererHelpers";
 
 describe("formatTime", () => {
   it("formats short durations as mm:ss", () => {

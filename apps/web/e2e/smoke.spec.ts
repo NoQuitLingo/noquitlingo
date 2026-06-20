@@ -251,7 +251,9 @@ test("authenticated nav shell loads", async ({ page }) => {
   await page.goto("/nav");
 
   await expect(page.getByText("Continue Learning")).toBeVisible();
-  await expect(page.getByText("Explore Collections")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /open reading sources/i }),
+  ).toBeVisible();
 });
 
 test("authenticated reading entry loads a mocked chapter", async ({ page }) => {

@@ -11,6 +11,7 @@ import {
   type PodcastHomeContinueItem,
 } from "../../features/podcast/PodcastHomeSurfaces";
 import { SurfaceCard } from "../../components/ui";
+import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../styles/tokens";
 
 const meta = {
@@ -152,6 +153,7 @@ export const FavoriteChannelGroups = {
         <View key={group.id} className="gap-2">
           <TouchableOpacity
             className="flex-row items-center justify-between rounded-xl border border-border-default bg-surface-card px-4 py-3"
+            style={nativeWindFallbacks.borderDefault}
             accessibilityRole="button"
             accessibilityState={{ expanded: !group.collapsed }}
           >
@@ -172,6 +174,7 @@ export const FavoriteChannelGroups = {
                 <View
                   key={title}
                   className="rounded-xl border border-border-default bg-surface-raised px-4 py-3"
+                  style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-secondary text-sm" numberOfLines={1}>
                     {title}

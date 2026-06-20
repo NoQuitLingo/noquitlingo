@@ -78,7 +78,7 @@ function TextContentRendererComponent({
 
   useEffect(() => {
     setVisibleCount(normalizedInitialVisibleCount);
-  }, [bundle.id]);
+  }, [bundle.id, normalizedInitialVisibleCount]);
 
   useEffect(() => {
     if (normalizedInitialVisibleCount > visibleCount) {

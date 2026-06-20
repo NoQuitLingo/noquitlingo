@@ -55,7 +55,6 @@ function renderSurface(
   return render(
     <PlayerBarSurface
       pathname="/library"
-      navigate={vi.fn()}
       currentEpisode={episode}
       currentFeed={feed}
       isPlaying={true}
@@ -129,7 +128,6 @@ describe("PlayerBar current list behavior", () => {
     rerender(
       <PlayerBarSurface
         pathname="/library"
-        navigate={vi.fn()}
         currentEpisode={episode}
         currentFeed={feed}
         isPlaying={true}

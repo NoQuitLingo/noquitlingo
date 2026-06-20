@@ -220,7 +220,10 @@ function HomeCollectionCardSkeleton({
           </View>
         ))}
       </View>
-      <View className="absolute right-4 top-[72px] h-9 w-9 items-center justify-center rounded-full border border-border-default">
+      <View
+        className="absolute right-4 top-[72px] h-9 w-9 items-center justify-center rounded-full border border-border-default"
+        style={nativeWindFallbacks.borderDefault}
+      >
         <SkeletonBlock pulse={pulse} height={16} width={16} />
       </View>
       <SkeletonShimmer shimmer={shimmer} travelDistance={420} />

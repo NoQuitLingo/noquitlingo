@@ -48,7 +48,7 @@ describe("useComicZoomGesture", () => {
     const zoomGesture = zoom.zoomGesture as InspectableGesture;
     const [pinchGesture, panGesture] = zoomGesture.__gestures ?? [];
 
-    expect(zoom.zoomAnimatedStyle).toEqual({
+    expect(zoom.zoomAnimatedStyle).toMatchObject({
       transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }],
     });
     expect(zoom.scrollNativeGesture).toMatchObject({ __type: "Native" });

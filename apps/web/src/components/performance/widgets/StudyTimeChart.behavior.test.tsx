@@ -1,7 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { describe, expect, it } from "vitest";
 
 import StudyTimeChart from "./StudyTimeChart";
+
+type DailyStudyItem = ComponentProps<typeof StudyTimeChart>["dailyData"][number];
 
 describe("StudyTimeChart", () => {
   it("renders normal and intensive podcast study time separately", () => {
@@ -19,7 +22,7 @@ describe("StudyTimeChart", () => {
             podcast: 180,
             podcast_normal: 60,
             podcast_intensive: 120,
-          } as any,
+          } satisfies DailyStudyItem,
         ]}
       />,
     );
@@ -47,7 +50,7 @@ describe("StudyTimeChart", () => {
             podcast: 330 * 60,
             podcast_normal: 330 * 60,
             podcast_intensive: 0,
-          } as any,
+          } satisfies DailyStudyItem,
         ]}
       />,
     );
@@ -81,7 +84,7 @@ describe("StudyTimeChart", () => {
             review: 60,
             podcast_normal: 60,
             podcast_intensive: 120,
-          } as any,
+          } satisfies DailyStudyItem,
         ]}
       />,
     );

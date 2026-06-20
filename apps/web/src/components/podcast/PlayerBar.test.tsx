@@ -3,7 +3,8 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePodcast } from "../../context/PodcastContext";
-import PlayerBar, { getCurrentPodcastListItems } from "./PlayerBar";
+import PlayerBar from "./PlayerBar";
+import { getCurrentPodcastListItems } from "./playerBarCurrentList";
 
 vi.mock("../../context/PodcastContext", () => ({
   usePodcast: vi.fn(),

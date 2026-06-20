@@ -1,10 +1,10 @@
 import {
   authFetch,
   getAccessToken,
-  getAuthBaseUrl,
   isTokenExpired,
   refreshAccessToken,
 } from "../api/auth";
+import { resolveApiUrl } from "./backendEndpoint";
 import {
   clearPodcastCache,
   downloadEpisodeForOffline,
@@ -147,16 +147,7 @@ function createDesktopDownloadTransferId(episodeId: number): string {
 }
 
 function resolveDesktopDownloadUrl(path: string): string {
-  const baseUrl = getAuthBaseUrl().trim().replace(/\/+$/g, "");
-  if (baseUrl) {
-    return `${baseUrl}${path}`;
-  }
-
-  if (typeof window !== "undefined" && window.location?.origin) {
-    return `${window.location.origin}${path}`;
-  }
-
-  return path;
+  return resolveApiUrl(path);
 }
 
 async function getDesktopDownloadHeaders(): Promise<Record<string, string>> {
