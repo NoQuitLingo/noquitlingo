@@ -126,12 +126,33 @@ const styles = StyleSheet.create({
   fullscreenRoot: {
     backgroundColor: "#050505",
   },
+  pagedLoadingCanvas: {
+    backgroundColor: "#050505",
+  },
   readerTapLayer: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 5,
   },
   pagePlaceholder: {
     backgroundColor: colorTokens.surface.raised,
+  },
+  pageLoadingBackdrop: {
+    backgroundColor: "#050505",
+  },
+  pageLoadingCard: {
+    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.72),
+    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.18),
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.24,
+    shadowRadius: 24,
+    elevation: 3,
+  },
+  pageLoadingTitle: {
+    color: colorTokens.text.inverse,
+  },
+  pageLoadingMeta: {
+    color: rgbaToken(colorTokens.surface.cardRgb, 0.72),
   },
   zoomContainer: {
     flex: 1,
@@ -630,6 +651,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
+  const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
   const [assetRetryKey, setAssetRetryKey] = useState(0);
   const [saveWarningCount, setSaveWarningCount] = useState(0);
@@ -698,10 +720,22 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     currentImageUrl,
     imageAuthToken,
   );
+  const isPagedImageLoading = Boolean(
+    !loading &&
+    !error &&
+    readerMode === "paged" &&
+    currentPageData &&
+    !imageError &&
+    !currentPageImageReady,
+  );
 
   useEffect(() => {
     currentPageRef.current = currentPage;
   }, [currentPage]);
+
+  useEffect(() => {
+    setCurrentPageImageReady(false);
+  }, [currentImageUrl]);
 
   useEffect(() => {
     readerModeRef.current = readerMode;
@@ -1556,6 +1590,34 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       );
     }
 
+    const renderImageLoadingOverlay = () =>
+      currentPageImageReady ? null : (
+        <View
+          pointerEvents="none"
+          className="absolute inset-0 items-center justify-center px-6"
+          style={styles.pageLoadingBackdrop}
+        >
+          <View
+            className="items-center rounded-3xl border border-border-default px-6 py-5"
+            style={[nativeWindFallbacks.borderDefault, styles.pageLoadingCard]}
+          >
+            <ActivityIndicator size="small" color={colorTokens.text.inverse} />
+            <Text
+              className="mt-4 text-center text-sm font-bold"
+              style={styles.pageLoadingTitle}
+            >
+              Loading page image...
+            </Text>
+            <Text
+              className="mt-1 text-center text-[11px] font-semibold uppercase"
+              style={styles.pageLoadingMeta}
+            >
+              {pageLabel}
+            </Text>
+          </View>
+        </View>
+      );
+
     if (fitMode === "width") {
       return (
         <GestureDetector gesture={scrollNativeGesture}>
@@ -1576,16 +1638,21 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
               <Image
                 key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
                 source={currentImageSource}
-                style={StyleSheet.absoluteFill}
+                style={[
+                  StyleSheet.absoluteFill,
+                  { opacity: currentPageImageReady ? 1 : 0 },
+                ]}
                 contentFit="contain"
                 transition={150}
-                onLoad={(event) =>
-                  rememberMeasuredPageShape(currentPageData.assetPath, event)
-                }
+                onLoad={(event) => {
+                  rememberMeasuredPageShape(currentPageData.assetPath, event);
+                  setCurrentPageImageReady(true);
+                }}
                 onError={() => {
                   void handleComicImageLoadError({ showPagedError: true });
                 }}
               />
+              {renderImageLoadingOverlay()}
               {renderComicOcrOverlay({
                 page: currentPageData,
                 overlay: currentOcrOverlay,
@@ -1609,16 +1676,21 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         <Image
           key={`${currentPageData.assetPath}:${imageRetryKey}:page`}
           source={currentImageSource}
-          style={StyleSheet.absoluteFill}
+          style={[
+            StyleSheet.absoluteFill,
+            { opacity: currentPageImageReady ? 1 : 0 },
+          ]}
           contentFit="contain"
           transition={150}
-          onLoad={(event) =>
-            rememberMeasuredPageShape(currentPageData.assetPath, event)
-          }
+          onLoad={(event) => {
+            rememberMeasuredPageShape(currentPageData.assetPath, event);
+            setCurrentPageImageReady(true);
+          }}
           onError={() => {
             void handleComicImageLoadError({ showPagedError: true });
           }}
         />
+        {renderImageLoadingOverlay()}
         {renderComicOcrOverlay({
           page: currentPageData,
           overlay: currentOcrOverlay,
@@ -1686,6 +1758,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
           style={[
             styles.canvas,
             styles.fullscreenCanvas,
+            isPagedImageLoading ? styles.pagedLoadingCanvas : null,
             { alignSelf: "center", width: canvasWidth },
           ]}
           onLayout={(event) => setCanvasHeight(event.nativeEvent.layout.height)}
