@@ -24,7 +24,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  StatusBar,
+  StatusBar as NativeStatusBar,
   Text,
   TouchableOpacity,
   type GestureResponderEvent,
@@ -159,7 +159,6 @@ const styles = StyleSheet.create({
   ocrInlineToken: {
     color: colorTokens.action.primaryBg,
     fontWeight: "700",
-    textDecorationLine: "underline",
   },
   ocrStudyInlineToken: {
     backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.1),
@@ -765,6 +764,11 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       void stopTtsPlayback(ttsSoundRef.current);
       ttsSoundRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    NativeStatusBar?.setHidden?.(true, "fade");
+    return () => NativeStatusBar?.setHidden?.(false, "fade");
   }, []);
 
   const getScrollLoadedPageWindow = useCallback(
@@ -1632,8 +1636,6 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       className="flex-1"
       style={[surfaceStyles.page, styles.fullscreenRoot]}
     >
-      <StatusBar hidden animated />
-
       {controlsVisible ? (
         <View
           className="absolute left-0 right-0 z-50 flex-row items-center justify-between gap-3 border-b border-border-default bg-surface-canvas px-3 pb-2"

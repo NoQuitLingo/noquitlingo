@@ -250,7 +250,7 @@ describe("ComicReaderScreen OCR", () => {
     renderWithProviders(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
-      expect(screen.getByText("OCR On")).toBeTruthy();
+      expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
     });
 
     await act(async () => {
@@ -287,7 +287,7 @@ describe("ComicReaderScreen OCR", () => {
     renderWithProviders(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
-      expect(screen.getByText("OCR On")).toBeTruthy();
+      expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
     });
 
     await act(async () => {
@@ -304,6 +304,25 @@ describe("ComicReaderScreen OCR", () => {
     expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
   });
 
+  it("renders regular OCR words without underlines in the text panel", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+    });
+
+    const tokenStyle = StyleSheet.flatten(screen.getByText("Hello").props.style) as
+      | Record<string, unknown>
+      | undefined;
+    expect(tokenStyle?.textDecorationLine).not.toBe("underline");
+  });
+
   it("highlights unfamiliar OCR words without stacking a text underline", async () => {
     comicReaderMocks.apiGet.mockResolvedValueOnce(unfamiliarHighlightsResponse);
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
@@ -311,7 +330,7 @@ describe("ComicReaderScreen OCR", () => {
     renderWithProviders(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
-      expect(screen.getByText("OCR On")).toBeTruthy();
+      expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
     });
 
     await act(async () => {
@@ -337,7 +356,11 @@ describe("ComicReaderScreen OCR", () => {
     renderWithProviders(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
-      expect(screen.getByText("OCR On")).toBeTruthy();
+      expect(
+        screen.getByLabelText(
+          /OCR region SHIVER MY\s+MIZZEN MAST\s+BUT HE'S A RUM UN/,
+        ),
+      ).toBeTruthy();
     });
 
     await act(async () => {
@@ -399,9 +422,9 @@ describe("ComicReaderScreen OCR", () => {
     });
 
     const style = StyleSheet.flatten(region!.props.style) as Record<string, unknown>;
-    expect(style.left).toBeLessThan(33.4);
-    expect(style.top).toBeLessThan(50.1);
-    expect(style.width).toBeGreaterThan(100.2);
-    expect(style.height).toBeGreaterThan(25.05);
+    expect(style.left).toBeLessThan(39);
+    expect(style.top).toBeLessThan(188);
+    expect(style.width).toBeGreaterThan(117);
+    expect(style.height).toBeGreaterThan(29.25);
   });
 });

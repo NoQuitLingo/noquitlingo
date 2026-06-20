@@ -265,6 +265,9 @@ export function createReactNativeMock(ReactModule: ReactModule) {
       flatten: flattenStyle,
       hairlineWidth: 1,
     },
+    StatusBar: {
+      setHidden: () => undefined,
+    },
     Switch: createHostComponent(ReactModule, "Switch"),
     Text,
     TextInput,
