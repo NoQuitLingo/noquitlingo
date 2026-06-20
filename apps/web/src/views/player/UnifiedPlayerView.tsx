@@ -103,6 +103,7 @@ export const WORD_INSPECTOR_SHELL_CLASSNAME =
 const STUDY_BASKET_JUMP_COLLLOCATION_DEFER_MS = 600;
 const FOCUS_FORWARD_PREFETCH_BUCKET_SIZE = 5;
 const FOCUS_FORWARD_PREFETCH_SEGMENT_COUNT = 40;
+const SENTENCE_NAV_SEEK_TOLERANCE_SECONDS = 0.35;
 
 export function getDeferredCollocationLoadDelayMs(
   deferUntilMs: number,
@@ -155,6 +156,45 @@ export function shouldAutoPlayUnifiedPlayer({
   resume: string | null;
 }): boolean {
   return sourceType === "podcast" && autoplay === "1" && resume === "1";
+}
+
+export function resolveSentenceNavigationAnchorIndex(
+  segments: AudioSegment[],
+  timeSeconds: number,
+  fallbackIndex: number | null,
+): number | null {
+  if (!segments.length) return null;
+  const time = Number.isFinite(timeSeconds) ? timeSeconds : 0;
+  let matchingIndex = -1;
+  let matchingStart = -Infinity;
+  let previousIndex = -1;
+  let previousStart = -Infinity;
+
+  segments.forEach((segment, index) => {
+    const startTime = Math.max(0, Number(segment.startTime || 0));
+    const endTime = Math.max(startTime, Number(segment.endTime || startTime));
+
+    if (
+      time >= startTime - SENTENCE_NAV_SEEK_TOLERANCE_SECONDS &&
+      time < endTime + SENTENCE_NAV_SEEK_TOLERANCE_SECONDS &&
+      startTime >= matchingStart
+    ) {
+      matchingIndex = index;
+      matchingStart = startTime;
+    }
+
+    if (startTime <= time && startTime >= previousStart) {
+      previousIndex = index;
+      previousStart = startTime;
+    }
+  });
+
+  if (matchingIndex >= 0) return matchingIndex;
+  if (previousIndex >= 0) return previousIndex;
+  if (fallbackIndex != null && fallbackIndex >= 0) {
+    return Math.min(segments.length - 1, fallbackIndex);
+  }
+  return 0;
 }
 
 export default function UnifiedPlayerView() {
@@ -860,6 +900,49 @@ export default function UnifiedPlayerView() {
     segments,
   ]);
 
+  const updateSentenceNavigationAnchorForTime = useCallback(
+    (timeSeconds: number) => {
+      sentenceNavIndexRef.current = resolveSentenceNavigationAnchorIndex(
+        subtitleSyncedSegments,
+        timeSeconds,
+        audioSnapshotRef.current.activeSegmentIndex,
+      );
+      lastSentenceNavAtRef.current = 0;
+    },
+    [subtitleSyncedSegments],
+  );
+
+  const updateSentenceNavigationAnchorForSegment = useCallback(
+    (segmentIndex: number) => {
+      if (!subtitleSyncedSegments.length) {
+        sentenceNavIndexRef.current = null;
+        return;
+      }
+      sentenceNavIndexRef.current = Math.max(
+        0,
+        Math.min(subtitleSyncedSegments.length - 1, segmentIndex),
+      );
+      lastSentenceNavAtRef.current = 0;
+    },
+    [subtitleSyncedSegments.length],
+  );
+
+  const handleExternalSeekTo = useCallback(
+    (timeSeconds: number) => {
+      updateSentenceNavigationAnchorForTime(timeSeconds);
+      audioActions.seekTo(timeSeconds);
+    },
+    [audioActions, updateSentenceNavigationAnchorForTime],
+  );
+
+  const handleExternalSeekToSegment = useCallback(
+    (segmentIndex: number) => {
+      updateSentenceNavigationAnchorForSegment(segmentIndex);
+      audioActions.seekToSegment(segmentIndex);
+    },
+    [audioActions, updateSentenceNavigationAnchorForSegment],
+  );
+
   const {
     quickJumpActive,
     quickJumpTargets,
@@ -891,15 +974,21 @@ export default function UnifiedPlayerView() {
       cancelFocusReplayFlow();
       deferCollocationLoadingAfterStudyBasketJump();
       const snapshot = audioSnapshotRef.current;
+      const targetSentenceIndex = Math.max(0, sentenceIndex);
       setLastJumpPosition({
         time: snapshot.currentTime || 0,
         segmentIndex: Math.max(0, snapshot.activeSegmentIndex),
       });
-      audioActionsRef.current.seekToSegment(Math.max(0, sentenceIndex));
+      updateSentenceNavigationAnchorForSegment(targetSentenceIndex);
+      audioActionsRef.current.seekToSegment(targetSentenceIndex);
       setShowStudySidebarMobile(false);
       wasPlayingBeforeBasketRef.current = false;
     },
-    [cancelFocusReplayFlow, deferCollocationLoadingAfterStudyBasketJump],
+    [
+      cancelFocusReplayFlow,
+      deferCollocationLoadingAfterStudyBasketJump,
+      updateSentenceNavigationAnchorForSegment,
+    ],
   );
 
   const returnToLastJumpPosition = useCallback(() => {
@@ -908,11 +997,12 @@ export default function UnifiedPlayerView() {
     if (!lastJumpPosition) return;
     deferCollocationLoadingAfterStudyBasketJump();
     if (lastJumpPosition.time > 0) {
+      updateSentenceNavigationAnchorForTime(lastJumpPosition.time);
       audioActionsRef.current.seekTo(lastJumpPosition.time);
     } else {
-      audioActionsRef.current.seekToSegment(
-        Math.max(0, lastJumpPosition.segmentIndex),
-      );
+      const targetSegmentIndex = Math.max(0, lastJumpPosition.segmentIndex);
+      updateSentenceNavigationAnchorForSegment(targetSegmentIndex);
+      audioActionsRef.current.seekToSegment(targetSegmentIndex);
     }
     setLastJumpPosition(null);
     setShowStudySidebarMobile(false);
@@ -921,6 +1011,8 @@ export default function UnifiedPlayerView() {
     cancelFocusReplayFlow,
     deferCollocationLoadingAfterStudyBasketJump,
     lastJumpPosition,
+    updateSentenceNavigationAnchorForSegment,
+    updateSentenceNavigationAnchorForTime,
   ]);
 
   const handlePlaybackRateChange = useCallback(
@@ -1352,6 +1444,8 @@ export default function UnifiedPlayerView() {
       state: audioState,
       actions: {
         ...audioActions,
+        seekTo: handleExternalSeekTo,
+        seekToSegment: handleExternalSeekToSegment,
         setPlaybackRate: handlePlaybackRateChange,
       },
       onFocusMark:
@@ -1382,6 +1476,8 @@ export default function UnifiedPlayerView() {
     handleToggleSentenceBookmark,
     audioState,
     audioActions,
+    handleExternalSeekTo,
+    handleExternalSeekToSegment,
     handlePlaybackRateChange,
     focusQuickMarkEnabled,
     markPodcastInteraction,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   getDeferredCollocationLoadDelayMs,
+  resolveSentenceNavigationAnchorIndex,
   shouldAutoPlayUnifiedPlayer,
   WORD_INSPECTOR_SHELL_CLASSNAME,
 } from "./UnifiedPlayerView";
@@ -42,5 +43,21 @@ describe("shouldAutoPlayUnifiedPlayer", () => {
         resume: null,
       }),
     ).toBe(false);
+  });
+});
+
+describe("resolveSentenceNavigationAnchorIndex", () => {
+  const segments = [
+    { index: 0, text: "One", sentences: ["One"], startTime: 30, endTime: 36 },
+    { index: 1, text: "Two", sentences: ["Two"], startTime: 79, endTime: 84 },
+    { index: 2, text: "Three", sentences: ["Three"], startTime: 85, endTime: 90 },
+  ];
+
+  it("uses the seek target segment instead of a stale keyboard navigation anchor", () => {
+    expect(resolveSentenceNavigationAnchorIndex(segments, 80, 0)).toBe(1);
+  });
+
+  it("falls back to the previous segment when seeking into a timestamp gap", () => {
+    expect(resolveSentenceNavigationAnchorIndex(segments, 84.5, 0)).toBe(1);
   });
 });
