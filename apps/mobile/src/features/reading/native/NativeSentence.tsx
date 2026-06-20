@@ -856,6 +856,12 @@ export const NativeSentence = React.memo(function NativeSentence({
                     if (shouldSuppressCanceledTokenPress(span)) {
                       return;
                     }
+                    if (pendingTokenPressRef.current?.spanKey === span.key) {
+                      return;
+                    }
+                    if (pendingFallbackCommitRef.current?.spanKey === span.key) {
+                      return;
+                    }
                     commitLookupOnce(span);
                   }
                 : undefined

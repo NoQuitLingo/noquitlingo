@@ -165,6 +165,91 @@ describe("NativeSentence", () => {
     }
   });
 
+  it("does not let onPress bypass delayed scroll cancellation", () => {
+    jest.useFakeTimers();
+    try {
+      const onWordPress = jest.fn();
+      const onBenchmarkEvent = jest.fn();
+      let touchState = {
+        isScrollActive: false,
+        isDragging: false,
+        isMomentum: false,
+        sinceScrollEndMs: null as number | null,
+        sinceMomentumEndMs: null as number | null,
+        sinceLastScrollEventMs: null as number | null,
+      };
+      render(
+        <NativeSentence
+          text="Focus on clarity."
+          sentenceIndex={0}
+          onWordPress={onWordPress}
+          onBenchmarkEvent={onBenchmarkEvent}
+          getScrollTouchState={() => touchState}
+        />,
+      );
+
+      const token = screen.getByTestId("token-0-focus");
+      fireEvent(token, "pressIn", touchEvent(10, 20));
+      fireEvent(token, "pressOut", touchEvent(12, 22));
+      fireEvent.press(token);
+
+      expect(onWordPress).not.toHaveBeenCalled();
+
+      touchState = {
+        isScrollActive: true,
+        isDragging: true,
+        isMomentum: false,
+        sinceScrollEndMs: null,
+        sinceMomentumEndMs: null,
+        sinceLastScrollEventMs: 5,
+      };
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+
+      expect(onWordPress).not.toHaveBeenCalled();
+      expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "tap",
+          phase: "press-out-cancel",
+          cancelReason: "dragging",
+        }),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("does not commit direct onPress while token touch is still pending", () => {
+    const onWordPress = jest.fn();
+    const onBenchmarkEvent = jest.fn();
+    render(
+      <NativeSentence
+        text="Focus on clarity."
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+        onBenchmarkEvent={onBenchmarkEvent}
+        getScrollTouchState={() => ({
+          isScrollActive: false,
+          isDragging: false,
+          isMomentum: false,
+          sinceScrollEndMs: null,
+          sinceMomentumEndMs: null,
+          sinceLastScrollEventMs: null,
+        })}
+      />,
+    );
+
+    const token = screen.getByTestId("token-0-focus");
+    fireEvent(token, "pressIn", touchEvent(10, 20));
+    fireEvent.press(token);
+
+    expect(onWordPress).not.toHaveBeenCalled();
+    expect(onBenchmarkEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "tap", phase: "commit" }),
+    );
+  });
+
   it("does not commit the follow-up token press after drag cancellation", () => {
     const onWordPress = jest.fn();
     const onBenchmarkEvent = jest.fn();
