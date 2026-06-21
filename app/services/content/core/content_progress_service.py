@@ -27,8 +27,8 @@ from app.services.learning.progress_cursor_service import (
 )
 
 
-SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic"}
-SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic"}
+SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic", "pdf"}
+SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic", "pdf"}
 SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
 MAX_ACTIVITY_DELTA_SECONDS = 300
 READING_INDEX_PENDING_STATUSES = {"discovered", "queued", "indexing"}
@@ -330,6 +330,8 @@ async def resolve_content_unit_progress_metadata(
 ) -> ContentUnitProgressMetadata:
     if source_type == SourceType.COMIC.value:
         return await _resolve_comic_unit_progress_metadata(db=db, source_id=source_id)
+    if source_type == SourceType.PDF.value:
+        return await _resolve_pdf_unit_progress_metadata(db=db, source_id=source_id)
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400,
@@ -405,6 +407,35 @@ async def _resolve_comic_unit_progress_metadata(
     return _metadata_from_unit(unit)
 
 
+async def _resolve_pdf_unit_progress_metadata(
+    *,
+    db: AsyncSession,
+    source_id: str,
+) -> ContentUnitProgressMetadata:
+    parsed = parse_source_id(source_id)
+    if not parsed or parsed.source_type != SourceType.PDF.value:
+        raise HTTPException(status_code=400, detail="Invalid PDF source_id")
+    result = await db.execute(
+        select(SourceItemUnit)
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_type == "reading")
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.item_id == parsed.item_id)
+        .where(SourceItem.status == "active")
+        .where(SourceItemUnit.source_type == SourceType.PDF.value)
+        .where(SourceItemUnit.unit_index == parsed.unit_index)
+        .where(SourceItemUnit.status == "active")
+        .limit(1)
+    )
+    unit = result.scalar_one_or_none()
+    if unit is None:
+        await _trigger_content_index_refresh("reading")
+        raise HTTPException(status_code=404, detail="Indexed PDF unit not ready")
+    return _metadata_from_unit(unit)
+
+
 async def _sync_epub_progress_cursor(
     db: AsyncSession,
     *,
@@ -461,9 +492,11 @@ async def save_content_progress(
         total=metadata.total,
     )
     now = utc_now()
-    is_completed = (
-        source_type == SourceType.COMIC.value and anchor.index + 1 >= metadata.total
-    )
+    is_page_completion_source = source_type in {
+        SourceType.COMIC.value,
+        SourceType.PDF.value,
+    }
+    is_completed = is_page_completion_source and anchor.index + 1 >= metadata.total
     stmt = pg_insert(ContentProgress).values(
         user_id=user_id,
         source_type=source_type,
@@ -480,7 +513,7 @@ async def save_content_progress(
         "anchor_index": anchor.index,
         "updated_at": now,
     }
-    if source_type == SourceType.COMIC.value:
+    if is_page_completion_source:
         stmt = stmt.on_conflict_do_update(
             constraint="uq_content_progress_user_source",
             set_={
@@ -553,6 +586,15 @@ def _validate_activity_mode(mode: str) -> None:
         raise HTTPException(status_code=400, detail=f"Unsupported activity mode: {mode}")
 
 
+def _validate_activity_mode_for_source(source_type: str, mode: str) -> None:
+    _validate_activity_mode(mode)
+    if source_type == SourceType.PDF.value and mode != "reading":
+        raise HTTPException(
+            status_code=400,
+            detail="PDF activity supports reading mode only; Sentence Study is not supported",
+        )
+
+
 async def record_content_activity(
     db: AsyncSession,
     *,
@@ -564,7 +606,7 @@ async def record_content_activity(
     active_seconds_delta: int,
 ) -> ContentActivityDaily:
     _validate_activity_source_type(source_type)
-    _validate_activity_mode(mode)
+    _validate_activity_mode_for_source(source_type, mode)
     _validate_activity_delta(active_seconds_delta)
     metadata = await resolve_content_unit_progress_metadata(
         db,

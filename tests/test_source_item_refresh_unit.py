@@ -50,6 +50,23 @@ def test_local_book_entry_includes_primary_file_checksum(tmp_path):
     assert entry["checksum"] == "sha256:" + hashlib.sha256(b"epub-content").hexdigest()
 
 
+def test_local_pdf_entry_is_native_reading_without_sentence_study(tmp_path):
+    root = tmp_path / "library" / "books"
+    book_path = root / "sample.pdf"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"%PDF-1.4\n")
+    [record] = scan_local_book_library(root)
+
+    entry = source_item_refresh._local_book_entry(record)
+
+    assert entry["summary"] == "Local PDF resource"
+    assert entry["mode_capabilities"]["reading"] == "native"
+    assert entry["mode_capabilities"]["sentence_study"] == "unsupported"
+    assert entry["detail_json"]["metadata_status"] == "ready"
+    assert entry["detail_json"]["metadata_message"] is None
+    assert entry["detail_json"]["filename"] == "sample.pdf"
+
+
 def test_local_book_record_from_source_item_resolves_relative_library_path(
     monkeypatch,
     tmp_path,

@@ -39,6 +39,7 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "index_status",
     "indexed_at",
     "indexed_epub_book_id",
+    "indexed_pdf_item_id",
     "index_fingerprint",
     "index_error",
     "indexed_units",
@@ -46,6 +47,8 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "epub_unit_model_version",
     "epub_parse_quality_status",
     "epub_parse_report",
+    "pdf_unit_model_version",
+    "page_count",
 }
 
 STALE_SOURCE_DETAIL_KEYS = {
@@ -140,6 +143,12 @@ def _local_book_mode_capabilities(record: LocalBookRecord) -> Dict[str, str]:
     capabilities = _reading_mode_capabilities()
     if record.primary_format == "epub":
         return capabilities
+    if record.primary_format == "pdf":
+        capabilities[LearningMode.READING.value] = ModeCapabilityState.NATIVE.value
+        capabilities[LearningMode.SENTENCE_STUDY.value] = (
+            ModeCapabilityState.UNSUPPORTED.value
+        )
+        return capabilities
     if record.primary_format in CONVERTIBLE_FORMATS:
         capabilities[LearningMode.READING.value] = ModeCapabilityState.DERIVABLE.value
         capabilities[LearningMode.SENTENCE_STUDY.value] = (
@@ -159,6 +168,8 @@ def _local_book_mode_capabilities_for_metadata(
     epub_filename: str | None,
 ) -> Dict[str, str]:
     capabilities = _local_book_mode_capabilities(record)
+    if record.primary_format == "pdf":
+        return capabilities
     if record.primary_format not in CONVERTIBLE_FORMATS:
         return capabilities
 
@@ -201,7 +212,7 @@ def _local_book_summary(record: LocalBookRecord) -> str:
             "Conversion to EPUB is required before reading."
         )
     if record.primary_format == "pdf":
-        return "Local PDF resource. PDF reading is not supported yet."
+        return "Local PDF resource"
     return "Local book resource"
 
 
@@ -240,6 +251,10 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
     )
     if library_rel_path:
         detail["library_rel_path"] = library_rel_path
+        if record.primary_format == "pdf":
+            detail["filename"] = library_rel_path.removeprefix("books/")
+    elif record.primary_format == "pdf" and record.primary_path is not None:
+        detail["filename"] = record.primary_path.name
     if record.original_parent_dirs:
         detail["original_parent_dirs"] = list(record.original_parent_dirs)
     cover_metadata = (

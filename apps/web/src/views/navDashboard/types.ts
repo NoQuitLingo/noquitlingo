@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 
 export type DashboardView = "home" | "collection" | "source";
 export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
-export type SourceType = "epub" | "podcast" | "audiobook" | "comic";
+export type SourceType = "epub" | "pdf" | "podcast" | "audiobook" | "comic";
 
 export interface DownloadItem {
   item_db_id: number;
@@ -97,7 +97,7 @@ export interface SourceSummaryResponse {
 
 export interface ContinueApiItem {
   id: string;
-  source_type: "epub" | "podcast" | "audiobook" | "comic";
+  source_type: "epub" | "pdf" | "podcast" | "audiobook" | "comic";
   content_id: string;
   source_id?: string;
   mode:

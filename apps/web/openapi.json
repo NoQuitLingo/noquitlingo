@@ -12512,7 +12512,8 @@
             "type": "string",
             "enum": [
               "epub",
-              "comic"
+              "comic",
+              "pdf"
             ],
             "title": "Source Type"
           },
@@ -13607,7 +13608,8 @@
             "type": "string",
             "enum": [
               "epub",
-              "comic"
+              "comic",
+              "pdf"
             ],
             "title": "Source Type"
           },

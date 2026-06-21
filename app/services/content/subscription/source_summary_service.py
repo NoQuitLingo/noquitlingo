@@ -416,6 +416,16 @@ def _failed_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | Non
 
     source_format = _safe_title(detail.get("source_format"), "").upper()
     index_error = _safe_title(detail.get("index_error"), "")
+    if source_format == "PDF":
+        problem_detail = "PDF indexing failed. Refresh the shelf to retry."
+        return {
+            "summary": problem_detail,
+            "stat": "PDF indexing failed",
+            "is_problem": True,
+            "problem_label": "PDF indexing failed",
+            "problem_detail": problem_detail,
+        }
+
     is_drm_blocked = "drm" in index_error.lower()
     if is_drm_blocked:
         problem_detail = (
@@ -607,6 +617,9 @@ async def _build_content_source_summary(
 
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}
                 problem = _failed_reading_item_problem(detail) or {}
+                source_format = _safe_title(detail.get("source_format"), "").lower()
+                is_pdf = source_format == "pdf"
+                page_count = detail.get("page_count")
                 seen_reading_item_ids.add(item.item_id)
                 collections["reading"].count += 1
                 if _preview_limit(collections["reading"].previews, preview_limit):
@@ -617,15 +630,22 @@ async def _build_content_source_summary(
                     cover_repaired = cover_repaired or repaired
                     collections["reading"].previews.append(
                         SourceCollectionPreviewItem(
-                            id=f"epub:{item.item_id}",
-                            source_type="epub",
+                            id=f"pdf:{item.item_id}:0" if is_pdf else f"epub:{item.item_id}",
+                            source_type="pdf" if is_pdf else "epub",
                             item_id=item.item_id,
                             title=_safe_title(item.title, "Untitled"),
-                            subtitle=_safe_title(source.title, "EPUB source"),
+                            subtitle=_safe_title(
+                                source.title,
+                                "PDF source" if is_pdf else "EPUB source",
+                            ),
                             cover_url=build_payload_cover_url(item),
                             thumbnail_url=cover.thumbnail_url if cover else None,
                             summary=problem.get("summary") or item.summary,
-                            stat=problem.get("stat") or "Ready",
+                            stat=problem.get("stat") or (
+                                f"{page_count} pages"
+                                if is_pdf and isinstance(page_count, int)
+                                else "Ready"
+                            ),
                             is_problem=bool(problem.get("is_problem")),
                             problem_label=problem.get("problem_label"),
                             problem_detail=problem.get("problem_detail"),

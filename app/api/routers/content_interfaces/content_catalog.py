@@ -100,7 +100,7 @@ async def _list_content_units_response(
     user_id: str,
     db: AsyncSession,
 ):
-    if source_type == SourceType.COMIC.value:
+    if source_type in {SourceType.COMIC.value, SourceType.PDF.value}:
         return await content_index_query_service.list_indexed_units(
             db=db,
             user_id=user_id,
@@ -135,7 +135,7 @@ async def _list_content_units_with_status_response(
     user_id: str,
     db: AsyncSession,
 ):
-    if source_type == SourceType.COMIC.value:
+    if source_type in {SourceType.COMIC.value, SourceType.PDF.value}:
         return await content_index_query_service.list_indexed_units(
             db=db,
             user_id=user_id,
@@ -223,6 +223,13 @@ async def get_content_catalog(
     """Return provider catalog for a source type."""
     if source_type == SourceType.COMIC.value:
         items = await content_index_query_service.list_indexed_comic_catalog(
+            db=db,
+            user_id=user_id,
+        )
+        return {"source_type": source_type, "items": items}
+
+    if source_type == SourceType.PDF.value:
+        items = await content_index_query_service.list_indexed_pdf_catalog(
             db=db,
             user_id=user_id,
         )

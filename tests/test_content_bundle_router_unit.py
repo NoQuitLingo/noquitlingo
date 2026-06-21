@@ -14,7 +14,7 @@ from app.models.content.content_schemas import (
     ContentBundle,
     ContentSentence,
 )
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content_providers.comic.library_repository import ComicLibraryRepository
 from app.services.content_providers import epub_provider as epub_provider_module
 from app.services.content_providers.epub_provider import EpubProvider
@@ -68,6 +68,59 @@ async def _seed_indexed_comic_source_item(
         resources_json={},
     )
     db_session.add(item)
+    await db_session.flush()
+    return item
+
+
+async def _seed_indexed_pdf_source_item(
+    db_session,
+    *,
+    item_id: str = "pdf-item",
+    filename: str = "sample.pdf",
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=item_id,
+        title="Indexed PDF",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native", "sentence_study": "unsupported"},
+        detail_json={
+            "filename": filename,
+            "source_format": "pdf",
+            "index_status": "indexed",
+            "indexed_pdf_item_id": item_id,
+            "page_count": 2,
+        },
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=f"pdf:{item_id}:0",
+            source_type="pdf",
+            unit_index=0,
+            title="Indexed PDF",
+            progress_unit="page",
+            progress_total=2,
+            content_profile="fixed_layout",
+            capabilities_json={"supports_sentence_study": False},
+            detail_json={"filename": filename, "page_count": 2},
+            status="active",
+            indexed_generation=1,
+        )
+    )
     await db_session.flush()
     return item
 
@@ -476,6 +529,49 @@ async def test_get_content_bundle_resolves_indexed_comic_without_provider_scan(
 
 
 @pytest.mark.asyncio
+async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
+    await _seed_indexed_pdf_source_item(db_session)
+
+    async def _fake_get_content(source_type, **params):
+        assert source_type.value == "pdf"
+        assert params == {
+            "filename": "sample.pdf",
+            "unit_index": 0,
+            "item_id": "pdf-item",
+        }
+        return ContentBundle(
+            id="pdf:pdf-item:0",
+            source_type=source_type,
+            title="Indexed PDF",
+            blocks=[
+                ContentBlock(
+                    type="image",
+                    block_id="p0",
+                    page_index=0,
+                    image_path="pages/0",
+                )
+            ],
+            full_text="",
+            metadata={
+                "content_profile": "fixed_layout",
+                "progress_unit": "page",
+                "page_refs": [{"asset_path": "pages/0", "width": 240}],
+            },
+        )
+
+    monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
+
+    result = await router.get_content_bundle(
+        "pdf:pdf-item:0", user_id="u1", db=db_session
+    )
+
+    assert result["id"] == "pdf:pdf-item:0"
+    assert result["source_type"] == "pdf"
+    assert result["metadata"]["progress_unit"] == "page"
+    assert result["sentence_count"] == 0
+
+
+@pytest.mark.asyncio
 async def test_get_content_bundle_runs_comic_provider_fallback_off_event_loop(
     monkeypatch,
 ):
@@ -581,6 +677,168 @@ async def test_get_content_asset_resolves_indexed_comic_without_provider_scan(
 
     assert response.body == b"indexed-page"
     assert response.media_type == "image/jpeg"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_supports_indexed_pdf_page(db_session, monkeypatch):
+    await _seed_indexed_pdf_source_item(db_session)
+
+    class _Provider:
+        def resolve_item_reference(self, _item_reference):
+            raise AssertionError("indexed PDF asset must not scan provider catalog")
+
+        def get_page_image(self, filename, asset_path, *, item_id=None):
+            assert filename == "sample.pdf"
+            assert asset_path == "pages/0"
+            assert item_id == "pdf-item"
+            return b"png", "image/png"
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0", "pages/0", user_id="u1", db=db_session
+    )
+
+    assert response.media_type == "image/png"
+    assert response.body == b"png"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_supports_indexed_pdf_document(db_session, monkeypatch, tmp_path):
+    await _seed_indexed_pdf_source_item(db_session)
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_bytes = b"%PDF-1.7\n0123456789\n%%EOF\n"
+    pdf_path.write_bytes(pdf_bytes)
+
+    class _Provider:
+        def resolve_item_reference(self, _item_reference):
+            raise AssertionError("indexed PDF document must not scan provider catalog")
+
+        def get_document_file(self, filename, *, item_id=None):
+            assert filename == "sample.pdf"
+            assert item_id == "pdf-item"
+            return pdf_path
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0", "document", user_id="u1", db=db_session
+    )
+
+    assert response.media_type == "application/pdf"
+    assert response.body == pdf_bytes
+    assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["content-length"] == str(len(pdf_bytes))
+    assert response.headers["cache-control"].startswith("private")
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_supports_indexed_pdf_document_range(
+    db_session, monkeypatch, tmp_path
+):
+    await _seed_indexed_pdf_source_item(db_session)
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"0123456789")
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            assert filename == "sample.pdf"
+            assert item_id == "pdf-item"
+            return pdf_path
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0",
+        "document",
+        user_id="u1",
+        db=db_session,
+        range_header="bytes=2-5",
+    )
+
+    assert response.status_code == 206
+    assert response.body == b"2345"
+    assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["content-range"] == "bytes 2-5/10"
+    assert response.headers["content-length"] == "4"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_rejects_invalid_pdf_document_range(
+    db_session, monkeypatch, tmp_path
+):
+    await _seed_indexed_pdf_source_item(db_session)
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"0123456789")
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            return pdf_path
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "pdf:pdf-item:0",
+            "document",
+            user_id="u1",
+            db=db_session,
+            range_header="bytes=20-25",
+        )
+
+    assert exc.value.status_code == 416
+
+
+def test_get_content_asset_route_supports_pdf_document_head(monkeypatch, tmp_path):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"0123456789")
+
+    async def _resolve(_db, *, user_id, item_reference):
+        assert user_id == "u1"
+        assert item_reference == "pdf-item"
+        return "sample.pdf"
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            assert filename == "sample.pdf"
+            assert item_id == "pdf-item"
+            return pdf_path
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_pdf_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = _content_bundle_test_client().head(
+        "/api/content/asset",
+        params={"source_id": "pdf:pdf-item:0", "path": "document"},
+    )
+
+    assert response.status_code == 200
+    assert response.content == b""
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["content-length"] == "10"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_rejects_pdf_non_page_asset(db_session, monkeypatch):
+    await _seed_indexed_pdf_source_item(db_session)
+
+    class _Provider:
+        def get_page_image(self, *_args, **_kwargs):
+            raise AssertionError("invalid PDF asset path must be rejected before render")
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "pdf:pdf-item:0", "sample.pdf", user_id="u1", db=db_session
+        )
+
+    assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio

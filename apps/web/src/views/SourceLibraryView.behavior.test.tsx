@@ -1529,6 +1529,51 @@ describe("SourceLibraryView", () => {
     expect(screen.getByText("No available mode.")).toBeVisible();
   });
 
+  it("opens indexed PDF reading items without exposing Sentence Study", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 72,
+              item_id: "pdf-book",
+              title: "PDF Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native", sentence_study: "unsupported" },
+              index_status: "indexed",
+              source_format: "pdf",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("PDF Book")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("PDF reading is not supported yet.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open PDF Book details" }));
+
+    expect(screen.getByRole("button", { name: /^Reading/i })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Sentence Study/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Reading/i }));
+
+    expect(sourcesApiMocks.openItem).not.toHaveBeenCalled();
+    expect(routerMocks.navigate).toHaveBeenCalledWith("/pdf/pdf-book");
+  });
+
   it("sorts unsupported and DRM-blocked local books after actionable books", async () => {
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
       schema_version: "1.0",

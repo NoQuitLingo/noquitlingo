@@ -207,6 +207,18 @@ async def test_content_ocr_job_service_creates_queued_job(db_session):
 
 
 @pytest.mark.asyncio
+async def test_content_ocr_job_service_rejects_pdf_batch_jobs(db_session):
+    service = ContentOcrJobService(schedule_background=False)
+
+    with pytest.raises(ContentOcrBadRequest):
+        await service.start_item_job(
+            db_session,
+            user_id="u1",
+            source_id="pdf:pdf-id:0",
+        )
+
+
+@pytest.mark.asyncio
 async def test_content_ocr_job_service_reuses_active_job(db_session):
     service = ContentOcrJobService(schedule_background=False)
 

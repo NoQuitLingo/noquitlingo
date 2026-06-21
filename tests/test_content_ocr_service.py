@@ -23,6 +23,18 @@ class _ComicProvider:
         return b"fake-image", "image/jpeg"
 
 
+class _PdfProvider:
+    def __init__(self):
+        self.reads: list[tuple[str, str, str | None]] = []
+
+    def resolve_item_reference(self, item_reference: str) -> str | None:
+        return "sample.pdf" if item_reference == "pdf-id" else None
+
+    def get_page_image(self, filename: str, asset_path: str, *, item_id: str | None = None):
+        self.reads.append((filename, asset_path, item_id))
+        return b"fake-pdf-page", "image/png"
+
+
 class _NoTextOcrProvider:
     async def scan_image(self, *_args, **_kwargs):
         from app.services.content.ocr.providers import ContentOcrProviderResult
@@ -171,6 +183,36 @@ async def test_content_ocr_rejects_prefetch_trigger_in_v1():
             user_id="u1",
             db=object(),
         )
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_scan_reads_pdf_current_page_and_returns_result():
+    provider = _PdfProvider()
+    service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        pdf_provider_factory=lambda: provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    response = await service.scan(
+        source_id="pdf:pdf-id:0",
+        target=ContentOcrTarget(kind="page", id="0", index=0),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+
+    assert response.status == "ready"
+    assert response.result is not None
+    assert response.result.source_type == "pdf"
+    assert response.result.source_id == "pdf:pdf-id:0"
+    assert response.result.source_context == {
+        "source_type": "pdf",
+        "source_id": "pdf:pdf-id:0",
+        "anchor": {"kind": "page", "index": 0},
+    }
+    assert provider.reads == [("sample.pdf", "pages/0", "pdf-id")]
 
 
 @pytest.mark.asyncio

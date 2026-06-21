@@ -156,6 +156,94 @@ def _epub_item_matches(item: SourceItem, item_reference: str) -> bool:
     return item_reference in {candidate for candidate in candidates if candidate}
 
 
+def _pdf_item_matches(item: SourceItem, item_reference: str) -> bool:
+    detail = _detail(item)
+    candidates = {
+        item.item_id,
+        _filename(item),
+        str(detail.get("indexed_pdf_item_id") or ""),
+        str(detail.get("book_id") or ""),
+    }
+    return item_reference in {candidate for candidate in candidates if candidate}
+
+
+async def _indexed_pdf_items(
+    db: AsyncSession, user_id: str
+) -> list[tuple[SourceItem, ContentSource]]:
+    completed_downloads = await _completed_download_item_ids(db, user_id)
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_type == "reading")
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
+    )
+    items: list[tuple[SourceItem, ContentSource]] = []
+    for item, source in result.all():
+        detail = _detail(item)
+        if str(detail.get("source_format") or "").lower() != "pdf":
+            continue
+        is_local = source.source_id == BUILTIN_READING_SOURCE_ID
+        if is_local or item.id in completed_downloads:
+            items.append((item, source))
+    return items
+
+
+async def list_indexed_pdf_catalog(
+    db: AsyncSession,
+    user_id: str,
+) -> list[dict[str, Any]]:
+    rows = await _indexed_pdf_items(db, user_id)
+    items: list[dict[str, Any]] = []
+    for item, _source in rows:
+        detail = _detail(item)
+        if detail.get("index_status") in READING_INDEX_PENDING_STATUSES:
+            continue
+        items.append(
+            {
+                "id": item.item_id,
+                "filename": _filename(item),
+                "title": item.title,
+                "cover_url": build_payload_cover_url(item),
+                "thumbnail_url": None,
+                "summary": item.summary,
+                "size_bytes": item.size_bytes,
+                "author": detail.get("author"),
+                "lang": detail.get("lang"),
+                "source_format": "pdf",
+                "indexed_pdf_item_id": detail.get("indexed_pdf_item_id"),
+                "index_status": detail.get("index_status"),
+                "page_count": detail.get("page_count"),
+            }
+        )
+    return items
+
+
+async def resolve_indexed_pdf_filename(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+) -> str | None:
+    rows = await _indexed_pdf_items(db, user_id)
+    row = next(
+        (
+            (candidate, source)
+            for candidate, source in rows
+            if _pdf_item_matches(candidate, item_reference)
+        ),
+        None,
+    )
+    if row is None:
+        return None
+    item, _source = row
+    detail = _detail(item)
+    if detail.get("index_status") in READING_INDEX_PENDING_STATUSES:
+        return None
+    return _filename(item)
+
+
 async def list_indexed_epub_catalog(
     db: AsyncSession,
     user_id: str,
@@ -324,6 +412,18 @@ async def list_indexed_units(
             .limit(1)
         )
         item = result.scalar_one_or_none()
+    elif source_type == "pdf":
+        rows = await _indexed_pdf_items(db, user_id)
+        row = next(
+            (
+                (candidate, source)
+                for candidate, source in rows
+                if _pdf_item_matches(candidate, item_id)
+            ),
+            None,
+        )
+        item = row[0] if row is not None else None
+        source = row[1] if row is not None else None
     else:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
@@ -344,6 +444,14 @@ async def list_indexed_units(
                     status_code=404,
                     detail="Indexed content units not ready",
                 )
+
+    if source_type == "pdf" and source is not None:
+        detail = _detail(item)
+        if detail.get("index_status") in READING_INDEX_PENDING_STATUSES:
+            raise HTTPException(
+                status_code=404,
+                detail="Indexed content units not ready",
+            )
             filename = detail.get("epub_filename") or detail.get("filename") or item.item_id
             if (
                 isinstance(filename, str)

@@ -6,6 +6,7 @@ from typing import Literal, Optional, List, Dict, Any
 
 class SourceType(str, Enum):
     EPUB = "epub"
+    PDF = "pdf"
     PODCAST = "podcast"
     RSS = "rss"
     PLAIN_TEXT = "plain_text"
@@ -19,7 +20,7 @@ class ContentAnchor(BaseModel):
 
 
 class ContentProgressRequest(BaseModel):
-    source_type: Literal["epub", "comic"]
+    source_type: Literal["epub", "comic", "pdf"]
     source_id: str
     anchor: ContentAnchor
 
@@ -34,7 +35,7 @@ class ContentProgressResponse(BaseModel):
 
 
 class ContentActivityRequest(BaseModel):
-    source_type: Literal["epub", "comic"]
+    source_type: Literal["epub", "comic", "pdf"]
     source_id: str
     mode: Literal["reading", "sentence_study"]
     local_date: date

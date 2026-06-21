@@ -57,6 +57,20 @@ export const buildSourceModes = ({
     ];
   }
 
+  if (activeSource.sourceType === "pdf") {
+    return activeSource.isProblem
+      ? []
+      : [
+          {
+            id: "pdf-reading",
+            title: "PDF Reading",
+            description: "Open the fixed-layout PDF reader with saved page progress.",
+            path: `/pdf/${encodeURIComponent(activeSource.itemId)}`,
+            icon: TextSelect,
+          },
+        ];
+  }
+
   if (activeSource.sourceType === "podcast") {
     return [
       {

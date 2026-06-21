@@ -18,12 +18,14 @@ from app.services.content.reading.epub_index_builder import build_epub_unit_inde
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
 from app.services.content.subscription.source_subscription_service import materialize_local_book_epub
 from app.services.content_providers.epub_provider import EpubProvider
+from app.services.content_providers.pdf.provider import PdfProvider
 
 
 logger = logging.getLogger(__name__)
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_UNIT_MODEL_VERSION = 2
+PDF_UNIT_MODEL_VERSION = 1
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 
 
@@ -43,10 +45,28 @@ def _resolve_epub_filename(item: SourceItem) -> str | None:
     return None
 
 
+def _resolve_pdf_filename(item: SourceItem) -> str | None:
+    detail = _detail_dict(item)
+    value = detail.get("filename") or detail.get("library_rel_path")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    item_id = item.item_id or ""
+    if item_id.endswith(".pdf"):
+        return item_id
+    return None
+
+
+def _source_format(item: SourceItem) -> str:
+    return str(_detail_dict(item).get("source_format") or "").lower()
+
+
+def _is_pdf_item(item: SourceItem) -> bool:
+    return _source_format(item) == "pdf"
+
+
 def _should_materialize_local_epub(item: SourceItem) -> bool:
     detail = _detail_dict(item)
-    source_format = str(detail.get("source_format") or "").lower()
-    return isinstance(detail.get("local_book_id"), str) and source_format in {
+    return isinstance(detail.get("local_book_id"), str) and _source_format(item) in {
         "epub",
         *CONVERTIBLE_FORMATS,
     }
@@ -145,12 +165,15 @@ async def refresh_builtin_reading_source_items(db: AsyncSession) -> int:
 
 def _fingerprint(item: SourceItem, filename: str) -> str:
     detail = _detail_dict(item)
+    source_format = detail.get("source_format")
     payload = {
         "checksum": item.checksum,
         "filename": filename,
         "size_bytes": item.size_bytes,
-        "source_format": detail.get("source_format"),
-        "epub_unit_model_version": EPUB_UNIT_MODEL_VERSION,
+        "source_format": source_format,
+        "unit_model_version": PDF_UNIT_MODEL_VERSION
+        if source_format == "pdf"
+        else EPUB_UNIT_MODEL_VERSION,
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -187,6 +210,35 @@ def _build_entries_for_filename(filename: str) -> tuple[str, list[dict[str, Any]
     return book_id, build_epub_unit_index_entries(provider, filename)
 
 
+def _build_pdf_unit_index_entries(
+    item: SourceItem,
+    filename: str,
+) -> tuple[str, list[dict[str, Any]]]:
+    provider = PdfProvider()
+    units_payload = provider.get_units(filename, item_id=item.item_id)
+    entries: list[dict[str, Any]] = []
+    for unit in units_payload.get("units") or []:
+        entries.append(
+            {
+                "source_id": unit["source_id"],
+                "source_type": "pdf",
+                "unit_index": int(unit["index"]),
+                "title": unit["title"],
+                "preview": unit.get("preview"),
+                "progress_unit": unit["progress_unit"],
+                "progress_total": int(unit.get("progress_total") or 0),
+                "content_profile": unit.get("content_profile") or "fixed_layout",
+                "capabilities_json": dict(unit.get("capabilities") or {}),
+                "detail_json": {
+                    "filename": filename,
+                    "page_count": int(unit.get("progress_total") or 0),
+                    "pdf_unit_model_version": PDF_UNIT_MODEL_VERSION,
+                },
+            }
+        )
+    return item.item_id, entries
+
+
 def _extract_epub_parse_detail(
     entries: list[dict[str, Any]],
 ) -> tuple[str | None, dict[str, Any] | None]:
@@ -212,6 +264,7 @@ def _set_index_detail(
     status: str,
     filename: str | None = None,
     book_id: str | None = None,
+    pdf_item_id: str | None = None,
     fingerprint: str | None = None,
     error: str | None = None,
     indexed_units: int | None = None,
@@ -222,10 +275,19 @@ def _set_index_detail(
     detail["index_status"] = status
     detail["indexed_at"] = utc_now().isoformat()
     if filename:
-        detail["epub_filename"] = filename
+        if _source_format(item) == "pdf":
+            detail["filename"] = filename
+        else:
+            detail["epub_filename"] = filename
     if book_id:
         detail["indexed_epub_book_id"] = book_id
-    detail["epub_unit_model_version"] = EPUB_UNIT_MODEL_VERSION
+    if pdf_item_id:
+        detail["indexed_pdf_item_id"] = pdf_item_id
+    if _source_format(item) == "pdf":
+        detail["pdf_unit_model_version"] = PDF_UNIT_MODEL_VERSION
+        detail.pop("epub_unit_model_version", None)
+    else:
+        detail["epub_unit_model_version"] = EPUB_UNIT_MODEL_VERSION
     if fingerprint:
         detail["index_fingerprint"] = fingerprint
     if indexed_units is not None:
@@ -317,7 +379,8 @@ async def index_reading_content(
         skip_reasons[reason] = skip_reasons.get(reason, 0) + 1
 
     for index, (item, source) in enumerate(items, start=1):
-        filename = _resolve_epub_filename(item)
+        is_pdf = _is_pdf_item(item)
+        filename = _resolve_pdf_filename(item) if is_pdf else _resolve_epub_filename(item)
         if (
             not filename
             and source.source_id == BUILTIN_READING_SOURCE_ID
@@ -441,19 +504,31 @@ async def index_reading_content(
         await _persist_index_progress(db, commit=commit_progress)
 
         try:
-            logger.info(
-                "Reading index building EPUB units: generation=%s item_id=%s title=%s filename=%s",
-                generation,
-                item.item_id,
-                item.title,
-                filename,
-            )
-            book_id, entries = await run_in_threadpool(
-                _build_entries_for_filename, filename
-            )
+            if is_pdf:
+                logger.info(
+                    "Reading index building PDF unit: generation=%s item_id=%s title=%s filename=%s",
+                    generation,
+                    item.item_id,
+                    item.title,
+                    filename,
+                )
+                book_id, entries = await run_in_threadpool(
+                    _build_pdf_unit_index_entries, item, filename
+                )
+            else:
+                logger.info(
+                    "Reading index building EPUB units: generation=%s item_id=%s title=%s filename=%s",
+                    generation,
+                    item.item_id,
+                    item.title,
+                    filename,
+                )
+                book_id, entries = await run_in_threadpool(
+                    _build_entries_for_filename, filename
+                )
         except Exception as exc:
             logger.warning(
-                "Reading index EPUB unit build failed: generation=%s item_id=%s title=%s filename=%s error=%s",
+                "Reading index unit build failed: generation=%s item_id=%s title=%s filename=%s error=%s",
                 generation,
                 item.item_id,
                 item.title,
@@ -511,7 +586,8 @@ async def index_reading_content(
             item,
             status="indexed",
             filename=filename,
-            book_id=book_id,
+            book_id=None if is_pdf else book_id,
+            pdf_item_id=book_id if is_pdf else None,
             fingerprint=current_fingerprint,
             indexed_units=len(entries),
             epub_parse_quality_status=parse_quality_status,

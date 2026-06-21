@@ -45,6 +45,8 @@ DIAGNOSTIC_EXPOSE_HEADERS = [
     "Content-Length",
     "Content-Range",
     "Accept-Ranges",
+    "ETag",
+    "Last-Modified",
 ]
 
 cache_service = None

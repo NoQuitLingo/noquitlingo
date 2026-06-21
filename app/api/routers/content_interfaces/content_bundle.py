@@ -1,7 +1,9 @@
 import asyncio
+from email.utils import formatdate
+from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +14,7 @@ from app.models.content.content_schemas import SourceType
 from app.services.content.subscription import source_subscription_service
 from app.services.content.core import content_bundle_overlay_service
 from app.services.content.core.content_service import content_service
+from app.services.content.index import content_index_query_service
 from app.services.content.reading.local_book_cover_service import (
     LOCAL_BOOK_SOURCE_TYPE,
     get_local_book_cover_asset,
@@ -28,6 +31,7 @@ from app.services.content.reading.remote_reading_cover_cache_service import (
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.epub.asset_service import resolve_document_href
+from app.services.content_providers.pdf.provider import PdfProvider
 from app.services.core.log_collector import (
     LogCategory,
     LogLevel,
@@ -61,6 +65,84 @@ def _comic_asset_cache_control(asset_path: str) -> str:
     if asset_path == "cover-thumb":
         return "private, max-age=31536000, immutable"
     return "public, max-age=86400"
+
+
+def _pdf_document_headers(pdf_path: Path, *, content_length: int) -> dict[str, str]:
+    stat = pdf_path.stat()
+    return {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, no-cache",
+        "Content-Length": str(content_length),
+        "ETag": f'W/"{stat.st_mtime_ns:x}-{stat.st_size:x}"',
+        "Last-Modified": formatdate(stat.st_mtime, usegmt=True),
+        "X-Content-Type-Options": "nosniff",
+    }
+
+
+def _parse_pdf_range(range_header: str, *, size: int) -> tuple[int, int]:
+    value = (range_header or "").strip()
+    if not value.startswith("bytes=") or "," in value:
+        raise ValueError("Invalid PDF byte range")
+    start_text, separator, end_text = value[6:].partition("-")
+    if separator != "-":
+        raise ValueError("Invalid PDF byte range")
+    if not start_text and not end_text:
+        raise ValueError("Invalid PDF byte range")
+    if start_text:
+        start = int(start_text)
+        end = int(end_text) if end_text else size - 1
+    else:
+        suffix_length = int(end_text)
+        if suffix_length <= 0:
+            raise ValueError("Invalid PDF byte range")
+        start = max(size - suffix_length, 0)
+        end = size - 1
+    if start < 0 or end < start or start >= size:
+        raise ValueError("Invalid PDF byte range")
+    return start, min(end, size - 1)
+
+
+def _pdf_range_not_satisfiable(size: int) -> HTTPException:
+    return HTTPException(
+        status_code=416,
+        detail="PDF byte range not satisfiable",
+        headers={"Accept-Ranges": "bytes", "Content-Range": f"bytes */{size}"},
+    )
+
+
+def _serve_pdf_document_asset(
+    pdf_path: Path,
+    *,
+    range_header: str | None,
+    is_head: bool,
+) -> Response:
+    size = pdf_path.stat().st_size
+    if size <= 0:
+        raise HTTPException(status_code=404, detail="PDF document is empty")
+
+    if range_header:
+        try:
+            start, end = _parse_pdf_range(range_header, size=size)
+        except (TypeError, ValueError):
+            raise _pdf_range_not_satisfiable(size)
+        length = end - start + 1
+        headers = _pdf_document_headers(pdf_path, content_length=length)
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+        body = b""
+        if not is_head:
+            with pdf_path.open("rb") as file:
+                file.seek(start)
+                body = file.read(length)
+        return Response(
+            content=body,
+            status_code=206,
+            media_type="application/pdf",
+            headers=headers,
+        )
+
+    headers = _pdf_document_headers(pdf_path, content_length=size)
+    body = b"" if is_head else pdf_path.read_bytes()
+    return Response(content=body, media_type="application/pdf", headers=headers)
 
 
 def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
@@ -205,6 +287,10 @@ def _comic_provider_item_id(item_id: str, filename: str) -> str | None:
     return item_id if item_id != filename else None
 
 
+def _pdf_provider_item_id(item_id: str, filename: str) -> str | None:
+    return item_id if item_id != filename else None
+
+
 @router.get("/api/content/bundle")
 async def get_content_bundle(
     source_id: str,
@@ -249,6 +335,33 @@ async def get_content_bundle(
         )
         return _build_core_bundle_payload(bundle, include_sentences=False)
 
+    if parsed.source_type == SourceType.PDF.value:
+        provider = PdfProvider()
+        resolved = await content_index_query_service.resolve_indexed_pdf_filename(
+            db,
+            user_id=user_id,
+            item_reference=parsed.item_id,
+        )
+        if resolved is None:
+            resolved = await run_in_threadpool(
+                provider.resolve_item_reference,
+                parsed.item_id,
+            )
+        if not resolved:
+            raise HTTPException(status_code=404, detail="PDF not found or not accessible")
+        provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
+        content_params = {
+            "filename": resolved,
+            "unit_index": parsed.unit_index,
+        }
+        if provider_item_id is not None:
+            content_params["item_id"] = provider_item_id
+        bundle = await content_service.get_content(
+            SourceType.PDF,
+            **content_params,
+        )
+        return _build_core_bundle_payload(bundle, include_sentences=False)
+
     if parsed.source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400,
@@ -270,13 +383,16 @@ async def get_content_bundle(
 async def get_content_asset(
     source_id: str,
     path: str,
+    range_header: str | None = Header(default=None, alias="Range"),
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
+    is_head: bool = False,
 ):
     """Return asset bytes for a source item (image/audio dependent on provider)."""
     parsed = parse_source_id(source_id)
     if not parsed:
         raise HTTPException(status_code=400, detail="Invalid source_id format")
+    normalized_range_header = range_header if isinstance(range_header, str) else None
 
     if parsed.source_type == SourceType.COMIC.value:
         if path == "cover-thumb":
@@ -337,6 +453,53 @@ async def get_content_asset(
             headers={"Cache-Control": _comic_asset_cache_control(path)},
         )
 
+    if parsed.source_type == SourceType.PDF.value:
+        if path != "document" and not path.startswith("pages/"):
+            raise HTTPException(status_code=400, detail="Invalid PDF asset path")
+        provider = PdfProvider()
+        resolved = await content_index_query_service.resolve_indexed_pdf_filename(
+            db,
+            user_id=user_id,
+            item_reference=parsed.item_id,
+        )
+        if resolved is None:
+            resolved = await run_in_threadpool(
+                provider.resolve_item_reference,
+                parsed.item_id,
+            )
+        if not resolved:
+            raise HTTPException(status_code=404, detail="PDF not found or not accessible")
+        provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
+        if path == "document":
+            try:
+                pdf_path = await run_in_threadpool(
+                    provider.get_document_file,
+                    resolved,
+                    item_id=provider_item_id,
+                )
+            except (FileNotFoundError, ValueError) as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            return await run_in_threadpool(
+                _serve_pdf_document_asset,
+                Path(pdf_path),
+                range_header=normalized_range_header,
+                is_head=is_head,
+            )
+        try:
+            image_data, content_type = await run_in_threadpool(
+                provider.get_page_image,
+                resolved,
+                path,
+                item_id=provider_item_id,
+            )
+        except (FileNotFoundError, IndexError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return Response(
+            content=image_data,
+            media_type=content_type,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
+
     if parsed.source_type == LOCAL_BOOK_SOURCE_TYPE:
         item = await source_subscription_service.get_accessible_local_book_source_item(
             db,
@@ -390,6 +553,24 @@ async def get_content_asset(
 
     return await run_in_threadpool(
         get_epub_image, filename=resolved, image_path=asset_path
+    )
+
+
+@router.head("/api/content/asset")
+async def head_content_asset(
+    source_id: str,
+    path: str,
+    range_header: str | None = Header(default=None, alias="Range"),
+    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
+    db: AsyncSession = Depends(get_db),
+):
+    return await get_content_asset(
+        source_id,
+        path,
+        range_header=range_header,
+        user_id=user_id,
+        db=db,
+        is_head=True,
     )
 
 

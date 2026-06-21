@@ -176,6 +176,9 @@ const formatUnsupportedReadingDetail = (item: SourceShelfItem) => {
   return "This local book format is not supported for Reading yet.";
 };
 
+const isPdfShelfItem = (item: SourceShelfItem) =>
+  item.source_format?.trim().toLowerCase() === "pdf";
+
 const getShelfItemSortRank = (item: SourceShelfItem) => {
   const status = normalizeShelfIndexStatus(item);
   if (status === "failed" && isDrmIndexFailure(item)) return 100;
@@ -524,7 +527,7 @@ function LocalShelfDetail({
   download: SourceDownloadItem | null;
   item: SourceShelfItem;
   onBack: () => void;
-  onOpen: (itemDbId: number, mode: string) => Promise<void>;
+  onOpen: (item: SourceShelfItem, mode: string) => Promise<void>;
 }) {
   const sourceCard = buildLocalShelfSourceCard({ activeSourceType, download, item });
   const sourceModes = buildLocalShelfModes(item);
@@ -577,7 +580,7 @@ function LocalShelfDetail({
                     type="button"
                     disabled={blocked}
                     onClick={() => {
-                      if (!blocked) void onOpen(item.item_db_id, mode.path);
+                      if (!blocked) void onOpen(item, mode.path);
                     }}
                     className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 disabled:hover:border-border disabled:hover:shadow-soft"
                   >
@@ -1120,9 +1123,13 @@ export default function SourceLibraryView() {
   );
 
   const handleOpen = useCallback(
-    async (itemDbId: number, mode: string) => {
+    async (item: SourceShelfItem, mode: string) => {
+      if (mode === "reading" && isPdfShelfItem(item)) {
+        navigate(`/pdf/${encodeURIComponent(item.item_id)}`);
+        return;
+      }
       try {
-        const data = await sourcesApi.openItem(itemDbId, mode);
+        const data = await sourcesApi.openItem(item.item_db_id, mode);
         const query = new URLSearchParams(data.query ?? {}).toString();
         navigate(query ? `${data.path}?${query}` : data.path);
       } catch (error) {

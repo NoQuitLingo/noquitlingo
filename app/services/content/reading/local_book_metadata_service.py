@@ -53,8 +53,8 @@ def enrich_local_book_metadata(
         return LocalBookMetadataResult(
             cover_url=cover_url,
             epub_filename=None,
-            metadata_status="unsupported",
-            metadata_message="PDF reading is not supported yet.",
+            metadata_status="ready",
+            metadata_message=None,
         )
 
     if record.primary_format in CONVERTIBLE_FORMATS:

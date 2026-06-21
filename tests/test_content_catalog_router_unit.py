@@ -237,6 +237,54 @@ async def _seed_indexed_comic(db_session):
     return item
 
 
+async def _seed_indexed_pdf(db_session):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="pdf-item",
+        title="PDF Book",
+        item_type="book",
+        status="active",
+        cover_url="/thumb.jpg",
+        detail_json={
+            "filename": "sample.pdf",
+            "source_format": "pdf",
+            "indexed_pdf_item_id": "pdf-item",
+            "index_status": "indexed",
+            "page_count": 12,
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="pdf:pdf-item:0",
+            source_type="pdf",
+            unit_index=0,
+            title="PDF Book",
+            preview="12 pages",
+            progress_unit="page",
+            progress_total=12,
+            content_profile="fixed_layout",
+            capabilities_json={"supports_sentence_study": False},
+            detail_json={"filename": "sample.pdf", "page_count": 12},
+            status="active",
+            indexed_generation=1,
+        )
+    )
+    await db_session.flush()
+    return item
+
+
 @pytest.mark.asyncio
 async def test_epub_catalog_and_units_read_index_without_provider_scan(
     db_session, monkeypatch
@@ -571,6 +619,23 @@ async def test_comic_catalog_and_units_read_index_without_provider_scan(
     assert catalog["items"][0]["id"] == "comic-id"
     assert catalog["items"][0]["source_id"] == "comic:comic-id:0"
     assert units["units"][0]["progress_unit"] == "page"
+
+
+@pytest.mark.asyncio
+async def test_pdf_catalog_and_units_read_index_without_provider_scan(db_session):
+    await _seed_indexed_pdf(db_session)
+
+    catalog = await router.get_content_catalog("pdf", "u1", db_session)
+    units = await router.get_content_units("pdf", "pdf-item", "u1", db_session)
+
+    assert catalog["source_type"] == "pdf"
+    assert catalog["items"][0]["id"] == "pdf-item"
+    assert catalog["items"][0]["source_format"] == "pdf"
+    assert catalog["items"][0]["page_count"] == 12
+    assert units["source_type"] == "pdf"
+    assert units["units"][0]["source_id"] == "pdf:pdf-item:0"
+    assert units["units"][0]["progress_unit"] == "page"
+    assert units["units"][0]["capabilities"]["supports_sentence_study"] is False
 
 
 @pytest.mark.asyncio

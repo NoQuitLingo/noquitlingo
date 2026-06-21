@@ -4457,7 +4457,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "epub" | "comic";
+            source_type: "epub" | "comic" | "pdf";
             /** Source Id */
             source_id: string;
             /**
@@ -4921,7 +4921,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "epub" | "comic";
+            source_type: "epub" | "comic" | "pdf";
             /** Source Id */
             source_id: string;
             anchor: components["schemas"]["ContentAnchor"];

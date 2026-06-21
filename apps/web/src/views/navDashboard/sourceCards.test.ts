@@ -209,4 +209,37 @@ describe("buildSourceSummaryPreviewSources", () => {
       problemDetail: "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
     });
   });
+
+  it("preserves PDF source type for reading preview cards", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      collections: {
+        reading: {
+          count: 1,
+          previews: [
+            {
+              id: "pdf:book-pdf:0",
+              source_type: "pdf",
+              item_id: "book-pdf",
+              title: "Book PDF",
+              subtitle: "Local PDF Library",
+              summary: "A fixed-layout PDF",
+              stat: "12 pages",
+            },
+          ],
+        },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+
+    expect(sources.reading[0]).toMatchObject({
+      id: "pdf:book-pdf:0",
+      sourceType: "pdf",
+      itemId: "book-pdf",
+      collectionId: "reading",
+      title: "Book PDF",
+      stat: "12 pages",
+    });
+  });
 });

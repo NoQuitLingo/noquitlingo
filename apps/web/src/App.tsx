@@ -27,6 +27,7 @@ const VoiceMode = lazy(() => import("./views/VoiceMode"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
 const SourceLibraryView = lazy(() => import("./views/SourceLibraryView"));
+const PdfReaderView = lazy(() => import("./views/pdf/PdfReaderView"));
 const PracticeView = lazy(() => import("./views/practice/PracticeView"));
 const SentenceStudy = lazy(() => import("./components/sentence-study"));
 const ReviewHub = lazy(() => import("./views/ReviewHub"));
@@ -191,6 +192,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <ReadingMode />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/pdf/:itemId"
+          element={
+            <ProtectedRoute>
+              <PdfReaderView />
             </ProtectedRoute>
           }
         />

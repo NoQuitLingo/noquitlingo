@@ -144,6 +144,47 @@
     border-radius: 2px;
   }
 
+  .lumora-pdf-text-layer {
+    color-scheme: only light;
+    text-align: initial;
+    line-height: 1;
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-size-adjust: none;
+    forced-color-adjust: none;
+    transform-origin: 0 0;
+    caret-color: transparent;
+  }
+
+  .lumora-pdf-text-layer :is(span, br) {
+    color: transparent;
+    position: absolute;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0 0;
+    user-select: text;
+  }
+
+  .lumora-pdf-text-layer span[role="img"] {
+    user-select: none;
+    cursor: default;
+  }
+
+  .lumora-pdf-text-layer ::selection {
+    background: rgb(var(--color-action-primary-bg-rgb) / 0.24);
+    color: transparent;
+  }
+
+  .lumora-pdf-text-layer ::-moz-selection {
+    background: rgb(var(--color-action-primary-bg-rgb) / 0.24);
+    color: transparent;
+  }
+
+  .lumora-pdf-text-layer br::selection,
+  .lumora-pdf-text-layer br::-moz-selection {
+    background: transparent;
+  }
+
   .study-highlight-warm {
     background-color: rgb(var(--color-learning-wordHighlight-bg-rgb) / 10%);
     border-bottom: 1.5px solid var(--color-learning-wordHighlight-border);

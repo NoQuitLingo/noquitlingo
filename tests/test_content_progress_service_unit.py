@@ -6,7 +6,12 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 
-from app.models.content.content_schemas import ContentAnchor
+from app.models.content.content_schemas import (
+    ContentActivityRequest,
+    ContentAnchor,
+    ContentProgressRequest,
+    SourceType,
+)
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core import content_catalog_service
 from app.services.content.core import content_progress_service as service
@@ -195,6 +200,32 @@ def test_validate_anchor_rejects_out_of_range_index():
     assert exc.value.status_code == 400
 
 
+def test_pdf_source_type_and_progress_request_contract():
+    assert SourceType.PDF.value == "pdf"
+
+    request = ContentProgressRequest(
+        source_type="pdf",
+        source_id="pdf:item:0",
+        anchor=ContentAnchor(kind="page", index=0),
+    )
+
+    assert request.source_type == "pdf"
+    assert request.anchor.kind == "page"
+
+
+def test_pdf_activity_request_accepts_reading_mode():
+    request = ContentActivityRequest(
+        source_type="pdf",
+        source_id="pdf:item:0",
+        mode="reading",
+        local_date=date(2026, 6, 21),
+        active_seconds_delta=30,
+    )
+
+    assert request.source_type == "pdf"
+    assert request.mode == "reading"
+
+
 @pytest.mark.asyncio
 async def test_resolve_epub_unit_metadata_reads_index_without_provider_scan(
     db_session, monkeypatch
@@ -343,6 +374,144 @@ async def test_resolve_comic_unit_metadata_reads_index_without_provider_scan(
     assert metadata.progress_unit == "page"
     assert metadata.total == 184
     assert metadata.title == "Indexed Comic"
+
+
+@pytest.mark.asyncio
+async def test_resolve_pdf_unit_metadata_reads_indexed_reading_unit(db_session):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="pdf-item-id",
+        item_title="Indexed PDF",
+        unit_source_id="pdf:pdf-item-id:0",
+        unit_source_type="pdf",
+        unit_index=0,
+        unit_title="Indexed PDF",
+        progress_unit="page",
+        progress_total=120,
+        item_detail={
+            "local_book_id": "pdf-item-id",
+            "source_format": "pdf",
+            "index_status": "indexed",
+        },
+    )
+    await db_session.commit()
+
+    metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="user-1",
+        source_type="pdf",
+        source_id="pdf:pdf-item-id:0",
+    )
+
+    assert metadata.canonical_source_id == "pdf:pdf-item-id:0"
+    assert metadata.progress_unit == "page"
+    assert metadata.total == 120
+    assert metadata.title == "Indexed PDF"
+
+
+@pytest.mark.asyncio
+async def test_save_pdf_content_progress_rejects_sentence_anchor(monkeypatch):
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="pdf:pdf-item-id:0",
+            progress_unit="page",
+            total=120,
+        )
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+
+    with pytest.raises(HTTPException) as exc:
+        await service.save_content_progress(
+            cast(Any, _FakeWriteDb()),
+            user_id="user-1",
+            source_type="pdf",
+            source_id="pdf:pdf-item-id:0",
+            anchor=ContentAnchor(kind="sentence", index=0),
+        )
+
+    assert exc.value.status_code == 400
+    assert "anchor" in str(exc.value.detail).lower()
+
+
+@pytest.mark.asyncio
+async def test_record_pdf_activity_rejects_sentence_study_mode(monkeypatch):
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="pdf:pdf-item-id:0",
+            progress_unit="page",
+            total=120,
+        )
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+
+    with pytest.raises(HTTPException) as exc:
+        await service.record_content_activity(
+            cast(Any, _FakeWriteDb()),
+            user_id="user-1",
+            source_type="pdf",
+            source_id="pdf:pdf-item-id:0",
+            mode="sentence_study",
+            local_date=date(2026, 6, 21),
+            active_seconds_delta=30,
+        )
+
+    assert exc.value.status_code == 400
+    assert "sentence" in str(exc.value.detail).lower()
+
+
+@pytest.mark.asyncio
+async def test_save_pdf_final_page_marks_completed_without_review_enqueue(monkeypatch):
+    row = SimpleNamespace(
+        source_type="pdf",
+        source_id="pdf:pdf-item-id:0",
+        anchor_kind="page",
+        anchor_index=119,
+        is_completed=True,
+        completed_at=object(),
+        updated_at=None,
+    )
+    db = _FakeUpsertDb(row)
+    enqueued = []
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="pdf:pdf-item-id:0",
+            progress_unit="page",
+            total=120,
+            title="Indexed PDF",
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    async def _upsert_reading_chapter_item(**kwargs):
+        enqueued.append(kwargs)
+        return object(), False
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
+    monkeypatch.setattr(
+        service.content_review_service,
+        "upsert_reading_chapter_item",
+        _upsert_reading_chapter_item,
+    )
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="pdf",
+        source_id="pdf:pdf-item-id:0",
+        anchor=ContentAnchor(kind="page", index=119),
+    )
+
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "is_completed" in sql
+    assert "completed_at" in sql
+    assert enqueued == []
 
 
 @pytest.mark.asyncio

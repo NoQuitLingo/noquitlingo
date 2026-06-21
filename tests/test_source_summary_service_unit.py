@@ -309,6 +309,92 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
 
 
 @pytest.mark.asyncio
+async def test_content_source_summary_marks_local_pdf_preview_as_pdf(db_session):
+    reading_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=reading_source.id,
+            item_id="local-pdf-id",
+            title="Local PDF",
+            item_type="book",
+            status="active",
+            summary="Fixed-layout PDF",
+            capabilities_json={"reading": "native", "sentence_study": "unsupported"},
+            detail_json={
+                "source_format": "pdf",
+                "index_status": "indexed",
+                "page_count": 12,
+            },
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="reading",
+    )
+
+    preview = response.collections["reading"].previews[0]
+    assert preview.id == "pdf:local-pdf-id:0"
+    assert preview.source_type == "pdf"
+    assert preview.item_id == "local-pdf-id"
+    assert preview.title == "Local PDF"
+    assert preview.stat == "12 pages"
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_uses_pdf_index_failure_wording(db_session):
+    reading_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=reading_source.id,
+            item_id="failed-pdf-id",
+            title="Failed PDF",
+            item_type="book",
+            status="active",
+            capabilities_json={"reading": "native", "sentence_study": "unsupported"},
+            detail_json={
+                "source_format": "pdf",
+                "index_status": "failed",
+                "index_error": "cannot read page count",
+            },
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="reading",
+    )
+
+    preview = response.collections["reading"].previews[0]
+    assert preview.source_type == "pdf"
+    assert preview.problem_label == "PDF indexing failed"
+    assert preview.problem_detail == "PDF indexing failed. Refresh the shelf to retry."
+    assert "EPUB" not in (preview.summary or "")
+
+
+@pytest.mark.asyncio
 async def test_content_source_summary_marks_visual_reading_problem_preview(db_session):
     visual_source = ContentSource(
         source_id="builtin:visual-reading:local",

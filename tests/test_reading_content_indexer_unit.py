@@ -72,6 +72,19 @@ def _patch_epub_indexing(monkeypatch, calls, entries_by_filename):
     )
 
 
+def _patch_pdf_indexing(monkeypatch, calls, entries_by_filename):
+    def fake_builder(item, filename):
+        calls.append((item.item_id, filename))
+        return f"stable-{item.item_id}", entries_by_filename[filename]
+
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "_build_pdf_unit_index_entries",
+        fake_builder,
+        raising=False,
+    )
+
+
 @pytest.mark.asyncio
 async def test_index_reading_content_creates_units_for_completed_remote_download(
     db_session, monkeypatch
@@ -197,8 +210,8 @@ async def test_index_reading_content_summarizes_skipped_items_with_friendly_reas
     await _book_item(
         db_session,
         local_source,
-        item_id="local-pdf",
-        detail={"local_book_id": "local-pdf", "source_format": "pdf"},
+        item_id="local-doc",
+        detail={"local_book_id": "local-doc", "source_format": "txt"},
     )
     calls = []
     _patch_epub_indexing(monkeypatch, calls, {})
@@ -393,7 +406,7 @@ async def test_index_reading_content_skips_non_convertible_local_book(
         db_session,
         source,
         item_id="local-book",
-        detail={"local_book_id": "local-book", "source_format": "pdf"},
+        detail={"local_book_id": "local-book", "source_format": "txt"},
     )
     calls = []
     _patch_epub_indexing(
@@ -410,6 +423,61 @@ async def test_index_reading_content_skips_non_convertible_local_book(
     assert count == 0
     assert stats["skipped"] == 1
     assert item.detail_json["index_status"] == "pending_materialization"
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_creates_page_unit_for_local_pdf(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session, source_id="builtin:reading:local")
+    item = await _book_item(
+        db_session,
+        source,
+        item_id="pdf-item",
+        detail={
+            "local_book_id": "pdf-item",
+            "source_format": "pdf",
+            "filename": "sample.pdf",
+        },
+    )
+    epub_calls = []
+    pdf_calls = []
+    _patch_epub_indexing(monkeypatch, epub_calls, {})
+    _patch_pdf_indexing(
+        monkeypatch,
+        pdf_calls,
+        {
+            "sample.pdf": [
+                {
+                    "source_id": "pdf:pdf-item:0",
+                    "source_type": "pdf",
+                    "unit_index": 0,
+                    "title": "Book",
+                    "preview": "12 pages",
+                    "progress_unit": "page",
+                    "progress_total": 12,
+                    "content_profile": "fixed_layout",
+                    "capabilities_json": {"supports_sentence_study": False},
+                    "detail_json": {"filename": "sample.pdf", "page_count": 12},
+                }
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    unit = await db_session.scalar(select(SourceItemUnit))
+    await db_session.refresh(item)
+    assert epub_calls == []
+    assert pdf_calls == [("pdf-item", "sample.pdf")]
+    assert stats["indexed_units"] == 1
+    assert unit.source_id == "pdf:pdf-item:0"
+    assert unit.source_type == "pdf"
+    assert unit.progress_unit == "page"
+    assert unit.progress_total == 12
+    assert item.detail_json["index_status"] == "indexed"
+    assert item.detail_json["indexed_pdf_item_id"] == "stable-pdf-item"
+    assert item.detail_json["indexed_units"] == 1
 
 
 @pytest.mark.asyncio

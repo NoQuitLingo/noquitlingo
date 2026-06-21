@@ -23,4 +23,30 @@ describe("buildSourceModes", () => {
 
     expect(modes).toEqual([]);
   });
+
+  it("opens PDF source cards in the fixed-layout PDF reader", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "pdf:book-pdf:0",
+        sourceType: "pdf",
+        itemId: "book-pdf",
+        collectionId: "reading",
+        title: "Book PDF",
+        subtitle: "Local PDF Library",
+        summary: "A fixed-layout PDF",
+        stat: "12 pages",
+        coverGlyph: "BP",
+        coverTone: "nav-card-tone-0",
+      },
+      epubDetails: {},
+    });
+
+    expect(modes).toEqual([
+      expect.objectContaining({
+        id: "pdf-reading",
+        title: "PDF Reading",
+        path: "/pdf/book-pdf",
+      }),
+    ]);
+  });
 });

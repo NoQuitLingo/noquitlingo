@@ -1,0 +1,320 @@
+from io import BytesIO
+
+import pytest
+from PIL import Image
+
+from app.models.content.content_schemas import SourceType
+from app.services.content.core.content_service import ContentService
+from app.services.content_providers.pdf.provider import PdfProvider
+
+
+class _FakeBitmap:
+    def to_pil(self):
+        return Image.new("RGB", (240, 320), "white")
+
+
+class _FakePage:
+    def __init__(self, width=240, height=320):
+        self._width = width
+        self._height = height
+        self.closed = False
+
+    def get_size(self):
+        return self._width, self._height
+
+    def render(self, *, scale):
+        assert scale > 0
+        return _FakeBitmap()
+
+    def close(self):
+        self.closed = True
+
+
+class _FakePdfDocument:
+    def __init__(self, page_count=2):
+        self.pages = [_FakePage() for _ in range(page_count)]
+        self.closed = False
+
+    def __len__(self):
+        return len(self.pages)
+
+    def __getitem__(self, index):
+        return self.pages[index]
+
+    def close(self):
+        self.closed = True
+
+
+class _FakeTextPage:
+    def __init__(self, text, boxes):
+        self.text = text
+        self.boxes = boxes
+
+    def count_chars(self):
+        return len(self.text)
+
+    def get_text_range(self, start, count):
+        return self.text[start : start + count]
+
+    def get_charbox(self, index):
+        return self.boxes[index]
+
+    def close(self):
+        pass
+
+
+class _FakeTextPageSource:
+    def __init__(self):
+        self.text_page = _FakeTextPage(
+            "Hello world",
+            [
+                (10, 180, 18, 194),
+                (18, 180, 26, 194),
+                (26, 180, 34, 194),
+                (34, 180, 42, 194),
+                (42, 180, 50, 194),
+                (50, 180, 56, 194),
+                (60, 150, 68, 164),
+                (68, 150, 76, 164),
+                (76, 150, 84, 164),
+                (84, 150, 92, 164),
+                (92, 150, 100, 164),
+            ],
+        )
+
+    def get_textpage(self):
+        return self.text_page
+
+
+def _write_pdf(path):
+    path.write_bytes(b"%PDF-1.4\n% fake fixture\n")
+
+
+def test_pdf_provider_source_type():
+    assert PdfProvider().source_type == SourceType.PDF
+
+
+def test_content_service_registers_pdf_provider():
+    service = ContentService()
+
+    assert service.get_provider(SourceType.PDF).source_type == SourceType.PDF
+
+
+def test_pdf_provider_get_units_returns_page_progress_unit(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _FakePdfDocument(page_count=3),
+    )
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    units = provider.get_units("sample.pdf", item_id="pdf-item")
+
+    assert units["source_type"] == "pdf"
+    assert units["item_id"] == "pdf-item"
+    assert units["units"] == [
+        {
+            "index": 0,
+            "title": "sample",
+            "preview": "3 pages",
+            "source_id": "pdf:pdf-item:0",
+            "sentence_count": 0,
+            "progress_total": 3,
+            "content_profile": "fixed_layout",
+            "progress_unit": "page",
+            "capabilities": provider.get_capabilities(),
+        }
+    ]
+
+
+def test_pdf_provider_resolves_library_prefixed_pdf_path(monkeypatch, tmp_path):
+    library_dir = tmp_path / "library"
+    pdf_path = library_dir / "books-custom" / "English" / "sample.pdf"
+    pdf_path.parent.mkdir(parents=True)
+    _write_pdf(pdf_path)
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _FakePdfDocument(page_count=4),
+    )
+    provider = PdfProvider(
+        main_dir=library_dir / "books",
+        local_dir=library_dir / "books" / "local-cache",
+        library_dir=library_dir,
+    )
+
+    units = provider.get_units("books-custom/English/sample.pdf", item_id="pdf-item")
+
+    assert units["units"][0]["progress_total"] == 4
+
+
+def test_pdf_provider_text_layer_uses_real_character_boxes():
+    provider = PdfProvider()
+    text_page = provider._extract_page_text_layer(
+        _FakeTextPageSource(),
+        page_index=0,
+        page_width=200,
+        page_height=200,
+    )
+
+    tokens = text_page["spans"][0]["tokens"]
+    assert tokens[0]["text"] == "Hello"
+    assert tokens[0]["bbox"] == {"x": 10, "y": 6, "width": 40, "height": 14}
+    assert tokens[1]["text"] == "world"
+    assert tokens[1]["bbox"] == {"x": 60, "y": 36, "width": 40, "height": 14}
+
+
+@pytest.mark.asyncio
+async def test_pdf_provider_fetch_returns_page_refs_without_sentence_study(
+    monkeypatch,
+    tmp_path,
+):
+    _write_pdf(tmp_path / "sample.pdf")
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _FakePdfDocument(page_count=2),
+    )
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    bundle = await provider.fetch(filename="sample.pdf", unit_index=0, item_id="pdf-item")
+
+    assert bundle.id == "pdf:pdf-item:0"
+    assert bundle.source_type == SourceType.PDF
+    assert bundle.full_text == ""
+    assert bundle.metadata["content_profile"] == "fixed_layout"
+    assert bundle.metadata["progress_unit"] == "page"
+    assert bundle.metadata["page_count"] == 2
+    assert bundle.metadata["document_asset_path"] == "document"
+    assert bundle.metadata["capabilities"]["supports_sentence_study"] is False
+    assert bundle.metadata["page_refs"][0]["asset_path"] == "pages/0"
+    assert bundle.blocks[0].image_path == "pages/0"
+
+
+@pytest.mark.asyncio
+async def test_pdf_provider_fetch_exposes_text_layer_geometry(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "text.pdf")
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _FakePdfDocument(page_count=1),
+    )
+
+    def _extract_text_layer(self, _path, metadata):
+        assert metadata.page_count == 1
+        return [
+            {
+                "page_index": 0,
+                "coordinate_space": {
+                    "width": 240,
+                    "height": 320,
+                    "unit": "pixel",
+                    "origin": "top_left",
+                },
+                "spans": [
+                    {
+                        "id": "p0-s0",
+                        "text": "Original words",
+                        "reading_order": 0,
+                        "bbox": {"x": 10, "y": 20, "width": 120, "height": 18},
+                        "tokens": [
+                            {
+                                "id": "p0-s0-t0",
+                                "text": "Original",
+                                "normalized": "original",
+                                "bbox": {"x": 10, "y": 20, "width": 64, "height": 18},
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+
+    monkeypatch.setattr(PdfProvider, "_extract_text_layer", _extract_text_layer)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    bundle = await provider.fetch(filename="text.pdf", unit_index=0, item_id="pdf-item")
+
+    assert bundle.metadata["capabilities"]["pdf_text_layer"] == {"available": True}
+    assert bundle.metadata["text_layer"]["pages"][0]["spans"][0]["text"] == (
+        "Original words"
+    )
+    token = bundle.metadata["text_layer"]["pages"][0]["spans"][0]["tokens"][0]
+    assert token["normalized"] == "original"
+    assert bundle.metadata["progress_unit"] == "page"
+
+
+def test_pdf_provider_serves_page_asset(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _FakePdfDocument(page_count=1),
+    )
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    data, media_type = provider.get_page_image("sample.pdf", "pages/0", item_id="pdf-item")
+
+    assert media_type == "image/png"
+    with Image.open(BytesIO(data)) as image:
+        assert image.size == (240, 320)
+
+
+def test_pdf_provider_renders_page_assets_at_reading_resolution(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    scales = []
+
+    class _ScaleCapturingPage(_FakePage):
+        def render(self, *, scale):
+            scales.append(scale)
+            return _FakeBitmap()
+
+    class _ScaleCapturingDocument(_FakePdfDocument):
+        def __init__(self):
+            self.pages = [_ScaleCapturingPage()]
+            self.closed = False
+
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _ScaleCapturingDocument(),
+    )
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    provider.get_page_image("sample.pdf", "pages/0", item_id="pdf-item")
+
+    assert scales == [2.5]
+
+
+def test_pdf_provider_rejects_unsafe_raw_paths(tmp_path):
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    with pytest.raises(ValueError):
+        provider.get_units("../outside.pdf")
+
+
+def test_pdf_provider_rejects_out_of_range_page_asset(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _FakePdfDocument(page_count=1),
+    )
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    with pytest.raises(IndexError):
+        provider.get_page_image("sample.pdf", "pages/1", item_id="pdf-item")
+
+
+def test_pdf_provider_rejects_non_page_asset_path(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _FakePdfDocument(page_count=1),
+    )
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    with pytest.raises(ValueError):
+        provider.get_page_image("sample.pdf", "sample.pdf", item_id="pdf-item")
