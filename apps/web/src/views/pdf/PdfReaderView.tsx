@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "@lumoralingo/shared";
@@ -86,6 +86,8 @@ const PDF_JS_STUDY_HIGHLIGHTS = new Set<string>();
 const PDF_FIT_WIDTH_MAX = 860;
 const PDF_MIN_ZOOM = 0.5;
 const PDF_MAX_ZOOM = 1.75;
+const PDF_GUTTER_MIN_SPACE = 96;
+const PDF_GUTTER_DRAG_THRESHOLD = 12;
 
 const clampPdfZoom = (value: number) => Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
@@ -113,6 +115,7 @@ export default function PdfReaderView() {
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
   const readerViewportRef = useRef<HTMLElement | null>(null);
+  const pageGutterPointerRef = useRef<{ x: number; y: number } | null>(null);
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
   const [pdfDocument, setPdfDocument] = useState<(PdfDocumentProxyLike & { numPages?: number }) | null>(null);
@@ -136,6 +139,7 @@ export default function PdfReaderView() {
   const [readerViewportWidth, setReaderViewportWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
   const [zoomMode, setZoomMode] = useState<"fit" | "manual">("fit");
+  const [showPageJump, setShowPageJump] = useState(false);
 
   const pages = useMemo(() => (bundle ? normalizePdfPages(bundle) : []), [bundle]);
   const pageCount = pages.length || pdfDocument?.numPages || bundle?.metadata?.page_count || 0;
@@ -301,7 +305,24 @@ export default function PdfReaderView() {
     setZoomMode("fit");
     setZoom(1);
     setBasePageWidth(null);
+    setShowPageJump(false);
   }, [sourceId]);
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const previousHtmlOverflow = html.style.overflow;
+    const previousBodyOverflow = body.style.overflow;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    if (window.scrollX !== 0 || window.scrollY !== 0) {
+      window.scrollTo(0, 0);
+    }
+    return () => {
+      html.style.overflow = previousHtmlOverflow;
+      body.style.overflow = previousBodyOverflow;
+    };
+  }, []);
 
   const measureReaderViewport = useCallback(() => {
     const width = readerViewportRef.current?.getBoundingClientRect().width ?? 0;
@@ -491,7 +512,9 @@ export default function PdfReaderView() {
     async (nextIndex: number) => {
       if (!sourceId || pageCount <= 0) return;
       const boundedIndex = clampPageIndex(nextIndex, pageCount);
+      if (boundedIndex === pageIndex) return;
       setPageIndex(boundedIndex);
+      setShowPageJump(false);
       setSavingProgress(true);
       try {
         await putPdfProgress(sourceId, boundedIndex);
@@ -501,17 +524,77 @@ export default function PdfReaderView() {
         setSavingProgress(false);
       }
     },
-    [pageCount, sourceId],
+    [pageCount, pageIndex, sourceId],
   );
 
   const submitPageInput = useCallback(() => {
     const parsedPage = Number.parseInt(pageInput, 10);
     if (!Number.isFinite(parsedPage)) {
       setPageInput(String(clampPageIndex(pageIndex, pageCount) + 1));
+      setShowPageJump(false);
       return;
     }
+    setShowPageJump(false);
     void goToPage(parsedPage - 1);
   }, [goToPage, pageCount, pageIndex, pageInput]);
+
+  const renderedPageWidth = useMemo(() => {
+    const width = basePageWidth ?? currentPage?.width ?? 0;
+    return width > 0 ? width * zoom : 0;
+  }, [basePageWidth, currentPage?.width, zoom]);
+
+  const canUsePageGutters = useMemo(() => {
+    const hasActiveSelection = Boolean(
+      textSelection || highlightSelection || window.getSelection()?.toString().trim(),
+    );
+    if (pageCount <= 1 || hasActiveSelection) return false;
+    if (!readerViewportWidth || !renderedPageWidth) return true;
+    if (renderedPageWidth > readerViewportWidth + 1) return false;
+    return readerViewportWidth - renderedPageWidth >= PDF_GUTTER_MIN_SPACE;
+  }, [highlightSelection, pageCount, readerViewportWidth, renderedPageWidth, textSelection]);
+
+  const handleGutterPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {
+    pageGutterPointerRef.current = { x: event.clientX, y: event.clientY };
+  }, []);
+
+  const handleGutterPointerUp = useCallback(
+    (event: PointerEvent<HTMLButtonElement>, direction: -1 | 1) => {
+      const start = pageGutterPointerRef.current;
+      pageGutterPointerRef.current = null;
+      if (!start || !canUsePageGutters) return;
+      const deltaX = Math.abs(event.clientX - start.x);
+      const deltaY = Math.abs(event.clientY - start.y);
+      if (Math.max(deltaX, deltaY) > PDF_GUTTER_DRAG_THRESHOLD) return;
+      void goToPage(pageIndex + direction);
+    },
+    [canUsePageGutters, goToPage, pageIndex],
+  );
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName?.toLowerCase();
+      if (
+        tagName === "input" ||
+        tagName === "textarea" ||
+        tagName === "select" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (textSelection || highlightSelection || window.getSelection()?.toString().trim()) return;
+      if (event.key === "ArrowRight" || event.key === "PageDown" || (event.key === " " && !event.shiftKey)) {
+        event.preventDefault();
+        void goToPage(pageIndex + 1);
+      } else if (event.key === "ArrowLeft" || event.key === "PageUp" || (event.key === " " && event.shiftKey)) {
+        event.preventDefault();
+        void goToPage(pageIndex - 1);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [goToPage, highlightSelection, pageIndex, textSelection]);
 
   const imageUrl = currentPage && sourceId
     ? buildContentAssetUrl(sourceId, currentPage.assetPath)
@@ -574,17 +657,17 @@ export default function PdfReaderView() {
   }, [currentPage, sourceId]);
 
   return (
-    <div className="flex h-safe-viewport flex-col overflow-hidden bg-surface-canvas text-text-primary">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary">
       <AppTopNav activeTab="sources" />
-      <main className="flex min-h-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default bg-surface-card px-3 py-3 shadow-soft sm:px-5">
+      <main className="relative flex min-h-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-card px-2 py-2 shadow-soft sm:gap-3 sm:px-5 sm:py-3">
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-border-default bg-surface-canvas px-3 text-sm font-semibold text-text-secondary hover:text-text-primary"
+            className="inline-flex h-10 items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-2 text-sm font-semibold text-text-secondary hover:text-text-primary sm:gap-2 sm:px-3"
           >
             <ChevronLeft className="h-4 w-4" />
-            <span>Back</span>
+            <span className="hidden sm:inline">Back</span>
           </button>
           <div className="min-w-0 text-center">
             <h1 className="truncate text-base font-bold text-text-primary sm:text-lg">
@@ -603,7 +686,7 @@ export default function PdfReaderView() {
               aria-label="Scan page text"
               disabled={!currentPage || ocrStatus === "checking" || ocrStatus === "scanning"}
               onClick={() => void scanCurrentPage()}
-              className="inline-flex h-10 items-center rounded-full border border-border-default bg-surface-canvas px-3 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+              className="hidden h-10 items-center rounded-full border border-border-default bg-surface-canvas px-3 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:inline-flex"
             >
               {ocrStatus === "scanning" ? "Scanning" : "OCR"}
             </button>
@@ -614,7 +697,7 @@ export default function PdfReaderView() {
                 setZoomMode("manual");
                 setZoom((value) => Math.max(0.75, value - 0.1));
               }}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
+              className="hidden h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary sm:inline-flex"
             >
               <ZoomOut className="h-4 w-4" />
             </button>
@@ -625,7 +708,7 @@ export default function PdfReaderView() {
                 setZoomMode("manual");
                 setZoom((value) => Math.min(PDF_MAX_ZOOM, value + 0.1));
               }}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
+              className="hidden h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary sm:inline-flex"
             >
               <ZoomIn className="h-4 w-4" />
             </button>
@@ -640,7 +723,7 @@ export default function PdfReaderView() {
             >
               <Maximize2 className="h-4 w-4" />
             </button>
-            <span className="min-w-12 text-center text-xs font-semibold text-text-muted">
+            <span className="hidden min-w-12 text-center text-xs font-semibold text-text-muted sm:inline-block">
               {Math.round(zoom * 100)}%
             </span>
           </div>
@@ -649,8 +732,30 @@ export default function PdfReaderView() {
         <section
           ref={readerViewportRef}
           data-pdf-reader-viewport="true"
-          className="relative flex min-h-0 flex-1 items-start justify-center overflow-auto bg-surface-canvas p-3 sm:p-6"
+          className="relative flex min-h-0 flex-1 items-start justify-center overflow-auto overscroll-y-contain bg-surface-canvas p-3 pb-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+5rem)] sm:p-6 sm:pb-24"
         >
+          <button
+            type="button"
+            aria-label="Previous page gutter"
+            disabled={!canUsePageGutters || pageIndex <= 0 || pageCount <= 0}
+            onPointerDown={handleGutterPointerDown}
+            onPointerUp={(event) => handleGutterPointerUp(event, -1)}
+            onPointerCancel={() => {
+              pageGutterPointerRef.current = null;
+            }}
+            className="absolute inset-y-0 left-0 z-10 w-[18%] cursor-pointer bg-transparent outline-none transition-colors hover:bg-surface-card/30 focus:bg-surface-card/30 disabled:pointer-events-none disabled:cursor-default disabled:hover:bg-transparent"
+          />
+          <button
+            type="button"
+            aria-label="Next page gutter"
+            disabled={!canUsePageGutters || pageIndex >= pageCount - 1 || pageCount <= 0}
+            onPointerDown={handleGutterPointerDown}
+            onPointerUp={(event) => handleGutterPointerUp(event, 1)}
+            onPointerCancel={() => {
+              pageGutterPointerRef.current = null;
+            }}
+            className="absolute inset-y-0 right-0 z-10 w-[18%] cursor-pointer bg-transparent outline-none transition-colors hover:bg-surface-card/30 focus:bg-surface-card/30 disabled:pointer-events-none disabled:cursor-default disabled:hover:bg-transparent"
+          />
           {loading ? (
             <div className="inline-flex items-center gap-2 text-sm text-text-muted" role="status">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -667,7 +772,7 @@ export default function PdfReaderView() {
                 Loading PDF document...
               </div>
             ) : pdfDocument ? (
-              <div className="relative mx-auto min-w-fit">
+              <div data-pdf-page-frame="true" className="relative mx-auto my-auto min-w-fit">
                 <PdfJsPage
                   pdfDocument={pdfDocument}
                   pageNumber={clampPageIndex(pageIndex, pageCount) + 1}
@@ -870,62 +975,84 @@ export default function PdfReaderView() {
               No PDF pages are available.
             </div>
           )}
+          {ocrStatus === "ready" ||
+          ocrStatus === "no_text" ||
+          ocrStatus === "scanning" ||
+          ocrStatus === "unavailable" ||
+          ocrStatus === "failed" ? (
+            <div className="pointer-events-none absolute right-3 top-3 z-20 rounded-full border border-border-default bg-surface-card/95 px-3 py-1 text-xs font-semibold text-text-muted shadow-soft backdrop-blur-xl sm:right-5 sm:top-5">
+              {ocrStatus === "ready"
+                ? "OCR ready"
+                : ocrStatus === "no_text"
+                  ? "No OCR text"
+                  : ocrStatus === "scanning"
+                    ? "OCR scanning"
+                    : ocrStatus === "unavailable"
+                      ? "OCR unavailable"
+                      : "OCR failed"}
+            </div>
+          ) : null}
         </section>
-
-        <footer className="flex shrink-0 items-center justify-center gap-3 border-t border-border-default bg-surface-card px-3 py-3">
-          <button
-            type="button"
-            aria-label="Previous page"
-            disabled={pageIndex <= 0 || pageCount <= 0}
-            onClick={() => void goToPage(pageIndex - 1)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <span className="min-w-24 text-center text-sm font-semibold text-text-secondary">
-            {pageCount > 0 ? `${clampPageIndex(pageIndex, pageCount) + 1} / ${pageCount}` : "0 / 0"}
-          </span>
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-text-muted">
-            <span>Page</span>
-            <input
-              aria-label="Jump to page"
-              inputMode="numeric"
-              value={pageInput}
-              disabled={pageCount <= 0}
-              onChange={(event) => setPageInput(event.target.value)}
-              onBlur={submitPageInput}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  submitPageInput();
-                }
-              }}
-              className="h-9 w-16 rounded-md border border-border-default bg-surface-canvas px-2 text-center text-sm font-semibold text-text-primary outline-none focus:border-action-primary-bg disabled:opacity-50"
-            />
-          </label>
-          <span className="min-w-24 text-center text-xs font-semibold text-text-muted">
-            {ocrStatus === "ready"
-              ? "OCR ready"
-              : ocrStatus === "no_text"
-                ? "No OCR text"
-                : ocrStatus === "scanning"
-                  ? "OCR scanning"
-                  : ocrStatus === "unavailable"
-                    ? "OCR unavailable"
-                    : ocrStatus === "failed"
-                      ? "OCR failed"
-                      : "OCR manual"}
-          </span>
-          <button
-            type="button"
-            aria-label="Next page"
-            disabled={pageIndex >= pageCount - 1 || pageCount <= 0}
-            onClick={() => void goToPage(pageIndex + 1)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-default bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        </footer>
+        <nav
+          aria-label="PDF page navigation"
+          className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] z-30 flex justify-center px-3 lg:bottom-4"
+        >
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border-default bg-surface-card/95 px-1.5 py-1.5 shadow-card backdrop-blur-xl sm:gap-2 sm:px-2 sm:py-2">
+            <button
+              type="button"
+              aria-label="Previous page"
+              disabled={pageIndex <= 0 || pageCount <= 0}
+              onClick={() => void goToPage(pageIndex - 1)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11"
+            >
+              <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+            </button>
+            {showPageJump ? (
+              <label className="inline-flex items-center gap-1.5 rounded-full bg-surface-canvas px-2 py-1 text-[11px] font-semibold text-text-muted sm:gap-2 sm:px-3 sm:text-xs">
+                <span>Page</span>
+                <input
+                  aria-label="Jump to page"
+                  inputMode="numeric"
+                  autoFocus
+                  value={pageInput}
+                  disabled={pageCount <= 0}
+                  onChange={(event) => setPageInput(event.target.value)}
+                  onBlur={submitPageInput}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      submitPageInput();
+                    } else if (event.key === "Escape") {
+                      event.preventDefault();
+                      setShowPageJump(false);
+                      setPageInput(String(clampPageIndex(pageIndex, pageCount) + 1));
+                    }
+                  }}
+                  className="h-8 w-14 rounded-md border border-border-default bg-surface-card px-2 text-center text-xs font-semibold text-text-primary outline-none focus:border-action-primary-bg disabled:opacity-50 sm:h-9 sm:w-16 sm:text-sm"
+                />
+              </label>
+            ) : (
+              <button
+                type="button"
+                aria-label="Open page jump"
+                disabled={pageCount <= 0}
+                onClick={() => setShowPageJump(true)}
+                className="min-w-20 rounded-full px-2.5 py-1.5 text-center text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-24 sm:px-3 sm:py-2 sm:text-sm"
+              >
+                {pageCount > 0 ? `${clampPageIndex(pageIndex, pageCount) + 1} / ${pageCount}` : "0 / 0"}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={pageIndex >= pageCount - 1 || pageCount <= 0}
+              onClick={() => void goToPage(pageIndex + 1)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11"
+            >
+              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+            </button>
+          </div>
+        </nav>
       </main>
       <WordInspector
         selectedWord={selectedWord}

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PdfReaderView from "./PdfReaderView";
 
@@ -207,6 +207,10 @@ const mockReaderViewportWidth = (width: number) => {
 };
 
 describe("PdfReaderView", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,
@@ -552,12 +556,151 @@ describe("PdfReaderView", () => {
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
   });
 
+  it("turns PDF pages with reader keyboard shortcuts", async () => {
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 1),
+    );
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 0),
+    );
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+  });
+
+  it("does not turn PDF pages from keyboard shortcuts while text is selected", async () => {
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+  });
+
+  it("uses a floating page navigator and opens jump input from the page indicator", async () => {
+    const user = userEvent.setup();
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+
+    expect(screen.getByRole("navigation", { name: "PDF page navigation" })).toBeVisible();
+    expect(screen.queryByLabelText("Jump to page")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Open page jump" }));
+
+    expect(screen.getByLabelText("Jump to page")).toBeVisible();
+  });
+
+  it("keeps the PDF page navigator as an overlay outside scroll content flow", async () => {
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+
+    const navigator = screen.getByRole("navigation", { name: "PDF page navigation" });
+    expect(navigator).toHaveClass("absolute");
+    expect(navigator).toHaveClass("bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)]");
+    expect(navigator).not.toHaveClass("sticky");
+    expect(navigator.closest("[data-pdf-reader-viewport]")).toBeNull();
+  });
+
+  it("uses compact mobile PDF page controls", async () => {
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+
+    expect(screen.getByRole("button", { name: "Previous page" })).toHaveClass("h-9", "w-9", "sm:h-11", "sm:w-11");
+    expect(screen.getByRole("button", { name: "Next page" })).toHaveClass("h-9", "w-9", "sm:h-11", "sm:w-11");
+    expect(screen.getByRole("button", { name: "Open page jump" })).toHaveClass("min-w-20", "text-xs", "sm:min-w-24", "sm:text-sm");
+  });
+
+  it("centers shorter PDF pages vertically without pushing tall pages offscreen", async () => {
+    renderReader();
+
+    const canvas = await screen.findByLabelText("PDF page 1 canvas");
+    const pageWrapper = canvas.closest("[data-pdf-page-frame]");
+
+    expect(pageWrapper).toHaveClass("my-auto");
+  });
+
+  it("turns PDF pages from safe side gutters", async () => {
+    const user = userEvent.setup();
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    await user.click(screen.getByRole("button", { name: "Next page gutter" }));
+
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 1),
+    );
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+  });
+
+  it("does not turn PDF pages from gutter drags", async () => {
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    const gutter = screen.getByRole("button", { name: "Next page gutter" });
+    fireEvent.pointerDown(gutter, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(gutter, { clientX: 42, clientY: 10, pointerId: 1 });
+
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+  });
+
+  it("does not turn PDF pages from gutters while text is selected", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next page gutter" }));
+
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+  });
+
+  it("disables side gutters when manual zoom makes the PDF horizontally scrollable", async () => {
+    const user = userEvent.setup();
+    mockReaderViewportWidth(800);
+    renderReader();
+
+    const canvas = await screen.findByLabelText("PDF page 1 canvas");
+    await waitFor(() => expect(canvas).toHaveStyle({ width: "800px" }));
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    await waitFor(() => expect(Number.parseFloat(canvas.style.width)).toBeCloseTo(880));
+
+    await user.click(screen.getByRole("button", { name: "Next page gutter" }));
+
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+  });
+
   it("jumps to a typed page and resets zoom to fit width", async () => {
     const user = userEvent.setup();
     renderReader();
 
     await screen.findByLabelText("PDF page 1 canvas");
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    await user.click(screen.getByRole("button", { name: "Open page jump" }));
     await user.clear(screen.getByLabelText("Jump to page"));
     await user.type(screen.getByLabelText("Jump to page"), "2{Enter}");
 
