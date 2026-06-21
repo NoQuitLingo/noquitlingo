@@ -1,0 +1,48 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { apiDelete, apiGet, apiPost } from "./auth";
+import {
+  createContentAnnotation,
+  deleteContentAnnotation,
+  getContentAnnotations,
+} from "./contentAnnotations";
+
+vi.mock("./auth", () => ({
+  apiDelete: vi.fn(),
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+}));
+
+describe("contentAnnotations api", () => {
+  it("lists PDF annotations through the content annotations endpoint", async () => {
+    await getContentAnnotations("pdf", "pdf:book-one:0");
+
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/content/annotations?source_type=pdf&source_id=pdf%3Abook-one%3A0",
+    );
+  });
+
+  it("creates and deletes PDF highlight annotations", async () => {
+    await createContentAnnotation({
+      source_type: "pdf",
+      source_id: "pdf:book-one:0",
+      annotation_type: "highlight",
+      page_index: 2,
+      text: "selected phrase",
+      rects: [{ left: 0.1, top: 0.2, width: 0.3, height: 0.04 }],
+      color: "blue",
+    });
+    await deleteContentAnnotation(42);
+
+    expect(apiPost).toHaveBeenCalledWith("/api/content/annotations", {
+      source_type: "pdf",
+      source_id: "pdf:book-one:0",
+      annotation_type: "highlight",
+      page_index: 2,
+      text: "selected phrase",
+      rects: [{ left: 0.1, top: 0.2, width: 0.3, height: 0.04 }],
+      color: "blue",
+    });
+    expect(apiDelete).toHaveBeenCalledWith("/api/content/annotations/42");
+  });
+});

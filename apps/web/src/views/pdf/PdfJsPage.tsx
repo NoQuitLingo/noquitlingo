@@ -42,12 +42,39 @@ type OverlayRect = {
   highlighted: boolean;
 };
 
+export type PdfHighlightColor = "yellow" | "green" | "blue" | "pink" | "purple";
+
+export type PdfTextSelection = {
+  text: string;
+  context: string;
+  pageIndex: number;
+  pageNumber: number;
+  menuAnchor: { left: number; top: number };
+  rects: Array<{ left: number; top: number; width: number; height: number }>;
+};
+
+export type PdfSavedHighlight = {
+  id: number;
+  text: string;
+  color: PdfHighlightColor;
+  pageIndex: number;
+  rects: Array<{ left: number; top: number; width: number; height: number }>;
+};
+
+export type PdfSavedHighlightClick = {
+  highlightId: number;
+  pageIndex: number;
+  menuAnchor: { left: number; top: number };
+};
+
 interface PdfJsPageProps {
   pdfDocument: PdfDocumentProxyLike;
   pageNumber: number;
   scale: number;
   studyWords: Set<string>;
-  onTextLookup: (text: string, context: string) => void;
+  onTextSelection: (selection: PdfTextSelection) => void;
+  savedHighlights?: PdfSavedHighlight[];
+  onSavedHighlightClick?: (event: PdfSavedHighlightClick) => void;
   onRenderError?: (error: unknown) => void;
 }
 
@@ -120,12 +147,45 @@ const enableTextNodePointerEvents = (textLayer: HTMLElement) => {
   });
 };
 
+const getSelectionRects = (selection: Selection, pageElement: HTMLElement) => {
+  if (!selection.rangeCount) return [];
+  const range = selection.getRangeAt(0);
+  if (typeof range.getClientRects !== "function") return [];
+  const pageRect = pageElement.getBoundingClientRect();
+  return Array.from(range.getClientRects())
+    .filter((rect) => rect.width > 0 && rect.height > 0)
+    .map((rect) => ({
+      left: rect.left - pageRect.left,
+      top: rect.top - pageRect.top,
+      width: rect.width,
+      height: rect.height,
+    }));
+};
+
+const getSavedHighlightFill = (color: PdfHighlightColor) => {
+  switch (color) {
+    case "green":
+      return "#34d399";
+    case "blue":
+      return "#60a5fa";
+    case "pink":
+      return "#f472b6";
+    case "purple":
+      return "#a78bfa";
+    case "yellow":
+    default:
+      return "#facc15";
+  }
+};
+
 export function PdfJsPage({
   pdfDocument,
   pageNumber,
   scale,
   studyWords,
-  onTextLookup,
+  onTextSelection,
+  savedHighlights = [],
+  onSavedHighlightClick,
   onRenderError,
 }: PdfJsPageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -215,7 +275,8 @@ export function PdfJsPage({
 
   const handleSelectionMouseUp = (event: MouseEvent<HTMLDivElement>) => {
     const textLayer = textLayerRef.current;
-    if (!textLayer) return;
+    const pageElement = pageRef.current;
+    if (!textLayer || !pageElement) return;
     const selection = window.getSelection();
     if (!selection || !selection.rangeCount || !selectionBelongsToTextLayer(selection, textLayer)) return;
     if (!eventTargetBelongsToTextLayer(event.target, textLayer)) {
@@ -224,7 +285,18 @@ export function PdfJsPage({
     }
     const selectedText = selection.toString().trim().replace(/\s+/g, " ");
     if (!selectedText) return;
-    onTextLookup(selectedText, pageContext || selectedText);
+    const rects = getSelectionRects(selection, pageElement);
+    if (rects.length === 0) return;
+    const top = Math.min(...rects.map((rect) => rect.top));
+    const left = rects.reduce((sum, rect) => sum + rect.left + rect.width / 2, 0) / rects.length;
+    onTextSelection({
+      text: selectedText,
+      context: pageContext || selectedText,
+      pageIndex: pageNumber - 1,
+      pageNumber,
+      menuAnchor: { left, top },
+      rects,
+    });
   };
 
   return (
@@ -273,6 +345,37 @@ export function PdfJsPage({
             opacity={item.highlighted ? 0.3 : 0}
           />
         ))}
+        {savedHighlights
+          .filter((highlight) => highlight.pageIndex === pageNumber - 1)
+          .flatMap((highlight) =>
+            highlight.rects.map((rect, rectIndex) => (
+              <rect
+                key={`${highlight.id}-${rectIndex}`}
+                data-saved-highlight-id={highlight.id}
+                data-saved-highlight-color={highlight.color}
+                pointerEvents="auto"
+                cursor="pointer"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSavedHighlightClick?.({
+                    highlightId: highlight.id,
+                    pageIndex: highlight.pageIndex,
+                    menuAnchor: {
+                      left: rect.left * viewportSize.width + (rect.width * viewportSize.width) / 2,
+                      top: rect.top * viewportSize.height,
+                    },
+                  });
+                }}
+                x={rect.left * viewportSize.width}
+                y={rect.top * viewportSize.height}
+                width={rect.width * viewportSize.width}
+                height={rect.height * viewportSize.height}
+                rx="2"
+                fill={getSavedHighlightFill(highlight.color)}
+                opacity="0.32"
+              />
+            )),
+          )}
       </svg>
     </div>
   );

@@ -1,0 +1,209 @@
+from typing import AsyncGenerator
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+from app.api.routers.content_interfaces import content_annotations as router
+from app.core.db import get_db
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+
+
+async def _seed_pdf_unit(db_session, *, source_id: str = "pdf:book-1:0"):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="book-1",
+        title="PDF Book",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+        detail_json={"source_format": "pdf", "page_count": 4},
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=source_id,
+            source_type="pdf",
+            unit_index=0,
+            title="PDF Book",
+            progress_unit="page",
+            progress_total=4,
+            content_profile="fixed_layout",
+            capabilities_json={"supports_sentence_study": False},
+            detail_json={"page_count": 4},
+            status="active",
+            indexed_generation=1,
+        )
+    )
+    await db_session.flush()
+
+
+async def _annotation_client(db_session, *, user_id: str = "u1") -> AsyncGenerator[AsyncClient, None]:
+    app = FastAPI()
+    app.include_router(router.router)
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[router.get_db] = override_get_db
+    app.dependency_overrides[router.get_current_user_id] = lambda: user_id
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        yield client
+
+
+@pytest.mark.asyncio
+async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
+    await _seed_pdf_unit(db_session)
+
+    async for client in _annotation_client(db_session):
+        create_response = await client.post(
+            "/api/content/annotations",
+            json={
+                "source_type": "pdf",
+                "source_id": "pdf:book-1:0",
+                "annotation_type": "highlight",
+                "page_index": 1,
+                "text": "selected phrase",
+                "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                "color": "green",
+            },
+        )
+
+        assert create_response.status_code == 200
+        created = create_response.json()
+        assert created["id"] > 0
+        assert created["user_id"] == "u1"
+        assert created["source_type"] == "pdf"
+        assert created["source_id"] == "pdf:book-1:0"
+        assert created["page_index"] == 1
+        assert created["text"] == "selected phrase"
+        assert created["color"] == "green"
+        assert created["rects"] == [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}]
+
+        list_response = await client.get(
+            "/api/content/annotations",
+            params={"source_type": "pdf", "source_id": "pdf:book-1:0"},
+        )
+        assert list_response.status_code == 200
+        assert [item["id"] for item in list_response.json()["items"]] == [created["id"]]
+
+        delete_response = await client.delete(f"/api/content/annotations/{created['id']}")
+        assert delete_response.status_code == 200
+        assert delete_response.json() == {"status": "ok"}
+
+        after_delete = await client.get(
+            "/api/content/annotations",
+            params={"source_type": "pdf", "source_id": "pdf:book-1:0"},
+        )
+        assert after_delete.json() == {"items": []}
+
+
+@pytest.mark.asyncio
+async def test_pdf_highlight_annotations_are_owned_by_user(db_session):
+    await _seed_pdf_unit(db_session)
+
+    async for owner_client in _annotation_client(db_session, user_id="owner"):
+        created = (
+            await owner_client.post(
+                "/api/content/annotations",
+                json={
+                    "source_type": "pdf",
+                    "source_id": "pdf:book-1:0",
+                    "annotation_type": "highlight",
+                    "page_index": 0,
+                    "text": "owned text",
+                    "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                    "color": "yellow",
+                },
+            )
+        ).json()
+
+    async for other_client in _annotation_client(db_session, user_id="other"):
+        list_response = await other_client.get(
+            "/api/content/annotations",
+            params={"source_type": "pdf", "source_id": "pdf:book-1:0"},
+        )
+        assert list_response.json() == {"items": []}
+
+        delete_response = await other_client.delete(f"/api/content/annotations/{created['id']}")
+        assert delete_response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_pdf_highlight_annotations_validate_pdf_contract(db_session):
+    await _seed_pdf_unit(db_session)
+
+    async for client in _annotation_client(db_session):
+        invalid_source = await client.post(
+            "/api/content/annotations",
+            json={
+                "source_type": "epub",
+                "source_id": "epub:book:0",
+                "annotation_type": "highlight",
+                "page_index": 0,
+                "text": "selected phrase",
+                "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                "color": "yellow",
+            },
+        )
+        assert invalid_source.status_code == 400
+        assert invalid_source.json()["detail"] == "Only PDF highlights are supported."
+
+        invalid_page = await client.post(
+            "/api/content/annotations",
+            json={
+                "source_type": "pdf",
+                "source_id": "pdf:book-1:0",
+                "annotation_type": "highlight",
+                "page_index": 9,
+                "text": "selected phrase",
+                "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                "color": "yellow",
+            },
+        )
+        assert invalid_page.status_code == 400
+        assert invalid_page.json()["detail"] == "PDF highlight page is out of range."
+
+        invalid_color = await client.post(
+            "/api/content/annotations",
+            json={
+                "source_type": "pdf",
+                "source_id": "pdf:book-1:0",
+                "annotation_type": "highlight",
+                "page_index": 0,
+                "text": "selected phrase",
+                "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                "color": "orange",
+            },
+        )
+        assert invalid_color.status_code == 422
+
+        invalid_rect = await client.post(
+            "/api/content/annotations",
+            json={
+                "source_type": "pdf",
+                "source_id": "pdf:book-1:0",
+                "annotation_type": "highlight",
+                "page_index": 0,
+                "text": "selected phrase",
+                "rects": [{"left": -0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                "color": "yellow",
+            },
+        )
+        assert invalid_rect.status_code == 422

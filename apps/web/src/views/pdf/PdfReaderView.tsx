@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "@lumoralingo/shared";
@@ -14,11 +14,24 @@ import {
 } from "../../api/pdf";
 import { getUnfamiliarItems, invalidateUnfamiliarItemsCache } from "../../api/client";
 import { apiPut } from "../../api/auth";
+import {
+  createContentAnnotation,
+  deleteContentAnnotation,
+  getContentAnnotations,
+  type ContentAnnotation,
+  type ContentAnnotationColor,
+} from "../../api/contentAnnotations";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
 import { loadPdfDocument } from "./pdfDocumentLoader";
-import { PdfJsPage, type PdfDocumentProxyLike } from "./PdfJsPage";
+import {
+  PdfJsPage,
+  type PdfDocumentProxyLike,
+  type PdfSavedHighlightClick,
+  type PdfSavedHighlight,
+  type PdfTextSelection,
+} from "./PdfJsPage";
 
 interface PdfPage {
   index: number;
@@ -70,10 +83,36 @@ const normalizeLookupText = (value: string) =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
 
 const PDF_JS_STUDY_HIGHLIGHTS = new Set<string>();
+const PDF_FIT_WIDTH_MAX = 860;
+const PDF_MIN_ZOOM = 0.5;
+const PDF_MAX_ZOOM = 1.75;
+
+const clampPdfZoom = (value: number) => Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
+
+const HIGHLIGHT_COLORS: Array<{ id: ContentAnnotationColor; label: string }> = [
+  { id: "yellow", label: "Yellow" },
+  { id: "green", label: "Green" },
+  { id: "blue", label: "Blue" },
+  { id: "pink", label: "Pink" },
+  { id: "purple", label: "Purple" },
+];
+
+const rectsOverlap = (
+  a: { left: number; top: number; width: number; height: number },
+  b: { left: number; top: number; width: number; height: number },
+) => {
+  return (
+    a.left < b.left + b.width &&
+    a.left + a.width > b.left &&
+    a.top < b.top + b.height &&
+    a.top + a.height > b.top
+  );
+};
 
 export default function PdfReaderView() {
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
+  const readerViewportRef = useRef<HTMLElement | null>(null);
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
   const [pdfDocument, setPdfDocument] = useState<(PdfDocumentProxyLike & { numPages?: number }) | null>(null);
@@ -90,6 +129,13 @@ export default function PdfReaderView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingProgress, setSavingProgress] = useState(false);
+  const [annotations, setAnnotations] = useState<ContentAnnotation[]>([]);
+  const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(null);
+  const [highlightSelection, setHighlightSelection] = useState<PdfSavedHighlightClick | null>(null);
+  const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [readerViewportWidth, setReaderViewportWidth] = useState(0);
+  const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
+  const [zoomMode, setZoomMode] = useState<"fit" | "manual">("fit");
 
   const pages = useMemo(() => (bundle ? normalizePdfPages(bundle) : []), [bundle]);
   const pageCount = pages.length || pdfDocument?.numPages || bundle?.metadata?.page_count || 0;
@@ -106,6 +152,12 @@ export default function PdfReaderView() {
     const textPages = bundle?.metadata?.text_layer?.pages || [];
     return textPages.find((page) => page.page_index === currentPage?.index) ?? null;
   }, [bundle?.metadata?.text_layer?.pages, currentPage?.index]);
+
+  const fitZoom = useMemo(() => {
+    if (!readerViewportWidth || !basePageWidth) return null;
+    const targetWidth = Math.min(readerViewportWidth, PDF_FIT_WIDTH_MAX);
+    return clampPdfZoom(targetWidth / basePageWidth);
+  }, [basePageWidth, readerViewportWidth]);
 
   const {
     selectedWord,
@@ -230,6 +282,103 @@ export default function PdfReaderView() {
     };
   }, [bundle?.metadata?.document_asset_path, sourceId]);
 
+  useEffect(() => {
+    if (!sourceId) return;
+    let cancelled = false;
+    getContentAnnotations("pdf", sourceId)
+      .then((response) => {
+        if (!cancelled) setAnnotations(response.items || []);
+      })
+      .catch(() => {
+        if (!cancelled) setAnnotations([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceId]);
+
+  useEffect(() => {
+    setZoomMode("fit");
+    setZoom(1);
+    setBasePageWidth(null);
+  }, [sourceId]);
+
+  const measureReaderViewport = useCallback(() => {
+    const width = readerViewportRef.current?.getBoundingClientRect().width ?? 0;
+    if (Number.isFinite(width) && width > 0) {
+      setReaderViewportWidth(width);
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    measureReaderViewport();
+    const element = readerViewportRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => measureReaderViewport());
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [measureReaderViewport]);
+
+  useEffect(() => {
+    if (!pdfDocument || pageCount <= 0) {
+      setBasePageWidth(null);
+      return;
+    }
+    let cancelled = false;
+    const pageNumber = clampPageIndex(pageIndex, pageCount) + 1;
+    pdfDocument
+      .getPage(pageNumber)
+      .then((page) => {
+        if (cancelled) return;
+        const viewport = page.getViewport({ scale: 1 });
+        setBasePageWidth(viewport.width > 0 ? viewport.width : null);
+      })
+      .catch(() => {
+        if (!cancelled) setBasePageWidth(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pageCount, pageIndex, pdfDocument]);
+
+  useEffect(() => {
+    if (zoomMode !== "fit" || fitZoom === null) return;
+    setZoom((value) => (Math.abs(value - fitZoom) < 0.001 ? value : fitZoom));
+  }, [fitZoom, zoomMode]);
+
+  const clearTextSelection = useCallback(() => {
+    setTextSelection(null);
+    setHighlightSelection(null);
+    setSelectionError(null);
+    window.getSelection()?.removeAllRanges();
+  }, []);
+
+  useEffect(() => {
+    clearTextSelection();
+  }, [clearTextSelection, pageIndex, sourceId, zoom]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        clearTextSelection();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [clearTextSelection]);
+
+  useEffect(() => {
+    if (!textSelection && !highlightSelection) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-pdf-selection-menu]")) {
+        return;
+      }
+      clearTextSelection();
+    };
+    window.addEventListener("mousedown", handleMouseDown);
+    return () => window.removeEventListener("mousedown", handleMouseDown);
+  }, [clearTextSelection, highlightSelection, textSelection]);
+
   const handlePdfTextLookup = useCallback(
     (text: string, context: string) => {
       if (!sourceId) return;
@@ -241,6 +390,102 @@ export default function PdfReaderView() {
     },
     [handleWordClick, sourceId],
   );
+
+  const savedHighlights = useMemo<PdfSavedHighlight[]>(() => {
+    return annotations
+      .filter((annotation) => annotation.annotation_type === "highlight")
+      .map((annotation) => ({
+        id: annotation.id,
+        text: annotation.text,
+        color: annotation.color,
+        pageIndex: annotation.page_index,
+        rects: annotation.rects,
+      }));
+  }, [annotations]);
+
+  const normalizeSelectionRects = useCallback(
+    (selection: PdfTextSelection) => {
+      const renderedWidth = Math.max(1, (currentPage?.width || 1) * zoom);
+      const renderedHeight = Math.max(1, (currentPage?.height || 1) * zoom);
+      return selection.rects.map((rect) => ({
+        left: rect.left / renderedWidth,
+        top: rect.top / renderedHeight,
+        width: rect.width / renderedWidth,
+        height: rect.height / renderedHeight,
+      }));
+    },
+    [currentPage?.height, currentPage?.width, zoom],
+  );
+
+  const overlappingHighlightIds = useMemo(() => {
+    if (highlightSelection) return [highlightSelection.highlightId];
+    if (!textSelection) return [];
+    const normalizedRects = normalizeSelectionRects(textSelection);
+    return annotations
+      .filter(
+        (annotation) =>
+          annotation.annotation_type === "highlight" &&
+          annotation.page_index === textSelection.pageIndex &&
+          annotation.rects.some((annotationRect) =>
+            normalizedRects.some((selectionRect) => rectsOverlap(selectionRect, annotationRect)),
+          ),
+      )
+      .map((annotation) => annotation.id);
+  }, [annotations, highlightSelection, normalizeSelectionRects, textSelection]);
+
+  const handleSelectionLookup = useCallback(() => {
+    if (!textSelection) return;
+    handlePdfTextLookup(textSelection.text, textSelection.context);
+    clearTextSelection();
+  }, [clearTextSelection, handlePdfTextLookup, textSelection]);
+
+  const handleSelectionCopy = useCallback(async () => {
+    if (!textSelection) return;
+    try {
+      await navigator.clipboard.writeText(textSelection.text);
+      clearTextSelection();
+    } catch {
+      setSelectionError("Copy failed.");
+    }
+  }, [clearTextSelection, textSelection]);
+
+  const handleCreateHighlight = useCallback(
+    async (color: ContentAnnotationColor) => {
+      if (!sourceId || !textSelection) return;
+      try {
+        const created = await createContentAnnotation({
+          source_type: "pdf",
+          source_id: sourceId,
+          annotation_type: "highlight",
+          page_index: textSelection.pageIndex,
+          text: textSelection.text,
+          rects: normalizeSelectionRects(textSelection),
+          color,
+        });
+        setAnnotations((previous) => [...previous, created]);
+        clearTextSelection();
+      } catch {
+        setSelectionError("Highlight failed.");
+      }
+    },
+    [clearTextSelection, normalizeSelectionRects, sourceId, textSelection],
+  );
+
+  const handleRemoveHighlights = useCallback(async () => {
+    if (overlappingHighlightIds.length === 0) return;
+    const ids = overlappingHighlightIds;
+    const previous = annotations;
+    setAnnotations((items) => items.filter((item) => !ids.includes(item.id)));
+    try {
+      await Promise.all(ids.map((id) => deleteContentAnnotation(id)));
+      clearTextSelection();
+    } catch {
+      setAnnotations(previous);
+      setSelectionError("Remove highlight failed.");
+    }
+  }, [annotations, clearTextSelection, overlappingHighlightIds]);
+
+  const selectionMenuAnchor = textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
 
   const goToPage = useCallback(
     async (nextIndex: number) => {
@@ -277,6 +522,7 @@ export default function PdfReaderView() {
   const shouldWaitForPdfDocument = Boolean(
     bundle?.metadata?.document_asset_path && !pdfDocument && !pdfLoadError,
   );
+  const shouldWaitForFitZoom = Boolean(pdfDocument && zoomMode === "fit" && readerViewportWidth > 0 && !basePageWidth);
 
   const isStudyToken = useCallback(
     (normalized: string) => {
@@ -364,7 +610,10 @@ export default function PdfReaderView() {
             <button
               type="button"
               aria-label="Zoom out"
-              onClick={() => setZoom((value) => Math.max(0.75, value - 0.1))}
+              onClick={() => {
+                setZoomMode("manual");
+                setZoom((value) => Math.max(0.75, value - 0.1));
+              }}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
             >
               <ZoomOut className="h-4 w-4" />
@@ -372,7 +621,10 @@ export default function PdfReaderView() {
             <button
               type="button"
               aria-label="Zoom in"
-              onClick={() => setZoom((value) => Math.min(1.75, value + 0.1))}
+              onClick={() => {
+                setZoomMode("manual");
+                setZoom((value) => Math.min(PDF_MAX_ZOOM, value + 0.1));
+              }}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
             >
               <ZoomIn className="h-4 w-4" />
@@ -380,7 +632,10 @@ export default function PdfReaderView() {
             <button
               type="button"
               aria-label="Fit width"
-              onClick={() => setZoom(1)}
+              onClick={() => {
+                setZoomMode("fit");
+                setZoom(fitZoom ?? 1);
+              }}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
             >
               <Maximize2 className="h-4 w-4" />
@@ -391,7 +646,11 @@ export default function PdfReaderView() {
           </div>
         </header>
 
-        <section className="relative flex min-h-0 flex-1 items-start justify-center overflow-auto bg-surface-canvas p-3 sm:p-6">
+        <section
+          ref={readerViewportRef}
+          data-pdf-reader-viewport="true"
+          className="relative flex min-h-0 flex-1 items-start justify-center overflow-auto bg-surface-canvas p-3 sm:p-6"
+        >
           {loading ? (
             <div className="inline-flex items-center gap-2 text-sm text-text-muted" role="status">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -402,18 +661,111 @@ export default function PdfReaderView() {
               {error}
             </div>
           ) : currentPage ? (
-            pdfDocument ? (
+            shouldWaitForFitZoom ? (
+              <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading PDF document...
+              </div>
+            ) : pdfDocument ? (
               <div className="relative mx-auto min-w-fit">
                 <PdfJsPage
                   pdfDocument={pdfDocument}
                   pageNumber={clampPageIndex(pageIndex, pageCount) + 1}
                   scale={zoom}
                   studyWords={PDF_JS_STUDY_HIGHLIGHTS}
-                  onTextLookup={handlePdfTextLookup}
+                  onTextSelection={(selection) => {
+                    setTextSelection(selection);
+                    setHighlightSelection(null);
+                    setSelectionError(null);
+                  }}
+                  savedHighlights={savedHighlights}
+                  onSavedHighlightClick={(selection) => {
+                    setTextSelection(null);
+                    setHighlightSelection(selection);
+                    setSelectionError(null);
+                    window.getSelection()?.removeAllRanges();
+                  }}
                   onRenderError={(renderError) => {
                     setPdfLoadError(renderError instanceof Error ? renderError.message : "PDF page render failed.");
                   }}
                 />
+                {selectionMenuAnchor ? (
+                  <div
+                    role="toolbar"
+                    aria-label="PDF selection actions"
+                    data-pdf-selection-menu="true"
+                    className="absolute z-20 flex flex-wrap items-center gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card"
+                    style={{
+                      left: Math.max(0, selectionMenuAnchor.left),
+                      top: Math.max(0, selectionMenuAnchor.top - 42),
+                    }}
+                  >
+                    {textSelection ? (
+                      <button
+                        type="button"
+                        onClick={handleSelectionLookup}
+                        className="rounded px-2 py-1 hover:bg-surface-canvas"
+                      >
+                        Lookup
+                      </button>
+                    ) : null}
+                    {textSelection ? (
+                      <div className="flex items-center gap-1 border-l border-border-default pl-1">
+                        <span className="sr-only">Highlight</span>
+                        <button
+                          type="button"
+                          className="rounded px-2 py-1 hover:bg-surface-canvas"
+                          aria-label="Highlight"
+                          onClick={() => void handleCreateHighlight("yellow")}
+                        >
+                          Highlight
+                        </button>
+                        {HIGHLIGHT_COLORS.map((color) => (
+                          <button
+                            key={color.id}
+                            type="button"
+                            aria-label={color.label}
+                            onClick={() => void handleCreateHighlight(color.id)}
+                            className="h-6 w-6 rounded-full border border-border-default"
+                            style={{
+                              backgroundColor:
+                                color.id === "yellow"
+                                  ? "#facc15"
+                                  : color.id === "green"
+                                    ? "#34d399"
+                                    : color.id === "blue"
+                                      ? "#60a5fa"
+                                      : color.id === "pink"
+                                        ? "#f472b6"
+                                        : "#a78bfa",
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    {overlappingHighlightIds.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveHighlights()}
+                        className="rounded px-2 py-1 hover:bg-surface-canvas"
+                      >
+                        Remove highlight
+                      </button>
+                    ) : null}
+                    {textSelection ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleSelectionCopy()}
+                        className="rounded px-2 py-1 hover:bg-surface-canvas"
+                      >
+                        Copy
+                      </button>
+                    ) : null}
+                    {selectionError ? (
+                      <span className="px-2 text-status-danger-fg">{selectionError}</span>
+                    ) : null}
+                  </div>
+                ) : null}
                 {ocrResult?.status === "ready" && ocrResult.regions?.length ? (
                   <div className="absolute inset-0" aria-label="PDF OCR text layer">
                     {ocrResult.regions.map((region) => {

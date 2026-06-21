@@ -18,6 +18,25 @@ const selectText = (textNode: ChildNode, start: number, end: number) => {
   selection?.addRange(range);
 };
 
+const mockRangeRect = (rect: Partial<DOMRect>) => {
+  const fullRect = {
+    left: 30,
+    top: 20,
+    right: 130,
+    bottom: 36,
+    width: 100,
+    height: 16,
+    x: 30,
+    y: 20,
+    toJSON: () => ({}),
+    ...rect,
+  } as DOMRect;
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value: vi.fn(() => [fullRect] as unknown as DOMRectList),
+  });
+};
+
 const getClassText = (element: Element | null | undefined) => {
   const className: unknown = element ? (element as { className: unknown }).className : "";
   if (typeof className === "string") return className;
@@ -34,6 +53,7 @@ describe("PdfJsPage", () => {
       value: vi.fn(() => ({ canvas: document.createElement("canvas") })),
     });
     window.getSelection()?.removeAllRanges();
+    vi.restoreAllMocks();
     pdfTextLayerMocks.renderPdfTextLayer.mockReset();
     pdfTextLayerMocks.renderPdfTextLayer.mockImplementation(async ({ container, textContentSource }) => {
       container.replaceChildren();
@@ -44,7 +64,7 @@ describe("PdfJsPage", () => {
     });
   });
 
-  it("renders the requested PDF.js page canvas and supports DOM text selection lookup", async () => {
+  it("renders the requested PDF.js page canvas and reports DOM text selections", async () => {
     const renderMock = vi.fn(() => ({ promise: Promise.resolve() }));
     const page = {
       getViewport: vi.fn(({ scale }: { scale: number }) => ({
@@ -66,7 +86,7 @@ describe("PdfJsPage", () => {
     const documentProxy = {
       getPage: vi.fn().mockResolvedValue(page),
     };
-    const onTextLookup = vi.fn();
+    const onTextSelection = vi.fn();
 
     render(
       <PdfJsPage
@@ -74,7 +94,7 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1.25}
         studyWords={new Set(["opaque"])}
-        onTextLookup={onTextLookup}
+        onTextSelection={onTextSelection}
       />,
     );
 
@@ -88,10 +108,20 @@ describe("PdfJsPage", () => {
     expect(textLayer).toHaveClass("lumora-pdf-text-layer");
     expect(textLayer).not.toHaveClass("text-transparent");
 
+    mockRangeRect({ left: 40, top: 50, width: 80, height: 14 });
     selectText(textLayerText.firstChild!, 0, "opaque".length);
     fireEvent.mouseUp(textLayerText);
 
-    expect(onTextLookup).toHaveBeenCalledWith("opaque", "opaque");
+    expect(onTextSelection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "opaque",
+        context: "opaque",
+        pageIndex: 0,
+        pageNumber: 1,
+        rects: [expect.objectContaining({ left: 40, top: 50, width: 80, height: 14 })],
+        menuAnchor: expect.objectContaining({ left: 80, top: 50 }),
+      }),
+    );
   });
 
   it("renders the canvas backing store at device-pixel resolution", async () => {
@@ -115,7 +145,7 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={new Set()}
-        onTextLookup={vi.fn()}
+        onTextSelection={vi.fn()}
       />,
     );
 
@@ -159,7 +189,7 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={new Set()}
-        onTextLookup={vi.fn()}
+        onTextSelection={vi.fn()}
       />,
     );
 
@@ -190,7 +220,7 @@ describe("PdfJsPage", () => {
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
     const studyWords = new Set<string>();
-    const onTextLookup = vi.fn();
+    const onTextSelection = vi.fn();
 
     const { rerender } = render(
       <PdfJsPage
@@ -198,7 +228,7 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={studyWords}
-        onTextLookup={onTextLookup}
+        onTextSelection={onTextSelection}
         onRenderError={vi.fn()}
       />,
     );
@@ -212,7 +242,7 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={studyWords}
-        onTextLookup={onTextLookup}
+        onTextSelection={onTextSelection}
         onRenderError={vi.fn()}
       />,
     );
@@ -237,7 +267,7 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={new Set()}
-        onTextLookup={vi.fn()}
+        onTextSelection={vi.fn()}
       />,
     );
 
@@ -264,7 +294,7 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={new Set(["happen"])}
-        onTextLookup={vi.fn()}
+        onTextSelection={vi.fn()}
       />,
     );
 
@@ -273,7 +303,7 @@ describe("PdfJsPage", () => {
     expect(document.querySelector('[data-pdf-highlight-text="happen"][data-study-highlight="true"]')).toBeNull();
   });
 
-  it("looks up selected words and phrases from the PDF text layer", async () => {
+  it("reports selected words and phrases from the PDF text layer", async () => {
     const page = {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
@@ -291,7 +321,7 @@ describe("PdfJsPage", () => {
     const documentProxy = {
       getPage: vi.fn().mockResolvedValue(page),
     };
-    const onTextLookup = vi.fn();
+    const onTextSelection = vi.fn();
 
     render(
       <PdfJsPage
@@ -299,25 +329,30 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={new Set(["pair"])}
-        onTextLookup={onTextLookup}
+        onTextSelection={onTextSelection}
       />,
     );
 
     const textLayerText = await screen.findByText("byte pair encoding");
 
+    mockRangeRect({ left: 70, top: 30, width: 30, height: 12 });
     selectText(textLayerText.firstChild!, 5, 9);
     fireEvent.mouseUp(textLayerText);
 
-    expect(onTextLookup).toHaveBeenCalledWith("pair", "byte pair encoding");
+    expect(onTextSelection).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "pair", context: "byte pair encoding" }),
+    );
 
-    onTextLookup.mockClear();
+    onTextSelection.mockClear();
     selectText(textLayerText.firstChild!, 0, "byte pair encoding".length);
     fireEvent.mouseUp(textLayerText);
 
-    expect(onTextLookup).toHaveBeenCalledWith("byte pair encoding", "byte pair encoding");
+    expect(onTextSelection).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "byte pair encoding", context: "byte pair encoding" }),
+    );
   });
 
-  it("does not look up text when mouseup has no PDF text selection", async () => {
+  it("does not report text when mouseup has no PDF text selection", async () => {
     const page = {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
@@ -326,7 +361,7 @@ describe("PdfJsPage", () => {
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
-    const onTextLookup = vi.fn();
+    const onTextSelection = vi.fn();
 
     render(
       <PdfJsPage
@@ -334,14 +369,14 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={new Set()}
-        onTextLookup={onTextLookup}
+        onTextSelection={onTextSelection}
       />,
     );
 
     const textLayerText = await screen.findByText("byte pair encoding");
     fireEvent.mouseUp(textLayerText);
 
-    expect(onTextLookup).not.toHaveBeenCalled();
+    expect(onTextSelection).not.toHaveBeenCalled();
   });
 
   it("clears an existing PDF text selection without lookup when clicking the page boundary", async () => {
@@ -353,7 +388,7 @@ describe("PdfJsPage", () => {
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
-    const onTextLookup = vi.fn();
+    const onTextSelection = vi.fn();
 
     render(
       <PdfJsPage
@@ -361,7 +396,7 @@ describe("PdfJsPage", () => {
         pageNumber={1}
         scale={1}
         studyWords={new Set()}
-        onTextLookup={onTextLookup}
+        onTextSelection={onTextSelection}
       />,
     );
 
@@ -371,7 +406,89 @@ describe("PdfJsPage", () => {
     selectText(textLayerText.firstChild!, 0, "boundary".length);
     fireEvent.mouseUp(canvas);
 
-    expect(onTextLookup).not.toHaveBeenCalled();
+    expect(onTextSelection).not.toHaveBeenCalled();
     expect(window.getSelection()?.toString()).toBe("");
+  });
+
+  it("renders saved PDF highlights as clickable colored overlays", async () => {
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "highlighted text", width: 120, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onSavedHighlightClick = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={vi.fn()}
+        onSavedHighlightClick={onSavedHighlightClick}
+        savedHighlights={[
+          {
+            id: 10,
+            text: "highlighted text",
+            color: "blue",
+            pageIndex: 0,
+            rects: [{ left: 0.1, top: 0.2, width: 0.3, height: 0.04 }],
+          },
+        ]}
+      />,
+    );
+
+    await screen.findByText("highlighted text");
+
+    const highlight = document.querySelector('[data-saved-highlight-id="10"]');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveAttribute("data-saved-highlight-color", "blue");
+    expect(highlight).toHaveAttribute("pointer-events", "auto");
+
+    fireEvent.click(highlight!);
+
+    expect(onSavedHighlightClick).toHaveBeenCalledWith(
+      expect.objectContaining({ highlightId: 10, pageIndex: 0 }),
+    );
+  });
+
+  it("keeps the PDF overlay pass-through while saved highlight rects stay clickable", async () => {
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "selectable text", width: 120, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={vi.fn()}
+        savedHighlights={[
+          {
+            id: 11,
+            text: "selectable text",
+            color: "yellow",
+            pageIndex: 0,
+            rects: [{ left: 0.1, top: 0.2, width: 0.3, height: 0.04 }],
+          },
+        ]}
+      />,
+    );
+
+    await screen.findByText("selectable text");
+
+    const overlay = document.querySelector("svg[aria-hidden='true']");
+    const highlight = document.querySelector('[data-saved-highlight-id="11"]');
+    expect(getClassText(overlay)).toContain("pointer-events-none");
+    expect(highlight).toHaveAttribute("pointer-events", "auto");
   });
 });

@@ -41,6 +41,16 @@ const pdfTextLayerMocks = vi.hoisted(() => ({
   renderPdfTextLayer: vi.fn(),
 }));
 
+const contentAnnotationMocks = vi.hoisted(() => ({
+  getContentAnnotations: vi.fn(),
+  createContentAnnotation: vi.fn(),
+  deleteContentAnnotation: vi.fn(),
+}));
+
+const clipboardMocks = vi.hoisted(() => ({
+  writeText: vi.fn(),
+}));
+
 vi.mock("../../api/pdf", () => pdfApiMocks);
 
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
@@ -52,6 +62,8 @@ vi.mock("../../api/auth", () => authApiMocks);
 vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
+
+vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
 
 vi.mock("@lumoralingo/shared", () => ({
   useWordExplainer: () => ({
@@ -176,6 +188,24 @@ const mockRangeClientRects = () => {
   });
 };
 
+const mockReaderViewportWidth = (width: number) => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function getMockRect(this: HTMLElement) {
+    const element = this;
+    const rectWidth = element.dataset.pdfReaderViewport === "true" ? width : 0;
+    return {
+      left: 0,
+      top: 0,
+      right: rectWidth,
+      bottom: 800,
+      width: rectWidth,
+      height: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+  });
+};
+
 describe("PdfReaderView", () => {
   beforeEach(() => {
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
@@ -206,6 +236,25 @@ describe("PdfReaderView", () => {
       container.append(span);
       return { promise: Promise.resolve(), cancel: vi.fn() };
     });
+    contentAnnotationMocks.getContentAnnotations.mockReset();
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValue({ items: [] });
+    contentAnnotationMocks.createContentAnnotation.mockReset();
+    contentAnnotationMocks.createContentAnnotation.mockImplementation(async (payload) => ({
+      id: 42,
+      user_id: "u1",
+      created_at: "2026-06-21T00:00:00Z",
+      updated_at: "2026-06-21T00:00:00Z",
+      ...payload,
+    }));
+    contentAnnotationMocks.deleteContentAnnotation.mockReset();
+    contentAnnotationMocks.deleteContentAnnotation.mockResolvedValue({ status: "ok" });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: clipboardMocks.writeText.mockResolvedValue(undefined),
+      },
+    });
+    clipboardMocks.writeText.mockClear();
 
     pdfApiMocks.getPdfBundle.mockResolvedValue({
       id: "sample-pdf",
@@ -257,11 +306,13 @@ describe("PdfReaderView", () => {
 
     expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
     expect(await findPdfTextLayerText("opaque")).toHaveClass("textLayer");
-    expect(getPdfOverlay()?.className.baseVal).toContain("pointer-events-none");
+    expect(getPdfOverlay()).not.toBeNull();
     expect(screen.getByText("Page 1 of 2")).toBeVisible();
   });
 
-  it("looks up selected PDF text from the text layer", async () => {
+  it("opens PDF selection actions and only looks up after Lookup is clicked", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
     renderReader();
 
     const textLayer = await findPdfTextLayerText("opaque");
@@ -270,12 +321,188 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
+    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Lookup" })).toBeVisible();
+    expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Lookup" }));
+
     await waitFor(() =>
       expect(sharedMocks.handleWordClick).toHaveBeenCalledWith("opaque", "opaque", "opaque", {
         sourceType: "pdf",
         sourceId: "pdf:sample-pdf:0",
       }),
     );
+  });
+
+  it("creates a persistent colored PDF highlight from the selection menu", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    await user.click(await screen.findByRole("button", { name: "Blue" }));
+
+    await waitFor(() =>
+      expect(contentAnnotationMocks.createContentAnnotation).toHaveBeenCalledWith({
+        source_type: "pdf",
+        source_id: "pdf:sample-pdf:0",
+        annotation_type: "highlight",
+        page_index: 0,
+        text: "opaque",
+        rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
+        color: "blue",
+      }),
+    );
+    expect(await waitFor(() => document.querySelector('[data-saved-highlight-id="42"]'))).not.toBeNull();
+  });
+
+  it("creates a default yellow PDF highlight when clicking the Highlight action", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    await user.click(await screen.findByRole("button", { name: "Highlight" }));
+
+    await waitFor(() =>
+      expect(contentAnnotationMocks.createContentAnnotation).toHaveBeenCalledWith(
+        expect.objectContaining({ color: "yellow", text: "opaque" }),
+      ),
+    );
+  });
+
+  it("copies selected PDF text without lookup", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: clipboardMocks.writeText.mockResolvedValue(undefined) },
+    });
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    await user.click(await screen.findByRole("button", { name: "Copy" }));
+
+    expect(clipboardMocks.writeText).toHaveBeenCalledWith("opaque");
+    expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
+  });
+
+  it("dismisses PDF selection actions with Escape", async () => {
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    await waitFor(() =>
+      expect(screen.queryByRole("toolbar", { name: "PDF selection actions" })).toBeNull(),
+    );
+    expect(window.getSelection()?.toString()).toBe("");
+  });
+
+  it("dismisses PDF selection actions when clicking outside", async () => {
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    fireEvent.mouseDown(document.body);
+
+    await waitFor(() =>
+      expect(screen.queryByRole("toolbar", { name: "PDF selection actions" })).toBeNull(),
+    );
+  });
+
+  it("removes overlapping saved PDF highlights from the selection menu", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
+      items: [
+        {
+          id: 7,
+          user_id: "u1",
+          source_type: "pdf",
+          source_id: "pdf:sample-pdf:0",
+          annotation_type: "highlight",
+          page_index: 0,
+          text: "opaque",
+          rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
+          color: "yellow",
+          created_at: "2026-06-21T00:00:00Z",
+          updated_at: "2026-06-21T00:00:00Z",
+        },
+      ],
+    });
+    renderReader();
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-saved-highlight-id="7"]')).not.toBeNull(),
+    );
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    await user.click(await screen.findByRole("button", { name: "Remove highlight" }));
+
+    await waitFor(() => expect(contentAnnotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(7));
+    expect(document.querySelector('[data-saved-highlight-id="7"]')).toBeNull();
+  });
+
+  it("opens remove actions when clicking an existing saved PDF highlight", async () => {
+    const user = userEvent.setup();
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
+      items: [
+        {
+          id: 7,
+          user_id: "u1",
+          source_type: "pdf",
+          source_id: "pdf:sample-pdf:0",
+          annotation_type: "highlight",
+          page_index: 0,
+          text: "opaque",
+          rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
+          color: "yellow",
+          created_at: "2026-06-21T00:00:00Z",
+          updated_at: "2026-06-21T00:00:00Z",
+        },
+      ],
+    });
+    renderReader();
+
+    const highlight = await waitFor(() => {
+      const node = document.querySelector('[data-saved-highlight-id="7"]');
+      expect(node).not.toBeNull();
+      return node as Element;
+    });
+    fireEvent.click(highlight);
+
+    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Remove highlight" }));
+
+    await waitFor(() => expect(contentAnnotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(7));
   });
 
   it("loads the PDF.js document asset from bundle metadata", async () => {
@@ -344,7 +571,36 @@ describe("PdfReaderView", () => {
     expect(await screen.findByText("100%", { selector: "span" })).toBeVisible();
   });
 
-  it("renders PDF.js text layer selection without an interactive overlay", async () => {
+  it("defaults to a capped fit-width PDF zoom for clearer first render", async () => {
+    mockReaderViewportWidth(900);
+
+    renderReader();
+
+    const canvas = await screen.findByLabelText("PDF page 1 canvas");
+
+    await waitFor(() => expect(canvas).toHaveStyle({ width: "860px" }));
+    expect(await screen.findByText("108%", { selector: "span" })).toBeVisible();
+  });
+
+  it("returns to fit-width zoom after manual PDF zoom", async () => {
+    const user = userEvent.setup();
+    mockReaderViewportWidth(900);
+
+    renderReader();
+
+    const canvas = await screen.findByLabelText("PDF page 1 canvas");
+    await waitFor(() => expect(canvas).toHaveStyle({ width: "860px" }));
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    await waitFor(() => expect(canvas).toHaveStyle({ width: "940px" }));
+
+    await user.click(screen.getByRole("button", { name: "Fit width" }));
+
+    await waitFor(() => expect(canvas).toHaveStyle({ width: "860px" }));
+    expect(await screen.findByText("108%", { selector: "span" })).toBeVisible();
+  });
+
+  it("renders PDF.js text layer selection without interactive word overlays", async () => {
     apiClientMocks.getUnfamiliarItems.mockResolvedValue({
       items: [{ text: "opaque", item_type: "word" }],
     });
@@ -398,7 +654,7 @@ describe("PdfReaderView", () => {
     const textLayer = await findPdfTextLayerText("opaque");
     expect(textLayer).toHaveClass("select-text");
     const overlay = getPdfOverlay();
-    expect(overlay?.className.baseVal).toContain("pointer-events-none");
+    expect(overlay).not.toBeNull();
     expect(screen.queryByRole("button", { name: "opaque" })).toBeNull();
 
     const inspector = screen.getByRole("complementary", { name: "Word inspector" });

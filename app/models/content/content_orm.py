@@ -303,6 +303,32 @@ class SourceItemUnit(Base):
     item: Mapped["SourceItem"] = relationship("SourceItem")
 
 
+class ContentAnnotation(Base):
+    """User-owned annotations for content surfaces."""
+
+    __tablename__ = "content_annotations"
+    __table_args__ = (
+        Index("idx_content_annotations_user_source", "user_id", "source_type", "source_id"),
+        Index("idx_content_annotations_user_page", "user_id", "source_id", "page_index"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    annotation_type: Mapped[str] = mapped_column(Text, nullable=False)
+    page_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    rects: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    color: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class ContentIndexState(Base):
     """Durable scan state for content index scopes."""
 

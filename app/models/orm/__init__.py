@@ -11,6 +11,7 @@ from app.models.content.content_orm import (
     LibraryCollectionGenerationState,
     SourceItem,
     SourceItemUnit,
+    ContentAnnotation,
     UserLibraryCollection,
     DownloadRecord,
 )
@@ -62,6 +63,7 @@ __all__ = [
     "LibraryCollectionGenerationState",
     "SourceItem",
     "SourceItemUnit",
+    "ContentAnnotation",
     "UserLibraryCollection",
     "DownloadRecord",
     "VocabLearningLog",
