@@ -15,6 +15,7 @@ from app.services.content.reading.local_book_cache_names import (
     legacy_local_book_cache_path,
 )
 from app.services.content.reading.local_book_library import LocalBookRecord, scan_local_book_library
+from app.services.content.library_folders import discover_user_library_folders
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.epub.asset_service import read_resource_bytes
 from app.services.content_providers.epub.package_reader import read_epub_package
@@ -126,6 +127,10 @@ def get_local_book_cover_asset(
     external_cover = _safe_existing_cover_path(record)
     if external_cover is not None:
         return external_cover.read_bytes(), _guess_image_mime(external_cover)
+
+    pdf_cover = _read_pdf_first_page_cover(record)
+    if pdf_cover is not None:
+        return pdf_cover
 
     epub_path = _safe_cover_epub_path(record)
     if epub_path is None:
@@ -271,10 +276,23 @@ def local_book_record_has_cover(record: LocalBookRecord) -> bool:
 
 
 def _find_local_book_record(record_id: str) -> LocalBookRecord | None:
-    for record in scan_local_book_library(content_paths.local_books):
+    for record in _iter_local_book_records_for_cover_lookup():
         if record.id == record_id:
             return record
     return None
+
+
+def _iter_local_book_records_for_cover_lookup():
+    yield from scan_local_book_library(content_paths.local_books)
+    library_root = getattr(content_paths, "library", None)
+    if library_root is None:
+        return
+    for folder in discover_user_library_folders(library_root):
+        yield from scan_local_book_library(
+            folder.path,
+            library_root_kind=folder.root_kind,
+            library_folder_prefix=folder.key,
+        )
 
 
 def _safe_existing_cover_path(record: LocalBookRecord) -> Path | None:

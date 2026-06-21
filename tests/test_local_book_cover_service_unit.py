@@ -100,6 +100,31 @@ def test_local_book_cover_metadata_renders_pdf_first_page(monkeypatch, tmp_path)
     assert (cover_cache / metadata["thumbnail_asset_key"]).is_file()
 
 
+def test_local_book_cover_asset_serves_pdf_first_page(monkeypatch, tmp_path):
+    library_root = tmp_path / "library" / "books"
+    book_dir = library_root / "PdfBook"
+    book_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (240, 360), "purple").save(book_dir / "PdfBook.pdf", format="PDF")
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(
+            local_books=library_root,
+            converted_epub_cache=tmp_path / "cache" / "converted-epub",
+        ),
+    )
+    [record] = scan_local_book_library(library_root)
+
+    result = service.get_local_book_cover_asset(record.id, "cover")
+
+    assert result is not None
+    image_data, content_type = result
+    assert content_type == "image/png"
+    with Image.open(BytesIO(image_data)) as image:
+        assert image.width > 0
+        assert image.height > 0
+
+
 def test_local_book_cover_detects_folder_webp_sidecar(monkeypatch, tmp_path):
     library_root = tmp_path / "library" / "books"
     book_dir = library_root / "Book"
@@ -122,6 +147,38 @@ def test_local_book_cover_detects_folder_webp_sidecar(monkeypatch, tmp_path):
 
     assert metadata is not None
     assert (cover_cache / metadata["thumbnail_asset_key"]).is_file()
+
+
+def test_local_book_cover_asset_finds_user_library_folder_record(monkeypatch, tmp_path):
+    library_root = tmp_path / "library"
+    builtin_root = library_root / "books"
+    user_root = library_root / "Shelf"
+    book_dir = user_root / "Book"
+    book_dir.mkdir(parents=True, exist_ok=True)
+    builtin_root.mkdir(parents=True, exist_ok=True)
+    (book_dir / "Book.epub").write_bytes(b"epub-placeholder")
+    cover_path = book_dir / "cover.jpg"
+    cover_bytes = _png_bytes("navy")
+    cover_path.write_bytes(cover_bytes)
+    [record] = scan_local_book_library(
+        user_root,
+        library_root_kind="folder",
+        library_folder_prefix="Shelf",
+    )
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(
+            local_books=builtin_root,
+            library=library_root,
+            converted_epub_cache=tmp_path / "cache" / "converted-epub",
+        ),
+    )
+
+    assert service.get_local_book_cover_asset(record.id, "cover") == (
+        cover_bytes,
+        "image/jpeg",
+    )
 
 
 def test_convertible_local_book_cover_uses_readable_cache_filename(monkeypatch, tmp_path):
