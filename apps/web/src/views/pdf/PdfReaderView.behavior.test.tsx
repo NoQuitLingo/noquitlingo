@@ -1303,6 +1303,18 @@ describe("PdfReaderView", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
   });
 
+  it("does not turn PDF pages from gutters while reader tools are open", async () => {
+    const user = userEvent.setup();
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    await openReaderTools(user);
+    await user.click(screen.getByRole("button", { name: "Next page gutter" }));
+
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+  });
+
   it("does not turn PDF pages from gutters while text is selected", async () => {
     const user = userEvent.setup();
     mockRangeClientRects();

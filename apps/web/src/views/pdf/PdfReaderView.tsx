@@ -789,11 +789,11 @@ export default function PdfReaderView() {
     const hasActiveSelection = Boolean(
       textSelection || highlightSelection || window.getSelection()?.toString().trim(),
     );
-    if (pageCount <= 1 || hasActiveSelection) return false;
+    if (pageCount <= 1 || hasActiveSelection || toolsMenuOpen) return false;
     if (!readerViewportWidth || !renderedPageWidth) return true;
     if (renderedPageWidth > readerViewportWidth + 1) return false;
     return readerViewportWidth - renderedPageWidth >= PDF_GUTTER_MIN_SPACE;
-  }, [highlightSelection, pageCount, readerViewportWidth, renderedPageWidth, textSelection]);
+  }, [highlightSelection, pageCount, readerViewportWidth, renderedPageWidth, textSelection, toolsMenuOpen]);
 
   const handleGutterPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {
     pageGutterPointerRef.current = { x: event.clientX, y: event.clientY };
@@ -964,14 +964,14 @@ export default function PdfReaderView() {
                 <div
                   role="group"
                   aria-label="PDF reader mode"
-                  className="col-span-2 grid grid-cols-2 overflow-hidden rounded border border-border-default bg-border-default sm:col-span-1 sm:flex sm:items-center"
+                  className="col-span-2 grid h-8 grid-cols-2 overflow-hidden rounded border border-border-default bg-border-default sm:col-span-1 sm:flex sm:items-center"
                 >
                   <button
                     type="button"
                     aria-label="Page mode"
                     aria-pressed={readerMode === "page"}
                     onClick={() => selectReaderMode("page")}
-                    className={`px-2 py-1 ${
+                    className={`inline-flex h-full items-center justify-center px-2 ${
                       readerMode === "page"
                         ? "bg-action-primary-bg text-text-inverse"
                         : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
@@ -984,7 +984,7 @@ export default function PdfReaderView() {
                     aria-label="Scroll mode"
                     aria-pressed={readerMode === "scroll"}
                     onClick={() => selectReaderMode("scroll")}
-                    className={`px-2 py-1 ${
+                    className={`inline-flex h-full items-center justify-center px-2 ${
                       readerMode === "scroll"
                         ? "bg-action-primary-bg text-text-inverse"
                         : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
