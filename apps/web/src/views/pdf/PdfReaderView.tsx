@@ -959,22 +959,22 @@ export default function PdfReaderView() {
               <div
                 role="group"
                 aria-label="PDF reader tools"
-                className="absolute right-0 top-full z-40 mt-2 flex max-w-[calc(100vw-1rem)] flex-wrap items-center justify-end gap-1 rounded-2xl border border-border-default bg-surface-card p-2 text-xs font-semibold shadow-card sm:max-w-none sm:flex-nowrap"
+                className="absolute right-0 top-full z-40 mt-2 flex max-w-[calc(100vw-1rem)] flex-wrap items-center justify-end gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:max-w-none sm:flex-nowrap"
               >
                 <div
                   role="group"
                   aria-label="PDF reader mode"
-                  className="flex rounded-full border border-border-default bg-surface-canvas p-1 text-xs font-semibold"
+                  className="flex items-center gap-1"
                 >
                   <button
                     type="button"
                     aria-label="Page mode"
                     aria-pressed={readerMode === "page"}
                     onClick={() => selectReaderMode("page")}
-                    className={`rounded-full px-3 py-1.5 ${
+                    className={`rounded px-2 py-1 ${
                       readerMode === "page"
                         ? "bg-action-primary-bg text-text-inverse"
-                        : "text-text-secondary hover:text-text-primary"
+                        : "text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                     }`}
                   >
                     Page
@@ -984,24 +984,26 @@ export default function PdfReaderView() {
                     aria-label="Scroll mode"
                     aria-pressed={readerMode === "scroll"}
                     onClick={() => selectReaderMode("scroll")}
-                    className={`rounded-full px-3 py-1.5 ${
+                    className={`rounded px-2 py-1 ${
                       readerMode === "scroll"
                         ? "bg-action-primary-bg text-text-inverse"
-                        : "text-text-secondary hover:text-text-primary"
+                        : "text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                     }`}
                   >
                     Scroll
                   </button>
                 </div>
+                <div className="h-5 w-px bg-border-default" aria-hidden="true" />
                 <button
                   type="button"
                   aria-label="Scan page text"
                   disabled={!currentPage || ocrStatus === "checking" || ocrStatus === "scanning"}
                   onClick={() => void scanCurrentPage()}
-                  className="inline-flex h-10 items-center rounded-full border border-border-default bg-surface-canvas px-3 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-8 items-center rounded px-2 text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {ocrStatus === "scanning" ? "Scanning" : "OCR"}
                 </button>
+                <div className="h-5 w-px bg-border-default" aria-hidden="true" />
                 <button
                   type="button"
                   aria-label="Zoom out"
@@ -1009,7 +1011,7 @@ export default function PdfReaderView() {
                     setZoomMode("manual");
                     setZoom((value) => Math.max(0.75, value - 0.1));
                   }}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                 >
                   <ZoomOut className="h-4 w-4" />
                 </button>
@@ -1020,7 +1022,7 @@ export default function PdfReaderView() {
                     setZoomMode("manual");
                     setZoom((value) => Math.min(PDF_MAX_ZOOM, value + 0.1));
                   }}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                 >
                   <ZoomIn className="h-4 w-4" />
                 </button>
@@ -1031,11 +1033,11 @@ export default function PdfReaderView() {
                     setZoomMode("fit");
                     setZoom(fitZoom ?? 1);
                   }}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                 >
                   <Maximize2 className="h-4 w-4" />
                 </button>
-                <span className="min-w-12 text-center text-xs font-semibold text-text-muted">
+                <span className="min-w-10 px-1 text-center text-xs font-semibold text-text-muted">
                   {Math.round(zoom * 100)}%
                 </span>
               </div>
@@ -1100,28 +1102,28 @@ export default function PdfReaderView() {
               role="region"
               aria-label="PDF highlights"
               data-pdf-highlights-panel="true"
-              className="pointer-events-auto mr-4 mt-3 h-[calc(100%-0.75rem)] w-72 overflow-y-auto border-l border-t border-border-default bg-surface-card/95 p-3 shadow-soft"
+              className="pointer-events-auto mr-4 mt-3 max-h-[calc(100%-1.5rem)] w-72 overflow-y-auto rounded-md border border-border-default bg-surface-card/95 p-2 shadow-card backdrop-blur-xl"
             >
               <div
                 data-testid="pdf-highlights-panel-header"
-                className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 border-b border-border-default bg-surface-card/95 pb-3"
+                className="sticky top-0 z-10 mb-2 flex items-center justify-between gap-2 rounded bg-surface-card/95 px-1 pb-2"
               >
-                <h2 className="text-sm font-bold text-text-primary">Highlights</h2>
+                <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">Highlights</h2>
                 <button
                   type="button"
                   aria-label="Highlights"
                   aria-expanded="true"
                   onClick={() => setHighlightsOpen(false)}
-                  className="rounded-full border border-border-default bg-surface-canvas px-3 py-1 text-xs font-semibold text-text-secondary hover:text-text-primary"
+                  className="rounded px-2 py-1 text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                 >
                   Hide
                 </button>
               </div>
               {savedHighlightsByPage.length > 0 ? (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {savedHighlightsByPage.map(([highlightPageIndex, pageHighlights]) => (
-                    <section key={highlightPageIndex} className="space-y-2">
-                      <h3 className="text-xs font-bold uppercase tracking-normal text-text-muted">
+                    <section key={highlightPageIndex} className="space-y-1.5">
+                      <h3 className="px-1 text-[11px] font-bold uppercase tracking-normal text-text-muted">
                         Page {highlightPageIndex + 1}
                       </h3>
                       {pageHighlights.map((highlight) => (
@@ -1130,10 +1132,10 @@ export default function PdfReaderView() {
                           type="button"
                           aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
                           onClick={() => jumpToPageFromPanel(highlight.pageIndex)}
-                          className="w-full rounded-md border border-border-default bg-surface-canvas p-2 text-left text-xs font-semibold text-text-secondary hover:text-text-primary"
+                          className="group flex w-full items-start gap-2 rounded px-2 py-1.5 text-left text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                         >
                           <span
-                            className="mb-1 inline-block h-2 w-8 rounded-full"
+                            className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
                             style={{
                               backgroundColor:
                                 highlight.color === "yellow"
@@ -1147,14 +1149,14 @@ export default function PdfReaderView() {
                                         : "#a78bfa",
                             }}
                           />
-                          <span className="block line-clamp-2">{highlight.text}</span>
+                          <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">{highlight.text}</span>
                         </button>
                       ))}
                     </section>
                   ))}
                 </div>
               ) : (
-                <p className="text-sm font-semibold text-text-muted">No highlights yet.</p>
+                <p className="rounded bg-surface-canvas px-2 py-2 text-xs font-semibold text-text-muted">No highlights yet.</p>
               )}
             </div>
           ) : (
@@ -1163,7 +1165,7 @@ export default function PdfReaderView() {
               aria-label="Highlights"
               aria-expanded="false"
               onClick={() => setHighlightsOpen(true)}
-              className="pointer-events-auto mr-4 mt-6 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold text-text-secondary shadow-soft hover:text-text-primary"
+              className="pointer-events-auto mr-4 mt-6 rounded-md border border-border-default bg-surface-card px-3 py-1.5 text-xs font-bold text-text-secondary shadow-card hover:bg-surface-canvas hover:text-text-primary"
             >
               Highlights
             </button>
