@@ -1,4 +1,6 @@
 from io import BytesIO
+from concurrent.futures import ThreadPoolExecutor
+import time
 
 import pytest
 from PIL import Image
@@ -287,6 +289,34 @@ def test_pdf_provider_renders_page_assets_at_reading_resolution(monkeypatch, tmp
     assert scales == [2.5]
 
 
+def test_pdf_provider_serializes_pdfium_page_asset_rendering(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    active_opens = 0
+    max_active_opens = 0
+
+    def _open_document(self, _path):
+        nonlocal active_opens, max_active_opens
+        active_opens += 1
+        max_active_opens = max(max_active_opens, active_opens)
+        time.sleep(0.02)
+        active_opens -= 1
+        return _FakePdfDocument(page_count=2)
+
+    monkeypatch.setattr(PdfProvider, "_open_pdf_document", _open_document)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(
+                lambda path: provider.get_page_image("sample.pdf", path, item_id="pdf-item"),
+                ["pages/0", "pages/1"],
+            )
+        )
+
+    assert [media_type for _data, media_type in results] == ["image/png", "image/png"]
+    assert max_active_opens == 1
+
+
 def test_pdf_provider_rejects_unsafe_raw_paths(tmp_path):
     provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
 
@@ -305,6 +335,22 @@ def test_pdf_provider_rejects_out_of_range_page_asset(monkeypatch, tmp_path):
 
     with pytest.raises(IndexError):
         provider.get_page_image("sample.pdf", "pages/1", item_id="pdf-item")
+
+
+def test_pdf_provider_converts_pdfium_open_failures_for_page_assets(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+
+    class _PdfiumOpenError(Exception):
+        pass
+
+    def _raise_open_error(self, _path):
+        raise _PdfiumOpenError("Failed to load document (PDFium: Data format error).")
+
+    monkeypatch.setattr(PdfProvider, "_open_pdf_document", _raise_open_error)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    with pytest.raises(ValueError, match="PDF page image unavailable"):
+        provider.get_page_image("sample.pdf", "pages/0", item_id="pdf-item")
 
 
 def test_pdf_provider_rejects_non_page_asset_path(monkeypatch, tmp_path):

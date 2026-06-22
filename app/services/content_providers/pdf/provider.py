@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from threading import Lock
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ _PAGE_ASSET_RE = re.compile(r"^pages/(?P<index>\d+)$")
 _DEFAULT_RENDER_SCALE = 2.5
 _MAX_RENDERED_PIXELS = 20_000_000
 _MAX_OUTPUT_BYTES = 25 * 1024 * 1024
+_PDFIUM_PAGE_RENDER_LOCK = Lock()
 
 
 def _pdf_capabilities() -> dict[str, bool]:
@@ -147,25 +149,31 @@ class PdfProvider(BaseContentProvider):
             raise ValueError("Invalid PDF page asset path")
         page_index = int(match.group("index"))
         pdf_path = self._resolve_pdf_path(filename)
-        document = self._open_pdf_document(pdf_path)
-        try:
-            page_count = len(document)
-            if page_index < 0 or page_index >= page_count:
-                raise IndexError("PDF page index out of range")
-            page = document[page_index]
+        with _PDFIUM_PAGE_RENDER_LOCK:
             try:
-                width, height = self._page_size(page)
-                rendered_pixels = int(width * _DEFAULT_RENDER_SCALE) * int(
-                    height * _DEFAULT_RENDER_SCALE
-                )
-                if rendered_pixels > _MAX_RENDERED_PIXELS:
-                    raise ValueError("PDF page render exceeds pixel limit")
-                bitmap = page.render(scale=_DEFAULT_RENDER_SCALE)
-                image = bitmap.to_pil()
+                document = self._open_pdf_document(pdf_path)
+            except Exception as exc:
+                if exc.__class__.__name__ != "PdfiumError" and "PDFium" not in str(exc):
+                    raise
+                raise ValueError("PDF page image unavailable: failed to load PDF document") from exc
+            try:
+                page_count = len(document)
+                if page_index < 0 or page_index >= page_count:
+                    raise IndexError("PDF page index out of range")
+                page = document[page_index]
+                try:
+                    width, height = self._page_size(page)
+                    rendered_pixels = int(width * _DEFAULT_RENDER_SCALE) * int(
+                        height * _DEFAULT_RENDER_SCALE
+                    )
+                    if rendered_pixels > _MAX_RENDERED_PIXELS:
+                        raise ValueError("PDF page render exceeds pixel limit")
+                    bitmap = page.render(scale=_DEFAULT_RENDER_SCALE)
+                    image = bitmap.to_pil()
+                finally:
+                    self._close_quietly(page)
             finally:
-                self._close_quietly(page)
-        finally:
-            self._close_quietly(document)
+                self._close_quietly(document)
         output = BytesIO()
         image.save(output, format="PNG")
         data = output.getvalue()
