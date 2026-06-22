@@ -909,6 +909,66 @@ describe("PdfReaderView", () => {
     await waitFor(() => expect(thumbnailScrollIntoView).toHaveBeenCalledWith({ block: "nearest" }));
   });
 
+  it("keeps previously loaded desktop thumbnails visible while scrolling", async () => {
+    const user = userEvent.setup();
+    const observerInstances: Array<{
+      observe: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      trigger: (entries: Array<Partial<IntersectionObserverEntry>>) => void;
+    }> = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      vi.fn((callback: IntersectionObserverCallback) => {
+        const instance = {
+          observe: vi.fn(),
+          unobserve: vi.fn(),
+          disconnect: vi.fn(),
+          trigger: (entries: Array<Partial<IntersectionObserverEntry>>) => {
+            callback(entries as IntersectionObserverEntry[], instance as unknown as IntersectionObserver);
+          },
+        };
+        observerInstances.push(instance);
+        return instance;
+      }),
+    );
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(12));
+    pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
+      id: "sample-pdf",
+      source_type: "pdf",
+      title: "Sample PDF",
+      blocks: Array.from({ length: 12 }, (_, index) => ({
+        type: "image",
+        page_index: index,
+        image_path: `pages/${index}`,
+        image_width: 800,
+        image_height: 1000,
+        alt: `Page ${index + 1}`,
+      })),
+      metadata: { page_count: 12, document_asset_path: "document" },
+    });
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    await chooseReaderMode(user, "Scroll");
+    const thumbnailNav = screen.getByRole("navigation", { name: "PDF page thumbnails" });
+    expect(thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]')).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+    );
+
+    const tenthPageSlot = document.querySelector('[data-pdf-scroll-page-index="9"]');
+    expect(tenthPageSlot).not.toBeNull();
+    observerInstances[0].trigger([
+      { target: tenthPageSlot as Element, isIntersecting: true, intersectionRatio: 0.9 },
+    ]);
+
+    await waitFor(() => expect(screen.getByText("Page 10 of 12")).toBeVisible());
+    expect(thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]')).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+    );
+  });
+
   it("shows page thumbnails and jumps from thumbnails in page mode", async () => {
     const user = userEvent.setup();
     renderReader();

@@ -126,15 +126,18 @@ class PdfProvider(BaseContentProvider):
         filename = kwargs.get("filename")
         item_id = kwargs.get("item_id")
         unit_index = int(kwargs.get("unit_index") or kwargs.get("chapter_index") or 0)
+        include_text_layer = bool(kwargs.get("include_text_layer"))
         if not filename:
             raise ValueError("PDF filename is required")
         if unit_index != 0:
             raise IndexError("PDF v1 supports only unit index 0")
         metadata = self._read_metadata(str(filename), item_id=str(item_id) if item_id else None)
-        text_layer_pages = self._extract_text_layer(
-            self._resolve_pdf_path(str(filename)),
-            metadata,
-        )
+        text_layer_pages = []
+        if include_text_layer:
+            text_layer_pages = self._extract_text_layer(
+                self._resolve_pdf_path(str(filename)),
+                metadata,
+            )
         return self._build_bundle(metadata, text_layer_pages=text_layer_pages)
 
     def get_page_image(

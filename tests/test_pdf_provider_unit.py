@@ -195,6 +195,27 @@ async def test_pdf_provider_fetch_returns_page_refs_without_sentence_study(
 
 
 @pytest.mark.asyncio
+async def test_pdf_provider_fetch_does_not_extract_full_text_layer(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _FakePdfDocument(page_count=2),
+    )
+
+    def _extract_text_layer(self, _path, metadata):
+        raise AssertionError("PDF bundle should not extract every page text layer")
+
+    monkeypatch.setattr(PdfProvider, "_extract_text_layer", _extract_text_layer)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    bundle = await provider.fetch(filename="sample.pdf", unit_index=0, item_id="pdf-item")
+
+    assert bundle.metadata["capabilities"]["pdf_text_layer"] == {"available": False}
+    assert "text_layer" not in bundle.metadata
+
+
+@pytest.mark.asyncio
 async def test_pdf_provider_fetch_exposes_text_layer_geometry(monkeypatch, tmp_path):
     _write_pdf(tmp_path / "text.pdf")
     monkeypatch.setattr(
@@ -236,7 +257,12 @@ async def test_pdf_provider_fetch_exposes_text_layer_geometry(monkeypatch, tmp_p
     monkeypatch.setattr(PdfProvider, "_extract_text_layer", _extract_text_layer)
     provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
 
-    bundle = await provider.fetch(filename="text.pdf", unit_index=0, item_id="pdf-item")
+    bundle = await provider.fetch(
+        filename="text.pdf",
+        unit_index=0,
+        item_id="pdf-item",
+        include_text_layer=True,
+    )
 
     assert bundle.metadata["capabilities"]["pdf_text_layer"] == {"available": True}
     assert bundle.metadata["text_layer"]["pages"][0]["spans"][0]["text"] == (

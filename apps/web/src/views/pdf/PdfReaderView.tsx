@@ -157,6 +157,7 @@ export default function PdfReaderView() {
   const [readerMode, setReaderMode] = useState<PdfReaderMode>(() => readStoredPdfReaderMode());
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
+  const [loadedThumbnailIndexes, setLoadedThumbnailIndexes] = useState<Set<number>>(() => new Set());
 
   const pages = useMemo(() => (bundle ? normalizePdfPages(bundle) : []), [bundle]);
   const pageCount = pages.length || pdfDocument?.numPages || bundle?.metadata?.page_count || 0;
@@ -323,6 +324,7 @@ export default function PdfReaderView() {
     setZoom(1);
     setBasePageWidth(null);
     setShowPageJump(false);
+    setLoadedThumbnailIndexes(new Set());
   }, [sourceId]);
 
   useEffect(() => {
@@ -539,9 +541,30 @@ export default function PdfReaderView() {
     [pageCount],
   );
   const shouldRenderThumbnailImage = useCallback(
-    (thumbnailIndex: number) => Math.abs(thumbnailIndex - pageIndex) <= PDF_THUMBNAIL_RENDER_RADIUS,
-    [pageIndex],
+    (thumbnailIndex: number) => loadedThumbnailIndexes.has(thumbnailIndex),
+    [loadedThumbnailIndexes],
   );
+
+  useEffect(() => {
+    if (pageCount <= 0) {
+      setLoadedThumbnailIndexes((previous) => (previous.size === 0 ? previous : new Set()));
+      return;
+    }
+
+    const start = Math.max(0, pageIndex - PDF_THUMBNAIL_RENDER_RADIUS);
+    const end = Math.min(pageCount - 1, pageIndex + PDF_THUMBNAIL_RENDER_RADIUS);
+    setLoadedThumbnailIndexes((previous) => {
+      let changed = false;
+      const next = new Set(previous);
+      for (let index = start; index <= end; index += 1) {
+        if (!next.has(index)) {
+          next.add(index);
+          changed = true;
+        }
+      }
+      return changed ? next : previous;
+    });
+  }, [pageCount, pageIndex]);
 
   const renderSelectionMenu = (activePageIndex?: number) => {
     if (!selectionMenuAnchor) return null;
