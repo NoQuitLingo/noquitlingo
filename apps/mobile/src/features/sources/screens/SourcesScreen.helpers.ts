@@ -12,6 +12,7 @@ export const BUILTIN_LOCAL_SOURCE_IDS = new Set([
   "builtin:reading:local",
   "builtin:visual-reading:local",
   "builtin:audiobook:local",
+  "builtin:pdf:local",
 ]);
 
 export const isBuiltinLocalSource = (source: LocalSourceLibrarySource) =>
@@ -36,6 +37,8 @@ export const formatModeLabel = (mode: string) => {
       return "Timeline";
     case "visual_reading":
       return "Visual Reading";
+    case "pdf":
+      return "PDF";
     default:
       return mode.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
   }
@@ -106,7 +109,7 @@ const formatFailedReadingIndexDetail = (item: SourceShelfItem) => {
 
 const formatUnsupportedReadingDetail = (item: SourceShelfItem) => {
   const sourceFormat = item.source_format?.trim().toUpperCase() ?? "";
-  if (sourceFormat === "PDF") return "PDF reading is not supported yet.";
+  if (sourceFormat === "PDF") return "PDF page rendering is not ready yet.";
   if (sourceFormat) return `${sourceFormat} reading is not supported yet.`;
   return "This local book format is not supported for Reading yet.";
 };
@@ -284,6 +287,6 @@ export const formatShelfItemTime = (
 
 export const getFallbackIcon = (sourceType?: string) => {
   if (sourceType === "audiobook") return Headphones;
-  if (sourceType === "visual-reading") return Images;
+  if (sourceType === "visual-reading" || sourceType === "pdf") return Images;
   return BookOpen;
 };

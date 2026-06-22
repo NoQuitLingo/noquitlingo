@@ -104,8 +104,13 @@ export const mapContentOcrResultToComicOverlay = (
 
 export const getComicSourceId = (itemId: string) => `comic:${itemId}:0`;
 
+export const getPdfSourceId = (itemId: string) => `pdf:${itemId}:0`;
+
 export const getComicReaderModeStorageKey = (itemId: string) =>
   `lumoralingo:comic-reader-mode:${itemId}`;
+
+export const getPdfReaderModeStorageKey = (itemId: string) =>
+  `lumoralingo:pdf-reader-mode:${itemId}`;
 
 export const getBoundedComicPageIndex = (index: number, pageCount: number) => {
   if (!Number.isFinite(pageCount) || pageCount <= 0) return 0;
@@ -359,6 +364,15 @@ export const buildComicProgressRequest = (
   pageIndex: number,
 ): ContentProgressRequest => ({
   source_type: "comic",
+  source_id: sourceId,
+  anchor: { kind: "page", index: getBoundedComicPageIndex(pageIndex, pageIndex + 1) },
+});
+
+export const buildPdfProgressRequest = (
+  sourceId: string,
+  pageIndex: number,
+): ContentProgressRequest => ({
+  source_type: "pdf",
   source_id: sourceId,
   anchor: { kind: "page", index: getBoundedComicPageIndex(pageIndex, pageIndex + 1) },
 });

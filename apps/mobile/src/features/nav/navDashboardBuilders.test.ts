@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("lucide-react-native", () => ({
   BookOpen: () => null,
+  FileText: () => null,
   Headphones: () => null,
   Play: () => null,
   Radio: () => null,
@@ -18,8 +19,10 @@ vi.mock("../../utils/navHelpers", () => ({
 import {
   buildCollectionSources,
   buildContinueItems,
+  buildMobileCollectionCounts,
   buildSourceSummaryPreviewSources,
   buildSourceModes,
+  shouldRefreshContinueForProgressSource,
   shouldShowSourceLoadingState,
 } from "./navDashboardBuilders";
 
@@ -27,6 +30,7 @@ const emptySourceInput = {
   downloads: [],
   podcastFeeds: [],
   comicCatalogItems: [],
+  pdfCatalogItems: [],
   epubCoverByItemId: {},
   epubCatalogMetaByItemId: {},
   epubDetails: {},
@@ -102,6 +106,49 @@ describe("mobile nav visual reading builders", () => {
     expect(sources.reading[0].coverImage).toContain("v=v1");
   });
 
+  it("moves PDF source summary previews from Reading into Visual Reading", () => {
+    const summary = {
+      collections: {
+        reading: {
+          count: 1,
+          previews: [
+            {
+              id: "pdf:design-patterns:0",
+              source_type: "pdf",
+              item_id: "design-patterns",
+              title: "Design Patterns",
+              subtitle: "Local PDF Library",
+              stat: "395 pages",
+              thumbnail_url: "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
+            },
+          ],
+        },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    } as any;
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      summary,
+    });
+
+    expect(sources.reading).toEqual([]);
+    expect(sources["visual-reading"][0]).toMatchObject({
+      id: "pdf:design-patterns:0",
+      sourceType: "pdf",
+      itemId: "design-patterns",
+      collectionId: "visual-reading",
+      title: "Design Patterns",
+      subtitle: "Local PDF Library",
+      stat: "395 pages",
+    });
+    expect(buildMobileCollectionCounts(summary)).toMatchObject({
+      reading: 0,
+      "visual-reading": 1,
+    });
+  });
+
   it("prefers structured podcast thumbnail artwork for library source cards", () => {
     const sources = buildCollectionSources({
       ...emptySourceInput,
@@ -152,6 +199,37 @@ describe("mobile nav visual reading builders", () => {
         summary: "Image-based stories and comics with saved page progress.",
         stat: "4 pages",
         coverImage: "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+      }),
+    ]);
+  });
+
+  it("builds Visual Reading source cards from PDF catalog items", () => {
+    const sources = buildCollectionSources({
+      ...emptySourceInput,
+      pdfCatalogItems: [
+        {
+          id: "pdf-id",
+          filename: "design-patterns.pdf",
+          title: "Design Patterns",
+          format: "pdf",
+          page_count: 12,
+          thumbnail_url: "/api/content/asset?source_id=pdf:pdf-id:0&path=pages/0",
+          metadata: {},
+        },
+      ],
+    });
+
+    expect(sources["visual-reading"]).toEqual([
+      expect.objectContaining({
+        id: "pdf:pdf-id",
+        sourceType: "pdf",
+        itemId: "pdf-id",
+        collectionId: "visual-reading",
+        title: "Design Patterns",
+        subtitle: "PDF document",
+        summary: "PDF pages with saved reading progress and OCR lookup.",
+        stat: "12 pages",
+        coverImage: "/api/content/asset?source_id=pdf:pdf-id:0&path=pages/0",
       }),
     ]);
   });
@@ -209,6 +287,46 @@ describe("mobile nav visual reading builders", () => {
       path: "/comic/comic-id",
       sourceCollectionId: "visual-reading",
       sourceId: "comic:comic-id",
+    });
+  });
+
+  it("refreshes Continue Learning for PDF progress events", () => {
+    expect(shouldRefreshContinueForProgressSource("epub")).toBe(true);
+    expect(shouldRefreshContinueForProgressSource("podcast")).toBe(true);
+    expect(shouldRefreshContinueForProgressSource("comic")).toBe(true);
+    expect(shouldRefreshContinueForProgressSource("pdf")).toBe(true);
+    expect(shouldRefreshContinueForProgressSource("audiobook")).toBe(false);
+  });
+
+  it("maps PDF continue records to PDF cards", () => {
+    const items = buildContinueItems({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      continueRecords: [
+        {
+          id: "pdf:design-patterns",
+          source_type: "pdf",
+          content_id: "design-patterns",
+          source_id: "pdf:design-patterns:0",
+          mode: "visual_reading",
+          title: "Design Patterns",
+          subtitle: "Resume PDF - Page 10/395",
+          cover_image_url: "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
+          progress_percent: 3,
+          native_progress_label: "Page 10/395",
+          path: "/pdf/design-patterns",
+          source_collection_id: "visual-reading",
+          source_card_id: "pdf:design-patterns:0",
+        },
+      ],
+    });
+
+    expect(items[0]).toMatchObject({
+      type: "PDF",
+      modeBadge: "PDF",
+      subtitle: "Page 10/395",
+      path: "/pdf/design-patterns",
+      sourceCollectionId: "visual-reading",
+      sourceId: "pdf:design-patterns:0",
     });
   });
 

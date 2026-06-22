@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiPost } from "../auth";
 
-export type SourceType = "reading" | "podcast" | "audiobook" | "visual-reading";
+export type SourceType = "reading" | "podcast" | "audiobook" | "visual-reading" | "pdf";
 export type ModeCapability = "native" | "derivable" | "unsupported";
 
 export interface SourceDiscoverItem {
@@ -96,7 +96,7 @@ export type SourceSummaryCollectionId =
 
 export interface SourceSummaryPreviewItem {
   id: string;
-  source_type: "epub" | "podcast" | "audiobook" | "comic";
+  source_type: "epub" | "podcast" | "audiobook" | "comic" | "pdf";
   item_id: string;
   title: string;
   subtitle?: string | null;

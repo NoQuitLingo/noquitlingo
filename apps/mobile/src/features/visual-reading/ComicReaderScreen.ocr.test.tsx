@@ -28,6 +28,10 @@ const comicReaderMocks = vi.hoisted(() => ({
   getComicProgress: vi.fn(),
   getComicOcrStatus: vi.fn(),
   scanComicOcrPage: vi.fn(),
+  getPdfBundle: vi.fn(),
+  getPdfProgress: vi.fn(),
+  getPdfOcrStatus: vi.fn(),
+  scanPdfOcrPage: vi.fn(),
   apiGet: vi.fn(),
   accessToken: "image-token",
   refreshAccessToken: vi.fn(),
@@ -133,6 +137,10 @@ vi.mock("./comicApi", () => ({
   getComicProgress: comicReaderMocks.getComicProgress,
   getComicOcrStatus: comicReaderMocks.getComicOcrStatus,
   scanComicOcrPage: comicReaderMocks.scanComicOcrPage,
+  getPdfBundle: comicReaderMocks.getPdfBundle,
+  getPdfProgress: comicReaderMocks.getPdfProgress,
+  getPdfOcrStatus: comicReaderMocks.getPdfOcrStatus,
+  scanPdfOcrPage: comicReaderMocks.scanPdfOcrPage,
 }));
 
 const comicBundle = {
@@ -240,6 +248,30 @@ describe("ComicReaderScreen OCR", () => {
     });
     comicReaderMocks.getComicOcrStatus.mockResolvedValue(readyOcrResponse);
     comicReaderMocks.scanComicOcrPage.mockResolvedValue(readyOcrResponse);
+    comicReaderMocks.getPdfBundle.mockResolvedValue({
+      ...comicBundle,
+      id: "pdf-one",
+      source_type: "pdf",
+      title: "PDF One",
+    });
+    comicReaderMocks.getPdfProgress.mockResolvedValue({
+      source_type: "pdf",
+      source_id: "pdf:pdf-one:0",
+      anchor: { kind: "page", index: 0 },
+      updated_at: "2026-06-10T00:00:00Z",
+    });
+    comicReaderMocks.getPdfOcrStatus.mockResolvedValue({
+      ...readyOcrResponse,
+      source_id: "pdf:pdf-one:0",
+      source_type: "pdf",
+      target: { kind: "page" as const, id: "0", index: 0 },
+    });
+    comicReaderMocks.scanPdfOcrPage.mockResolvedValue({
+      ...readyOcrResponse,
+      source_id: "pdf:pdf-one:0",
+      source_type: "pdf",
+      target: { kind: "page" as const, id: "0", index: 0 },
+    });
     comicReaderMocks.apiGet.mockImplementation(() => new Promise(() => undefined));
     comicReaderMocks.accessToken = "image-token";
   });
@@ -411,6 +443,47 @@ describe("ComicReaderScreen OCR", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
     });
+  });
+
+  it("uses backend page indexes when loading OCR status", async () => {
+    comicReaderMocks.getComicBundle.mockResolvedValueOnce({
+      ...comicBundle,
+      blocks: [
+        {
+          type: "image",
+          page_index: 10,
+          image_path: "pages/10",
+          image_width: 1200,
+          image_height: 1800,
+          alt: "Page 11",
+        },
+      ],
+    });
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(comicReaderMocks.getComicOcrStatus).toHaveBeenCalledWith(
+        "comic:book-one:0",
+        10,
+      );
+    });
+  });
+
+  it("uses PDF labels on the PDF reader controls", async () => {
+    const { PdfReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<PdfReaderScreen itemId="pdf-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Show PDF controls")).toBeTruthy();
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Show PDF controls"));
+    });
+    expect(screen.getByLabelText("Scan current PDF page with OCR")).toBeTruthy();
+    expect(screen.queryByLabelText("Show comic controls")).toBeNull();
   });
 
   it("does not enlarge OCR overlay regions below the mapped text box", async () => {

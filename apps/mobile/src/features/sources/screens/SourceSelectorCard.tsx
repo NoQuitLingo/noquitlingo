@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from "react-native";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
-import { BookOpen, Headphones, Images } from "lucide-react-native";
+import { BookOpen, FileText, Headphones, Images } from "lucide-react-native";
 
 import { colorTokens } from "../../../styles/tokens";
 import { styles } from "./SourcesScreen.styles";
@@ -21,11 +21,13 @@ const formatCompactCount = (count: number) => {
 const formatSourceTypeShortLabel = (source: LocalSourceLibrarySource) => {
   if (source.source_type === "reading") return "Books";
   if (source.source_type === "visual-reading") return "Comics";
+  if (source.source_type === "pdf") return "PDFs";
   return "Audio";
 };
 
 const getSourceIcon = (source: LocalSourceLibrarySource) => {
   if (source.source_type === "audiobook") return Headphones;
+  if (source.source_type === "pdf") return FileText;
   if (source.source_type === "visual-reading") return Images;
   return BookOpen;
 };
@@ -33,6 +35,7 @@ const getSourceIcon = (source: LocalSourceLibrarySource) => {
 const countAvailableModes = (source: LocalSourceLibrarySource | null) => {
   if (!source) return 0;
   if (source.source_type === "visual-reading" && source.items.length > 0) return 1;
+  if (source.source_type === "pdf" && source.items.length > 0) return 1;
   const modes = new Set<string>();
   for (const item of source.items) {
     for (const [mode, capability] of Object.entries(item.mode_capabilities ?? {})) {

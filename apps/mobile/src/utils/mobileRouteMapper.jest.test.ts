@@ -20,6 +20,15 @@ describe("mapBackendRouteToMobile under Jest", () => {
     );
   });
 
+  it("maps backend PDF routes to native mobile PDF routes", () => {
+    expect(mapBackendRouteToMobile("/pdf?source=library")).toBe(
+      "/(tabs)/sources?source=library",
+    );
+    expect(mapBackendRouteToMobile("/pdf/pdf%20id?from=continue")).toBe(
+      "/pdf/pdf%20id?from=continue",
+    );
+  });
+
   it("keeps unified player backend routes on native dynamic player routes", () => {
     expect(mapBackendRouteToMobile("/player/podcast/episode id")).toBe(
       "/player/podcast/episode%20id",

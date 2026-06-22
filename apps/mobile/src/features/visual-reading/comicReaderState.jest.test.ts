@@ -1,5 +1,6 @@
 import {
   buildComicProgressRequest,
+  buildPdfProgressRequest,
   formatComicPageLabel,
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
@@ -9,6 +10,8 @@ import {
   getComicProgressSaveDelay,
   getComicReaderModeStorageKey,
   getComicSourceId,
+  getPdfReaderModeStorageKey,
+  getPdfSourceId,
   getInitialComicReaderMode,
   shouldFlushComicProgress,
 } from "./comicReaderState";
@@ -20,6 +23,18 @@ describe("mobile comic reader state under Jest", () => {
       source_type: "comic",
       source_id: "comic:comic-id:0",
       anchor: { kind: "page", index: 12 },
+    });
+  });
+
+  it("uses the backend PDF source id and page progress contract", () => {
+    expect(getPdfSourceId("pdf-id")).toBe("pdf:pdf-id:0");
+    expect(getPdfReaderModeStorageKey("pdf-id")).toBe(
+      "lumoralingo:pdf-reader-mode:pdf-id",
+    );
+    expect(buildPdfProgressRequest("pdf:pdf-id:0", 5)).toEqual({
+      source_type: "pdf",
+      source_id: "pdf:pdf-id:0",
+      anchor: { kind: "page", index: 5 },
     });
   });
 

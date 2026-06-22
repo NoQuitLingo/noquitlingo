@@ -19,6 +19,9 @@ vi.mock("@lumoralingo/api", () => apiMocks);
 import {
   getComicOcrItemJob,
   getComicOcrStatus,
+  getPdfBundle,
+  getPdfOcrStatus,
+  getPdfProgress,
   refreshVisualReadingIndex,
   scanComicOcrPage,
   startComicOcrItemJob,
@@ -50,6 +53,31 @@ describe("mobile comic api", () => {
       "comic:book-one:0",
       { kind: "page", id: "7" },
       { signal: abortController.signal },
+    );
+  });
+
+  it("loads PDF bundles and progress through PDF source type contracts", async () => {
+    apiMocks.apiGet.mockResolvedValue({ source_type: "pdf" });
+    apiMocks.contentProgressApi.getProgress.mockResolvedValue({
+      anchor: { kind: "page", index: 2 },
+    });
+    apiMocks.contentOcrApi.getStatus.mockResolvedValue({ status: "ready" });
+
+    await getPdfBundle("pdf:book-one:0");
+    await getPdfProgress("pdf:book-one:0");
+    await getPdfOcrStatus("pdf:book-one:0", 4);
+
+    expect(apiMocks.apiGet).toHaveBeenCalledWith(
+      "/api/content/bundle?source_id=pdf%3Abook-one%3A0",
+    );
+    expect(apiMocks.contentProgressApi.getProgress).toHaveBeenCalledWith(
+      "pdf",
+      "pdf:book-one:0",
+    );
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledWith(
+      "pdf:book-one:0",
+      { kind: "page", id: "4" },
+      undefined,
     );
   });
 

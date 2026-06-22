@@ -104,12 +104,24 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     return withQuery(mobileRoutes.visualReadingLibrary(), params);
   }
 
+  if (pathname === "/pdf") {
+    return withQuery(mobileRoutes.tabSources(), params);
+  }
+
   if (pathname.startsWith("/comic/")) {
     const itemId = pathname.split("/").pop();
     if (itemId) {
       return withQuery(`/comic/${encodePathSegment(itemId)}`, params);
     }
     return withQuery(mobileRoutes.visualReadingLibrary(), params);
+  }
+
+  if (pathname.startsWith("/pdf/")) {
+    const itemId = pathname.split("/").pop();
+    if (itemId) {
+      return withQuery(`/pdf/${encodePathSegment(itemId)}`, params);
+    }
+    return withQuery(mobileRoutes.tabSources(), params);
   }
 
   if (pathname.startsWith("/podcast/feed/")) {

@@ -9,6 +9,7 @@ import {
 } from "@lumoralingo/api";
 import {
   BookOpen,
+  FileText,
   Headphones,
   Play,
   Radio,
@@ -36,6 +37,7 @@ export type BuildCollectionSourcesInput = {
   downloads: SourceDownloadItem[];
   podcastFeeds: PodcastFeed[];
   comicCatalogItems: ComicCatalogItem[];
+  pdfCatalogItems: ComicCatalogItem[];
   epubCoverByItemId: Record<string, string>;
   epubCatalogMetaByItemId: Record<
     string,
@@ -59,6 +61,7 @@ const COLLECTION_LABELS: Record<CollectionId, string> = {
 export function buildCollectionSources({
   assetUrlResolver,
   comicCatalogItems,
+  pdfCatalogItems,
   podcastFeeds,
 }: BuildCollectionSourcesInput): Record<CollectionId, SourceCard[]> {
   const podcastSources = podcastFeeds.map((feed, index) => ({
@@ -125,11 +128,55 @@ export function buildCollectionSources({
     })
     .filter((item): item is SourceCard => Boolean(item));
 
+  const pdfSources: SourceCard[] = pdfCatalogItems
+    .map((item, index): SourceCard | null => {
+      const itemId = safeTitle(item.id || item.filename, "");
+      if (!itemId) return null;
+
+      const pageCount = Number(item.page_count || 0);
+      const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+      const problemLabel =
+        typeof metadata.problem_label === "string" && metadata.problem_label.trim()
+          ? metadata.problem_label.trim()
+          : "Unreadable PDF";
+      const problemDetail =
+        typeof metadata.problem_detail === "string" && metadata.problem_detail.trim()
+          ? metadata.problem_detail.trim()
+          : undefined;
+      const problemText =
+        problemDetail || (typeof metadata.error === "string"
+          ? metadata.error
+          : undefined);
+      const isProblem = pageCount <= 0 || Boolean(problemText);
+
+      return {
+        id: `pdf:${itemId}`,
+        sourceType: "pdf" as const,
+        itemId,
+        collectionId: "visual-reading" as const,
+        title: safeTitle(item.title || item.filename, "Untitled PDF"),
+        subtitle: isProblem ? problemLabel : "PDF document",
+        summary: isProblem
+          ? problemText || "LumoraLingo found this PDF, but it has no readable pages."
+          : "PDF pages with saved reading progress and OCR lookup.",
+        stat: isProblem
+          ? problemLabel
+          : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`,
+        coverGlyph: titleGlyph(item.title || item.filename),
+        coverImage: assetUrlResolver(item.thumbnail_url) || undefined,
+        toneIndex: index + comicCatalogItems.length + 3,
+        isProblem,
+        problemTitle: isProblem ? problemLabel : undefined,
+        problemText,
+      };
+    })
+    .filter((item): item is SourceCard => Boolean(item));
+
   return {
     reading: [],
     podcast: podcastSources,
     audiobook: [],
-    "visual-reading": visualReadingSources,
+    "visual-reading": [...visualReadingSources, ...pdfSources],
   };
 }
 
@@ -151,19 +198,21 @@ export function buildSourceSummaryPreviewSources({
 
   for (const collectionId of Object.keys(result) as CollectionId[]) {
     const previews = summary.collections[collectionId]?.previews || [];
-    result[collectionId] = previews.map((item, index) => {
+    previews.forEach((item, index) => {
+      const targetCollectionId: CollectionId =
+        item.source_type === "pdf" ? "visual-reading" : collectionId;
       const isProblem = Boolean(item.is_problem);
-      return {
+      result[targetCollectionId].push({
         id: item.id,
         sourceType: item.source_type,
         itemId: item.item_id,
-        collectionId,
+        collectionId: targetCollectionId,
         title: safeTitle(item.title),
         subtitle: safeTitle(
           item.subtitle || undefined,
-          COLLECTION_LABELS[collectionId],
+          COLLECTION_LABELS[targetCollectionId],
         ),
-        summary: item.summary || COLLECTION_LABELS[collectionId],
+        summary: item.summary || COLLECTION_LABELS[targetCollectionId],
         stat: item.stat || "Ready",
         coverGlyph: titleGlyph(item.title),
         coverImage:
@@ -176,11 +225,31 @@ export function buildSourceSummaryPreviewSources({
               problemText: item.problem_detail || item.summary || undefined,
             }
           : {}),
-      };
+      });
     });
   }
 
   return result;
+}
+
+export function buildMobileCollectionCounts(
+  summary: SourceSummaryResponse | null | undefined,
+): Record<CollectionId, number> {
+  const counts: Record<CollectionId, number> = {
+    reading: summary?.collections?.reading?.count || 0,
+    podcast: summary?.collections?.podcast?.count || 0,
+    audiobook: summary?.collections?.audiobook?.count || 0,
+    "visual-reading": summary?.collections?.["visual-reading"]?.count || 0,
+  };
+  const pdfPreviewCount =
+    summary?.collections?.reading?.previews?.filter(
+      (item) => item.source_type === "pdf",
+    ).length || 0;
+  if (pdfPreviewCount > 0) {
+    counts.reading = Math.max(0, counts.reading - pdfPreviewCount);
+    counts["visual-reading"] += pdfPreviewCount;
+  }
+  return counts;
 }
 
 export function shouldShowSourceLoadingState({
@@ -204,6 +273,15 @@ export function shouldShowSourceLoadingState({
   );
 }
 
+export function shouldRefreshContinueForProgressSource(sourceType?: string | null) {
+  return (
+    sourceType === "epub" ||
+    sourceType === "podcast" ||
+    sourceType === "comic" ||
+    sourceType === "pdf"
+  );
+}
+
 export function buildContinueItems({
   assetUrlResolver,
   continueRecords,
@@ -217,6 +295,7 @@ export function buildContinueItems({
     else if (record.mode === "podcast_intensive") icon = Subtitles;
     else if (record.mode === "audiobook_timeline") icon = Subtitles;
     else if (record.mode === "audiobook_casual") icon = Headphones;
+    else if (record.source_type === "pdf") icon = FileText;
     else if (record.mode === "reading" || record.mode === "visual_reading") {
       icon = BookOpen;
     }
@@ -228,10 +307,14 @@ export function buildContinueItems({
           ? "Podcast"
           : record.source_type === "comic"
             ? "Visual Reading"
-            : "Audiobook";
+            : record.source_type === "pdf"
+              ? "PDF"
+              : "Audiobook";
 
     const defaultModeBadge =
-      record.mode === "sentence_study"
+      record.source_type === "pdf"
+        ? "PDF"
+        : record.mode === "sentence_study"
         ? "Sentence"
         : record.mode === "podcast_intensive"
           ? "Intensive"
@@ -372,6 +455,19 @@ export function buildSourceModes({
         description: "Open the native image-page reader and keep page progress synced.",
         path: `/comic/${encodeURIComponent(activeSource.itemId)}`,
         icon: BookOpen,
+      },
+    ];
+  }
+
+  if (activeSource.sourceType === "pdf") {
+    if (activeSource.isProblem) return [];
+    return [
+      {
+        id: "pdf-reader",
+        title: "PDF Reader",
+        description: "Open the native page reader and keep PDF page progress synced.",
+        path: `/pdf/${encodeURIComponent(activeSource.itemId)}`,
+        icon: FileText,
       },
     ];
   }

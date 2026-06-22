@@ -708,15 +708,22 @@ async def _build_audiobook_continue_item(
     }
 
 
-async def _build_comic_continue_items(
+async def _build_page_continue_items(
     db: AsyncSession,
     user_id: str,
+    *,
+    source_type: str,
+    id_prefix: str,
+    title_fallback: str,
+    subtitle_prefix: str,
+    path_prefix: str,
+    source_card_suffix: str = "",
 ) -> list[dict[str, Any]]:
     result = await db.execute(
         select(ContentProgress)
         .where(
             ContentProgress.user_id == user_id,
-            ContentProgress.source_type == "comic",
+            ContentProgress.source_type == source_type,
             ContentProgress.anchor_kind == "page",
         )
         .order_by(ContentProgress.updated_at.desc())
@@ -729,13 +736,13 @@ async def _build_comic_continue_items(
     unit_map = await _indexed_units_by_source_id(
         db,
         source_ids=[row.source_id for row in progress_rows if row.source_id],
-        source_type="comic",
+        source_type=source_type,
     )
 
     items: list[dict[str, Any]] = []
     for progress in progress_rows:
         parsed = parse_source_id(progress.source_id or "")
-        if not parsed or parsed.source_type != "comic":
+        if not parsed or parsed.source_type != source_type:
             continue
 
         unit_row = unit_map.get(progress.source_id)
@@ -759,25 +766,56 @@ async def _build_comic_continue_items(
 
         items.append(
             {
-                "id": f"comic:{parsed.item_id}",
-                "source_type": "comic",
+                "id": f"{id_prefix}:{parsed.item_id}",
+                "source_type": source_type,
                 "content_id": parsed.item_id,
                 "source_id": progress.source_id,
                 "mode": "visual_reading",
-                "title": source_item.title or f"Comic {parsed.item_id}",
-                "subtitle": f"Resume Visual Reading - {native_progress_label}",
+                "title": source_item.title or f"{title_fallback} {parsed.item_id}",
+                "subtitle": f"{subtitle_prefix} - {native_progress_label}",
                 "chapter_title": None,
                 "cover_image_url": source_item.cover_url,
                 "progress_percent": progress_percent,
                 "native_progress_label": native_progress_label,
                 "updated_at": _iso(progress.updated_at),
-                "path": f"/comic/{quote(parsed.item_id, safe='')}",
+                "path": f"/{path_prefix}/{quote(parsed.item_id, safe='')}",
                 "source_collection_id": "visual-reading",
-                "source_card_id": f"comic:{parsed.item_id}",
+                "source_card_id": f"{id_prefix}:{parsed.item_id}{source_card_suffix}",
             }
         )
 
     return items
+
+
+async def _build_comic_continue_items(
+    db: AsyncSession,
+    user_id: str,
+) -> list[dict[str, Any]]:
+    return await _build_page_continue_items(
+        db,
+        user_id,
+        source_type="comic",
+        id_prefix="comic",
+        title_fallback="Comic",
+        subtitle_prefix="Resume Visual Reading",
+        path_prefix="comic",
+    )
+
+
+async def _build_pdf_continue_items(
+    db: AsyncSession,
+    user_id: str,
+) -> list[dict[str, Any]]:
+    return await _build_page_continue_items(
+        db,
+        user_id,
+        source_type="pdf",
+        id_prefix="pdf",
+        title_fallback="PDF",
+        subtitle_prefix="Resume PDF",
+        path_prefix="pdf",
+        source_card_suffix=":0",
+    )
 
 
 async def build_continue_items(
@@ -795,6 +833,7 @@ async def build_continue_items(
         items.append(audiobook_item)
 
     items.extend(await _build_comic_continue_items(db=db, user_id=user_id))
+    items.extend(await _build_pdf_continue_items(db=db, user_id=user_id))
 
     return items
 

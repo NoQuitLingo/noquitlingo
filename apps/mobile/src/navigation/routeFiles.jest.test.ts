@@ -42,6 +42,12 @@ describe("mobile Expo route file contracts under Jest", () => {
       routeFile: "comic/[itemId].tsx",
     },
     {
+      name: "PDF reader",
+      route: mobileRoutes.pdfReader("pdf id"),
+      routePattern: /^\/pdf\/[^/]+$/,
+      routeFile: "pdf/[itemId].tsx",
+    },
+    {
       name: "podcast review session",
       route: "/review/podcast/44",
       routePattern: /^\/review\/podcast\/[^/]+$/,

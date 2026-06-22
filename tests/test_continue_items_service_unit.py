@@ -17,6 +17,7 @@ from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource
 from app.services.content.core import continue_items_service
 from app.services.content.core.continue_items_service import (
     _build_comic_continue_items,
+    _build_pdf_continue_items,
     _build_podcast_continue_item,
     sort_continue_items,
 )
@@ -1092,6 +1093,60 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
             "path": "/comic/comic-id",
             "source_collection_id": "visual-reading",
             "source_card_id": "comic:comic-id",
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
+    user_id = "pdf_continue_user"
+    source_id = "pdf:design-patterns:0"
+
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="builtin:reading:local",
+        source_type="reading",
+        item_id="design-patterns",
+        title="Design Patterns",
+        unit_source_id=source_id,
+        unit_source_type="pdf",
+        progress_unit="page",
+        progress_total=395,
+        cover_url="/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
+        detail_json={"source_format": "pdf", "page_count": 395},
+    )
+
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="pdf",
+            source_id=source_id,
+            anchor_kind="page",
+            anchor_index=9,
+            updated_at=datetime(2026, 5, 5, 10, 30, tzinfo=UTC),
+        )
+    )
+    await db_session.commit()
+
+    items = await _build_pdf_continue_items(db_session, user_id)
+
+    assert items == [
+        {
+            "id": "pdf:design-patterns",
+            "source_type": "pdf",
+            "content_id": "design-patterns",
+            "source_id": source_id,
+            "mode": "visual_reading",
+            "title": "Design Patterns",
+            "subtitle": "Resume PDF - Page 10/395",
+            "chapter_title": None,
+            "cover_image_url": "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
+            "progress_percent": 3,
+            "native_progress_label": "Page 10/395",
+            "updated_at": "2026-05-05T10:30:00",
+            "path": "/pdf/design-patterns",
+            "source_collection_id": "visual-reading",
+            "source_card_id": "pdf:design-patterns:0",
         }
     ]
 

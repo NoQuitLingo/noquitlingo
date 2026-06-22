@@ -12,7 +12,7 @@ import type { CollectionId } from "./navTypes";
 
 type ContinueApiItem = {
   id: string;
-  source_type: "epub" | "podcast" | "audiobook" | "comic";
+  source_type: "epub" | "podcast" | "audiobook" | "comic" | "pdf";
   content_id: string;
   source_id?: string;
   mode:
@@ -78,6 +78,7 @@ export type MobileNavSourceData = {
     }
   >;
   comicCatalogItems: ComicCatalogItem[];
+  pdfCatalogItems: ComicCatalogItem[];
   sourceSummary: SourceSummaryResponse | null;
 };
 
@@ -108,6 +109,7 @@ const emptyMobileNavSourceData = (): MobileNavSourceData => ({
   epubCoverByItemId: {},
   epubCatalogMetaByItemId: {},
   comicCatalogItems: [],
+  pdfCatalogItems: [],
   sourceSummary: null,
 });
 
@@ -172,13 +174,17 @@ export async function fetchMobileNavCollectionSourceData(
   collectionId: CollectionId,
 ): Promise<MobileNavSourceData> {
   if (collectionId === "visual-reading") {
-    const comicCatalogResp = (await apiGet(
-      "/api/content/catalog/comic",
-    )) as ComicCatalogResponse;
+    const [comicCatalogResp, pdfCatalogResp] = await Promise.all([
+      apiGet("/api/content/catalog/comic").catch(() => ({ items: [] })),
+      apiGet("/api/content/catalog/pdf").catch(() => ({ items: [] })),
+    ]) as [ComicCatalogResponse, ComicCatalogResponse];
     return {
       ...emptyMobileNavSourceData(),
       comicCatalogItems: Array.isArray(comicCatalogResp?.items)
         ? comicCatalogResp.items
+        : [],
+      pdfCatalogItems: Array.isArray(pdfCatalogResp?.items)
+        ? pdfCatalogResp.items
         : [],
     };
   }

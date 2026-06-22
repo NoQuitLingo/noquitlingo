@@ -198,19 +198,64 @@ describe("mobile nav query keys", () => {
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
-  it("fetches only comic catalog for Visual Reading collection data", async () => {
+  it("fetches comic and PDF catalog data for Visual Reading collection data", async () => {
     apiMocks.apiGet.mockImplementation((path: string) => {
       if (path === "/api/content/catalog/comic") {
         return Promise.resolve({ items: [{ id: "comic-id" }] });
+      }
+      if (path === "/api/content/catalog/pdf") {
+        return Promise.resolve({ items: [{ id: "pdf-id" }] });
       }
       return Promise.reject(new Error(`Unexpected path ${path}`));
     });
 
     await expect(
       navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
-    ).resolves.toMatchObject({ comicCatalogItems: [{ id: "comic-id" }] });
+    ).resolves.toMatchObject({
+      comicCatalogItems: [{ id: "comic-id" }],
+      pdfCatalogItems: [{ id: "pdf-id" }],
+    });
 
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
-    expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
+    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/comic");
+    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/pdf");
+  });
+
+  it("keeps Visual Reading comics visible when the PDF catalog fails", async () => {
+    apiMocks.apiGet.mockImplementation((path: string) => {
+      if (path === "/api/content/catalog/comic") {
+        return Promise.resolve({ items: [{ id: "comic-id" }] });
+      }
+      if (path === "/api/content/catalog/pdf") {
+        return Promise.reject(new Error("pdf catalog unavailable"));
+      }
+      return Promise.reject(new Error(`Unexpected path ${path}`));
+    });
+
+    await expect(
+      navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
+    ).resolves.toMatchObject({
+      comicCatalogItems: [{ id: "comic-id" }],
+      pdfCatalogItems: [],
+    });
+  });
+
+  it("keeps Visual Reading PDFs visible when the comic catalog fails", async () => {
+    apiMocks.apiGet.mockImplementation((path: string) => {
+      if (path === "/api/content/catalog/comic") {
+        return Promise.reject(new Error("comic catalog unavailable"));
+      }
+      if (path === "/api/content/catalog/pdf") {
+        return Promise.resolve({ items: [{ id: "pdf-id" }] });
+      }
+      return Promise.reject(new Error(`Unexpected path ${path}`));
+    });
+
+    await expect(
+      navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
+    ).resolves.toMatchObject({
+      comicCatalogItems: [],
+      pdfCatalogItems: [{ id: "pdf-id" }],
+    });
   });
 });

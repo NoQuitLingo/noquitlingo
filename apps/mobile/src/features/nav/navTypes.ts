@@ -9,11 +9,11 @@ import {
 
 export type DashboardView = "home" | "collection" | "source";
 export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
-export type SourceType = "epub" | "podcast" | "audiobook" | "comic";
+export type SourceType = "epub" | "podcast" | "audiobook" | "comic" | "pdf";
 
 export type ContinueApiItem = {
   id: string;
-  source_type: "epub" | "podcast" | "audiobook" | "comic";
+  source_type: "epub" | "podcast" | "audiobook" | "comic" | "pdf";
   content_id: string;
   source_id?: string;
   mode:
@@ -70,7 +70,7 @@ export type ComicCatalogItem = {
 };
 
 export type ComicCatalogResponse = {
-  source_type?: "comic";
+  source_type?: "comic" | "pdf";
   items?: ComicCatalogItem[];
 };
 

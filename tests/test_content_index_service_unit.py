@@ -84,3 +84,41 @@ async def test_manual_reading_refresh_runs_shallow_scan_before_background_index(
         "status": "scheduled",
         "refreshed_source_items": 3,
     }
+
+
+@pytest.mark.asyncio
+async def test_manual_pdf_refresh_uses_pdf_scope_with_reading_shelf_refresh(monkeypatch):
+    events = []
+
+    async def fake_refresh_reading_shelf_metadata():
+        events.append("shallow-refresh")
+        return 2
+
+    class FakeCoordinator:
+        async def trigger(self, scope, *, reason):
+            events.append(("trigger", scope, reason))
+
+    monkeypatch.setattr(
+        content_index_service,
+        "refresh_reading_shelf_metadata",
+        fake_refresh_reading_shelf_metadata,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        content_index_service,
+        "content_index_coordinator",
+        FakeCoordinator(),
+    )
+
+    result = await content_index_service.refresh_content_index(
+        scope="pdf",
+        wait=False,
+        reason="manual",
+    )
+
+    assert events == ["shallow-refresh", ("trigger", "reading", "manual")]
+    assert result["scopes"] == ["pdf"]
+    assert result["results"]["pdf"] == {
+        "status": "scheduled",
+        "refreshed_source_items": 2,
+    }

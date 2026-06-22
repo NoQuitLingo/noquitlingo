@@ -88,8 +88,10 @@ import {
 import {
   buildCollectionSources,
   buildContinueItems,
+  buildMobileCollectionCounts,
   buildSourceSummaryPreviewSources,
   buildSourceModes,
+  shouldRefreshContinueForProgressSource,
   shouldShowSourceLoadingState,
 } from "../navDashboardBuilders";
 import {
@@ -747,11 +749,7 @@ export default function NavScreen() {
       if (!accountCacheScopeKey) return undefined;
 
       return subscribeContentProgressChanged((event) => {
-        if (
-          event.sourceType !== "epub" &&
-          event.sourceType !== "podcast" &&
-          event.sourceType !== "comic"
-        ) {
+        if (!shouldRefreshContinueForProgressSource(event.sourceType)) {
           return;
         }
         void refetchContinue();
@@ -846,6 +844,7 @@ export default function NavScreen() {
   const continueRecords = continueQuery.data ?? [];
   const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
   const comicCatalogItems = sourcesQuery.data?.comicCatalogItems ?? [];
+  const pdfCatalogItems = sourcesQuery.data?.pdfCatalogItems ?? [];
   const epubCoverByItemId = sourcesQuery.data?.epubCoverByItemId ?? {};
   const epubCatalogMetaByItemId =
     sourcesQuery.data?.epubCatalogMetaByItemId ?? {};
@@ -861,6 +860,7 @@ export default function NavScreen() {
       epubCatalogMetaByItemId,
       epubCoverByItemId,
       epubDetails,
+      pdfCatalogItems,
       podcastFeeds,
     });
 
@@ -885,6 +885,7 @@ export default function NavScreen() {
     epubCatalogMetaByItemId,
     epubCoverByItemId,
     epubDetails,
+    pdfCatalogItems,
     podcastFeeds,
   ]);
 
@@ -900,11 +901,7 @@ export default function NavScreen() {
   );
 
   const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
-    const counts = {} as Record<CollectionId, number>;
-    for (const id of Object.keys(COLLECTION_META) as CollectionId[]) {
-      counts[id] = sourceSummary?.collections?.[id]?.count || 0;
-    }
-    return counts;
+    return buildMobileCollectionCounts(sourceSummary);
   }, [sourceSummary]);
 
   const collections = useMemo(

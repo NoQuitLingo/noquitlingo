@@ -56,12 +56,18 @@ import {
   getComicBundle,
   getComicOcrStatus,
   getComicProgress,
+  getPdfBundle,
+  getPdfOcrStatus,
+  getPdfProgress,
   scanComicOcrPage,
+  scanPdfOcrPage,
   type ComicBundle,
   type ContentOcrResponse,
+  type ContentProgressResponse,
 } from "./comicApi";
 import {
   buildComicProgressRequest,
+  buildPdfProgressRequest,
   formatComicPageLabel,
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
@@ -72,6 +78,8 @@ import {
   getComicProgressSaveDelay,
   getComicReaderModeStorageKey,
   getComicSourceId,
+  getPdfReaderModeStorageKey,
+  getPdfSourceId,
   getInitialComicReaderMode,
   isComicOcrGeometryInteractive,
   mapContentOcrResultToComicOverlay,
@@ -92,6 +100,35 @@ const SCROLL_IMAGE_LOAD_BEFORE = 6;
 const SCROLL_IMAGE_LOAD_AFTER = 28;
 const SCROLL_IMAGE_RETAIN_BEFORE = 10;
 const SCROLL_IMAGE_RETAIN_AFTER = 44;
+
+type VisualPageReaderKind = "comic" | "pdf";
+
+type VisualPageReaderConfig = {
+  contentId: string;
+  sourceType: VisualPageReaderKind;
+  sourceId: string;
+  readerModeStorageKey: string;
+  fallbackTitle: string;
+  loadingLabel: string;
+  openErrorTitle: string;
+  openErrorFallback: string;
+  unreadableTitle: string;
+  unreadableDescription: string;
+  pageTypeLabel: string;
+  libraryFallbackPath: string;
+  libraryFallbackLabel: string;
+  screenName: string;
+  analyticsModule: string;
+  analyticsOpenEvent: string;
+  analyticsCompleteEvent: string;
+  analyticsImageFailureEvent: string;
+  analyticsOcrScanEvent: string;
+  getBundle: (sourceId: string) => Promise<ComicBundle>;
+  getProgress: (sourceId: string) => Promise<ContentProgressResponse>;
+  getOcrStatus: typeof getComicOcrStatus;
+  scanOcrPage: typeof scanComicOcrPage;
+  buildProgressRequest: typeof buildComicProgressRequest;
+};
 
 const ICON_PRIMARY = colorTokens.text.primary;
 const ICON_MUTED = colorTokens.text.secondary;
@@ -370,6 +407,14 @@ const getOcrControlLabel = ({
   return "OCR Scan";
 };
 
+const getPageProtocolIndex = (
+  page: ComicPage | null | undefined,
+  fallbackIndex: number,
+) =>
+  typeof page?.index === "number" && Number.isFinite(page.index)
+    ? page.index
+    : fallbackIndex;
+
 function ComicOcrTextPanel({
   region,
   studyWordSet = new Set<string>(),
@@ -608,7 +653,7 @@ function ScrollComicPage({
   );
 }
 
-export default function ComicReaderScreen({ itemId }: { itemId: string }) {
+function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: viewportWidth, height: viewportHeight } =
@@ -617,11 +662,8 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     accessToken: imageAuthToken,
     refreshAccessToken: refreshImageAuthToken,
   } = useComicImageAuthToken();
-  const sourceId = useMemo(() => getComicSourceId(itemId), [itemId]);
-  const readerModeStorageKey = useMemo(
-    () => getComicReaderModeStorageKey(itemId),
-    [itemId],
-  );
+  const sourceId = config.sourceId;
+  const readerModeStorageKey = config.readerModeStorageKey;
   const {
     selectedWord,
     inspectorData,
@@ -896,7 +938,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     );
     try {
       await contentProgressApi.postActivity({
-        source_type: "comic",
+        source_type: config.sourceType,
         source_id: sourceId,
         mode: "reading",
         local_date: getLocalDateString(),
@@ -905,7 +947,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     } catch {
       pendingActivityMsRef.current += seconds * 1000;
     }
-  }, [sourceId]);
+  }, [config.sourceType, sourceId]);
 
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current) => {
@@ -934,7 +976,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       progressSaveInFlightRef.current = true;
       try {
         const response = await contentProgressApi.putProgress(
-          buildComicProgressRequest(sourceId, pageIndex),
+          config.buildProgressRequest(sourceId, pageIndex),
         );
         if (
           !completedTrackedRef.current &&
@@ -943,18 +985,18 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         ) {
           completedTrackedRef.current = true;
           trackEvent({
-            event_name: "visual_reading_complete_comic",
-            module: "visual_reading",
-            action: "complete_comic",
-            source_type: "comic",
-            content_id: itemId,
+            event_name: config.analyticsCompleteEvent,
+            module: config.analyticsModule,
+            action: "complete_item",
+            source_type: config.sourceType,
+            content_id: config.contentId,
             attributes: { page_count: pageCountRef.current },
           });
         }
         setSaveWarningCount(0);
         notifyContentProgressChanged({
-          sourceType: "comic",
-          contentId: itemId,
+          sourceType: config.sourceType,
+          contentId: config.contentId,
           sourceId,
           status: "progress",
           origin: "mobile",
@@ -966,7 +1008,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         progressSaveInFlightRef.current = false;
       }
     },
-    [itemId, sourceId],
+    [config, sourceId],
   );
 
   const scheduleProgressSave = useCallback(
@@ -988,15 +1030,15 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       if (imageFailureTrackedRef.current.has(pageIndex)) return;
       imageFailureTrackedRef.current.add(pageIndex);
       trackEvent({
-        event_name: "visual_reading_page_image_load_failure",
-        module: "visual_reading",
+        event_name: config.analyticsImageFailureEvent,
+        module: config.analyticsModule,
         action: "page_image_load_failure",
-        source_type: "comic",
-        content_id: itemId,
+        source_type: config.sourceType,
+        content_id: config.contentId,
         attributes: { page_index: pageIndex },
       });
     },
-    [itemId],
+    [config],
   );
 
   const setOcrPageLoading = useCallback(
@@ -1028,7 +1070,8 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       if (ocrResponses[pageIndex] || ocrLoadingPages.has(pageIndex)) return;
       setOcrPageLoading(pageIndex, true);
       try {
-        const response = await getComicOcrStatus(sourceId, pageIndex);
+        const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
+        const response = await config.getOcrStatus(sourceId, pageProtocolIndex);
         setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
       } catch {
         setOcrResponses((previous) => ({
@@ -1045,22 +1088,23 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         setOcrPageLoading(pageIndex, false);
       }
     },
-    [ocrLoadingPages, ocrResponses, setOcrPageLoading, sourceId],
+    [config, ocrLoadingPages, ocrResponses, pages, setOcrPageLoading, sourceId],
   );
 
   const scanCurrentComicOcrPage = useCallback(async () => {
     const pageIndex = currentPageRef.current;
+    const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
     setActiveOcrRegion(null);
     setOcrPageScanning(pageIndex, true);
     try {
-      const response = await scanComicOcrPage(sourceId, pageIndex);
+      const response = await config.scanOcrPage(sourceId, pageProtocolIndex);
       setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
       trackEvent({
-        event_name: "visual_reading_scan_comic_ocr_page",
-        module: "visual_reading",
-        action: "scan_comic_ocr_page",
-        source_type: "comic",
-        content_id: itemId,
+        event_name: config.analyticsOcrScanEvent,
+        module: config.analyticsModule,
+        action: "scan_ocr_page",
+        source_type: config.sourceType,
+        content_id: config.contentId,
         attributes: { page_index: pageIndex, status: response.status },
       });
     } catch (err) {
@@ -1078,7 +1122,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     } finally {
       setOcrPageScanning(pageIndex, false);
     }
-  }, [itemId, setOcrPageScanning, sourceId]);
+  }, [config, pages, setOcrPageScanning, sourceId]);
 
   const handleComicOcrControlPress = useCallback(() => {
     if (isCurrentOcrScanning || isCurrentOcrLoading) return;
@@ -1111,11 +1155,11 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         normalizeComicOcrDisplayText(activeOcrRegion.text) ||
         activeOcrRegion.text;
       handleWordClick(token, contextText, token, {
-        sourceType: "comic",
+        sourceType: config.sourceType,
         sourceId,
       });
     },
-    [activeOcrRegion, handleWordClick, sourceId],
+    [activeOcrRegion, config.sourceType, handleWordClick, sourceId],
   );
 
   const playDictionaryAudio = useCallback(async (text: string) => {
@@ -1399,8 +1443,8 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       try {
         const [bundlePayload, progressPayload, persistedMode] =
           await Promise.all([
-            getComicBundle(sourceId),
-            getComicProgress(sourceId).catch(() => null),
+            config.getBundle(sourceId),
+            config.getProgress(sourceId).catch(() => null),
             AsyncStorage.getItem(readerModeStorageKey).catch(() => null),
           ]);
         if (cancelled) return;
@@ -1441,17 +1485,17 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         }
         progressHydratedRef.current = true;
         trackEvent({
-          event_name: "visual_reading_open_comic",
-          module: "visual_reading",
-          action: "open_comic",
-          source_type: "comic",
-          content_id: itemId,
+          event_name: config.analyticsOpenEvent,
+          module: config.analyticsModule,
+          action: "open_item",
+          source_type: config.sourceType,
+          content_id: config.contentId,
           attributes: { restored_page_index: startIndex },
         });
       } catch (err) {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : "Comic could not be opened",
+            err instanceof Error ? err.message : config.openErrorFallback,
           );
         }
       } finally {
@@ -1462,11 +1506,11 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [closeInspector, itemId, readerModeStorageKey, sourceId]);
+  }, [closeInspector, config, readerModeStorageKey, sourceId]);
 
   useEffect(() => {
-    trackScreenView("visual_reading_reader", { source_id: sourceId });
-  }, [sourceId]);
+    trackScreenView(config.screenName, { source_id: sourceId });
+  }, [config.screenName, sourceId]);
 
   useEffect(() => {
     activityTimerRef.current = setInterval(() => {
@@ -1631,7 +1675,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
           >
             <View style={{ width: pageContentWidth, height: fitWidthHeight }}>
               <Pressable
-                accessibilityLabel="Show comic controls"
+                accessibilityLabel={`Show ${config.pageTypeLabel} controls`}
                 onPress={toggleControlsFromBlankArea}
                 style={styles.readerTapLayer}
               />
@@ -1669,7 +1713,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     return (
       <View style={{ width: pageContentWidth, height: fitPageHeight }}>
         <Pressable
-          accessibilityLabel="Show comic controls"
+          accessibilityLabel={`Show ${config.pageTypeLabel} controls`}
           onPress={toggleControlsFromBlankArea}
           style={styles.readerTapLayer}
         />
@@ -1731,7 +1775,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
               className="text-text-primary text-sm font-bold"
               numberOfLines={1}
             >
-              {bundle?.title || "Visual Reading"}
+              {bundle?.title || config.fallbackTitle}
             </Text>
             <Text className="text-text-muted text-[11px] font-semibold uppercase">
               {loading ? "Loading" : pageLabel}
@@ -1771,13 +1815,13 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
                 style={styles.pagePlaceholder}
               />
               <Text className="text-text-muted mt-4 text-xs">
-                Loading comic...
+                {config.loadingLabel}
               </Text>
             </View>
           ) : error ? (
             <View className="flex-1 items-center justify-center px-6">
               <Text className="text-text-primary text-lg font-bold">
-                Comic could not be opened
+                {config.openErrorTitle}
               </Text>
               <Text className="text-text-muted mt-2 text-center text-sm leading-6">
                 {error}
@@ -1785,22 +1829,21 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
               <TouchableOpacity
                 className="mt-5 rounded-full bg-action-primary-bg px-4 py-2"
                 onPress={() =>
-                  router.replace(mobileRoutes.visualReadingLibrary() as never)
+                  router.replace(config.libraryFallbackPath as never)
                 }
               >
                 <Text className="text-text-inverse text-sm font-semibold">
-                  Back to Visual Reading
+                  {config.libraryFallbackLabel}
                 </Text>
               </TouchableOpacity>
             </View>
           ) : pageCount === 0 || !currentPageData ? (
             <View className="flex-1 items-center justify-center px-6">
               <Text className="text-text-primary text-lg font-bold">
-                Unreadable archive
+                {config.unreadableTitle}
               </Text>
               <Text className="text-text-muted mt-2 text-center text-sm leading-6">
-                LumoraLingo found this comic, but it does not contain readable
-                image pages.
+                {config.unreadableDescription}
               </Text>
             </View>
           ) : readerMode === "scroll" ? (
@@ -1932,7 +1975,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
                     />
                   </View>
                   <TouchableOpacity
-                    accessibilityLabel="Scan current comic page with OCR"
+                    accessibilityLabel={`Scan current ${config.pageTypeLabel} page with OCR`}
                     className="mb-2 flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-2"
                     style={nativeWindFallbacks.borderDefault}
                     disabled={isCurrentOcrLoading || isCurrentOcrScanning}
@@ -1997,8 +2040,81 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         onAddToReview={() => {}}
         onPlayAudio={playDictionaryAudio}
         currentSentenceContext={currentSentenceContext}
-        lookupSourceMeta={{ sourceType: "comic", sourceId }}
+        lookupSourceMeta={{ sourceType: config.sourceType, sourceId }}
       />
     </View>
   );
+}
+
+const getVisualPageReaderConfig = (
+  itemId: string,
+  kind: VisualPageReaderKind,
+): VisualPageReaderConfig => {
+  if (kind === "pdf") {
+    return {
+      contentId: itemId,
+      sourceType: "pdf",
+      sourceId: getPdfSourceId(itemId),
+      readerModeStorageKey: getPdfReaderModeStorageKey(itemId),
+      fallbackTitle: "PDF",
+      loadingLabel: "Loading PDF...",
+      openErrorTitle: "PDF could not be opened",
+      openErrorFallback: "PDF could not be opened",
+      unreadableTitle: "Unreadable PDF",
+      unreadableDescription:
+        "LumoraLingo found this PDF, but it does not contain readable page images.",
+      pageTypeLabel: "PDF",
+      libraryFallbackPath: mobileRoutes.tabSources(),
+      libraryFallbackLabel: "Back to Sources",
+      screenName: "pdf_reader",
+      analyticsModule: "pdf",
+      analyticsOpenEvent: "pdf_open_document",
+      analyticsCompleteEvent: "pdf_complete_document",
+      analyticsImageFailureEvent: "pdf_page_image_load_failure",
+      analyticsOcrScanEvent: "pdf_scan_ocr_page",
+      getBundle: getPdfBundle,
+      getProgress: getPdfProgress,
+      getOcrStatus: getPdfOcrStatus,
+      scanOcrPage: scanPdfOcrPage,
+      buildProgressRequest: buildPdfProgressRequest,
+    };
+  }
+
+  return {
+    contentId: itemId,
+    sourceType: "comic",
+    sourceId: getComicSourceId(itemId),
+    readerModeStorageKey: getComicReaderModeStorageKey(itemId),
+    fallbackTitle: "Visual Reading",
+    loadingLabel: "Loading comic...",
+    openErrorTitle: "Comic could not be opened",
+    openErrorFallback: "Comic could not be opened",
+    unreadableTitle: "Unreadable archive",
+    unreadableDescription:
+      "LumoraLingo found this comic, but it does not contain readable image pages.",
+    pageTypeLabel: "comic",
+    libraryFallbackPath: mobileRoutes.visualReadingLibrary(),
+    libraryFallbackLabel: "Back to Visual Reading",
+    screenName: "visual_reading_reader",
+    analyticsModule: "visual_reading",
+    analyticsOpenEvent: "visual_reading_open_comic",
+    analyticsCompleteEvent: "visual_reading_complete_comic",
+    analyticsImageFailureEvent: "visual_reading_page_image_load_failure",
+    analyticsOcrScanEvent: "visual_reading_scan_comic_ocr_page",
+    getBundle: getComicBundle,
+    getProgress: getComicProgress,
+    getOcrStatus: getComicOcrStatus,
+    scanOcrPage: scanComicOcrPage,
+    buildProgressRequest: buildComicProgressRequest,
+  };
+};
+
+export function PdfReaderScreen({ itemId }: { itemId: string }) {
+  const config = useMemo(() => getVisualPageReaderConfig(itemId, "pdf"), [itemId]);
+  return <VisualPageReaderScreen config={config} />;
+}
+
+export default function ComicReaderScreen({ itemId }: { itemId: string }) {
+  const config = useMemo(() => getVisualPageReaderConfig(itemId, "comic"), [itemId]);
+  return <VisualPageReaderScreen config={config} />;
 }

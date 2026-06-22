@@ -50,7 +50,7 @@ export interface ComicPageRef {
 
 export interface ComicBundle {
   id: string;
-  source_type: "comic";
+  source_type: "comic" | "pdf";
   title: string;
   blocks?: ComicPageBlock[];
   metadata?: {
@@ -65,6 +65,7 @@ export type {
   ContentOcrResponse,
   ContentOcrResult,
   ContentOcrRegion,
+  ContentProgressResponse,
 };
 
 export interface ComicCatalogItemWithProgress extends ComicCatalogItem {
@@ -86,8 +87,13 @@ export const getComicBundle = async (sourceId: string) =>
     `/api/content/bundle?source_id=${encodeURIComponent(sourceId)}`,
   ) as Promise<ComicBundle>;
 
+export const getPdfBundle = getComicBundle;
+
 export const getComicProgress = (sourceId: string) =>
   contentProgressApi.getProgress("comic", sourceId);
+
+export const getPdfProgress = (sourceId: string) =>
+  contentProgressApi.getProgress("pdf", sourceId);
 
 export const getComicOcrStatus = (
   sourceId: string,
@@ -100,6 +106,8 @@ export const getComicOcrStatus = (
     options,
   );
 
+export const getPdfOcrStatus = getComicOcrStatus;
+
 export const scanComicOcrPage = (
   sourceId: string,
   pageIndex: number,
@@ -111,6 +119,8 @@ export const scanComicOcrPage = (
     options,
     { force: true },
   );
+
+export const scanPdfOcrPage = scanComicOcrPage;
 
 export const startComicOcrItemJob = (sourceId: string) =>
   contentOcrApi.startItemJob(sourceId, { force: true });

@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import func, select
@@ -35,13 +36,16 @@ SOURCE_SUMMARY_CACHE_STALE_SECONDS = 15 * 60
 SOURCE_SUMMARY_INDEX_SCOPES = {
     "reading": ("reading",),
     "audiobook": ("audiobook",),
-    "visual-reading": ("visual-reading",),
+    "visual-reading": ("visual-reading", "reading"),
 }
 LOCAL_SOURCE_IDS = (
     "builtin:reading:local",
+    "builtin:pdf:local",
     "builtin:visual-reading:local",
     "builtin:audiobook:local",
 )
+BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
+BUILTIN_PDF_SOURCE_ID = "builtin:pdf:local"
 
 
 def _empty_collections() -> dict[str, SourceCollectionSummary]:
@@ -109,6 +113,8 @@ async def _source_item_counts_by_source_db_id(
 async def _source_item_folder_counts_by_source_db_id(
     db: AsyncSession,
     source_db_ids: list[int],
+    *,
+    library_kind: str | None = None,
 ) -> dict[int, dict[str, int]]:
     if not source_db_ids:
         return {}
@@ -120,6 +126,8 @@ async def _source_item_folder_counts_by_source_db_id(
     )
     grouped: dict[int, dict[str, int]] = {}
     for source_db_id, detail_raw in result.all():
+        if not _source_item_matches_library_kind(detail_raw, library_kind):
+            continue
         detail = detail_raw if isinstance(detail_raw, dict) else {}
         folder_key = detail.get("library_folder_key")
         if not isinstance(folder_key, str) or not folder_key.strip():
@@ -139,6 +147,25 @@ def _source_items_ordered_stmt(source_db_id: int):
     )
 
 
+def _is_pdf_source_item_detail(detail_raw: Any) -> bool:
+    detail = detail_raw if isinstance(detail_raw, dict) else {}
+    return _safe_title(detail.get("source_format"), "").lower() == "pdf"
+
+
+def _source_item_matches_library_kind(
+    detail_raw: Any,
+    library_kind: str | None,
+) -> bool:
+    if library_kind is None:
+        return True
+    is_pdf = _is_pdf_source_item_detail(detail_raw)
+    if library_kind == "pdf":
+        return is_pdf
+    if library_kind == "reading":
+        return not is_pdf
+    return True
+
+
 async def _source_item_page(
     db: AsyncSession,
     *,
@@ -146,6 +173,7 @@ async def _source_item_page(
     collection: LocalSourceLibraryCollection | None,
     items_limit: int | None,
     items_offset: int,
+    library_kind: str | None = None,
 ) -> tuple[list[SourceItem], int]:
     offset = max(items_offset, 0)
     if collection is not None:
@@ -160,6 +188,7 @@ async def _source_item_page(
             item_id
             for item_id, detail_raw in rows.all()
             if _local_source_detail_matches_collection(detail_raw, rules)
+            and _source_item_matches_library_kind(detail_raw, library_kind)
         ]
         total = len(matching_ids)
         page_ids = matching_ids[offset:] if items_limit is None else matching_ids[offset : offset + items_limit]
@@ -172,6 +201,17 @@ async def _source_item_page(
             ).scalars().all()
         }
         return [items_by_id[item_id] for item_id in page_ids if item_id in items_by_id], total
+
+    if library_kind is not None:
+        rows = list((await db.execute(_source_items_ordered_stmt(source_db_id))).scalars().all())
+        matching_items = [
+            item
+            for item in rows
+            if _source_item_matches_library_kind(item.detail_json, library_kind)
+        ]
+        total = len(matching_items)
+        page_items = matching_items[offset:] if items_limit is None else matching_items[offset : offset + items_limit]
+        return page_items, total
 
     count_result = await db.execute(
         select(func.count(SourceItem.id))
@@ -195,6 +235,8 @@ async def _active_sources_by_collection(
         for source_type in target_collections
         if source_type in {"reading", "audiobook", "visual-reading"}
     ]
+    if "visual-reading" in target_collections and "reading" not in source_types:
+        source_types.append("reading")
     if not source_types:
         return []
     result = await db.execute(
@@ -228,7 +270,11 @@ async def get_local_source_library(
         source
         for source in result.scalars().all()
         if source_subscription_service._is_builtin_local_source(source)
-        and (source_id is None or source.source_id == source_id)
+        and (
+            source_id is None
+            or source.source_id == source_id
+            or (source_id == BUILTIN_PDF_SOURCE_ID and source.source_id == BUILTIN_READING_SOURCE_ID)
+        )
     ]
     source_db_ids = [source.id for source in sources]
     folder_count_groups = await _source_item_folder_counts_by_source_db_id(db, source_db_ids)
@@ -236,103 +282,141 @@ async def get_local_source_library(
     order = {source_id: index for index, source_id in enumerate(LOCAL_SOURCE_IDS)}
     response_sources: list[LocalSourceLibrarySource] = []
     for source in sorted(sources, key=lambda item: order.get(item.source_id, 999)):
-        folder_counts = folder_count_groups.get(source.id, {})
-        library_collections = (
-            await library_collection_service.ensure_source_library_collections(
-                db,
-                user_id=user_id,
-                source=source,
-                items=[],
-                folder_counts=folder_counts,
-                schedule_generation=schedule_collection_generation,
-            )
-        )
-        library_items: list[LocalSourceLibraryItem] = []
         offset = max(items_offset, 0)
         if items_limit is None:
             limit = None
         else:
             limit = max(items_limit, 0)
-        active_collection = _find_local_source_collection(library_collections, collection_key)
-        if collection_key and active_collection is None:
-            paged_source_items = []
-            total_visible_items = 0
-        elif limit == 0:
-            paged_source_items = []
-            total_visible_items = (
-                active_collection.item_count
-                if active_collection is not None
-                else await _source_item_count(db, source.id)
-            )
-        else:
-            paged_source_items, total_visible_items = await _source_item_page(
-                db,
-                source_db_id=source.id,
-                collection=active_collection,
-                items_limit=limit,
-                items_offset=offset,
-            )
-        for item in paged_source_items:
-            detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-            published_at = detail.get("published_at") if isinstance(detail.get("published_at"), str) else None
-            library_items.append(
-                LocalSourceLibraryItem(
-                    item_db_id=item.id,
-                    item_id=item.item_id,
-                    title=_safe_title(item.title, "Untitled"),
-                    item_type=item.item_type,
-                    cover_url=build_payload_cover_url(item),
-                    cover=build_shelf_cover_resource(item, include_cover=True),
-                    summary=item.summary,
-                    mode_capabilities=_local_library_mode_capabilities(
-                        item.capabilities_json
+        response_variants = (
+            [
+                (
+                    BUILTIN_READING_SOURCE_ID,
+                    "reading",
+                    _safe_title(source.title, "Local Source"),
+                    source.summary,
+                    "reading",
+                ),
+                (BUILTIN_PDF_SOURCE_ID, "pdf", "PDF Library", "Local PDFs", "pdf"),
+            ]
+            if source.source_id == BUILTIN_READING_SOURCE_ID
+            else [
+                (
+                    source.source_id,
+                    source.source_type,
+                    _safe_title(source.title, "Local Source"),
+                    source.summary,
+                    None,
+                )
+            ]
+        )
+
+        for response_source_id, response_source_type, title, summary, library_kind in response_variants:
+            if source_id is not None and response_source_id != source_id:
+                continue
+            if library_kind is None:
+                folder_counts = folder_count_groups.get(source.id, {})
+            else:
+                filtered_groups = await _source_item_folder_counts_by_source_db_id(
+                    db,
+                    [source.id],
+                    library_kind=library_kind,
+                )
+                folder_counts = filtered_groups.get(source.id, {})
+            library_collections = (
+                await library_collection_service.ensure_source_library_collections(
+                    db,
+                    user_id=user_id,
+                    source=(
+                        source
+                        if response_source_id == source.source_id
+                        else SimpleNamespace(id=source.id, source_id=response_source_id)
                     ),
-                    resources=(
-                        dict(item.resources_json)
-                        if isinstance(item.resources_json, dict)
-                        else {}
-                    ),
-                    library_folder=_library_folder_metadata(detail),
-                    index_status=(
-                        detail.get("index_status")
-                        if isinstance(detail.get("index_status"), str)
+                    items=[],
+                    folder_counts=folder_counts,
+                    schedule_generation=(
+                        schedule_collection_generation
+                        if response_source_id == source.source_id
                         else None
                     ),
-                    index_error=(
-                        detail.get("index_error")
-                        if isinstance(detail.get("index_error"), str)
-                        else None
-                    ),
-                    indexed_units=(
-                        detail.get("indexed_units")
-                        if isinstance(detail.get("indexed_units"), int)
-                        else None
-                    ),
-                    source_format=(
-                        detail.get("source_format")
-                        if isinstance(detail.get("source_format"), str)
-                        else None
-                    ),
-                    published_at=published_at,
-                    updated_at=item.updated_at,
                 )
             )
-        response_sources.append(
-            LocalSourceLibrarySource(
-                source_db_id=source.id,
-                source_id=source.source_id,
-                source_type=source.source_type,
-                title=_safe_title(source.title, "Local Source"),
-                summary=source.summary,
-                cover_url=source.cover_url,
-                library_collections=library_collections,
-                items=library_items,
-                item_count=total_visible_items,
-                items_limit=limit,
-                items_offset=offset,
-                has_more_items=(offset + len(paged_source_items)) < total_visible_items,
+            active_collection = _find_local_source_collection(library_collections, collection_key)
+            library_items: list[LocalSourceLibraryItem] = []
+            if collection_key and active_collection is None:
+                paged_source_items = []
+                total_visible_items = 0
+            else:
+                paged_source_items, total_visible_items = await _source_item_page(
+                    db,
+                    source_db_id=source.id,
+                    collection=active_collection,
+                    items_limit=limit,
+                    items_offset=offset,
+                    library_kind=library_kind,
+                )
+            for item in paged_source_items:
+                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                published_at = detail.get("published_at") if isinstance(detail.get("published_at"), str) else None
+                library_items.append(
+                    LocalSourceLibraryItem(
+                        item_db_id=item.id,
+                        item_id=item.item_id,
+                        title=_safe_title(item.title, "Untitled"),
+                        item_type=item.item_type,
+                        cover_url=build_payload_cover_url(item),
+                        cover=build_shelf_cover_resource(item, include_cover=True),
+                        summary=item.summary,
+                        mode_capabilities=_local_library_mode_capabilities(
+                            item.capabilities_json
+                        ),
+                        resources=(
+                            dict(item.resources_json)
+                            if isinstance(item.resources_json, dict)
+                            else {}
+                        ),
+                        library_folder=_library_folder_metadata(detail),
+                        index_status=(
+                            detail.get("index_status")
+                            if isinstance(detail.get("index_status"), str)
+                            else None
+                        ),
+                        index_error=(
+                            detail.get("index_error")
+                            if isinstance(detail.get("index_error"), str)
+                            else None
+                        ),
+                        indexed_units=(
+                            detail.get("indexed_units")
+                            if isinstance(detail.get("indexed_units"), int)
+                            else None
+                        ),
+                        source_format=(
+                            detail.get("source_format")
+                            if isinstance(detail.get("source_format"), str)
+                            else None
+                        ),
+                        published_at=published_at,
+                        updated_at=item.updated_at,
+                    )
+                )
+            if total_visible_items <= 0 and response_source_id == BUILTIN_PDF_SOURCE_ID:
+                continue
+            response_sources.append(
+                LocalSourceLibrarySource(
+                    source_db_id=source.id,
+                    source_id=response_source_id,
+                    source_type=response_source_type,
+                    title=title,
+                    summary=summary,
+                    cover_url=source.cover_url,
+                    library_collections=library_collections,
+                    items=library_items,
+                    item_count=total_visible_items,
+                    items_limit=limit,
+                    items_offset=offset,
+                    has_more_items=(offset + len(paged_source_items)) < total_visible_items,
+                )
             )
-        )
 
     return LocalSourceLibraryResponse(sources=response_sources)
 
@@ -619,16 +703,20 @@ async def _build_content_source_summary(
                 problem = _failed_reading_item_problem(detail) or {}
                 source_format = _safe_title(detail.get("source_format"), "").lower()
                 is_pdf = source_format == "pdf"
+                target_collection = "visual-reading" if is_pdf else "reading"
+                if target_collection not in target_collections:
+                    continue
                 page_count = detail.get("page_count")
                 seen_reading_item_ids.add(item.item_id)
-                collections["reading"].count += 1
-                if _preview_limit(collections["reading"].previews, preview_limit):
+                collection_summary = collections[target_collection]
+                collection_summary.count += 1
+                if _preview_limit(collection_summary.previews, preview_limit):
                     cover, repaired = await ensure_remote_reading_cover_resource(
                         item,
                         source,
                     )
                     cover_repaired = cover_repaired or repaired
-                    collections["reading"].previews.append(
+                    collection_summary.previews.append(
                         SourceCollectionPreviewItem(
                             id=f"pdf:{item.item_id}:0" if is_pdf else f"epub:{item.item_id}",
                             source_type="pdf" if is_pdf else "epub",

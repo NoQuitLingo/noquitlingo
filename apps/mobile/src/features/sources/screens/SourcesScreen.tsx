@@ -97,6 +97,7 @@ const getModeDescription = (mode: string) => {
     return "Study this book through sentence-level practice.";
   if (mode === "visual_reading")
     return "Open the visual reader with saved page progress.";
+  if (mode === "pdf") return "Open the PDF reader with saved page progress.";
   if (mode === "audiobook_casual")
     return "Listen casually from the audiobook player.";
   if (mode === "audiobook_timeline")
@@ -107,13 +108,14 @@ const getModeDescription = (mode: string) => {
 const getModeIcon = (mode: string) => {
   if (mode === "sentence_study") return Target;
   if (mode.startsWith("audiobook")) return Headphones;
-  if (mode === "visual_reading") return Images;
+  if (mode === "visual_reading" || mode === "pdf") return Images;
   return BookOpen;
 };
 
 const formatSourceTypeLabel = (sourceType?: SourceType) => {
   if (sourceType === "audiobook") return "Audio";
   if (sourceType === "visual-reading") return "Comics";
+  if (sourceType === "pdf") return "PDFs";
   return "Books";
 };
 
@@ -586,8 +588,11 @@ export function SourcesScreen({
   );
   const [loadingMoreShelf, setLoadingMoreShelf] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [readingIndexRefreshPollUntil, setReadingIndexRefreshPollUntil] =
+  const [indexRefreshPollUntil, setIndexRefreshPollUntil] =
     useState<number | null>(null);
+  const [indexRefreshPollScope, setIndexRefreshPollScope] = useState<
+    "reading" | "pdf"
+  >("reading");
   const [message, setMessage] = useState<string | null>(null);
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
   const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<string | null>(
@@ -815,6 +820,21 @@ export function SourcesScreen({
       ),
     [sources],
   );
+  const hasPendingPdfIndexes = useMemo(
+    () =>
+      sources.some(
+        (source) =>
+          source.source_type === "pdf" &&
+          source.items.some((item) => isReadingIndexPending(item)),
+      ),
+    [sources],
+  );
+  const hasPendingIndexesForPollScope =
+    indexRefreshPollScope === "reading"
+      ? hasPendingReadingIndexes
+      : indexRefreshPollScope === "pdf"
+        ? hasPendingPdfIndexes
+        : false;
 
   const selectedItem = useMemo(
     () =>
@@ -860,26 +880,36 @@ export function SourcesScreen({
   }, [activeLibraryCollectionKey, libraryCollectionOptions]);
 
   useEffect(() => {
-    if (!hasPendingReadingIndexes && readingIndexRefreshPollUntil == null) {
+    if (!hasPendingIndexesForPollScope && indexRefreshPollUntil == null) {
       return;
     }
 
     let cancelled = false;
     const pollReadingIndex = async () => {
+      let status: string | null = null;
+      let rerunRequested = false;
       try {
-        await sourcesApi.getContentIndexStatus({ scope: "reading" });
+        const response = await sourcesApi.getContentIndexStatus({
+          scope: indexRefreshPollScope,
+        });
+        status = typeof response?.status === "string" ? response.status : null;
+        rerunRequested = Boolean(response?.rerun_requested);
       } catch {
         // Keep the shelf refresh loop lightweight even if status polling fails.
       }
       if (cancelled) return;
       await loadData("silent");
       if (cancelled) return;
+      if (status === "running" || rerunRequested) {
+        setIndexRefreshPollUntil(Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS);
+        return;
+      }
       if (
-        readingIndexRefreshPollUntil != null &&
-        Date.now() >= readingIndexRefreshPollUntil &&
-        !hasPendingReadingIndexes
+        indexRefreshPollUntil != null &&
+        Date.now() >= indexRefreshPollUntil &&
+        !hasPendingIndexesForPollScope
       ) {
-        setReadingIndexRefreshPollUntil(null);
+        setIndexRefreshPollUntil(null);
       }
     };
 
@@ -891,7 +921,7 @@ export function SourcesScreen({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [hasPendingReadingIndexes, loadData, readingIndexRefreshPollUntil]);
+  }, [hasPendingIndexesForPollScope, indexRefreshPollScope, indexRefreshPollUntil, loadData]);
 
   const handleSelectSource = useCallback((sourceId: string) => {
     shelfScrollOffsetRef.current = 0;
@@ -977,8 +1007,10 @@ export function SourcesScreen({
     setRefreshing(true);
     setMessage(null);
     try {
-      await sourcesApi.refreshContentIndex({ scope: "reading", wait: false });
-      setReadingIndexRefreshPollUntil(
+      const refreshScope = activeSource?.source_type === "pdf" ? "pdf" : "reading";
+      await sourcesApi.refreshContentIndex({ scope: refreshScope, wait: false });
+      setIndexRefreshPollScope(refreshScope);
+      setIndexRefreshPollUntil(
         Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS,
       );
       await loadData("refresh");
@@ -989,17 +1021,22 @@ export function SourcesScreen({
     } finally {
       setRefreshing(false);
     }
-  }, [loadData]);
+  }, [activeSource?.source_type, loadData]);
 
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
-      if (activeSource?.source_type === "visual-reading") {
-        const targetPath = `/comic/${encodeURIComponent(item.item_id)}`;
+      const isPdfItem =
+        activeSource?.source_type === "pdf" ||
+        item.source_format?.trim().toLowerCase() === "pdf";
+      if (activeSource?.source_type === "visual-reading" || isPdfItem) {
+        const targetPath = isPdfItem
+          ? `/pdf/${encodeURIComponent(item.item_id)}`
+          : `/comic/${encodeURIComponent(item.item_id)}`;
         trackEvent({
           event_name: "sources_open_item",
           module: "sources",
           action: "open_item",
-          source_type: "visual_reading",
+          source_type: isPdfItem ? "pdf" : "visual_reading",
           content_id: item.item_id,
           attributes: { target_path: targetPath },
         });

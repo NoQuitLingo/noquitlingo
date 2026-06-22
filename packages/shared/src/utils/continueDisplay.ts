@@ -29,7 +29,10 @@ export const getContinueDisplayText = (record: ContinueDisplayRecord) => {
       ? payloadChapterTitle || getEpubContinueChapterDisplay(record.subtitle)
       : null;
 
-  if (record.source_type === "comic" && nativeProgressLabel) {
+  if (
+    (record.source_type === "comic" || record.source_type === "pdf") &&
+    nativeProgressLabel
+  ) {
     return { title: sourceTitle, subtitle: nativeProgressLabel };
   }
 

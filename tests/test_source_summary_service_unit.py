@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from PIL import Image
+from sqlalchemy import select
 
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
@@ -15,6 +16,7 @@ from app.models.orm import (
     ContentSource,
     DownloadRecord,
     SourceItem,
+    UserLibraryCollection,
 )
 from app.services.content.reading import remote_reading_cover_cache_service
 from app.services.content.subscription import source_summary_service
@@ -222,8 +224,8 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     assert first.collections["visual-reading"].count == 1
     assert second.collections["visual-reading"].count == 2
     assert swr.get_calls == [
-        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
-        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
+        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:1,reading:0:preview:3:collection:visual-reading",
+        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:2,reading:0:preview:3:collection:visual-reading",
     ]
 
 
@@ -309,7 +311,7 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_marks_local_pdf_preview_as_pdf(db_session):
+async def test_content_source_summary_counts_local_pdf_as_visual_reading(db_session):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -341,15 +343,26 @@ async def test_content_source_summary_marks_local_pdf_preview_as_pdf(db_session)
         db_session,
         user_id="u1",
         preview_limit=10,
-        collection="reading",
     )
 
-    preview = response.collections["reading"].previews[0]
+    assert response.collections["reading"].count == 0
+    assert response.collections["reading"].previews == []
+    assert response.collections["visual-reading"].count == 1
+    preview = response.collections["visual-reading"].previews[0]
     assert preview.id == "pdf:local-pdf-id:0"
     assert preview.source_type == "pdf"
     assert preview.item_id == "local-pdf-id"
     assert preview.title == "Local PDF"
     assert preview.stat == "12 pages"
+
+    visual_only = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="visual-reading",
+    )
+    assert visual_only.collections["visual-reading"].count == 1
+    assert visual_only.collections["visual-reading"].previews[0].source_type == "pdf"
 
 
 @pytest.mark.asyncio
@@ -384,10 +397,10 @@ async def test_content_source_summary_uses_pdf_index_failure_wording(db_session)
         db_session,
         user_id="u1",
         preview_limit=10,
-        collection="reading",
+        collection="visual-reading",
     )
 
-    preview = response.collections["reading"].previews[0]
+    preview = response.collections["visual-reading"].previews[0]
     assert preview.source_type == "pdf"
     assert preview.problem_label == "PDF indexing failed"
     assert preview.problem_detail == "PDF indexing failed. Refresh the shelf to retry."
@@ -743,6 +756,85 @@ async def test_local_source_library_returns_only_builtin_local_sources(db_sessio
         "reading": "native",
         "sentence_study": "native",
     }
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_splits_local_pdfs_into_pdf_shelf(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        summary="Local books",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="local-epub",
+                title="Local EPUB",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+                detail_json={"source_format": "epub", "library_folder_key": "Shared"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="local-pdf",
+                title="Local PDF",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+                detail_json={
+                    "source_format": "pdf",
+                    "page_count": 12,
+                    "library_folder_key": "Shared",
+                },
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+    )
+
+    assert [source.source_id for source in response.sources] == [
+        "builtin:reading:local",
+        "builtin:pdf:local",
+    ]
+    reading_source, pdf_source = response.sources
+    assert reading_source.source_type == "reading"
+    assert reading_source.item_count == 1
+    assert [item.item_id for item in reading_source.items] == ["local-epub"]
+    assert [collection.item_count for collection in reading_source.library_collections] == [1]
+    assert pdf_source.source_type == "pdf"
+    assert pdf_source.title == "PDF Library"
+    assert pdf_source.item_count == 1
+    assert [item.item_id for item in pdf_source.items] == ["local-pdf"]
+    assert [collection.item_count for collection in pdf_source.library_collections] == [1]
+    collection_source_ids = [
+        source_id
+        for source_id in (
+            await db_session.execute(select(UserLibraryCollection.source_id))
+        ).scalars().all()
+    ]
+    assert sorted(collection_source_ids) == [
+        "builtin:pdf:local",
+        "builtin:reading:local",
+    ]
+
+    pdf_only = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:pdf:local",
+    )
+    assert [source.source_id for source in pdf_only.sources] == ["builtin:pdf:local"]
+    assert [item.item_id for item in pdf_only.sources[0].items] == ["local-pdf"]
 
 
 @pytest.mark.asyncio

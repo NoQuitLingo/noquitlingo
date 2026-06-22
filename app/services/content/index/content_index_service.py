@@ -25,6 +25,7 @@ from app.services.content.reading.reading_content_indexer import (
 logger = logging.getLogger(__name__)
 
 CONTENT_INDEX_SCOPES = ("reading", "visual-reading", "audiobook")
+CONTENT_INDEX_PUBLIC_SCOPES = ("reading", "pdf", "visual-reading", "audiobook")
 
 
 async def _run_indexer_in_new_session(scope: str, generation: int) -> dict[str, Any]:
@@ -63,7 +64,7 @@ def expand_content_index_scope(scope: str) -> list[str]:
     normalized = (scope or "all").strip().lower()
     if normalized == "all":
         return list(CONTENT_INDEX_SCOPES)
-    if normalized not in CONTENT_INDEX_SCOPES:
+    if normalized not in CONTENT_INDEX_PUBLIC_SCOPES:
         raise ValueError(f"Unsupported content index scope: {scope}")
     return [normalized]
 
@@ -88,16 +89,17 @@ async def refresh_content_index(
     scopes = expand_content_index_scope(scope)
     results: dict[str, Any] = {}
     for selected_scope in scopes:
+        coordinator_scope = "reading" if selected_scope == "pdf" else selected_scope
         refreshed_source_items: int | None = None
-        if selected_scope == "reading":
+        if selected_scope == "reading" or selected_scope == "pdf":
             refreshed_source_items = await refresh_reading_shelf_metadata()
         if wait:
             results[selected_scope] = await content_index_coordinator.run_now(
-                selected_scope,
+                coordinator_scope,
                 reason=reason,
             )
         else:
-            await content_index_coordinator.trigger(selected_scope, reason=reason)
+            await content_index_coordinator.trigger(coordinator_scope, reason=reason)
             results[selected_scope] = {"status": "scheduled"}
         if refreshed_source_items is not None:
             results[selected_scope]["refreshed_source_items"] = refreshed_source_items
@@ -112,14 +114,15 @@ async def refresh_content_index(
 
 async def get_content_index_status(*, scope: str = "reading") -> dict[str, Any]:
     selected_scope = (scope or "reading").strip().lower()
-    if selected_scope not in CONTENT_INDEX_SCOPES:
+    if selected_scope not in CONTENT_INDEX_PUBLIC_SCOPES:
         raise ValueError(f"Unsupported content index scope: {scope}")
+    state_scope = "reading" if selected_scope == "pdf" else selected_scope
 
     async with AsyncSessionLocal() as db:
         state = await db.scalar(
-            select(ContentIndexState).where(ContentIndexState.scope == selected_scope)
+            select(ContentIndexState).where(ContentIndexState.scope == state_scope)
         )
-    runtime_running = content_index_coordinator.is_running(selected_scope)
+    runtime_running = content_index_coordinator.is_running(state_scope)
 
     return _content_index_status_payload(
         selected_scope,
