@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { ChevronLeft, ChevronRight, Loader2, Maximize2, SlidersHorizontal, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Maximize2, ScanText, SlidersHorizontal, ZoomIn, ZoomOut } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "@lumoralingo/shared";
 
@@ -959,22 +959,22 @@ export default function PdfReaderView() {
               <div
                 role="group"
                 aria-label="PDF reader tools"
-                className="absolute right-0 top-full z-40 mt-2 flex max-w-[calc(100vw-1rem)] flex-wrap items-center justify-end gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:max-w-none sm:flex-nowrap"
+                className="absolute right-0 top-full z-40 mt-2 grid w-56 grid-cols-3 gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:flex sm:w-auto sm:max-w-none sm:grid-cols-none sm:items-center sm:justify-end"
               >
                 <div
                   role="group"
                   aria-label="PDF reader mode"
-                  className="flex items-center gap-1"
+                  className="col-span-2 grid grid-cols-2 overflow-hidden rounded border border-border-default bg-border-default sm:col-span-1 sm:flex sm:items-center"
                 >
                   <button
                     type="button"
                     aria-label="Page mode"
                     aria-pressed={readerMode === "page"}
                     onClick={() => selectReaderMode("page")}
-                    className={`rounded px-2 py-1 ${
+                    className={`px-2 py-1 ${
                       readerMode === "page"
                         ? "bg-action-primary-bg text-text-inverse"
-                        : "text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                        : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                     }`}
                   >
                     Page
@@ -984,62 +984,69 @@ export default function PdfReaderView() {
                     aria-label="Scroll mode"
                     aria-pressed={readerMode === "scroll"}
                     onClick={() => selectReaderMode("scroll")}
-                    className={`rounded px-2 py-1 ${
+                    className={`px-2 py-1 ${
                       readerMode === "scroll"
                         ? "bg-action-primary-bg text-text-inverse"
-                        : "text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                        : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                     }`}
                   >
                     Scroll
                   </button>
                 </div>
-                <div className="h-5 w-px bg-border-default" aria-hidden="true" />
+                <div className="hidden h-5 w-px bg-border-default sm:block" aria-hidden="true" />
                 <button
                   type="button"
                   aria-label="Scan page text"
                   disabled={!currentPage || ocrStatus === "checking" || ocrStatus === "scanning"}
                   onClick={() => void scanCurrentPage()}
-                  className="inline-flex h-8 items-center rounded px-2 text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded border border-border-default bg-surface-canvas px-2 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
                 >
-                  {ocrStatus === "scanning" ? "Scanning" : "OCR"}
+                  {ocrStatus === "scanning" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ScanText className="h-3.5 w-3.5" />
+                  )}
+                  <span>{ocrStatus === "scanning" ? "Scanning" : "Scan"}</span>
                 </button>
-                <div className="h-5 w-px bg-border-default" aria-hidden="true" />
-                <button
-                  type="button"
-                  aria-label="Zoom out"
-                  onClick={() => {
-                    setZoomMode("manual");
-                    setZoom((value) => Math.max(0.75, value - 0.1));
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                >
-                  <ZoomOut className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Zoom in"
-                  onClick={() => {
-                    setZoomMode("manual");
-                    setZoom((value) => Math.min(PDF_MAX_ZOOM, value + 0.1));
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                >
-                  <ZoomIn className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Fit width"
-                  onClick={() => {
-                    setZoomMode("fit");
-                    setZoom(fitZoom ?? 1);
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                >
-                  <Maximize2 className="h-4 w-4" />
-                </button>
-                <span className="min-w-10 px-1 text-center text-xs font-semibold text-text-muted">
-                  {Math.round(zoom * 100)}%
-                </span>
+                <div className="hidden h-5 w-px bg-border-default sm:block" aria-hidden="true" />
+                <div className="col-span-3 grid grid-cols-4 items-center gap-1 sm:col-span-1 sm:flex sm:grid-cols-none">
+                  <button
+                    type="button"
+                    aria-label="Zoom out"
+                    onClick={() => {
+                      setZoomMode("manual");
+                      setZoom((value) => Math.max(0.75, value - 0.1));
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                  >
+                    <ZoomOut className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Zoom in"
+                    onClick={() => {
+                      setZoomMode("manual");
+                      setZoom((value) => Math.min(PDF_MAX_ZOOM, value + 0.1));
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                  >
+                    <ZoomIn className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Fit width"
+                    onClick={() => {
+                      setZoomMode("fit");
+                      setZoom(fitZoom ?? 1);
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                  >
+                    <Maximize2 className="h-4 w-4" />
+                  </button>
+                  <span className="inline-flex h-8 min-w-10 items-center justify-center rounded bg-surface-canvas px-1 text-center text-xs font-semibold text-text-muted sm:bg-transparent">
+                    {Math.round(zoom * 100)}%
+                  </span>
+                </div>
               </div>
             ) : null}
           </div>
