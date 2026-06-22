@@ -37,6 +37,25 @@ const mockRangeRect = (rect: Partial<DOMRect>) => {
   });
 };
 
+const mockRangeRects = (rects: Array<Partial<DOMRect>>) => {
+  const fullRects = rects.map((rect) => ({
+    left: 30,
+    top: 20,
+    right: 130,
+    bottom: 36,
+    width: 100,
+    height: 16,
+    x: 30,
+    y: 20,
+    toJSON: () => ({}),
+    ...rect,
+  })) as DOMRect[];
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value: vi.fn(() => fullRects as unknown as DOMRectList),
+  });
+};
+
 const getClassText = (element: Element | null | undefined) => {
   const className: unknown = element ? (element as { className: unknown }).className : "";
   if (typeof className === "string") return className;
@@ -349,6 +368,44 @@ describe("PdfJsPage", () => {
 
     expect(onTextSelection).toHaveBeenCalledWith(
       expect.objectContaining({ text: "byte pair encoding", context: "byte pair encoding" }),
+    );
+  });
+
+  it("merges adjacent PDF text selection fragments on the same visual line", async () => {
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "pos embeddings is usually", width: 180, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onTextSelection = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const textLayerText = await screen.findByText("pos embeddings is usually");
+    mockRangeRects([
+      { left: 30, top: 20, width: 100, height: 16 },
+      { left: 145, top: 22, width: 7, height: 13 },
+      { left: 145, top: 20, width: 7, height: 16 },
+      { left: 150, top: 18, width: 60, height: 18 },
+    ]);
+    selectText(textLayerText.firstChild!, 0, "pos embeddings is usually".length);
+    fireEvent.mouseUp(textLayerText);
+
+    expect(onTextSelection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rects: [expect.objectContaining({ left: 30, top: 18, width: 180, height: 18 })],
+      }),
     );
   });
 

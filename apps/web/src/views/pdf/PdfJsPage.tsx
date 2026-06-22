@@ -42,6 +42,8 @@ type OverlayRect = {
   highlighted: boolean;
 };
 
+type PdfSelectionRect = { left: number; top: number; width: number; height: number };
+
 export type PdfHighlightColor = "yellow" | "green" | "blue" | "pink" | "purple";
 
 export type PdfTextSelection = {
@@ -147,12 +149,69 @@ const enableTextNodePointerEvents = (textLayer: HTMLElement) => {
   });
 };
 
+const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
+  const lines: Array<{ top: number; bottom: number; rects: PdfSelectionRect[] }> = [];
+
+  rects
+    .slice()
+    .sort((a, b) => a.top - b.top || a.left - b.left)
+    .forEach((rect) => {
+      const rectBottom = rect.top + rect.height;
+      const line = lines.find((candidate) => {
+        const lineHeight = candidate.bottom - candidate.top;
+        const overlap = Math.min(rectBottom, candidate.bottom) - Math.max(rect.top, candidate.top);
+        const centerDistance = Math.abs(rect.top + rect.height / 2 - (candidate.top + lineHeight / 2));
+        return overlap >= Math.min(rect.height, lineHeight) * 0.5 || centerDistance <= Math.max(rect.height, lineHeight) * 0.5;
+      });
+
+      if (line) {
+        line.top = Math.min(line.top, rect.top);
+        line.bottom = Math.max(line.bottom, rectBottom);
+        line.rects.push(rect);
+      } else {
+        lines.push({ top: rect.top, bottom: rectBottom, rects: [rect] });
+      }
+    });
+
+  return lines
+    .flatMap((line) => {
+      const merged: PdfSelectionRect[] = [];
+      line.rects
+        .slice()
+        .sort((a, b) => a.left - b.left || a.top - b.top)
+        .forEach((rect) => {
+          const previous = merged[merged.length - 1];
+          if (!previous) {
+            merged.push({ ...rect });
+            return;
+          }
+
+          const previousRight = previous.left + previous.width;
+          const gap = rect.left - previousRight;
+          const mergeGap = Math.max(24, Math.max(previous.height, rect.height) * 1.5);
+          if (gap <= mergeGap) {
+            const right = Math.max(previousRight, rect.left + rect.width);
+            const top = Math.min(previous.top, rect.top);
+            const bottom = Math.max(previous.top + previous.height, rect.top + rect.height);
+            previous.left = Math.min(previous.left, rect.left);
+            previous.top = top;
+            previous.width = right - previous.left;
+            previous.height = bottom - top;
+          } else {
+            merged.push({ ...rect });
+          }
+        });
+      return merged;
+    })
+    .sort((a, b) => a.top - b.top || a.left - b.left);
+};
+
 const getSelectionRects = (selection: Selection, pageElement: HTMLElement) => {
   if (!selection.rangeCount) return [];
   const range = selection.getRangeAt(0);
   if (typeof range.getClientRects !== "function") return [];
   const pageRect = pageElement.getBoundingClientRect();
-  return Array.from(range.getClientRects())
+  const rects = Array.from(range.getClientRects())
     .filter((rect) => rect.width > 0 && rect.height > 0)
     .map((rect) => ({
       left: rect.left - pageRect.left,
@@ -160,6 +219,7 @@ const getSelectionRects = (selection: Selection, pageElement: HTMLElement) => {
       width: rect.width,
       height: rect.height,
     }));
+  return mergeSelectionRects(rects);
 };
 
 const getSavedHighlightFill = (color: PdfHighlightColor) => {
