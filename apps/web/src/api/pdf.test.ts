@@ -28,6 +28,18 @@ describe("pdf api", () => {
     );
   });
 
+  it("can request PDF text-layer metadata with the bundle", async () => {
+    await getPdfBundle("pdf:book-one:0", {
+      includeTextLayer: true,
+      textLayerMinPage: 4,
+      textLayerMaxPage: 8,
+    });
+
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/content/bundle?source_id=pdf%3Abook-one%3A0&include_text_layer=true&text_layer_min_page=4&text_layer_max_page=8",
+    );
+  });
+
   it("writes PDF page progress", async () => {
     await putPdfProgress("pdf:book-one:0", 3);
 

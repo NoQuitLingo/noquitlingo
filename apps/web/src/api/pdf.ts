@@ -27,7 +27,7 @@ export interface PdfTextSpan {
 
 export interface PdfTextPage {
   page_index: number;
-  coordinate_space?: string | null;
+  coordinate_space?: { width?: number | null; height?: number | null } | null;
   spans?: PdfTextSpan[];
 }
 
@@ -61,9 +61,24 @@ export interface PdfProgressResponse {
   completed_at?: string | null;
 }
 
-export const getPdfBundle = async (sourceId: string) => {
+export const getPdfBundle = async (
+  sourceId: string,
+  options?: {
+    includeTextLayer?: boolean;
+    textLayerMinPage?: number;
+    textLayerMaxPage?: number;
+  },
+) => {
+  const params = new URLSearchParams({ source_id: sourceId });
+  if (options?.includeTextLayer) params.set("include_text_layer", "true");
+  if (typeof options?.textLayerMinPage === "number") {
+    params.set("text_layer_min_page", String(options.textLayerMinPage));
+  }
+  if (typeof options?.textLayerMaxPage === "number") {
+    params.set("text_layer_max_page", String(options.textLayerMaxPage));
+  }
   return apiGet(
-    `/api/content/bundle?source_id=${encodeURIComponent(sourceId)}`,
+    `/api/content/bundle?${params.toString()}`,
   ) as Promise<PdfBundle>;
 };
 

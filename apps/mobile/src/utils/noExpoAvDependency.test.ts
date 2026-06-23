@@ -70,17 +70,35 @@ describe("mobile reading renderer boundary", () => {
 });
 
 describe("mobile WebView dependency boundary", () => {
-  it("does not keep stale WebView packages in mobile dependencies", () => {
+  it("keeps WebView scoped to the dedicated PDF reader", () => {
     const packageJson = JSON.parse(
       readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),
     ) as { dependencies?: Record<string, string> };
 
-    expect(packageJson.dependencies || {}).not.toHaveProperty(
-      "react-native-webview",
-    );
+    expect(packageJson.dependencies?.["react-native-webview"]).toBe("13.16.0");
     expect(packageJson.dependencies || {}).not.toHaveProperty(
       "react-native-web-webview",
     );
+
+    const offenders = collectFiles(MOBILE_ROOT)
+      .filter((path) => !path.endsWith("noExpoAvDependency.test.ts"))
+      .filter((path) => {
+        const relativePath = relative(MOBILE_ROOT, path).replace(/\\/g, "/");
+        if (
+          relativePath === "src/features/pdf-webview/WebViewPdfReaderScreen.tsx" ||
+          relativePath.startsWith("app/pdf-webview/")
+        ) {
+          return false;
+        }
+        const content = readFileSync(path, "utf8");
+        return (
+          /from\s+["']react-native-webview["']/.test(content) ||
+          /require\(["']react-native-webview["']\)/.test(content)
+        );
+      })
+      .map((path) => relative(MOBILE_ROOT, path).replace(/\\/g, "/"));
+
+    expect(offenders).toEqual([]);
   });
 });
 

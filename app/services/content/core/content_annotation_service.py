@@ -78,6 +78,15 @@ async def create_annotation(
         text=text,
         rects=[rect.model_dump(mode="json") for rect in req.rects],
         color=req.color,
+        coordinate_space=req.coordinate_space,
+        page_box=req.page_box,
+        page_width=req.page_width,
+        page_height=req.page_height,
+        page_rotation=req.page_rotation,
+        pdf_quad_points=[point.model_dump(mode="json") for point in req.pdf_quad_points]
+        if req.pdf_quad_points is not None
+        else None,
+        selector=req.selector.model_dump(mode="json") if req.selector is not None else None,
     )
     db.add(row)
     await db.commit()

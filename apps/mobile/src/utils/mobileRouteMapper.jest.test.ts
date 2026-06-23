@@ -27,6 +27,9 @@ describe("mapBackendRouteToMobile under Jest", () => {
     expect(mapBackendRouteToMobile("/pdf/pdf%20id?from=continue")).toBe(
       "/pdf/pdf%20id?from=continue",
     );
+    expect(mapBackendRouteToMobile("/mobile-pdf/pdf%20id?from=webview")).toBe(
+      "/pdf/pdf%20id?from=webview",
+    );
   });
 
   it("keeps unified player backend routes on native dynamic player routes", () => {

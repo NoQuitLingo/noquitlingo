@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import (
     String,
     Integer,
+    Float,
     Text,
     TIMESTAMP,
     ForeignKey,
@@ -321,6 +322,15 @@ class ContentAnnotation(Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
     rects: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, nullable=False)
     color: Mapped[str] = mapped_column(Text, nullable=False)
+    coordinate_space: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    page_box: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    page_width: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    page_height: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    page_rotation: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    pdf_quad_points: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
+        JSON, nullable=True
+    )
+    selector: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )

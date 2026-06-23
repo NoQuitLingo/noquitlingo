@@ -124,6 +124,14 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     return withQuery(mobileRoutes.tabSources(), params);
   }
 
+  if (pathname.startsWith("/mobile-pdf/")) {
+    const itemId = pathname.split("/").pop();
+    if (itemId) {
+      return withQuery(`/pdf/${encodePathSegment(itemId)}`, params);
+    }
+    return withQuery(mobileRoutes.tabSources(), params);
+  }
+
   if (pathname.startsWith("/podcast/feed/")) {
     const feedId = pathname.split("/").pop();
     const resumeEpisode = params.get("resume_episode");

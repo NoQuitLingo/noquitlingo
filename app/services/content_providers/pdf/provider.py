@@ -127,6 +127,8 @@ class PdfProvider(BaseContentProvider):
         item_id = kwargs.get("item_id")
         unit_index = int(kwargs.get("unit_index") or kwargs.get("chapter_index") or 0)
         include_text_layer = bool(kwargs.get("include_text_layer"))
+        text_layer_min_page = kwargs.get("text_layer_min_page")
+        text_layer_max_page = kwargs.get("text_layer_max_page")
         if not filename:
             raise ValueError("PDF filename is required")
         if unit_index != 0:
@@ -137,6 +139,8 @@ class PdfProvider(BaseContentProvider):
             text_layer_pages = self._extract_text_layer(
                 self._resolve_pdf_path(str(filename)),
                 metadata,
+                min_page=int(text_layer_min_page) if text_layer_min_page is not None else None,
+                max_page=int(text_layer_max_page) if text_layer_max_page is not None else None,
             )
         return self._build_bundle(metadata, text_layer_pages=text_layer_pages)
 
@@ -251,11 +255,18 @@ class PdfProvider(BaseContentProvider):
         self,
         pdf_path: Path,
         metadata: PdfMetadata,
+        *,
+        min_page: int | None = None,
+        max_page: int | None = None,
     ) -> list[dict[str, Any]]:
         document = self._open_pdf_document(pdf_path)
         try:
             pages: list[dict[str, Any]] = []
             for page_ref in metadata.pages:
+                if min_page is not None and page_ref.index < min_page:
+                    continue
+                if max_page is not None and page_ref.index > max_page:
+                    continue
                 page = document[page_ref.index]
                 try:
                     text_page = self._extract_page_text_layer(
@@ -478,8 +489,9 @@ class PdfProvider(BaseContentProvider):
                 raise ValueError("PDF has no pages")
             pages = []
             for index in range(page_count):
-                page = document[index]
+                page = None
                 try:
+                    page = document[index]
                     width, height = self._page_size(page)
                     pages.append(
                         PdfPageRef(
@@ -489,8 +501,11 @@ class PdfProvider(BaseContentProvider):
                             height=height,
                         )
                     )
+                except Exception:
+                    continue
                 finally:
-                    self._close_quietly(page)
+                    if page is not None:
+                        self._close_quietly(page)
         finally:
             self._close_quietly(document)
         return PdfMetadata(

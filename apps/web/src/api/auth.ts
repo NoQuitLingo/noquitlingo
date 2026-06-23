@@ -25,6 +25,7 @@ import {
 } from "../auth/accountProfiles";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
+export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY = "lumoralingo_mobile_pdf_backend_origin";
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 interface BackendOverrideSettingsLike {
@@ -262,6 +263,53 @@ export function initializeAuthBaseUrlFromStorage(
 
   const targetOrigin = getResolvedBackendOriginFromStorage(resolvedStorage);
   authService.setBaseUrl(targetOrigin);
+  return targetOrigin;
+}
+
+export function initializeMobilePdfAuthFromStorage(storage?: StorageLike): string {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) return "";
+
+  authService.setStorage(resolvedStorage);
+  const rawOrigin = resolvedStorage.getItem(MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY);
+  if (!rawOrigin) {
+    authService.setBaseUrl("");
+    return "";
+  }
+
+  if (typeof window !== "undefined" && window.location.port === "5173") {
+    authService.setBaseUrl("");
+    return "";
+  }
+
+  try {
+    const origin = normalizeBackendOrigin(rawOrigin);
+    authService.setBaseUrl(origin);
+    return origin;
+  } catch {
+    authService.setBaseUrl("");
+    return "";
+  }
+}
+
+export async function applyMobilePdfAuthToken({
+  accessToken,
+  baseUrl,
+  expiresIn = 60 * 60,
+  storage,
+}: {
+  accessToken: string | null;
+  baseUrl: string;
+  expiresIn?: number;
+  storage?: StorageLike;
+}): Promise<string> {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) return "";
+
+  resolvedStorage.setItem(MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY, baseUrl);
+  const targetOrigin = initializeMobilePdfAuthFromStorage(resolvedStorage);
+  if (accessToken) await authService.setAccessToken(accessToken, expiresIn);
+  else await authService.clearTokens();
   return targetOrigin;
 }
 

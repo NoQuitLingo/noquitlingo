@@ -99,6 +99,7 @@ export const mobileRoutes = Object.freeze({
   visualReadingLibrary: () => "/comic",
   comicReader: (itemId: string) => `/comic/${toPathSegment(itemId)}`,
   pdfReader: (itemId: string) => `/pdf/${toPathSegment(itemId)}`,
+  visualPdfReader: (itemId: string) => `/pdf-visual/${toPathSegment(itemId)}`,
   unifiedPlayer: (
     sourceType: "podcast" | "audiobook",
     contentId: string | number,

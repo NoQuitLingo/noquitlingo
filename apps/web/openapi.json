@@ -913,6 +913,16 @@
             }
           },
           {
+            "name": "is_head",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Is Head"
+            }
+          },
+          {
             "name": "token",
             "in": "query",
             "required": false,
@@ -942,6 +952,135 @@
                 }
               ],
               "title": "Access Token"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
+            }
+          },
+          {
+            "name": "refresh_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Refresh Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "summary": "Head Content Asset",
+        "operationId": "head_content_asset_api_content_asset_head",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
             }
           },
           {
@@ -1481,6 +1620,148 @@
             "OAuth2PasswordBearer": []
           }
         ]
+      }
+    },
+    "/api/content/annotations": {
+      "get": {
+        "summary": "Get Content Annotations",
+        "operationId": "get_content_annotations_api_content_annotations_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Type"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentAnnotationListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Post Content Annotation",
+        "operationId": "post_content_annotation_api_content_annotations_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentAnnotationCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentAnnotationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/annotations/{annotation_id}": {
+      "delete": {
+        "summary": "Delete Content Annotation",
+        "operationId": "delete_content_annotation_api_content_annotations__annotation_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "annotation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Annotation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Content Annotation Api Content Annotations  Annotation Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/content/index/status": {
@@ -12573,6 +12854,502 @@
           "index"
         ],
         "title": "ContentAnchor"
+      },
+      "ContentAnnotationCreateRequest": {
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "annotation_type": {
+            "type": "string",
+            "title": "Annotation Type"
+          },
+          "page_index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Page Index"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          },
+          "rects": {
+            "items": {
+              "$ref": "#/components/schemas/ContentAnnotationRect"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Rects"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "yellow",
+              "green",
+              "blue",
+              "pink",
+              "purple"
+            ],
+            "title": "Color"
+          },
+          "coordinate_space": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "page_normalized_top_left_v1",
+                  "pdf_user_space_v1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coordinate Space"
+          },
+          "page_box": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cropBox",
+                  "mediaBox"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Box"
+          },
+          "page_width": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Width"
+          },
+          "page_height": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Height"
+          },
+          "page_rotation": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  90,
+                  180,
+                  270
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Rotation"
+          },
+          "pdf_quad_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContentAnnotationQuadPoint"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Quad Points"
+          },
+          "selector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentAnnotationSelector"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_type",
+          "source_id",
+          "annotation_type",
+          "page_index",
+          "text",
+          "rects",
+          "color"
+        ],
+        "title": "ContentAnnotationCreateRequest"
+      },
+      "ContentAnnotationListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContentAnnotationResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ContentAnnotationListResponse"
+      },
+      "ContentAnnotationQuadPoint": {
+        "properties": {
+          "x1": {
+            "type": "number",
+            "title": "X1"
+          },
+          "y1": {
+            "type": "number",
+            "title": "Y1"
+          },
+          "x2": {
+            "type": "number",
+            "title": "X2"
+          },
+          "y2": {
+            "type": "number",
+            "title": "Y2"
+          },
+          "x3": {
+            "type": "number",
+            "title": "X3"
+          },
+          "y3": {
+            "type": "number",
+            "title": "Y3"
+          },
+          "x4": {
+            "type": "number",
+            "title": "X4"
+          },
+          "y4": {
+            "type": "number",
+            "title": "Y4"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2",
+          "x3",
+          "y3",
+          "x4",
+          "y4"
+        ],
+        "title": "ContentAnnotationQuadPoint"
+      },
+      "ContentAnnotationRect": {
+        "properties": {
+          "left": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Left"
+          },
+          "top": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Top"
+          },
+          "width": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width"
+          },
+          "height": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Height"
+          }
+        },
+        "type": "object",
+        "required": [
+          "left",
+          "top",
+          "width",
+          "height"
+        ],
+        "title": "ContentAnnotationRect"
+      },
+      "ContentAnnotationResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "annotation_type": {
+            "type": "string",
+            "title": "Annotation Type"
+          },
+          "page_index": {
+            "type": "integer",
+            "title": "Page Index"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "rects": {
+            "items": {
+              "$ref": "#/components/schemas/ContentAnnotationRect"
+            },
+            "type": "array",
+            "title": "Rects"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "yellow",
+              "green",
+              "blue",
+              "pink",
+              "purple"
+            ],
+            "title": "Color"
+          },
+          "coordinate_space": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "page_normalized_top_left_v1",
+                  "pdf_user_space_v1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coordinate Space"
+          },
+          "page_box": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cropBox",
+                  "mediaBox"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Box"
+          },
+          "page_width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Width"
+          },
+          "page_height": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Height"
+          },
+          "page_rotation": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  90,
+                  180,
+                  270
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Rotation"
+          },
+          "pdf_quad_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContentAnnotationQuadPoint"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Quad Points"
+          },
+          "selector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentAnnotationSelector"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "source_type",
+          "source_id",
+          "annotation_type",
+          "page_index",
+          "text",
+          "rects",
+          "color",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ContentAnnotationResponse"
+      },
+      "ContentAnnotationSelector": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "pdf-text-range",
+            "title": "Kind"
+          },
+          "exact": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Exact"
+          },
+          "prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefix"
+          },
+          "suffix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suffix"
+          },
+          "page_text_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Text Hash"
+          },
+          "start_offset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Offset"
+          },
+          "end_offset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "exact"
+        ],
+        "title": "ContentAnnotationSelector"
       },
       "ContentIndexRefreshResponse": {
         "properties": {

@@ -358,7 +358,8 @@ export interface paths {
         post?: never;
         delete?: never;
         options?: never;
-        head?: never;
+        /** Head Content Asset */
+        head: operations["head_content_asset_api_content_asset_head"];
         patch?: never;
         trace?: never;
     };
@@ -478,6 +479,41 @@ export interface paths {
         /** Post Content Activity */
         post: operations["post_content_activity_api_content_activity_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/annotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Annotations */
+        get: operations["get_content_annotations_api_content_annotations_get"];
+        put?: never;
+        /** Post Content Annotation */
+        post: operations["post_content_annotation_api_content_annotations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/annotations/{annotation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Content Annotation */
+        delete: operations["delete_content_annotation_api_content_annotations__annotation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4457,7 +4493,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "epub" | "comic";
+            source_type: "epub" | "comic" | "pdf";
             /** Source Id */
             source_id: string;
             /**
@@ -4482,6 +4518,141 @@ export interface components {
             kind: "sentence" | "page";
             /** Index */
             index: number;
+        };
+        /** ContentAnnotationCreateRequest */
+        ContentAnnotationCreateRequest: {
+            /** Source Type */
+            source_type: string;
+            /** Source Id */
+            source_id: string;
+            /** Annotation Type */
+            annotation_type: string;
+            /** Page Index */
+            page_index: number;
+            /** Text */
+            text: string;
+            /** Rects */
+            rects: components["schemas"]["ContentAnnotationRect"][];
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "yellow" | "green" | "blue" | "pink" | "purple";
+            /** Coordinate Space */
+            coordinate_space?: ("page_normalized_top_left_v1" | "pdf_user_space_v1") | null;
+            /** Page Box */
+            page_box?: ("cropBox" | "mediaBox") | null;
+            /** Page Width */
+            page_width?: number | null;
+            /** Page Height */
+            page_height?: number | null;
+            /** Page Rotation */
+            page_rotation?: (0 | 90 | 180 | 270) | null;
+            /** Pdf Quad Points */
+            pdf_quad_points?: components["schemas"]["ContentAnnotationQuadPoint"][] | null;
+            selector?: components["schemas"]["ContentAnnotationSelector"] | null;
+        };
+        /** ContentAnnotationListResponse */
+        ContentAnnotationListResponse: {
+            /** Items */
+            items: components["schemas"]["ContentAnnotationResponse"][];
+        };
+        /** ContentAnnotationQuadPoint */
+        ContentAnnotationQuadPoint: {
+            /** X1 */
+            x1: number;
+            /** Y1 */
+            y1: number;
+            /** X2 */
+            x2: number;
+            /** Y2 */
+            y2: number;
+            /** X3 */
+            x3: number;
+            /** Y3 */
+            y3: number;
+            /** X4 */
+            x4: number;
+            /** Y4 */
+            y4: number;
+        };
+        /** ContentAnnotationRect */
+        ContentAnnotationRect: {
+            /** Left */
+            left: number;
+            /** Top */
+            top: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** ContentAnnotationResponse */
+        ContentAnnotationResponse: {
+            /** Id */
+            id: number;
+            /** User Id */
+            user_id: string;
+            /** Source Type */
+            source_type: string;
+            /** Source Id */
+            source_id: string;
+            /** Annotation Type */
+            annotation_type: string;
+            /** Page Index */
+            page_index: number;
+            /** Text */
+            text: string;
+            /** Rects */
+            rects: components["schemas"]["ContentAnnotationRect"][];
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "yellow" | "green" | "blue" | "pink" | "purple";
+            /** Coordinate Space */
+            coordinate_space?: ("page_normalized_top_left_v1" | "pdf_user_space_v1") | null;
+            /** Page Box */
+            page_box?: ("cropBox" | "mediaBox") | null;
+            /** Page Width */
+            page_width?: number | null;
+            /** Page Height */
+            page_height?: number | null;
+            /** Page Rotation */
+            page_rotation?: (0 | 90 | 180 | 270) | null;
+            /** Pdf Quad Points */
+            pdf_quad_points?: components["schemas"]["ContentAnnotationQuadPoint"][] | null;
+            selector?: components["schemas"]["ContentAnnotationSelector"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ContentAnnotationSelector */
+        ContentAnnotationSelector: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "pdf-text-range";
+            /** Exact */
+            exact: string;
+            /** Prefix */
+            prefix?: string | null;
+            /** Suffix */
+            suffix?: string | null;
+            /** Page Text Hash */
+            page_text_hash?: string | null;
+            /** Start Offset */
+            start_offset?: number | null;
+            /** End Offset */
+            end_offset?: number | null;
         };
         /** ContentIndexRefreshResponse */
         ContentIndexRefreshResponse: {
@@ -4921,7 +5092,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "epub" | "comic";
+            source_type: "epub" | "comic" | "pdf";
             /** Source Id */
             source_id: string;
             anchor: components["schemas"]["ContentAnchor"];
@@ -6338,6 +6509,23 @@ export interface components {
             library_collections?: components["schemas"]["LocalSourceLibraryCollection"][];
             /** Items */
             items?: components["schemas"]["LocalSourceLibraryItem"][];
+            /**
+             * Item Count
+             * @default 0
+             */
+            item_count: number;
+            /** Items Limit */
+            items_limit?: number | null;
+            /**
+             * Items Offset
+             * @default 0
+             */
+            items_offset: number;
+            /**
+             * Has More Items
+             * @default false
+             */
+            has_more_items: boolean;
         };
         /**
          * LogEntryResponse
@@ -8894,10 +9082,51 @@ export interface operations {
             query: {
                 source_id: string;
                 path: string;
+                is_head?: boolean;
                 token?: string | null;
                 access_token?: string | null;
             };
-            header?: never;
+            header?: {
+                Range?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                refresh_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    head_content_asset_api_content_asset_head: {
+        parameters: {
+            query: {
+                source_id: string;
+                path: string;
+                token?: string | null;
+                access_token?: string | null;
+            };
+            header?: {
+                Range?: string | null;
+            };
             path?: never;
             cookie?: {
                 refresh_token?: string | null;
@@ -9201,6 +9430,104 @@ export interface operations {
                 "application/json": components["schemas"]["ContentActivityRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_annotations_api_content_annotations_get: {
+        parameters: {
+            query: {
+                source_type: string;
+                source_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentAnnotationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_content_annotation_api_content_annotations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentAnnotationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentAnnotationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_content_annotation_api_content_annotations__annotation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                annotation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -11460,7 +11787,12 @@ export interface operations {
     };
     get_local_source_library_api_content_local_source_library_get: {
         parameters: {
-            query?: never;
+            query?: {
+                source_id?: string | null;
+                collection_key?: string | null;
+                items_limit?: number | null;
+                items_offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11474,6 +11806,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocalSourceLibraryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

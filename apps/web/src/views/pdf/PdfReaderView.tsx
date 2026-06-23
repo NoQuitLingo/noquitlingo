@@ -25,6 +25,7 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
 import { loadPdfDocument } from "./pdfDocumentLoader";
+import { PDF_HIGHLIGHT_COLORS, getPdfHighlightSwatch } from "./pdfHighlightColors";
 import {
   PdfJsPage,
   type PdfDocumentProxyLike,
@@ -101,14 +102,6 @@ const PDF_READER_MODE_STORAGE_KEY = "lumoralingo.pdf.readerMode";
 
 const clampPdfZoom = (value: number) => Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
-const HIGHLIGHT_COLORS: Array<{ id: ContentAnnotationColor; label: string }> = [
-  { id: "yellow", label: "Yellow" },
-  { id: "green", label: "Green" },
-  { id: "blue", label: "Blue" },
-  { id: "pink", label: "Pink" },
-  { id: "purple", label: "Purple" },
-];
-
 const rectsOverlap = (
   a: { left: number; top: number; width: number; height: number },
   b: { left: number; top: number; width: number; height: number },
@@ -138,7 +131,7 @@ export default function PdfReaderView() {
   const [pageInput, setPageInput] = useState("1");
   const [zoom, setZoom] = useState(1);
   const [studyWordSet, setStudyWordSet] = useState<Set<string>>(() => new Set());
-  const [studyPhraseSet, setStudyPhraseSet] = useState<Set<string>>(() => new Set());
+  const [, setStudyPhraseSet] = useState<Set<string>>(() => new Set());
   const [ocrStatus, setOcrStatus] = useState<
     "missing" | "checking" | "scanning" | "ready" | "no_text" | "failed" | "unavailable"
   >("missing");
@@ -511,6 +504,15 @@ export default function PdfReaderView() {
           text: textSelection.text,
           rects: normalizeSelectionRects(textSelection),
           color,
+          coordinate_space: "page_normalized_top_left_v1",
+          page_box: "cropBox",
+          page_width: currentPage?.width ?? null,
+          page_height: currentPage?.height ?? null,
+          page_rotation: 0,
+          selector: {
+            kind: "pdf-text-range",
+            exact: textSelection.text,
+          },
         });
         setAnnotations((previous) => [...previous, created]);
         clearTextSelection();
@@ -518,7 +520,7 @@ export default function PdfReaderView() {
         setSelectionError("Highlight failed.");
       }
     },
-    [clearTextSelection, normalizeSelectionRects, sourceId, textSelection],
+    [clearTextSelection, currentPage?.height, currentPage?.width, normalizeSelectionRects, sourceId, textSelection],
   );
 
   const handleRemoveHighlights = useCallback(async () => {
@@ -606,25 +608,14 @@ export default function PdfReaderView() {
             >
               Highlight
             </button>
-            {HIGHLIGHT_COLORS.map((color) => (
+            {PDF_HIGHLIGHT_COLORS.map((color) => (
               <button
                 key={color.id}
                 type="button"
                 aria-label={color.label}
                 onClick={() => void handleCreateHighlight(color.id)}
                 className="h-6 w-6 rounded-full border border-border-default"
-                style={{
-                  backgroundColor:
-                    color.id === "yellow"
-                      ? "#facc15"
-                      : color.id === "green"
-                        ? "#34d399"
-                        : color.id === "blue"
-                          ? "#60a5fa"
-                          : color.id === "pink"
-                            ? "#f472b6"
-                            : "#a78bfa",
-                }}
+                style={{ backgroundColor: color.swatch }}
               />
             ))}
           </div>
@@ -1087,7 +1078,7 @@ export default function PdfReaderView() {
                     <img
                       src={buildContentAssetUrl(sourceId, thumbnailPage.assetPath)}
                       alt={`Page ${thumbnailIndex + 1} thumbnail`}
-                      className="mb-1 aspect-[4/5] w-full rounded-sm border border-border-default bg-white object-cover"
+                      className="mb-1 aspect-[4/5] w-full rounded-sm border border-border-default bg-surface-card object-cover"
                       draggable={false}
                     />
                   ) : (
@@ -1145,15 +1136,7 @@ export default function PdfReaderView() {
                             className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
                             style={{
                               backgroundColor:
-                                highlight.color === "yellow"
-                                  ? "#facc15"
-                                  : highlight.color === "green"
-                                    ? "#34d399"
-                                    : highlight.color === "blue"
-                                      ? "#60a5fa"
-                                      : highlight.color === "pink"
-                                        ? "#f472b6"
-                                        : "#a78bfa",
+                                getPdfHighlightSwatch(highlight.color),
                             }}
                           />
                           <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">{highlight.text}</span>
@@ -1248,6 +1231,7 @@ export default function PdfReaderView() {
                               setSelectionError(null);
                             }}
                             savedHighlights={savedHighlights}
+                            activeSelection={textSelection?.pageIndex === scrollPageIndex ? textSelection : null}
                             onSavedHighlightClick={(selection) => {
                               setTextSelection(null);
                               setHighlightSelection(selection);
@@ -1330,6 +1314,7 @@ export default function PdfReaderView() {
                     setSelectionError(null);
                   }}
                   savedHighlights={savedHighlights}
+                  activeSelection={textSelection?.pageIndex === clampPageIndex(pageIndex, pageCount) ? textSelection : null}
                   onSavedHighlightClick={(selection) => {
                     setTextSelection(null);
                     setHighlightSelection(selection);

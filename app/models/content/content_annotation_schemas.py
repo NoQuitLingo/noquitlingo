@@ -5,6 +5,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 ContentAnnotationColor = Literal["yellow", "green", "blue", "pink", "purple"]
+ContentAnnotationCoordinateSpace = Literal[
+    "page_normalized_top_left_v1", "pdf_user_space_v1"
+]
+ContentAnnotationPageBox = Literal["cropBox", "mediaBox"]
+ContentAnnotationPageRotation = Literal[0, 90, 180, 270]
 
 
 class ContentAnnotationRect(BaseModel):
@@ -12,6 +17,27 @@ class ContentAnnotationRect(BaseModel):
     top: float = Field(ge=0, le=1)
     width: float = Field(gt=0, le=1)
     height: float = Field(gt=0, le=1)
+
+
+class ContentAnnotationQuadPoint(BaseModel):
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+    x3: float
+    y3: float
+    x4: float
+    y4: float
+
+
+class ContentAnnotationSelector(BaseModel):
+    kind: Literal["pdf-text-range"]
+    exact: str = Field(min_length=1)
+    prefix: str | None = None
+    suffix: str | None = None
+    page_text_hash: str | None = None
+    start_offset: int | None = Field(default=None, ge=0)
+    end_offset: int | None = Field(default=None, ge=0)
 
 
 class ContentAnnotationCreateRequest(BaseModel):
@@ -22,6 +48,13 @@ class ContentAnnotationCreateRequest(BaseModel):
     text: str = Field(min_length=1)
     rects: list[ContentAnnotationRect] = Field(min_length=1)
     color: ContentAnnotationColor
+    coordinate_space: ContentAnnotationCoordinateSpace | None = None
+    page_box: ContentAnnotationPageBox | None = None
+    page_width: float | None = Field(default=None, gt=0)
+    page_height: float | None = Field(default=None, gt=0)
+    page_rotation: ContentAnnotationPageRotation | None = None
+    pdf_quad_points: list[ContentAnnotationQuadPoint] | None = None
+    selector: ContentAnnotationSelector | None = None
 
 
 class ContentAnnotationResponse(BaseModel):
@@ -36,6 +69,13 @@ class ContentAnnotationResponse(BaseModel):
     text: str
     rects: list[ContentAnnotationRect]
     color: ContentAnnotationColor
+    coordinate_space: ContentAnnotationCoordinateSpace | None = None
+    page_box: ContentAnnotationPageBox | None = None
+    page_width: float | None = None
+    page_height: float | None = None
+    page_rotation: ContentAnnotationPageRotation | None = None
+    pdf_quad_points: list[ContentAnnotationQuadPoint] | None = None
+    selector: ContentAnnotationSelector | None = None
     created_at: datetime
     updated_at: datetime
 

@@ -28,6 +28,9 @@ const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
 const SourceLibraryView = lazy(() => import("./views/SourceLibraryView"));
 const PdfReaderView = lazy(() => import("./views/pdf/PdfReaderView"));
+const MobilePdfReaderView = lazy(
+  () => import("./views/pdf/MobilePdfReaderView"),
+);
 const PracticeView = lazy(() => import("./views/practice/PracticeView"));
 const SentenceStudy = lazy(() => import("./components/sentence-study"));
 const ReviewHub = lazy(() => import("./views/ReviewHub"));
@@ -203,6 +206,7 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
         <Route
           path="/sentence-study"
           element={

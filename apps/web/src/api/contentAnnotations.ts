@@ -9,6 +9,31 @@ export interface ContentAnnotationRect {
   height: number;
 }
 
+export interface ContentAnnotationQuadPoint {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  x3: number;
+  y3: number;
+  x4: number;
+  y4: number;
+}
+
+export interface ContentAnnotationSelector {
+  kind: "pdf-text-range";
+  exact: string;
+  prefix?: string | null;
+  suffix?: string | null;
+  page_text_hash?: string | null;
+  start_offset?: number | null;
+  end_offset?: number | null;
+}
+
+export type ContentAnnotationCoordinateSpace = "page_normalized_top_left_v1" | "pdf_user_space_v1";
+export type ContentAnnotationPageBox = "cropBox" | "mediaBox";
+export type ContentAnnotationPageRotation = 0 | 90 | 180 | 270;
+
 export interface ContentAnnotation {
   id: number;
   user_id: string;
@@ -19,6 +44,13 @@ export interface ContentAnnotation {
   text: string;
   rects: ContentAnnotationRect[];
   color: ContentAnnotationColor;
+  coordinate_space?: ContentAnnotationCoordinateSpace | null;
+  page_box?: ContentAnnotationPageBox | null;
+  page_width?: number | null;
+  page_height?: number | null;
+  page_rotation?: ContentAnnotationPageRotation | null;
+  pdf_quad_points?: ContentAnnotationQuadPoint[] | null;
+  selector?: ContentAnnotationSelector | null;
   created_at: string;
   updated_at: string;
 }
@@ -35,6 +67,13 @@ export interface CreateContentAnnotationPayload {
   text: string;
   rects: ContentAnnotationRect[];
   color: ContentAnnotationColor;
+  coordinate_space?: ContentAnnotationCoordinateSpace | null;
+  page_box?: ContentAnnotationPageBox | null;
+  page_width?: number | null;
+  page_height?: number | null;
+  page_rotation?: ContentAnnotationPageRotation | null;
+  pdf_quad_points?: ContentAnnotationQuadPoint[] | null;
+  selector?: ContentAnnotationSelector | null;
 }
 
 export const getContentAnnotations = async (sourceType: "pdf", sourceId: string) => {

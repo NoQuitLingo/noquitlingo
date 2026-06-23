@@ -139,15 +139,6 @@ const createPdfDocumentMock = (pageCount: number, textByPage?: Record<number, st
   }),
 });
 
-const findPdfHighlight = async (text: string) => {
-  const normalized = text.toLowerCase().trim().replace(/\s+/g, " ");
-  return waitFor(() => {
-    const highlight = document.querySelector(`[data-pdf-highlight-text="${normalized}"]`);
-    expect(highlight).not.toBeNull();
-    return highlight as Element;
-  });
-};
-
 const findPdfTextLayerText = async (text: string) =>
   waitFor(() => {
     const textLayer = document.querySelector(".textLayer");
@@ -372,6 +363,12 @@ describe("PdfReaderView", () => {
         text: "opaque",
         rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
         color: "blue",
+        coordinate_space: "page_normalized_top_left_v1",
+        page_box: "cropBox",
+        page_width: 800,
+        page_height: 1000,
+        page_rotation: 0,
+        selector: { kind: "pdf-text-range", exact: "opaque" },
       }),
     );
     expect(await waitFor(() => document.querySelector('[data-saved-highlight-id="42"]'))).not.toBeNull();

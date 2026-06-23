@@ -82,6 +82,31 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
                 "text": "selected phrase",
                 "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
                 "color": "green",
+                "coordinate_space": "page_normalized_top_left_v1",
+                "page_box": "cropBox",
+                "page_width": 612,
+                "page_height": 792,
+                "page_rotation": 0,
+                "pdf_quad_points": [
+                    {
+                        "x1": 10,
+                        "y1": 20,
+                        "x2": 30,
+                        "y2": 20,
+                        "x3": 30,
+                        "y3": 40,
+                        "x4": 10,
+                        "y4": 40,
+                    }
+                ],
+                "selector": {
+                    "kind": "pdf-text-range",
+                    "exact": "selected phrase",
+                    "prefix": "before",
+                    "suffix": "after",
+                    "start_offset": 12,
+                    "end_offset": 27,
+                },
             },
         )
 
@@ -95,6 +120,32 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
         assert created["text"] == "selected phrase"
         assert created["color"] == "green"
         assert created["rects"] == [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}]
+        assert created["coordinate_space"] == "page_normalized_top_left_v1"
+        assert created["page_box"] == "cropBox"
+        assert created["page_width"] == 612
+        assert created["page_height"] == 792
+        assert created["page_rotation"] == 0
+        assert created["pdf_quad_points"] == [
+            {
+                "x1": 10.0,
+                "y1": 20.0,
+                "x2": 30.0,
+                "y2": 20.0,
+                "x3": 30.0,
+                "y3": 40.0,
+                "x4": 10.0,
+                "y4": 40.0,
+            }
+        ]
+        assert created["selector"] == {
+            "kind": "pdf-text-range",
+            "exact": "selected phrase",
+            "prefix": "before",
+            "suffix": "after",
+            "page_text_hash": None,
+            "start_offset": 12,
+            "end_offset": 27,
+        }
 
         list_response = await client.get(
             "/api/content/annotations",
@@ -102,6 +153,7 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
         )
         assert list_response.status_code == 200
         assert [item["id"] for item in list_response.json()["items"]] == [created["id"]]
+        assert list_response.json()["items"][0]["selector"]["exact"] == "selected phrase"
 
         delete_response = await client.delete(f"/api/content/annotations/{created['id']}")
         assert delete_response.status_code == 200

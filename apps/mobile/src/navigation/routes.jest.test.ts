@@ -13,6 +13,9 @@ describe("mobile podcast routes under Jest", () => {
     expect(mobileRoutes.visualReadingLibrary()).toBe("/comic");
     expect(mobileRoutes.comicReader("comic id")).toBe("/comic/comic%20id");
     expect(mobileRoutes.pdfReader("pdf id")).toBe("/pdf/pdf%20id");
+    expect(mobileRoutes.visualPdfReader("pdf id")).toBe(
+      "/pdf-visual/pdf%20id",
+    );
   });
 
   it("builds dynamic content routes with encoded path segments", () => {
@@ -60,6 +63,7 @@ describe("mobile podcast routes under Jest", () => {
     expect(shouldHideGlobalPlayerBar("/player/audiobook/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/comic/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf/book-1")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/pdf-visual/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/debug/design-system")).toBe(true);
   });
 

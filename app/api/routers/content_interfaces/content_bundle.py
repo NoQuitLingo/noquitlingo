@@ -295,6 +295,9 @@ def _pdf_provider_item_id(item_id: str, filename: str) -> str | None:
 async def get_content_bundle(
     source_id: str,
     include_sentences: bool = True,
+    include_text_layer: bool = False,
+    text_layer_min_page: Optional[int] = None,
+    text_layer_max_page: Optional[int] = None,
     book_code: Optional[str] = None,
     min_sequence: Optional[int] = None,
     max_sequence: Optional[int] = None,
@@ -353,6 +356,9 @@ async def get_content_bundle(
         content_params = {
             "filename": resolved,
             "unit_index": parsed.unit_index,
+            "include_text_layer": include_text_layer,
+            "text_layer_min_page": text_layer_min_page,
+            "text_layer_max_page": text_layer_max_page,
         }
         if provider_item_id is not None:
             content_params["item_id"] = provider_item_id

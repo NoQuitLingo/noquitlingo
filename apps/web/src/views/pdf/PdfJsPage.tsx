@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from "react";
 
+import type { PdfTextPage } from "../../api/pdf";
+import { getPdfHighlightSwatch, type PdfHighlightColor } from "./pdfHighlightColors";
 import { renderPdfTextLayer, type PdfTextLayerRenderTask } from "./pdfTextLayer";
 
 type PdfRenderTask = {
@@ -43,8 +45,10 @@ type OverlayRect = {
 };
 
 type PdfSelectionRect = { left: number; top: number; width: number; height: number };
+const TOUCH_SELECTION_MOVE_THRESHOLD = 12;
+const TOUCH_SELECTION_STABLE_DELAY_MS = 350;
 
-export type PdfHighlightColor = "yellow" | "green" | "blue" | "pink" | "purple";
+export type { PdfHighlightColor };
 
 export type PdfTextSelection = {
   text: string;
@@ -76,8 +80,11 @@ interface PdfJsPageProps {
   studyWords: Set<string>;
   onTextSelection: (selection: PdfTextSelection) => void;
   savedHighlights?: PdfSavedHighlight[];
+  activeSelection?: PdfTextSelection | null;
+  fallbackTextPage?: PdfTextPage | null;
   onSavedHighlightClick?: (event: PdfSavedHighlightClick) => void;
   onRenderError?: (error: unknown) => void;
+  onRenderSuccess?: () => void;
 }
 
 const normalizeLookupText = (value: string) =>
@@ -97,6 +104,16 @@ const selectionBelongsToTextLayer = (selection: Selection, textLayer: HTMLElemen
 
 const eventTargetBelongsToTextLayer = (target: EventTarget | null, textLayer: HTMLElement) =>
   target instanceof Node && nodeBelongsTo(target, textLayer);
+
+const clearDomSelection = () => {
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  (selection as Selection & { empty?: () => void } | null)?.empty?.();
+};
+
+const hasTouchSelectionFallback = () =>
+  (typeof navigator !== "undefined" && Number(navigator.maxTouchPoints || 0) > 0) ||
+  (typeof window !== "undefined" && "ontouchstart" in window);
 
 const createRangeRects = (
   textLayer: HTMLElement,
@@ -147,6 +164,41 @@ const enableTextNodePointerEvents = (textLayer: HTMLElement) => {
   textLayer.querySelectorAll(":scope > span, :scope > br").forEach((node) => {
     node.classList.add("pointer-events-auto");
   });
+};
+
+const renderStructuredTextLayer = (
+  textLayer: HTMLElement,
+  textPage: PdfTextPage,
+  viewport: PdfViewportLike,
+) => {
+  textLayer.replaceChildren();
+  textLayer.classList.add("textLayer");
+  const sourceWidth = Math.max(1, Number(textPage.coordinate_space?.width ?? viewport.width));
+  const sourceHeight = Math.max(1, Number(textPage.coordinate_space?.height ?? viewport.height));
+  const fragment = document.createDocumentFragment();
+
+  (textPage.spans || []).forEach((span) => {
+    (span.tokens || []).forEach((token) => {
+      const bbox = token.bbox;
+      const text = String(token.text || "");
+      if (!bbox || !text.trim()) return;
+      const element = document.createElement("span");
+      element.textContent = `${text} `;
+      element.style.position = "absolute";
+      element.style.left = `${(bbox.x / sourceWidth) * viewport.width}px`;
+      element.style.top = `${(bbox.y / sourceHeight) * viewport.height}px`;
+      element.style.width = `${(bbox.width / sourceWidth) * viewport.width}px`;
+      element.style.height = `${(bbox.height / sourceHeight) * viewport.height}px`;
+      element.style.fontSize = `${Math.max(8, (bbox.height / sourceHeight) * viewport.height)}px`;
+      element.style.lineHeight = element.style.height;
+      element.style.whiteSpace = "pre";
+      element.style.userSelect = "text";
+      element.style.pointerEvents = "auto";
+      fragment.append(element);
+    });
+  });
+
+  textLayer.append(fragment);
 };
 
 const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
@@ -222,22 +274,6 @@ const getSelectionRects = (selection: Selection, pageElement: HTMLElement) => {
   return mergeSelectionRects(rects);
 };
 
-const getSavedHighlightFill = (color: PdfHighlightColor) => {
-  switch (color) {
-    case "green":
-      return "#34d399";
-    case "blue":
-      return "#60a5fa";
-    case "pink":
-      return "#f472b6";
-    case "purple":
-      return "#a78bfa";
-    case "yellow":
-    default:
-      return "#facc15";
-  }
-};
-
 export function PdfJsPage({
   pdfDocument,
   pageNumber,
@@ -245,13 +281,19 @@ export function PdfJsPage({
   studyWords,
   onTextSelection,
   savedHighlights = [],
+  activeSelection = null,
+  fallbackTextPage = null,
   onSavedHighlightClick,
   onRenderError,
+  onRenderSuccess,
 }: PdfJsPageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pageRef = useRef<HTMLDivElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const onRenderErrorRef = useRef(onRenderError);
+  const onRenderSuccessRef = useRef(onRenderSuccess);
+  const touchSelectionRef = useRef<{ x: number; y: number; moved: boolean; selectionChanged: boolean } | null>(null);
+  const touchEndReportTimerRef = useRef<number | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [pageText, setPageText] = useState("");
   const [overlayRects, setOverlayRects] = useState<OverlayRect[]>([]);
@@ -259,6 +301,10 @@ export function PdfJsPage({
   useEffect(() => {
     onRenderErrorRef.current = onRenderError;
   }, [onRenderError]);
+
+  useEffect(() => {
+    onRenderSuccessRef.current = onRenderSuccess;
+  }, [onRenderSuccess]);
 
   useEffect(() => {
     let cancelled = false;
@@ -290,6 +336,26 @@ export function PdfJsPage({
         await renderTask.promise;
         if (cancelled) return;
 
+        const textLayer = textLayerRef.current;
+        const pageElement = pageRef.current;
+        if (!textLayer || !pageElement) return;
+        if (fallbackTextPage) {
+          const nextPageText = (fallbackTextPage.spans || [])
+            .map((span) => String(span.text || "").trim())
+            .filter(Boolean)
+            .join(" ");
+          setPageText(nextPageText);
+          renderStructuredTextLayer(textLayer, fallbackTextPage, viewport);
+          enableTextNodePointerEvents(textLayer);
+          requestAnimationFrame(() => {
+            if (!cancelled && textLayerRef.current && pageRef.current) {
+              setOverlayRects(createRangeRects(textLayerRef.current, pageRef.current, studyWords));
+              onRenderSuccessRef.current?.();
+            }
+          });
+          return;
+        }
+
         const textContent = await page.getTextContent();
         if (cancelled) return;
         const nextPageText = (textContent.items || [])
@@ -298,9 +364,6 @@ export function PdfJsPage({
           .join(" ");
         setPageText(nextPageText);
 
-        const textLayer = textLayerRef.current;
-        const pageElement = pageRef.current;
-        if (!textLayer || !pageElement) return;
         textLayerTask = await renderPdfTextLayer({
           container: textLayer,
           textContentSource: textContent,
@@ -312,6 +375,7 @@ export function PdfJsPage({
         requestAnimationFrame(() => {
           if (!cancelled && textLayerRef.current && pageRef.current) {
             setOverlayRects(createRangeRects(textLayerRef.current, pageRef.current, studyWords));
+            onRenderSuccessRef.current?.();
           }
         });
       } catch (error) {
@@ -329,18 +393,18 @@ export function PdfJsPage({
       renderTask?.cancel?.();
       textLayerTask?.cancel?.();
     };
-  }, [pageNumber, pdfDocument, scale, studyWords]);
+  }, [fallbackTextPage, pageNumber, pdfDocument, scale, studyWords]);
 
   const pageContext = useMemo(() => pageText.trim().replace(/\s+/g, " "), [pageText]);
 
-  const handleSelectionMouseUp = (event: MouseEvent<HTMLDivElement>) => {
+  const reportTextSelection = useCallback((target: EventTarget | null, options: { clearAfterReport?: boolean } = {}) => {
     const textLayer = textLayerRef.current;
     const pageElement = pageRef.current;
     if (!textLayer || !pageElement) return;
     const selection = window.getSelection();
     if (!selection || !selection.rangeCount || !selectionBelongsToTextLayer(selection, textLayer)) return;
-    if (!eventTargetBelongsToTextLayer(event.target, textLayer)) {
-      selection.removeAllRanges();
+    if (target && !eventTargetBelongsToTextLayer(target, textLayer)) {
+      clearDomSelection();
       return;
     }
     const selectedText = selection.toString().trim().replace(/\s+/g, " ");
@@ -357,13 +421,96 @@ export function PdfJsPage({
       menuAnchor: { left, top },
       rects,
     });
+    if (options.clearAfterReport !== false) {
+      clearDomSelection();
+      window.setTimeout(clearDomSelection, 0);
+    }
+  }, [onTextSelection, pageContext, pageNumber]);
+
+  const handleSelectionMouseUp = (event: MouseEvent<HTMLDivElement>) => {
+    reportTextSelection(event.target);
   };
+
+  const handleSelectionTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    touchSelectionRef.current = touch ? { x: touch.clientX, y: touch.clientY, moved: false, selectionChanged: false } : null;
+  };
+
+  const handleSelectionTouchMove = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchSelectionRef.current;
+    const touch = event.touches[0];
+    if (!start || !touch) return;
+    const distance = Math.hypot(touch.clientX - start.x, touch.clientY - start.y);
+    if (distance > TOUCH_SELECTION_MOVE_THRESHOLD) start.moved = true;
+  };
+
+  const finishTouchSelection = useCallback(() => {
+    const start = touchSelectionRef.current;
+    if (!start) return;
+    touchSelectionRef.current = null;
+    if (touchEndReportTimerRef.current !== null) {
+      window.clearTimeout(touchEndReportTimerRef.current);
+      touchEndReportTimerRef.current = null;
+    }
+    if (start.moved && !start.selectionChanged) {
+      clearDomSelection();
+      return;
+    }
+    touchEndReportTimerRef.current = window.setTimeout(() => {
+      touchEndReportTimerRef.current = null;
+      reportTextSelection(null, { clearAfterReport: false });
+    }, 60);
+  }, [reportTextSelection]);
+
+  const handleSelectionTouchEnd = () => {
+    finishTouchSelection();
+  };
+
+  useEffect(() => {
+    return () => {
+      if (touchEndReportTimerRef.current !== null) window.clearTimeout(touchEndReportTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasTouchSelectionFallback()) return;
+    let selectionTimer: number | null = null;
+    const handleSelectionChange = () => {
+      if (selectionTimer !== null) window.clearTimeout(selectionTimer);
+      selectionTimer = window.setTimeout(() => {
+        selectionTimer = null;
+        if (touchSelectionRef.current) return;
+        reportTextSelection(null, { clearAfterReport: false });
+      }, TOUCH_SELECTION_STABLE_DELAY_MS);
+      if (touchSelectionRef.current) {
+        touchSelectionRef.current.selectionChanged = true;
+      }
+    };
+
+    document.addEventListener("selectionchange", handleSelectionChange);
+    document.addEventListener("touchend", finishTouchSelection, { capture: true });
+    document.addEventListener("touchcancel", finishTouchSelection, { capture: true });
+    document.addEventListener("pointerup", finishTouchSelection, { capture: true });
+    document.addEventListener("pointercancel", finishTouchSelection, { capture: true });
+    return () => {
+      document.removeEventListener("selectionchange", handleSelectionChange);
+      document.removeEventListener("touchend", finishTouchSelection, { capture: true });
+      document.removeEventListener("touchcancel", finishTouchSelection, { capture: true });
+      document.removeEventListener("pointerup", finishTouchSelection, { capture: true });
+      document.removeEventListener("pointercancel", finishTouchSelection, { capture: true });
+      if (selectionTimer !== null) window.clearTimeout(selectionTimer);
+    };
+  }, [finishTouchSelection, reportTextSelection]);
 
   return (
     <div
       ref={pageRef}
       onMouseUp={handleSelectionMouseUp}
-      className="relative mx-auto bg-white shadow-card"
+      onTouchStart={handleSelectionTouchStart}
+      onTouchMove={handleSelectionTouchMove}
+      onTouchEnd={handleSelectionTouchEnd}
+      onContextMenu={(event) => event.preventDefault()}
+      className="relative mx-auto bg-surface-card shadow-card"
       style={{
         width: viewportSize.width || undefined,
         height: viewportSize.height || undefined,
@@ -405,6 +552,22 @@ export function PdfJsPage({
             opacity={item.highlighted ? 0.3 : 0}
           />
         ))}
+        {activeSelection?.pageIndex === pageNumber - 1
+          ? activeSelection.rects.map((rect, rectIndex) => (
+              <rect
+                key={`active-selection-${rectIndex}`}
+                data-active-pdf-selection="true"
+                className="pointer-events-none text-action-primary-bg"
+                x={rect.left}
+                y={rect.top}
+                width={rect.width}
+                height={rect.height}
+                rx="2"
+                fill="currentColor"
+                opacity="0.28"
+              />
+            ))
+          : null}
         {savedHighlights
           .filter((highlight) => highlight.pageIndex === pageNumber - 1)
           .flatMap((highlight) =>
@@ -431,8 +594,8 @@ export function PdfJsPage({
                 width={rect.width * viewportSize.width}
                 height={rect.height * viewportSize.height}
                 rx="2"
-                fill={getSavedHighlightFill(highlight.color)}
-                opacity="0.32"
+                fill={getPdfHighlightSwatch(highlight.color)}
+                opacity="0.46"
               />
             )),
           )}

@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PdfJsPage } from "./PdfJsPage";
+import { getPdfHighlightSwatch } from "./pdfHighlightColors";
 
 const pdfTextLayerMocks = vi.hoisted(() => ({
   renderPdfTextLayer: vi.fn(),
@@ -65,8 +66,26 @@ const getClassText = (element: Element | null | undefined) => {
   return "";
 };
 
+const originalNavigatorMaxTouchPointsDescriptor = Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints");
+const originalWindowOntouchStartDescriptor = Object.getOwnPropertyDescriptor(window, "ontouchstart");
+
+const restoreTouchCapabilityGlobals = () => {
+  if (originalNavigatorMaxTouchPointsDescriptor) {
+    Object.defineProperty(navigator, "maxTouchPoints", originalNavigatorMaxTouchPointsDescriptor);
+  } else {
+    delete (navigator as unknown as Record<string, unknown>).maxTouchPoints;
+  }
+
+  if (originalWindowOntouchStartDescriptor) {
+    Object.defineProperty(window, "ontouchstart", originalWindowOntouchStartDescriptor);
+  } else {
+    delete (window as Window & { ontouchstart?: unknown }).ontouchstart;
+  }
+};
+
 describe("PdfJsPage", () => {
   beforeEach(() => {
+    restoreTouchCapabilityGlobals();
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,
       value: vi.fn(() => ({ canvas: document.createElement("canvas") })),
@@ -81,6 +100,10 @@ describe("PdfJsPage", () => {
       container.append(span);
       return { promise: Promise.resolve(), cancel: vi.fn() };
     });
+  });
+
+  afterEach(() => {
+    restoreTouchCapabilityGlobals();
   });
 
   it("renders the requested PDF.js page canvas and reports DOM text selections", async () => {
@@ -140,6 +163,275 @@ describe("PdfJsPage", () => {
         rects: [expect.objectContaining({ left: 40, top: 50, width: 80, height: 14 })],
         menuAnchor: expect.objectContaining({ left: 80, top: 50 }),
       }),
+    );
+    expect(window.getSelection()?.toString()).toBe("");
+  });
+
+  it("reports PDF text selections completed before touch end when the touch target is outside the text layer", async () => {
+    const renderMock = vi.fn(() => ({ promise: Promise.resolve() }));
+    const page = {
+      getViewport: vi.fn(({ scale }: { scale: number }) => ({
+        width: 600 * scale,
+        height: 800 * scale,
+      })),
+      render: renderMock,
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "native selection", width: 120, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onTextSelection = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const textLayerText = await screen.findByText("native selection");
+    const canvas = await screen.findByLabelText("PDF page 1 canvas");
+    mockRangeRect({ left: 50, top: 70, width: 110, height: 16 });
+    selectText(textLayerText.firstChild!, 0, "native".length);
+    fireEvent.touchEnd(canvas);
+
+    await waitFor(() =>
+      expect(onTextSelection).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: "native",
+          pageIndex: 0,
+          rects: [expect.objectContaining({ left: 50, top: 70, width: 110, height: 16 })],
+        }),
+      ),
+    );
+    expect(window.getSelection()?.toString()).toBe("native");
+  });
+
+  it("reports stabilized touch text selections from selectionchange when touchend is not delivered", async () => {
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 1,
+    });
+    Object.defineProperty(window, "ontouchstart", {
+      configurable: true,
+      value: null,
+    });
+    const renderMock = vi.fn(() => ({ promise: Promise.resolve() }));
+    const page = {
+      getViewport: vi.fn(({ scale }: { scale: number }) => ({
+        width: 600 * scale,
+        height: 800 * scale,
+      })),
+      render: renderMock,
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "android selection", width: 140, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onTextSelection = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const textLayerText = await screen.findByText("android selection");
+    await waitFor(() => expect(renderMock).toHaveBeenCalled());
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    mockRangeRect({ left: 60, top: 88, width: 130, height: 16 });
+    selectText(textLayerText.firstChild!, 0, "android".length);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+
+    await waitFor(() =>
+      expect(onTextSelection).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: "android",
+          pageIndex: 0,
+          rects: [expect.objectContaining({ left: 60, top: 88, width: 130, height: 16 })],
+        }),
+      ),
+    );
+    expect(window.getSelection()?.toString()).toBe("android");
+  });
+
+  it("does not finalize touch text selections while the finger is still down", async () => {
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 1,
+    });
+    Object.defineProperty(window, "ontouchstart", {
+      configurable: true,
+      value: null,
+    });
+    const page = {
+      getViewport: vi.fn(() => ({ width: 600, height: 800 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "extendable selection", width: 140, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onTextSelection = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const textLayerText = await screen.findByText("extendable selection");
+    mockRangeRect({ left: 60, top: 88, width: 130, height: 16 });
+    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 80, clientY: 92 }] });
+    selectText(textLayerText.firstChild!, 0, "extendable".length);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+
+    await new Promise((resolve) => window.setTimeout(resolve, 1400));
+    expect(onTextSelection).not.toHaveBeenCalled();
+    expect(window.getSelection()?.toString()).toBe("extendable");
+
+    document.dispatchEvent(new Event("touchend", { bubbles: true }));
+
+    await waitFor(() => expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "extendable" })));
+    expect(window.getSelection()?.toString()).toBe("extendable");
+  });
+
+  it("reports touch drag selections that move while the text selection changes", async () => {
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 1,
+    });
+    Object.defineProperty(window, "ontouchstart", {
+      configurable: true,
+      value: null,
+    });
+    const page = {
+      getViewport: vi.fn(() => ({ width: 600, height: 800 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "drag selected phrase", width: 150, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onTextSelection = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const textLayerText = await screen.findByText("drag selected phrase");
+    mockRangeRect({ left: 64, top: 92, width: 145, height: 16 });
+    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 72, clientY: 96 }] });
+    fireEvent.touchMove(textLayerText, { touches: [{ clientX: 72, clientY: 132 }] });
+    selectText(textLayerText.firstChild!, 0, "drag selected".length);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+    document.dispatchEvent(new Event("touchend", { bubbles: true }));
+
+    await waitFor(() => expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "drag selected" })));
+  });
+
+  it("keeps touch DOM selections alive after reporting so Android handles can extend them", async () => {
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 1,
+    });
+    Object.defineProperty(window, "ontouchstart", {
+      configurable: true,
+      value: null,
+    });
+    const page = {
+      getViewport: vi.fn(() => ({ width: 600, height: 800 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "short selection becomes longer", width: 210, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onTextSelection = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const textLayerText = await screen.findByText("short selection becomes longer");
+    mockRangeRect({ left: 68, top: 92, width: 180, height: 16 });
+    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 76, clientY: 98 }] });
+    selectText(textLayerText.firstChild!, 0, "short".length);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+    document.dispatchEvent(new Event("touchend", { bubbles: true }));
+
+    await waitFor(() => expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "short" })));
+    expect(window.getSelection()?.toString()).toBe("short");
+
+    selectText(textLayerText.firstChild!, 0, "short selection becomes longer".length);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+
+    await waitFor(() =>
+      expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "short selection becomes longer" })),
+    );
+  });
+
+  it("finalizes a pending touch selection from pointerup when Android WebView drops touchend", async () => {
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 1,
+    });
+    Object.defineProperty(window, "ontouchstart", {
+      configurable: true,
+      value: null,
+    });
+    const page = {
+      getViewport: vi.fn(() => ({ width: 600, height: 800 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "missing touchend selection", width: 180, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onTextSelection = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const textLayerText = await screen.findByText("missing touchend selection");
+    mockRangeRect({ left: 70, top: 96, width: 160, height: 16 });
+    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 78, clientY: 100 }] });
+    selectText(textLayerText.firstChild!, 0, "missing".length);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+    document.dispatchEvent(new Event("pointerup", { bubbles: true }));
+
+    await waitFor(
+      () => expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "missing" })),
     );
   });
 
@@ -504,12 +796,84 @@ describe("PdfJsPage", () => {
     expect(highlight).not.toBeNull();
     expect(highlight).toHaveAttribute("data-saved-highlight-color", "blue");
     expect(highlight).toHaveAttribute("pointer-events", "auto");
+    expect(highlight).toHaveAttribute("fill", getPdfHighlightSwatch("blue"));
+    expect(highlight).toHaveAttribute("opacity", "0.46");
 
     fireEvent.click(highlight!);
 
     expect(onSavedHighlightClick).toHaveBeenCalledWith(
       expect.objectContaining({ highlightId: 10, pageIndex: 0 }),
     );
+  });
+
+  it("renders the active text selection as an overlay after the DOM selection is cleared", async () => {
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "active selection text", width: 140, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={vi.fn()}
+        activeSelection={{
+          text: "active selection",
+          context: "active selection text",
+          pageIndex: 0,
+          pageNumber: 1,
+          menuAnchor: { left: 80, top: 40 },
+          rects: [{ left: 42, top: 55, width: 120, height: 18 }],
+        }}
+      />,
+    );
+
+    await screen.findByText("active selection text");
+    const activeSelection = document.querySelector('[data-active-pdf-selection="true"]');
+    expect(activeSelection).not.toBeNull();
+    expect(activeSelection).toHaveAttribute("x", "42");
+    expect(activeSelection).toHaveAttribute("y", "55");
+    expect(activeSelection).toHaveAttribute("width", "120");
+    expect(activeSelection).toHaveAttribute("height", "18");
+  });
+
+  it("does not report text selection after a touch scroll gesture", async () => {
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "scroll text", width: 120, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+      }),
+    };
+    const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
+    const onTextSelection = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={documentProxy}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const textLayerText = await screen.findByText("scroll text");
+    mockRangeRect({ left: 40, top: 50, width: 80, height: 14 });
+    selectText(textLayerText.firstChild!, 0, "scroll".length);
+
+    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 24, clientY: 30 }] });
+    fireEvent.touchMove(textLayerText, { touches: [{ clientX: 24, clientY: 58 }] });
+    fireEvent.touchEnd(textLayerText, { changedTouches: [{ clientX: 24, clientY: 58 }] });
+
+    await new Promise((resolve) => window.setTimeout(resolve, 80));
+    expect(onTextSelection).not.toHaveBeenCalled();
   });
 
   it("keeps the PDF overlay pass-through while saved highlight rects stay clickable", async () => {

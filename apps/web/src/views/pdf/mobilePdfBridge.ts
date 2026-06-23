@@ -1,0 +1,69 @@
+import type { ContentAnnotation } from "../../api/contentAnnotations";
+import type { PdfTextSelection } from "./PdfJsPage";
+
+export type MobilePdfRect = { left: number; top: number; width: number; height: number };
+
+export type PdfReaderToNativeMessage =
+  | { type: "PDF_READY"; sourceId: string; title?: string; pageCount: number; annotationCount: number }
+  | { type: "PAGE_CHANGED"; sourceId: string; pageIndex: number }
+  | {
+      type: "TEXT_SELECTED";
+      sourceId: string;
+      pageIndex: number;
+      text: string;
+      rects: PdfTextSelection["rects"];
+    }
+  | { type: "WORD_TAPPED"; sourceId: string; pageIndex: number; text: string; context?: string }
+  | { type: "HIGHLIGHT_CREATED"; annotation: ContentAnnotation }
+  | { type: "HIGHLIGHT_DELETED"; annotationId: number }
+  | { type: "PDF_ERROR"; sourceId: string; message: string };
+
+export type NativeToPdfReaderMessage =
+  | { type: "SET_AUTH"; accessToken: string | null; baseUrl: string }
+  | { type: "GO_TO_PAGE"; pageIndex: number }
+  | { type: "REFRESH_ANNOTATIONS" }
+  | { type: "SET_THEME"; colorScheme: "light" | "dark" };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+const isColorScheme = (value: unknown): value is "light" | "dark" =>
+  value === "light" || value === "dark";
+
+export const parseNativeToPdfReaderMessage = (value: unknown): NativeToPdfReaderMessage | null => {
+  const parsed = typeof value === "string" ? safeJsonParse(value) : value;
+  if (!isRecord(parsed) || typeof parsed.type !== "string") return null;
+
+  switch (parsed.type) {
+    case "SET_AUTH":
+      if ((typeof parsed.accessToken === "string" || parsed.accessToken === null) && typeof parsed.baseUrl === "string") {
+        return { type: "SET_AUTH", accessToken: parsed.accessToken, baseUrl: parsed.baseUrl };
+      }
+      return null;
+    case "GO_TO_PAGE":
+      return isFiniteNumber(parsed.pageIndex) ? { type: "GO_TO_PAGE", pageIndex: parsed.pageIndex } : null;
+    case "REFRESH_ANNOTATIONS":
+      return { type: "REFRESH_ANNOTATIONS" };
+    case "SET_THEME":
+      return isColorScheme(parsed.colorScheme) ? { type: "SET_THEME", colorScheme: parsed.colorScheme } : null;
+    default:
+      return null;
+  }
+};
+
+export const postPdfReaderMessage = (message: PdfReaderToNativeMessage) => {
+  const bridge = window.ReactNativeWebView;
+  if (!bridge || typeof bridge.postMessage !== "function") return;
+  bridge.postMessage(JSON.stringify(message));
+};
+
+const safeJsonParse = (value: string) => {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return null;
+  }
+};

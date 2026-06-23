@@ -5,10 +5,189 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 
 let workerConfigured = false;
 
+type PromiseWithResolvers<T> = {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+};
+
+const ensurePromiseWithResolvers = () => {
+  const promiseConstructor = Promise as PromiseConstructor & {
+    withResolvers?: <T>() => PromiseWithResolvers<T>;
+    try?: <T, U extends unknown[]>(
+      callback: (...args: U) => T | PromiseLike<T>,
+      ...args: U
+    ) => Promise<Awaited<T>>;
+  };
+
+  if (typeof promiseConstructor.withResolvers !== "function") {
+    promiseConstructor.withResolvers = <T,>() => {
+      let resolve!: (value: T | PromiseLike<T>) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((nextResolve, nextReject) => {
+        resolve = nextResolve;
+        reject = nextReject;
+      });
+      return { promise, resolve, reject };
+    };
+  }
+
+  if (typeof promiseConstructor.try !== "function") {
+    promiseConstructor.try = <T, U extends unknown[]>(
+      callback: (...args: U) => T | PromiseLike<T>,
+      ...args: U
+    ) => new Promise<Awaited<T>>((resolve) => resolve(callback(...args) as Awaited<T>));
+  }
+};
+
+const ensureUrlParse = () => {
+  const urlConstructor = URL as typeof URL & {
+    parse?: (url: string | URL, base?: string | URL) => URL | null;
+  };
+  if (typeof urlConstructor.parse === "function") return;
+
+  urlConstructor.parse = (url, base) => {
+    try {
+      return new URL(url, base);
+    } catch {
+      return null;
+    }
+  };
+};
+
+const ensureUint8ArrayToHex = () => {
+  const prototype = Uint8Array.prototype as Uint8Array & {
+    toHex?: () => string;
+  };
+  if (typeof prototype.toHex === "function") return;
+
+  Object.defineProperty(Uint8Array.prototype, "toHex", {
+    value() {
+      return Array.from(this as Uint8Array, (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+    },
+    configurable: true,
+    writable: true,
+  });
+};
+
+type InsertComputedMap<K, V> = Map<K, V> & {
+  getOrInsertComputed?: (key: K, callback: (key: K) => V) => V;
+};
+
+type InsertComputedWeakMap<K extends object, V> = WeakMap<K, V> & {
+  getOrInsertComputed?: (key: K, callback: (key: K) => V) => V;
+};
+
+const ensureGetOrInsertComputed = () => {
+  const mapPrototype = Map.prototype as InsertComputedMap<unknown, unknown>;
+  if (typeof mapPrototype.getOrInsertComputed !== "function") {
+    Object.defineProperty(Map.prototype, "getOrInsertComputed", {
+      value(key: unknown, callback: (key: unknown) => unknown) {
+        if (this.has(key)) return this.get(key);
+        const value = callback(key);
+        this.set(key, value);
+        return value;
+      },
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  const weakMapPrototype = WeakMap.prototype as InsertComputedWeakMap<object, unknown>;
+  if (typeof weakMapPrototype.getOrInsertComputed !== "function") {
+    Object.defineProperty(WeakMap.prototype, "getOrInsertComputed", {
+      value(key: object, callback: (key: object) => unknown) {
+        if (this.has(key)) return this.get(key);
+        const value = callback(key);
+        this.set(key, value);
+        return value;
+      },
+      configurable: true,
+      writable: true,
+    });
+  }
+};
+
+const ensureMathSumPrecise = () => {
+  const mathObject = Math as Math & {
+    sumPrecise?: (values: Iterable<number>) => number;
+  };
+  if (typeof mathObject.sumPrecise === "function") return;
+
+  mathObject.sumPrecise = (values) => {
+    let sum = 0;
+    for (const value of values) {
+      sum += value;
+    }
+    return sum;
+  };
+};
+
+const ensureArrayBufferTransferToFixedLength = () => {
+  const prototype = ArrayBuffer.prototype as ArrayBuffer & {
+    transferToFixedLength?: (newByteLength?: number) => ArrayBuffer;
+  };
+  if (typeof prototype.transferToFixedLength === "function") return;
+
+  Object.defineProperty(ArrayBuffer.prototype, "transferToFixedLength", {
+    value(newByteLength?: number) {
+      const source = this as ArrayBuffer;
+      const length = newByteLength ?? source.byteLength;
+      const target = new ArrayBuffer(length);
+      new Uint8Array(target).set(
+        new Uint8Array(source, 0, Math.min(source.byteLength, length)),
+      );
+      return target;
+    },
+    configurable: true,
+    writable: true,
+  });
+};
+
+type AsyncIterableReadableStream<T> = ReadableStream<T> & AsyncIterable<T>;
+
+const ensureReadableStreamAsyncIterator = () => {
+  if (typeof ReadableStream === "undefined") return;
+  const prototype = ReadableStream.prototype as ReadableStream<unknown> & {
+    [Symbol.asyncIterator]?: () => AsyncIterator<unknown>;
+  };
+  if (typeof prototype[Symbol.asyncIterator] === "function") return;
+
+  Object.defineProperty(ReadableStream.prototype, Symbol.asyncIterator, {
+    async *value(this: AsyncIterableReadableStream<unknown>) {
+      const reader = this.getReader();
+      try {
+        while (true) {
+          const result = await reader.read();
+          if (result.done) return;
+          yield result.value;
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    },
+    configurable: true,
+    writable: true,
+  });
+};
+
+export const installPdfJsCompatibilityPolyfills = () => {
+  ensurePromiseWithResolvers();
+  ensureUrlParse();
+  ensureUint8ArrayToHex();
+  ensureGetOrInsertComputed();
+  ensureMathSumPrecise();
+  ensureArrayBufferTransferToFixedLength();
+  ensureReadableStreamAsyncIterator();
+};
+
 const configurePdfWorker = () => {
+  installPdfJsCompatibilityPolyfills();
   if (workerConfigured) return;
   pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    "pdfjs-dist/build/pdf.worker.mjs",
+    "./pdfWorkerCompat.mjs",
     import.meta.url,
   ).toString();
   workerConfigured = true;
