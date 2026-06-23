@@ -292,6 +292,7 @@ export function PdfJsPage({
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const onRenderErrorRef = useRef(onRenderError);
   const onRenderSuccessRef = useRef(onRenderSuccess);
+  const onSavedHighlightClickRef = useRef(onSavedHighlightClick);
   const touchSelectionRef = useRef<{ x: number; y: number; moved: boolean; selectionChanged: boolean } | null>(null);
   const touchEndReportTimerRef = useRef<number | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -305,6 +306,10 @@ export function PdfJsPage({
   useEffect(() => {
     onRenderSuccessRef.current = onRenderSuccess;
   }, [onRenderSuccess]);
+
+  useEffect(() => {
+    onSavedHighlightClickRef.current = onSavedHighlightClick;
+  }, [onSavedHighlightClick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -396,6 +401,62 @@ export function PdfJsPage({
   }, [fallbackTextPage, pageNumber, pdfDocument, scale, studyWords]);
 
   const pageContext = useMemo(() => pageText.trim().replace(/\s+/g, " "), [pageText]);
+
+  const studyOverlayRects = useMemo(
+    () => overlayRects.map((item) => (
+      <rect
+        key={item.id}
+        data-pdf-highlight-text={item.text}
+        data-study-highlight={item.highlighted ? "true" : "false"}
+        className={`pointer-events-none ${item.highlighted ? "text-status-warning-fg" : "text-transparent"}`}
+        x={item.left}
+        y={item.top}
+        width={item.width}
+        height={item.height}
+        rx="2"
+        fill="currentColor"
+        opacity={item.highlighted ? 0.3 : 0}
+      />
+    )),
+    [overlayRects],
+  );
+
+  const savedHighlightRects = useMemo(
+    () => savedHighlights
+      .filter((highlight) => highlight.pageIndex === pageNumber - 1)
+      .flatMap((highlight) =>
+        highlight.rects.map((rect, rectIndex) => (
+          <rect
+            key={`${highlight.id}-${rectIndex}`}
+            data-saved-highlight-id={highlight.id}
+            data-saved-highlight-color={highlight.color}
+            pointerEvents="auto"
+            cursor="pointer"
+            onMouseDown={(event) => event.stopPropagation()}
+            onTouchStart={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSavedHighlightClickRef.current?.({
+                highlightId: highlight.id,
+                pageIndex: highlight.pageIndex,
+                menuAnchor: {
+                  left: rect.left * viewportSize.width + (rect.width * viewportSize.width) / 2,
+                  top: rect.top * viewportSize.height,
+                },
+              });
+            }}
+            x={rect.left * viewportSize.width}
+            y={rect.top * viewportSize.height}
+            width={rect.width * viewportSize.width}
+            height={rect.height * viewportSize.height}
+            rx="2"
+            fill={getPdfHighlightSwatch(highlight.color)}
+            opacity="0.46"
+          />
+        )),
+      ),
+    [pageNumber, savedHighlights, viewportSize.height, viewportSize.width],
+  );
 
   const reportTextSelection = useCallback((target: EventTarget | null, options: { clearAfterReport?: boolean } = {}) => {
     const textLayer = textLayerRef.current;
@@ -537,21 +598,7 @@ export function PdfJsPage({
         height={viewportSize.height || undefined}
         viewBox={`0 0 ${viewportSize.width || 0} ${viewportSize.height || 0}`}
       >
-        {overlayRects.map((item) => (
-          <rect
-            key={item.id}
-            data-pdf-highlight-text={item.text}
-            data-study-highlight={item.highlighted ? "true" : "false"}
-            className={`pointer-events-none ${item.highlighted ? "text-status-warning-fg" : "text-transparent"}`}
-            x={item.left}
-            y={item.top}
-            width={item.width}
-            height={item.height}
-            rx="2"
-            fill="currentColor"
-            opacity={item.highlighted ? 0.3 : 0}
-          />
-        ))}
+        {studyOverlayRects}
         {activeSelection?.pageIndex === pageNumber - 1
           ? activeSelection.rects.map((rect, rectIndex) => (
               <rect
@@ -568,37 +615,7 @@ export function PdfJsPage({
               />
             ))
           : null}
-        {savedHighlights
-          .filter((highlight) => highlight.pageIndex === pageNumber - 1)
-          .flatMap((highlight) =>
-            highlight.rects.map((rect, rectIndex) => (
-              <rect
-                key={`${highlight.id}-${rectIndex}`}
-                data-saved-highlight-id={highlight.id}
-                data-saved-highlight-color={highlight.color}
-                pointerEvents="auto"
-                cursor="pointer"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onSavedHighlightClick?.({
-                    highlightId: highlight.id,
-                    pageIndex: highlight.pageIndex,
-                    menuAnchor: {
-                      left: rect.left * viewportSize.width + (rect.width * viewportSize.width) / 2,
-                      top: rect.top * viewportSize.height,
-                    },
-                  });
-                }}
-                x={rect.left * viewportSize.width}
-                y={rect.top * viewportSize.height}
-                width={rect.width * viewportSize.width}
-                height={rect.height * viewportSize.height}
-                rx="2"
-                fill={getPdfHighlightSwatch(highlight.color)}
-                opacity="0.46"
-              />
-            )),
-          )}
+        {savedHighlightRects}
       </svg>
     </div>
   );
