@@ -13,16 +13,18 @@ import {
   startComicOcrItemJob,
   type ContentOcrJobResponse,
 } from "../../api/comic";
-import { getComicCatalog } from "../../api/navDashboard";
+import { getSourceSummary } from "../../api/navDashboard";
 import { visualReadingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
 import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { elevatedCardClass } from "./coverCard";
-import { buildComicSourceCards } from "./sourceCards";
+import { buildSourceSummaryPreviewSources } from "./sourceCards";
 import { findSourceCardById } from "./sourceLookup";
 import { buildSourceModes } from "./sourceModes";
 import { SourceDetailPanel } from "./SourceDetailPanel";
-import type { ComicCatalogItem, SourceCard } from "./types";
+import type { SourceCard, SourceSummaryResponse } from "./types";
+
+const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
 
 const isEffectivelyFailedOcrJob = (job?: ContentOcrJobResponse | null) => {
   if (!job) return false;
@@ -52,7 +54,8 @@ export function VisualReadingCollectionPanel({
   onOpenSource: (source: SourceCard) => void;
   sourceId: string | null;
 }) {
-  const [comicCatalog, setComicCatalog] = useState<ComicCatalogItem[]>([]);
+  const [sourceSummary, setSourceSummary] =
+    useState<SourceSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,13 +77,12 @@ export function VisualReadingCollectionPanel({
     const requestVersion = ++requestVersionRef.current;
 
     try {
-      const catalogResp = await getComicCatalog();
+      const summaryResp = (await getSourceSummary({
+        collection: "visual-reading",
+        previewLimit: COLLECTION_DETAIL_PREVIEW_LIMIT,
+      })) as SourceSummaryResponse;
       if (requestVersion !== requestVersionRef.current) return;
-      setComicCatalog(
-        Array.isArray(catalogResp?.items)
-          ? (catalogResp.items as ComicCatalogItem[])
-          : [],
-      );
+      setSourceSummary(summaryResp);
       setLoaded(true);
     } catch (e: unknown) {
       if (requestVersion !== requestVersionRef.current) return;
@@ -97,8 +99,8 @@ export function VisualReadingCollectionPanel({
   }, [loadData]);
 
   const sources = useMemo(
-    () => buildComicSourceCards(comicCatalog),
-    [comicCatalog],
+    () => buildSourceSummaryPreviewSources(sourceSummary)["visual-reading"],
+    [sourceSummary],
   );
 
   const ocrSourceIds = useMemo(
@@ -213,13 +215,13 @@ export function VisualReadingCollectionPanel({
             <Images className="h-6 w-6" />
           </div>
           <p className="text-base font-bold text-text-primary">
-            Add local comics to start visual reading.
+            Add PDFs or local comics to start visual reading.
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-muted">
-            LumoraLingo scans your local Visual Reading library and saves page progress across Web and Mobile.
+            LumoraLingo scans your local libraries and saves page progress across Web and Mobile.
           </p>
           <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
-            Supported formats: .cbz, .zip, .cbr, .rar, image-page .epub
+            Supported formats: .pdf, .cbz, .zip, .cbr, .rar, image-page .epub
           </p>
         </div>
       }

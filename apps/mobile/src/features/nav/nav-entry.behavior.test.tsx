@@ -54,7 +54,7 @@ describe("mobile nav entry behavior", () => {
     renderWithProviders(
       <NoHistoryTaskHero
         title="Add a source to start learning"
-        description="Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start."
+        description="Choose a reading source, podcast, audiobook, PDF, or comic. Your sessions will appear here after you start."
         actions={[
           {
             id: "podcast-search",

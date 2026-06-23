@@ -61,10 +61,6 @@ type ComicCatalogItem = {
   metadata?: Record<string, unknown> | null;
 };
 
-type ComicCatalogResponse = {
-  items?: ComicCatalogItem[];
-};
-
 export type MobileNavSourceData = {
   downloads: SourceDownloadItem[];
   podcastFeeds: PodcastFeed[];
@@ -174,18 +170,13 @@ export async function fetchMobileNavCollectionSourceData(
   collectionId: CollectionId,
 ): Promise<MobileNavSourceData> {
   if (collectionId === "visual-reading") {
-    const [comicCatalogResp, pdfCatalogResp] = await Promise.all([
-      apiGet("/api/content/catalog/comic").catch(() => ({ items: [] })),
-      apiGet("/api/content/catalog/pdf").catch(() => ({ items: [] })),
-    ]) as [ComicCatalogResponse, ComicCatalogResponse];
+    const sourceSummary = await sourcesApi.getSourceSummary({
+      collection: "visual-reading",
+      previewLimit: COLLECTION_DETAIL_PREVIEW_LIMIT,
+    });
     return {
       ...emptyMobileNavSourceData(),
-      comicCatalogItems: Array.isArray(comicCatalogResp?.items)
-        ? comicCatalogResp.items
-        : [],
-      pdfCatalogItems: Array.isArray(pdfCatalogResp?.items)
-        ? pdfCatalogResp.items
-        : [],
+      sourceSummary,
     };
   }
 

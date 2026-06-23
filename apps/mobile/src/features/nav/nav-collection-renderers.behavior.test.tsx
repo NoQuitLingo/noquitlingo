@@ -464,7 +464,7 @@ describe("mobile nav collection renderers", () => {
     expect(screen.getByText(/Add an EPUB or reading source/i)).toBeTruthy();
     expect(screen.getByText(/Find a podcast channel/i)).toBeTruthy();
     expect(screen.getByText(/Add an audiobook/i)).toBeTruthy();
-    expect(screen.getByText(/Add comics or image-page EPUBs/i)).toBeTruthy();
+    expect(screen.getByText(/Add PDFs, comics, or image-page EPUBs/i)).toBeTruthy();
   });
 
   it("shows browse cards when counts exist but previews are unavailable", async () => {

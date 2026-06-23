@@ -198,64 +198,48 @@ describe("mobile nav query keys", () => {
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
-  it("fetches comic and PDF catalog data for Visual Reading collection data", async () => {
-    apiMocks.apiGet.mockImplementation((path: string) => {
-      if (path === "/api/content/catalog/comic") {
-        return Promise.resolve({ items: [{ id: "comic-id" }] });
-      }
-      if (path === "/api/content/catalog/pdf") {
-        return Promise.resolve({ items: [{ id: "pdf-id" }] });
-      }
-      return Promise.reject(new Error(`Unexpected path ${path}`));
-    });
+  it("fetches Visual Reading collection details from source summary", async () => {
+    const summary = {
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": {
+          count: 1,
+          previews: [
+            {
+              id: "pdf:design-patterns:0",
+              source_type: "pdf",
+              item_id: "design-patterns",
+              title: "Design Patterns",
+              subtitle: "Local PDF Library",
+              stat: "395 pages",
+            },
+          ],
+        },
+      },
+    };
+    apiMocks.sourcesApi.getSourceSummary.mockResolvedValue(summary);
+    apiMocks.apiGet.mockRejectedValue(new Error("catalog should not load"));
 
     await expect(
       navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
     ).resolves.toMatchObject({
-      comicCatalogItems: [{ id: "comic-id" }],
-      pdfCatalogItems: [{ id: "pdf-id" }],
-    });
-
-    expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
-    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/comic");
-    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/pdf");
-  });
-
-  it("keeps Visual Reading comics visible when the PDF catalog fails", async () => {
-    apiMocks.apiGet.mockImplementation((path: string) => {
-      if (path === "/api/content/catalog/comic") {
-        return Promise.resolve({ items: [{ id: "comic-id" }] });
-      }
-      if (path === "/api/content/catalog/pdf") {
-        return Promise.reject(new Error("pdf catalog unavailable"));
-      }
-      return Promise.reject(new Error(`Unexpected path ${path}`));
-    });
-
-    await expect(
-      navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
-    ).resolves.toMatchObject({
-      comicCatalogItems: [{ id: "comic-id" }],
+      sourceSummary: summary,
+      comicCatalogItems: [],
       pdfCatalogItems: [],
     });
+
+    expect(apiMocks.sourcesApi.getSourceSummary).toHaveBeenCalledWith({
+      collection: "visual-reading",
+      previewLimit: 5000,
+    });
+    expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
+      "/api/content/catalog/comic",
+    );
+    expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
+      "/api/content/catalog/pdf",
+    );
   });
 
-  it("keeps Visual Reading PDFs visible when the comic catalog fails", async () => {
-    apiMocks.apiGet.mockImplementation((path: string) => {
-      if (path === "/api/content/catalog/comic") {
-        return Promise.reject(new Error("comic catalog unavailable"));
-      }
-      if (path === "/api/content/catalog/pdf") {
-        return Promise.resolve({ items: [{ id: "pdf-id" }] });
-      }
-      return Promise.reject(new Error(`Unexpected path ${path}`));
-    });
-
-    await expect(
-      navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
-    ).resolves.toMatchObject({
-      comicCatalogItems: [],
-      pdfCatalogItems: [{ id: "pdf-id" }],
-    });
-  });
 });

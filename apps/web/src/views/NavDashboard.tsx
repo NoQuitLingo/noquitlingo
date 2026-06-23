@@ -142,7 +142,7 @@ const COLLECTION_EMPTY_META: Record<
     heroLabel: "Choose Audiobook",
   },
   "visual-reading": {
-    setupDescription: "Add comics or image-page EPUBs for visual reading.",
+    setupDescription: "Add PDFs, comics, or image-page EPUBs for visual reading.",
     setupActionLabel: "Open Visual Reading",
     setupPath: "/comic",
     browseActionLabel: "Open Visual Reading",

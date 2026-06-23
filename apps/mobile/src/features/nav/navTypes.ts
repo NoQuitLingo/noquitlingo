@@ -170,8 +170,8 @@ export const COLLECTION_META: Record<
   },
   "visual-reading": {
     title: "Visual Reading",
-    subtitle: "Comics and image stories",
-    description: "Image-based stories and comics with saved page progress.",
+    subtitle: "PDFs, comics, and image stories",
+    description: "PDFs and image-based stories with saved page progress.",
     icon: BookOpen,
   },
 };

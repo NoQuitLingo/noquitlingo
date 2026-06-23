@@ -2,12 +2,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getComicCatalog } from "../../api/navDashboard";
+import { getSourceSummary } from "../../api/navDashboard";
 import { getComicOcrItemJob, startComicOcrItemJob } from "../../api/comic";
 import { VisualReadingCollectionPanel } from "./VisualReadingCollectionPanel";
 
 vi.mock("../../api/navDashboard", () => ({
-  getComicCatalog: vi.fn(),
+  getSourceSummary: vi.fn(),
 }));
 
 vi.mock("../../api/comic", () => ({
@@ -15,16 +15,35 @@ vi.mock("../../api/comic", () => ({
   startComicOcrItemJob: vi.fn(),
 }));
 
-const catalog = {
-  items: [
-    {
-      id: "book-one",
-      title: "Book One",
-      format: "cbz",
-      page_count: 10,
-      thumbnail_url: "https://example.com/book-one.jpg",
+const visualReadingSummary = {
+  schema_version: "1.0",
+  collections: {
+    reading: { count: 0, previews: [] },
+    podcast: { count: 0, previews: [] },
+    audiobook: { count: 0, previews: [] },
+    "visual-reading": {
+      count: 2,
+      previews: [
+        {
+          id: "comic:book-one",
+          source_type: "comic",
+          item_id: "book-one",
+          title: "Book One",
+          subtitle: "CBZ",
+          stat: "10 pages",
+          thumbnail_url: "https://example.com/book-one.jpg",
+        },
+        {
+          id: "pdf:pdf-book:0",
+          source_type: "pdf",
+          item_id: "pdf-book",
+          title: "PDF Book",
+          subtitle: "PDF source",
+          stat: "12 pages",
+        },
+      ],
     },
-  ],
+  },
 };
 
 const renderPanel = () =>
@@ -43,7 +62,7 @@ describe("VisualReadingCollectionPanel OCR jobs", () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    vi.mocked(getComicCatalog).mockResolvedValue(catalog);
+    vi.mocked(getSourceSummary).mockResolvedValue(visualReadingSummary);
     vi.mocked(getComicOcrItemJob).mockResolvedValue({ job: null });
     vi.mocked(startComicOcrItemJob).mockResolvedValue({
       job_id: 7,
@@ -154,4 +173,27 @@ describe("VisualReadingCollectionPanel OCR jobs", () => {
     await new Promise((resolve) => window.setTimeout(resolve, 4500));
     expect(getComicOcrItemJob).toHaveBeenCalledTimes(2);
   }, 8000);
+
+  it("opens PDF items from the Visual Reading collection summary", async () => {
+    const user = userEvent.setup();
+    const onNavigateMode = vi.fn();
+
+    render(
+      <VisualReadingCollectionPanel
+        collectionDescription="Visual sources"
+        collectionTitle="Visual Reading"
+        onBack={vi.fn()}
+        onNavigateMode={onNavigateMode}
+        onOpenSource={vi.fn()}
+        sourceId="pdf:pdf-book:0"
+      />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "PDF Book" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^PDF Reading/i }));
+
+    expect(onNavigateMode).toHaveBeenCalledWith("/pdf/pdf-book");
+  });
 });

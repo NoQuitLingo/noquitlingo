@@ -4,12 +4,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getComicOcrItemJob, startComicOcrItemJob } from "../../api/comic";
-import { getComicCatalog } from "../../api/navDashboard";
+import { getSourceSummary } from "../../api/navDashboard";
 import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { VisualReadingCollectionPanel } from "./VisualReadingCollectionPanel";
 
 vi.mock("../../api/navDashboard", () => ({
-  getComicCatalog: vi.fn(),
+  getSourceSummary: vi.fn(),
 }));
 
 vi.mock("../../api/comic", () => ({
@@ -17,22 +17,33 @@ vi.mock("../../api/comic", () => ({
   startComicOcrItemJob: vi.fn(),
 }));
 
-const catalog = {
-  items: [
-    {
-      format: "cbz",
-      id: "book-one",
-      page_count: 10,
-      thumbnail_url: "https://example.com/book-one.jpg",
-      title: "Book One",
+const visualReadingSummary = {
+  schema_version: "1.0",
+  collections: {
+    reading: { count: 0, previews: [] },
+    podcast: { count: 0, previews: [] },
+    audiobook: { count: 0, previews: [] },
+    "visual-reading": {
+      count: 1,
+      previews: [
+        {
+          id: "comic:book-one",
+          source_type: "comic",
+          item_id: "book-one",
+          title: "Book One",
+          subtitle: "CBZ",
+          stat: "10 pages",
+          thumbnail_url: "https://example.com/book-one.jpg",
+        },
+      ],
     },
-  ],
+  },
 };
 
 describe("VisualReadingCollectionPanel cover actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getComicCatalog).mockResolvedValue(catalog);
+    vi.mocked(getSourceSummary).mockResolvedValue(visualReadingSummary);
     vi.mocked(getComicOcrItemJob).mockResolvedValue({ job: null });
     vi.mocked(startComicOcrItemJob).mockResolvedValue({
       failed_targets: 0,

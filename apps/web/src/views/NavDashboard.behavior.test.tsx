@@ -596,8 +596,16 @@ describe("NavDashboard behavior", () => {
       title: "Visual Reading",
       label: /loading visual reading sources/i,
       setup: () => {
-        const comicCatalog = createDeferred<{ items: unknown[] }>();
-        navMocks.getComicCatalog.mockReturnValue(comicCatalog.promise);
+        const detailSummary =
+          createDeferred<ReturnType<typeof emptySourceSummary>>();
+        navMocks.getSourceSummary.mockImplementation(
+          async (options?: { collection?: string; previewLimit?: number }) => {
+            if (options?.collection === "visual-reading") {
+              return detailSummary.promise;
+            }
+            return emptySourceSummary();
+          },
+        );
       },
     },
   ])(
@@ -798,7 +806,9 @@ describe("NavDashboard behavior", () => {
     ).toBeVisible();
     expect(screen.getByText(/Find a podcast channel/i)).toBeVisible();
     expect(screen.getByText(/Add an audiobook/i)).toBeVisible();
-    expect(screen.getByText(/Add comics or image-page EPUBs/i)).toBeVisible();
+    expect(
+      screen.getByText(/Add PDFs, comics, or image-page EPUBs/i),
+    ).toBeVisible();
   });
 
   it("shows browse cards when counts exist but previews are unavailable", async () => {

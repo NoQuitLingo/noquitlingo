@@ -172,7 +172,7 @@ const COLLECTION_EMPTY_META: Record<
     heroLabel: "Choose Audiobook",
   },
   "visual-reading": {
-    setupDescription: "Add comics or image-page EPUBs for visual reading.",
+    setupDescription: "Add PDFs, comics, or image-page EPUBs for visual reading.",
     setupActionLabel: "Open Visual Reading",
     setupPath: mobileRoutes.visualReadingLibrary(),
     browseActionLabel: "Open Visual Reading",
@@ -1351,7 +1351,7 @@ export default function NavScreen() {
       return {
         title: "Add a source to start learning",
         description:
-          "Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start.",
+          "Choose a reading source, podcast, audiobook, PDF, or comic. Your sessions will appear here after you start.",
         actions: [
           {
             id: "podcast-search",
@@ -1819,12 +1819,12 @@ export default function NavScreen() {
                 >
                   <Text className="text-text-primary font-semibold">
                     {activeCollectionId === "visual-reading"
-                      ? "No comics yet"
+                      ? "No PDFs or comics yet"
                       : "No sources yet"}
                   </Text>
                   <Text className="text-text-muted text-xs mt-1 leading-5">
                     {activeCollectionId === "visual-reading"
-                      ? "ZIP/CBZ comics from your local library will appear here. Remote comic sources are not part of this phase."
+                      ? "PDFs, ZIP/CBZ comics, and image-page EPUBs from your local libraries will appear here."
                       : "Open Sources to subscribe or download this collection."}
                   </Text>
                   <TouchableOpacity
