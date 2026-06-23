@@ -142,6 +142,10 @@ ARG INSTALL_EBOOK_CONVERT=true
 # Install official 7-Zip because Debian p7zip can report Rar/Rar5 support while
 # still failing on newer RAR5 compression methods used by some CBR files.
 ARG INSTALL_COMIC_ARCHIVE_TOOL=true
+ARG TARGETARCH
+ARG CALIBRE_VERSION=9.9.0
+ARG CALIBRE_URL=
+ARG PRUNE_CALIBRE_BUNDLE=true
 ARG SEVEN_ZIP_VERSION=2601
 ARG SEVEN_ZIP_URL=https://github.com/ip7z/7zip/releases/download/26.01/7z${SEVEN_ZIP_VERSION}-linux-x64.tar.xz
 ARG APT_MIRROR=default
@@ -173,18 +177,47 @@ RUN set -eux; \
     apt_args="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
     apt-get $apt_args update; \
-    pkgs="curl"; \
+    pkgs="curl ca-certificates"; \
     if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-2"; fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
-      pkgs="$pkgs calibre-bin fonts-liberation2 libjpeg-turbo-progs libjxr-tools optipng poppler-utils python3-apsw python3-bs4 python3-chm python3-css-parser python3-cssselect python3-dateutil python3-feedparser python3-html2text python3-html5-parser python3-html5lib python3-jeepney python3-lxml python3-markdown python3-mechanize python3-msgpack python3-netifaces python3-pil python3-pkg-resources python3-py7zr python3-pycryptodome python3-pygments python3-pyparsing python3-pyqt6 python3-pyqt6.qtsvg python3-regex python3-routes python3-zeroconf xdg-utils"; \
+      pkgs="$pkgs fonts-liberation2 libegl1 libjpeg-turbo-progs libjxr-tools libopengl0 optipng poppler-utils xdg-utils xz-utils"; \
     fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
-      apt-get $apt_args download calibre; \
-      dpkg-deb -x calibre_*.deb /; \
-      rm -f calibre_*.deb; \
-      rm -rf /usr/lib/x86_64-linux-gnu/dri /usr/lib/x86_64-linux-gnu/libLLVM-15.so* /usr/lib/x86_64-linux-gnu/libz3.so*; \
+      case "${TARGETARCH:-amd64}" in \
+        amd64) calibre_arch="x86_64" ;; \
+        arm64) calibre_arch="arm64" ;; \
+        *) echo "Unsupported Calibre architecture: ${TARGETARCH:-unknown}"; exit 1 ;; \
+      esac; \
+      calibre_url="${CALIBRE_URL:-https://download.calibre-ebook.com/${CALIBRE_VERSION}/calibre-${CALIBRE_VERSION}-${calibre_arch}.txz}"; \
+      curl -fsSL "$calibre_url" -o /tmp/calibre.txz; \
+      mkdir -p /opt/calibre; \
+      tar -xJf /tmp/calibre.txz -C /opt/calibre; \
+      ln -sf /opt/calibre/ebook-convert /usr/local/bin/ebook-convert; \
+      rm -f /tmp/calibre.txz; \
+      ebook-convert --version; \
+      if [ "$PRUNE_CALIBRE_BUNDLE" = "true" ]; then \
+        rm -f \
+          /opt/calibre/lib/libQt6WebEngineCore.so.6 \
+          /opt/calibre/lib/libonnxruntime.so.1 \
+          /opt/calibre/resources/qtwebengine_devtools_resources.pak \
+          /opt/calibre/resources/qtwebengine_resources.pak \
+          /opt/calibre/resources/qtwebengine_resources_100p.pak \
+          /opt/calibre/resources/qtwebengine_resources_200p.pak \
+          /opt/calibre/resources/icudtl.dat \
+          /opt/calibre/resources/v8_context_snapshot.bin \
+          /opt/calibre/resources/viewer.js \
+          /opt/calibre/resources/viewer.html \
+          /opt/calibre/resources/builtin_recipes.zip \
+          /opt/calibre/resources/builtin_recipes.xml \
+          /opt/calibre/resources/ebook-convert-complete.calibre_msgpack \
+          /opt/calibre/resources/localization/locales.zip; \
+        rm -rf \
+          /opt/calibre/translations \
+          /opt/calibre/resources/content-server \
+          /opt/calibre/share/espeak-ng-data; \
+      fi; \
     fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then \
       official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/26.01/7z2601-linux-x64.tar.xz}"; \
