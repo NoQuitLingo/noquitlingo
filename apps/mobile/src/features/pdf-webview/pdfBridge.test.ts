@@ -29,6 +29,34 @@ describe("pdfBridge", () => {
     expect(parsePdfReaderBridgeMessage(JSON.stringify({ type: "TEXT_SELECTED", sourceId: "pdf:item:0", pageIndex: 1, text: "word", rects: [{ left: "1" }] }), "pdf:item:0")).toBeNull();
   });
 
+  it("accepts diagnostics messages for the active source without selected text", () => {
+    expect(
+      parsePdfReaderBridgeMessage(
+        JSON.stringify({
+          type: "PDF_DIAGNOSTICS",
+          sourceId: "pdf:item:0",
+          mode: "read-only",
+          capabilities: {
+            userAgent: "Chrome/97",
+            learningModeSupported: false,
+            readOnlyReason: "runtime_missing_selection_api",
+          },
+          text: "must not be parsed",
+        }),
+        "pdf:item:0",
+      ),
+    ).toEqual({
+      type: "PDF_DIAGNOSTICS",
+      sourceId: "pdf:item:0",
+      mode: "read-only",
+      capabilities: {
+        userAgent: "Chrome/97",
+        learningModeSupported: false,
+        readOnlyReason: "runtime_missing_selection_api",
+      },
+    });
+  });
+
   it("builds injectable native-to-reader message scripts", () => {
     const script = buildNativePdfReaderScript({ type: "REFRESH_ANNOTATIONS" });
 

@@ -106,6 +106,7 @@ const eventTargetBelongsToTextLayer = (target: EventTarget | null, textLayer: HT
   target instanceof Node && nodeBelongsTo(target, textLayer);
 
 const clearDomSelection = () => {
+  if (typeof window.getSelection !== "function") return;
   const selection = window.getSelection();
   selection?.removeAllRanges();
   (selection as Selection & { empty?: () => void } | null)?.empty?.();
@@ -461,7 +462,7 @@ export function PdfJsPage({
   const reportTextSelection = useCallback((target: EventTarget | null, options: { clearAfterReport?: boolean } = {}) => {
     const textLayer = textLayerRef.current;
     const pageElement = pageRef.current;
-    if (!textLayer || !pageElement) return;
+    if (!textLayer || !pageElement || typeof window.getSelection !== "function") return;
     const selection = window.getSelection();
     if (!selection || !selection.rangeCount || !selectionBelongsToTextLayer(selection, textLayer)) return;
     if (target && !eventTargetBelongsToTextLayer(target, textLayer)) {

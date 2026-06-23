@@ -3,6 +3,12 @@ export type PdfBridgeRect = { left: number; top: number; width: number; height: 
 export type PdfReaderBridgeMessage =
   | { type: "PDF_READY"; sourceId: string; title?: string; pageCount: number; annotationCount?: number }
   | { type: "PAGE_CHANGED"; sourceId: string; pageIndex: number }
+  | {
+      type: "PDF_DIAGNOSTICS";
+      sourceId: string;
+      mode: "learning" | "read-only";
+      capabilities: Record<string, unknown>;
+    }
   | { type: "TEXT_SELECTED"; sourceId: string; text: string; pageIndex: number; rects: PdfBridgeRect[] }
   | { type: "WORD_TAPPED"; sourceId: string; text: string; pageIndex: number; context?: string }
   | { type: "HIGHLIGHT_CREATED"; annotation: { source_id: string; id: number; text?: string } }
@@ -73,6 +79,14 @@ export const parsePdfReaderBridgeMessage = (
     case "PAGE_CHANGED":
       if (parsed.sourceId !== expectedSourceId || !isFiniteNumber(parsed.pageIndex)) return null;
       return { type: "PAGE_CHANGED", sourceId: expectedSourceId, pageIndex: parsed.pageIndex };
+    case "PDF_DIAGNOSTICS":
+      if (parsed.sourceId !== expectedSourceId || (parsed.mode !== "learning" && parsed.mode !== "read-only") || !isRecord(parsed.capabilities)) return null;
+      return {
+        type: "PDF_DIAGNOSTICS",
+        sourceId: expectedSourceId,
+        mode: parsed.mode,
+        capabilities: parsed.capabilities,
+      };
     case "TEXT_SELECTED":
       if (parsed.sourceId !== expectedSourceId || typeof parsed.text !== "string" || !isFiniteNumber(parsed.pageIndex)) return null;
       if (!Array.isArray(parsed.rects) || !parsed.rects.every(isRect)) return null;

@@ -1,11 +1,26 @@
 import type { ContentAnnotation } from "../../api/contentAnnotations";
+import type { PdfRuntimeCapabilities, PdfReadOnlyReason } from "./pdfRuntimeCapabilities";
 import type { PdfTextSelection } from "./PdfJsPage";
 
 export type MobilePdfRect = { left: number; top: number; width: number; height: number };
 
 export type PdfReaderToNativeMessage =
-  | { type: "PDF_READY"; sourceId: string; title?: string; pageCount: number; annotationCount: number }
+  | {
+      type: "PDF_READY";
+      sourceId: string;
+      title?: string;
+      pageCount: number;
+      annotationCount: number;
+      mode?: "learning" | "read-only";
+      readOnlyReason?: PdfReadOnlyReason;
+    }
   | { type: "PAGE_CHANGED"; sourceId: string; pageIndex: number }
+  | {
+      type: "PDF_DIAGNOSTICS";
+      sourceId: string;
+      mode: "learning" | "read-only";
+      capabilities: PdfRuntimeCapabilities;
+    }
   | {
       type: "TEXT_SELECTED";
       sourceId: string;

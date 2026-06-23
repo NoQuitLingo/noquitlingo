@@ -164,6 +164,8 @@ export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) 
         break;
       case "PAGE_CHANGED":
         break;
+      case "PDF_DIAGNOSTICS":
+        break;
       case "TEXT_SELECTED":
         break;
       case "HIGHLIGHT_CREATED":
