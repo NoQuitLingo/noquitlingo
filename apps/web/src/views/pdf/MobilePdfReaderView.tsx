@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Highlighter, Loader2, Search, Trash2 } from "lucide-react";
+import { Check, Highlighter, Loader2, Search, Trash2, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 
 import { applyMobilePdfAuthToken } from "../../api/auth";
@@ -12,7 +12,7 @@ import {
   type ContentAnnotationColor,
 } from "../../api/contentAnnotations";
 import { installPdfJsCompatibilityPolyfills, loadPdfDocument } from "./pdfDocumentLoader";
-import { PDF_HIGHLIGHT_COLORS } from "./pdfHighlightColors";
+import { PDF_HIGHLIGHT_COLORS, getPdfHighlightSwatch } from "./pdfHighlightColors";
 import { detectPdfRuntimeCapabilities, isMobilePdfDiagnosticsEnabled } from "./pdfRuntimeCapabilities";
 import {
   PdfJsPage,
@@ -109,6 +109,8 @@ export default function MobilePdfReaderView() {
   const [textLayerPages, setTextLayerPages] = useState<PdfTextPage[]>([]);
   const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(null);
   const [highlightSelection, setHighlightSelection] = useState<PdfSavedHighlightClick | null>(null);
+  const [highlightsOpen, setHighlightsOpen] = useState(false);
+  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<number | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [renderedPageIndexes, setRenderedPageIndexes] = useState<Set<number>>(() => new Set());
   const [viewportWidth, setViewportWidth] = useState(0);
@@ -150,6 +152,15 @@ export default function MobilePdfReaderView() {
         rects: annotation.rects,
       }));
   }, [annotations]);
+  const savedHighlightsByPage = useMemo(() => {
+    const groups = new Map<number, PdfSavedHighlight[]>();
+    savedHighlights.forEach((highlight) => {
+      const pageHighlights = groups.get(highlight.pageIndex) ?? [];
+      pageHighlights.push(highlight);
+      groups.set(highlight.pageIndex, pageHighlights);
+    });
+    return Array.from(groups.entries()).sort(([a], [b]) => a - b);
+  }, [savedHighlights]);
   const textPagesByIndex = useMemo(() => {
     return new Map(
       textLayerPages.map((page) => [page.page_index, page]),
@@ -202,6 +213,8 @@ export default function MobilePdfReaderView() {
     setAnnotations([]);
     setTextSelection(null);
     setHighlightSelection(null);
+    setHighlightsOpen(false);
+    setPendingDeleteHighlightId(null);
     setSelectionError(null);
     setRenderedPageIndexes(new Set());
     inFlightTextLayerWindowsRef.current.clear();
@@ -586,23 +599,34 @@ export default function MobilePdfReaderView() {
     [clearSelection, isReadOnlyMode, normalizeSelectionRects, pageSizes, pages, sourceId, textSelection],
   );
 
-  const handleDeleteHighlight = useCallback(async () => {
-    if (!highlightSelection || isReadOnlyMode) return;
-    const annotationId = highlightSelection.highlightId;
-    const previous = annotations;
+  const deleteHighlightById = useCallback(async (annotationId: number, options: { clearActiveSelection?: boolean } = {}) => {
+    if (isReadOnlyMode) return;
+    const deletedAnnotation = annotations.find((item) => item.id === annotationId);
+    if (!deletedAnnotation) return;
     const requestGeneration = sourceGenerationRef.current;
     setAnnotations((items) => items.filter((item) => item.id !== annotationId));
     try {
       await deleteContentAnnotation(annotationId);
       if (currentSourceIdRef.current !== sourceId || sourceGenerationRef.current !== requestGeneration) return;
       postPdfReaderMessage({ type: "HIGHLIGHT_DELETED", annotationId });
-      clearSelection();
+      setPendingDeleteHighlightId((current) => (current === annotationId ? null : current));
+      if (options.clearActiveSelection) clearSelection();
     } catch {
       if (currentSourceIdRef.current !== sourceId || sourceGenerationRef.current !== requestGeneration) return;
-      setAnnotations(previous);
+      setAnnotations((items) =>
+        items.some((item) => item.id === annotationId)
+          ? items
+          : [...items, deletedAnnotation].sort((a, b) => a.page_index - b.page_index || a.id - b.id),
+      );
+      setPendingDeleteHighlightId((current) => (current === annotationId ? null : current));
       setSelectionError("Remove highlight failed.");
     }
-  }, [annotations, clearSelection, highlightSelection, isReadOnlyMode, sourceId]);
+  }, [annotations, clearSelection, isReadOnlyMode, sourceId]);
+
+  const handleDeleteHighlight = useCallback(async () => {
+    if (!highlightSelection) return;
+    await deleteHighlightById(highlightSelection.highlightId, { clearActiveSelection: true });
+  }, [deleteHighlightById, highlightSelection]);
 
   const selectionMenuAnchor = textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
 
@@ -619,6 +643,111 @@ export default function MobilePdfReaderView() {
           {Math.round(scale * 100)}%
         </span>
       </header>
+
+      {highlightsOpen ? (
+        <aside
+          role="region"
+          aria-label="PDF highlights"
+          data-pdf-highlights-panel="true"
+          className="fixed bottom-0 right-0 top-[3.25rem] z-40 flex w-[min(21rem,86vw)] flex-col border-l border-border-default bg-surface-card/95 shadow-xl backdrop-blur-xl"
+        >
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-default px-4 py-3">
+            <div className="min-w-0">
+              <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">Highlights</h2>
+              <p className="mt-1 text-xs font-semibold text-text-secondary">{savedHighlights.length} saved</p>
+            </div>
+            <button
+              type="button"
+              aria-label="Close highlights"
+              onClick={() => {
+                setPendingDeleteHighlightId(null);
+                setHighlightsOpen(false);
+              }}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-canvas/80 text-text-secondary"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            {savedHighlightsByPage.length > 0 ? (
+              <div className="space-y-3">
+                {savedHighlightsByPage.map(([highlightPageIndex, pageHighlights]) => (
+                  <section key={highlightPageIndex} className="space-y-1.5">
+                    <h3 className="px-1 text-[11px] font-bold uppercase tracking-normal text-text-muted">
+                      Page {highlightPageIndex + 1}
+                    </h3>
+                    {pageHighlights.map((highlight) => (
+                      <div key={highlight.id} className="group relative rounded border border-border-default bg-surface-canvas/70 pr-11 transition-colors hover:bg-surface-raised">
+                        <button
+                          type="button"
+                          aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
+                          onClick={() => {
+                            setPendingDeleteHighlightId(null);
+                            scrollToPage(highlight.pageIndex);
+                          }}
+                          className="flex w-full items-start gap-2 px-2 py-2 text-left text-xs font-semibold text-text-secondary"
+                        >
+                          <span
+                            className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
+                            style={{ backgroundColor: getPdfHighlightSwatch(highlight.color) }}
+                          />
+                          <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">{highlight.text}</span>
+                        </button>
+                        {!isReadOnlyMode ? (
+                          <button
+                            type="button"
+                            aria-label={pendingDeleteHighlightId === highlight.id ? `Confirm delete highlight ${highlight.id}` : `Delete highlight ${highlight.id}`}
+                            title={pendingDeleteHighlightId === highlight.id ? "Confirm delete" : "Delete highlight"}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (pendingDeleteHighlightId === highlight.id) {
+                                void deleteHighlightById(highlight.id, {
+                                  clearActiveSelection: highlightSelection?.highlightId === highlight.id,
+                                });
+                                return;
+                              }
+                              setPendingDeleteHighlightId(highlight.id);
+                            }}
+                            className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                          >
+                            <span
+                              className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+                                pendingDeleteHighlightId === highlight.id
+                                  ? "border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg"
+                                  : "border-transparent"
+                              }`}
+                            >
+                              {pendingDeleteHighlightId === highlight.id ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                <X className="h-3.5 w-3.5" />
+                              )}
+                            </span>
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded bg-surface-canvas px-2 py-2 text-xs font-semibold text-text-muted">No highlights yet.</p>
+            )}
+          </div>
+        </aside>
+      ) : (
+        <button
+          type="button"
+          aria-label="Highlights"
+          aria-expanded="false"
+          data-pdf-highlights-tab="true"
+          onClick={() => setHighlightsOpen(true)}
+          title="Highlights"
+          className="fixed right-0 top-1/2 z-40 inline-flex h-12 w-10 -translate-y-1/2 items-center justify-center rounded-l-md border border-r-0 border-border-default bg-surface-card/95 text-text-secondary shadow-card backdrop-blur-xl hover:bg-surface-canvas hover:text-text-primary"
+        >
+          <Highlighter className="h-4 w-4" />
+        </button>
+      )}
 
       <main
         ref={scrollRef}

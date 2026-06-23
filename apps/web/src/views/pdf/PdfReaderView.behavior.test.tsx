@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PdfReaderView from "./PdfReaderView";
@@ -109,6 +109,7 @@ vi.mock("../../components/layout/AppTopNav", () => ({
 const renderReader = () =>
   render(
     <MemoryRouter initialEntries={["/pdf/sample-pdf"]}>
+      <Link to="/pdf/next-pdf">Open next PDF</Link>
       <Routes>
         <Route path="/pdf/:itemId" element={<PdfReaderView />} />
       </Routes>
@@ -663,7 +664,9 @@ describe("PdfReaderView", () => {
 
     await user.click(screen.getByRole("button", { name: "Reader tools" }));
 
-    expect(screen.getByRole("group", { name: "PDF reader tools" })).toBeVisible();
+    const readerToolsMenu = screen.getByRole("group", { name: "PDF reader tools" });
+    expect(readerToolsMenu).toBeVisible();
+    expect(readerToolsMenu).toHaveClass("z-50");
     expect(screen.queryByRole("button", { name: /Reader mode:/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Page mode" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Scroll mode" })).toBeVisible();
@@ -1060,7 +1063,7 @@ describe("PdfReaderView", () => {
     );
   });
 
-  it("expands the PDF highlights tab and jumps to saved highlights", async () => {
+  it("deletes saved highlights from the PDF highlights panel with two-step confirmation", async () => {
     const user = userEvent.setup();
     contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
       items: [
@@ -1092,6 +1095,110 @@ describe("PdfReaderView", () => {
     expect(highlightsPanel).toHaveClass("mt-3");
     expect(within(highlightsPanel).getByTestId("pdf-highlights-panel-header")).toHaveClass("sticky");
     expect(within(highlightsPanel).getByText("Page 2")).toBeVisible();
+    const panelDeleteButton = within(highlightsPanel).getByRole("button", { name: "Delete highlight 7" });
+    expect(panelDeleteButton).not.toHaveTextContent("Delete");
+    expect(panelDeleteButton.querySelector(".lucide-x")).not.toBeNull();
+    await user.click(panelDeleteButton);
+    expect(contentAnnotationMocks.deleteContentAnnotation).not.toHaveBeenCalled();
+    const panelConfirmDeleteButton = within(highlightsPanel).getByRole("button", { name: "Confirm delete highlight 7" });
+    expect(panelConfirmDeleteButton.querySelector(".lucide-check")).not.toBeNull();
+    expect(panelConfirmDeleteButton.querySelector("span")).toHaveClass("bg-status-error-fg/10");
+    await user.click(panelConfirmDeleteButton);
+    await waitFor(() => expect(contentAnnotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(7));
+    expect(screen.queryByText("important passage")).toBeNull();
+  });
+
+  it("does not restore a failed panel delete into a newly opened PDF", async () => {
+    const user = userEvent.setup();
+    let rejectDelete: (error: Error) => void = () => {};
+    pdfApiMocks.getPdfBundle.mockImplementation(async (sourceId: string) => ({
+      id: sourceId.includes("next-pdf") ? "next-pdf" : "sample-pdf",
+      source_type: "pdf",
+      title: sourceId.includes("next-pdf") ? "Next PDF" : "Sample PDF",
+      blocks: [
+        {
+          type: "image",
+          page_index: 0,
+          image_path: "pages/0",
+          image_width: 800,
+          image_height: 1000,
+          alt: "Page 1",
+        },
+      ],
+      metadata: { page_count: 1, document_asset_path: "document" },
+    }));
+    const pendingNextAnnotations = new Promise(() => {});
+    contentAnnotationMocks.getContentAnnotations
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: 7,
+            user_id: "u1",
+            source_type: "pdf",
+            source_id: "pdf:sample-pdf:0",
+            annotation_type: "highlight",
+            page_index: 0,
+            text: "important passage",
+            rects: [{ left: 0.125, top: 0.1, width: 0.2, height: 0.02 }],
+            color: "yellow",
+            created_at: "2026-06-21T00:00:00Z",
+            updated_at: "2026-06-21T00:00:00Z",
+          },
+        ],
+      })
+      .mockReturnValueOnce(pendingNextAnnotations);
+    contentAnnotationMocks.deleteContentAnnotation.mockImplementationOnce(
+      () => new Promise((_, reject) => {
+        rejectDelete = reject;
+      }),
+    );
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    await user.click(screen.getByRole("button", { name: "Highlights" }));
+    await user.click(screen.getByRole("button", { name: "Delete highlight 7" }));
+    await user.click(screen.getByRole("button", { name: "Confirm delete highlight 7" }));
+    await waitFor(() => expect(contentAnnotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(7));
+
+    await user.click(screen.getByRole("link", { name: "Open next PDF" }));
+    await waitFor(() => expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith("pdf:next-pdf:0"));
+    await screen.findByRole("heading", { name: "Next PDF" });
+    expect(screen.queryByRole("region", { name: "PDF highlights" })).toBeNull();
+    expect(screen.queryByText("important passage")).toBeNull();
+
+    rejectDelete(new Error("delete failed"));
+    await Promise.resolve();
+
+    expect(screen.queryByText("important passage")).toBeNull();
+    expect(contentAnnotationMocks.getContentAnnotations).toHaveBeenCalledWith("pdf", "pdf:next-pdf:0");
+  });
+
+  it("jumps to saved highlights from the PDF highlights tab", async () => {
+    const user = userEvent.setup();
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
+      items: [
+        {
+          id: 7,
+          user_id: "u1",
+          source_type: "pdf",
+          source_id: "pdf:sample-pdf:0",
+          annotation_type: "highlight",
+          page_index: 1,
+          text: "important passage",
+          rects: [{ left: 0.125, top: 0.1, width: 0.2, height: 0.02 }],
+          color: "yellow",
+          created_at: "2026-06-21T00:00:00Z",
+          updated_at: "2026-06-21T00:00:00Z",
+        },
+      ],
+    });
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    await user.click(screen.getByRole("button", { name: "Highlights" }));
+
+    const highlightsPanel = screen.getByRole("region", { name: "PDF highlights" });
+    expect(within(highlightsPanel).getByText("Page 2")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Highlight 7 on page 2" }));
 
     await waitFor(() =>
@@ -1099,11 +1206,14 @@ describe("PdfReaderView", () => {
     );
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Highlights" }));
+    const closeHighlightsButton = screen.getByRole("button", { name: "Close highlights" });
+    expect(closeHighlightsButton).not.toHaveTextContent("Hide");
+    expect(closeHighlightsButton.querySelector(".lucide-x")).not.toBeNull();
+    await user.click(closeHighlightsButton);
     expect(screen.queryByRole("region", { name: "PDF highlights" })).toBeNull();
   });
 
-  it("keeps the desktop highlights rail away from the reader scrollbar", async () => {
+  it("keeps the highlights rail visible on mobile and away from the reader scrollbar", async () => {
     renderReader();
 
     await screen.findByLabelText("PDF page 1 canvas");
@@ -1112,8 +1222,20 @@ describe("PdfReaderView", () => {
     const highlightsRail = highlightsButton.closest("aside");
 
     expect(highlightsRail).toHaveClass("pointer-events-none");
+    expect(highlightsRail).toHaveClass("absolute");
+    expect(highlightsRail).toHaveClass("top-[57px]");
+    expect(highlightsRail).toHaveClass("sm:top-[65px]");
+    expect(highlightsRail).toHaveClass("bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)]");
+    expect(highlightsRail).toHaveClass("lg:bottom-0");
+    expect(highlightsRail).toHaveClass("z-40");
+    expect(highlightsRail).not.toHaveClass("hidden");
     expect(highlightsButton).toHaveClass("pointer-events-auto");
-    expect(highlightsButton).toHaveClass("mr-4");
+    expect(highlightsButton).toHaveAttribute("data-pdf-highlights-tab", "true");
+    expect(highlightsButton).toHaveClass("right-0");
+    expect(highlightsButton).toHaveClass("top-1/2");
+    expect(highlightsButton).toHaveClass("rounded-l-md");
+    expect(highlightsButton).not.toHaveTextContent("Highlights");
+    expect(highlightsButton.querySelector(".lucide-highlighter")).not.toBeNull();
   });
 
   it("scrolls to saved highlights from the PDF highlights tab in continuous scroll mode", async () => {

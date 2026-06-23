@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { ChevronLeft, ChevronRight, Loader2, Maximize2, ScanText, SlidersHorizontal, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Highlighter, Loader2, Maximize2, ScanText, SlidersHorizontal, ZoomIn, ZoomOut, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "@lumoralingo/shared";
 
@@ -124,6 +124,7 @@ export default function PdfReaderView() {
   const initialScrollAlignmentKeyRef = useRef<string | null>(null);
   const scrollSyncFrameRef = useRef<number | null>(null);
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
+  const sourceIdRef = useRef<string | null>(sourceId);
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
   const [pdfDocument, setPdfDocument] = useState<(PdfDocumentProxyLike & { numPages?: number }) | null>(null);
   const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
@@ -150,7 +151,18 @@ export default function PdfReaderView() {
   const [readerMode, setReaderMode] = useState<PdfReaderMode>(() => readStoredPdfReaderMode());
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
+  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<number | null>(null);
   const [loadedThumbnailIndexes, setLoadedThumbnailIndexes] = useState<Set<number>>(() => new Set());
+
+  useEffect(() => {
+    sourceIdRef.current = sourceId;
+    setPendingDeleteHighlightId(null);
+    setAnnotations([]);
+    setHighlightsOpen(false);
+    setTextSelection(null);
+    setHighlightSelection(null);
+    setSelectionError(null);
+  }, [sourceId]);
 
   const pages = useMemo(() => (bundle ? normalizePdfPages(bundle) : []), [bundle]);
   const pageCount = pages.length || pdfDocument?.numPages || bundle?.metadata?.page_count || 0;
@@ -536,6 +548,31 @@ export default function PdfReaderView() {
       setSelectionError("Remove highlight failed.");
     }
   }, [annotations, clearTextSelection, overlappingHighlightIds]);
+
+  const handlePanelDeleteHighlight = useCallback(
+    async (annotationId: number) => {
+      const deletedAnnotation = annotations.find((item) => item.id === annotationId);
+      if (!deletedAnnotation) return;
+      const deleteSourceId = sourceId;
+      setAnnotations((items) => items.filter((item) => item.id !== annotationId));
+      try {
+        await deleteContentAnnotation(annotationId);
+        if (deleteSourceId !== sourceIdRef.current) return;
+        setPendingDeleteHighlightId((current) => (current === annotationId ? null : current));
+        if (highlightSelection?.highlightId === annotationId) clearTextSelection();
+      } catch {
+        if (deleteSourceId !== sourceIdRef.current) return;
+        setAnnotations((items) =>
+          items.some((item) => item.id === annotationId)
+            ? items
+            : [...items, deletedAnnotation].sort((a, b) => a.page_index - b.page_index || a.id - b.id),
+        );
+        setPendingDeleteHighlightId((current) => (current === annotationId ? null : current));
+        setSelectionError("Remove highlight failed.");
+      }
+    },
+    [annotations, clearTextSelection, highlightSelection?.highlightId, sourceId],
+  );
 
   const selectionMenuAnchor = textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
   const scrollPageIndexes = useMemo(
@@ -950,7 +987,7 @@ export default function PdfReaderView() {
               <div
                 role="group"
                 aria-label="PDF reader tools"
-                className="absolute right-0 top-full z-40 mt-2 grid w-56 grid-cols-3 gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:flex sm:w-auto sm:max-w-none sm:grid-cols-none sm:items-center sm:justify-end"
+                className="absolute right-0 top-full z-50 mt-2 grid w-56 grid-cols-3 gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:flex sm:w-auto sm:max-w-none sm:grid-cols-none sm:items-center sm:justify-end"
               >
                 <div
                   role="group"
@@ -1094,13 +1131,13 @@ export default function PdfReaderView() {
           </nav>
         ) : null}
 
-        <aside className="pointer-events-none hidden lg:absolute lg:bottom-0 lg:right-0 lg:top-16 lg:z-20 lg:flex lg:items-start">
+        <aside className="pointer-events-none absolute bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] right-0 top-[57px] z-40 flex items-start sm:top-[65px] lg:bottom-0">
           {highlightsOpen ? (
             <div
               role="region"
               aria-label="PDF highlights"
               data-pdf-highlights-panel="true"
-              className="pointer-events-auto mr-4 mt-3 max-h-[calc(100%-1.5rem)] w-72 overflow-y-auto rounded-md border border-border-default bg-surface-card/95 p-2 shadow-card backdrop-blur-xl"
+              className="pointer-events-auto mr-3 mt-3 max-h-[calc(100%-1.5rem)] w-[min(21rem,86vw)] overflow-y-auto rounded-md border border-border-default bg-surface-card/95 p-2 shadow-card backdrop-blur-xl sm:mr-4 sm:w-72"
             >
               <div
                 data-testid="pdf-highlights-panel-header"
@@ -1109,12 +1146,15 @@ export default function PdfReaderView() {
                 <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">Highlights</h2>
                 <button
                   type="button"
-                  aria-label="Highlights"
+                  aria-label="Close highlights"
                   aria-expanded="true"
-                  onClick={() => setHighlightsOpen(false)}
-                  className="rounded px-2 py-1 text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                  onClick={() => {
+                    setPendingDeleteHighlightId(null);
+                    setHighlightsOpen(false);
+                  }}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                 >
-                  Hide
+                  <X className="h-4 w-4" />
                 </button>
               </div>
               {savedHighlightsByPage.length > 0 ? (
@@ -1125,22 +1165,54 @@ export default function PdfReaderView() {
                         Page {highlightPageIndex + 1}
                       </h3>
                       {pageHighlights.map((highlight) => (
-                        <button
-                          key={highlight.id}
-                          type="button"
-                          aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
-                          onClick={() => jumpToPageFromPanel(highlight.pageIndex)}
-                          className="group flex w-full items-start gap-2 rounded px-2 py-1.5 text-left text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                        >
-                          <span
-                            className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
-                            style={{
-                              backgroundColor:
-                                getPdfHighlightSwatch(highlight.color),
+                        <div key={highlight.id} className="group relative rounded pr-10 hover:bg-surface-canvas">
+                          <button
+                            type="button"
+                            aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
+                            onClick={() => {
+                              setPendingDeleteHighlightId(null);
+                              jumpToPageFromPanel(highlight.pageIndex);
                             }}
-                          />
-                          <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">{highlight.text}</span>
-                        </button>
+                            className="flex w-full items-start gap-2 rounded px-2 py-1.5 text-left text-xs font-semibold text-text-secondary hover:text-text-primary"
+                          >
+                            <span
+                              className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
+                              style={{
+                                backgroundColor:
+                                  getPdfHighlightSwatch(highlight.color),
+                              }}
+                            />
+                            <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">{highlight.text}</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={pendingDeleteHighlightId === highlight.id ? `Confirm delete highlight ${highlight.id}` : `Delete highlight ${highlight.id}`}
+                            title={pendingDeleteHighlightId === highlight.id ? "Confirm delete" : "Delete highlight"}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (pendingDeleteHighlightId === highlight.id) {
+                                void handlePanelDeleteHighlight(highlight.id);
+                                return;
+                              }
+                              setPendingDeleteHighlightId(highlight.id);
+                            }}
+                            className="absolute right-0 top-0 inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                          >
+                            <span
+                              className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+                                pendingDeleteHighlightId === highlight.id
+                                  ? "border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg"
+                                  : "border-transparent"
+                              }`}
+                            >
+                              {pendingDeleteHighlightId === highlight.id ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                <X className="h-3.5 w-3.5" />
+                              )}
+                            </span>
+                          </button>
+                        </div>
                       ))}
                     </section>
                   ))}
@@ -1154,10 +1226,12 @@ export default function PdfReaderView() {
               type="button"
               aria-label="Highlights"
               aria-expanded="false"
+              data-pdf-highlights-tab="true"
               onClick={() => setHighlightsOpen(true)}
-              className="pointer-events-auto mr-4 mt-6 rounded-md border border-border-default bg-surface-card px-3 py-1.5 text-xs font-bold text-text-secondary shadow-card hover:bg-surface-canvas hover:text-text-primary"
+              title="Highlights"
+              className="pointer-events-auto absolute right-0 top-1/2 inline-flex h-12 w-10 -translate-y-1/2 items-center justify-center rounded-l-md border border-r-0 border-border-default bg-surface-card/95 text-text-secondary shadow-card backdrop-blur-xl hover:bg-surface-canvas hover:text-text-primary"
             >
-              Highlights
+              <Highlighter className="h-4 w-4" />
             </button>
           )}
         </aside>

@@ -130,10 +130,12 @@ function NavigateToBookTwoButton() {
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((nextResolve) => {
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((nextResolve, nextReject) => {
     resolve = nextResolve;
+    reject = nextReject;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 describe("MobilePdfReaderView", () => {
@@ -161,6 +163,7 @@ describe("MobilePdfReaderView", () => {
       id: 10,
       ...payload,
     }));
+    annotationMocks.deleteContentAnnotation.mockResolvedValue({});
     loaderMocks.documentGetPage.mockReset();
     loaderMocks.installPdfJsCompatibilityPolyfills.mockClear();
     loaderMocks.documentGetPage.mockImplementation(() => new Promise(() => undefined));
@@ -452,6 +455,130 @@ describe("MobilePdfReaderView", () => {
     expect(screen.getByRole("button", { name: "Lookup highlight" })).toHaveClass("w-9");
     expect(screen.getByRole("button", { name: "Delete highlight" })).toHaveClass("w-9");
     expect(screen.getByRole("button", { name: "Delete highlight" })).not.toHaveTextContent("Delete");
+  });
+
+  it("opens a mobile highlights sidebar for jump and two-step delete actions", async () => {
+    const scrollIntoView = vi.fn();
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(scrollIntoView);
+    annotationMocks.getContentAnnotations.mockResolvedValue({
+      items: [
+        {
+          id: 41,
+          source_type: "pdf",
+          source_id: "pdf:book-one:0",
+          annotation_type: "highlight",
+          page_index: 0,
+          text: "existing highlight",
+          rects: [{ left: 0.1, top: 0.2, width: 0.2, height: 0.04 }],
+          color: "yellow",
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: "mock page" });
+    const highlightsTab = screen.getByRole("button", { name: "Highlights" });
+    expect(highlightsTab).toHaveAttribute("data-pdf-highlights-tab", "true");
+    expect(highlightsTab).toHaveClass("right-0");
+    expect(highlightsTab).toHaveClass("top-1/2");
+    expect(highlightsTab).not.toHaveTextContent("Highlights");
+    expect(highlightsTab.querySelector(".lucide-highlighter")).not.toBeNull();
+    fireEvent.click(highlightsTab);
+
+    const highlightsSidebar = screen.getByRole("region", { name: "PDF highlights" });
+    expect(highlightsSidebar).toBeVisible();
+    expect(highlightsSidebar).toHaveClass("top-[3.25rem]");
+    expect(highlightsSidebar).not.toHaveClass("top-0");
+    expect(screen.getByText("Page 1")).toBeVisible();
+    expect(screen.getByText("existing highlight")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Highlight 41 on page 1" }));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "smooth" });
+    expect(screen.getByRole("region", { name: "PDF highlights" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Lookup highlight 41" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "mock page rendered" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "mock page" })).toHaveAttribute("data-saved-highlight-count", "1"));
+    fireEvent.click(screen.getByRole("button", { name: "mock saved highlight" }));
+    expect(document.querySelector("[data-pdf-selection-menu]")).not.toBeNull();
+
+    const deleteButton = screen.getByRole("button", { name: "Delete highlight 41" });
+    fireEvent.click(deleteButton);
+    expect(annotationMocks.deleteContentAnnotation).not.toHaveBeenCalled();
+    const confirmDeleteButton = screen.getByRole("button", { name: "Confirm delete highlight 41" });
+    expect(confirmDeleteButton).toBeVisible();
+    expect(confirmDeleteButton.querySelector(".lucide-check")).not.toBeNull();
+    expect(confirmDeleteButton.querySelector("span")).toHaveClass("bg-status-error-fg/10");
+
+    fireEvent.click(confirmDeleteButton);
+    await waitFor(() => expect(annotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(41));
+    await waitFor(() => expect(document.querySelector("[data-pdf-selection-menu]")).toBeNull());
+  });
+
+  it("restores only the failed highlight when drawer deletes overlap", async () => {
+    const firstDelete = createDeferred<void>();
+    const secondDelete = createDeferred<void>();
+    annotationMocks.getContentAnnotations.mockResolvedValue({
+      items: [
+        {
+          id: 41,
+          source_type: "pdf",
+          source_id: "pdf:book-one:0",
+          annotation_type: "highlight",
+          page_index: 0,
+          text: "first highlight",
+          rects: [{ left: 0.1, top: 0.2, width: 0.2, height: 0.04 }],
+          color: "yellow",
+        },
+        {
+          id: 42,
+          source_type: "pdf",
+          source_id: "pdf:book-one:0",
+          annotation_type: "highlight",
+          page_index: 0,
+          text: "second highlight",
+          rects: [{ left: 0.2, top: 0.3, width: 0.2, height: 0.04 }],
+          color: "blue",
+        },
+      ],
+    });
+    annotationMocks.deleteContentAnnotation.mockImplementation((id: number) => {
+      if (id === 41) return firstDelete.promise;
+      if (id === 42) return secondDelete.promise;
+      return Promise.resolve();
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: "mock page" });
+    fireEvent.click(screen.getByRole("button", { name: "Highlights" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete highlight 41" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete highlight 41" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete highlight 42" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete highlight 42" }));
+
+    await waitFor(() => expect(screen.queryByText("first highlight")).not.toBeInTheDocument());
+    expect(screen.queryByText("second highlight")).not.toBeInTheDocument();
+
+    secondDelete.resolve();
+    await waitFor(() => expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith({ type: "HIGHLIGHT_DELETED", annotationId: 42 }));
+
+    firstDelete.reject(new Error("delete failed"));
+    await waitFor(() => expect(screen.getByText("first highlight")).toBeVisible());
+    expect(screen.queryByText("second highlight")).not.toBeInTheDocument();
   });
 
   it("does not render a stale PDF document after navigating to another mobile PDF", async () => {
@@ -920,6 +1047,20 @@ describe("MobilePdfReaderView", () => {
   });
 
   it("enters read-only mode when runtime capabilities do not support learning interactions", async () => {
+    annotationMocks.getContentAnnotations.mockResolvedValue({
+      items: [
+        {
+          id: 41,
+          source_type: "pdf",
+          source_id: "pdf:book-one:0",
+          annotation_type: "highlight",
+          page_index: 0,
+          text: "read-only highlight",
+          rects: [{ left: 0.1, top: 0.2, width: 0.2, height: 0.04 }],
+          color: "yellow",
+        },
+      ],
+    });
     runtimeMocks.detectPdfRuntimeCapabilities.mockReturnValue({
       userAgent: "old-webview",
       workerConfigured: true,
@@ -949,6 +1090,9 @@ describe("MobilePdfReaderView", () => {
 
     expect(screen.getByText("Read-only PDF mode")).toBeVisible();
     expect(document.querySelector("[data-pdf-selection-menu]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Highlights" }));
+    expect(screen.getByText("read-only highlight")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Delete highlight 41" })).toBeNull();
     expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "PDF_READY",
