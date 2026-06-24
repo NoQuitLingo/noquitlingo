@@ -875,7 +875,6 @@ async def test_index_reading_content_skips_current_local_book_after_source_refre
             source=source,
             existing_items={"local-book": item},
             builtin_local_provider="builtin_local",
-            fetch_json=lambda _url: None,
         )
         return changed
 

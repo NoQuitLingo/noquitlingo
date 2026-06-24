@@ -1,31 +1,31 @@
 ---
 name: Content Source Library Runtime
-description: Use when changing known-source detail, source-summary, shelf-item open/download flows, per-user content access control, or storage and caching contracts for source items.
+description: Use when changing source-summary, local source library, shelf-item open/download flows, per-user content access control, or storage and caching contracts for source items.
 ---
 
 # Content Source Library Runtime
 
-> **When to use**: 修改 source-summary、shelf item open/download API、已知来源详情、或下载与访问控制策略时。
+> **When to use**: 修改 source-summary、local source library、shelf item open/download API、或下载与访问控制策略时。
 
 ## API Surface
 
-- Source detail compatibility API: `GET /api/discover/sources/{source_id}` resolves a known `source_id` for subscription/library detail paths. There is no public browse/list Discover API.
+- Discover source APIs under `/api/discover/sources*` have been removed. Source library surfaces are local-first.
 - Source summary API: `GET /api/content/source-summary` returns nav-facing local-first source previews.
+- Local source library API: `GET /api/content/local-source-library` returns local-first collection and item detail payloads.
 - Shelf item APIs: `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
 - Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
 
 ## Service / Router Boundaries
 
-- Source detail and source-summary routes are in `app/api/routers/content_interfaces/source_subscriptions.py`.
+- Source summary and local source library routes are in `app/api/routers/content_interfaces/source_subscriptions.py`.
 - Content-source subscription persistence was removed; runtime ownership/access uses `content_sources`, `source_items`, `source_item_units`, and `download_records`.
 - Shelf mode capability tri-state is `native|derivable|unsupported`.
 - Old `/sources` web/mobile routes redirect to `/nav`.
 
 ## Known Source Contracts
 
-- Known remote reading/audiobook source metadata resolves from `settings.DISCOVER_SOURCES_INDEX_URL` (default GitHub raw JSON) when loading source detail or rebuilding source items.
 - Podcast source id format: `podcast:rss:<base64url(rss_url)>`.
-- Built-in reading JSON source supports `items_url` with `items[]`; legacy `books[]` is tolerated and normalized.
+- Remote Economist/New Yorker/Atlantic/Wired known sources and their Discover JSON maintenance workflow have been removed. Source library surfaces are local-first.
 
 ## Download Record and Verify Contracts
 
@@ -97,9 +97,3 @@ description: Use when changing known-source detail, source-summary, shelf-item o
   uv run python scripts/rebuild_content_index.py --scope reading
   ```
 - The migration script is operational data migration, not Alembic. It must remain idempotent and must not delete original files from `CONTENT_ROOT/downloads/reading`.
-
-## Remote Fetch Reliability and GitHub Auth
-
-- Remote source index and `items_url` fetchers attach `Authorization: Bearer <GITHUB_TOKEN>` for GitHub hosts (`raw.githubusercontent.com`, `api.github.com`, `github.com`) when `GITHUB_TOKEN` is configured.
-- Remote source index fetches use in-memory TTL cache (`DISCOVER_REMOTE_CACHE_TTL_SECONDS`, default 300s) and may fall back to stale payload on transient failures.
-- Stale-while-refresh behavior: stale cache can return immediately while backend refreshes in background with per-URL single-flight dedupe.

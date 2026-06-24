@@ -5,15 +5,11 @@ from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
-    DiscoverSourceDetailResponse,
     LocalSourceLibraryResponse,
 )
 from app.services.content.subscription import source_summary_service
 from app.services.content.subscription.library_collection_service import (
     regenerate_library_collections_with_llm_in_new_session,
-)
-from app.services.content.subscription.source_subscription_service import (
-    get_discover_source_detail,
 )
 
 router = APIRouter()
@@ -70,22 +66,3 @@ async def get_local_source_library(
         items_offset=items_offset,
         schedule_collection_generation=schedule_collection_generation,
     )
-
-
-@router.get(
-    "/api/discover/sources/{source_id}", response_model=DiscoverSourceDetailResponse
-)
-async def discover_source_detail(
-    source_id: str,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-) -> DiscoverSourceDetailResponse:
-    try:
-        detail = await get_discover_source_detail(
-            db, user_id=user_id, source_id=source_id
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return DiscoverSourceDetailResponse(source=detail)
-
-

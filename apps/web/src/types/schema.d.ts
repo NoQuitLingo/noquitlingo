@@ -1667,23 +1667,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/discover/sources/{source_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Discover Source Detail */
-        get: operations["discover_source_detail_api_discover_sources__source_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/shelf/items/{item_db_id}/modes": {
         parameters: {
             query?: never;
@@ -4096,34 +4079,22 @@ export interface components {
             provider: string;
             /** Reference Text */
             reference_text: string;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_import_opml_api_podcast_opml_import_post */
         Body_import_opml_api_podcast_opml_import_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_import_opml_streaming_api_podcast_opml_import_stream_post */
         Body_import_opml_streaming_api_podcast_opml_import_stream_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_import_wordbook_file_api_settings_wordbooks__book_id__import_post */
         Body_import_wordbook_file_api_settings_wordbooks__book_id__import_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_llm_endpoint_api_voice_lab_llm_post */
@@ -4159,10 +4130,7 @@ export interface components {
         };
         /** Body_start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post */
         Body_start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /**
              * Force
@@ -4174,10 +4142,7 @@ export interface components {
         Body_stt_endpoint_api_voice_lab_stt_post: {
             /** Provider */
             provider: string;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_submit_transcription_job_api_transcribe_jobs_post */
@@ -5482,20 +5447,6 @@ export interface components {
             /** Words */
             words: string[];
         };
-        /** DiscoverSourceDetailResponse */
-        DiscoverSourceDetailResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            source: components["schemas"]["SourceDetail"];
-        };
-        /**
-         * DiscoverSourceType
-         * @enum {string}
-         */
-        DiscoverSourceType: "reading" | "visual-reading" | "podcast" | "audiobook";
         /** DownloadCreateResponse */
         DownloadCreateResponse: {
             /**
@@ -7726,24 +7677,6 @@ export interface components {
             /** Previews */
             previews?: components["schemas"]["SourceCollectionPreviewItem"][];
         };
-        /** SourceDetail */
-        SourceDetail: {
-            /** Source Id */
-            source_id: string;
-            source_type: components["schemas"]["DiscoverSourceType"];
-            /** Title */
-            title: string;
-            /** Cover Url */
-            cover_url?: string | null;
-            /** Summary */
-            summary?: string | null;
-            /** Supports */
-            supports?: components["schemas"]["LearningMode"][];
-            /** Detail Json */
-            detail_json?: {
-                [key: string]: unknown;
-            };
-        };
         /** StartContentReviewSessionResponse */
         StartContentReviewSessionResponse: {
             /** Review Session Id */
@@ -8180,6 +8113,10 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
         /** VocabularyContext */
         VocabularyContext: {
@@ -9047,6 +8984,9 @@ export interface operations {
             query: {
                 source_id: string;
                 include_sentences?: boolean;
+                include_text_layer?: boolean;
+                text_layer_min_page?: number | null;
+                text_layer_max_page?: number | null;
                 book_code?: string | null;
                 min_sequence?: number | null;
                 max_sequence?: number | null;
@@ -11806,37 +11746,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocalSourceLibraryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    discover_source_detail_api_discover_sources__source_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                source_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DiscoverSourceDetailResponse"];
                 };
             };
             /** @description Validation Error */

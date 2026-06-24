@@ -21,24 +21,6 @@ class LearningMode(str, Enum):
     AUDIOBOOK_TIMELINE = "audiobook_timeline"
 
 
-class SourceSummary(BaseModel):
-    source_id: str
-    source_type: DiscoverSourceType
-    title: str
-    cover_url: Optional[str] = None
-    summary: Optional[str] = None
-    supports: List[LearningMode] = Field(default_factory=list)
-
-
-class SourceDetail(SourceSummary):
-    detail_json: Dict[str, Any] = Field(default_factory=dict)
-
-
-class DiscoverSourceDetailResponse(BaseModel):
-    schema_version: str = "1.0"
-    source: SourceDetail
-
-
 class ModeCapabilityState(str, Enum):
     NATIVE = "native"
     DERIVABLE = "derivable"

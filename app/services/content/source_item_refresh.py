@@ -21,15 +21,9 @@ from app.services.content.reading.local_book_library import (
 )
 from app.services.content.reading.local_book_metadata_service import enrich_local_book_metadata
 from app.services.content.reading.local_book_cover_service import generate_local_book_cover_metadata
-from app.services.content.reading.remote_reading_cover_cache_service import (
-    generate_remote_reading_cover_metadata,
-    get_remote_reading_cover_asset,
-    is_remote_reading_data_image_uri,
-)
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.library_folders import discover_user_library_folders
-from app.services.content.subscription.source_subscription_discover import invalidate_discover_json
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 
 
@@ -376,61 +370,6 @@ def _update_source_item_if_changed(item: SourceItem, **values: Any) -> bool:
     return changed
 
 
-def _convert_old_book_to_item(book: Dict[str, Any]) -> Dict[str, Any]:
-    return {
-        "item_id": book.get("book_id"),
-        "item_type": "book",
-        "title": book.get("title"),
-        "published_at": book.get("published_at"),
-        "cover_url": book.get("cover_url")
-        if isinstance(book.get("cover_url"), str)
-        else None,
-        "summary": (
-            book.get("summary")
-            if isinstance(book.get("summary"), str)
-            else (
-                book.get("description")
-                if isinstance(book.get("description"), str)
-                else None
-            )
-        ),
-        "author": book.get("author"),
-        "lang": book.get("lang"),
-        "collection_id": book.get("collection_id"),
-        "is_latest": bool(book.get("is_latest", False)),
-        "tags": book.get("tags") or [],
-        "resources": {
-            "native": [
-                {
-                    "resource_id": "res_epub_main",
-                    "kind": "document",
-                    "mime": book.get("mime") or "application/epub+zip",
-                    "download_url": book.get("url"),
-                    "size_bytes": None,
-                    "checksum": None,
-                }
-            ]
-        },
-        "mode_capabilities": _reading_mode_capabilities(),
-    }
-
-
-def _coerce_source_items_payload(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
-    raw_items = payload.get("items")
-    if isinstance(raw_items, list):
-        return [item for item in raw_items if isinstance(item, dict)]
-
-    raw_books = payload.get("books")
-    if isinstance(raw_books, list):
-        return [
-            _convert_old_book_to_item(book)
-            for book in raw_books
-            if isinstance(book, dict)
-        ]
-
-    return []
-
-
 async def refresh_podcast_source_items(
     db: AsyncSession,
     source: ContentSource,
@@ -501,7 +440,6 @@ async def refresh_reading_source_items(
     existing_items: Dict[str, SourceItem],
     *,
     builtin_local_provider: str,
-    fetch_json,
 ) -> Tuple[int, Set[str]]:
     changed = 0
     active_item_ids: Set[str] = set()
@@ -510,26 +448,15 @@ async def refresh_reading_source_items(
     items: List[Dict[str, Any]] = []
 
     is_builtin_local_source = source_detail.get("provider") == builtin_local_provider
-    if is_builtin_local_source:
-        items = await run_in_threadpool(_local_book_entries_for_builtin_library)
-        logger.info(
-            "Reading source refresh discovered local entries: source_id=%s items=%s",
-            source.source_id,
-            len(items),
-        )
-    else:
-        items_url = source_detail.get("items_url")
-        if not isinstance(items_url, str) or not items_url.strip():
-            raise ValueError("Source items_url is missing")
+    if not is_builtin_local_source:
+        raise ValueError("Only built-in local reading sources can be refreshed")
 
-        invalidate_discover_json(items_url)
-        payload = await fetch_json(items_url)
-        items = _coerce_source_items_payload(payload)
-        logger.info(
-            "Reading source refresh fetched remote entries: source_id=%s items=%s",
-            source.source_id,
-            len(items),
-        )
+    items = await run_in_threadpool(_local_book_entries_for_builtin_library)
+    logger.info(
+        "Reading source refresh discovered local entries: source_id=%s items=%s",
+        source.source_id,
+        len(items),
+    )
 
     total_items = len(items)
     summary = {
@@ -625,51 +552,9 @@ async def refresh_reading_source_items(
             db.add(item)
             await db.flush()
             existing_items[item_id] = item
-            if (
-                not is_builtin_local_source
-                and cover_url_value
-                and is_remote_reading_data_image_uri(cover_url_value)
-            ):
-                cover_metadata = await run_in_threadpool(
-                    generate_remote_reading_cover_metadata,
-                    item_db_id=item.id,
-                    cover_url=cover_url_value,
-                    existing_metadata=None,
-                )
-                if cover_metadata:
-                    payload_detail = dict(payload_detail)
-                    payload_detail["original_cover_url"] = cover_url_value
-                    payload_detail["cover"] = cover_metadata
-                    item.detail_json = payload_detail
-                    item.cover_url = None
             changed += 1
             summary["created"] += 1
             continue
-
-        if (
-            not is_builtin_local_source
-            and cover_url_value
-            and is_remote_reading_data_image_uri(cover_url_value)
-        ):
-            existing_detail = existing.detail_json if isinstance(existing.detail_json, dict) else {}
-            existing_cover = (
-                existing_detail.get("cover")
-                if isinstance(existing_detail.get("cover"), dict)
-                else None
-            )
-            cover_metadata = await run_in_threadpool(
-                generate_remote_reading_cover_metadata,
-                item_db_id=existing.id,
-                cover_url=cover_url_value,
-                existing_metadata=existing_cover,
-            )
-            if cover_metadata:
-                payload_detail["original_cover_url"] = cover_url_value
-                payload_detail["cover"] = cover_metadata
-                cover_url_value = None
-            elif existing_cover and get_remote_reading_cover_asset(existing_cover):
-                payload_detail["cover"] = existing_cover
-                cover_url_value = None
 
         source_identity_changed = is_builtin_local_source and _local_source_identity_changed(
             existing,

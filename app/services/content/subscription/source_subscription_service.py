@@ -23,8 +23,6 @@ from app.models.content.source_subscription_schemas import (
     ModeCapabilityState,
     OpenItemResponse,
     PrepareModeResponse,
-    SourceDetail,
-    SourceSummary,
 )
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.orm import (
@@ -32,7 +30,6 @@ from app.models.orm import (
     DownloadRecord,
     SourceItem,
 )
-from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.podcast.podcast_transcription_service import (
     queue_episode_transcription,
 )
@@ -45,16 +42,12 @@ from app.services.content.reading.local_book_library import LocalBookFormat, Loc
 from app.services.content.reading.remote_reading_cover_cache_service import (
     resolve_remote_reading_cover_id,
 )
-from app.services.content.subscription.source_subscription_discover import (
-    fetch_discover_json,
-)
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content.subscription import source_subscription_downloads as download_ops
 from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
 
 
-DISCOVER_SCHEMA_VERSION = "1.0"
 PODCAST_SOURCE_PREFIX = "podcast:rss:"
 BUILTIN_SOURCE_PREFIX = "builtin:"
 BUILTIN_LOCAL_PROVIDER = "builtin_local"
@@ -72,7 +65,7 @@ READING_INDEX_BLOCKING_STATUSES = {
 
 SHARED_DOWNLOAD_USER_ID = download_ops.SHARED_DOWNLOAD_USER_ID
 _download_native_resource = download_ops._download_native_resource
-_fetch_json = fetch_discover_json
+
 
 def _builtin_source_definitions() -> List[Dict[str, Any]]:
     return [
@@ -155,20 +148,11 @@ async def _ensure_builtin_local_source(
     return source
 
 
-def _encode_rss_url(rss_url: str) -> str:
-    encoded = base64.urlsafe_b64encode(rss_url.encode("utf-8")).decode("ascii")
-    return encoded.rstrip("=")
-
-
 def _decode_rss_url(encoded: str) -> str:
     padding = "=" * (-len(encoded) % 4)
     return base64.urlsafe_b64decode(f"{encoded}{padding}".encode("ascii")).decode(
         "utf-8"
     )
-
-
-def build_podcast_source_id(rss_url: str) -> str:
-    return f"{PODCAST_SOURCE_PREFIX}{_encode_rss_url(rss_url)}"
 
 
 def parse_podcast_source_id(source_id: str) -> str:
@@ -188,131 +172,6 @@ def _supports_for_source_type(source_type: DiscoverSourceType) -> List[LearningM
     if source_type == DiscoverSourceType.AUDIOBOOK:
         return [LearningMode.AUDIOBOOK_CASUAL, LearningMode.AUDIOBOOK_TIMELINE]
     return []
-
-
-def _normalize_supports(
-    raw: Any, source_type: DiscoverSourceType
-) -> List[LearningMode]:
-    if not isinstance(raw, list):
-        return _supports_for_source_type(source_type)
-    supports: List[LearningMode] = []
-    for entry in raw:
-        if not isinstance(entry, str):
-            continue
-        try:
-            mode = LearningMode(entry)
-        except ValueError:
-            continue
-        if mode not in supports:
-            supports.append(mode)
-    return supports
-
-
-def _safe_source_type(value: Any) -> Optional[DiscoverSourceType]:
-    if not isinstance(value, str):
-        return None
-    try:
-        return DiscoverSourceType(value)
-    except ValueError:
-        return None
-
-
-def _to_builtin_summary(item: Dict[str, Any]) -> Optional[SourceSummary]:
-    source_id = item.get("source_id")
-    title = item.get("title")
-    source_type = _safe_source_type(item.get("source_type"))
-    if not isinstance(source_id, str) or not source_id.strip():
-        return None
-    if not isinstance(title, str) or not title.strip():
-        return None
-    if source_type is None:
-        return None
-    return SourceSummary(
-        source_id=source_id.strip(),
-        source_type=source_type,
-        title=title.strip(),
-        cover_url=item.get("cover_url"),
-        summary=item.get("summary") or item.get("description"),
-        supports=_normalize_supports(item.get("supports"), source_type),
-    )
-
-
-async def _get_builtin_discover_source_detail(source_id: str) -> SourceDetail:
-    payload = await _fetch_json(settings.DISCOVER_SOURCES_INDEX_URL)
-    sources = payload.get("sources")
-    if not isinstance(sources, list):
-        raise ValueError("Invalid discover index: missing sources")
-
-    match: Optional[Dict[str, Any]] = None
-    for entry in sources:
-        if isinstance(entry, dict) and entry.get("source_id") == source_id:
-            match = entry
-            break
-    if match is None:
-        raise ValueError("Unsupported source_id")
-
-    summary = _to_builtin_summary(match)
-    if summary is None:
-        raise ValueError("Invalid source metadata")
-
-    detail_json = {
-        "provider": "builtin",
-        "items_url": match.get("items_url"),
-        "supports": [mode.value for mode in summary.supports],
-    }
-    if isinstance(match.get("updated_at"), str):
-        detail_json["updated_at"] = match["updated_at"]
-
-    return SourceDetail(
-        source_id=summary.source_id,
-        source_type=summary.source_type,
-        title=summary.title,
-        cover_url=summary.cover_url,
-        summary=summary.summary,
-        supports=summary.supports,
-        detail_json=detail_json,
-    )
-
-
-async def get_discover_source_detail(
-    db: AsyncSession,
-    user_id: str,
-    source_id: str,
-) -> SourceDetail:
-    try:
-        rss_url = parse_podcast_source_id(source_id)
-    except ValueError:
-        try:
-            detail = await _get_builtin_discover_source_detail(source_id)
-            if detail.source_type == DiscoverSourceType.READING:
-                detail = await _materialize_discovered_source_detail(db, detail)
-            return detail
-        except ValueError:
-            raise
-        except Exception as exc:
-            raise ValueError("Unsupported source_id") from exc
-
-    feed = await podcast_service.preview_feed(db, rss_url)
-
-    return SourceDetail(
-        source_id=source_id,
-        source_type=DiscoverSourceType.PODCAST,
-        title=feed.title,
-        cover_url=feed.image_url,
-        summary=feed.description,
-        supports=_supports_for_source_type(DiscoverSourceType.PODCAST),
-        detail_json={
-            "provider": "builtin",
-            "rss_url": feed.rss_url,
-            "author": feed.author,
-            "category": feed.category,
-            "website_url": feed.website_url,
-            "supports": [
-                mode.value
-                for mode in _supports_for_source_type(DiscoverSourceType.PODCAST)
-            ],
-        },
-    )
 
 
 async def refresh_builtin_local_source_items(
@@ -358,7 +217,6 @@ async def _refresh_source_items_for_source(
             source=source,
             existing_items=existing_items,
             builtin_local_provider=BUILTIN_LOCAL_PROVIDER,
-            fetch_json=_fetch_json,
         )
     elif source.source_type == DiscoverSourceType.AUDIOBOOK.value:
         changed, active_item_ids = await refresh_ops.refresh_audiobook_source_items(
@@ -495,65 +353,6 @@ async def get_source_item_for_user_or_raise(
     if not await _user_can_access_source_item(db, user_id=user_id, item=item, source=source):
         raise ValueError("Shelf item not found")
     return item
-
-
-async def _materialize_discovered_source_detail(
-    db: AsyncSession,
-    detail: SourceDetail,
-) -> SourceDetail:
-    stmt = select(ContentSource).where(ContentSource.source_id == detail.source_id)
-    result = await db.execute(stmt)
-    source = result.scalar_one_or_none()
-    if source is None:
-        source = ContentSource(
-            source_id=detail.source_id,
-            source_type=detail.source_type.value,
-            title=detail.title,
-            cover_url=detail.cover_url,
-            summary=detail.summary,
-            detail_json=detail.detail_json,
-            status="active",
-        )
-        db.add(source)
-        await db.flush()
-    else:
-        source.source_type = detail.source_type.value
-        source.title = detail.title
-        source.cover_url = detail.cover_url
-        source.summary = detail.summary
-        source.detail_json = detail.detail_json
-        source.status = "active"
-        await db.flush()
-
-    await _refresh_source_items_for_source(db, source)
-    result = await db.execute(
-        select(SourceItem)
-        .where(SourceItem.source_db_id == source.id)
-        .where(SourceItem.status == "active")
-    )
-    items = _sort_shelf_source_items(list(result.scalars().all()))
-    detail_json = dict(detail.detail_json)
-    detail_json["items"] = [
-        {
-            "item_db_id": item.id,
-            "item_id": item.item_id,
-            "title": item.title,
-            "summary": item.summary,
-            "item_type": item.item_type,
-            "mode_capabilities": item.capabilities_json,
-        }
-        for item in items
-    ]
-    await db.commit()
-    return SourceDetail(
-        source_id=detail.source_id,
-        source_type=detail.source_type,
-        title=detail.title,
-        cover_url=detail.cover_url,
-        summary=detail.summary,
-        supports=detail.supports,
-        detail_json=detail_json,
-    )
 
 
 async def get_source_item_for_native_download_or_raise(

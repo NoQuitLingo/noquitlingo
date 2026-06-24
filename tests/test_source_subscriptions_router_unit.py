@@ -5,70 +5,11 @@ from app.services.content.subscription import source_subscription_service
 
 
 @pytest.mark.asyncio
-async def test_discover_source_detail_materializes_remote_reading_items(
-    client, db_session, monkeypatch
-):
+async def test_discover_source_detail_endpoint_removed(client):
     source_id = "awesome-english-ebooks-01_economist"
-    items_url = "https://example.com/economist-items.json"
-
-    async def fake_fetch_json(url):
-        if url == source_subscription_service.settings.DISCOVER_SOURCES_INDEX_URL:
-            return {
-                "sources": [
-                    {
-                        "source_id": source_id,
-                        "source_type": "reading",
-                        "title": "The Economist",
-                        "summary": "Weekly reading source",
-                        "items_url": items_url,
-                        "supports": ["reading", "sentence_study"],
-                    }
-                ]
-            }
-        if url == items_url:
-            return {
-                "items": [
-                    {
-                        "item_id": "economist-2026-03-01.epub",
-                        "title": "The Economist 2026-03-01",
-                        "item_type": "book",
-                        "resources": {
-                            "native": [
-                                {
-                                    "resource_id": "main",
-                                    "kind": "document",
-                                    "mime": "application/epub+zip",
-                                    "download_url": "https://example.com/econ.epub",
-                                }
-                            ]
-                        },
-                        "mode_capabilities": {
-                            "reading": "native",
-                            "sentence_study": "derivable",
-                        },
-                    }
-                ]
-            }
-        raise AssertionError(f"Unexpected URL {url}")
-
-    monkeypatch.setattr(source_subscription_service, "_fetch_json", fake_fetch_json)
-
     response = await client.get(f"/api/discover/sources/{source_id}")
 
-    assert response.status_code == 200
-    item_payload = response.json()["source"]["detail_json"]["items"][0]
-    assert item_payload["item_id"] == "economist-2026-03-01.epub"
-    assert isinstance(item_payload["item_db_id"], int)
-
-    source = (
-        await db_session.execute(
-            ContentSource.__table__.select().where(ContentSource.source_id == source_id)
-        )
-    ).first()
-    assert source is not None
-    item = await db_session.get(SourceItem, item_payload["item_db_id"])
-    assert item is not None
-    assert item.item_id == "economist-2026-03-01.epub"
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio

@@ -813,6 +813,48 @@
             }
           },
           {
+            "name": "include_text_layer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Text Layer"
+            }
+          },
+          {
+            "name": "text_layer_min_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Text Layer Min Page"
+            }
+          },
+          {
+            "name": "text_layer_max_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Text Layer Max Page"
+            }
+          },
+          {
             "name": "book_code",
             "in": "query",
             "required": false,
@@ -5452,50 +5494,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LocalSourceLibraryResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/discover/sources/{source_id}": {
-      "get": {
-        "summary": "Discover Source Detail",
-        "operationId": "discover_source_detail_api_discover_sources__source_id__get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "source_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Source Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiscoverSourceDetailResponse"
                 }
               }
             }
@@ -11993,7 +11991,7 @@
           },
           "file": {
             "type": "string",
-            "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -12008,7 +12006,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -12022,7 +12020,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -12036,7 +12034,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -12126,7 +12124,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           },
           "force": {
@@ -12149,7 +12147,7 @@
           },
           "file": {
             "type": "string",
-            "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -12166,7 +12164,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "binary"
+                "contentMediaType": "application/octet-stream"
               },
               {
                 "type": "null"
@@ -12217,7 +12215,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "binary"
+                "contentMediaType": "application/octet-stream"
               },
               {
                 "type": "null"
@@ -15298,33 +15296,6 @@
           "words"
         ],
         "title": "DifficultWordsResponse"
-      },
-      "DiscoverSourceDetailResponse": {
-        "properties": {
-          "schema_version": {
-            "type": "string",
-            "title": "Schema Version",
-            "default": "1.0"
-          },
-          "source": {
-            "$ref": "#/components/schemas/SourceDetail"
-          }
-        },
-        "type": "object",
-        "required": [
-          "source"
-        ],
-        "title": "DiscoverSourceDetailResponse"
-      },
-      "DiscoverSourceType": {
-        "type": "string",
-        "enum": [
-          "reading",
-          "visual-reading",
-          "podcast",
-          "audiobook"
-        ],
-        "title": "DiscoverSourceType"
       },
       "DownloadCreateResponse": {
         "properties": {
@@ -20736,62 +20707,6 @@
         "type": "object",
         "title": "SourceCollectionSummary"
       },
-      "SourceDetail": {
-        "properties": {
-          "source_id": {
-            "type": "string",
-            "title": "Source Id"
-          },
-          "source_type": {
-            "$ref": "#/components/schemas/DiscoverSourceType"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "cover_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Url"
-          },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
-          "supports": {
-            "items": {
-              "$ref": "#/components/schemas/LearningMode"
-            },
-            "type": "array",
-            "title": "Supports"
-          },
-          "detail_json": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Detail Json"
-          }
-        },
-        "type": "object",
-        "required": [
-          "source_id",
-          "source_type",
-          "title"
-        ],
-        "title": "SourceDetail"
-      },
       "StartContentReviewSessionResponse": {
         "properties": {
           "review_session_id": {
@@ -21834,6 +21749,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",

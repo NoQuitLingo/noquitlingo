@@ -19,9 +19,7 @@ from app.models.orm import ContentIndexState, ContentSource, SourceItem
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
-)
-from app.services.content.reading.remote_reading_cover_repair_service import (
-    ensure_remote_reading_cover_resource,
+    ensure_shelf_cover_resource,
 )
 from app.services.content.subscription import library_collection_service
 from app.services.content.subscription import source_subscription_service
@@ -711,10 +709,7 @@ async def _build_content_source_summary(
                 collection_summary = collections[target_collection]
                 collection_summary.count += 1
                 if _preview_limit(collection_summary.previews, preview_limit):
-                    cover, repaired = await ensure_remote_reading_cover_resource(
-                        item,
-                        source,
-                    )
+                    cover, repaired = await ensure_shelf_cover_resource(item)
                     cover_repaired = cover_repaired or repaired
                     collection_summary.previews.append(
                         SourceCollectionPreviewItem(

@@ -204,7 +204,6 @@ async def test_refresh_reading_source_items_scans_user_library_folders(
         source=source,
         existing_items={},
         builtin_local_provider="builtin_local",
-        fetch_json=lambda _url: None,
     )
 
     result = await db_session.execute(select(SourceItem).order_by(SourceItem.title))
@@ -272,7 +271,6 @@ async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
         source=source,
         existing_items={},
         builtin_local_provider="builtin_local",
-        fetch_json=lambda _url: None,
     )
 
     result = await db_session.execute(select(SourceItem))
@@ -364,7 +362,6 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
         source=source,
         existing_items={"local-book": existing},
         builtin_local_provider="builtin_local",
-        fetch_json=lambda _url: None,
     )
 
     assert changed == 0
@@ -451,7 +448,6 @@ async def test_refresh_reading_source_items_preserves_index_when_adding_relative
         source=source,
         existing_items={"local-book": existing},
         builtin_local_provider="builtin_local",
-        fetch_json=lambda _url: None,
     )
 
     assert changed == 1
@@ -526,7 +522,6 @@ async def test_refresh_reading_source_items_clears_stale_index_when_local_source
         source=source,
         existing_items={"local-book": existing},
         builtin_local_provider="builtin_local",
-        fetch_json=lambda _url: None,
     )
 
     assert changed == 1

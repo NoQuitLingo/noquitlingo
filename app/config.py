@@ -193,10 +193,6 @@ class Settings(BaseSettings):
     PROXY_URL: str = ""
     # Outbound TLS verification for HTTP clients (set false only for trusted local dev proxies)
     OUTBOUND_SSL_VERIFY: bool = True
-    # Optional token for GitHub raw/API requests used by discover/shelf fetchers
-    GITHUB_TOKEN: str = ""
-    # In-memory cache TTL(seconds) for remote discover/items JSON fetches
-    DISCOVER_REMOTE_CACHE_TTL_SECONDS: int = 300
     # Unified app cache backend (currently memory, redis reserved for future)
     CACHE_BACKEND: str = "memory"
     CACHE_DEFAULT_TTL_SECONDS: int = 120
@@ -206,8 +202,6 @@ class Settings(BaseSettings):
     EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED: bool = False
     EXPLAIN_CACHE_RETENTION_DAYS: int = 14
     EXPLAIN_CACHE_CLEANUP_INTERVAL_DAYS: int = 14
-    # Builtin discover index for content-source subscriptions (v1)
-    DISCOVER_SOURCES_INDEX_URL: str = "https://raw.githubusercontent.com/AHGGG/e-economist-github-source/refs/heads/master/github-discover-sources.json"
     # Persistent content index background scanning
     CONTENT_INDEX_STARTUP_PREWARM_ENABLED: bool = True
     CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 300

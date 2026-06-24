@@ -3,19 +3,6 @@ import { apiDelete, apiGet, apiPost } from "../auth";
 export type SourceType = "reading" | "podcast" | "audiobook" | "visual-reading" | "pdf";
 export type ModeCapability = "native" | "derivable" | "unsupported";
 
-export interface SourceDiscoverItem {
-  source_id: string;
-  source_type: SourceType;
-  title: string;
-  cover_url?: string | null;
-  summary?: string | null;
-  supports: string[];
-}
-
-export interface SourceDiscoverDetail extends SourceDiscoverItem {
-  detail_json: Record<string, unknown>;
-}
-
 export interface CoverResource {
   thumbnail_url?: string | null;
   image_url?: string | null;
@@ -154,14 +141,6 @@ export interface SourceSummaryResponse {
 }
 
 export const sourcesApi = {
-  async getDiscoverSourceDetail(sourceId: string) {
-    const encodedSourceId = encodeURIComponent(sourceId);
-    return apiGet(`/api/discover/sources/${encodedSourceId}`) as Promise<{
-      schema_version: string;
-      source: SourceDiscoverDetail;
-    }>;
-  },
-
   async getSourceSummary(options?: {
     collection?: SourceSummaryCollectionId;
     previewLimit?: number;
