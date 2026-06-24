@@ -112,6 +112,8 @@ interface StudyBasketCandidate {
   order: number;
 }
 
+const STUDY_BASKET_AUTO_FOCUS_UNCLEAR_TIME_WINDOW_SECONDS = 30;
+
 function toFiniteNumber(value: number | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -169,24 +171,31 @@ export function getNearestStudyBasketItemKey({
     const key = `unclear:${item.key}`;
     const order = lookupItems.length + bookmarkedSentences.length + index;
     const safeIndex = toFiniteNumber(item.sentenceIndex);
-    if (hasActiveSegment && safeIndex != null) {
-      candidates.push({
-        key,
-        score: Math.abs(safeIndex - activeSegment),
-        tieBreaker:
-          playbackTime == null
-            ? Number.POSITIVE_INFINITY
-            : getUnclearMarkTimeDistance(item, playbackTime),
-        order,
-      });
+    const segmentDistance =
+      hasActiveSegment && safeIndex != null
+        ? Math.abs(safeIndex - activeSegment)
+        : Number.POSITIVE_INFINITY;
+
+    if (playbackTime != null) {
+      const timeDistance = getUnclearMarkTimeDistance(item, playbackTime);
+      if (
+        timeDistance <= STUDY_BASKET_AUTO_FOCUS_UNCLEAR_TIME_WINDOW_SECONDS
+      ) {
+        candidates.push({
+          key,
+          score: timeDistance,
+          tieBreaker: segmentDistance,
+          order,
+        });
+      }
       return;
     }
 
-    if (playbackTime != null) {
+    if (hasActiveSegment && safeIndex != null) {
       candidates.push({
         key,
-        score: getUnclearMarkTimeDistance(item, playbackTime),
-        tieBreaker: 0,
+        score: segmentDistance,
+        tieBreaker: Number.POSITIVE_INFINITY,
         order,
       });
     }
@@ -204,13 +213,58 @@ export function getNearestStudyBasketItemKey({
   return candidates[0]?.key ?? null;
 }
 
-export function scrollSelectedStudyBasketItemIntoView(
+export function getStudyBasketAutoScrollItemKey({
+  activeSegmentIndex,
+  currentTime,
+  lookupItems,
+  bookmarkedSentences,
+  sortedUnclearMarks,
+}: NearestStudyBasketItemParams): string | null {
+  const activeSegment = toFiniteNumber(activeSegmentIndex);
+  const playbackTime = toFiniteNumber(currentTime);
+  const hasActiveSegment = activeSegment != null && activeSegment >= 0;
+
+  if (playbackTime != null && sortedUnclearMarks.length > 0) {
+    const candidates = sortedUnclearMarks.map((item, index) => {
+      const safeIndex = toFiniteNumber(item.sentenceIndex);
+      return {
+        key: `unclear:${item.key}`,
+        score: getUnclearMarkTimeDistance(item, playbackTime),
+        tieBreaker:
+          hasActiveSegment && safeIndex != null
+            ? Math.abs(safeIndex - activeSegment)
+            : Number.POSITIVE_INFINITY,
+        order: lookupItems.length + bookmarkedSentences.length + index,
+      };
+    });
+
+    candidates.sort(
+      (left, right) =>
+        left.score - right.score ||
+        left.tieBreaker - right.tieBreaker ||
+        left.order - right.order,
+    );
+    return candidates[0]?.key ?? null;
+  }
+
+  return getNearestStudyBasketItemKey({
+    activeSegmentIndex,
+    currentTime,
+    lookupItems,
+    bookmarkedSentences,
+    sortedUnclearMarks,
+  });
+}
+
+export function scrollStudyBasketItemIntoView(
   scrollRoot: HTMLElement | null,
+  key: string | null,
 ): void {
-  const selectedItem = scrollRoot?.querySelector<HTMLElement>(
-    '[data-selected-study-basket-item="true"]',
+  if (!key) return;
+  const targetItem = scrollRoot?.querySelector<HTMLElement>(
+    `[data-study-basket-item-key="${key}"]`,
   );
-  selectedItem?.scrollIntoView({ block: "center", behavior: "auto" });
+  targetItem?.scrollIntoView({ block: "center", behavior: "auto" });
 }
 
 export function setStudyBasketScrollMode(
@@ -386,6 +440,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           {lookupItems.map((item) => (
             <div
               key={item.key}
+              data-study-basket-item-key={`lookup:${item.key}`}
               data-study-basket-hover-target="true"
               onClick={() =>
                 runStudyBasketSelection(
@@ -438,6 +493,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           {bookmarkedSentences.map((item) => (
             <div
               key={item.key}
+              data-study-basket-item-key={`sentence:${item.key}`}
               data-study-basket-hover-target="true"
               onClick={() =>
                 runStudyBasketSelection(
@@ -491,6 +547,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
             return (
               <div
                 key={item.key}
+                data-study-basket-item-key={`unclear:${item.key}`}
                 data-study-basket-hover-target="true"
                 onClick={() =>
                   runStudyBasketSelection(
@@ -711,22 +768,32 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       return;
     }
 
-    const nextKey = getNearestStudyBasketItemKey({
+    const nextScrollKey = getStudyBasketAutoScrollItemKey({
       activeSegmentIndex,
       currentTime,
       lookupItems,
       bookmarkedSentences,
       sortedUnclearMarks,
     });
-    if (!nextKey) return;
+    if (!nextScrollKey) return;
 
-    resolvedSelectStudyBasketItem(nextKey);
+    const nextSelectedKey = getNearestStudyBasketItemKey({
+      activeSegmentIndex,
+      currentTime,
+      lookupItems,
+      bookmarkedSentences,
+      sortedUnclearMarks,
+    });
+
+    if (nextSelectedKey === nextScrollKey) {
+      resolvedSelectStudyBasketItem(nextSelectedKey);
+    }
     const scrollRoot =
       pendingDrawer === "desktop"
         ? desktopDrawerScrollRef.current
         : mobileDrawerScrollRef.current;
     scheduleStudyBasketActionAfterPaint(() => {
-      scrollSelectedStudyBasketItemIntoView(scrollRoot);
+      scrollStudyBasketItemIntoView(scrollRoot, nextScrollKey);
     }, window.requestAnimationFrame);
     pendingAutoFocusDrawerRef.current = null;
   }, [

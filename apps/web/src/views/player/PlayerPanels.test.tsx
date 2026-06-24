@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import {
   areStudyBasketPanelPropsEqual,
   getNearestStudyBasketItemKey,
+  getStudyBasketAutoScrollItemKey,
   getStudyBasketActionButtonClass,
   getStudyBasketItemCardClass,
   getStudyBasketSectionStyle,
@@ -11,6 +15,10 @@ import {
   runStudyBasketSelection,
   StudyBasketPanel,
 } from "./PlayerPanels";
+
+afterEach(() => {
+  cleanup();
+});
 
 const baseProps = {
   showStudySidebarDesktop: true,
@@ -219,6 +227,175 @@ describe("StudyBasketPanel desktop drawer", () => {
     });
 
     expect(key).toBe("unclear:unclear-near");
+  });
+
+  it("does not focus a far unclear mark as the current playback position", () => {
+    const key = getNearestStudyBasketItemKey({
+      activeSegmentIndex: -1,
+      currentTime: 180,
+      lookupItems: [],
+      bookmarkedSentences: [],
+      sortedUnclearMarks: [
+        {
+          key: "unclear-six-minute",
+          sentence: "A later unclear mark.",
+          sentenceIndex: 60,
+          sourceId: "podcast:1:60",
+          startTime: 360,
+          endTime: 364,
+          markCount: 1,
+          jumpCount: 0,
+          lastMarkedAt: new Date(0).toISOString(),
+          autoReplayCountUsed: 2,
+        },
+      ],
+    });
+
+    expect(key).toBeNull();
+  });
+
+  it("keeps a far unclear mark as an auto-scroll target without selecting it", () => {
+    const key = getStudyBasketAutoScrollItemKey({
+      activeSegmentIndex: -1,
+      currentTime: 180,
+      lookupItems: [],
+      bookmarkedSentences: [],
+      sortedUnclearMarks: [
+        {
+          key: "unclear-six-minute",
+          sentence: "A later unclear mark.",
+          sentenceIndex: 60,
+          sourceId: "podcast:1:60",
+          startTime: 360,
+          endTime: 364,
+          markCount: 1,
+          jumpCount: 0,
+          lastMarkedAt: new Date(0).toISOString(),
+          autoReplayCountUsed: 2,
+        },
+      ],
+    });
+
+    expect(key).toBe("unclear:unclear-six-minute");
+  });
+
+  it("scrolls to unclear marks instead of letting a lookup steal drawer-open focus", async () => {
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollTargets: string[] = [];
+    const lookupItems = [
+      {
+        key: "lookup-current",
+        kind: "word" as const,
+        text: "current",
+        sentence: "A lookup near the active sentence.",
+        sentenceIndex: 30,
+        sourceId: "podcast:1:30",
+        count: 1,
+      },
+    ];
+    const sortedUnclearMarks = [
+      {
+        key: "unclear-six-minute",
+        sentence: "A lower unclear mark.",
+        sentenceIndex: 60,
+        sourceId: "podcast:1:60",
+        startTime: 360,
+        endTime: 364,
+        markCount: 1,
+        jumpCount: 0,
+        lastMarkedAt: new Date(0).toISOString(),
+        autoReplayCountUsed: 2,
+      },
+    ];
+
+    window.requestAnimationFrame = ((callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    }) as typeof window.requestAnimationFrame;
+    HTMLElement.prototype.scrollIntoView = function () {
+      scrollTargets.push(
+        this.getAttribute("data-study-basket-item-key") ?? "missing-key",
+      );
+    };
+
+    try {
+      const { container, rerender } = render(
+        <StudyBasketPanel
+          {...baseProps}
+          showStudySidebarDesktop={false}
+          lookupItems={lookupItems}
+          sortedUnclearMarks={sortedUnclearMarks}
+          selectedStudyBasketItemKey={undefined}
+          selectStudyBasketItem={undefined}
+          activeSegmentIndex={30}
+          currentTime={180}
+        />,
+      );
+
+      await act(async () => {
+        rerender(
+          <StudyBasketPanel
+            {...baseProps}
+            showStudySidebarDesktop={true}
+            lookupItems={lookupItems}
+            sortedUnclearMarks={sortedUnclearMarks}
+            selectedStudyBasketItemKey={undefined}
+            selectStudyBasketItem={undefined}
+            activeSegmentIndex={30}
+            currentTime={180}
+          />,
+        );
+      });
+
+      expect(scrollTargets).toContain("unclear:unclear-six-minute");
+      expect(scrollTargets).not.toContain("lookup:lookup-current");
+      expect(
+        container
+          .querySelector('[data-study-basket-item-key="lookup:lookup-current"]')
+          ?.getAttribute("data-selected-study-basket-item"),
+      ).toBe("false");
+    } finally {
+      window.requestAnimationFrame = originalRequestAnimationFrame;
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
+  it("uses playback time before stale segment focus for unclear marks", () => {
+    const key = getNearestStudyBasketItemKey({
+      activeSegmentIndex: 60,
+      currentTime: 180,
+      lookupItems: [],
+      bookmarkedSentences: [],
+      sortedUnclearMarks: [
+        {
+          key: "unclear-three-minute",
+          sentence: "The current unclear mark.",
+          sentenceIndex: 30,
+          sourceId: "podcast:1:30",
+          startTime: 178,
+          endTime: 184,
+          markCount: 1,
+          jumpCount: 0,
+          lastMarkedAt: new Date(0).toISOString(),
+          autoReplayCountUsed: 2,
+        },
+        {
+          key: "unclear-six-minute",
+          sentence: "A later unclear mark.",
+          sentenceIndex: 60,
+          sourceId: "podcast:1:60",
+          startTime: 360,
+          endTime: 364,
+          markCount: 1,
+          jumpCount: 0,
+          lastMarkedAt: new Date(0).toISOString(),
+          autoReplayCountUsed: 2,
+        },
+      ],
+    });
+
+    expect(key).toBe("unclear:unclear-three-minute");
   });
 
   it("shows a right-edge mobile opener when the drawer is closed", () => {
