@@ -1931,11 +1931,13 @@ class AudioService {
       this.clearResumeProbe();
     }
 
+    const previousMedia3PlaybackPositionSeconds = this.media3PlaybackPositionSeconds;
     this.media3PlaybackPositionSeconds = positionSeconds;
     const didReconcileNativeQueueTransition = await this.reconcileMedia3NativeQueueTransition(
       status,
       positionSeconds,
       playerGeneration,
+      previousMedia3PlaybackPositionSeconds,
     );
     void this.reconcileMedia3PlaybackLedger(playerGeneration);
     if (playerGeneration !== this.media3PlaybackGeneration) return;
@@ -2068,6 +2070,7 @@ class AudioService {
     status: Media3PcmPlaybackStatus,
     positionSeconds: number,
     playerGeneration: number,
+    previousPlaybackPositionSeconds = this.media3PlaybackPositionSeconds,
   ) {
     const nativeEpisodeId = getMedia3StatusEpisodeId(status);
     if (!nativeEpisodeId) return false;
@@ -2080,16 +2083,20 @@ class AudioService {
     const nextEpisode = this.findPlaybackContextEpisode(nativeEpisodeId);
     if (!nextEpisode) return false;
 
-    if (!this.hasMarkedCurrentEpisodeFinished) {
-      const previousFinishPosition = Math.max(
-        0,
-        this.media3PlaybackDurationSeconds,
-        Number(currentEpisode.duration_seconds || 0),
+    await this.reconcileMedia3NativeProgressSnapshots("media3-native-queue-transition");
+    if (playerGeneration !== this.media3PlaybackGeneration) return false;
+
+    const shouldEndPreviousSession = Boolean(
+      this.sessionId &&
+        (this.sessionEpisodeId === null || this.sessionEpisodeId === currentEpisode.id),
+    );
+    if (shouldEndPreviousSession) {
+      const previousSessionPositionSeconds = this.getPreviousEpisodeTransitionPosition(
+        currentEpisode,
+        store,
+        previousPlaybackPositionSeconds,
       );
-      this.markCurrentEpisodeFinished(previousFinishPosition);
-      if (this.sessionId) {
-        await this.endSession(previousFinishPosition, true);
-      }
+      await this.endSession(previousSessionPositionSeconds, false);
       if (playerGeneration !== this.media3PlaybackGeneration) return false;
     }
 
@@ -2115,6 +2122,21 @@ class AudioService {
       resolvedStartPosition: positionSeconds,
     });
     return true;
+  }
+
+  private getPreviousEpisodeTransitionPosition(
+    episode: PodcastEpisode,
+    store: ReturnType<typeof usePodcastStore.getState>,
+    playbackPositionSeconds: number,
+  ) {
+    const storePositionSeconds = store.duration > 1 ? store.position / 1000 : 0;
+    const episodePositionSeconds = Number(episode.position_seconds || 0);
+    const candidates = [
+      storePositionSeconds,
+      episodePositionSeconds,
+      playbackPositionSeconds,
+    ].filter((value) => Number.isFinite(value) && value > 0);
+    return Math.max(0, ...candidates);
   }
 
   private async reconcileMedia3PlaybackLedger(

@@ -4181,6 +4181,27 @@ describe("AudioService playback state", () => {
     usePodcastStore.getState().setIsPlaying(true);
     (audioService as any).sessionId = 123;
     (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 42;
+    vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValueOnce([
+      {
+        syncScopeId: "test-native-scope",
+        episodeId: 42,
+        completion: {
+          fact: "completion",
+          syncScopeId: "test-native-scope",
+          episodeId: 42,
+          reason: "auto_transition",
+          isPlaying: false,
+          completedAtMs: 1782289110000,
+          updatedAtMs: 1782289110000,
+          completedPositionSeconds: 100,
+          completedDurationSeconds: 100,
+          nativeRunId: "run-auto-transition",
+          snapshotSeq: 10,
+          sourceGeneration: 1,
+        },
+      },
+    ] as any);
     vi.mocked((podcastApi.session as any).startV2).mockResolvedValueOnce({
       session_id: 456,
       session_token: "token-456",
@@ -4224,6 +4245,96 @@ describe("AudioService playback state", () => {
       expect.objectContaining({ playlistId: "pl_learning" }),
     );
     expect((audioService as any).sessionId).toBe(456);
+  });
+
+  it("does not mark the previous episode finished for manual Media3 queue transitions", async () => {
+    const currentEpisode = {
+      id: 42,
+      title: "Manual transition current",
+      audio_url: "https://example.com/manual-transition-current.mp3",
+      duration_seconds: 100,
+      position_seconds: 25,
+      is_finished: false,
+    } as any;
+    const nextEpisode = {
+      id: 43,
+      title: "Manual transition next",
+      audio_url: "https://example.com/manual-transition-next.mp3",
+      duration_seconds: 80,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const ackPlaybackLedgerEvents = vi.fn().mockResolvedValue(undefined);
+    (audioService as any).media3PlaybackSession = {
+      ackPlaybackLedgerEvents,
+      getPlaybackLedgerEventsSince: vi.fn().mockResolvedValue([
+        {
+          nativeSeq: 1,
+          nativeRunId: "run-manual-transition",
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "media_item_transition",
+          currentMediaId: "43",
+          currentIndex: 1,
+          previousMediaId: "42",
+          positionMs: 0,
+          durationMs: 80_000,
+          reason: 2,
+          isPlaying: true,
+        },
+      ]),
+      remove: vi.fn(),
+    };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    (audioService as any).media3PlaybackPositionSeconds = 25;
+    (audioService as any).playbackContext = {
+      mode: "playlist",
+      playlistId: "pl_manual_transition",
+      playlistName: "Manual Transition Queue",
+      queue: [currentEpisode, nextEpisode],
+    };
+    usePodcastStore.getState().setEpisode(currentEpisode);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 42;
+    vi.mocked((podcastApi.session as any).startV2).mockResolvedValueOnce({
+      session_id: 456,
+      session_token: "token-456",
+      tracking_version: 2,
+      started_at: "2026-01-01T00:00:01Z",
+    });
+
+    await (audioService as any).reconcileMedia3PlaybackLedgerOnce(1);
+
+    expect(usePodcastStore.getState().currentEpisode).toEqual(
+      expect.objectContaining({
+        id: 43,
+        is_finished: false,
+        title: "Manual transition next",
+      }),
+    );
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 123,
+        is_finished: false,
+        position_seconds: 25,
+        reason: "end",
+      }),
+    );
+    expect(notifyContentProgressChanged).not.toHaveBeenCalledWith({
+      sourceType: "podcast",
+      contentId: "42",
+      status: "finished",
+      origin: "mobile",
+    });
+    expect((podcastApi.session as any).startV2).toHaveBeenCalledWith(
+      43,
+      "normal",
+      expect.objectContaining({ playlistId: "pl_manual_transition" }),
+    );
+    expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(1);
   });
 
   it("preserves explicit channel source order when starting a v2 session", async () => {
