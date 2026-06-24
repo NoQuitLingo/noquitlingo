@@ -57,11 +57,72 @@ def _is_debug_enabled() -> bool:
     return os.getenv("DEBUG", "false").lower() == "true"
 
 
+def _database_target_label() -> str:
+    raw_url = str(settings.DATABASE_URL or "").strip()
+    if not raw_url:
+        return "<empty DATABASE_URL>"
+
+    try:
+        parsed = urlparse(raw_url)
+    except Exception:
+        return "<unparseable DATABASE_URL>"
+
+    scheme = parsed.scheme or "unknown"
+    if scheme.startswith("sqlite"):
+        return f"{scheme}:{parsed.path or ':memory:'}"
+
+    host = parsed.hostname or "<host>"
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+
+    port_part = f":{port}" if port is not None else ""
+    database = parsed.path.lstrip("/")
+    database_part = f"/{database}" if database else ""
+    return f"{scheme}://{host}{port_part}{database_part}"
+
+
+def _format_startup_exception(exc: Exception) -> str:
+    message = str(exc).strip()
+    if len(message) > 300:
+        message = f"{message[:297]}..."
+    return f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+
+
+async def _check_startup_database_ready() -> bool:
+    target = _database_target_label()
+    try:
+        from sqlalchemy import text
+
+        from app.core.db import AsyncSessionLocal
+
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT 1"))
+    except Exception as exc:
+        logger.warning(
+            "Database is not reachable at %s. DB-backed startup tasks are disabled "
+            "for this process. Start PostgreSQL or update DATABASE_URL, run "
+            "`uv run alembic upgrade head`, then restart the backend. Error: %s",
+            target,
+            _format_startup_exception(exc),
+        )
+        return False
+
+    logger.info("Database connectivity check passed: target=%s", target)
+    return True
+
+
 async def _run_cache_sweep_once() -> dict[str, int]:
     global cache_service, sweep_in_memory_caches
 
     if cache_service is None:
-        from app.services.core.cache_service import cache_service as imported_cache_service
+        from app.services.core.cache_service import (
+            cache_service as imported_cache_service,
+        )
 
         cache_service = imported_cache_service
     if sweep_in_memory_caches is None:
@@ -85,6 +146,7 @@ async def _run_cache_sweep_once() -> dict[str, int]:
 async def lifespan(app: FastAPI):
     background_tasks: list[tuple[str, asyncio.Task]] = []
     managed_dictionary_controller = None
+    input_listener_started = False
 
     if (
         settings.DICTIONARY_QUERY_MODE or ""
@@ -96,14 +158,21 @@ async def lifespan(app: FastAPI):
     dictionary_load_task = asyncio.create_task(dictionary_resource_service.load())
     background_tasks.append(("dictionary_loader", dictionary_load_task))
 
+    database_ready = await _check_startup_database_ready()
+    app.state.database_ready = database_ready
+
     from app.services.aui.aui_input import input_service
 
-    await input_service.start_listener()
+    if database_ready:
+        await input_service.start_listener()
+        input_listener_started = True
+    else:
+        logger.info(
+            "Skipping AUI Postgres listener because the database was unavailable at startup."
+        )
 
     from app.services.content.podcast.podcast_file_store import podcast_file_store
     from app.services.content.podcast.podcast_service import podcast_service
-    from app.core.db import AsyncSessionLocal
-    from app.services.learning.sentence_study_service import sentence_study_service
     from app.services.content.comic.comic_page_variant_service import (
         cleanup_comic_page_cache,
     )
@@ -121,19 +190,25 @@ async def lifespan(app: FastAPI):
         settings.PODCAST_AUTO_REFRESH_INTERVAL_SECONDS or 0
     )
     if settings.PODCAST_AUTO_REFRESH_ENABLED and podcast_auto_refresh_interval > 0:
-        podcast_auto_refresh_task = asyncio.create_task(
-            podcast_service.start_subscribed_feed_auto_refresher(
-                interval_seconds=podcast_auto_refresh_interval,
-                initial_delay=int(
-                    settings.PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS or 0
-                ),
+        if database_ready:
+            podcast_auto_refresh_task = asyncio.create_task(
+                podcast_service.start_subscribed_feed_auto_refresher(
+                    interval_seconds=podcast_auto_refresh_interval,
+                    initial_delay=int(
+                        settings.PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS or 0
+                    ),
+                )
             )
-        )
-        background_tasks.append(
-            ("podcast_subscribed_feed_auto_refresh", podcast_auto_refresh_task)
-        )
+            background_tasks.append(
+                ("podcast_subscribed_feed_auto_refresh", podcast_auto_refresh_task)
+            )
+        else:
+            logger.info(
+                "Skipping subscribed podcast feed auto-refresh because the database was unavailable at startup."
+            )
 
     from app.services.content.core.content_analysis import content_analysis_service
+
     async def run_content_analysis():
         await asyncio.sleep(30)
         try:
@@ -145,46 +220,67 @@ async def lifespan(app: FastAPI):
     content_analysis_task = asyncio.create_task(run_content_analysis())
     background_tasks.append(("content_analysis", content_analysis_task))
 
-    from app.services.content.index.content_index_service import (
-        run_content_index_startup_prewarm,
-        run_periodic_content_index_scan,
-    )
-
-    if settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED:
-        content_index_prewarm_task = asyncio.create_task(
-            run_content_index_startup_prewarm()
+    content_index_scan_interval = int(settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS or 0)
+    if database_ready:
+        from app.services.content.index.content_index_service import (
+            run_content_index_startup_prewarm,
+            run_periodic_content_index_scan,
         )
-        background_tasks.append(("content_index_prewarm", content_index_prewarm_task))
 
-    if int(settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS or 0) > 0:
-        content_index_periodic_task = asyncio.create_task(
-            run_periodic_content_index_scan()
-        )
-        background_tasks.append(("content_index_periodic", content_index_periodic_task))
-
-    async def log_context_explain_cache_status():
-        await asyncio.sleep(2)
-        try:
-            async with AsyncSessionLocal() as db:
-                stats = await sentence_study_service.get_explain_cache_stats(db)
-                entries = int(stats.get("entries", 0))
-                approx_bytes = int(stats.get("approx_bytes", 0))
-                approx_mb = approx_bytes / (1024 * 1024)
-                logger.info(
-                    "Context explanation cache status: entries=%s, approx_text_size=%.2f MB",
-                    entries,
-                    approx_mb,
-                )
-        except Exception as e:
-            logger.warning("Failed to read context explanation cache status: %s", e)
-
-        if not settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
-            logger.info(
-                "Context explanation cache auto-cleanup is disabled. Set EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED=true to enable periodic cleanup."
+        if settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED:
+            content_index_prewarm_task = asyncio.create_task(
+                run_content_index_startup_prewarm()
+            )
+            background_tasks.append(
+                ("content_index_prewarm", content_index_prewarm_task)
             )
 
-    cache_status_task = asyncio.create_task(log_context_explain_cache_status())
-    background_tasks.append(("context_explain_cache_status", cache_status_task))
+        if content_index_scan_interval > 0:
+            content_index_periodic_task = asyncio.create_task(
+                run_periodic_content_index_scan()
+            )
+            background_tasks.append(
+                ("content_index_periodic", content_index_periodic_task)
+            )
+    elif (
+        settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED
+        or content_index_scan_interval > 0
+    ):
+        logger.info(
+            "Skipping content index background scans because the database was unavailable at startup."
+        )
+
+    if database_ready:
+        from app.core.db import AsyncSessionLocal
+        from app.services.learning.sentence_study_service import sentence_study_service
+
+        async def log_context_explain_cache_status():
+            await asyncio.sleep(2)
+            try:
+                async with AsyncSessionLocal() as db:
+                    stats = await sentence_study_service.get_explain_cache_stats(db)
+                    entries = int(stats.get("entries", 0))
+                    approx_bytes = int(stats.get("approx_bytes", 0))
+                    approx_mb = approx_bytes / (1024 * 1024)
+                    logger.info(
+                        "Context explanation cache status: entries=%s, approx_text_size=%.2f MB",
+                        entries,
+                        approx_mb,
+                    )
+            except Exception as e:
+                logger.warning("Failed to read context explanation cache status: %s", e)
+
+            if not settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
+                logger.info(
+                    "Context explanation cache auto-cleanup is disabled. Set EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED=true to enable periodic cleanup."
+                )
+
+        cache_status_task = asyncio.create_task(log_context_explain_cache_status())
+        background_tasks.append(("context_explain_cache_status", cache_status_task))
+    else:
+        logger.info(
+            "Skipping context explanation cache status because the database was unavailable at startup."
+        )
 
     async def run_cache_sweep():
         await asyncio.sleep(60)
@@ -246,7 +342,7 @@ async def lifespan(app: FastAPI):
             ("comic_page_cache_cleanup", comic_page_cache_cleanup_task)
         )
 
-    if settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
+    if database_ready and settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
         retention_days = max(int(settings.EXPLAIN_CACHE_RETENTION_DAYS or 14), 1)
         interval_days = max(int(settings.EXPLAIN_CACHE_CLEANUP_INTERVAL_DAYS or 14), 1)
 
@@ -284,6 +380,10 @@ async def lifespan(app: FastAPI):
         background_tasks.append(
             ("context_explain_cache_cleanup", explain_cache_cleanup_task)
         )
+    elif settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
+        logger.info(
+            "Skipping context explanation cache auto-cleanup because the database was unavailable at startup."
+        )
 
     yield
 
@@ -302,7 +402,8 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning(f"Background task error during shutdown ({task_name}): {e}")
 
-    await input_service.stop_listener()
+    if input_listener_started:
+        await input_service.stop_listener()
     if managed_dictionary_controller is not None:
         await managed_dictionary_controller.stop()
     await dictionary_resource_service.shutdown()
