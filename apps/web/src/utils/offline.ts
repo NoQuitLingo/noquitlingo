@@ -8,6 +8,8 @@ import {
   buildScopedCacheName,
   buildScopedStorageKey,
 } from "./podcastOfflineScope";
+import { authFetch } from "../api/auth";
+import { resolveApiUrl } from "./backendEndpoint";
 
 const PODCAST_AUDIO_CACHE_BASE = "podcast-audio-cache";
 const OFFLINE_EPISODES_KEY_BASE = "offline_episodes";
@@ -22,6 +24,10 @@ function getScopedOfflineEpisodesStorageKey(): string {
 }
 
 type ProgressCallback = (received: number, total: number) => void;
+type DownloadFetch = (
+  input: string,
+  init?: RequestInit,
+) => Promise<Response>;
 
 interface StorageEstimateResult {
   used: number;
@@ -228,13 +234,14 @@ export async function downloadEpisodeForOffline(
   }
 
   // Backend audio proxy: used only when Podcast Audio Proxy is enabled.
-  const proxyUrl = `/api/podcast/episode/${episodeId}/download`;
+  const proxyPath = `/api/podcast/episode/${episodeId}/download`;
+  const proxyUrl = resolveApiUrl(proxyPath);
   console.warn(
     `[Offline] Podcast Audio Proxy enabled, using backend proxy: ${proxyUrl}`,
   );
 
   try {
-    const headResponse = await fetch(proxyUrl, {
+    const headResponse = await authFetch(proxyUrl, {
       method: "HEAD",
       signal: signal || undefined,
     });
@@ -252,6 +259,7 @@ export async function downloadEpisodeForOffline(
         proxyContentType,
         onProgress,
         signal,
+        authFetch,
       );
     } else {
       await performStreamDownload(
@@ -260,6 +268,7 @@ export async function downloadEpisodeForOffline(
         proxyContentType,
         onProgress,
         signal,
+        authFetch,
       );
     }
 
@@ -286,13 +295,14 @@ async function performStreamDownload(
   contentType: string,
   onProgress?: ProgressCallback,
   signal?: AbortSignal | null,
+  fetcher: DownloadFetch = fetch,
 ) {
   const scopedKey = buildScopedCacheKey(cacheKey);
   if (!scopedKey) {
     throw new Error("Invalid cache key");
   }
 
-  const response = await fetch(sourceUrl, {
+  const response = await fetcher(sourceUrl, {
     signal: signal || undefined,
   });
 
@@ -322,6 +332,7 @@ async function performChunkedDownload(
   contentType: string,
   onProgress?: ProgressCallback,
   signal?: AbortSignal | null,
+  fetcher: DownloadFetch = fetch,
 ) {
   const scopedKey = buildScopedCacheKey(cacheKey);
   if (!scopedKey) {
@@ -343,7 +354,7 @@ async function performChunkedDownload(
 
     while (retries > 0) {
       try {
-        const response = await fetch(sourceUrl, {
+        const response = await fetcher(sourceUrl, {
           headers: { Range: range },
           signal: signal || undefined,
         });
