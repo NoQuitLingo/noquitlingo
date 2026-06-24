@@ -3,12 +3,12 @@ import {
   Text,
   Image,
   TouchableOpacity,
-  FlatList,
   ScrollView,
   ActivityIndicator,
   TextInput,
   StyleSheet,
 } from "react-native";
+import { LegendList } from "@legendapp/list";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { TextStyle, ViewStyle } from "react-native";
@@ -926,16 +926,14 @@ export const PodcastDetailView = ({
   );
 
   return (
-    <FlatList
+    <LegendList<PodcastEpisode>
       data={visibleEpisodes}
       keyExtractor={keyExtractor}
       ListHeaderComponent={renderHeader}
       contentContainerStyle={LIST_CONTENT_CONTAINER_STYLE}
-      initialNumToRender={12}
-      maxToRenderPerBatch={8}
-      updateCellsBatchingPeriod={50}
-      windowSize={7}
-      removeClippedSubviews
+      recycleItems
+      drawDistance={900}
+      getEstimatedItemSize={() => 150}
       ListEmptyComponent={
         <View className="px-6 py-8">
           <Text className="text-center text-text-muted text-sm">

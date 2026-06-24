@@ -58,4 +58,31 @@ describe("Podcast detail performance", () => {
     expect(source).not.toContain("onPullRefresh");
     expect(source).not.toContain("refreshing={");
   });
+
+  it("virtualizes the podcast episode list with LegendList", () => {
+    const rootDir = join(dirname(fileURLToPath(import.meta.url)), "../..");
+    const source = readFileSync(
+      join(rootDir, "src/components/podcast/PodcastDetailView.tsx"),
+      "utf8",
+    );
+    const packageJson = JSON.parse(
+      readFileSync(join(rootDir, "package.json"), "utf8"),
+    ) as { dependencies?: Record<string, string> };
+
+    expect(packageJson.dependencies).toHaveProperty("@legendapp/list");
+    expect(packageJson.dependencies).not.toHaveProperty("@shopify/flash-list");
+    expect(source).toContain('import { LegendList } from "@legendapp/list";');
+    expect(source).not.toContain("FlatList");
+    expect(source).not.toContain("FlashList");
+    expect(source).toContain("<LegendList");
+    expect(source).toContain("keyExtractor={keyExtractor}");
+    expect(source).toContain("renderItem={renderEpisodeItem}");
+    expect(source).toContain("recycleItems");
+    expect(source).toContain("drawDistance={900}");
+    expect(source).toContain("getEstimatedItemSize={() => 150}");
+    expect(source).not.toContain("initialNumToRender");
+    expect(source).not.toContain("maxToRenderPerBatch");
+    expect(source).not.toContain("updateCellsBatchingPeriod");
+    expect(source).not.toContain("windowSize");
+  });
 });
