@@ -7,21 +7,18 @@ import {
   apiDelete as sharedApiDelete,
   apiPatch as sharedApiPatch,
   ApiError,
-  type TokenStorage,
 } from "@lumoralingo/api";
-import { normalizeBackendOrigin } from "@lumoralingo/shared";
 import {
-  clearAccountToken,
+  createAccountAwareTokenStorage,
+  normalizeBackendOrigin,
+} from "@lumoralingo/shared";
+import {
   getActiveAccountBackendOrigin,
   migrateLegacySingleAccount,
   readAccountRegistry,
   removeAccountProfile,
-  setAccountToken,
   setActiveAccount,
   syncLegacyTokenFromActiveAccount,
-  LEGACY_ACCESS_TOKEN_KEY,
-  LEGACY_REFRESH_TOKEN_KEY,
-  LEGACY_TOKEN_EXPIRY_KEY,
 } from "../auth/accountProfiles";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
@@ -41,121 +38,6 @@ function resolveStorage(storage?: StorageLike): StorageLike | null {
     return null;
   }
   return window.localStorage;
-}
-
-function parseTokenExpiry(raw: string | null): number {
-  const value = Number.parseInt(raw || "0", 10);
-  return Number.isFinite(value) ? value : 0;
-}
-
-function createAccountAwareTokenStorage(storage: StorageLike): TokenStorage {
-  return {
-    getItem: (key: string) => {
-      if (
-        key !== LEGACY_ACCESS_TOKEN_KEY &&
-        key !== LEGACY_TOKEN_EXPIRY_KEY &&
-        key !== LEGACY_REFRESH_TOKEN_KEY
-      ) {
-        return storage.getItem(key);
-      }
-
-      const registry = readAccountRegistry(storage);
-      if (!registry.activeAccountId) {
-        return storage.getItem(key);
-      }
-
-      const tokenState = registry.tokensByAccountId[registry.activeAccountId];
-      if (!tokenState) {
-        return storage.getItem(key);
-      }
-
-      if (key === LEGACY_ACCESS_TOKEN_KEY) {
-        return tokenState.accessToken || null;
-      }
-
-      if (key === LEGACY_REFRESH_TOKEN_KEY) {
-        return tokenState.refreshToken || null;
-      }
-
-      return String(tokenState.tokenExpiry);
-    },
-    setItem: (key: string, value: string) => {
-      if (
-        key !== LEGACY_ACCESS_TOKEN_KEY &&
-        key !== LEGACY_TOKEN_EXPIRY_KEY &&
-        key !== LEGACY_REFRESH_TOKEN_KEY
-      ) {
-        storage.setItem(key, value);
-        return;
-      }
-
-      const registry = readAccountRegistry(storage);
-      if (!registry.activeAccountId) {
-        storage.setItem(key, value);
-        return;
-      }
-
-      const previous = registry.tokensByAccountId[registry.activeAccountId] || {
-        accessToken: "",
-        tokenExpiry: 0,
-        refreshToken: "",
-      };
-
-      if (key === LEGACY_ACCESS_TOKEN_KEY) {
-        setAccountToken(
-          registry.activeAccountId,
-          {
-            accessToken: value,
-            tokenExpiry: previous.tokenExpiry,
-            refreshToken: previous.refreshToken,
-          },
-          storage,
-        );
-        return;
-      }
-
-      if (key === LEGACY_REFRESH_TOKEN_KEY) {
-        setAccountToken(
-          registry.activeAccountId,
-          {
-            accessToken: previous.accessToken,
-            tokenExpiry: previous.tokenExpiry,
-            refreshToken: value,
-          },
-          storage,
-        );
-        return;
-      }
-
-      setAccountToken(
-        registry.activeAccountId,
-        {
-          accessToken: previous.accessToken,
-          tokenExpiry: parseTokenExpiry(value),
-          refreshToken: previous.refreshToken,
-        },
-        storage,
-      );
-    },
-    removeItem: (key: string) => {
-      if (
-        key !== LEGACY_ACCESS_TOKEN_KEY &&
-        key !== LEGACY_TOKEN_EXPIRY_KEY &&
-        key !== LEGACY_REFRESH_TOKEN_KEY
-      ) {
-        storage.removeItem(key);
-        return;
-      }
-
-      const registry = readAccountRegistry(storage);
-      if (!registry.activeAccountId) {
-        storage.removeItem(key);
-        return;
-      }
-
-      clearAccountToken(registry.activeAccountId, storage);
-    },
-  };
 }
 
 function getActiveAccountBackendOriginFromStorage(

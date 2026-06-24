@@ -39,6 +39,11 @@ export interface LoginAccountAttempt {
 }
 
 type StorageLike = Pick<TokenStorage, "getItem" | "setItem" | "removeItem">;
+export type SyncAccountStorage = {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+};
 
 type CreateAccountInput = {
   id?: string;
@@ -53,6 +58,13 @@ type MigrateLegacySingleAccountOptions = {
   resolveLegacyBackendOrigin?: () => Promise<string>;
   legacyEmail?: string;
   legacyLabel?: string;
+};
+
+type MigrateLegacySingleAccountSyncOptions = Omit<
+  MigrateLegacySingleAccountOptions,
+  "resolveLegacyBackendOrigin"
+> & {
+  resolveLegacyBackendOrigin?: () => string;
 };
 
 const DEFAULT_NOW_ISO = "1970-01-01T00:00:00.000Z";
@@ -109,19 +121,33 @@ async function writeRegistry(
   await storage.setItem(ACCOUNT_REGISTRY_STORAGE_KEY, JSON.stringify(registry));
 }
 
+function writeRegistrySync(
+  registry: AccountRegistry,
+  storage: SyncAccountStorage,
+): void {
+  storage.setItem(ACCOUNT_REGISTRY_STORAGE_KEY, JSON.stringify(registry));
+}
+
+function readJsonSync<T>(storage: SyncAccountStorage, key: string): T | null {
+  const raw = storage.getItem(key);
+  if (!raw) {
+    return null;
+  }
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
 function parseTokenExpiry(raw: string | null): number {
   const value = Number.parseInt(raw || "0", 10);
   return Number.isFinite(value) ? value : 0;
 }
 
-export async function readAccountRegistry(
-  storage: StorageLike,
-): Promise<AccountRegistry> {
-  const parsed = await readJson<Partial<AccountRegistry>>(
-    storage,
-    ACCOUNT_REGISTRY_STORAGE_KEY,
-  );
-
+function normalizeAccountRegistry(
+  parsed: Partial<AccountRegistry> | null,
+): AccountRegistry {
   if (!parsed || typeof parsed !== "object") {
     return cloneDefaultRegistry();
   }
@@ -185,6 +211,28 @@ export async function readAccountRegistry(
   };
 }
 
+export async function readAccountRegistry(
+  storage: StorageLike,
+): Promise<AccountRegistry> {
+  return normalizeAccountRegistry(
+    await readJson<Partial<AccountRegistry>>(
+      storage,
+      ACCOUNT_REGISTRY_STORAGE_KEY,
+    ),
+  );
+}
+
+export function readAccountRegistrySync(
+  storage: SyncAccountStorage,
+): AccountRegistry {
+  return normalizeAccountRegistry(
+    readJsonSync<Partial<AccountRegistry>>(
+      storage,
+      ACCOUNT_REGISTRY_STORAGE_KEY,
+    ),
+  );
+}
+
 export async function createOrUpdateAccountProfile(
   input: CreateAccountInput,
   storage: StorageLike,
@@ -232,6 +280,53 @@ export async function createOrUpdateAccountProfile(
   return nextProfile;
 }
 
+export function createOrUpdateAccountProfileSync(
+  input: CreateAccountInput,
+  storage: SyncAccountStorage,
+): AccountProfile {
+  const backendBaseUrl = normalizeBackend(input.backendBaseUrl);
+  const registry = readAccountRegistrySync(storage);
+  const timestamp = nowIso();
+
+  const existingIndex = registry.accounts.findIndex((item) => {
+    if (input.id && item.id === input.id) {
+      return true;
+    }
+    return (
+      item.email.toLowerCase() === input.email.toLowerCase() &&
+      item.backendBaseUrl === backendBaseUrl
+    );
+  });
+
+  const nextProfile: AccountProfile = {
+    id:
+      existingIndex >= 0
+        ? registry.accounts[existingIndex].id
+        : input.id || createAccountId(),
+    email: input.email,
+    label: input.label,
+    backendBaseUrl,
+    status: input.status || "active",
+    createdAt:
+      existingIndex >= 0
+        ? registry.accounts[existingIndex].createdAt || timestamp
+        : timestamp,
+    lastUsedAt: timestamp,
+  };
+
+  if (existingIndex >= 0) {
+    registry.accounts[existingIndex] = nextProfile;
+  } else {
+    registry.accounts.push(nextProfile);
+  }
+
+  registry.activeAccountId = nextProfile.id;
+  writeRegistrySync(registry, storage);
+  syncLegacyTokenFromActiveAccountSync(storage);
+
+  return nextProfile;
+}
+
 export async function removeAccountProfile(
   accountId: string,
   storage: StorageLike,
@@ -246,6 +341,23 @@ export async function removeAccountProfile(
 
   await writeRegistry(registry, storage);
   await syncLegacyTokenFromActiveAccount(storage);
+  return registry;
+}
+
+export function removeAccountProfileSync(
+  accountId: string,
+  storage: SyncAccountStorage,
+): AccountRegistry {
+  const registry = readAccountRegistrySync(storage);
+  registry.accounts = registry.accounts.filter((item) => item.id !== accountId);
+  delete registry.tokensByAccountId[accountId];
+
+  if (registry.activeAccountId === accountId) {
+    registry.activeAccountId = null;
+  }
+
+  writeRegistrySync(registry, storage);
+  syncLegacyTokenFromActiveAccountSync(storage);
   return registry;
 }
 
@@ -266,6 +378,23 @@ export async function setActiveAccount(
   return registry;
 }
 
+export function setActiveAccountSync(
+  accountId: string,
+  storage: SyncAccountStorage,
+): AccountRegistry {
+  const registry = readAccountRegistrySync(storage);
+  const account = registry.accounts.find((item) => item.id === accountId);
+  if (!account) {
+    return registry;
+  }
+
+  account.lastUsedAt = nowIso();
+  registry.activeAccountId = accountId;
+  writeRegistrySync(registry, storage);
+  syncLegacyTokenFromActiveAccountSync(storage);
+  return registry;
+}
+
 export async function setAccountToken(
   accountId: string,
   tokenState: AccountTokenState,
@@ -282,6 +411,22 @@ export async function setAccountToken(
   return registry;
 }
 
+export function setAccountTokenSync(
+  accountId: string,
+  tokenState: AccountTokenState,
+  storage: SyncAccountStorage,
+): AccountRegistry {
+  const registry = readAccountRegistrySync(storage);
+  registry.tokensByAccountId[accountId] = {
+    accessToken: tokenState.accessToken,
+    tokenExpiry: tokenState.tokenExpiry,
+    refreshToken: tokenState.refreshToken,
+  };
+  writeRegistrySync(registry, storage);
+  syncLegacyTokenFromActiveAccountSync(storage);
+  return registry;
+}
+
 export async function clearAccountToken(
   accountId: string,
   storage: StorageLike,
@@ -290,6 +435,17 @@ export async function clearAccountToken(
   delete registry.tokensByAccountId[accountId];
   await writeRegistry(registry, storage);
   await syncLegacyTokenFromActiveAccount(storage);
+  return registry;
+}
+
+export function clearAccountTokenSync(
+  accountId: string,
+  storage: SyncAccountStorage,
+): AccountRegistry {
+  const registry = readAccountRegistrySync(storage);
+  delete registry.tokensByAccountId[accountId];
+  writeRegistrySync(registry, storage);
+  syncLegacyTokenFromActiveAccountSync(storage);
   return registry;
 }
 
@@ -306,10 +462,30 @@ export async function getActiveAccountProfile(
   );
 }
 
+export function getActiveAccountProfileSync(
+  storage: SyncAccountStorage,
+): AccountProfile | null {
+  const registry = readAccountRegistrySync(storage);
+  if (!registry.activeAccountId) {
+    return null;
+  }
+  return (
+    registry.accounts.find((item) => item.id === registry.activeAccountId) ||
+    null
+  );
+}
+
 export async function getActiveAccountBackendOrigin(
   storage: StorageLike,
 ): Promise<string> {
   const active = await getActiveAccountProfile(storage);
+  return active?.backendBaseUrl || "";
+}
+
+export function getActiveAccountBackendOriginSync(
+  storage: SyncAccountStorage,
+): string {
+  const active = getActiveAccountProfileSync(storage);
   return active?.backendBaseUrl || "";
 }
 
@@ -341,6 +517,34 @@ export async function syncLegacyTokenFromActiveAccount(
     await storage.setItem(LEGACY_REFRESH_TOKEN_KEY, tokenState.refreshToken);
   } else {
     await storage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
+  }
+}
+
+export function syncLegacyTokenFromActiveAccountSync(
+  storage: SyncAccountStorage,
+): void {
+  const registry = readAccountRegistrySync(storage);
+  if (!registry.activeAccountId) {
+    storage.removeItem(LEGACY_ACCESS_TOKEN_KEY);
+    storage.removeItem(LEGACY_TOKEN_EXPIRY_KEY);
+    storage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
+    return;
+  }
+
+  const tokenState = registry.tokensByAccountId[registry.activeAccountId];
+  if (!tokenState?.accessToken) {
+    storage.removeItem(LEGACY_ACCESS_TOKEN_KEY);
+    storage.removeItem(LEGACY_TOKEN_EXPIRY_KEY);
+    storage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
+    return;
+  }
+
+  storage.setItem(LEGACY_ACCESS_TOKEN_KEY, tokenState.accessToken);
+  storage.setItem(LEGACY_TOKEN_EXPIRY_KEY, String(tokenState.tokenExpiry));
+  if (tokenState.refreshToken && tokenState.refreshToken.trim()) {
+    storage.setItem(LEGACY_REFRESH_TOKEN_KEY, tokenState.refreshToken);
+  } else {
+    storage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
   }
 }
 
@@ -501,6 +705,51 @@ export async function rollbackLoginAccountAttempt(
   }
 }
 
+export function beginLoginAccountAttemptSync(
+  input: {
+    email: string;
+    backendBaseUrl: string;
+  },
+  storage: SyncAccountStorage,
+): LoginAccountAttempt {
+  const registry = readAccountRegistrySync(storage);
+  const existingId = registry.accounts.find(
+    (item) =>
+      item.email.toLowerCase() === input.email.toLowerCase() &&
+      item.backendBaseUrl === input.backendBaseUrl,
+  )?.id;
+
+  const account = createOrUpdateAccountProfileSync(
+    {
+      email: input.email,
+      backendBaseUrl: input.backendBaseUrl,
+    },
+    storage,
+  );
+
+  setActiveAccountSync(account.id, storage);
+
+  return {
+    accountId: account.id,
+    createdNewAccount: !existingId,
+    previousActiveAccountId: registry.activeAccountId,
+  };
+}
+
+export function rollbackLoginAccountAttemptSync(
+  attempt: LoginAccountAttempt,
+  storage: SyncAccountStorage,
+): void {
+  if (!attempt.createdNewAccount) {
+    return;
+  }
+
+  removeAccountProfileSync(attempt.accountId, storage);
+  if (attempt.previousActiveAccountId) {
+    setActiveAccountSync(attempt.previousActiveAccountId, storage);
+  }
+}
+
 export async function migrateLegacySingleAccount(
   storage: StorageLike,
   options: MigrateLegacySingleAccountOptions,
@@ -567,5 +816,72 @@ export async function migrateLegacySingleAccount(
   };
   await writeRegistry(next, storage);
   await syncLegacyTokenFromActiveAccount(storage);
+  return next;
+}
+
+export function migrateLegacySingleAccountSync(
+  storage: SyncAccountStorage,
+  options: MigrateLegacySingleAccountSyncOptions,
+): AccountRegistry {
+  const current = readAccountRegistrySync(storage);
+  if (current.migratedLegacy) {
+    return current;
+  }
+
+  if (current.accounts.length > 0) {
+    const next = {
+      ...current,
+      migratedLegacy: true,
+    };
+    writeRegistrySync(next, storage);
+    return next;
+  }
+
+  const legacyToken = storage.getItem(LEGACY_ACCESS_TOKEN_KEY)?.trim();
+  const legacyRefreshToken =
+    storage.getItem(LEGACY_REFRESH_TOKEN_KEY)?.trim() || "";
+  const legacyExpiry = parseTokenExpiry(storage.getItem(LEGACY_TOKEN_EXPIRY_KEY));
+
+  if (!legacyToken) {
+    const next = {
+      ...current,
+      migratedLegacy: true,
+    };
+    writeRegistrySync(next, storage);
+    return next;
+  }
+
+  const resolvedLegacyOrigin = options.resolveLegacyBackendOrigin
+    ? options.resolveLegacyBackendOrigin()
+    : options.defaultBackendOrigin;
+  const backendBaseUrl = normalizeBackend(
+    resolvedLegacyOrigin || options.defaultBackendOrigin,
+  );
+
+  const migratedProfile = createOrUpdateAccountProfileSync(
+    {
+      email: options.legacyEmail || "legacy-session@lumoralingo.local",
+      label: options.legacyLabel || "Legacy Session",
+      backendBaseUrl,
+      status: "active",
+    },
+    storage,
+  );
+
+  const withToken = setAccountTokenSync(
+    migratedProfile.id,
+    {
+      accessToken: legacyToken,
+      tokenExpiry: legacyExpiry,
+      refreshToken: legacyRefreshToken || undefined,
+    },
+    storage,
+  );
+  const next = {
+    ...withToken,
+    migratedLegacy: true,
+  };
+  writeRegistrySync(next, storage);
+  syncLegacyTokenFromActiveAccountSync(storage);
   return next;
 }

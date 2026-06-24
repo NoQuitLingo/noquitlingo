@@ -1,9 +1,8 @@
 import {
-  createOrUpdateAccountProfile,
-  readAccountRegistry,
-  removeAccountProfile,
-  setActiveAccount,
-} from "../../auth/accountProfiles";
+  beginLoginAccountAttemptSync,
+  rollbackLoginAccountAttemptSync,
+  type LoginAccountAttempt,
+} from "@lumoralingo/shared";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -12,62 +11,40 @@ type BeginLoginAccountAttemptInput = {
   backendBaseUrl: string;
 };
 
-export type LoginAccountAttempt = {
-  accountId: string;
-  createdNewAccount: boolean;
-  previousActiveAccountId: string | null;
-};
+export type { LoginAccountAttempt };
 
-function findExistingAccountId(
-  email: string,
-  backendBaseUrl: string,
-  storage?: StorageLike,
-): string | null {
-  const registry = readAccountRegistry(storage);
-  const existing = registry.accounts.find(
-    (item) =>
-      item.email.toLowerCase() === email.toLowerCase() &&
-      item.backendBaseUrl === backendBaseUrl,
-  );
-  return existing?.id || null;
+function resolveStorage(storage?: StorageLike): StorageLike | null {
+  if (storage) {
+    return storage;
+  }
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return window.localStorage;
+}
+
+function requireStorage(storage?: StorageLike): StorageLike {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    throw new Error("Storage is unavailable");
+  }
+  return resolvedStorage;
 }
 
 export function beginLoginAccountAttempt(
   input: BeginLoginAccountAttemptInput,
   storage?: StorageLike,
 ): LoginAccountAttempt {
-  const registry = readAccountRegistry(storage);
-  const existingId = findExistingAccountId(
-    input.email,
-    input.backendBaseUrl,
-    storage,
-  );
-
-  const account = createOrUpdateAccountProfile(
-    {
-      email: input.email,
-      backendBaseUrl: input.backendBaseUrl,
-    },
-    storage,
-  );
-
-  setActiveAccount(account.id, storage);
-
-  return {
-    accountId: account.id,
-    createdNewAccount: !existingId,
-    previousActiveAccountId: registry.activeAccountId,
-  };
+  return beginLoginAccountAttemptSync(input, requireStorage(storage));
 }
 
 export function rollbackLoginAccountAttempt(
   attempt: LoginAccountAttempt,
   storage?: StorageLike,
 ): void {
-  if (attempt.createdNewAccount) {
-    removeAccountProfile(attempt.accountId, storage);
-    if (attempt.previousActiveAccountId) {
-      setActiveAccount(attempt.previousActiveAccountId, storage);
-    }
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return;
   }
+  rollbackLoginAccountAttemptSync(attempt, resolvedStorage);
 }
