@@ -1,7 +1,6 @@
 import asyncio
-import os
+import logging
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +15,53 @@ def test_is_debug_enabled(monkeypatch):
     assert app_factory._is_debug_enabled() is True
     monkeypatch.setenv("DEBUG", "FALSE")
     assert app_factory._is_debug_enabled() is False
+
+
+def test_database_target_label_redacts_credentials(monkeypatch):
+    monkeypatch.setattr(
+        app_factory.settings,
+        "DATABASE_URL",
+        "postgresql+asyncpg://postgres:secret@localhost:5432/nce_practice",
+    )
+
+    label = app_factory._database_target_label()
+
+    assert label == "postgresql+asyncpg://localhost:5432/nce_practice"
+    assert "secret" not in label
+    assert "postgres@" not in label
+
+
+@pytest.mark.asyncio
+async def test_check_startup_database_ready_logs_redacted_target(monkeypatch, caplog):
+    from app.core import db as db_module
+
+    class _FailingSession:
+        async def execute(self, _stmt):
+            raise ConnectionRefusedError(111, "Connect call failed ('127.0.0.1', 5432)")
+
+    class _SessionCtx:
+        async def __aenter__(self):
+            return _FailingSession()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    monkeypatch.setattr(
+        app_factory.settings,
+        "DATABASE_URL",
+        "postgresql+asyncpg://postgres:secret@localhost:5432/nce_practice",
+    )
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", lambda: _SessionCtx())
+    caplog.set_level(logging.WARNING, logger="app.app_factory")
+
+    assert await app_factory._check_startup_database_ready() is False
+
+    assert (
+        "Database is not reachable at postgresql+asyncpg://localhost:5432/nce_practice"
+        in caplog.text
+    )
+    assert "secret" not in caplog.text
+    assert "postgres:secret" not in caplog.text
 
 
 def test_exception_handlers_and_remote_log_route(monkeypatch):
@@ -163,7 +209,9 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
 
-        async def start_subscribed_feed_auto_refresher(self, interval_seconds, initial_delay):
+        async def start_subscribed_feed_auto_refresher(
+            self, interval_seconds, initial_delay
+        ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
     class _ContentAnalysisService:
@@ -232,12 +280,135 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     monkeypatch.setattr(app_factory.asyncio, "wait_for", _wait_for)
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
 
+    async def _db_ready():
+        return True
+
+    monkeypatch.setattr(app_factory, "_check_startup_database_ready", _db_ready)
+
     async with app_factory.lifespan(FastAPI()):
         assert "start_listener" in calls
 
     assert "stop_listener" in calls
     assert "dictionary_resource_shutdown" in calls
     assert len(tasks) >= 3
+
+
+@pytest.mark.asyncio
+async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
+    monkeypatch, caplog
+):
+    calls = []
+
+    class _InputService:
+        async def start_listener(self):
+            calls.append("start_listener")
+
+        async def stop_listener(self):
+            calls.append("stop_listener")
+
+    class _DictionaryResourceService:
+        async def load(self):
+            calls.append("dictionary_resource_load")
+
+        async def shutdown(self):
+            calls.append("dictionary_resource_shutdown")
+
+    class _PodcastFileStore:
+        def purge_on_startup(self):
+            calls.append("podcast_file_store_purge")
+
+    class _PodcastService:
+        async def start_cache_refresher(self, initial_delay):
+            calls.append(f"podcast_refresher:{initial_delay}")
+
+        async def start_subscribed_feed_auto_refresher(
+            self, interval_seconds, initial_delay
+        ):
+            calls.append(f"podcast_auto_refresh:{interval_seconds}:{initial_delay}")
+
+    class _ContentAnalysisService:
+        async def analyze_all_epubs(self):
+            calls.append("analyze_all_epubs")
+
+    monkeypatch.setattr(
+        app_factory,
+        "dictionary_resource_service",
+        _DictionaryResourceService(),
+    )
+
+    async def _db_unavailable():
+        return False
+
+    monkeypatch.setattr(app_factory, "_check_startup_database_ready", _db_unavailable)
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
+    monkeypatch.setattr(app_factory.settings, "PODCAST_AUTO_REFRESH_ENABLED", True)
+    monkeypatch.setattr(
+        app_factory.settings, "PODCAST_AUTO_REFRESH_INTERVAL_SECONDS", 60
+    )
+    monkeypatch.setattr(
+        app_factory.settings, "CONTENT_INDEX_STARTUP_PREWARM_ENABLED", True
+    )
+    monkeypatch.setattr(app_factory.settings, "CONTENT_INDEX_SCAN_INTERVAL_SECONDS", 60)
+    monkeypatch.setattr(
+        app_factory.settings, "EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED", True
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.aui.aui_input",
+        SimpleNamespace(input_service=_InputService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.podcast.podcast_file_store",
+        SimpleNamespace(podcast_file_store=_PodcastFileStore()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.podcast.podcast_service",
+        SimpleNamespace(podcast_service=_PodcastService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.core.content_analysis",
+        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
+    )
+
+    class _PendingTask:
+        def __init__(self, name):
+            self.name = name
+            self.cancelled = False
+
+        def done(self):
+            return False
+
+        def cancel(self):
+            self.cancelled = True
+
+    def _create_task(coro):
+        try:
+            name = coro.cr_code.co_name
+        except Exception:
+            name = "task"
+        coro.close()
+        return _PendingTask(name)
+
+    async def _wait_for(_task, _timeout):
+        return None
+
+    monkeypatch.setattr(app_factory.asyncio, "create_task", _create_task)
+    monkeypatch.setattr(app_factory.asyncio, "wait_for", _wait_for)
+    caplog.set_level(logging.INFO, logger="app.app_factory")
+    app = FastAPI()
+
+    async with app_factory.lifespan(app):
+        assert app.state.database_ready is False
+
+    assert "start_listener" not in calls
+    assert "stop_listener" not in calls
+    assert all(not item.startswith("podcast_auto_refresh") for item in calls)
+    assert "Skipping AUI Postgres listener" in caplog.text
+    assert "Skipping content index background scans" in caplog.text
+    assert "Skipping context explanation cache auto-cleanup" in caplog.text
 
 
 @pytest.mark.asyncio
@@ -269,7 +440,9 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
 
-        async def start_subscribed_feed_auto_refresher(self, interval_seconds, initial_delay):
+        async def start_subscribed_feed_auto_refresher(
+            self, interval_seconds, initial_delay
+        ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
     class _ContentAnalysisService:
@@ -338,7 +511,9 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
 
-        async def start_subscribed_feed_auto_refresher(self, interval_seconds, initial_delay):
+        async def start_subscribed_feed_auto_refresher(
+            self, interval_seconds, initial_delay
+        ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
     class _ContentAnalysisService:

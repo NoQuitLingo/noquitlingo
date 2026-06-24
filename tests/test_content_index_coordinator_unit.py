@@ -82,7 +82,10 @@ async def test_run_now_logs_start_and_completion(caplog):
 
     await coordinator.run_now("reading", reason="manual")
 
-    assert "Content index scan started: scope=reading generation=1 reason=manual" in caplog.text
+    assert (
+        "Content index scan started: scope=reading generation=1 reason=manual"
+        in caplog.text
+    )
     assert "Content index scan completed: scope=reading generation=1" in caplog.text
 
 
@@ -175,6 +178,32 @@ async def test_failed_scan_records_failure_and_does_not_finish():
 
     assert repo.finished == []
     assert repo.failed == [("reading", 1, "boom")]
+
+
+@pytest.mark.asyncio
+async def test_triggered_background_failure_is_logged(caplog):
+    class _FailingAllocateRepository(FakeStateRepository):
+        async def allocate_generation(self, scope: str, reason: str) -> int:
+            raise RuntimeError("db unavailable")
+
+    async def scanner(context: ContentIndexRunContext) -> dict:
+        return {"indexed": 1}
+
+    coordinator = ContentIndexCoordinator(_FailingAllocateRepository())
+    coordinator.register_scanner("reading", scanner)
+    caplog.set_level(
+        logging.WARNING,
+        logger="app.services.content.index.content_index_coordinator",
+    )
+
+    await coordinator.trigger("reading", reason="startup")
+    for _ in range(3):
+        await asyncio.sleep(0)
+
+    assert (
+        "Content index background task failed: scope=reading error=db unavailable"
+        in caplog.text
+    )
 
 
 @pytest.mark.asyncio

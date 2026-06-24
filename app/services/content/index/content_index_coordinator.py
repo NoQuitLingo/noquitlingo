@@ -25,7 +25,9 @@ class ContentIndexStateRepository(Protocol):
         self, scope: str, generation: int, stats: dict[str, Any]
     ) -> None: ...
 
-    async def fail_generation(self, scope: str, generation: int, error: str) -> None: ...
+    async def fail_generation(
+        self, scope: str, generation: int, error: str
+    ) -> None: ...
 
     async def request_rerun(self, scope: str, reason: str) -> None: ...
 
@@ -153,8 +155,18 @@ class ContentIndexCoordinator:
             self._locks[scope] = lock
         return lock
 
-    def _clear_task(
-        self, scope: str, done_task: asyncio.Task[dict[str, Any]]
-    ) -> None:
+    def _clear_task(self, scope: str, done_task: asyncio.Task[dict[str, Any]]) -> None:
         if self._tasks.get(scope) is done_task:
             self._tasks.pop(scope, None)
+
+        try:
+            exc = done_task.exception()
+        except asyncio.CancelledError:
+            return
+
+        if exc is not None:
+            logger.warning(
+                "Content index background task failed: scope=%s error=%s",
+                scope,
+                exc,
+            )
