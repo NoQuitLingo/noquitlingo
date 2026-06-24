@@ -171,4 +171,41 @@ describe("useWordExplainer lookup logging", () => {
     expect(hook.inspectorData?.found).toBe(true);
     expect(hook.isInspecting).toBe(false);
   });
+
+  it("uses freshly supplied adjacent context without starting a duplicate explanation stream", async () => {
+    const streamExplanation = vi.fn().mockResolvedValue(undefined);
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ streamExplanation, logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    await act(async () => {
+      hook.setExtraContext({
+        prevSentence: "Obsession is motivation's poltergeist.",
+        nextSentence: "The reason obsession is powerful is simple.",
+      });
+      hook.handleWordClick(
+        "toxic ex",
+        "A toxic ex can be destructive.",
+      );
+      await flushPromises();
+    });
+
+    expect(streamExplanation).toHaveBeenCalledTimes(1);
+    expect(streamExplanation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "toxic ex",
+        sentence: "A toxic ex can be destructive.",
+        prev_sentence: "Obsession is motivation's poltergeist.",
+        next_sentence: "The reason obsession is powerful is simple.",
+      }),
+      expect.anything(),
+    );
+  });
 });

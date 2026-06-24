@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useCallback,
+  type SetStateAction,
 } from "react";
 import { parseJSONSSEStream } from "../utils/sseParser";
 import { apiPost, apiGet, authFetch } from "@lumoralingo/api";
@@ -157,6 +158,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     prevSentence: null,
     nextSentence: null,
   });
+  const extraContextRef = useRef<ExtraContext>(extraContext);
 
   // Streaming explanation state
   const [contextExplanation, setContextExplanation] = useState("");
@@ -174,6 +176,18 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     null,
   );
   const prefetchInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
+
+  const updateExtraContext = useCallback(
+    (nextContext: SetStateAction<ExtraContext>) => {
+      const resolvedContext =
+        typeof nextContext === "function"
+          ? nextContext(extraContextRef.current)
+          : nextContext;
+      extraContextRef.current = resolvedContext;
+      setExtraContext(resolvedContext);
+    },
+    [],
+  );
 
   // Fetch dictionary data when lookupWord changes
   useEffect(() => {
@@ -588,11 +602,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setSelectedWord(cleanWord);
 
       if (sentence) {
+        const explanationContext = extraContextRef.current;
         startContextExplanation({
           text: cleanWord,
           sentence,
-          prev_sentence: extraContext.prevSentence,
-          next_sentence: extraContext.nextSentence,
+          prev_sentence: explanationContext.prevSentence,
+          next_sentence: explanationContext.nextSentence,
           style: "default",
         });
       }
@@ -603,7 +618,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     },
     [
       clearPendingDictionaryLookup,
-      extraContext,
       scheduleDictionaryLookup,
       startContextExplanation,
     ],
@@ -701,7 +715,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     closeInspector,
     changeExplainStyle,
     setCurrentSentenceContext,
-    setExtraContext,
+    setExtraContext: updateExtraContext,
     generateImage,
     prefetchContextExplanation,
   };
