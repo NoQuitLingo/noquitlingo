@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     REALTIME_CAPTION_API_KEY: str = ""
     REALTIME_CAPTION_PROVIDER: str = "voxtral"
     REALTIME_CAPTION_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = ["voxtral"]
+    REALTIME_CAPTION_USE_PROXY: bool = True
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
     FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
     FUN_ASR_REALTIME_FORMAT: str = "pcm"

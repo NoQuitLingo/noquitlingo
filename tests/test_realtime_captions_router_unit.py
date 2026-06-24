@@ -1,5 +1,6 @@
 import base64
 import json
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -67,6 +68,29 @@ def test_build_realtime_upstream_connect_options_keeps_default_proxy_resolution(
         "max_size": None,
         "proxy": True,
     }
+
+
+def test_realtime_caption_connect_options_can_disable_proxy(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "settings",
+        SimpleNamespace(
+            PROXY_URL=" socks5h://proxy.local:7890 ",
+            REALTIME_CAPTION_USE_PROXY=False,
+            REALTIME_CAPTION_API_KEY="",
+            DASHSCOPE_API_KEY="",
+        ),
+    )
+
+    assert router.build_realtime_upstream_connect_options()["proxy"] is None
+    assert router.build_fun_asr_connect_options()["proxy"] is None
+    assert router.build_xfyun_rtasr_connect_options()["proxy"] is None
+
+
+def test_realtime_caption_use_proxy_accepts_bool():
+    cfg = Settings(_env_file=None, REALTIME_CAPTION_USE_PROXY=False)
+
+    assert cfg.REALTIME_CAPTION_USE_PROXY is False
 
 
 def test_realtime_caption_enabled_providers_accepts_csv():

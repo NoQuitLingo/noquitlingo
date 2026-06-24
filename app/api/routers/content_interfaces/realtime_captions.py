@@ -117,13 +117,18 @@ def build_realtime_upstream_headers(api_key: str | None = None) -> dict[str, str
     return {"Authorization": f"Bearer {token}"}
 
 
+def resolve_realtime_caption_proxy() -> str | bool | None:
+    if not settings.REALTIME_CAPTION_USE_PROXY:
+        return None
+    return settings.PROXY_URL.strip() or True
+
+
 def build_realtime_upstream_connect_options() -> dict[str, object]:
-    proxy = settings.PROXY_URL.strip() or True
     headers = build_realtime_upstream_headers()
     return {
         "additional_headers": headers or None,
         "max_size": None,
-        "proxy": proxy,
+        "proxy": resolve_realtime_caption_proxy(),
     }
 
 
@@ -135,20 +140,18 @@ def build_fun_asr_headers(api_key: str | None = None) -> dict[str, str]:
 
 
 def build_fun_asr_connect_options() -> dict[str, object]:
-    proxy = settings.PROXY_URL.strip() or True
     headers = build_fun_asr_headers()
     return {
         "additional_headers": headers or None,
         "max_size": None,
-        "proxy": proxy,
+        "proxy": resolve_realtime_caption_proxy(),
     }
 
 
 def build_xfyun_rtasr_connect_options() -> dict[str, object]:
-    proxy = settings.PROXY_URL.strip() or True
     return {
         "max_size": None,
-        "proxy": proxy,
+        "proxy": resolve_realtime_caption_proxy(),
     }
 
 
