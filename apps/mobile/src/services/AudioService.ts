@@ -69,6 +69,16 @@ import {
   buildPodcastPlaybackPlan,
   type PodcastPlaybackPlan,
 } from "./podcastPlaybackPlan";
+import {
+  MEDIA3_DIAGNOSTIC_EVENT_TYPES,
+  MEDIA3_LEDGER_LOGGED_EVENT_TYPES,
+  getContiguousMedia3LedgerAckSeq,
+  getMedia3LedgerEventEpisodeId,
+  getMedia3LedgerEventPositionSeconds,
+  getMedia3LedgerSeq,
+  getMedia3StatusEpisodeId,
+  isActionableMedia3LedgerEvent,
+} from "./media3Ledger";
 
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const RESUME_PROBE_SOFT_CHECK_MS = 4000;
@@ -85,30 +95,6 @@ const MEDIA3_NATIVE_QUEUE_LOOKAHEAD_EPISODES = 10;
 const MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES =
   MEDIA3_NATIVE_QUEUE_LOOKAHEAD_EPISODES + 1;
 const MEDIA3_LEDGER_RECONCILE_INTERVAL_MS = 5000;
-const MEDIA3_DIAGNOSTIC_EVENT_TYPES = new Set([
-  "queue_seeded",
-  "queue_appended",
-  "item_started",
-  "item_completed",
-  "media_item_transition",
-  "play_when_ready_changed",
-  "playback_suppression_reason_changed",
-  "position_discontinuity",
-  "timeline_changed",
-  "playback_state",
-  "player_error",
-  "start_failed",
-]);
-const MEDIA3_LEDGER_LOGGED_EVENT_TYPES = new Set([
-  "session_controller_connected",
-  "session_player_command",
-  "playback_state_changed",
-  "play_when_ready_changed",
-  "playback_suppression_reason_changed",
-  "player_error",
-  "stop_from_bridge",
-  "service_destroyed",
-]);
 
 type SessionSyncRequest = {
   episodeId: number | null;
@@ -1910,7 +1896,7 @@ class AudioService {
     this.updateMedia3ResumeProbe(status);
 
     const store = usePodcastStore.getState();
-    const nativeEpisodeId = this.getMedia3StatusEpisodeId(status);
+    const nativeEpisodeId = getMedia3StatusEpisodeId(status);
     const wasPlaying = store.isPlaying;
     const positionSeconds = Number.isFinite(status.currentTime)
       ? Math.max(0, status.currentTime)
@@ -2083,7 +2069,7 @@ class AudioService {
     positionSeconds: number,
     playerGeneration: number,
   ) {
-    const nativeEpisodeId = this.getMedia3StatusEpisodeId(status);
+    const nativeEpisodeId = getMedia3StatusEpisodeId(status);
     if (!nativeEpisodeId) return false;
 
     const store = usePodcastStore.getState();
@@ -2189,11 +2175,11 @@ class AudioService {
     const processedSeqs = new Set<number>();
     const skippableSeqs = new Set<number>();
     const markProcessed = (event: Media3PlaybackLedgerEvent) => {
-      const seq = this.getMedia3LedgerSeq(event);
+      const seq = getMedia3LedgerSeq(event);
       if (seq !== null) processedSeqs.add(seq);
     };
     const markSkippable = (event: Media3PlaybackLedgerEvent) => {
-      const seq = this.getMedia3LedgerSeq(event);
+      const seq = getMedia3LedgerSeq(event);
       if (seq !== null) skippableSeqs.add(seq);
     };
 
@@ -2203,18 +2189,18 @@ class AudioService {
       }
     }
     for (const event of activeEvents) {
-      if (!this.isActionableMedia3LedgerEvent(event)) {
+      if (!isActionableMedia3LedgerEvent(event)) {
         markSkippable(event);
       }
     }
 
     for (const event of activeEvents) {
       if (event.type !== "media_item_transition") continue;
-      const nextEpisodeId = this.getMedia3LedgerEventEpisodeId(event);
+      const nextEpisodeId = getMedia3LedgerEventEpisodeId(event);
       if (!nextEpisodeId) continue;
       const didProcess = await this.reconcileMedia3NativeQueueTransition(
         this.toMedia3StatusFromLedgerEvent(event, nextEpisodeId),
-        this.getMedia3LedgerEventPositionSeconds(event),
+        getMedia3LedgerEventPositionSeconds(event),
         playerGeneration,
       );
       if (session !== this.media3PlaybackSession) return;
@@ -2237,7 +2223,7 @@ class AudioService {
     const latestProgressByEpisode = new Map<number, Media3PlaybackLedgerEvent>();
     for (const event of activeEvents) {
       if (event.type !== "progress_checkpoint") continue;
-      const episodeId = this.getMedia3LedgerEventEpisodeId(event);
+      const episodeId = getMedia3LedgerEventEpisodeId(event);
       if (!episodeId) continue;
       const previous = latestProgressByEpisode.get(episodeId);
       if (previous) {
@@ -2254,7 +2240,7 @@ class AudioService {
       }
     }
 
-    const ackSeq = this.getContiguousMedia3LedgerAckSeq(
+    const ackSeq = getContiguousMedia3LedgerAckSeq(
       events,
       processedSeqs,
       skippableSeqs,
@@ -2266,7 +2252,7 @@ class AudioService {
 
   private logMedia3LedgerDiagnostics(events: Media3PlaybackLedgerEvent[]) {
     for (const event of events) {
-      const seq = this.getMedia3LedgerSeq(event);
+      const seq = getMedia3LedgerSeq(event);
       if (
         seq !== null &&
         seq > this.lastLoggedMedia3LedgerSeq &&
@@ -2278,60 +2264,16 @@ class AudioService {
     }
   }
 
-  private getMedia3LedgerSeq(event: Media3PlaybackLedgerEvent) {
-    const seq = Number(event.nativeSeq);
-    return Number.isInteger(seq) && seq > 0 ? seq : null;
-  }
-
-  private isActionableMedia3LedgerEvent(event: Media3PlaybackLedgerEvent) {
-    return (
-      event.type === "media_item_transition" ||
-      event.type === "item_completed" ||
-      event.type === "progress_checkpoint"
-    );
-  }
-
-  private getContiguousMedia3LedgerAckSeq(
-    events: Media3PlaybackLedgerEvent[],
-    processedSeqs: Set<number>,
-    skippableSeqs: Set<number>,
-  ) {
-    const orderedSeqs = [
-      ...new Set(
-        events
-          .map((event) => this.getMedia3LedgerSeq(event))
-          .filter((seq): seq is number => seq !== null),
-      ),
-    ].sort((left, right) => left - right);
-    let ackSeq = 0;
-    for (const seq of orderedSeqs) {
-      if (!processedSeqs.has(seq) && !skippableSeqs.has(seq)) {
-        break;
-      }
-      ackSeq = seq;
-    }
-    return ackSeq;
-  }
-
-  private getMedia3LedgerEventPositionSeconds(event: Media3PlaybackLedgerEvent) {
-    const positionMs = Number(event.positionMs ?? 0);
-    return Number.isFinite(positionMs) ? Math.max(0, positionMs / 1000) : 0;
-  }
-
-  private getMedia3LedgerEventEpisodeId(event: Media3PlaybackLedgerEvent) {
-    return this.parseMedia3EpisodeId(event.currentMediaId);
-  }
-
   private async reconcileMedia3LedgerItemCompleted(
     event: Media3PlaybackLedgerEvent,
   ) {
-    const episodeId = this.getMedia3LedgerEventEpisodeId(event);
+    const episodeId = getMedia3LedgerEventEpisodeId(event);
     if (!episodeId) return false;
 
     const completionKey = this.getMedia3CompletionKey(event, episodeId);
     if (this.processedMedia3CompletionKeys.has(completionKey)) return true;
 
-    const positionSeconds = this.getMedia3LedgerEventPositionSeconds(event);
+    const positionSeconds = getMedia3LedgerEventPositionSeconds(event);
     const durationSeconds = Math.max(
       positionSeconds,
       this.getMedia3LedgerEventDurationSeconds(event),
@@ -2396,10 +2338,10 @@ class AudioService {
   private async reconcileMedia3LedgerProgressCheckpoint(
     event: Media3PlaybackLedgerEvent,
   ) {
-    const episodeId = this.getMedia3LedgerEventEpisodeId(event);
+    const episodeId = getMedia3LedgerEventEpisodeId(event);
     if (!episodeId) return false;
 
-    const positionSeconds = this.getMedia3LedgerEventPositionSeconds(event);
+    const positionSeconds = getMedia3LedgerEventPositionSeconds(event);
     const durationSeconds = this.getMedia3LedgerEventDurationSeconds(event);
     const episode = this.findPodcastEpisodeForMedia3EpisodeId(episodeId);
     this.saveLocalPodcastPosition(episode, positionSeconds);
@@ -2961,19 +2903,6 @@ class AudioService {
         typeof event.sourceGeneration === "number" ? event.sourceGeneration : 0,
       syncScopeId: event.syncScopeId,
     };
-  }
-
-  private getMedia3StatusEpisodeId(status: Media3PcmPlaybackStatus) {
-    return this.parseMedia3EpisodeId(status.mediaId);
-  }
-
-  private parseMedia3EpisodeId(mediaId: string | undefined | null) {
-    const normalizedMediaId = mediaId?.trim();
-    if (!normalizedMediaId) return null;
-    const match = normalizedMediaId.match(/^(?:podcast:)?(\d+)$/);
-    if (!match) return null;
-    const episodeId = Number(match[1]);
-    return Number.isFinite(episodeId) && episodeId > 0 ? episodeId : null;
   }
 
   private findPlaybackContextEpisode(episodeId: number) {
