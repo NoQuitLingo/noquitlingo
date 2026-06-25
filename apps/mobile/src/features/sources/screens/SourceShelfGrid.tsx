@@ -185,7 +185,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
   return (
     <View style={styles.libraryGridCell}>
       <Pressable
-        accessibilityLabel={`Open ${item.title}${activeSourceType === "visual-reading" || activeSourceType === "pdf" ? "" : " details"}`}
+        accessibilityLabel={`Open ${item.title}${activeSourceType === "visual-reading" ? "" : " details"}`}
         accessibilityRole="button"
         onPress={() => onSelectItem(item)}
         style={styles.libraryItemShell}

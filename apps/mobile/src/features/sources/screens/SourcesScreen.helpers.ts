@@ -12,7 +12,6 @@ export const BUILTIN_LOCAL_SOURCE_IDS = new Set([
   "builtin:reading:local",
   "builtin:visual-reading:local",
   "builtin:audiobook:local",
-  "builtin:pdf:local",
 ]);
 
 export const isBuiltinLocalSource = (source: LocalSourceLibrarySource) =>
@@ -287,6 +286,6 @@ export const formatShelfItemTime = (
 
 export const getFallbackIcon = (sourceType?: string) => {
   if (sourceType === "audiobook") return Headphones;
-  if (sourceType === "visual-reading" || sourceType === "pdf") return Images;
+  if (sourceType === "visual-reading") return Images;
   return BookOpen;
 };

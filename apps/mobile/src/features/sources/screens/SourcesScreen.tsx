@@ -90,6 +90,9 @@ const sortLocalShelfPageItems = (items: SourceShelfItem[]) =>
     )
     .map(({ item }) => item);
 
+const isPdfShelfItem = (item: SourceShelfItem) =>
+  item.source_format?.trim().toLowerCase() === "pdf";
+
 const getModeDescription = (mode: string) => {
   if (mode === "reading")
     return "Open the local reading workspace for this book.";
@@ -115,7 +118,6 @@ const getModeIcon = (mode: string) => {
 const formatSourceTypeLabel = (sourceType?: SourceType) => {
   if (sourceType === "audiobook") return "Audio";
   if (sourceType === "visual-reading") return "Comics";
-  if (sourceType === "pdf") return "PDFs";
   return "Books";
 };
 
@@ -214,7 +216,7 @@ function SourceShelfDetail({
   imageAuthToken: string | null;
   item: SourceShelfItem;
   onBack: () => void;
-  onOpenItem: (itemDbId: number, mode: string) => void;
+  onOpenItem: (item: SourceShelfItem, mode: string) => void;
 }) {
   const tone = getBookTone(item.title);
   const coverImageUrl = resolveSourceListCoverUrl(item);
@@ -318,7 +320,7 @@ function SourceShelfDetail({
                 accessibilityRole="button"
                 disabled={blocked}
                 onPress={() => {
-                  if (!blocked) onOpenItem(item.item_db_id, mode);
+                  if (!blocked) onOpenItem(item, mode);
                 }}
                 style={[
                   sourceDetailStyles.modeCard,
@@ -590,9 +592,6 @@ export function SourcesScreen({
   const [refreshing, setRefreshing] = useState(false);
   const [indexRefreshPollUntil, setIndexRefreshPollUntil] =
     useState<number | null>(null);
-  const [indexRefreshPollScope, setIndexRefreshPollScope] = useState<
-    "reading" | "pdf"
-  >("reading");
   const [message, setMessage] = useState<string | null>(null);
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
   const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<string | null>(
@@ -820,22 +819,6 @@ export function SourcesScreen({
       ),
     [sources],
   );
-  const hasPendingPdfIndexes = useMemo(
-    () =>
-      sources.some(
-        (source) =>
-          source.source_type === "pdf" &&
-          source.items.some((item) => isReadingIndexPending(item)),
-      ),
-    [sources],
-  );
-  const hasPendingIndexesForPollScope =
-    indexRefreshPollScope === "reading"
-      ? hasPendingReadingIndexes
-      : indexRefreshPollScope === "pdf"
-        ? hasPendingPdfIndexes
-        : false;
-
   const selectedItem = useMemo(
     () =>
       selectedItemId == null
@@ -880,7 +863,7 @@ export function SourcesScreen({
   }, [activeLibraryCollectionKey, libraryCollectionOptions]);
 
   useEffect(() => {
-    if (!hasPendingIndexesForPollScope && indexRefreshPollUntil == null) {
+    if (!hasPendingReadingIndexes && indexRefreshPollUntil == null) {
       return;
     }
 
@@ -890,7 +873,7 @@ export function SourcesScreen({
       let rerunRequested = false;
       try {
         const response = await sourcesApi.getContentIndexStatus({
-          scope: indexRefreshPollScope,
+          scope: "reading",
         });
         status = typeof response?.status === "string" ? response.status : null;
         rerunRequested = Boolean(response?.rerun_requested);
@@ -907,7 +890,7 @@ export function SourcesScreen({
       if (
         indexRefreshPollUntil != null &&
         Date.now() >= indexRefreshPollUntil &&
-        !hasPendingIndexesForPollScope
+        !hasPendingReadingIndexes
       ) {
         setIndexRefreshPollUntil(null);
       }
@@ -921,7 +904,7 @@ export function SourcesScreen({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [hasPendingIndexesForPollScope, indexRefreshPollScope, indexRefreshPollUntil, loadData]);
+  }, [hasPendingReadingIndexes, indexRefreshPollUntil, loadData]);
 
   const handleSelectSource = useCallback((sourceId: string) => {
     shelfScrollOffsetRef.current = 0;
@@ -1007,9 +990,7 @@ export function SourcesScreen({
     setRefreshing(true);
     setMessage(null);
     try {
-      const refreshScope = activeSource?.source_type === "pdf" ? "pdf" : "reading";
-      await sourcesApi.refreshContentIndex({ scope: refreshScope, wait: false });
-      setIndexRefreshPollScope(refreshScope);
+      await sourcesApi.refreshContentIndex({ scope: "reading", wait: false });
       setIndexRefreshPollUntil(
         Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS,
       );
@@ -1021,14 +1002,12 @@ export function SourcesScreen({
     } finally {
       setRefreshing(false);
     }
-  }, [activeSource?.source_type, loadData]);
+  }, [loadData]);
 
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
-      const isPdfItem =
-        activeSource?.source_type === "pdf" ||
-        item.source_format?.trim().toLowerCase() === "pdf";
-      if (activeSource?.source_type === "visual-reading" || isPdfItem) {
+      if (activeSource?.source_type === "visual-reading") {
+        const isPdfItem = isPdfShelfItem(item);
         const targetPath = isPdfItem
           ? `/pdf/${encodeURIComponent(item.item_id)}`
           : `/comic/${encodeURIComponent(item.item_id)}`;
@@ -1049,17 +1028,30 @@ export function SourcesScreen({
   );
 
   const openItem = useCallback(
-    async (itemDbId: number, mode: string) => {
+    async (item: SourceShelfItem, mode: string) => {
       setMessage(null);
+      if (mode === "reading" && isPdfShelfItem(item)) {
+        const targetPath = `/pdf/${encodeURIComponent(item.item_id)}`;
+        trackEvent({
+          event_name: "sources_open_item",
+          module: "sources",
+          action: "open_item",
+          source_type: "pdf",
+          content_id: item.item_id,
+          attributes: { target_path: targetPath },
+        });
+        router.push(targetPath as never);
+        return;
+      }
       try {
-        const data = await sourcesApi.openItem(itemDbId, mode);
+        const data = await sourcesApi.openItem(item.item_db_id, mode);
         const targetPath = mapBackendRouteToMobile(data.path, data.query ?? {});
         trackEvent({
           event_name: "sources_open_item",
           module: "sources",
           action: "open_item",
           source_type: mode,
-          content_id: String(itemDbId),
+          content_id: String(item.item_db_id),
           attributes: { target_path: targetPath },
         });
         router.push(targetPath as never);
@@ -1069,7 +1061,7 @@ export function SourcesScreen({
           module: "sources",
           action: "open_item",
           source_type: mode,
-          content_id: String(itemDbId),
+          content_id: String(item.item_db_id),
           success: false,
         });
         setMessage(
@@ -1157,7 +1149,7 @@ export function SourcesScreen({
                   imageAuthToken={imageAuthToken}
                   item={selectedItem}
                   onBack={handleBackFromDetail}
-                  onOpenItem={(itemDbId, mode) => void openItem(itemDbId, mode)}
+                  onOpenItem={(item, mode) => void openItem(item, mode)}
                 />
               </View>
             ) : null}

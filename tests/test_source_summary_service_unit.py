@@ -759,7 +759,7 @@ async def test_local_source_library_returns_only_builtin_local_sources(db_sessio
 
 
 @pytest.mark.asyncio
-async def test_local_source_library_splits_local_pdfs_into_pdf_shelf(db_session):
+async def test_local_source_library_keeps_local_pdfs_in_reading_shelf(db_session):
     local_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -805,36 +805,22 @@ async def test_local_source_library_splits_local_pdfs_into_pdf_shelf(db_session)
 
     assert [source.source_id for source in response.sources] == [
         "builtin:reading:local",
-        "builtin:pdf:local",
     ]
-    reading_source, pdf_source = response.sources
+    reading_source = response.sources[0]
     assert reading_source.source_type == "reading"
-    assert reading_source.item_count == 1
-    assert [item.item_id for item in reading_source.items] == ["local-epub"]
-    assert [collection.item_count for collection in reading_source.library_collections] == [1]
-    assert pdf_source.source_type == "pdf"
-    assert pdf_source.title == "PDF Library"
-    assert pdf_source.item_count == 1
-    assert [item.item_id for item in pdf_source.items] == ["local-pdf"]
-    assert [collection.item_count for collection in pdf_source.library_collections] == [1]
+    assert reading_source.item_count == 2
+    assert [item.item_id for item in reading_source.items] == [
+        "local-pdf",
+        "local-epub",
+    ]
+    assert [collection.item_count for collection in reading_source.library_collections] == [2]
     collection_source_ids = [
         source_id
         for source_id in (
             await db_session.execute(select(UserLibraryCollection.source_id))
         ).scalars().all()
     ]
-    assert sorted(collection_source_ids) == [
-        "builtin:pdf:local",
-        "builtin:reading:local",
-    ]
-
-    pdf_only = await source_summary_service.get_local_source_library(
-        db_session,
-        user_id="default_user",
-        source_id="builtin:pdf:local",
-    )
-    assert [source.source_id for source in pdf_only.sources] == ["builtin:pdf:local"]
-    assert [item.item_id for item in pdf_only.sources[0].items] == ["local-pdf"]
+    assert sorted(collection_source_ids) == ["builtin:reading:local"]
 
 
 @pytest.mark.asyncio

@@ -143,7 +143,6 @@ vi.mock("lucide-react-native", () => {
     Check: Icon,
     ChevronDown: Icon,
     ChevronLeft: Icon,
-    FileText: Icon,
     Headphones: Icon,
     Images: Icon,
     MoreHorizontal: Icon,
@@ -178,6 +177,23 @@ const localLibrary = {
           resources: {},
           published_at: null,
           updated_at: "2026-01-01T00:00:00Z",
+        },
+        {
+          item_db_id: 404,
+          item_id: "pdf-one",
+          title: "PDF One",
+          item_type: "document",
+          cover_url: null,
+          cover: null,
+          summary: null,
+          mode_capabilities: {
+            reading: "native",
+            sentence_study: "unsupported",
+          },
+          resources: {},
+          source_format: "pdf",
+          published_at: null,
+          updated_at: "2026-01-04T00:00:00Z",
         },
       ],
     },
@@ -229,29 +245,6 @@ const localLibrary = {
         },
       ],
     },
-    {
-      source_db_id: 4,
-      source_id: "builtin:pdf:local",
-      source_type: "pdf",
-      title: "PDF Library",
-      summary: "Local PDFs",
-      cover_url: null,
-      items: [
-        {
-          item_db_id: 404,
-          item_id: "pdf-one",
-          title: "PDF One",
-          item_type: "document",
-          cover_url: null,
-          cover: null,
-          summary: null,
-          mode_capabilities: { pdf: "native" },
-          resources: {},
-          published_at: null,
-          updated_at: "2026-01-04T00:00:00Z",
-        },
-      ],
-    },
   ],
 };
 
@@ -297,26 +290,29 @@ describe("SourcesScreen local library", () => {
     expect(await screen.findByText("Reading Library")).toBeTruthy();
     expect(screen.getByText("Book One")).toBeTruthy();
 
-    const booksShelf = screen.getByLabelText("Books shelf, 1 item");
+    const booksShelf = screen.getByLabelText("Books shelf, 2 items");
     expect(booksShelf).toBeTruthy();
     expect(booksShelf.props.accessibilityRole).toBe("button");
     expect(screen.getByLabelText("Comics shelf, 1 item")).toBeTruthy();
-    expect(screen.getByLabelText("PDFs shelf, 1 item")).toBeTruthy();
+    expect(screen.queryByLabelText(/PDFs shelf/i)).toBeNull();
     expect(screen.getByLabelText("Audio shelf, 1 item")).toBeTruthy();
     expect(screen.queryByText(/ready/i)).toBeNull();
+
+    expect(screen.getAllByText("PDF One").length).toBeGreaterThan(0);
+    fireEvent.press(screen.getByLabelText("Open PDF One details"));
+    expect(screen.getByText("Back to Library")).toBeTruthy();
+    expect(screen.getByText("Study Modes")).toBeTruthy();
+    expect(screen.queryByText("Sentence Study")).toBeNull();
+    fireEvent.press(screen.getByText("Reading"));
+    expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(404, expect.anything());
+    expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one");
+    fireEvent.press(screen.getByText("Back to Library"));
 
     fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
     expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
     fireEvent.press(screen.getByLabelText("Open Comic One"));
     expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(303, expect.anything());
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/comic/comic-one");
-    expect(screen.queryByText("Study Modes")).toBeNull();
-
-    fireEvent.press(screen.getByLabelText("PDFs shelf, 1 item"));
-    expect(screen.getAllByText("PDF One").length).toBeGreaterThan(0);
-    fireEvent.press(screen.getByLabelText("Open PDF One"));
-    expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(404, expect.anything());
-    expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one");
     expect(screen.queryByText("Study Modes")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
@@ -342,10 +338,9 @@ describe("SourcesScreen local library", () => {
     );
   });
 
-  it("refreshes the active PDF shelf scope instead of the reading index", async () => {
+  it("refreshes the reading shelf scope when PDF items are present", async () => {
     await renderSourcesScreen();
 
-    fireEvent.press(screen.getByLabelText("PDFs shelf, 1 item"));
     fireEvent.press(screen.getByLabelText("Refresh shelf"));
 
     await act(async () => {
@@ -354,109 +349,12 @@ describe("SourcesScreen local library", () => {
     });
 
     expect(sourcesScreenMocks.refreshContentIndex).toHaveBeenCalledWith({
-      scope: "pdf",
-      wait: false,
-    });
-    expect(sourcesScreenMocks.refreshContentIndex).not.toHaveBeenCalledWith({
       scope: "reading",
       wait: false,
     });
     expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledWith({
-      scope: "pdf",
+      scope: "reading",
     });
-  });
-
-  it("stops PDF shelf polling even when reading indexes are pending", async () => {
-    vi.useFakeTimers();
-    const libraryWithPendingReading = {
-      ...localLibrary,
-      sources: localLibrary.sources.map((source) =>
-        source.source_type === "reading"
-          ? {
-              ...source,
-              items: source.items.map((item) =>
-                item.item_id === "book-one"
-                  ? { ...item, index_status: "queued" }
-                  : item,
-              ),
-            }
-          : source,
-      ),
-    };
-    sourcesScreenMocks.getLocalSourceLibrary
-      .mockResolvedValueOnce(localLibrary)
-      .mockResolvedValue(libraryWithPendingReading);
-
-    await renderSourcesScreen();
-
-    fireEvent.press(screen.getByLabelText("PDFs shelf, 1 item"));
-    fireEvent.press(screen.getByLabelText("Refresh shelf"));
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
-    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenLastCalledWith({
-      scope: "pdf",
-    });
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(16100);
-    });
-    const callsAfterPollWindow = sourcesScreenMocks.getContentIndexStatus.mock.calls.length;
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3100);
-    });
-
-    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(
-      callsAfterPollWindow,
-    );
-    vi.useRealTimers();
-  });
-
-  it("continues PDF shelf polling while PDF indexes are pending", async () => {
-    vi.useFakeTimers();
-    const libraryWithPendingPdf = {
-      ...localLibrary,
-      sources: localLibrary.sources.map((source) =>
-        source.source_type === "pdf"
-          ? {
-              ...source,
-              items: source.items.map((item) => ({ ...item, index_status: "queued" })),
-            }
-          : source,
-      ),
-    };
-    sourcesScreenMocks.getLocalSourceLibrary
-      .mockResolvedValueOnce(localLibrary)
-      .mockResolvedValue(libraryWithPendingPdf);
-
-    await renderSourcesScreen();
-
-    fireEvent.press(screen.getByLabelText("PDFs shelf, 1 item"));
-    fireEvent.press(screen.getByLabelText("Refresh shelf"));
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(16100);
-    });
-    const callsAfterPollWindow = sourcesScreenMocks.getContentIndexStatus.mock.calls.length;
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3100);
-    });
-
-    expect(sourcesScreenMocks.getContentIndexStatus.mock.calls.length).toBeGreaterThan(
-      callsAfterPollWindow,
-    );
-    vi.useRealTimers();
   });
 
   it("loads local shelf items in pages and keeps total counts stable", async () => {

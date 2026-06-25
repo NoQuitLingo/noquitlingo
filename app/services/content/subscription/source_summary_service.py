@@ -38,12 +38,9 @@ SOURCE_SUMMARY_INDEX_SCOPES = {
 }
 LOCAL_SOURCE_IDS = (
     "builtin:reading:local",
-    "builtin:pdf:local",
     "builtin:visual-reading:local",
     "builtin:audiobook:local",
 )
-BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
-BUILTIN_PDF_SOURCE_ID = "builtin:pdf:local"
 
 
 def _empty_collections() -> dict[str, SourceCollectionSummary]:
@@ -268,11 +265,7 @@ async def get_local_source_library(
         source
         for source in result.scalars().all()
         if source_subscription_service._is_builtin_local_source(source)
-        and (
-            source_id is None
-            or source.source_id == source_id
-            or (source_id == BUILTIN_PDF_SOURCE_ID and source.source_id == BUILTIN_READING_SOURCE_ID)
-        )
+        and (source_id is None or source.source_id == source_id)
     ]
     source_db_ids = [source.id for source in sources]
     folder_count_groups = await _source_item_folder_counts_by_source_db_id(db, source_db_ids)
@@ -285,28 +278,15 @@ async def get_local_source_library(
             limit = None
         else:
             limit = max(items_limit, 0)
-        response_variants = (
-            [
-                (
-                    BUILTIN_READING_SOURCE_ID,
-                    "reading",
-                    _safe_title(source.title, "Local Source"),
-                    source.summary,
-                    "reading",
-                ),
-                (BUILTIN_PDF_SOURCE_ID, "pdf", "PDF Library", "Local PDFs", "pdf"),
-            ]
-            if source.source_id == BUILTIN_READING_SOURCE_ID
-            else [
-                (
-                    source.source_id,
-                    source.source_type,
-                    _safe_title(source.title, "Local Source"),
-                    source.summary,
-                    None,
-                )
-            ]
-        )
+        response_variants = [
+            (
+                source.source_id,
+                source.source_type,
+                _safe_title(source.title, "Local Source"),
+                source.summary,
+                None,
+            )
+        ]
 
         for response_source_id, response_source_type, title, summary, library_kind in response_variants:
             if source_id is not None and response_source_id != source_id:
@@ -397,8 +377,6 @@ async def get_local_source_library(
                         updated_at=item.updated_at,
                     )
                 )
-            if total_visible_items <= 0 and response_source_id == BUILTIN_PDF_SOURCE_ID:
-                continue
             response_sources.append(
                 LocalSourceLibrarySource(
                     source_db_id=source.id,
