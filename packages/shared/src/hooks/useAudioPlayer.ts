@@ -231,6 +231,9 @@ function findActiveSegmentIndexLinear(
 
   let farthestEnd = -Infinity;
   let farthestEndIndex = -1;
+  let previousGapIndex = -1;
+  let previousGapEnd = -Infinity;
+  let nextGapStart = Infinity;
 
   for (let i = 0; i < segments.length; i++) {
     const { start, end } = getSegmentBounds(segments[i]);
@@ -259,6 +262,14 @@ function findActiveSegmentIndexLinear(
         upcomingIndex = i;
         upcomingDelta = delta;
       }
+      if (start < nextGapStart) {
+        nextGapStart = start;
+      }
+    }
+
+    if (end <= time && end > previousGapEnd) {
+      previousGapIndex = i;
+      previousGapEnd = end;
     }
   }
 
@@ -268,6 +279,13 @@ function findActiveSegmentIndexLinear(
 
   if (upcomingIndex >= 0) {
     return upcomingIndex;
+  }
+
+  // During natural playback, transcript timestamps often leave a small gap
+  // between adjacent sentences. Keep the previous sentence active until the
+  // next one becomes active so the subtitle highlight does not flash off.
+  if (previousGapIndex >= 0 && nextGapStart < Infinity) {
+    return previousGapIndex;
   }
 
   // If playback is past all segments, keep the final segment active.
@@ -308,6 +326,14 @@ function findActiveSegmentIndexFromIndex(
     }
     if (time >= entry.start - tolerance && time < entry.end + tolerance) {
       return entry.originalIndex;
+    }
+  }
+
+  if (candidateIndex >= 0) {
+    const candidateEntry = entries[candidateIndex];
+    const nextEntry = entries[candidateIndex + 1];
+    if (candidateEntry.end <= time && nextEntry && time < nextEntry.start) {
+      return candidateEntry.originalIndex;
     }
   }
 

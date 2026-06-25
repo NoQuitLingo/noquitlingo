@@ -56,4 +56,21 @@ describe("findActiveSegmentIndex", () => {
     expect(findActiveSegmentIndex(2.02, lookup, 0.35)).toBe(1);
     expect(findActiveSegmentIndex(8, lookup, 0.35)).toBe(2);
   });
+
+  it("keeps the previous segment active through internal timestamp gaps", () => {
+    const segments = [segment(0, 0, 1), segment(1, 3, 4)];
+    const lookup = buildActiveSegmentLookup(segments);
+
+    expect(findActiveSegmentIndex(1.5, lookup, 0.35)).toBe(0);
+    expect(findActiveSegmentIndex(2.5, lookup, 0.35)).toBe(0);
+    expect(findActiveSegmentIndex(2.7, lookup, 0.35)).toBe(1);
+  });
+
+  it("keeps the previous segment active through internal gaps in unsorted transcripts", () => {
+    const segments = [segment(0, 5, 7), segment(1, 0, 3)];
+    const lookup = buildActiveSegmentLookup(segments);
+
+    expect(lookup.canUseIndexedLookup).toBe(false);
+    expect(findActiveSegmentIndex(4, lookup, 0.35)).toBe(1);
+  });
 });
