@@ -36,6 +36,9 @@ MAX_SENSES_PER_ENTRY = 10
 MAX_EXAMPLES_PER_SENSE = 3
 MAX_COLLOCATIONS_PER_ENTRY = 10
 MAX_PHRASAL_VERBS = 10
+MAX_THESAURUS_ENTRIES = 10
+MAX_THESAURUS_WORD_SETS = 20
+MAX_THESAURUS_EXAMPLES = 3
 
 
 class LDOCEParser:
@@ -60,8 +63,33 @@ class LDOCEParser:
     _cache_max_size: int = 500
     _parse_cache = BoundedResultCache(max_size=_cache_max_size)
 
-    def __init__(self):
-        pass
+    def __init__(
+        self,
+        *,
+        max_senses_per_entry: int | None = MAX_SENSES_PER_ENTRY,
+        max_examples_per_sense: int | None = MAX_EXAMPLES_PER_SENSE,
+        max_collocations_per_entry: int | None = MAX_COLLOCATIONS_PER_ENTRY,
+        max_phrasal_verbs: int | None = MAX_PHRASAL_VERBS,
+        max_thesaurus_entries: int | None = MAX_THESAURUS_ENTRIES,
+        max_thesaurus_word_sets: int | None = MAX_THESAURUS_WORD_SETS,
+        max_thesaurus_examples: int | None = MAX_THESAURUS_EXAMPLES,
+    ):
+        self.max_senses_per_entry = max_senses_per_entry
+        self.max_examples_per_sense = max_examples_per_sense
+        self.max_collocations_per_entry = max_collocations_per_entry
+        self.max_phrasal_verbs = max_phrasal_verbs
+        self.max_thesaurus_entries = max_thesaurus_entries
+        self.max_thesaurus_word_sets = max_thesaurus_word_sets
+        self.max_thesaurus_examples = max_thesaurus_examples
+        self._cache_scope = (
+            max_senses_per_entry,
+            max_examples_per_sense,
+            max_collocations_per_entry,
+            max_phrasal_verbs,
+            max_thesaurus_entries,
+            max_thesaurus_word_sets,
+            max_thesaurus_examples,
+        )
 
     @staticmethod
     def _find_first_by_class(
@@ -141,6 +169,7 @@ class LDOCEParser:
         cache_key = (
             hashlib.md5(html.encode()).hexdigest(),
             word.lower(),
+            self._cache_scope,
         )
         if cache_key in self._parse_cache:
             return self._parse_cache[cache_key]
@@ -365,7 +394,10 @@ class LDOCEParser:
             if sense:
                 senses.append(sense)
 
-        return senses[:MAX_SENSES_PER_ENTRY]  # Performance: limit senses
+        return self._limit_items(
+            senses,
+            self.max_senses_per_entry,
+        )  # Performance: limit senses
 
     def _parse_sense(
         self, sense_elem: Tag, default_grammar: Optional[str] = None
@@ -463,7 +495,10 @@ class LDOCEParser:
                 if example:
                     examples.append(example)
 
-        return examples[:MAX_EXAMPLES_PER_SENSE]  # Performance: limit examples
+        return self._limit_items(
+            examples,
+            self.max_examples_per_sense,
+        )  # Performance: limit examples
 
     def _parse_example(self, example_elem: Tag) -> Optional[LDOCEExample]:
         """Parse a single example element."""
@@ -552,7 +587,10 @@ class LDOCEParser:
             if pv:
                 phrasal_verbs.append(pv)
 
-        return phrasal_verbs[:MAX_PHRASAL_VERBS]  # Performance: limit phrasal verbs
+        return self._limit_items(
+            phrasal_verbs,
+            self.max_phrasal_verbs,
+        )  # Performance: limit phrasal verbs
 
     def _parse_phrasal_verb(self, pv_elem: Tag) -> Optional[LDOCEPhrasalVerb]:
         """Parse a phrasal verb entry."""
@@ -795,7 +833,10 @@ class LDOCEParser:
                 LDOCEThesaurusEntry(
                     word=word,
                     definition=definition,
-                    examples=examples[:3],  # Limit examples
+                    examples=self._limit_items(
+                        examples,
+                        self.max_thesaurus_examples,
+                    ),  # Limit examples
                 )
             )
 
@@ -818,8 +859,14 @@ class LDOCEParser:
         if topic or entries or word_sets:
             return LDOCEThesaurus(
                 topic=topic,
-                entries=entries[:10],  # Limit entries
-                word_sets=word_sets[:20],  # Limit word sets
+                entries=self._limit_items(
+                    entries,
+                    self.max_thesaurus_entries,
+                ),  # Limit entries
+                word_sets=self._limit_items(
+                    word_sets,
+                    self.max_thesaurus_word_sets,
+                ),  # Limit word sets
             )
         return None
 
@@ -916,9 +963,14 @@ class LDOCEParser:
                     )
                 )
 
-        return collocations[
-            :MAX_COLLOCATIONS_PER_ENTRY
-        ]  # Performance: limit collocations
+        return self._limit_items(
+            collocations,
+            self.max_collocations_per_entry,
+        )  # Performance: limit collocations
+
+    @staticmethod
+    def _limit_items(items: List, limit: int | None) -> List:
+        return items if limit is None else items[:limit]
 
 
 # Singleton instance

@@ -69,20 +69,30 @@ async def test_shared_runtime_query_service_logs_lookup_outcome(caplog):
 @pytest.mark.asyncio
 async def test_dictionary_service_logs_lookup_outcome(caplog):
     from dictionary_service.services.query_service import LocalDictionaryQueryService
+    from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
+    from lumoralingo_dictionary.schemas.entry import DictionaryDefinition, DictionaryEntry
 
-    class _Backend:
-        async def lookup_html(self, source, word):
-            assert source == "collins"
+    class _Registry:
+        async def lookup(self, source_id, word):
+            assert source_id == "local_collins"
             assert word == "mucus"
-            return (
-                "<html><head></head><body>"
-                "<div class='word_entry'><span class='word_key'>mucus</span></div>"
-                "<div class='collins_content'><div class='hom'><div class='sense'>"
-                "<div class='def'>sticky liquid</div>"
-                "</div></div></div></body></html>"
+            return DictionaryLookupResponse(
+                source_id=source_id,
+                word=word,
+                found=True,
+                entry=DictionaryEntry(
+                    source_id=source_id,
+                    word=word,
+                    headword=word,
+                    definitions=[DictionaryDefinition(text="sticky liquid")],
+                ),
             )
 
-    service = LocalDictionaryQueryService(backend=_Backend())
+    service = LocalDictionaryQueryService(
+        registry=_Registry(),
+        collins_source_id="local_collins",
+        ldoce_source_id="local_ldoce",
+    )
 
     with caplog.at_level(logging.INFO):
         first = await service.lookup_collins("mucus")

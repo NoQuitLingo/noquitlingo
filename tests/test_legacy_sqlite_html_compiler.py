@@ -9,6 +9,7 @@ import pytest
 from lumoralingo_dictionary.artifacts import DictionarySourceRegistry
 from lumoralingo_dictionary.compilers.legacy_sqlite import (
     LegacySQLiteHtmlArtifactCompiler,
+    LegacySQLiteStructuredArtifactCompiler,
 )
 
 
@@ -87,7 +88,98 @@ def test_legacy_sqlite_html_compiler_rejects_unknown_schema(tmp_path: Path) -> N
         compiler.compile()
 
 
-def _write_legacy_dictionary_db(path: Path) -> None:
+@pytest.mark.asyncio
+async def test_legacy_sqlite_structured_compiler_writes_collins_entry_artifact(
+    tmp_path: Path,
+) -> None:
+    source_db = tmp_path / "legacy-collins.db"
+    _write_legacy_dictionary_db(
+        source_db,
+        entries=[
+            ("run", _collins_html()),
+            ("running", "@@@LINK=run"),
+        ],
+    )
+
+    result = LegacySQLiteStructuredArtifactCompiler(
+        source_db_path=source_db,
+        output_root=tmp_path / "artifacts",
+        source_id="local_collins",
+        display_name="Local Collins",
+        parser="collins",
+    ).compile(words=["run", "running"], include_resources=True)
+
+    assert result.entry_count == 2
+    assert result.structured_entry_count == 1
+    assert result.redirect_count == 1
+    assert result.resource_count == 1
+    assert result.import_error_count == 0
+
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["capabilities"] == ["entry", "html"]
+    assert manifest["format"] == "legacy-sqlite-structured"
+    assert manifest["metadata"]["source_parser"] == "collins"
+    assert manifest["metadata"]["html_retained"] is True
+
+    registry = DictionarySourceRegistry(tmp_path / "artifacts")
+    entry = await registry.lookup("local_collins", "RUN")
+    redirect = await registry.lookup("local_collins", "running")
+    html = await registry.lookup_html("local_collins", "run")
+    resource = await registry.lookup_resource("local_collins", "img/speaker.png")
+
+    assert entry.found is True
+    assert entry.entry is not None
+    assert entry.entry.senses[0].definitions[0].text == "to move quickly on foot"
+    assert entry.coverage is not None
+    assert redirect.found is True
+    assert redirect.entry is not None
+    assert redirect.entry.headword == "run"
+    assert html.found is True
+    assert "to move quickly on foot" in (html.html or "")
+    assert resource.found is True
+
+
+@pytest.mark.asyncio
+async def test_legacy_sqlite_structured_compiler_writes_ldoce_entry_artifact(
+    tmp_path: Path,
+) -> None:
+    source_db = tmp_path / "legacy-ldoce.db"
+    _write_legacy_dictionary_db(
+        source_db,
+        entries=[
+            ("run", _ldoce_html()),
+        ],
+    )
+
+    result = LegacySQLiteStructuredArtifactCompiler(
+        source_db_path=source_db,
+        output_root=tmp_path / "artifacts",
+        source_id="local_ldoce",
+        parser="ldoce",
+        include_html=False,
+    ).compile(words=["run"], include_resources=False)
+
+    assert result.entry_count == 1
+    assert result.structured_entry_count == 1
+    assert result.resource_count == 0
+
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["capabilities"] == ["entry"]
+    assert manifest["metadata"]["source_parser"] == "ldoce"
+    assert manifest["metadata"]["html_retained"] is False
+
+    registry = DictionarySourceRegistry(tmp_path / "artifacts")
+    entry = await registry.lookup("local_ldoce", "run")
+
+    assert entry.found is True
+    assert entry.entry is not None
+    assert entry.entry.senses[0].definitions[0].translation == "跑"
+
+
+def _write_legacy_dictionary_db(
+    path: Path,
+    entries: list[tuple[str, str | bytes]] | None = None,
+) -> None:
     conn = sqlite3.connect(path)
     conn.execute(
         """
@@ -108,25 +200,64 @@ def _write_legacy_dictionary_db(path: Path) -> None:
         )
         """
     )
-    conn.execute(
-        "INSERT INTO entries (word, word_lower, definition) VALUES (?, ?, ?)",
-        (
-            "run",
-            "run",
-            b"<div><span class='def'>move quickly</span></div>",
-        ),
-    )
-    conn.execute(
-        "INSERT INTO entries (word, word_lower, definition) VALUES (?, ?, ?)",
-        (
-            "work",
-            "work",
-            b"<div><span class='def'>do a job</span></div>",
-        ),
-    )
+    for word, definition in entries or [
+        ("run", b"<div><span class='def'>move quickly</span></div>"),
+        ("work", b"<div><span class='def'>do a job</span></div>"),
+    ]:
+        conn.execute(
+            "INSERT INTO entries (word, word_lower, definition) VALUES (?, ?, ?)",
+            (word, word.lower(), definition),
+        )
     conn.execute(
         "INSERT INTO resources (path, content) VALUES (?, ?)",
         ("\\img\\speaker.png", b"png"),
     )
     conn.commit()
     conn.close()
+
+
+def _collins_html() -> str:
+    return """
+    <html><body>
+      <div class="word_entry">
+        <span class="word_key">run</span>
+      </div>
+      <div class="collins_content">
+        <div class="collins_en_cn example">
+          <div class="caption">
+            <span class="num">1</span>
+            <span class="st">verb</span>
+            <span class="def_en">to move quickly on foot</span>
+            <span class="def_cn"><span class="chinese-text">跑</span></span>
+          </div>
+          <ul>
+            <li>
+              <p>I run every day.</p>
+              <p><span class="chinese-text">我每天跑。</span></p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </body></html>
+    """
+
+
+def _ldoce_html() -> str:
+    return """
+    <html><body>
+      <span class="entry">
+        <span class="entryhead">
+          <span class="hwd">run</span>
+          <span class="pos">verb</span>
+        </span>
+        <span class="sense">
+          <span class="sensenum">1</span>
+          <span class="def"><en>to move quickly on foot</en><tran>跑</tran></span>
+          <span class="example">
+            <exaen>Run fast.</exaen>
+            <example>快跑。</example>
+          </span>
+        </span>
+      </span>
+    </body></html>
+    """

@@ -337,23 +337,46 @@ def test_create_dictionary_query_service_supports_remote_impl(monkeypatch):
     assert isinstance(service, RemoteDictionaryQueryService)
 
 
-def test_create_dictionary_query_service_uses_shared_local_factory(monkeypatch):
+def test_create_dictionary_query_service_uses_artifact_registry(monkeypatch):
     from app.services.dictionary import query_service
 
     sentinel = object()
     recorded: dict[str, object] = {}
 
-    def _factory(*, base_dir: str):
-        recorded["base_dir"] = base_dir
-        return sentinel
+    class _Registry:
+        def __init__(self, **kwargs):
+            recorded["registry"] = kwargs
+
+    class _Service:
+        def __init__(self, **kwargs):
+            recorded["service"] = kwargs
+            self.sentinel = sentinel
 
     monkeypatch.setattr(query_service.settings, "DICTIONARY_QUERY_MODE", "local")
-    monkeypatch.setattr(query_service, "create_local_query_service", _factory)
+    monkeypatch.setattr(
+        query_service.settings,
+        "DICTIONARY_ARTIFACTS_DIR",
+        "dictionary-artifacts",
+    )
+    monkeypatch.setattr(
+        query_service.settings,
+        "DICTIONARY_COLLINS_SOURCE_ID",
+        "local_collins",
+    )
+    monkeypatch.setattr(
+        query_service.settings,
+        "DICTIONARY_LDOCE_SOURCE_ID",
+        "local_ldoce",
+    )
+    monkeypatch.setattr(query_service, "DictionarySourceRegistry", _Registry)
+    monkeypatch.setattr(query_service, "ArtifactDictionaryQueryService", _Service)
 
     service = query_service.create_dictionary_query_service()
 
-    assert service is sentinel
-    assert recorded == {"base_dir": "resources/dictionaries"}
+    assert service.sentinel is sentinel
+    assert recorded["registry"]["artifact_dir"] == "dictionary-artifacts"
+    assert recorded["service"]["collins_source_id"] == "local_collins"
+    assert recorded["service"]["ldoce_source_id"] == "local_ldoce"
 
 
 @pytest.mark.asyncio
@@ -534,66 +557,51 @@ async def test_lookup_collins_follows_cross_reference_when_entry_has_no_senses(
 
 
 @pytest.mark.asyncio
-async def test_main_backend_and_microservice_wrappers_share_collins_redirect_behavior(
-    monkeypatch,
-):
+async def test_main_backend_and_microservice_wrappers_share_collins_redirect_behavior():
     from dictionary_service.services.query_service import (
         LocalDictionaryQueryService as ServiceLocalDictionaryQueryService,
     )
-    from lumoralingo_dictionary.parsers.collins import collins_parser
-    from lumoralingo_dictionary.runtime.query import (
-        LocalDictionaryQueryService as SharedLocalDictionaryQueryService,
+    from lumoralingo_dictionary.runtime.artifact_query import (
+        ArtifactDictionaryQueryService,
+    )
+    from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
+    from lumoralingo_dictionary.schemas.entry import (
+        DictionaryDefinition,
+        DictionaryEntry,
+        DictionarySense,
     )
 
-    class _Backend:
-        async def lookup_html(self, source, word):
-            assert source == "collins"
-            if word == "alias":
-                return (
-                    "<html><head></head><body>"
-                    "<div class='word_entry'><span class='word_key'>alias</span></div>"
-                    "</body></html>"
-                )
-            return (
-                "<html><head></head><body>"
-                "<div class='word_entry'><span class='word_key'>base</span></div>"
-                "<div class='collins_content'><div class='collins_en_cn example'>"
-                "<div class='caption hide_cn'><span class='num'>1.</span></div>"
-                "<div class='st'><span class='def_cn cn_before'>[cn]</span>"
-                "<span class='def_en'>base definition</span></div></div></div>"
-                "</body></html>"
-            )
-
-    monkeypatch.setattr(
-        "lumoralingo_dictionary.runtime.query.extract_collins_cross_reference",
-        lambda _html: "base",
-    )
-    monkeypatch.setattr(
-        collins_parser,
-        "parse",
-        lambda html, word: (
-            CollinsWord(
+    class _Registry:
+        async def lookup(self, source_id, word):
+            assert source_id == "local_collins"
+            return DictionaryLookupResponse(
+                source_id=source_id,
                 word=word,
                 found=True,
-                entry=CollinsEntry(
+                entry=DictionaryEntry(
+                    source_id=source_id,
+                    word="base",
                     headword="base",
-                    senses=[CollinsSense(index=1, definition="base definition")],
+                    senses=[
+                        DictionarySense(
+                            index=1,
+                            definitions=[
+                                DictionaryDefinition(text="base definition")
+                            ],
+                        )
+                    ],
                 ),
             )
-            if word == "base"
-            else CollinsWord(
-                word=word,
-                found=True,
-                entry=CollinsEntry(headword=word, senses=[]),
-            )
-        ),
-    )
 
-    app_result = await SharedLocalDictionaryQueryService(
-        backend=_Backend()
+    app_result = await ArtifactDictionaryQueryService(
+        registry=_Registry(),
+        collins_source_id="local_collins",
+        ldoce_source_id="local_ldoce",
     ).lookup_collins("alias")
     service_result = await ServiceLocalDictionaryQueryService(
-        backend=_Backend()
+        registry=_Registry(),
+        collins_source_id="local_collins",
+        ldoce_source_id="local_ldoce",
     ).lookup_collins("alias")
 
     assert app_result.model_dump() == service_result.model_dump()

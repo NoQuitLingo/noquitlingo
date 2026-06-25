@@ -29,6 +29,8 @@ DICTIONARY_QUERY_TIMEOUT_SECONDS=10.0
 DICTIONARY_CACHE_MAX_SIZE=500
 DICTIONARY_SOURCE_CONCURRENCY_LIMIT=0
 DICTIONARY_SOURCE_CONCURRENCY_LIMITS=
+DICTIONARY_COLLINS_SOURCE_ID=local_collins
+DICTIONARY_LDOCE_SOURCE_ID=local_ldoce
 DICTIONARY_WARMUP_WORDS=
 DICTIONARY_WARMUP_SOURCE_IDS=
 DICTIONARY_WARMUP_CONCURRENCY=8
@@ -58,6 +60,13 @@ than the legacy Collins/LDOCE compatibility backend. It requires configured
 `DICTIONARY_PUBLIC_SOURCE_IDS` to be present, ready, `kind=free`, `entry`
 capable, not `html` capable, and redistributable. It also reports `not_ready` if
 local import is enabled.
+
+In the default profile, `/api/dictionary/collins/{word}` and
+`/api/dictionary/ldoce/{word}` are compatibility endpoints backed by structured
+artifact sources configured through `DICTIONARY_COLLINS_SOURCE_ID` and
+`DICTIONARY_LDOCE_SOURCE_ID`. Compile old Collins/LDOCE SQLite dictionaries
+into `entry` artifacts first; do not mount raw legacy DBs as the request-time
+runtime.
 
 ## Public Free Docker Deployment
 
@@ -152,8 +161,10 @@ Probe contract:
   `public-free` profile this validates the public artifact registry and
   entry-only public-source contract
 
-The Collins/LDOCE endpoints support `include_raw_html=true`. All dictionary API
-endpoints support optional `X-Dictionary-Service-Key` when
+The Collins/LDOCE compatibility endpoints return structured response schemas
+only. Local HTML is available through source-specific `/html/{word}` endpoints
+for local/custom HTML-capable sources. All dictionary API endpoints support
+optional `X-Dictionary-Service-Key` when
 `DICTIONARY_SERVICE_API_KEY` is configured.
 
 ## Backend Client Contract

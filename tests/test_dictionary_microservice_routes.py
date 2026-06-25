@@ -10,10 +10,16 @@ from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 
 @pytest.fixture
-def dictionary_microservice_client():
-    from dictionary_service.app_factory import create_app
+def dictionary_microservice_client(monkeypatch):
+    from dictionary_service import app_factory
 
-    with TestClient(create_app()) as client:
+    class _ReadyService:
+        async def is_ready(self):
+            return True
+
+    monkeypatch.setattr(app_factory, "dictionary_query_service", _ReadyService())
+
+    with TestClient(app_factory.create_app()) as client:
         yield client
 
 

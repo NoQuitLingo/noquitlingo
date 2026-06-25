@@ -16,9 +16,9 @@ This project supports multiple MDX dictionaries and two structured dictionary AP
 
 ## Source Of Truth
 
-- Raw dictionary files live under `resources/dictionaries/` and are scanned recursively at startup.
-- Compiled dictionary artifacts live under `DICTIONARY_ARTIFACTS_DIR` and are loaded through source manifests plus read-only SQLite artifacts.
-- Legacy SQLite HTML DBs under `resources/dictionaries/` are migration inputs; compile them into artifact DBs with `scripts/compile_legacy_sqlite_html_artifact.py` instead of extending the old runtime schema.
+- Runtime dictionary lookup is artifact-first. Compiled dictionary artifacts live under `DICTIONARY_ARTIFACTS_DIR` and are loaded through source manifests plus read-only SQLite artifacts.
+- Raw MDX/MDD files and legacy SQLite HTML DBs under `resources/dictionaries/` are compile-time inputs only. Do not add new request-time dictionary file scanning.
+- Legacy Collins/LDOCE SQLite HTML DBs should be compiled into structured artifact DBs with `scripts/compile_legacy_sqlite_structured_artifact.py`; use `scripts/compile_legacy_sqlite_html_artifact.py` only for generic local HTML preservation when no source-specific parser exists.
 - Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
 - The shared package is installed as `lumoralingo-dictionary` and imported in code as `lumoralingo_dictionary`.
 
@@ -33,13 +33,15 @@ This project supports multiple MDX dictionaries and two structured dictionary AP
 
 - Source-specific parsed lookups must go through `app/services/dictionary/query_service.py`.
 - Use `dictionary_query_service.lookup_collins` and `dictionary_query_service.lookup_ldoce`.
-- Do not reintroduce the old HTML aggregation lookup path.
+- Local mode maps those compatibility lookups to artifact source ids configured by `DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID`.
+- Do not reintroduce the old HTML parsing hot path or HTML aggregation lookup path.
 
 ### Compiled source registry
 
 - Source-registry lookups must go through `app/services/dictionary/source_registry_service.py`.
 - Artifact manifest, entry payload schemas, registry loading, and read-only artifact lookup belong in `packages/python/lumoralingo_dictionary/artifacts/`.
 - Runtime artifact lookup reads precomputed `materialized_entries.payload_json`; it must not parse raw HTML or raw JSON on the request hot path.
+- The Collins/LDOCE compatibility service also reads artifact `entry` payloads and adapts them back to the legacy response schemas. Old `.db` files are not part of the request path.
 - Compilers should write `payload_json` through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so empty default lists/dicts/null fields are pruned before storage. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
 - Wiktextract public artifacts use a sense-first compact payload policy starting with `compiler_version=wiktextract.v2`: sense definitions/examples remain nested on `senses`, duplicate top-level definitions/examples are omitted, sense-level related terms are not copied to top level, record-level related terms that already appear on a sense are omitted from top level, and raw Wiktextract categories are counted in coverage/metadata instead of materialized as public tags.
 - The standalone dictionary-service source lookup endpoint uses `DictionarySourceRegistry.lookup_response_json_bytes` for artifact-backed entry lookups, so public-service hot-path responses reuse precomputed `payload_json` bytes instead of parsing and rebuilding the `entry` model per request.
@@ -69,8 +71,9 @@ Existing response schemas must remain stable across both modes.
 
 ## Concurrency Rule
 
-- SQLite compatibility paths should use metadata plus per-request read connections.
+- Artifact SQLite readers use short-lived read-only connections and per-source cache/inflight control.
 - Do not use one long-lived shared query connection per dictionary DB.
+- Keep source lookups separate; do not merge source requests into one aggregate query path.
 
 ## Standalone Dictionary Service
 
@@ -104,6 +107,7 @@ Supported options:
 - optional runtime profile via `DICTIONARY_SERVICE_PROFILE=default|public-free`
 - optional in-process rate limiting via `DICTIONARY_RATE_LIMIT_ENABLED=true`
 - optional per-source artifact concurrency limits via `DICTIONARY_SOURCE_CONCURRENCY_LIMIT` and `DICTIONARY_SOURCE_CONCURRENCY_LIMITS`
+- optional compatibility source ids via `DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID`
 - optional startup hot-word cache warmup via `DICTIONARY_WARMUP_WORDS`
 - optional local import API via `DICTIONARY_LOCAL_IMPORT_ENABLED=true`
 
@@ -137,6 +141,8 @@ Default backend-local development contract:
 - `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011`
 - `DICTIONARY_SERVICE_MANAGED=true`
 - `DICTIONARY_ARTIFACTS_DIR=dictionary-artifacts` for compiled source-registry artifacts
+- `DICTIONARY_COLLINS_SOURCE_ID=local_collins`
+- `DICTIONARY_LDOCE_SOURCE_ID=local_ldoce`
 
 The backend auto-starts the dictionary service only for loopback targets.
 

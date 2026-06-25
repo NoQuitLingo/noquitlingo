@@ -254,6 +254,33 @@ async def test_dictionary_source_registry_loads_manifest_and_looks_up(tmp_path: 
 
 
 @pytest.mark.asyncio
+async def test_artifact_query_service_maps_sources_to_legacy_response_models(
+    tmp_path: Path,
+):
+    from lumoralingo_dictionary.runtime.artifact_query import (
+        ArtifactDictionaryQueryService,
+    )
+
+    _write_fixture_artifact(tmp_path, source_id="local_collins")
+    _write_fixture_artifact(tmp_path, source_id="local_ldoce")
+    service = ArtifactDictionaryQueryService(
+        registry=DictionarySourceRegistry(tmp_path),
+        collins_source_id="local_collins",
+        ldoce_source_id="local_ldoce",
+    )
+
+    collins = await service.lookup_collins("run")
+    ldoce = await service.lookup_ldoce("run")
+
+    assert await service.is_ready() is True
+    assert collins.found is True
+    assert collins.entry is not None
+    assert collins.entry.senses[0].definition == "to move quickly on foot"
+    assert ldoce.found is True
+    assert ldoce.entries[0].senses[0].definition == "to move quickly on foot"
+
+
+@pytest.mark.asyncio
 async def test_dictionary_source_registry_limits_uncached_work_per_source(
     tmp_path: Path, monkeypatch
 ):

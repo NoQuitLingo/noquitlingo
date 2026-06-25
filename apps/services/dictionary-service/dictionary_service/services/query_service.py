@@ -1,22 +1,26 @@
 from __future__ import annotations
 
 from lumoralingo_dictionary.contracts import DictionaryQueryService
-from lumoralingo_dictionary.runtime.query import (
-    LocalDictionaryQueryService as SharedLocalDictionaryQueryService,
-)
+from lumoralingo_dictionary.runtime.artifact_query import ArtifactDictionaryQueryService
 
 from ..config import settings
-from .sqlite_backend import SQLiteDictionaryBackend
+from .source_registry_service import dictionary_source_registry
 
 
-class LocalDictionaryQueryService(SharedLocalDictionaryQueryService):
+class LocalDictionaryQueryService(ArtifactDictionaryQueryService):
     def __init__(
         self,
-        backend: SQLiteDictionaryBackend | None = None,
+        registry=None,
+        collins_source_id: str | None = None,
+        ldoce_source_id: str | None = None,
         cache_max_size: int | None = None,
     ):
         super().__init__(
-            backend=backend or SQLiteDictionaryBackend(),
+            registry=registry or dictionary_source_registry,
+            collins_source_id=(
+                collins_source_id or settings.DICTIONARY_COLLINS_SOURCE_ID
+            ),
+            ldoce_source_id=ldoce_source_id or settings.DICTIONARY_LDOCE_SOURCE_ID,
             cache_max_size=cache_max_size or settings.DICTIONARY_CACHE_MAX_SIZE,
         )
 

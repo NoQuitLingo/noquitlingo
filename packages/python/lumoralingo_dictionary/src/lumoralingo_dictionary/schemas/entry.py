@@ -27,6 +27,7 @@ class DictionaryForm(BaseModel):
     label: str | None = None
     tags: list[str] = Field(default_factory=list)
     audio: DictionaryAudioRef | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class DictionaryDefinition(BaseModel):
@@ -94,4 +95,3 @@ class DictionaryEntry(BaseModel):
     collocations: list[DictionaryPhrase] = Field(default_factory=list)
     related_terms: list[DictionaryRelatedTerm] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
-

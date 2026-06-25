@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 from app.config import settings
+from lumoralingo_dictionary.artifacts import (
+    DictionarySourceRegistry,
+    parse_source_concurrency_limits,
+)
 from lumoralingo_dictionary.contracts import DictionaryQueryService
-from lumoralingo_dictionary.factories import create_local_query_service
+from lumoralingo_dictionary.runtime.artifact_query import ArtifactDictionaryQueryService
 
 from app.services.dictionary.remote_query_service import RemoteDictionaryQueryService
 
@@ -20,7 +24,20 @@ def create_dictionary_query_service() -> DictionaryQueryService:
             timeout_seconds=settings.DICTIONARY_SERVICE_TIMEOUT_SECONDS,
             api_key=settings.DICTIONARY_SERVICE_API_KEY,
         )
-    return create_local_query_service(base_dir="resources/dictionaries")
+    registry = DictionarySourceRegistry(
+        artifact_dir=settings.DICTIONARY_ARTIFACTS_DIR,
+        cache_max_size=settings.DICTIONARY_CACHE_MAX_SIZE,
+        source_concurrency_limit=settings.DICTIONARY_SOURCE_CONCURRENCY_LIMIT,
+        source_concurrency_limits=parse_source_concurrency_limits(
+            settings.DICTIONARY_SOURCE_CONCURRENCY_LIMITS
+        ),
+    )
+    return ArtifactDictionaryQueryService(
+        registry=registry,
+        collins_source_id=settings.DICTIONARY_COLLINS_SOURCE_ID,
+        ldoce_source_id=settings.DICTIONARY_LDOCE_SOURCE_ID,
+        cache_max_size=settings.DICTIONARY_CACHE_MAX_SIZE,
+    )
 
 
 dictionary_query_service: DictionaryQueryService = create_dictionary_query_service()

@@ -296,7 +296,7 @@ uv run python scripts/audit_public_dictionary_release.py --artifact-root diction
 
 Use `--fail-on-benchmark-corpus-diversity` for release-candidate public builds. Keep it off for very small `--use-artifact-sample-words` smoke runs, where the benchmark report should still show `corpus_diversity_failed=true`.
 
-### Legacy SQLite HTML Compiler
+### Legacy SQLite Structured Compiler
 
 Legacy dictionary SQLite files under `resources/dictionaries/` use the old
 runtime schema:
@@ -304,25 +304,38 @@ runtime schema:
 - `entries(word, word_lower, definition)`
 - `resources(path, content)`
 
-Compile these legacy HTML DBs into the normalized artifact schema instead of
-serving them directly on the hot path:
+For Collins/LDOCE dictionaries, compile these legacy HTML DBs into structured
+artifact entries instead of serving or parsing them directly on the hot path:
 
 ```bash
-uv run python scripts/compile_legacy_sqlite_html_artifact.py --source-db "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.db" --output-root dictionary-artifacts --source-id local_collins_legacy_html --display-name "Local Collins Legacy HTML"
+uv run python scripts/compile_legacy_sqlite_structured_artifact.py --source-db "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.db" --output-root dictionary-artifacts --source-id local_collins --parser collins --display-name "Local Collins"
+uv run python scripts/compile_legacy_sqlite_structured_artifact.py --source-db "resources\dictionaries\LDOCE6++ En-Cn V2-19 V2.db" --output-root dictionary-artifacts --source-id local_ldoce --parser ldoce --display-name "Local LDOCE"
 ```
 
 For a smoke run without copying large resources:
 
 ```bash
-uv run python scripts/compile_legacy_sqlite_html_artifact.py --source-db "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.db" --output-root tmp/legacy-sqlite-artifacts --source-id local_collins_legacy_html --display-name "Local Collins Legacy HTML" --word run --word work --skip-resources --report-json tmp/legacy-sqlite-compile-sample.json
-uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/legacy-sqlite-artifacts --source local_collins_legacy_html --word run --word work --word nonexistentwordzz --output-json tmp/legacy-sqlite-validation.json --fail-on-coverage --fail-on-completeness
+uv run python scripts/compile_legacy_sqlite_structured_artifact.py --source-db "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.db" --output-root tmp/legacy-sqlite-artifacts --source-id local_collins --parser collins --display-name "Local Collins" --word run --word work --skip-resources --report-json tmp/legacy-sqlite-structured-compile-sample.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/legacy-sqlite-artifacts --source local_collins --word run --word work --word nonexistentwordzz --output-json tmp/legacy-sqlite-structured-validation.json --fail-on-coverage --fail-on-completeness
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/legacy-sqlite-artifacts --source local_collins --word run --word work --word nonexistentwordzz --output-json tmp/legacy-sqlite-structured-benchmark.json --repeat 3 --concurrency 8
 ```
 
-The legacy SQLite compiler emits `html` capability only and preserves decoded
-HTML in `materialized_html_entries`. It is the migration bridge from the old DB
-layout into the new source-registry artifact protocol. Source-specific
-structured compilers for Collins/LDOCE should build on the same input but write
-`materialized_entries.payload_json` after offline parsing.
+The structured compiler parses each legacy HTML row offline with the
+source-specific parser, stores compact `materialized_entries.payload_json`, and
+optionally keeps `html/resources` for local completeness validation. It creates
+unlimited parser instances so common words are not truncated during compilation.
+Runtime compatibility endpoints adapt those artifact entries back to the old
+Collins/LDOCE response schemas through `ArtifactDictionaryQueryService`.
+
+Use the generic HTML compiler only when a source has no structured parser yet:
+
+```bash
+uv run python scripts/compile_legacy_sqlite_html_artifact.py --source-db "resources\dictionaries\Some Local Dictionary.db" --output-root dictionary-artifacts --source-id local_some_dictionary_html --display-name "Some Local Dictionary HTML"
+```
+
+The generic legacy SQLite HTML compiler emits `html` capability only and
+preserves decoded HTML in `materialized_html_entries`. It is a local/custom
+bridge, not the default Collins/LDOCE runtime path.
 
 ### Local MDX/MDD HTML Compiler
 

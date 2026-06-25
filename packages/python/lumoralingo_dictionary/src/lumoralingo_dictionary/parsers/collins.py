@@ -50,8 +50,27 @@ class CollinsParser:
     _cache_max_size: int = 500
     _parse_cache = BoundedResultCache(max_size=_cache_max_size)
 
-    def __init__(self):
-        pass
+    def __init__(
+        self,
+        *,
+        max_senses_per_entry: int | None = MAX_SENSES_PER_ENTRY,
+        max_examples_per_sense: int | None = MAX_EXAMPLES_PER_SENSE,
+        max_synonyms_per_sense: int | None = MAX_SYNONYMS_PER_SENSE,
+        max_phrasal_verbs: int | None = MAX_PHRASAL_VERBS,
+        max_inflections: int | None = MAX_INFLECTIONS,
+    ):
+        self.max_senses_per_entry = max_senses_per_entry
+        self.max_examples_per_sense = max_examples_per_sense
+        self.max_synonyms_per_sense = max_synonyms_per_sense
+        self.max_phrasal_verbs = max_phrasal_verbs
+        self.max_inflections = max_inflections
+        self._cache_scope = (
+            max_senses_per_entry,
+            max_examples_per_sense,
+            max_synonyms_per_sense,
+            max_phrasal_verbs,
+            max_inflections,
+        )
 
     def parse(self, html: str, word: str) -> CollinsWord:
         """
@@ -78,6 +97,7 @@ class CollinsParser:
         cache_key = (
             hashlib.md5(html.encode()).hexdigest(),
             word.lower(),
+            self._cache_scope,
         )
         if cache_key in self._parse_cache:
             logger.info(
@@ -221,7 +241,7 @@ class CollinsParser:
         # Find all inflected forms (they are <a> tags with class orth)
         for a_tag in form_container.select("a.orth"):
             # Early termination
-            if len(inflections) >= MAX_INFLECTIONS:
+            if self._limit_reached(len(inflections), self.max_inflections):
                 break
 
             # Get text but exclude icon spans
@@ -292,7 +312,7 @@ class CollinsParser:
 
         for block in sense_blocks:
             # Early termination: stop parsing once we have enough senses
-            if len(senses) >= MAX_SENSES_PER_ENTRY:
+            if self._limit_reached(len(senses), self.max_senses_per_entry):
                 break
 
             sense = self._parse_sense_block(block)
@@ -430,7 +450,7 @@ class CollinsParser:
         # Examples are in <ul> > <li> > <p> structure
         for li in container.select("ul > li"):
             # Early termination
-            if len(examples) >= MAX_EXAMPLES_PER_SENSE:
+            if self._limit_reached(len(examples), self.max_examples_per_sense):
                 break
 
             paragraphs = li.select("p")
@@ -496,7 +516,7 @@ class CollinsParser:
 
         for form in syn_div.select(".form"):
             # Early termination
-            if len(synonyms) >= MAX_SYNONYMS_PER_SENSE:
+            if self._limit_reached(len(synonyms), self.max_synonyms_per_sense):
                 break
 
             # Get text, prefer <a> text if exists
@@ -519,7 +539,7 @@ class CollinsParser:
         if pv_section:
             for a_tag in pv_section.select("a.explain"):
                 # Early termination
-                if len(phrasal_verbs) >= MAX_PHRASAL_VERBS:
+                if self._limit_reached(len(phrasal_verbs), self.max_phrasal_verbs):
                     break
 
                 text = a_tag.get_text(strip=True)
@@ -527,6 +547,10 @@ class CollinsParser:
                     phrasal_verbs.append(text)
 
         return phrasal_verbs  # Already limited by early termination
+
+    @staticmethod
+    def _limit_reached(count: int, limit: int | None) -> bool:
+        return limit is not None and count >= limit
 
     def _make_audio(self, sound_url: str) -> CollinsAudio:
         """Convert sound:// URL to API URL."""
