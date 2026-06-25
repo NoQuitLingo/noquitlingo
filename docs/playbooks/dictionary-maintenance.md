@@ -191,10 +191,34 @@ uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/wikte
 ```
 
 Wiktextract coverage compares normalized, deduplicated values that the compiler
-is expected to materialize. The report still records total raw translations,
-selected raw translations, selected deduplicated translations, and unselected
-raw translations so language filtering is explicit instead of silently hiding
-source data.
+  is expected to materialize. The report still records total raw translations,
+  selected raw translations, selected deduplicated translations, and unselected
+  raw translations so language filtering is explicit instead of silently hiding
+  source data.
+
+### Runtime Lean Artifact Export
+
+After a full/audit artifact passes coverage, completeness, and benchmark gates,
+export a production/runtime artifact that removes raw HTML, coverage metadata,
+and `metadata.html_semantic_supplement` while keeping structured entries,
+lookup indexes, and referenced resources:
+
+```bash
+uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir dictionary-artifacts --source local_collins --output-root dictionary-artifacts-runtime --resource-policy referenced --report-json tmp/local-collins-runtime-export.json
+uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir dictionary-artifacts --source all --output-root dictionary-artifacts-runtime --resource-policy referenced --report-json tmp/dictionary-runtime-export-report.json
+```
+
+Resource policies:
+
+- `referenced`: copy only resources referenced by structured entry payloads;
+  this is the production default.
+- `all`: copy every artifact resource, useful for local debugging.
+- `skip`: copy no resources, useful only when entries do not expose audio/image
+  URLs that depend on artifact assets.
+
+Lean artifacts remove the `html` capability. If referenced resources are copied,
+the export adds `assets` capability so local/custom runtime asset routes can
+serve them without exposing HTML lookup.
 
 `wiktextract.v2` uses a compact sense-first public payload policy:
 

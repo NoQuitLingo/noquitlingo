@@ -257,7 +257,7 @@ async def get_dictionary_source_asset(
     _validate_source_id_or_422(source_id)
     try:
         source = await dictionary_source_service.get_source(source_id)
-        _ensure_local_html_source(source)
+        _ensure_local_asset_source(source)
         resource = await dictionary_source_service.lookup_resource(
             source_id, resource_path
         )
@@ -353,4 +353,11 @@ def _validate_source_id_or_422(source_id: str) -> None:
 
 def _ensure_local_html_source(source: DictionarySourceDetail) -> None:
     if source.kind not in {"local", "custom"} or "html" not in source.capabilities:
+        raise DictionarySourceCapabilityError(source.source_id)
+
+
+def _ensure_local_asset_source(source: DictionarySourceDetail) -> None:
+    if source.kind not in {"local", "custom"}:
+        raise DictionarySourceCapabilityError(source.source_id)
+    if "html" not in source.capabilities and "assets" not in source.capabilities:
         raise DictionarySourceCapabilityError(source.source_id)

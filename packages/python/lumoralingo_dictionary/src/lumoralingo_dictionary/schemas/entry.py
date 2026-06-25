@@ -15,6 +15,23 @@ class DictionaryAudioRef(BaseModel):
     media_type: str | None = Field(None, description="Media type if known.")
 
 
+class DictionaryAssetRef(BaseModel):
+    type: Literal["audio", "image", "video", "stylesheet", "script", "font", "other"]
+    role: str | None = Field(
+        None, description="Display or semantic role, e.g. illustration."
+    )
+    original_path: str | None = Field(
+        None, description="Original dictionary resource path when available."
+    )
+    api_url: str | None = Field(
+        None, description="Runtime URL for serving the resource when available."
+    )
+    media_type: str | None = Field(None, description="Media type if known.")
+    caption: str | None = None
+    labels: list[str] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
 class DictionaryPronunciation(BaseModel):
     value: str = Field(..., description="IPA, phonetic text, or source pronunciation.")
     region: str | None = Field(None, description="Pronunciation region, e.g. uk/us.")
@@ -51,6 +68,18 @@ class DictionaryRelatedTerm(BaseModel):
     definition: str | None = None
     translation: str | None = None
     labels: list[str] = Field(default_factory=list)
+
+
+class DictionaryLink(BaseModel):
+    type: Literal["cross_reference", "see_also", "related", "external", "resource", "entry"]
+    label: str | None = None
+    target: str | None = Field(
+        None, description="Normalized target word or entry key when available."
+    )
+    href: str | None = Field(None, description="Original source link target.")
+    relation: str | None = None
+    source_text: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class DictionaryPhrase(BaseModel):
@@ -90,6 +119,8 @@ class DictionaryEntry(BaseModel):
     examples: list[DictionaryExample] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     labels: list[str] = Field(default_factory=list)
+    assets: list[DictionaryAssetRef] = Field(default_factory=list)
+    links: list[DictionaryLink] = Field(default_factory=list)
     phrases: list[DictionaryPhrase] = Field(default_factory=list)
     idioms: list[DictionaryPhrase] = Field(default_factory=list)
     collocations: list[DictionaryPhrase] = Field(default_factory=list)

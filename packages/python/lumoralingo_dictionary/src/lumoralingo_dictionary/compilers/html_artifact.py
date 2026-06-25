@@ -28,6 +28,7 @@ HTML_ONLY_COVERAGE_EXCLUSIONS = {
     "definitions": "generic local HTML compiler preserves raw HTML but does not claim structured definitions",
     "examples": "generic local HTML compiler preserves raw HTML but does not claim structured examples",
     "audio_links": "generic local HTML compiler preserves raw HTML and MDD resources but does not claim structured audio refs",
+    "image_assets": "generic local HTML compiler preserves raw HTML and MDD resources but does not claim structured image refs",
     "forms_inflections": "generic local HTML compiler preserves raw HTML but does not claim structured forms",
     "collocations": "generic local HTML compiler preserves raw HTML but does not claim structured collocations",
     "phrase_idiom_blocks": "generic local HTML compiler preserves raw HTML but does not claim structured phrases/idioms",

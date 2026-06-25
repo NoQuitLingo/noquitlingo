@@ -314,7 +314,7 @@ class DictionarySourceRegistry:
     ) -> DictionaryResourceLookupResponse:
         await self.load()
         state = self._get_state(source_id)
-        if not self._allows_local_html_lookup(state.manifest):
+        if not self._allows_local_resource_lookup(state.manifest):
             raise DictionarySourceCapabilityError(source_id)
         if state.status != "ready" or state.reader is None:
             return DictionaryResourceLookupResponse(
@@ -373,6 +373,12 @@ class DictionarySourceRegistry:
         return (
             manifest.kind in LOCAL_HTML_SOURCE_KINDS
             and "html" in manifest.capabilities
+        )
+
+    @staticmethod
+    def _allows_local_resource_lookup(manifest: DictionaryArtifactManifest) -> bool:
+        return manifest.kind in LOCAL_HTML_SOURCE_KINDS and (
+            "html" in manifest.capabilities or "assets" in manifest.capabilities
         )
 
     def _get_state(self, source_id: str) -> _SourceState:

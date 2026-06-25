@@ -14,10 +14,15 @@ HTML_SEMANTIC_SELECTORS: dict[str, str] = {
     "definitions": ".def, .DEF, .def_en, [class*=definition]",
     "examples": ".example, .EXAMPLE, .exa, [class*=example]",
     "audio_links": "a[href^='sound://'], a[href$='.mp3'], audio, source[src]",
+    "image_assets": "img[src], image[href], object[data]",
     "forms_inflections": ".infl, .inflection, .verb_form, .lexvar, .variant",
     "collocations": ".collocation, .colloc, .collo, .COLLO",
     "phrase_idiom_blocks": ".phrase, .idiom, .phrasal_verb, .PhrVbEntry, .pv",
-    "related_cross_reference_links": "a[href], .xref, .crossRef, .ref, .XR",
+    "related_cross_reference_links": (
+        "a[href]:not([href^='sound://']):not([href$='.mp3']):"
+        "not([href$='.wav']):not([href$='.ogg'])"
+        ", .xref, .crossRef, .ref, .XR"
+    ),
 }
 HTML_SEMANTIC_SUPPLEMENT_KEY = "html_semantic_supplement"
 
@@ -42,6 +47,8 @@ def count_entry_semantic_elements(entry: DictionaryEntry | Mapping[str, Any]) ->
     top_examples = _as_list(data.get("examples"))
     top_definitions = _as_list(data.get("definitions"))
     audio = _as_list(data.get("audio")) + _as_list(data.get("pronunciations"))
+    assets = _as_list(data.get("assets"))
+    links = _as_list(data.get("links"))
 
     sense_definitions = sum(len(_as_list(sense.get("definitions"))) for sense in senses)
     sense_examples = sum(len(_as_list(sense.get("examples"))) for sense in senses)
@@ -58,14 +65,34 @@ def count_entry_semantic_elements(entry: DictionaryEntry | Mapping[str, Any]) ->
         for phrase in [*phrases, *idioms, *collocations]
     )
 
+    audio_assets = [
+        item
+        for item in assets
+        if isinstance(item, dict)
+        and (
+            item.get("type") == "audio"
+            or str(item.get("media_type") or "").startswith("audio/")
+        )
+    ]
+    image_assets = [
+        item
+        for item in assets
+        if isinstance(item, dict)
+        and (
+            item.get("type") == "image"
+            or str(item.get("media_type") or "").startswith("image/")
+        )
+    ]
+
     counts = {
         "definitions": len(top_definitions) + sense_definitions + phrase_definitions,
         "examples": len(top_examples) + sense_examples + phrase_examples,
-        "audio_links": len(audio),
+        "audio_links": len(audio) + len(audio_assets),
+        "image_assets": len(image_assets),
         "forms_inflections": len(forms),
         "collocations": len(collocations) + sense_collocations,
         "phrase_idiom_blocks": len(phrases) + len(idioms),
-        "related_cross_reference_links": len(related_terms) + sense_related,
+        "related_cross_reference_links": len(related_terms) + sense_related + len(links),
     }
     supplement = metadata.get(HTML_SEMANTIC_SUPPLEMENT_KEY)
     if isinstance(supplement, dict):

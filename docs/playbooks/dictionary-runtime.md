@@ -47,6 +47,11 @@ This project supports multiple MDX dictionaries and two structured dictionary AP
 - The standalone dictionary-service source lookup endpoint uses `DictionarySourceRegistry.lookup_response_json_bytes` for artifact-backed entry lookups, so public-service hot-path responses reuse precomputed `payload_json` bytes instead of parsing and rebuilding the `entry` model per request.
 - Local/custom HTML-capable artifacts store raw local HTML in `materialized_html_entries` and are read through `DictionaryArtifactReader.lookup_html`; this is a local capability, not the public free-service API contract.
 - Public/free sources expose structured `entry` capability only. HTML capability is local/custom compatibility and must not become the public service contract.
+- Full/audit artifacts may retain `html`, `coverage_json`, and
+  `metadata.html_semantic_supplement` for parser validation and regression
+  debugging. Production/runtime artifacts should be exported as lean artifacts:
+  keep `entry`, lookup indexes, and needed `assets`; remove raw HTML, coverage
+  metadata, and semantic supplements after validation has passed.
 
 ### Compatibility route
 
@@ -111,7 +116,13 @@ Supported options:
 - optional startup hot-word cache warmup via `DICTIONARY_WARMUP_WORDS`
 - optional local import API via `DICTIONARY_LOCAL_IMPORT_ENABLED=true`
 
-HTML lookup and artifact-backed asset lookup are deliberately not public/free source capabilities. A source must have `kind=local` or `kind=custom` and include `html` in its manifest capabilities before `/html/{word}` or `/assets/{resource_path}` can return content. Public/free sources must return 404 for these endpoints even if a malformed manifest advertises `html`.
+HTML lookup is deliberately local/custom only. A source must have `kind=local`
+or `kind=custom` and include `html` in its manifest capabilities before
+`/html/{word}` can return content. Artifact-backed asset lookup is also
+local/custom only, but it may be enabled by either `html` or `assets`
+capability so lean runtime artifacts can serve referenced audio/image resources
+without retaining raw HTML. Public/free sources must return 404 for HTML routes
+even if a malformed manifest advertises `html`.
 
 Artifact-backed asset paths are relative POSIX-style paths stored in the artifact `resources` table. Runtime rejects empty paths, traversal segments, Windows drive-style paths, and NUL bytes before querying the read-only artifact.
 

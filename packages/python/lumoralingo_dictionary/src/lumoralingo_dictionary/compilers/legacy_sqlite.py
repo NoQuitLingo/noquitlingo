@@ -12,6 +12,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Callable, Iterable, Literal
+from urllib.parse import parse_qs, unquote, urlparse
+
+from bs4 import BeautifulSoup
 
 from lumoralingo_dictionary.adapters import collins_word_to_entry, ldoce_word_to_entry
 from lumoralingo_dictionary.artifacts.schema import initialize_artifact_schema
@@ -37,6 +40,7 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionaryLicense,
 )
 from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from lumoralingo_dictionary.schemas.entry import DictionaryAssetRef, DictionaryLink
 
 
 LEGACY_SQLITE_HTML_REQUIRED_ENTRY_COLUMNS = {
@@ -480,6 +484,11 @@ class LegacySQLiteStructuredArtifactCompiler:
                     word=word,
                     parser_name=self.parser_name,
                 )
+            entry = _entry_with_html_assets_and_links(
+                entry,
+                html=html,
+                source_id=self.source_id,
+            )
             entry = _entry_with_semantic_supplement(entry, html=html)
 
         self._write_entry_index(
@@ -892,6 +901,256 @@ def _decode_legacy_definition(value: object) -> str | None:
     if value is None:
         return None
     return str(value).strip()
+
+
+def _entry_with_html_assets_and_links(
+    entry: DictionaryEntry,
+    *,
+    html: str,
+    source_id: str,
+) -> DictionaryEntry:
+    soup = BeautifulSoup(html or "", "lxml")
+    assets = _extract_html_assets(soup, source_id=source_id)
+    links = _extract_html_links(soup)
+    if not assets and not links:
+        return entry
+
+    enriched = entry.model_copy(deep=True)
+    enriched.assets = _dedupe_assets([*enriched.assets, *assets])
+    enriched.links = _dedupe_links([*enriched.links, *links])
+    return enriched
+
+
+def _extract_html_assets(
+    soup: BeautifulSoup,
+    *,
+    source_id: str,
+) -> list[DictionaryAssetRef]:
+    assets: list[DictionaryAssetRef] = []
+    for tag in soup.select(
+        "img[src], image[href], object[data], audio[src], source[src], a[href]"
+    ):
+        raw_ref = tag.get("src") or tag.get("href") or tag.get("data")
+        if not raw_ref:
+            continue
+        raw_text = str(raw_ref).strip()
+        resource_path = _resource_path_from_html_ref(raw_text)
+        media_type = mimetypes.guess_type(resource_path or raw_text)[0]
+        if not _is_asset_tag(tag.name, raw_text, media_type):
+            continue
+        if not _is_external_url(raw_text) and resource_path is None:
+            continue
+        asset_type = _asset_type_from_media_type(media_type)
+        caption = _first_non_empty(
+            tag.get("alt"),
+            tag.get("title"),
+            _html_tag_text(tag),
+        )
+        assets.append(
+            DictionaryAssetRef(
+                type=asset_type,
+                role=_asset_role(asset_type),
+                original_path=resource_path,
+                api_url=(
+                    raw_text
+                    if _is_external_url(raw_text)
+                    else _asset_api_url(source_id, resource_path)
+                ),
+                media_type=media_type,
+                caption=caption,
+                metadata={"source_tag": tag.name},
+            )
+        )
+    return _dedupe_assets(assets)
+
+
+def _extract_html_links(soup: BeautifulSoup) -> list[DictionaryLink]:
+    links: list[DictionaryLink] = []
+    for tag in soup.select("a[href], .xref, .crossRef, .ref, .XR"):
+        href_value = tag.get("href")
+        href = str(href_value).strip() if href_value else None
+        if href and _is_media_resource_href(href):
+            continue
+        label = _html_tag_text(tag) or None
+        target = _link_target_from_href(href) if href else None
+        if target is None and not href and label:
+            target = _normalize_word(label)
+        if not href and not label and not target:
+            continue
+        external = bool(href and _is_external_url(href))
+        links.append(
+            DictionaryLink(
+                type="external" if external else "cross_reference",
+                label=label,
+                target=None if external else target,
+                href=href,
+                relation="external" if external else "cross_reference",
+                source_text=label,
+                metadata={"source_tag": tag.name},
+            )
+        )
+    return _dedupe_links(links)
+
+
+def _resource_path_from_html_ref(value: str) -> str | None:
+    text = unquote(str(value or "").strip()).replace("\\", "/")
+    if not text or text.startswith(("#", "data:", "javascript:")):
+        return None
+    if _is_external_url(text):
+        return None
+
+    parsed = urlparse(text)
+    if parsed.path.endswith("/dict/resource"):
+        query_path = parse_qs(parsed.query).get("path")
+        if query_path:
+            return _safe_resource_path(query_path[0])
+    marker = "/assets/"
+    if marker in parsed.path:
+        return _safe_resource_path(parsed.path.split(marker, 1)[1])
+    if parsed.scheme == "sound":
+        return _safe_resource_path(f"{parsed.netloc}{parsed.path}")
+    if parsed.scheme and parsed.scheme not in {"file"}:
+        return None
+    raw_path = parsed.path if parsed.scheme else text.split("?", 1)[0].split("#", 1)[0]
+    return _safe_resource_path(raw_path)
+
+
+def _safe_resource_path(value: str) -> str | None:
+    path = unquote(str(value or "")).replace("\\", "/").lstrip("/")
+    parts = [part for part in path.split("/") if part]
+    if not parts:
+        return None
+    if any(part in {".", ".."} for part in parts):
+        return None
+    if parts[0].endswith(":"):
+        return None
+    return "/".join(parts)
+
+
+def _link_target_from_href(href: str | None) -> str | None:
+    if not href:
+        return None
+    text = unquote(str(href).strip()).replace("\\", "/")
+    if not text or text.startswith(("#", "javascript:", "data:")):
+        return None
+    parsed = urlparse(text)
+    if parsed.scheme in {"entry", "dict", "bword", "word"}:
+        target = _normalize_word(f"{parsed.netloc}{parsed.path}".replace("_", " "))
+        return target or None
+    if parsed.scheme:
+        return None
+    if _is_media_resource_href(text):
+        return None
+    path = text.split("?", 1)[0].split("#", 1)[0].strip("/")
+    if not path or "/" in path or "." in path:
+        return None
+    target = _normalize_word(path.replace("_", " "))
+    return target or None
+
+
+def _is_media_resource_href(href: str) -> bool:
+    value = str(href or "").strip().lower()
+    if value.startswith("sound://"):
+        return True
+    resource_path = _resource_path_from_html_ref(value)
+    candidate = resource_path or value.split("?", 1)[0].split("#", 1)[0]
+    if _looks_like_media_path(candidate):
+        return True
+    return False
+
+
+def _is_asset_tag(tag_name: str | None, raw_ref: str, media_type: str | None) -> bool:
+    name = str(tag_name or "").lower()
+    if name in {"img", "image", "object", "audio", "source"}:
+        return True
+    if name == "a" and _is_media_resource_href(raw_ref):
+        return True
+    return str(media_type or "").startswith(("audio/", "image/", "video/"))
+
+
+def _asset_type_from_media_type(
+    media_type: str | None,
+) -> Literal["audio", "image", "video", "other"]:
+    value = str(media_type or "")
+    if value.startswith("audio/"):
+        return "audio"
+    if value.startswith("image/"):
+        return "image"
+    if value.startswith("video/"):
+        return "video"
+    return "other"
+
+
+def _asset_role(asset_type: str) -> str | None:
+    if asset_type == "audio":
+        return "pronunciation"
+    if asset_type == "image":
+        return "illustration"
+    return None
+
+
+def _looks_like_media_path(value: str) -> bool:
+    return str(value or "").split("?", 1)[0].split("#", 1)[0].endswith(
+        (
+            ".mp3",
+            ".wav",
+            ".ogg",
+            ".m4a",
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".gif",
+            ".webp",
+            ".svg",
+        )
+    )
+
+
+def _asset_api_url(source_id: str, resource_path: str | None) -> str | None:
+    if not resource_path:
+        return None
+    return f"/api/dictionary/sources/{source_id}/assets/{resource_path}"
+
+
+def _is_external_url(value: str) -> bool:
+    parsed = urlparse(str(value or ""))
+    return parsed.scheme in {"http", "https"}
+
+
+def _html_tag_text(tag) -> str:
+    return " ".join(tag.get_text(" ", strip=True).split())
+
+
+def _first_non_empty(*values: object) -> str | None:
+    for value in values:
+        text = " ".join(str(value or "").strip().split())
+        if text:
+            return text
+    return None
+
+
+def _dedupe_assets(items: list[DictionaryAssetRef]) -> list[DictionaryAssetRef]:
+    seen: set[tuple[str, str | None, str | None, str | None]] = set()
+    deduped: list[DictionaryAssetRef] = []
+    for item in items:
+        key = (item.type, item.original_path, item.api_url, item.caption)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+    return deduped
+
+
+def _dedupe_links(items: list[DictionaryLink]) -> list[DictionaryLink]:
+    seen: set[tuple[str, str | None, str | None, str | None]] = set()
+    deduped: list[DictionaryLink] = []
+    for item in items:
+        key = (item.type, item.target, item.href, item.label)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+    return deduped
 
 
 def _entry_with_semantic_supplement(

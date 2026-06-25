@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from lumoralingo_dictionary.artifacts import DictionarySourceRegistry
+from lumoralingo_dictionary.artifacts import (
+    DictionarySourceCapabilityError,
+    DictionarySourceRegistry,
+    export_runtime_artifact,
+)
 from lumoralingo_dictionary.compilers.legacy_sqlite import (
     LegacySQLiteHtmlArtifactCompiler,
     LegacySQLiteStructuredArtifactCompiler,
@@ -26,7 +30,7 @@ async def test_legacy_sqlite_html_compiler_writes_html_artifact(tmp_path: Path) 
     ).compile(words=["run"], include_resources=True)
 
     assert result.entry_count == 1
-    assert result.resource_count == 1
+    assert result.resource_count == 2
     assert result.import_error_count == 0
 
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
@@ -112,7 +116,7 @@ async def test_legacy_sqlite_structured_compiler_writes_collins_entry_artifact(
     assert result.entry_count == 2
     assert result.structured_entry_count == 1
     assert result.redirect_count == 1
-    assert result.resource_count == 1
+    assert result.resource_count == 2
     assert result.import_error_count == 0
 
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
@@ -133,6 +137,21 @@ async def test_legacy_sqlite_structured_compiler_writes_collins_entry_artifact(
     assert entry.coverage is not None
     assert all(metric["passed"] for metric in entry.coverage["metrics"])
     assert "html_semantic_supplement" in entry.entry.metadata
+    image_asset = next(asset for asset in entry.entry.assets if asset.type == "image")
+    audio_asset = next(asset for asset in entry.entry.assets if asset.type == "audio")
+    assert image_asset.original_path == "img/speaker.png"
+    assert image_asset.api_url == (
+        "/api/dictionary/sources/local_collins/assets/img/speaker.png"
+    )
+    assert audio_asset.original_path == "sound/run.mp3"
+    assert audio_asset.api_url == (
+        "/api/dictionary/sources/local_collins/assets/sound/run.mp3"
+    )
+    assert any(link.target == "running" for link in entry.entry.links)
+    assert all(
+        link.href != "/dict/resource?path=sound/run.mp3"
+        for link in entry.entry.links
+    )
     assert redirect.found is True
     assert redirect.entry is not None
     assert redirect.entry.headword == "run"
@@ -212,6 +231,66 @@ async def test_legacy_sqlite_structured_compiler_keeps_unparsed_rows_as_fallback
     assert "debug fixture" in (html.html or "")
 
 
+@pytest.mark.asyncio
+async def test_runtime_artifact_export_strips_audit_payload_but_keeps_lookup(
+    tmp_path: Path,
+) -> None:
+    source_db = tmp_path / "legacy-collins.db"
+    _write_legacy_dictionary_db(
+        source_db,
+        entries=[
+            ("run", _collins_html()),
+        ],
+    )
+    result = LegacySQLiteStructuredArtifactCompiler(
+        source_db_path=source_db,
+        output_root=tmp_path / "artifacts",
+        source_id="local_collins",
+        parser="collins",
+    ).compile(words=["run"], include_resources=True)
+
+    runtime_result = export_runtime_artifact(
+        source_dir=result.output_dir,
+        output_root=tmp_path / "runtime-artifacts",
+        resource_policy="referenced",
+    )
+
+    assert runtime_result.entry_count == 1
+    assert runtime_result.removed_html_rows == 1
+    assert runtime_result.stripped_coverage_rows == 1
+    assert runtime_result.stripped_supplement_rows == 1
+    assert runtime_result.resource_count == 2
+
+    manifest = json.loads(runtime_result.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["capabilities"] == ["entry", "assets"]
+    assert manifest["metadata"]["runtime_profile"] == "lean"
+    assert manifest["metadata"]["html_retained"] is False
+    assert manifest["metadata"]["coverage_retained"] is False
+    assert manifest["metadata"]["semantic_supplement"] is False
+
+    registry = DictionarySourceRegistry(tmp_path / "runtime-artifacts")
+    entry = await registry.lookup("local_collins", "run")
+    resource = await registry.lookup_resource("local_collins", "img/speaker.png")
+    audio_resource = await registry.lookup_resource("local_collins", "sound/run.mp3")
+
+    assert entry.found is True
+    assert entry.coverage is None
+    assert entry.entry is not None
+    assert "html_semantic_supplement" not in entry.entry.metadata
+    assert any(
+        asset.original_path == "img/speaker.png" for asset in entry.entry.assets
+    )
+    assert any(
+        asset.original_path == "sound/run.mp3" for asset in entry.entry.assets
+    )
+    assert resource.found is True
+    assert resource.content == b"png"
+    assert audio_resource.found is True
+    assert audio_resource.content == b"mp3"
+    with pytest.raises(DictionarySourceCapabilityError):
+        await registry.lookup_html("local_collins", "run")
+
+
 def _write_legacy_dictionary_db(
     path: Path,
     entries: list[tuple[str, str | bytes]] | None = None,
@@ -248,6 +327,10 @@ def _write_legacy_dictionary_db(
         "INSERT INTO resources (path, content) VALUES (?, ?)",
         ("\\img\\speaker.png", b"png"),
     )
+    conn.execute(
+        "INSERT INTO resources (path, content) VALUES (?, ?)",
+        ("sound/run.mp3", b"mp3"),
+    )
     conn.commit()
     conn.close()
 
@@ -273,6 +356,9 @@ def _collins_html() -> str:
             </li>
           </ul>
         </div>
+        <span class="collocation">run a test</span>
+        <img src="/dict/resource?path=img/speaker.png" alt="speaker">
+        <a href="/dict/resource?path=sound/run.mp3" title="pronunciation">audio</a>
         <a href="entry://running">running</a>
       </div>
     </body></html>

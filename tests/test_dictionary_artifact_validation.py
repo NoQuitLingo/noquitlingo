@@ -11,7 +11,11 @@ from lumoralingo_dictionary.benchmarking import (
     get_benchmark_corpus,
     summarize_samples,
 )
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from lumoralingo_dictionary.schemas.entry import (
+    DictionaryAssetRef,
+    DictionaryEntry,
+    DictionaryLink,
+)
 
 
 def test_html_coverage_report_flags_suspected_definition_loss():
@@ -91,6 +95,63 @@ def test_html_semantic_supplement_counts_as_structured_coverage():
     assert supplement["items"]["audio_links"][0]["attrs"]["href"].startswith(
         "sound://"
     )
+
+
+def test_html_coverage_counts_structured_assets_and_links():
+    html = """
+    <html><body>
+      <img src="img/diagram.png" alt="diagram">
+      <a href="sound://audio/run.mp3">audio</a>
+      <a href="entry://running">running</a>
+    </body></html>
+    """
+    entry = DictionaryEntry(
+        source_id="local_fixture",
+        word="run",
+        headword="run",
+        assets=[
+            DictionaryAssetRef(
+                type="image",
+                role="illustration",
+                original_path="img/diagram.png",
+                api_url="/api/dictionary/sources/local_fixture/assets/img/diagram.png",
+                media_type="image/png",
+                caption="diagram",
+            ),
+            DictionaryAssetRef(
+                type="audio",
+                role="pronunciation",
+                original_path="audio/run.mp3",
+                api_url="/api/dictionary/sources/local_fixture/assets/audio/run.mp3",
+                media_type="audio/mpeg",
+                caption="audio",
+            )
+        ],
+        links=[
+            DictionaryLink(
+                type="cross_reference",
+                label="running",
+                target="running",
+                href="entry://running",
+            )
+        ],
+    )
+
+    report = build_html_coverage_report(
+        source_id="local_fixture",
+        word="run",
+        html=html,
+        entry=entry,
+    )
+
+    by_name = {metric.name: metric for metric in report.metrics}
+    assert by_name["audio_links"].source_count == 1
+    assert by_name["audio_links"].entry_count == 1
+    assert by_name["image_assets"].source_count == 1
+    assert by_name["image_assets"].entry_count == 1
+    assert by_name["related_cross_reference_links"].source_count == 1
+    assert by_name["related_cross_reference_links"].entry_count == 1
+    assert report.passed is True
 
 
 def test_html_text_completeness_report_flags_extraction_loss():

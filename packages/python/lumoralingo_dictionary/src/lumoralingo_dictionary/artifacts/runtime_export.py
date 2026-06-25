@@ -1,0 +1,388 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import parse_qs, unquote, urlparse
+
+from lumoralingo_dictionary.artifacts.schema import initialize_artifact_schema
+from lumoralingo_dictionary.artifacts.serialization import dump_entry_payload_json
+from lumoralingo_dictionary.artifacts.validation import HTML_SEMANTIC_SUPPLEMENT_KEY
+from lumoralingo_dictionary.schemas.artifact import DictionaryArtifactManifest
+from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+
+
+RuntimeResourcePolicy = Literal["referenced", "all", "skip"]
+
+
+@dataclass(frozen=True)
+class RuntimeArtifactExportResult:
+    source_id: str
+    output_dir: Path
+    db_path: Path
+    manifest_path: Path
+    entry_count: int
+    payload_count: int
+    resource_count: int
+    referenced_resource_count: int
+    source_db_size_bytes: int
+    runtime_db_size_bytes: int
+    removed_html_rows: int
+    stripped_coverage_rows: int
+    stripped_supplement_rows: int
+    resource_policy: RuntimeResourcePolicy
+
+
+def export_runtime_artifact(
+    *,
+    source_dir: str | Path,
+    output_root: str | Path,
+    resource_policy: RuntimeResourcePolicy = "referenced",
+) -> RuntimeArtifactExportResult:
+    source_dir = Path(source_dir)
+    output_root = Path(output_root)
+    if resource_policy not in {"referenced", "all", "skip"}:
+        raise ValueError("resource_policy must be one of: referenced, all, skip")
+
+    manifest_path = source_dir / "manifest.json"
+    if not manifest_path.exists():
+        raise FileNotFoundError(manifest_path)
+    manifest = DictionaryArtifactManifest.model_validate_json(
+        manifest_path.read_text(encoding="utf-8")
+    )
+    source_db_path = source_dir / manifest.artifact_file
+    if not source_db_path.exists():
+        raise FileNotFoundError(source_db_path)
+
+    output_root.mkdir(parents=True, exist_ok=True)
+    output_dir = output_root / manifest.source_id
+    staging_dir = Path(
+        tempfile.mkdtemp(prefix=f".{manifest.source_id}.runtime.", dir=output_root)
+    )
+    target_db_path = staging_dir / "dictionary.db"
+
+    source_conn = sqlite3.connect(f"file:{source_db_path}?mode=ro", uri=True)
+    target_conn = sqlite3.connect(target_db_path)
+    referenced_resources: set[str] = set()
+    payload_count = 0
+    stripped_supplement_rows = 0
+    copied_resource_count = 0
+    try:
+        initialize_artifact_schema(target_conn)
+        target_conn.execute("PRAGMA journal_mode = DELETE")
+        target_conn.execute("PRAGMA synchronous = OFF")
+        _copy_rows(
+            source_conn,
+            target_conn,
+            table="entries",
+            columns=(
+                "id",
+                "word",
+                "word_lower",
+                "entry_key",
+                "redirect_to",
+                "source_record_hash",
+                "source_ref",
+            ),
+        )
+        _copy_rows(
+            source_conn,
+            target_conn,
+            table="lookup_keys",
+            columns=("key", "key_lower", "entry_id", "relation"),
+        )
+
+        for row in source_conn.execute(
+            """
+            SELECT entry_id, payload_json, schema_version, compiler_version,
+                   source_record_hash, created_at
+            FROM materialized_entries
+            ORDER BY entry_id
+            """
+        ):
+            (
+                entry_id,
+                payload_json,
+                schema_version,
+                compiler_version,
+                source_record_hash,
+                created_at,
+            ) = row
+            payload_data = _decode_payload_json(payload_json)
+            if _strip_audit_metadata(payload_data):
+                stripped_supplement_rows += 1
+            entry = DictionaryEntry.model_validate(payload_data)
+            payload = dump_entry_payload_json(entry)
+            if resource_policy == "referenced":
+                referenced_resources.update(_entry_resource_paths(payload_data))
+            target_conn.execute(
+                """
+                INSERT INTO materialized_entries
+                (entry_id, payload_json, payload_size_bytes, schema_version,
+                 compiler_version, source_record_hash, coverage_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    entry_id,
+                    payload,
+                    len(payload),
+                    schema_version,
+                    compiler_version,
+                    source_record_hash,
+                    None,
+                    created_at,
+                ),
+            )
+            payload_count += 1
+            if payload_count % 1000 == 0:
+                target_conn.commit()
+
+        if resource_policy == "all":
+            copied_resource_count = _copy_all_resources(source_conn, target_conn)
+        elif resource_policy == "referenced":
+            copied_resource_count = _copy_referenced_resources(
+                source_conn,
+                target_conn,
+                referenced_resources,
+            )
+
+        target_conn.commit()
+        runtime_manifest = _runtime_manifest(
+            manifest,
+            resource_policy=resource_policy,
+            copied_resource_count=copied_resource_count,
+            referenced_resource_count=len(referenced_resources),
+        )
+        runtime_manifest_path = staging_dir / "manifest.json"
+        runtime_manifest_path.write_text(
+            runtime_manifest.model_dump_json(indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        source_conn.close()
+        target_conn.close()
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
+    finally:
+        source_conn.close()
+        target_conn.close()
+
+    _publish(staging_dir, output_dir)
+    removed_html_rows = _table_count(source_db_path, "materialized_html_entries")
+    stripped_coverage_rows = _table_count(source_db_path, "materialized_entries")
+    return RuntimeArtifactExportResult(
+        source_id=manifest.source_id,
+        output_dir=output_dir,
+        db_path=output_dir / "dictionary.db",
+        manifest_path=output_dir / "manifest.json",
+        entry_count=_table_count(output_dir / "dictionary.db", "entries"),
+        payload_count=payload_count,
+        resource_count=copied_resource_count,
+        referenced_resource_count=len(referenced_resources),
+        source_db_size_bytes=source_db_path.stat().st_size,
+        runtime_db_size_bytes=(output_dir / "dictionary.db").stat().st_size,
+        removed_html_rows=removed_html_rows,
+        stripped_coverage_rows=stripped_coverage_rows,
+        stripped_supplement_rows=stripped_supplement_rows,
+        resource_policy=resource_policy,
+    )
+
+
+def _copy_rows(
+    source_conn: sqlite3.Connection,
+    target_conn: sqlite3.Connection,
+    *,
+    table: str,
+    columns: tuple[str, ...],
+) -> None:
+    column_sql = ", ".join(columns)
+    placeholders = ", ".join("?" for _ in columns)
+    insert_sql = f"INSERT INTO {table} ({column_sql}) VALUES ({placeholders})"
+    for row in source_conn.execute(f"SELECT {column_sql} FROM {table}"):
+        target_conn.execute(insert_sql, tuple(row))
+
+
+def _decode_payload_json(payload_json: bytes | str) -> dict[str, Any]:
+    raw = payload_json.decode("utf-8") if isinstance(payload_json, bytes) else payload_json
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("materialized entry payload must be a JSON object")
+    return data
+
+
+def _strip_audit_metadata(payload_data: dict[str, Any]) -> bool:
+    metadata = payload_data.get("metadata")
+    if not isinstance(metadata, dict):
+        return False
+    removed = metadata.pop(HTML_SEMANTIC_SUPPLEMENT_KEY, None) is not None
+    if not metadata:
+        payload_data.pop("metadata", None)
+    return removed
+
+
+def _entry_resource_paths(payload_data: dict[str, Any]) -> set[str]:
+    paths: set[str] = set()
+    for key, value in _walk_json(payload_data):
+        if not isinstance(value, str):
+            continue
+        if key == "original_path":
+            path = _resource_path_from_value(value)
+        elif key in {"api_url", "href"}:
+            path = _resource_path_from_url(value)
+        else:
+            path = None
+        if path:
+            paths.add(path)
+    return paths
+
+
+def _walk_json(value: Any) -> list[tuple[str, Any]]:
+    items: list[tuple[str, Any]] = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            items.append((str(key), item))
+            items.extend(_walk_json(item))
+    elif isinstance(value, list):
+        for item in value:
+            items.extend(_walk_json(item))
+    return items
+
+
+def _resource_path_from_url(value: str) -> str | None:
+    text = str(value or "").strip()
+    parsed = urlparse(text)
+    if parsed.path.endswith("/dict/resource"):
+        query_path = parse_qs(parsed.query).get("path")
+        if query_path:
+            return _resource_path_from_value(query_path[0])
+    marker = "/assets/"
+    if marker in parsed.path:
+        return _resource_path_from_value(parsed.path.split(marker, 1)[1])
+    if parsed.scheme == "sound":
+        return _resource_path_from_value(f"{parsed.netloc}{parsed.path}")
+    return None
+
+
+def _resource_path_from_value(value: str) -> str | None:
+    text = unquote(str(value or "")).strip().replace("\\", "/")
+    if text.startswith("sound://"):
+        parsed = urlparse(text)
+        text = f"{parsed.netloc}{parsed.path}"
+    if not text or text.startswith(("#", "data:", "http://", "https://")):
+        return None
+    parsed = urlparse(text)
+    if parsed.scheme and parsed.scheme != "file":
+        return None
+    path = parsed.path if parsed.scheme else text
+    path = path.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+    parts = [part for part in path.split("/") if part]
+    if not parts or any(part in {".", ".."} for part in parts):
+        return None
+    if parts[0].endswith(":"):
+        return None
+    return "/".join(parts)
+
+
+def _copy_all_resources(
+    source_conn: sqlite3.Connection,
+    target_conn: sqlite3.Connection,
+) -> int:
+    count = 0
+    for row in source_conn.execute(
+        "SELECT path, media_type, content, content_hash FROM resources ORDER BY path"
+    ):
+        _insert_resource(target_conn, row)
+        count += 1
+        if count % 1000 == 0:
+            target_conn.commit()
+    return count
+
+
+def _copy_referenced_resources(
+    source_conn: sqlite3.Connection,
+    target_conn: sqlite3.Connection,
+    paths: set[str],
+) -> int:
+    count = 0
+    for path in sorted(paths):
+        row = source_conn.execute(
+            """
+            SELECT path, media_type, content, content_hash
+            FROM resources
+            WHERE path = ?
+            LIMIT 1
+            """,
+            (path,),
+        ).fetchone()
+        if row is None:
+            continue
+        _insert_resource(target_conn, row)
+        count += 1
+    return count
+
+
+def _insert_resource(target_conn: sqlite3.Connection, row: sqlite3.Row | tuple) -> None:
+    target_conn.execute(
+        """
+        INSERT OR REPLACE INTO resources
+        (path, media_type, content, content_hash)
+        VALUES (?, ?, ?, ?)
+        """,
+        tuple(row),
+    )
+
+
+def _runtime_manifest(
+    manifest: DictionaryArtifactManifest,
+    *,
+    resource_policy: RuntimeResourcePolicy,
+    copied_resource_count: int,
+    referenced_resource_count: int,
+) -> DictionaryArtifactManifest:
+    metadata = dict(manifest.metadata)
+    metadata.update(
+        {
+            "runtime_profile": "lean",
+            "runtime_source_format": manifest.format,
+            "html_retained": False,
+            "coverage_retained": False,
+            "semantic_supplement": False,
+            "resource_policy": resource_policy,
+            "resource_count": copied_resource_count,
+            "referenced_resource_count": referenced_resource_count,
+        }
+    )
+    capabilities = [item for item in manifest.capabilities if item != "html"]
+    if "entry" not in capabilities:
+        capabilities.insert(0, "entry")
+    if copied_resource_count > 0 and "assets" not in capabilities:
+        capabilities.append("assets")
+    return manifest.model_copy(
+        update={
+            "artifact_file": "dictionary.db",
+            "capabilities": capabilities,
+            "metadata": metadata,
+        },
+        deep=True,
+    )
+
+
+def _table_count(db_path: Path, table: str) -> int:
+    with sqlite3.connect(db_path) as conn:
+        return int(conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
+
+
+def _publish(staging_dir: Path, output_dir: Path) -> None:
+    backup_dir = output_dir.with_name(f".{output_dir.name}.old")
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir)
+    if output_dir.exists():
+        os.replace(output_dir, backup_dir)
+    os.replace(staging_dir, output_dir)
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir)
