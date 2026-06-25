@@ -69,12 +69,336 @@ The benchmark reports:
 - local API route cold/hot/repeated timings
 - slow-word rankings
 - query concurrency snapshots for inflight/cache behavior
+- p50/p95/p99/max latency summaries
+
+### Compiled Artifact Benchmark
+
+Use this after creating normalized dictionary artifacts under `DICTIONARY_ARTIFACTS_DIR`.
+
+```bash
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir dictionary-artifacts --output-json tmp/dictionary-artifact-benchmark.json
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir dictionary-artifacts --output-json tmp/dictionary-artifact-benchmark.json --fail-on-corpus-diversity
+```
+
+The artifact benchmark reports:
+
+- per-source p50/p95/p99/max lookup latency
+- payload size and largest payload words
+- artifact size
+- found/miss counts
+- slowest words
+- same-word concurrency
+- multi-word concurrency
+- corpus diversity coverage and missing benchmark categories
+
+### Dictionary-Service HTTP Benchmark
+
+Use this against a running standalone dictionary service or public-service candidate:
+
+```bash
+uv run python scripts/benchmark_dictionary_service_api.py --base-url http://127.0.0.1:8011 --source all --repeat 3 --concurrency 32 --output-json tmp/dictionary-service-api-benchmark.json
+uv run python scripts/benchmark_dictionary_service_api.py --base-url http://127.0.0.1:8011 --source all --repeat 3 --concurrency 32 --output-json tmp/dictionary-service-api-benchmark.json --fail-on-corpus-diversity
+```
+
+The HTTP benchmark calls the source-registry API directly:
+
+- `GET /api/dictionary/sources`
+- `GET /api/dictionary/sources/{source_id}/lookup/{word}`
+
+It keeps source lookups separate and reports p50/p95/p99/max latency, payload size, found/miss counts, HTTP status counts, error count/rate, slowest words, largest payload words, same-word concurrency, multi-word concurrency per source, and corpus diversity coverage. This is the public-service-facing benchmark; the compiled artifact benchmark is the in-process runtime baseline.
+
+### Compiled Payload Size Audit
+
+Use this when benchmark reports show large payload words or before reviewing a
+public release candidate:
+
+```bash
+uv run python scripts/audit_dictionary_payloads.py --artifact-dir dictionary-artifacts/public-free --source all --word take --word run --word set --word work --top 10 --warn-payload-bytes 65536 --max-payload-bytes 262144 --fail-on-max-payload-size --output-json tmp/public-free-payload-audit.json
+```
+
+The audit reads `materialized_entries.payload_json` directly from the read-only
+artifact and reports:
+
+- materialized entry count, average payload size, max payload size, largest word
+- count of entries over the warning threshold
+- count of entries over the optional hard threshold
+- top largest payloads per source
+- top-level field size contribution per audited word
+- likely duplicated top-level fields such as `definitions`, `examples`, and `related_terms` when the same values also exist inside `senses`
+
+Treat this as a payload-policy review tool, not a runtime hot-path dependency.
+For the current full public artifact baseline generated with
+`compiler_version=wiktextract.v2`, `free_ecdict` has max payload 27,970 bytes
+and no entries over 64 KB. `free_wiktextract_en` has max payload 126,744 bytes,
+47 entries over 64 KB, and no entries over the reviewed 256 KB hard threshold
+used in the audit command above. The previous pre-v2 Wiktextract baseline had
+max payload 226,663 bytes and 247 entries over 64 KB, so rebuilds must keep the
+v2 compact payload policy active.
+
+### Compiled Artifact Validation
+
+Use this to inspect coverage metadata stored in materialized artifact entries.
+
+```bash
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir dictionary-artifacts --output-json tmp/dictionary-artifact-validation.json --fail-on-coverage
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir dictionary-artifacts --output-json tmp/dictionary-artifact-validation.json --fail-on-coverage --fail-on-completeness
+```
+
+Compiler implementations must also use shared coverage helpers from `lumoralingo_dictionary.artifacts.validation` so HTML/JSON source counts can be compared against structured `entry` output.
+
+Compiler implementations should write materialized entries through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so deployment artifacts do not store empty default containers for every entry.
+
+`--fail-on-coverage` fails when a stored coverage metric is below its threshold. `--fail-on-completeness` fails release-policy checks such as a public/free source missing `entry` capability, a hit without a materialized `entry`, a hit without coverage metadata, or an HTML-only coverage exclusion without an explicit reason.
+
+For local/custom HTML-capable artifacts, coverage metadata also includes
+`metadata.html_text_completeness`. It records source/extracted HTML lengths,
+normalized text lengths, text hashes, `retained_text_ratio`, the threshold, and
+whether the entry is suspiciously empty. `--fail-on-completeness` fails when an
+HTML hit lacks this metadata or when the retained text ratio falls below the
+configured threshold. This is the first automated guard for comparing extracted
+artifact HTML against the compiler's source HTML.
+
+### ECDICT Compiler
+
+Compile the free ECDICT Stardict SQLite source into the normalized artifact schema:
+
+```bash
+uv run python scripts/compile_ecdict_artifact.py --source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --output-root dictionary-artifacts --source-id free_ecdict
+```
+
+For smoke validation without generating the full artifact, compile a representative subset under ignored `tmp/`:
+
+```bash
+uv run python scripts/compile_ecdict_artifact.py --source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --output-root tmp/ecdict-artifacts --source-id free_ecdict --word hello --word run --word go --word get --word make --word take --word set --word work --word beautiful --word quickly --word light --word point --word spring --word mother-in-law --word "give up"
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/ecdict-artifacts --source free_ecdict --output-json tmp/ecdict-artifact-validation.json --fail-on-coverage
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/ecdict-artifacts --source free_ecdict --output-json tmp/ecdict-artifact-benchmark.json
+```
+
+### Wiktextract Compiler
+
+Compile the free Wiktextract JSONL source into the normalized artifact schema:
+
+```bash
+uv run python scripts/compile_wiktextract_artifact.py --jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --output-root dictionary-artifacts --source-id free_wiktextract_en
+```
+
+For smoke validation without generating the full artifact, compile a representative subset under ignored `tmp/`:
+
+```bash
+uv run python scripts/compile_wiktextract_artifact.py --jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --output-root tmp/wiktextract-artifacts --source-id free_wiktextract_en --word dictionary --word run --word go --word beautiful --word quickly --word spring --word mother-in-law --word "give up" --progress-every 50000 --report-json tmp/wiktextract-compile-sample.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/wiktextract-artifacts --source free_wiktextract_en --word dictionary --word run --word go --word beautiful --word quickly --word spring --word mother-in-law --word "give up" --word nonexistentwordzz --output-json tmp/wiktextract-artifact-validation.json --fail-on-coverage
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/wiktextract-artifacts --source free_wiktextract_en --word dictionary --word run --word go --word beautiful --word quickly --word spring --word mother-in-law --word "give up" --word nonexistentwordzz --output-json tmp/wiktextract-artifact-benchmark.json --repeat 3 --concurrency 8
+```
+
+Wiktextract coverage compares normalized, deduplicated values that the compiler
+is expected to materialize. The report still records total raw translations,
+selected raw translations, selected deduplicated translations, and unselected
+raw translations so language filtering is explicit instead of silently hiding
+source data.
+
+`wiktextract.v2` uses a compact sense-first public payload policy:
+
+- sense `definitions`, `examples`, and sense-level `related_terms` remain on
+  each sense and are counted by coverage;
+- top-level `definitions` and `examples` are not duplicated when the same
+  values are already carried by senses;
+- sense-level related terms are not copied to top-level `related_terms`;
+- record-level related terms are omitted from the top level when the same term
+  and relation already appear on a sense;
+- Wiktextract `categories` are counted in coverage/metadata but are not
+  materialized as public `tags`, because category strings can dominate payload
+  size on large common words;
+- Wiktextract `tags`, `topics`, and qualifiers remain public labels/tags.
+
+Use `scripts/audit_dictionary_payloads.py` after every full Wiktextract rebuild
+to confirm duplicate top-level fields are gone and to identify any remaining
+large-payload words.
+
+### Public Free Artifact Build
+
+Use this to build the redistributable public-service artifact root after source-specific compiler smoke tests pass:
+
+```bash
+uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --fail-on-coverage
+uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --fail-on-coverage --fail-on-validation-completeness --fail-on-benchmark-corpus-diversity
+```
+
+For a fast smoke run:
+
+```bash
+uv run python scripts/build_public_dictionary_artifacts.py --output-root tmp/public-free-artifacts --ecdict-source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --ecdict-limit 100 --wiktextract-limit-entries 8 --use-artifact-sample-words --benchmark-repeat 1 --benchmark-concurrency 2 --report-json tmp/public-dictionary-artifacts-report.json --validation-json tmp/public-dictionary-artifact-validation.json --benchmark-json tmp/public-dictionary-artifact-benchmark.json --fail-on-coverage
+```
+
+The public build script writes a curated `registry.json`, validation report, benchmark report, build report, and deployment manifest. By default the deployment manifest is written to `<output-root>/deployment-manifest.json`; pass `--deployment-manifest-json <path>` to write it elsewhere for release packaging.
+
+The deployment manifest records the public service contract, selected sources, validation/benchmark report paths, per-source public checks, and every deployable file with `size_bytes` and `sha256`. Treat it as the release-review checklist before publishing a public free artifact root.
+
+The public build fails checks if a selected artifact is not `kind=free`, lacks `entry`, advertises `html`, has a non-redistributable license, includes unexpected files, or contains raw-source suffixes such as `.jsonl`, `.mdx`, `.mdd`, `.html`, or `.htm`.
+
+Run the independent release audit after a candidate build and before publishing
+or uploading the artifact root:
+
+```bash
+uv run python scripts/audit_public_dictionary_release.py --artifact-root dictionary-artifacts/public-free --output-json tmp/public-dictionary-release-audit.json
+```
+
+The audit reloads `deployment-manifest.json`, recomputes deployable file
+`size_bytes` and `sha256`, checks the artifact tree for raw source files,
+revalidates the public contract, reloads validation and benchmark reports, and
+fails if coverage/completeness or benchmark corpus diversity did not pass. It is
+intended to catch manual file changes or packaging mistakes after the build
+script has already completed.
+
+Current full v2 release-candidate evidence:
+
+- build report: `tmp/public-free-v2-release-report.json`
+- validation report: `tmp/public-free-v2-release-validation.json`
+- artifact benchmark report: `tmp/public-free-v2-release-benchmark.json`
+- release audit report: `tmp/public-free-v2-release-audit.json`
+- payload audit report: `tmp/public-free-v2-payload-audit.json`
+- HTTP benchmark report: `tmp/dictionary-service-api-public-free-v2-full.json`
+
+The v2 release-candidate build reused `free_ecdict` and rebuilt
+`free_wiktextract_en` to `compiler_version=wiktextract.v2`. It produced
+3,402,564 ECDICT entries and 1,371,067 Wiktextract entries; validation coverage,
+validation completeness, benchmark corpus diversity, and independent release
+audit all passed.
+
+Run a preflight before a long full build when validating source paths, free disk, and existing reusable artifacts:
+
+```bash
+uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "C:\content\eudict璇嶅簱\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict璇嶅簱\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --preflight-only --min-free-disk-bytes 10737418240 --report-json tmp/public-dictionary-artifacts-preflight.json
+```
+
+Use `--reuse-existing` when restarting an interrupted build. A source is reused
+only when the existing manifest's `source_hash` matches the current input file
+fingerprint, both `manifest.json` and `dictionary.db` exist, and the manifest's
+compiler/parser versions match the public build's expected versions. The build
+report marks reused sources with `reused_existing=true`; stale compiler versions
+appear under `existing_artifact_reuse_blockers` and are rebuilt instead of
+published.
+
+Release-candidate builds should enable the strict gates:
+
+```bash
+uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "C:\content\eudict璇嶅簱\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict璇嶅簱\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --reuse-existing --release-candidate --min-free-disk-bytes 10737418240 --fail-on-coverage --fail-on-validation-completeness --fail-on-benchmark-corpus-diversity --report-json tmp/public-dictionary-artifacts-release-report.json --validation-json tmp/public-dictionary-artifact-release-validation.json --benchmark-json tmp/public-dictionary-artifact-release-benchmark.json
+```
+
+Then run the release audit against the built artifact root:
+
+```bash
+uv run python scripts/audit_public_dictionary_release.py --artifact-root dictionary-artifacts/public-free --output-json tmp/public-dictionary-release-audit.json
+```
+
+`--release-candidate` rejects limited compiles, explicit `--word` filters, artifact-sampled benchmark words, skipped validation/benchmark, missing failure gates, missing source inputs, and free-disk failures before starting expensive compilation. If it fails, the build report still contains the full `preflight` section and no public registry is written.
+
+`--use-artifact-sample-words` is for limited smoke builds. It samples validation/benchmark words from the compiled artifacts after the limited compile finishes, which avoids scanning the 23.6 GB Wiktextract JSONL just to find a fixed smoke word. Full public benchmarks should use the default diverse corpus or an explicit reviewed `--word` list.
+
+Use `--fail-on-benchmark-corpus-diversity` for release-candidate public builds. Keep it off for very small `--use-artifact-sample-words` smoke runs, where the benchmark report should still show `corpus_diversity_failed=true`.
+
+### Local MDX/MDD HTML Compiler
+
+Discover local MDX/MDD sources and generate a dry-run import plan before compiling large dictionaries:
+
+```bash
+uv run python scripts/plan_dictionary_imports.py --root "C:\content\eudict词库" --root resources\dictionaries --output-json tmp/dictionary-import-plan.json
+uv run python scripts/plan_dictionary_imports.py --root "C:\content\eudict词库" --root resources\dictionaries --output-json tmp/dictionary-import-plan.json --fail-on-issues
+```
+
+The import plan report includes:
+
+- `root_statuses`: resolved root path, existence, directory status, and discovered source count.
+- `summary`: source count, MDX/MDD/sidecar byte totals, multiple-MDD count, and no-MDD count.
+- `validation`: blocking `issues`, non-blocking `warnings`, and warning counts.
+
+Use `--fail-on-issues` in automation before starting a large import. Missing
+roots, non-directory roots, no discovered sources, duplicate source IDs, or
+missing MDX files are blocking issues. `no_mdd_resources` and
+`multiple_mdd_resources` are warnings because some dictionaries are valid
+without MDD resources and some intentionally split resources across multiple
+MDD files.
+
+Compile a local MDX/MDD dictionary into an HTML-capable local artifact:
+
+```bash
+uv run --extra dictionary python scripts/compile_mdx_html_artifact.py --mdx "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx" --output-root dictionary-artifacts --source-id local_collins_html --display-name "Local Collins HTML"
+```
+
+Compile one source from a generated import plan:
+
+```bash
+uv run --extra dictionary python scripts/compile_mdx_html_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-html-plan-artifacts --word run --word work --skip-resources --report-json tmp/mdx-html-plan-compile-sample.json
+```
+
+Batch compile selected sources from a generated import plan and write a curated `registry.json`:
+
+```bash
+uv run --extra dictionary python scripts/compile_dictionary_import_plan.py --plan-json tmp/dictionary-import-plan.json --source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-html-batch-artifacts --word run --word work --resource-policy skip --write-registry --report-json tmp/mdx-html-batch-compile-report.json
+```
+
+Resource policies:
+
+- `skip`: import no MDD or sidecar resources; safest default for smoke runs.
+- `sidecar`: import CSS/JS/images/fonts in the dictionary folder, but skip MDD.
+- `mdd-under-limit`: import sidecars plus MDD only when planned MDD bytes are under `--max-mdd-bytes`.
+- `all`: import every planned sidecar and MDD resource.
+
+Use `--merge-registry` with `--write-registry` when adding local sources to an
+artifact root that already has a `registry.json`; otherwise the script writes a
+registry containing only the sources compiled by the current run.
+
+For local/self-hosted dictionary-service imports, enable the API explicitly:
+
+```env
+DICTIONARY_LOCAL_IMPORT_ENABLED=true
+DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS=C:\content\eudict璇嶅簱,resources\dictionaries
+```
+
+Then call:
+
+```bash
+curl -X POST http://127.0.0.1:8011/api/dictionary/local-imports/plan -H "content-type: application/json" -d "{}"
+curl -X POST http://127.0.0.1:8011/api/dictionary/local-imports/jobs -H "content-type: application/json" -d "{\"source_ids\":[\"local_collinscobuildoverhaul_v_2_30_797ca383\"],\"words\":[\"run\",\"work\"],\"resource_policy\":\"skip\"}"
+curl -X POST http://127.0.0.1:8011/api/dictionary/local-imports/jobs/<job_id>/cancel
+curl -X POST http://127.0.0.1:8011/api/dictionary/local-imports/jobs/<job_id>/retry
+```
+
+The API writes per-job `plan.json` and `compile-report.json` under
+`DICTIONARY_LOCAL_IMPORT_WORK_DIR`, merges completed sources into the artifact
+registry, writes a persisted `job.json`, and reloads the service source
+registry. Completed job status can be recovered after a service restart. If the
+service restarts while a job is `queued`, `running`, or `cancelling`, the
+recovered job is marked `failed` with an interrupted error. Cancellation is best
+effort: queued jobs are cancelled immediately, while running jobs stop at the
+next compiler progress checkpoint. Retrying a terminal job creates a new job and
+records the original job in `retry_of_job_id`. The API is intentionally disabled
+for public/free deployments.
+
+For smoke validation without importing a full dictionary or large MDD resources:
+
+```bash
+uv run --extra dictionary python scripts/compile_mdx_html_artifact.py --mdx "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx" --output-root tmp/mdx-html-artifacts --source-id local_collins_html --display-name "Local Collins HTML" --word run --word work --skip-resources --report-json tmp/mdx-html-compile-sample.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/mdx-html-artifacts --source local_collins_html --word run --word work --word nonexistentwordzz --output-json tmp/mdx-html-artifact-validation.json --fail-on-coverage
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/mdx-html-artifacts --source local_collins_html --word run --word work --word nonexistentwordzz --output-json tmp/mdx-html-artifact-benchmark.json --repeat 3 --concurrency 3
+```
+
+The generic MDX compiler emits `html` capability only. It stores local HTML in `materialized_html_entries` and optional MDD resources in the artifact `resources` table. It does not claim a structured `entry` payload until a source-specific parser exists, so HTML coverage reports use explicit exclusions for structured fields while still making the HTML-only limitation visible.
+
+The generic MDX compiler also records HTML text completeness metadata for every
+materialized HTML entry. For the generic path the stored HTML should match the
+decoded source HTML, so `retained_text_ratio` should normally be `1.0`; a lower
+ratio or `suspicious_empty_entry=true` means the import pipeline probably lost
+content before runtime lookup.
+
+Runtime HTML lookup and artifact-backed assets are local/custom only. Tests must cover both sides of the boundary: `kind=local|custom` plus `html` capability can use `/api/dictionary/sources/{source_id}/html/{word}` and `/api/dictionary/sources/{source_id}/assets/{resource_path}`, while `kind=free` must return 404 for those routes even if the manifest mistakenly advertises `html`. Resource path tests should include hit, miss, and rejected traversal/drive-style paths.
 
 ### Benchmark Corpus Rules
 
 - parser benchmark uses fixture-backed words only
-- query and API benchmarks use the broader batch word corpus
+- query, API, and artifact benchmarks use the broader batch word corpus
 - local query and API layers require dictionary SQLite files under `resources/dictionaries`
+- benchmark corpus must include simple words, high-frequency complex verbs, adjective/adverb cases, multi-sense nouns, misses, case variants, and phrase/hyphenated words where supported
+- artifact and HTTP benchmark reports include `corpus_diversity`; use the `--fail-on-corpus-diversity` flag for release-candidate runs so narrow word lists cannot silently become the benchmark baseline
 
 ### Interpreting Results
 

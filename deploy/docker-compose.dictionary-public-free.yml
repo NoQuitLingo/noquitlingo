@@ -1,0 +1,55 @@
+services:
+  dictionary-service:
+    image: "${DICTIONARY_SERVICE_IMAGE:-deploy-dictionary-service}:${DICTIONARY_SERVICE_TAG:-latest}"
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        INSTALL_CONTENT_OCR_LOCAL_CPU: "false"
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      PYTHONUNBUFFERED: "1"
+      DICTIONARY_SERVICE_PROFILE: "public-free"
+      DICTIONARY_BASE_DIR: "/app/empty-dictionaries"
+      DICTIONARY_ARTIFACTS_DIR: "/app/dictionary-artifacts/public-free"
+      DICTIONARY_PUBLIC_SOURCE_IDS: "${DICTIONARY_PUBLIC_SOURCE_IDS:-free_ecdict,free_wiktextract_en}"
+      DICTIONARY_SERVICE_API_KEY: "${DICTIONARY_SERVICE_API_KEY:-}"
+      DICTIONARY_QUERY_TIMEOUT_SECONDS: "${DICTIONARY_QUERY_TIMEOUT_SECONDS:-10.0}"
+      DICTIONARY_CACHE_MAX_SIZE: "${DICTIONARY_CACHE_MAX_SIZE:-5000}"
+      DICTIONARY_SOURCE_CONCURRENCY_LIMIT: "${DICTIONARY_SOURCE_CONCURRENCY_LIMIT:-64}"
+      DICTIONARY_SOURCE_CONCURRENCY_LIMITS: "${DICTIONARY_SOURCE_CONCURRENCY_LIMITS:-free_ecdict=96,free_wiktextract_en=32}"
+      DICTIONARY_WARMUP_WORDS: "${DICTIONARY_WARMUP_WORDS:-hello,run,go,get,make,take,set,work,light,point,spring}"
+      DICTIONARY_WARMUP_SOURCE_IDS: "${DICTIONARY_WARMUP_SOURCE_IDS:-free_ecdict,free_wiktextract_en}"
+      DICTIONARY_WARMUP_CONCURRENCY: "${DICTIONARY_WARMUP_CONCURRENCY:-8}"
+      DICTIONARY_RATE_LIMIT_ENABLED: "${DICTIONARY_RATE_LIMIT_ENABLED:-true}"
+      DICTIONARY_RATE_LIMIT_REQUESTS_PER_MINUTE: "${DICTIONARY_RATE_LIMIT_REQUESTS_PER_MINUTE:-1200}"
+      DICTIONARY_RATE_LIMIT_WINDOW_SECONDS: "${DICTIONARY_RATE_LIMIT_WINDOW_SECONDS:-60.0}"
+      DICTIONARY_RATE_LIMIT_TRUST_PROXY_HEADERS: "${DICTIONARY_RATE_LIMIT_TRUST_PROXY_HEADERS:-false}"
+      DICTIONARY_RATE_LIMIT_EXCLUDED_PATHS: "${DICTIONARY_RATE_LIMIT_EXCLUDED_PATHS:-/livez,/readyz,/healthz}"
+      DICTIONARY_LOCAL_IMPORT_ENABLED: "false"
+      DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS: ""
+    volumes:
+      - type: bind
+        source: "${PUBLIC_DICTIONARY_ARTIFACTS_HOST_DIR:-../dictionary-artifacts/public-free}"
+        target: /app/dictionary-artifacts/public-free
+        read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "${DICTIONARY_PUBLIC_SERVICE_BIND:-127.0.0.1}:${DICTIONARY_PUBLIC_SERVICE_PORT:-8011}:8011"
+    command:
+      - sh
+      - -c
+      - uvicorn dictionary_service.main:app --app-dir apps/services/dictionary-service --host 0.0.0.0 --port 8011 --no-access-log
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8011/readyz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped

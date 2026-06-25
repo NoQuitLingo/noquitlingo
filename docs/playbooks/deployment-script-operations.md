@@ -30,6 +30,7 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 - Production compose now runs `app` and `dictionary-service` as sibling services. `app` should use `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_BASE_URL=http://dictionary-service:8011`, and `DICTIONARY_SERVICE_MANAGED=false`.
 - `dictionary-service` mounts `../resources:/app/resources:ro` just like `app`, but remains internal-only behind nginx.
 - `dictionary-service` container health should probe `http://localhost:8011/readyz`; keep `healthz` only as compatibility alias, not as the primary readiness target.
+- Public free dictionary deployments use `deploy/docker-compose.dictionary-public-free.yml` instead of the full app stack. That template runs only `dictionary-service`, mounts the audited public artifact root read-only, does not mount `../resources`, disables local import, and binds to loopback by default for a fronting proxy or gateway.
 
 ## Environment-Sourced DB Config
 

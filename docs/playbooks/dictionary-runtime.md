@@ -17,6 +17,7 @@ This project supports multiple MDX dictionaries and two structured dictionary AP
 ## Source Of Truth
 
 - Raw dictionary files live under `resources/dictionaries/` and are scanned recursively at startup.
+- Compiled dictionary artifacts live under `DICTIONARY_ARTIFACTS_DIR` and are loaded through source manifests plus read-only SQLite artifacts.
 - Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
 - The shared package is installed as `lumoralingo-dictionary` and imported in code as `lumoralingo_dictionary`.
 
@@ -33,11 +34,21 @@ This project supports multiple MDX dictionaries and two structured dictionary AP
 - Use `dictionary_query_service.lookup_collins` and `dictionary_query_service.lookup_ldoce`.
 - Do not reintroduce the old HTML aggregation lookup path.
 
+### Compiled source registry
+
+- Source-registry lookups must go through `app/services/dictionary/source_registry_service.py`.
+- Artifact manifest, entry payload schemas, registry loading, and read-only artifact lookup belong in `packages/python/lumoralingo_dictionary/artifacts/`.
+- Runtime artifact lookup reads precomputed `materialized_entries.payload_json`; it must not parse raw HTML or raw JSON on the request hot path.
+- Compilers should write `payload_json` through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so empty default lists/dicts/null fields are pruned before storage. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
+- Wiktextract public artifacts use a sense-first compact payload policy starting with `compiler_version=wiktextract.v2`: sense definitions/examples remain nested on `senses`, duplicate top-level definitions/examples are omitted, sense-level related terms are not copied to top level, record-level related terms that already appear on a sense are omitted from top level, and raw Wiktextract categories are counted in coverage/metadata instead of materialized as public tags.
+- The standalone dictionary-service source lookup endpoint uses `DictionarySourceRegistry.lookup_response_json_bytes` for artifact-backed entry lookups, so public-service hot-path responses reuse precomputed `payload_json` bytes instead of parsing and rebuilding the `entry` model per request.
+- Local/custom HTML-capable artifacts store raw local HTML in `materialized_html_entries` and are read through `DictionaryArtifactReader.lookup_html`; this is a local capability, not the public free-service API contract.
+- Public/free sources expose structured `entry` capability only. HTML capability is local/custom compatibility and must not become the public service contract.
+
 ### Compatibility route
 
-- `POST /api/dictionary/lookup` is a thin compatibility adapter for existing frontend callers.
-- It must compose structured lookups from `dictionary_query_service`.
-- It must not regain dictionary scanning, caching, or manager-owned parsing logic.
+- `POST /api/dictionary/lookup` is not exposed in the current runtime.
+- Do not reintroduce the old HTML aggregation lookup path without an explicit migration plan and tests that preserve split per-source lookup behavior.
 
 ## Asset Serving Contract
 
@@ -74,11 +85,46 @@ The deployable service lives under `apps/services/dictionary-service/`.
 
 - `GET /api/dictionary/collins/{word}`
 - `GET /api/dictionary/ldoce/{word}`
+- `GET /api/dictionary/sources`
+- `GET /api/dictionary/sources/{source_id}`
+- `GET /api/dictionary/sources/{source_id}/lookup/{word}`
+- `GET /api/dictionary/sources/{source_id}/html/{word}` for local/custom sources with `html` capability only
+- `GET /api/dictionary/sources/{source_id}/assets/{resource_path}` for local/custom sources with `html` capability only
+- `POST /api/dictionary/local-imports/plan` for enabled local/self-hosted services only
+- `POST /api/dictionary/local-imports/jobs` for enabled local/self-hosted services only
+- `GET /api/dictionary/local-imports/jobs`
+- `GET /api/dictionary/local-imports/jobs/{job_id}`
+- `POST /api/dictionary/local-imports/jobs/{job_id}/cancel`
+- `POST /api/dictionary/local-imports/jobs/{job_id}/retry`
 
 Supported options:
 
-- optional `include_raw_html`
 - optional `X-Dictionary-Service-Key`
+- optional runtime profile via `DICTIONARY_SERVICE_PROFILE=default|public-free`
+- optional in-process rate limiting via `DICTIONARY_RATE_LIMIT_ENABLED=true`
+- optional per-source artifact concurrency limits via `DICTIONARY_SOURCE_CONCURRENCY_LIMIT` and `DICTIONARY_SOURCE_CONCURRENCY_LIMITS`
+- optional startup hot-word cache warmup via `DICTIONARY_WARMUP_WORDS`
+- optional local import API via `DICTIONARY_LOCAL_IMPORT_ENABLED=true`
+
+HTML lookup and artifact-backed asset lookup are deliberately not public/free source capabilities. A source must have `kind=local` or `kind=custom` and include `html` in its manifest capabilities before `/html/{word}` or `/assets/{resource_path}` can return content. Public/free sources must return 404 for these endpoints even if a malformed manifest advertises `html`.
+
+Artifact-backed asset paths are relative POSIX-style paths stored in the artifact `resources` table. Runtime rejects empty paths, traversal segments, Windows drive-style paths, and NUL bytes before querying the read-only artifact.
+
+Local import endpoints are disabled by default and should stay disabled in public
+free-service deployments. When enabled for local/self-hosted use,
+`DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS` is the scan allowlist; explicit request
+roots must stay under one of those configured roots. Import jobs run in-process,
+write per-job `plan.json` and `compile-report.json` under
+`DICTIONARY_LOCAL_IMPORT_WORK_DIR`, merge successful sources into
+`registry.json`, and reload the artifact source registry after completion.
+Each job also writes `job.json` under its work directory, so completed job
+status can be listed after a service restart. Jobs that were still `queued`,
+`running`, or `cancelling` when the process stopped are recovered as `failed`
+with an interrupted error. Job cancellation is best effort: queued jobs are
+cancelled immediately, while running jobs stop at the next compiler progress
+checkpoint. Retrying a terminal job creates a new job with `retry_of_job_id`
+pointing at the original request. Multi-process import workers are still a
+later-phase production feature.
 
 ## Environment And Runtime Profiles
 
@@ -89,6 +135,7 @@ Default backend-local development contract:
 - `DICTIONARY_QUERY_MODE=remote`
 - `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011`
 - `DICTIONARY_SERVICE_MANAGED=true`
+- `DICTIONARY_ARTIFACTS_DIR=dictionary-artifacts` for compiled source-registry artifacts
 
 The backend auto-starts the dictionary service only for loopback targets.
 
@@ -105,6 +152,25 @@ The backend auto-starts the dictionary service only for loopback targets.
 - Production app containers must keep `DICTIONARY_SERVICE_MANAGED=false`.
 - Production app containers talk to the dictionary service over internal networking.
 - Production health checks should use `/readyz` as the primary probe.
+- Public free deployments should set `DICTIONARY_SERVICE_PROFILE=public-free`,
+  `DICTIONARY_ARTIFACTS_DIR` to the audited public artifact root, and
+  `DICTIONARY_PUBLIC_SOURCE_IDS` to the expected comma-separated free sources.
+  In this profile `/readyz` validates source-registry readiness instead of the
+  legacy Collins/LDOCE compatibility backend. It requires every configured
+  public source to be `ready`, `kind=free`, `entry` capable, not `html` capable,
+  and redistributable; it also reports `not_ready` if local import is enabled.
+- `deploy/docker-compose.dictionary-public-free.yml` is the standalone
+  public-free dictionary-service template. Use it only with an artifact root
+  that has passed `scripts/audit_public_dictionary_release.py`. The template
+  mounts that root read-only, sets `DICTIONARY_BASE_DIR=/app/empty-dictionaries`,
+  disables local import, does not mount `resources/dictionaries`, probes
+  `/readyz`, and binds to `127.0.0.1` by default so public ingress can sit in
+  front of the service.
+- Public dictionary-service deployments should enable `DICTIONARY_RATE_LIMIT_ENABLED=true` with reviewed `DICTIONARY_RATE_LIMIT_REQUESTS_PER_MINUTE` and `DICTIONARY_RATE_LIMIT_WINDOW_SECONDS` values. `/livez`, `/readyz`, and `/healthz` are excluded by default through `DICTIONARY_RATE_LIMIT_EXCLUDED_PATHS`.
+- `DICTIONARY_RATE_LIMIT_TRUST_PROXY_HEADERS=true` should be used only behind a trusted proxy that overwrites `X-Forwarded-For`/`X-Real-IP`; otherwise clients can spoof their rate-limit identity.
+- The built-in limiter is in-process and per-instance. Multi-instance public deployments still need edge or gateway rate limiting for a global abuse-control boundary.
+- `DICTIONARY_SOURCE_CONCURRENCY_LIMIT` caps concurrent uncached artifact operations independently per source. `DICTIONARY_SOURCE_CONCURRENCY_LIMITS` accepts comma-separated `source_id=limit` overrides, such as `free_ecdict=64,free_wiktextract_en=32`. This is a runtime pressure-control mechanism, not an abuse-control boundary.
+- `DICTIONARY_WARMUP_WORDS` preloads artifact response bytes into the in-process cache at startup. `DICTIONARY_WARMUP_SOURCE_IDS` can narrow warmup to reviewed public sources, and `DICTIONARY_WARMUP_CONCURRENCY` limits warmup fan-out. Warmup runs per source and keeps the split-source lookup model.
 
 ## Parser Contracts
 
