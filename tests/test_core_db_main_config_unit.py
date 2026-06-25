@@ -135,7 +135,7 @@ def test_content_index_settings_defaults():
     settings = Settings()
 
     assert settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED is True
-    assert settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS == 300
+    assert settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS == 60 * 60
     assert settings.CONTENT_INDEX_STARTUP_DELAY_SECONDS == 3
 
 

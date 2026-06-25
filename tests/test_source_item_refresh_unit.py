@@ -224,6 +224,119 @@ async def test_refresh_reading_source_items_scans_user_library_folders(
 
 
 @pytest.mark.asyncio
+async def test_refresh_reading_source_items_reuses_checksum_when_file_stat_unchanged(
+    db_session,
+    monkeypatch,
+    tmp_path,
+):
+    library = tmp_path / "content" / "library"
+    local_books = library / "books"
+    book_path = local_books / "local-book.epub"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"epub-content")
+    paths = SimpleNamespace(
+        library=library,
+        local_books=local_books,
+        downloaded_reading=tmp_path / "content" / "downloads" / "reading",
+        converted_epub_cache=tmp_path / "content" / "cache" / "converted-epub",
+    )
+    monkeypatch.setattr(source_item_refresh, "content_paths", paths)
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={},
+        builtin_local_provider="builtin_local",
+    )
+    assert changed == 1
+
+    result = await db_session.execute(select(SourceItem))
+    existing = result.scalar_one()
+    assert existing.checksum == "sha256:" + hashlib.sha256(b"epub-content").hexdigest()
+    assert isinstance(existing.detail_json.get("source_mtime_ns"), int)
+
+    def fail_checksum(_path):
+        raise AssertionError("unchanged files should reuse the stored checksum")
+
+    monkeypatch.setattr(source_item_refresh, "_path_checksum", fail_checksum)
+
+    changed, active_item_ids = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={existing.item_id: existing},
+        builtin_local_provider="builtin_local",
+    )
+
+    assert changed == 0
+    assert active_item_ids == {existing.item_id}
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_prefers_native_resource_checksum(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    monkeypatch.setattr(
+        source_item_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda: [
+            {
+                "item_id": "local-book",
+                "item_type": "book",
+                "title": "Local Book",
+                "resources": {
+                    "native": [
+                        {
+                            "checksum": "sha256:resource",
+                            "size_bytes": 12,
+                            "download_url": "/download/local-book",
+                        }
+                    ]
+                },
+                "mode_capabilities": {"reading": "native"},
+                "checksum": "sha256:entry",
+                "detail_json": {"local_book_id": "local-book"},
+            }
+        ],
+    )
+
+    changed, active_item_ids = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={},
+        builtin_local_provider="builtin_local",
+    )
+
+    result = await db_session.execute(select(SourceItem))
+    item = result.scalar_one()
+    assert changed == 1
+    assert active_item_ids == {"local-book"}
+    assert item.checksum == "sha256:resource"
+    assert item.size_bytes == 12
+    assert item.detail_json["source_checksum"] == "sha256:resource"
+    assert item.detail_json["download_url"] == "/download/local-book"
+
+
+@pytest.mark.asyncio
 async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
     db_session,
     monkeypatch,

@@ -205,7 +205,7 @@ class Settings(BaseSettings):
     EXPLAIN_CACHE_CLEANUP_INTERVAL_DAYS: int = 14
     # Persistent content index background scanning
     CONTENT_INDEX_STARTUP_PREWARM_ENABLED: bool = True
-    CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 300
+    CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 60 * 60
     CONTENT_INDEX_STARTUP_DELAY_SECONDS: int = 3
     # Periodic backend refresh for subscribed podcast RSS feeds.
     PODCAST_AUTO_REFRESH_ENABLED: bool = True

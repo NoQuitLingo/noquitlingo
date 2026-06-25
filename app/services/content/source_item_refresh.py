@@ -82,7 +82,11 @@ def _local_source_identity_changed(
     if existing.checksum != checksum:
         return True
     if existing.size_bytes != size_bytes:
-        return True
+        # Legacy local-source rows may not have size_bytes even though they
+        # already carry a stable checksum. Do not invalidate their indexed
+        # units just because newer scans can report the size.
+        if existing.size_bytes is not None or not existing.checksum:
+            return True
     existing_detail = existing.detail_json if isinstance(existing.detail_json, dict) else {}
     for key in ("local_book_id", "source_format"):
         if existing_detail.get(key) != payload_detail.get(key):
@@ -94,6 +98,71 @@ def _local_source_identity_changed(
         if legacy_rel_path != payload_rel_path:
             return True
     return False
+
+
+def _entry_source_mtime_ns(detail: Dict[str, Any]) -> int | None:
+    raw = detail.get("source_mtime_ns")
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str):
+        try:
+            return int(raw)
+        except ValueError:
+            return None
+    return None
+
+
+def _entry_private_path(entry: Dict[str, Any]) -> Path | None:
+    raw = entry.get("_primary_path")
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    return Path(raw)
+
+
+def _can_reuse_existing_checksum(
+    existing: SourceItem | None,
+    *,
+    detail: Dict[str, Any],
+    size_bytes: int | None,
+) -> bool:
+    if existing is None or not existing.checksum:
+        return False
+    existing_detail = (
+        existing.detail_json if isinstance(existing.detail_json, dict) else {}
+    )
+    next_mtime_ns = _entry_source_mtime_ns(detail)
+    existing_mtime_ns = _entry_source_mtime_ns(existing_detail)
+    return (
+        next_mtime_ns is not None
+        and existing_mtime_ns is not None
+        and next_mtime_ns == existing_mtime_ns
+        and existing.size_bytes == size_bytes
+    )
+
+
+def _resolve_local_entry_checksum(
+    entry: Dict[str, Any],
+    existing: SourceItem | None,
+    *,
+    detail: Dict[str, Any],
+    size_bytes: int | None,
+    resource_checksum: str | None = None,
+) -> str | None:
+    if resource_checksum:
+        return resource_checksum
+    raw_checksum = entry.get("checksum")
+    if isinstance(raw_checksum, str) and raw_checksum:
+        return raw_checksum
+    if _can_reuse_existing_checksum(
+        existing,
+        detail=detail,
+        size_bytes=size_bytes,
+    ):
+        return existing.checksum if existing else None
+    path = _entry_private_path(entry)
+    if path is None:
+        return None
+    return _path_checksum(path)
 
 
 def _legacy_library_relative_path(detail: Dict[str, Any]) -> str | None:
@@ -190,11 +259,26 @@ def _local_book_size_bytes(record: LocalBookRecord) -> int | None:
 def _local_book_checksum(record: LocalBookRecord) -> str | None:
     if record.primary_path is None or not record.primary_path.is_file():
         return None
+    return _path_checksum(record.primary_path)
+
+
+def _path_checksum(path: Path) -> str | None:
+    if not path.is_file():
+        return None
     digest = hashlib.sha256()
-    with record.primary_path.open("rb") as file:
+    with path.open("rb") as file:
         for chunk in iter(lambda: file.read(1024 * 1024), b""):
             digest.update(chunk)
     return f"sha256:{digest.hexdigest()}"
+
+
+def _local_book_mtime_ns(record: LocalBookRecord) -> int | None:
+    if record.primary_path is None:
+        return None
+    try:
+        return record.primary_path.stat().st_mtime_ns
+    except OSError:
+        return None
 
 
 def _local_book_summary(record: LocalBookRecord) -> str:
@@ -210,7 +294,12 @@ def _local_book_summary(record: LocalBookRecord) -> str:
     return "Local book resource"
 
 
-def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
+def _local_book_entry(
+    record: LocalBookRecord,
+    *,
+    compute_checksum: bool = True,
+    include_private_path: bool = False,
+) -> Dict[str, Any]:
     metadata = enrich_local_book_metadata(
         record,
         local_epub_dir=content_paths.downloaded_reading,
@@ -256,10 +345,13 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
     )
     if cover_metadata:
         detail["cover"] = cover_metadata
-    checksum = _local_book_checksum(record)
+    mtime_ns = _local_book_mtime_ns(record)
+    if mtime_ns is not None:
+        detail["source_mtime_ns"] = mtime_ns
+    checksum = _local_book_checksum(record) if compute_checksum else None
     if checksum:
         detail["source_checksum"] = checksum
-    return {
+    entry = {
         "item_id": record.id,
         "item_type": "book",
         "title": record.title,
@@ -279,6 +371,9 @@ def _local_book_entry(record: LocalBookRecord) -> Dict[str, Any]:
         "filename": detail["filename"],
         "detail_json": detail,
     }
+    if include_private_path and record.primary_path is not None:
+        entry["_primary_path"] = str(record.primary_path)
+    return entry
 
 
 def _library_relative_path(path: Path | None) -> str | None:
@@ -295,19 +390,39 @@ def _library_relative_path(path: Path | None) -> str | None:
     return "/".join(relative.parts)
 
 
-def _local_book_entries(root) -> List[Dict[str, Any]]:
-    return [_local_book_entry(record) for record in scan_local_book_library(root)]
+def _local_book_entries(
+    root,
+    *,
+    compute_checksum: bool = True,
+    include_private_path: bool = False,
+) -> List[Dict[str, Any]]:
+    return [
+        _local_book_entry(
+            record,
+            compute_checksum=compute_checksum,
+            include_private_path=include_private_path,
+        )
+        for record in scan_local_book_library(root)
+    ]
 
 
 def _local_book_entries_for_builtin_library() -> List[Dict[str, Any]]:
-    entries = _local_book_entries(content_paths.local_books)
+    entries = _local_book_entries(
+        content_paths.local_books,
+        compute_checksum=False,
+        include_private_path=True,
+    )
     library_root = getattr(content_paths, "library", None)
     if library_root is None:
         return entries
 
     for folder in discover_user_library_folders(library_root):
         entries.extend(
-            _local_book_entry(record)
+            _local_book_entry(
+                record,
+                compute_checksum=False,
+                include_private_path=True,
+            )
             for record in scan_local_book_library(
                 folder.path,
                 library_root_kind=folder.root_kind,
@@ -499,7 +614,7 @@ async def refresh_reading_source_items(
         resources = resources_raw if isinstance(resources_raw, dict) else {}
         native_resources = resources.get("native")
         size_bytes = None
-        checksum = entry.get("checksum") if isinstance(entry.get("checksum"), str) else None
+        resource_checksum = None
         primary_download_url = None
         if isinstance(native_resources, list) and native_resources:
             first = native_resources[0]
@@ -507,9 +622,20 @@ async def refresh_reading_source_items(
                 if isinstance(first.get("size_bytes"), int):
                     size_bytes = first["size_bytes"]
                 if isinstance(first.get("checksum"), str):
-                    checksum = first["checksum"]
+                    resource_checksum = first["checksum"]
                 if isinstance(first.get("download_url"), str):
                     primary_download_url = first["download_url"]
+        if size_bytes is None and isinstance(entry.get("size_bytes"), int):
+            size_bytes = entry["size_bytes"]
+
+        existing = existing_items.get(item_id)
+        checksum = _resolve_local_entry_checksum(
+            entry,
+            existing,
+            detail=detail,
+            size_bytes=size_bytes,
+            resource_checksum=resource_checksum,
+        )
 
         capabilities = _normalize_mode_capabilities(entry.get("mode_capabilities"))
         if not capabilities:
@@ -532,8 +658,14 @@ async def refresh_reading_source_items(
             payload_detail["index_status"] = "discovered"
         if primary_download_url:
             payload_detail["download_url"] = primary_download_url
+        existing_detail = (
+            existing.detail_json
+            if existing is not None and isinstance(existing.detail_json, dict)
+            else {}
+        )
+        if checksum and (existing is None or "source_checksum" in existing_detail):
+            payload_detail["source_checksum"] = checksum
 
-        existing = existing_items.get(item_id)
         if existing is None:
             item = SourceItem(
                 source_db_id=source.id,
@@ -556,12 +688,19 @@ async def refresh_reading_source_items(
             summary["created"] += 1
             continue
 
+        stored_size_bytes = (
+            existing.size_bytes
+            if existing.size_bytes is None and existing.checksum == checksum
+            else size_bytes
+        )
         source_identity_changed = is_builtin_local_source and _local_source_identity_changed(
             existing,
             payload_detail=payload_detail,
             checksum=checksum,
             size_bytes=size_bytes,
         )
+        if checksum and source_identity_changed:
+            payload_detail["source_checksum"] = checksum
         next_detail = (
             _clear_stale_source_detail(payload_detail)
             if source_identity_changed
@@ -577,7 +716,7 @@ async def refresh_reading_source_items(
             cover_url=cover_url_value,
             summary=summary_value,
             item_type=item_type,
-            size_bytes=size_bytes,
+            size_bytes=stored_size_bytes,
             checksum=checksum,
             status="active",
             capabilities_json=capabilities,
