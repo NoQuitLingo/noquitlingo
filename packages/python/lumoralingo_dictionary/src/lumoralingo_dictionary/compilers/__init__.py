@@ -11,6 +11,9 @@ from lumoralingo_dictionary.compilers.html_artifact import (
     HtmlDictionaryResource,
     MDXHtmlArtifactCompiler,
 )
+from lumoralingo_dictionary.compilers.legacy_sqlite import (
+    LegacySQLiteHtmlArtifactCompiler,
+)
 from lumoralingo_dictionary.compilers.local_discovery import (
     LocalDictionaryImportPlan,
     build_import_plan_report,
@@ -33,6 +36,7 @@ __all__ = [
     "HtmlArtifactCompiler",
     "HtmlDictionaryRecord",
     "HtmlDictionaryResource",
+    "LegacySQLiteHtmlArtifactCompiler",
     "LocalDictionaryImportPlan",
     "MDXHtmlArtifactCompiler",
     "build_import_plan_report",

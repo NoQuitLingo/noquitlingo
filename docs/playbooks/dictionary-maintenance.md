@@ -296,6 +296,34 @@ uv run python scripts/audit_public_dictionary_release.py --artifact-root diction
 
 Use `--fail-on-benchmark-corpus-diversity` for release-candidate public builds. Keep it off for very small `--use-artifact-sample-words` smoke runs, where the benchmark report should still show `corpus_diversity_failed=true`.
 
+### Legacy SQLite HTML Compiler
+
+Legacy dictionary SQLite files under `resources/dictionaries/` use the old
+runtime schema:
+
+- `entries(word, word_lower, definition)`
+- `resources(path, content)`
+
+Compile these legacy HTML DBs into the normalized artifact schema instead of
+serving them directly on the hot path:
+
+```bash
+uv run python scripts/compile_legacy_sqlite_html_artifact.py --source-db "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.db" --output-root dictionary-artifacts --source-id local_collins_legacy_html --display-name "Local Collins Legacy HTML"
+```
+
+For a smoke run without copying large resources:
+
+```bash
+uv run python scripts/compile_legacy_sqlite_html_artifact.py --source-db "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.db" --output-root tmp/legacy-sqlite-artifacts --source-id local_collins_legacy_html --display-name "Local Collins Legacy HTML" --word run --word work --skip-resources --report-json tmp/legacy-sqlite-compile-sample.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/legacy-sqlite-artifacts --source local_collins_legacy_html --word run --word work --word nonexistentwordzz --output-json tmp/legacy-sqlite-validation.json --fail-on-coverage --fail-on-completeness
+```
+
+The legacy SQLite compiler emits `html` capability only and preserves decoded
+HTML in `materialized_html_entries`. It is the migration bridge from the old DB
+layout into the new source-registry artifact protocol. Source-specific
+structured compilers for Collins/LDOCE should build on the same input but write
+`materialized_entries.payload_json` after offline parsing.
+
 ### Local MDX/MDD HTML Compiler
 
 Discover local MDX/MDD sources and generate a dry-run import plan before compiling large dictionaries:

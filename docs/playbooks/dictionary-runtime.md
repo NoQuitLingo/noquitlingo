@@ -18,6 +18,7 @@ This project supports multiple MDX dictionaries and two structured dictionary AP
 
 - Raw dictionary files live under `resources/dictionaries/` and are scanned recursively at startup.
 - Compiled dictionary artifacts live under `DICTIONARY_ARTIFACTS_DIR` and are loaded through source manifests plus read-only SQLite artifacts.
+- Legacy SQLite HTML DBs under `resources/dictionaries/` are migration inputs; compile them into artifact DBs with `scripts/compile_legacy_sqlite_html_artifact.py` instead of extending the old runtime schema.
 - Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
 - The shared package is installed as `lumoralingo-dictionary` and imported in code as `lumoralingo_dictionary`.
 
