@@ -1,0 +1,624 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from lumoralingo_dictionary.artifacts import (
+    DictionarySourceCapabilityError,
+    DictionarySourceRegistry,
+    parse_source_concurrency_limits,
+)
+from lumoralingo_dictionary.artifacts.reader import DictionaryArtifactReader
+from lumoralingo_dictionary.artifacts.schema import initialize_artifact_schema
+from lumoralingo_dictionary.artifacts.serialization import dump_entry_payload_json
+from lumoralingo_dictionary.compilers.html_artifact import (
+    HtmlArtifactCompiler,
+    HtmlDictionaryRecord,
+    HtmlDictionaryResource,
+)
+from lumoralingo_dictionary.schemas.artifact import (
+    DictionaryArtifactManifest,
+    validate_source_id,
+)
+from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+
+
+def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
+    source_dir = root / source_id
+    source_dir.mkdir(parents=True)
+    manifest = {
+        "source_id": source_id,
+        "display_name": "Fixture ECDICT",
+        "kind": "free",
+        "format": "fixture",
+        "artifact_version": 1,
+        "artifact_file": "dictionary.db",
+        "compiler_version": "test",
+        "parser_version": "test",
+        "entry_count": 1,
+        "capabilities": ["entry"],
+        "license": {"name": "Fixture", "redistributable": True},
+    }
+    (source_dir / "manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+
+    entry_payload = {
+        "source_id": source_id,
+        "word": "run",
+        "headword": "run",
+        "pronunciations": [{"value": "run", "region": "us"}],
+        "forms": [{"form": "ran", "label": "past tense"}],
+        "senses": [
+            {
+                "index": 1,
+                "part_of_speech": "verb",
+                "definitions": [{"text": "to move quickly on foot"}],
+                "examples": [{"text": "I run every morning."}],
+                "collocations": [{"phrase": "run fast", "type": "collocation"}],
+            }
+        ],
+        "phrases": [
+            {
+                "phrase": "run into",
+                "type": "phrasal_verb",
+                "definitions": [{"text": "to meet unexpectedly"}],
+            }
+        ],
+        "related_terms": [{"term": "jog", "relation": "related"}],
+    }
+    payload_json = json.dumps(entry_payload).encode("utf-8")
+    coverage = {
+        "source_id": source_id,
+        "word": "run",
+        "metrics": [
+            {
+                "name": "definitions",
+                "source_count": 1,
+                "entry_count": 1,
+                "threshold": 1.0,
+                "passed": True,
+            }
+        ],
+    }
+
+    conn = sqlite3.connect(source_dir / "dictionary.db")
+    initialize_artifact_schema(conn)
+    conn.execute(
+        """
+        INSERT INTO entries
+        (id, word, word_lower, entry_key, redirect_to, source_record_hash, source_ref)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (1, "run", "run", "run", None, "hash-run", "fixture:run"),
+    )
+    conn.execute(
+        "INSERT INTO lookup_keys (key, key_lower, entry_id, relation) VALUES (?, ?, ?, ?)",
+        ("run", "run", 1, "exact"),
+    )
+    conn.execute(
+        "INSERT INTO lookup_keys (key, key_lower, entry_id, relation) VALUES (?, ?, ?, ?)",
+        ("running", "running", 1, "alias"),
+    )
+    conn.execute(
+        """
+        INSERT INTO materialized_entries
+        (entry_id, payload_json, payload_size_bytes, schema_version, compiler_version,
+         source_record_hash, coverage_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            1,
+            payload_json,
+            len(payload_json),
+            "entry.v1",
+            "test",
+            "hash-run",
+            json.dumps(coverage),
+            datetime.now(timezone.utc).isoformat(),
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return source_dir
+
+
+def test_dictionary_artifact_manifest_validates_source_id() -> None:
+    manifest = DictionaryArtifactManifest(
+        source_id="free_ecdict",
+        display_name="ECDICT",
+        kind="free",
+        format="fixture",
+    )
+
+    assert manifest.source_id == "free_ecdict"
+    with pytest.raises(ValueError):
+        validate_source_id("../bad")
+
+
+def test_parse_source_concurrency_limits() -> None:
+    assert parse_source_concurrency_limits(
+        "free_ecdict=2, free_wiktextract_en=8, local_fixture=0"
+    ) == {
+        "free_ecdict": 2,
+        "free_wiktextract_en": 8,
+    }
+    with pytest.raises(ValueError):
+        parse_source_concurrency_limits("free_ecdict")
+    with pytest.raises(ValueError):
+        parse_source_concurrency_limits("../bad=1")
+
+
+def test_dictionary_entry_payload_serialization_prunes_empty_defaults() -> None:
+    entry = DictionaryEntry(
+        source_id="free_fixture",
+        word="run",
+        headword="run",
+        definitions=[{"text": "to move quickly"}],
+        metadata={
+            "empty_list": [],
+            "empty_dict": {},
+            "none_value": None,
+            "nested": {"keep_false": False, "drop_empty": []},
+            "zero": 0,
+        },
+    )
+
+    payload = dump_entry_payload_json(entry)
+    data = json.loads(payload)
+    round_trip = DictionaryEntry.model_validate(data)
+
+    assert "pronunciations" not in data
+    assert "senses" not in data
+    assert "empty_list" not in data["metadata"]
+    assert "empty_dict" not in data["metadata"]
+    assert "none_value" not in data["metadata"]
+    assert data["metadata"]["nested"] == {"keep_false": False}
+    assert data["metadata"]["zero"] == 0
+    assert round_trip.pronunciations == []
+    assert round_trip.senses == []
+
+
+@pytest.mark.asyncio
+async def test_dictionary_artifact_reader_lookup_hit_alias_and_miss(tmp_path: Path):
+    source_dir = _write_fixture_artifact(tmp_path)
+    manifest = DictionaryArtifactManifest.model_validate_json(
+        (source_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    reader = DictionaryArtifactReader(manifest, source_dir / "dictionary.db")
+
+    hit = await reader.lookup("run")
+    alias = await reader.lookup("running")
+    miss = await reader.lookup("missing")
+
+    assert hit.found is True
+    assert hit.entry is not None
+    assert hit.entry.headword == "run"
+    assert hit.payload_size_bytes and hit.payload_size_bytes > 0
+    assert hit.coverage is not None
+    assert alias.found is True
+    assert alias.entry is not None
+    assert alias.entry.word == "run"
+    assert miss.found is False
+    assert miss.entry is None
+
+
+@pytest.mark.asyncio
+async def test_dictionary_artifact_reader_fast_json_lookup_skips_entry_validation(
+    tmp_path: Path, monkeypatch
+):
+    source_dir = _write_fixture_artifact(tmp_path)
+    manifest = DictionaryArtifactManifest.model_validate_json(
+        (source_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    reader = DictionaryArtifactReader(manifest, source_dir / "dictionary.db")
+
+    def _fail_model_validate(*_args, **_kwargs):
+        raise AssertionError("fast JSON lookup should not parse DictionaryEntry")
+
+    monkeypatch.setattr(DictionaryEntry, "model_validate", _fail_model_validate)
+
+    payload = await reader.lookup_response_json_bytes("running")
+    data = json.loads(payload)
+
+    assert data["source_id"] == "free_ecdict"
+    assert data["word"] == "running"
+    assert data["found"] is True
+    assert data["entry"]["headword"] == "run"
+    assert data["source_record_hash"] == "hash-run"
+    assert data["payload_size_bytes"] > 0
+    assert data["coverage"]["metrics"][0]["name"] == "definitions"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_loads_manifest_and_looks_up(tmp_path: Path):
+    _write_fixture_artifact(tmp_path)
+    registry = DictionarySourceRegistry(tmp_path)
+
+    sources = await registry.list_sources()
+    detail = await registry.get_source("free_ecdict")
+    lookup = await registry.lookup("free_ecdict", "run")
+
+    assert [item.source_id for item in sources.items] == ["free_ecdict"]
+    assert detail.status == "ready"
+    assert detail.capabilities == ["entry"]
+    assert lookup.found is True
+    assert lookup.entry is not None
+    assert lookup.entry.senses[0].definitions[0].text == "to move quickly on foot"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_limits_uncached_work_per_source(
+    tmp_path: Path, monkeypatch
+):
+    _write_fixture_artifact(tmp_path, source_id="free_ecdict")
+    _write_fixture_artifact(tmp_path, source_id="free_other")
+    original = DictionaryArtifactReader.lookup_response_json_bytes
+    active_by_source = {"free_ecdict": 0, "free_other": 0}
+    max_by_source = {"free_ecdict": 0, "free_other": 0}
+    max_global = 0
+    lock = asyncio.Lock()
+
+    async def _slow_lookup(self, word: str):
+        nonlocal max_global
+        source_id = self.manifest.source_id
+        async with lock:
+            active_by_source[source_id] += 1
+            max_by_source[source_id] = max(
+                max_by_source[source_id],
+                active_by_source[source_id],
+            )
+            max_global = max(max_global, sum(active_by_source.values()))
+        try:
+            await asyncio.sleep(0.05)
+            return await original(self, word)
+        finally:
+            async with lock:
+                active_by_source[source_id] -= 1
+
+    monkeypatch.setattr(
+        DictionaryArtifactReader,
+        "lookup_response_json_bytes",
+        _slow_lookup,
+    )
+    registry = DictionarySourceRegistry(tmp_path, source_concurrency_limit=1)
+
+    await asyncio.gather(
+        registry.lookup_response_json_bytes("free_ecdict", "run"),
+        registry.lookup_response_json_bytes("free_ecdict", "missing"),
+        registry.lookup_response_json_bytes("free_other", "run"),
+        registry.lookup_response_json_bytes("free_other", "missing"),
+    )
+
+    assert max_by_source == {"free_ecdict": 1, "free_other": 1}
+    assert max_global >= 2
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_warmup_entry_cache(
+    tmp_path: Path, monkeypatch
+):
+    _write_fixture_artifact(tmp_path, source_id="free_ecdict")
+    HtmlArtifactCompiler(
+        records=[HtmlDictionaryRecord(word="run", html="<span>run</span>")],
+        output_root=tmp_path,
+        source_id="local_html",
+        display_name="Local HTML",
+    ).compile()
+    registry = DictionarySourceRegistry(tmp_path)
+
+    report = await registry.warmup_entry_cache(
+        ["run", "RUN", "missing", ""],
+        concurrency=2,
+    )
+
+    assert report["requested_word_count"] == 2
+    assert report["source_count"] == 1
+    assert report["attempt_count"] == 2
+    assert report["warmed_count"] == 2
+    assert report["found_count"] == 1
+    assert report["miss_count"] == 1
+    assert list(report["sources"]) == ["free_ecdict"]
+
+    async def _fail_lookup(*_args, **_kwargs):
+        raise AssertionError("warm cache should satisfy this lookup")
+
+    monkeypatch.setattr(
+        DictionaryArtifactReader,
+        "lookup_response_json_bytes",
+        _fail_lookup,
+    )
+    warmed = json.loads(
+        await registry.lookup_response_json_bytes("free_ecdict", "run")
+    )
+
+    assert warmed["found"] is True
+    assert warmed["entry"]["headword"] == "run"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_marks_missing_artifact(tmp_path: Path):
+    source_dir = tmp_path / "free_missing"
+    source_dir.mkdir()
+    (source_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "source_id": "free_missing",
+                "display_name": "Missing",
+                "kind": "free",
+                "format": "fixture",
+                "artifact_file": "dictionary.db",
+                "capabilities": ["entry"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    registry = DictionarySourceRegistry(tmp_path)
+
+    sources = await registry.list_sources()
+    lookup = await registry.lookup("free_missing", "run")
+
+    assert sources.items[0].status == "missing"
+    assert lookup.found is False
+
+
+@pytest.mark.asyncio
+async def test_html_artifact_compiler_writes_local_html_capability(tmp_path: Path):
+    result = HtmlArtifactCompiler(
+        records=[
+            HtmlDictionaryRecord(
+                word="run",
+                html="""
+                <html><body>
+                  <span class="def">to move quickly</span>
+                  <span class="example">I run every day.</span>
+                  <a href="entry://running">running</a>
+                </body></html>
+                """,
+                source_ref="fixture:run",
+            )
+        ],
+        resources=[
+            HtmlDictionaryResource(
+                path=b"\\audio\\run.mp3",
+                content=b"fixture-audio",
+                media_type="audio/mpeg",
+            )
+        ],
+        output_root=tmp_path,
+        source_id="local_fixture",
+        display_name="Local Fixture",
+        source_format="mdx-html",
+    ).compile()
+
+    registry = DictionarySourceRegistry(tmp_path)
+    sources = await registry.list_sources()
+    entry_lookup = await registry.lookup("local_fixture", "run")
+    html_lookup = await registry.lookup_html("local_fixture", "run")
+    html_miss = await registry.lookup_html("local_fixture", "missing")
+    resource_lookup = await registry.lookup_resource(
+        "local_fixture", "\\audio\\run.mp3"
+    )
+    resource_miss = await registry.lookup_resource(
+        "local_fixture", "audio/missing.mp3"
+    )
+
+    assert result.entry_count == 1
+    assert result.resource_count == 1
+    assert sources.items[0].capabilities == ["html"]
+    assert entry_lookup.found is False
+    assert html_lookup.found is True
+    assert html_lookup.html is not None
+    assert "to move quickly" in html_lookup.html
+    assert html_lookup.coverage is not None
+    assert all(metric["passed"] for metric in html_lookup.coverage["metrics"])
+    assert html_miss.found is False
+    assert resource_lookup.found is True
+    assert resource_lookup.path == "audio/run.mp3"
+    assert resource_lookup.media_type == "audio/mpeg"
+    assert resource_lookup.content == b"fixture-audio"
+    assert resource_lookup.content_size_bytes == len(b"fixture-audio")
+    assert resource_miss.found is False
+    with pytest.raises(ValueError):
+        await registry.lookup_resource("local_fixture", "../audio/run.mp3")
+
+    conn = sqlite3.connect(tmp_path / "local_fixture" / "dictionary.db")
+    try:
+        row = conn.execute(
+            "SELECT media_type, content_hash FROM resources WHERE path = ?",
+            ("audio/run.mp3",),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row is not None
+    assert row[0] == "audio/mpeg"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_blocks_public_html_lookup(tmp_path: Path):
+    HtmlArtifactCompiler(
+        records=[
+            HtmlDictionaryRecord(
+                word="run",
+                html="<span class='def'>to move quickly</span>",
+            )
+        ],
+        output_root=tmp_path,
+        source_id="free_html_fixture",
+        display_name="Public HTML Fixture",
+        kind="free",
+    ).compile()
+
+    registry = DictionarySourceRegistry(tmp_path)
+    detail = await registry.get_source("free_html_fixture")
+
+    assert detail.kind == "free"
+    assert detail.capabilities == ["html"]
+    with pytest.raises(DictionarySourceCapabilityError):
+        await registry.lookup_html("free_html_fixture", "run")
+    with pytest.raises(DictionarySourceCapabilityError):
+        await registry.lookup_resource("free_html_fixture", "audio/run.mp3")
+
+
+@pytest.mark.asyncio
+async def test_dictionary_artifact_benchmark_report_shape(tmp_path: Path):
+    from scripts.benchmark_dictionary_artifacts import run_benchmark
+
+    _write_fixture_artifact(tmp_path)
+    report = await run_benchmark(
+        SimpleNamespace(
+            artifact_dir=tmp_path,
+            source="all",
+            word=["run", "missing"],
+            repeat=1,
+            concurrency=2,
+            cache_max_size=10,
+        )
+    )
+
+    source_report = report["sources"]["free_ecdict"]
+    assert report["available_sources"] == ["free_ecdict"]
+    assert report["corpus_diversity"]["passed"] is False
+    assert "short_simple_words" in report["corpus_diversity"]["missing_categories"]
+    assert source_report["sequential"]["found_count"] == 1
+    assert source_report["sequential"]["miss_count"] == 1
+    assert "p99_ms" in source_report["sequential"]["summary"]
+    assert source_report["concurrent_same_word"]["concurrency"] == 2
+
+
+@pytest.mark.asyncio
+async def test_dictionary_artifact_benchmark_supports_html_sources(tmp_path: Path):
+    from scripts.benchmark_dictionary_artifacts import run_benchmark
+
+    HtmlArtifactCompiler(
+        records=[
+            HtmlDictionaryRecord(
+                word="run",
+                html="<span class='def'>to move quickly</span>",
+            )
+        ],
+        output_root=tmp_path,
+        source_id="local_fixture",
+        display_name="Local Fixture",
+    ).compile()
+
+    report = await run_benchmark(
+        SimpleNamespace(
+            artifact_dir=tmp_path,
+            source="all",
+            word=["run", "missing"],
+            repeat=1,
+            concurrency=2,
+            cache_max_size=10,
+        )
+    )
+
+    source_report = report["sources"]["local_fixture"]
+    assert report["corpus_diversity"]["passed"] is False
+    assert source_report["lookup_capability"] == "html"
+    assert source_report["sequential"]["found_count"] == 1
+    assert source_report["sequential"]["payload_size"]["max_bytes"] > 0
+
+
+@pytest.mark.asyncio
+async def test_dictionary_artifact_validation_report_shape(tmp_path: Path):
+    from scripts.validate_dictionary_artifact import run_validation
+
+    _write_fixture_artifact(tmp_path)
+    report = await run_validation(
+        SimpleNamespace(
+            artifact_dir=tmp_path,
+            source="all",
+            word=["run", "RUN", "missing"],
+        )
+    )
+
+    words = report["sources"]["free_ecdict"]["words"]
+    assert [item["word"] for item in words] == ["run", "RUN", "missing"]
+    assert words[0]["coverage"]["metrics"][0]["name"] == "definitions"
+    assert words[1]["found"] is True
+    assert words[1]["coverage"]["metrics"][0]["name"] == "definitions"
+    assert words[2]["found"] is False
+    assert report["coverage_failed"] is False
+    assert report["coverage_failures"] == []
+    assert report["completeness_failed"] is False
+    assert report["completeness_failures"] == []
+
+
+@pytest.mark.asyncio
+async def test_dictionary_artifact_validation_reports_html_capability(tmp_path: Path):
+    from scripts.validate_dictionary_artifact import run_validation
+
+    HtmlArtifactCompiler(
+        records=[
+            HtmlDictionaryRecord(
+                word="run",
+                html="<span class='def'>to move quickly</span>",
+            )
+        ],
+        output_root=tmp_path,
+        source_id="local_fixture",
+        display_name="Local Fixture",
+    ).compile()
+
+    report = await run_validation(
+        SimpleNamespace(artifact_dir=tmp_path, source="all", word=["run", "missing"])
+    )
+
+    source = report["sources"]["local_fixture"]
+    words = source["words"]
+    assert source["capabilities"] == ["html"]
+    assert words[0]["found"] is True
+    assert words[0]["entry_found"] is None
+    assert words[0]["html_found"] is True
+    assert words[0]["html_coverage"]["source_kind"] == "html"
+    assert words[1]["found"] is False
+    assert report["completeness_failed"] is False
+
+
+def test_dictionary_artifact_validation_collects_failed_coverage() -> None:
+    from scripts.validate_dictionary_artifact import collect_coverage_failures
+
+    failures = collect_coverage_failures(
+        {
+            "sources": {
+                "free_fixture": {
+                    "words": [
+                        {
+                            "word": "run",
+                            "coverage": {
+                                "metrics": [
+                                    {
+                                        "name": "definitions",
+                                        "source_count": 2,
+                                        "entry_count": 1,
+                                        "threshold": 1.0,
+                                        "passed": False,
+                                    }
+                                ]
+                            },
+                        },
+                        {"word": "missing", "coverage": None},
+                    ]
+                }
+            }
+        }
+    )
+
+    assert failures == [
+        {
+            "source_id": "free_fixture",
+            "word": "run",
+            "coverage": "coverage",
+            "metric": "definitions",
+            "source_count": 2,
+            "entry_count": 1,
+            "threshold": 1.0,
+        }
+    ]

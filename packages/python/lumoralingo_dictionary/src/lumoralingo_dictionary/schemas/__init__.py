@@ -6,6 +6,28 @@ from .collins import (
     CollinsWord,
 )
 from .ldoce import LDOCEEntry, LDOCEWord
+from .artifact import (
+    CoverageMetric,
+    CoverageReport,
+    DictionaryArtifactManifest,
+    DictionaryHtmlLookupResponse,
+    DictionaryLookupResponse,
+    DictionaryResourceLookupResponse,
+    DictionarySourceDetail,
+    DictionarySourceListResponse,
+    DictionarySourceSummary,
+)
+from .entry import (
+    DictionaryAudioRef,
+    DictionaryDefinition,
+    DictionaryEntry,
+    DictionaryExample,
+    DictionaryForm,
+    DictionaryPhrase,
+    DictionaryPronunciation,
+    DictionaryRelatedTerm,
+    DictionarySense,
+)
 
 __all__ = [
     "CollinsEntry",
@@ -13,6 +35,24 @@ __all__ = [
     "CollinsInflection",
     "CollinsSense",
     "CollinsWord",
+    "CoverageMetric",
+    "CoverageReport",
+    "DictionaryArtifactManifest",
+    "DictionaryAudioRef",
+    "DictionaryDefinition",
+    "DictionaryEntry",
+    "DictionaryExample",
+    "DictionaryForm",
+    "DictionaryHtmlLookupResponse",
+    "DictionaryLookupResponse",
+    "DictionaryPhrase",
+    "DictionaryPronunciation",
+    "DictionaryRelatedTerm",
+    "DictionaryResourceLookupResponse",
+    "DictionarySense",
+    "DictionarySourceDetail",
+    "DictionarySourceListResponse",
+    "DictionarySourceSummary",
     "LDOCEEntry",
     "LDOCEWord",
 ]

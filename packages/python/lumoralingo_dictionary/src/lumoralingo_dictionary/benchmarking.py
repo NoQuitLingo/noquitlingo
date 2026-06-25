@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from typing import Any
 
 
 _COMMON_REPRESENTATIVE_WORDS = (
@@ -14,7 +15,9 @@ _COMMON_REPRESENTATIVE_WORDS = (
 
 _COMMON_BATCH_WORDS = (
     "hello",
+    "Hello",
     "beautiful",
+    "quickly",
     "apple",
     "book",
     "house",
@@ -26,6 +29,7 @@ _COMMON_BATCH_WORDS = (
     "simmer",
     "work",
     "run",
+    "RUN",
     "get",
     "set",
     "take",
@@ -37,13 +41,54 @@ _COMMON_BATCH_WORDS = (
     "break",
     "hold",
     "light",
+    "spring",
     "change",
     "point",
     "play",
     "open",
     "close",
     "right",
+    "mother-in-law",
+    "give up",
+    "nonexistentwordzz",
 )
+
+_BENCHMARK_DIVERSITY_REQUIREMENTS = {
+    "short_simple_words": (
+        "hello",
+        "apple",
+        "book",
+    ),
+    "high_frequency_complex_verbs": (
+        "run",
+        "go",
+        "get",
+        "make",
+        "take",
+        "set",
+        "work",
+    ),
+    "adjective_adverb_cases": (
+        "beautiful",
+        "quickly",
+    ),
+    "multi_sense_nouns": (
+        "light",
+        "point",
+        "spring",
+    ),
+    "phrase_or_hyphenated_cases": (
+        "mother-in-law",
+        "give up",
+    ),
+    "misses": (
+        "nonexistentwordzz",
+    ),
+    "case_variants": (
+        "Hello",
+        "RUN",
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -99,6 +144,7 @@ def summarize_samples(samples: list[float]) -> dict[str, float | int]:
             "min_ms": 0.0,
             "p50_ms": 0.0,
             "p95_ms": 0.0,
+            "p99_ms": 0.0,
             "max_ms": 0.0,
             "mean_ms": 0.0,
         }
@@ -109,8 +155,43 @@ def summarize_samples(samples: list[float]) -> dict[str, float | int]:
         "min_ms": ordered[0],
         "p50_ms": _percentile(ordered, 50),
         "p95_ms": _percentile(ordered, 95),
+        "p99_ms": _percentile(ordered, 99),
         "max_ms": ordered[-1],
         "mean_ms": sum(ordered) / len(ordered),
+    }
+
+
+def build_benchmark_corpus_diversity_report(words: list[str]) -> dict[str, Any]:
+    unique_words = list(dict.fromkeys(words))
+    word_set = set(unique_words)
+    categories: dict[str, dict[str, Any]] = {}
+    missing_categories: list[str] = []
+    missing_words: list[str] = []
+
+    for name, required_words in _BENCHMARK_DIVERSITY_REQUIREMENTS.items():
+        present = [word for word in required_words if word in word_set]
+        missing = [word for word in required_words if word not in word_set]
+        passed = not missing
+        if not passed:
+            missing_categories.append(name)
+            missing_words.extend(missing)
+        categories[name] = {
+            "required_words": list(required_words),
+            "present_words": present,
+            "missing_words": missing,
+            "passed": passed,
+        }
+
+    return {
+        "passed": not missing_categories,
+        "word_count": len(unique_words),
+        "required_category_count": len(_BENCHMARK_DIVERSITY_REQUIREMENTS),
+        "passed_category_count": (
+            len(_BENCHMARK_DIVERSITY_REQUIREMENTS) - len(missing_categories)
+        ),
+        "missing_categories": missing_categories,
+        "missing_words": list(dict.fromkeys(missing_words)),
+        "categories": categories,
     }
 
 

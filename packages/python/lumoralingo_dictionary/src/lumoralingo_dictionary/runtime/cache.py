@@ -28,6 +28,9 @@ class BoundedResultCache(Generic[K, V]):
         while len(self._data) > self.max_size:
             self._data.popitem(last=False)
 
+    def clear(self) -> None:
+        self._data.clear()
+
     def __contains__(self, key: K) -> bool:
         return key in self._data
 

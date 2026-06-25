@@ -22,6 +22,8 @@ cert.pem
 *.log
 logs/
 deploy/logs/
+tmp/
+dictionary-artifacts/
 
 node_modules/
 package-lock.json

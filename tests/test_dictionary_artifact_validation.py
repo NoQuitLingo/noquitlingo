@@ -1,0 +1,290 @@
+from __future__ import annotations
+
+from lumoralingo_dictionary.artifacts.validation import (
+    build_html_coverage_report,
+    build_html_text_completeness_report,
+)
+from lumoralingo_dictionary.benchmarking import (
+    build_benchmark_corpus_diversity_report,
+    get_benchmark_corpus,
+    summarize_samples,
+)
+from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+
+
+def test_html_coverage_report_flags_suspected_definition_loss():
+    html = """
+    <html><body>
+      <span class="def">first definition</span>
+      <span class="def">second definition</span>
+      <span class="example">example sentence</span>
+    </body></html>
+    """
+    entry = DictionaryEntry(
+        source_id="free_fixture",
+        word="run",
+        headword="run",
+        definitions=[{"text": "first definition"}],
+    )
+
+    report = build_html_coverage_report(
+        source_id="free_fixture",
+        word="run",
+        html=html,
+        entry=entry,
+    )
+
+    by_name = {metric.name: metric for metric in report.metrics}
+    assert by_name["definitions"].source_count == 2
+    assert by_name["definitions"].entry_count == 1
+    assert by_name["definitions"].passed is False
+    assert report.passed is False
+
+
+def test_html_coverage_report_allows_explicit_source_exclusions():
+    report = build_html_coverage_report(
+        source_id="free_fixture",
+        word="run",
+        html="<a href='xref'>see also</a>",
+        entry=DictionaryEntry(source_id="free_fixture", word="run", headword="run"),
+        exclusions={"related_cross_reference_links": "fixture excludes xrefs"},
+    )
+
+    by_name = {metric.name: metric for metric in report.metrics}
+    assert by_name["related_cross_reference_links"].passed is True
+    assert by_name["related_cross_reference_links"].reason == "fixture excludes xrefs"
+
+
+def test_html_text_completeness_report_flags_extraction_loss():
+    report = build_html_text_completeness_report(
+        source_html="<p>first definition</p><p>second definition</p>",
+        extracted_html="<p>first definition</p>",
+        threshold=0.85,
+    )
+
+    assert report["source_text_length"] > report["extracted_text_length"]
+    assert report["retained_text_ratio"] < 0.85
+    assert report["passed"] is False
+    assert report["suspicious_empty_entry"] is False
+
+
+def test_html_coverage_report_includes_text_completeness_metadata():
+    report = build_html_coverage_report(
+        source_id="local_fixture",
+        word="run",
+        html="<p>first definition</p><p>second definition</p>",
+        extracted_html="<p>first definition</p>",
+        entry=DictionaryEntry(source_id="local_fixture", word="run", headword="run"),
+    )
+
+    completeness = report.metadata["html_text_completeness"]
+
+    assert completeness["source_text_hash"] != completeness["extracted_text_hash"]
+    assert completeness["passed"] is False
+
+
+def test_dictionary_benchmark_corpus_contains_required_diverse_words():
+    report = build_benchmark_corpus_diversity_report(
+        list(get_benchmark_corpus().sources["collins"].batch_words)
+    )
+
+    assert report["passed"] is True
+    assert report["missing_categories"] == []
+    assert report["categories"]["high_frequency_complex_verbs"]["passed"] is True
+    assert report["categories"]["case_variants"]["present_words"] == ["Hello", "RUN"]
+
+
+def test_dictionary_benchmark_corpus_diversity_flags_narrow_word_lists():
+    report = build_benchmark_corpus_diversity_report(["run", "missing"])
+
+    assert report["passed"] is False
+    assert "short_simple_words" in report["missing_categories"]
+    assert "hello" in report["missing_words"]
+    assert report["categories"]["misses"]["passed"] is False
+
+
+def test_dictionary_benchmark_summary_reports_p99():
+    summary = summarize_samples([1.0, 2.0, 3.0, 4.0, 5.0])
+
+    assert summary["p99_ms"] == 5.0
+
+
+def test_completeness_failures_require_public_entry_capability():
+    from scripts.validate_dictionary_artifact import collect_completeness_failures
+
+    failures = collect_completeness_failures(
+        {
+            "sources": {
+                "free_html": {
+                    "kind": "free",
+                    "capabilities": ["html"],
+                    "words": [],
+                }
+            }
+        }
+    )
+
+    failure_types = {item["type"] for item in failures}
+    assert "public_entry_capability_missing" in failure_types
+    assert "public_html_capability_not_allowed" in failure_types
+
+
+def test_completeness_failures_require_coverage_for_entry_hits():
+    from scripts.validate_dictionary_artifact import collect_completeness_failures
+
+    failures = collect_completeness_failures(
+        {
+            "sources": {
+                "free_ecdict": {
+                    "kind": "free",
+                    "capabilities": ["entry"],
+                    "words": [
+                        {
+                            "word": "run",
+                            "found": True,
+                            "entry_found": True,
+                            "has_entry": True,
+                            "coverage": None,
+                        }
+                    ],
+                }
+            }
+        }
+    )
+
+    assert failures == [
+        {
+            "source_id": "free_ecdict",
+            "word": "run",
+            "type": "entry_coverage_missing",
+        }
+    ]
+
+
+def test_completeness_failures_require_exclusion_reasons():
+    from scripts.validate_dictionary_artifact import collect_completeness_failures
+
+    failures = collect_completeness_failures(
+        {
+            "sources": {
+                "local_html": {
+                    "kind": "local",
+                    "capabilities": ["html"],
+                    "words": [
+                        {
+                            "word": "run",
+                            "found": True,
+                            "html_found": True,
+                            "html_coverage": {
+                                "metrics": [
+                                    {
+                                        "name": "definitions",
+                                        "source_count": 2,
+                                        "entry_count": 0,
+                                        "threshold": 1.0,
+                                        "passed": True,
+                                    }
+                                ]
+                            },
+                        }
+                    ],
+                }
+            }
+        }
+    )
+
+    assert failures == [
+        {
+            "source_id": "local_html",
+            "word": "run",
+            "coverage": "html_coverage",
+            "metric": "definitions",
+            "type": "coverage_exclusion_reason_missing",
+            "source_count": 2,
+            "entry_count": 0,
+        }
+    ]
+
+
+def test_completeness_failures_require_html_text_completeness_metadata():
+    from scripts.validate_dictionary_artifact import collect_completeness_failures
+
+    failures = collect_completeness_failures(
+        {
+            "sources": {
+                "local_html": {
+                    "kind": "local",
+                    "capabilities": ["html"],
+                    "words": [
+                        {
+                            "word": "run",
+                            "found": True,
+                            "html_found": True,
+                            "html_coverage": {
+                                "source_kind": "html",
+                                "metrics": [],
+                            },
+                        }
+                    ],
+                }
+            }
+        }
+    )
+
+    assert failures == [
+        {
+            "source_id": "local_html",
+            "word": "run",
+            "coverage": "html_coverage",
+            "type": "html_text_completeness_missing",
+        }
+    ]
+
+
+def test_completeness_failures_flag_low_html_text_retention():
+    from scripts.validate_dictionary_artifact import collect_completeness_failures
+
+    failures = collect_completeness_failures(
+        {
+            "sources": {
+                "local_html": {
+                    "kind": "local",
+                    "capabilities": ["html"],
+                    "words": [
+                        {
+                            "word": "run",
+                            "found": True,
+                            "html_found": True,
+                            "html_coverage": {
+                                "source_kind": "html",
+                                "metrics": [],
+                                "metadata": {
+                                    "html_text_completeness": {
+                                        "passed": False,
+                                        "suspicious_empty_entry": False,
+                                        "retained_text_ratio": 0.5,
+                                        "threshold": 0.85,
+                                        "source_text_length": 100,
+                                        "extracted_text_length": 50,
+                                    }
+                                },
+                            },
+                        }
+                    ],
+                }
+            }
+        }
+    )
+
+    assert failures == [
+        {
+            "source_id": "local_html",
+            "word": "run",
+            "coverage": "html_coverage",
+            "type": "html_text_retained_ratio_below_threshold",
+            "retained_text_ratio": 0.5,
+            "threshold": 0.85,
+            "source_text_length": 100,
+            "extracted_text_length": 50,
+        }
+    ]

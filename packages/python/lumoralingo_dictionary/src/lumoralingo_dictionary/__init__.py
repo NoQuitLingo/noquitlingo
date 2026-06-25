@@ -4,6 +4,7 @@ from .benchmarking import (
     BenchmarkCorpus,
     BenchmarkIntegrityCase,
     BenchmarkSourceCorpus,
+    build_benchmark_corpus_diversity_report,
     get_benchmark_corpus,
     summarize_samples,
 )
@@ -16,6 +17,7 @@ __all__ = [
     "BenchmarkCorpus",
     "BenchmarkIntegrityCase",
     "BenchmarkSourceCorpus",
+    "build_benchmark_corpus_diversity_report",
     "create_local_query_service",
     "get_benchmark_corpus",
     "summarize_samples",
