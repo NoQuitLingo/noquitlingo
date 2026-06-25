@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from lumoralingo_dictionary.artifacts.validation import (
+    HTML_SEMANTIC_SUPPLEMENT_KEY,
     build_html_coverage_report,
+    build_html_semantic_supplement,
     build_html_text_completeness_report,
 )
 from lumoralingo_dictionary.benchmarking import (
@@ -53,6 +55,42 @@ def test_html_coverage_report_allows_explicit_source_exclusions():
     by_name = {metric.name: metric for metric in report.metrics}
     assert by_name["related_cross_reference_links"].passed is True
     assert by_name["related_cross_reference_links"].reason == "fixture excludes xrefs"
+
+
+def test_html_semantic_supplement_counts_as_structured_coverage():
+    html = """
+    <html><body>
+      <span class="def">first definition</span>
+      <span class="def">second definition</span>
+      <span class="example">example sentence</span>
+      <a href="sound://audio/run.mp3"></a>
+      <a href="entry://running">running</a>
+    </body></html>
+    """
+    entry = DictionaryEntry(
+        source_id="local_fixture",
+        word="run",
+        headword="run",
+        definitions=[{"text": "first definition"}],
+    )
+
+    supplement = build_html_semantic_supplement(html=html, entry=entry)
+    assert supplement is not None
+
+    enriched = entry.model_copy(deep=True)
+    enriched.metadata[HTML_SEMANTIC_SUPPLEMENT_KEY] = supplement
+    report = build_html_coverage_report(
+        source_id="local_fixture",
+        word="run",
+        html=html,
+        entry=enriched,
+    )
+
+    assert report.passed is True
+    assert supplement["counts"]["definitions"] == 2
+    assert supplement["items"]["audio_links"][0]["attrs"]["href"].startswith(
+        "sound://"
+    )
 
 
 def test_html_text_completeness_report_flags_extraction_loss():

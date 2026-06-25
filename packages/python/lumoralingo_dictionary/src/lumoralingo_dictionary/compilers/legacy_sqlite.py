@@ -11,12 +11,16 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
-from typing import Callable, Iterable, Literal
+from typing import Any, Callable, Iterable, Literal
 
 from lumoralingo_dictionary.adapters import collins_word_to_entry, ldoce_word_to_entry
 from lumoralingo_dictionary.artifacts.schema import initialize_artifact_schema
 from lumoralingo_dictionary.artifacts.serialization import dump_entry_payload_json
-from lumoralingo_dictionary.artifacts.validation import build_html_coverage_report
+from lumoralingo_dictionary.artifacts.validation import (
+    HTML_SEMANTIC_SUPPLEMENT_KEY,
+    build_html_coverage_report,
+    build_html_semantic_supplement,
+)
 from lumoralingo_dictionary.compilers.html_artifact import (
     HTML_ONLY_COVERAGE_EXCLUSIONS,
     HtmlArtifactCompileProgress,
@@ -313,6 +317,18 @@ class LegacySQLiteStructuredArtifactCompiler:
                         try:
                             self._write_resource(target_conn, resource)
                             resource_count += 1
+                            if resource_count % self.batch_size == 0:
+                                target_conn.commit()
+                            if progress_every and resource_count % progress_every == 0:
+                                self._emit_progress(
+                                    entry_count=entry_count,
+                                    structured_entry_count=structured_entry_count,
+                                    redirect_count=redirect_count,
+                                    resource_count=resource_count,
+                                    import_errors=import_errors,
+                                    started_at=started_at,
+                                    progress_callback=progress_callback,
+                                )
                         except Exception as exc:
                             import_errors += 1
                             self._write_import_error(
@@ -459,9 +475,12 @@ class LegacySQLiteStructuredArtifactCompiler:
         if not redirect_to:
             entry = self._parse_structured_entry(word=word, html=html)
             if entry is None:
-                raise ValueError(
-                    f"{self.parser_name} parser returned no structured entry"
+                entry = _fallback_entry(
+                    source_id=self.source_id,
+                    word=word,
+                    parser_name=self.parser_name,
                 )
+            entry = _entry_with_semantic_supplement(entry, html=html)
 
         self._write_entry_index(
             conn,
@@ -485,13 +504,19 @@ class LegacySQLiteStructuredArtifactCompiler:
             return {"structured": False, "redirect": True}
 
         assert entry is not None
+        coverage = _build_structured_html_coverage(
+            source_id=self.source_id,
+            word=word,
+            html=html,
+            entry=entry,
+        )
         self._write_structured_entry(
             conn,
             entry_id=entry_id,
             word=word,
             entry=entry,
-            html=html,
             source_record_hash=source_record_hash,
+            coverage=coverage,
         )
         if self.include_html:
             self._write_html_entry(
@@ -501,6 +526,7 @@ class LegacySQLiteStructuredArtifactCompiler:
                 html=html,
                 source_record_hash=source_record_hash,
                 structured_entry=entry,
+                coverage=coverage,
             )
         return {"structured": True, "redirect": False}
 
@@ -545,16 +571,10 @@ class LegacySQLiteStructuredArtifactCompiler:
         entry_id: int,
         word: str,
         entry: DictionaryEntry,
-        html: str,
         source_record_hash: str,
+        coverage: dict[str, Any],
     ) -> None:
         payload = dump_entry_payload_json(entry)
-        coverage = build_html_coverage_report(
-            source_id=self.source_id,
-            word=word,
-            html=html,
-            entry=entry,
-        ).model_dump(mode="json")
         created_at = datetime.now(timezone.utc).isoformat()
         for key, relation in _structured_lookup_keys(word, entry):
             conn.execute(
@@ -592,6 +612,7 @@ class LegacySQLiteStructuredArtifactCompiler:
         html: str,
         source_record_hash: str,
         structured_entry: DictionaryEntry | None,
+        coverage: dict[str, Any] | None = None,
     ) -> None:
         html_payload = html.encode("utf-8")
         entry = structured_entry or DictionaryEntry(
@@ -601,13 +622,14 @@ class LegacySQLiteStructuredArtifactCompiler:
             metadata={"capability": "html"},
         )
         exclusions = None if structured_entry else HTML_ONLY_COVERAGE_EXCLUSIONS
-        coverage = build_html_coverage_report(
-            source_id=self.source_id,
-            word=word,
-            html=html,
-            entry=entry,
-            exclusions=exclusions,
-        ).model_dump(mode="json")
+        if coverage is None:
+            coverage = build_html_coverage_report(
+                source_id=self.source_id,
+                word=word,
+                html=html,
+                entry=entry,
+                exclusions=exclusions,
+            ).model_dump(mode="json")
         conn.execute(
             """
             INSERT OR REPLACE INTO materialized_html_entries
@@ -722,6 +744,7 @@ class LegacySQLiteStructuredArtifactCompiler:
                 "resource_count": resource_count,
                 "import_error_count": import_errors,
                 "html_retained": self.include_html,
+                "semantic_supplement": True,
             },
         )
 
@@ -869,3 +892,57 @@ def _decode_legacy_definition(value: object) -> str | None:
     if value is None:
         return None
     return str(value).strip()
+
+
+def _entry_with_semantic_supplement(
+    entry: DictionaryEntry,
+    *,
+    html: str,
+) -> DictionaryEntry:
+    supplement = build_html_semantic_supplement(html=html, entry=entry)
+    if not supplement:
+        return entry
+    enriched = entry.model_copy(deep=True)
+    enriched.metadata[HTML_SEMANTIC_SUPPLEMENT_KEY] = supplement
+    return enriched
+
+
+def _fallback_entry(
+    *,
+    source_id: str,
+    word: str,
+    parser_name: str,
+) -> DictionaryEntry:
+    return DictionaryEntry(
+        source_id=source_id,
+        word=word,
+        headword=word,
+        metadata={
+            "source_schema": f"{parser_name}.fallback.v1",
+            "parser_fallback": True,
+            "parser_fallback_reason": "parser_returned_no_structured_entry",
+        },
+    )
+
+
+def _build_structured_html_coverage(
+    *,
+    source_id: str,
+    word: str,
+    html: str,
+    entry: DictionaryEntry,
+) -> dict[str, Any]:
+    supplement = entry.metadata.get(HTML_SEMANTIC_SUPPLEMENT_KEY)
+    source_counts = None
+    if isinstance(supplement, dict) and isinstance(
+        supplement.get("source_counts"),
+        dict,
+    ):
+        source_counts = supplement["source_counts"]
+    return build_html_coverage_report(
+        source_id=source_id,
+        word=word,
+        html=html,
+        entry=entry,
+        source_counts=source_counts,
+    ).model_dump(mode="json")

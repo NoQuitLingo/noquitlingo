@@ -19,6 +19,7 @@ HTML_SEMANTIC_SELECTORS: dict[str, str] = {
     "phrase_idiom_blocks": ".phrase, .idiom, .phrasal_verb, .PhrVbEntry, .pv",
     "related_cross_reference_links": "a[href], .xref, .crossRef, .ref, .XR",
 }
+HTML_SEMANTIC_SUPPLEMENT_KEY = "html_semantic_supplement"
 
 
 def count_html_semantic_elements(html: str) -> dict[str, int]:
@@ -31,6 +32,7 @@ def count_html_semantic_elements(html: str) -> dict[str, int]:
 
 def count_entry_semantic_elements(entry: DictionaryEntry | Mapping[str, Any]) -> dict[str, int]:
     data = entry.model_dump() if isinstance(entry, DictionaryEntry) else dict(entry)
+    metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
     senses = _as_list(data.get("senses"))
     phrases = _as_list(data.get("phrases"))
     idioms = _as_list(data.get("idioms"))
@@ -56,7 +58,7 @@ def count_entry_semantic_elements(entry: DictionaryEntry | Mapping[str, Any]) ->
         for phrase in [*phrases, *idioms, *collocations]
     )
 
-    return {
+    counts = {
         "definitions": len(top_definitions) + sense_definitions + phrase_definitions,
         "examples": len(top_examples) + sense_examples + phrase_examples,
         "audio_links": len(audio),
@@ -64,6 +66,54 @@ def count_entry_semantic_elements(entry: DictionaryEntry | Mapping[str, Any]) ->
         "collocations": len(collocations) + sense_collocations,
         "phrase_idiom_blocks": len(phrases) + len(idioms),
         "related_cross_reference_links": len(related_terms) + sense_related,
+    }
+    supplement = metadata.get(HTML_SEMANTIC_SUPPLEMENT_KEY)
+    if isinstance(supplement, dict):
+        supplement_counts = supplement.get("counts")
+        if isinstance(supplement_counts, dict):
+            for name, count in supplement_counts.items():
+                if name in counts:
+                    counts[name] += _safe_int(count)
+    return counts
+
+
+def build_html_semantic_supplement(
+    *,
+    html: str,
+    entry: DictionaryEntry | Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Capture source HTML semantic elements not covered by the parsed entry.
+
+    This is used by legacy HTML-backed structured compilers as a lossless
+    supplement: the parser writes first-class fields where it understands a
+    source, and this supplement carries the remaining source semantic records in
+    a predictable shape instead of silently dropping them.
+    """
+    entry_counts = count_entry_semantic_elements(entry)
+    soup = BeautifulSoup(html or "", "lxml")
+    selections = {
+        name: soup.select(selector)
+        for name, selector in HTML_SEMANTIC_SELECTORS.items()
+    }
+    source_counts = {name: len(tags) for name, tags in selections.items()}
+    counts: dict[str, int] = {}
+    items: dict[str, list[dict[str, Any]]] = {}
+
+    for name, tags in selections.items():
+        source_count = int(source_counts.get(name, 0))
+        if source_count <= int(entry_counts.get(name, 0)):
+            continue
+        records = [_semantic_element_record(tag) for tag in tags]
+        counts[name] = len(records)
+        items[name] = records
+
+    if not items:
+        return None
+    return {
+        "schema_version": "html_semantic_supplement.v1",
+        "source_counts": source_counts,
+        "counts": counts,
+        "items": items,
     }
 
 
@@ -126,6 +176,7 @@ def build_html_coverage_report(
     entry: DictionaryEntry | Mapping[str, Any],
     extracted_html: str | None = None,
     text_threshold: float = 0.85,
+    source_counts: Mapping[str, int] | None = None,
     thresholds: Mapping[str, float] | None = None,
     exclusions: Mapping[str, str] | None = None,
 ) -> CoverageReport:
@@ -133,7 +184,7 @@ def build_html_coverage_report(
         source_id=source_id,
         word=word,
         source_kind="html",
-        source_counts=count_html_semantic_elements(html),
+        source_counts=source_counts or count_html_semantic_elements(html),
         entry_counts=count_entry_semantic_elements(entry),
         thresholds=thresholds,
         exclusions=exclusions,
@@ -191,3 +242,25 @@ def _sha256_text(text: str) -> str:
 
 def _as_list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
+
+
+def _semantic_element_record(tag) -> dict[str, Any]:
+    attrs: dict[str, Any] = {}
+    for name in ("href", "src", "title", "alt", "class"):
+        value = tag.get(name)
+        if value:
+            attrs[name] = value
+    record = {
+        "tag": tag.name,
+        "text": _normalize_html_text(tag.get_text(" ", strip=True)),
+    }
+    if attrs:
+        record["attrs"] = attrs
+    return record
+
+
+def _safe_int(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0

@@ -131,6 +131,8 @@ async def test_legacy_sqlite_structured_compiler_writes_collins_entry_artifact(
     assert entry.entry is not None
     assert entry.entry.senses[0].definitions[0].text == "to move quickly on foot"
     assert entry.coverage is not None
+    assert all(metric["passed"] for metric in entry.coverage["metrics"])
+    assert "html_semantic_supplement" in entry.entry.metadata
     assert redirect.found is True
     assert redirect.entry is not None
     assert redirect.entry.headword == "run"
@@ -174,6 +176,40 @@ async def test_legacy_sqlite_structured_compiler_writes_ldoce_entry_artifact(
     assert entry.found is True
     assert entry.entry is not None
     assert entry.entry.senses[0].definitions[0].translation == "跑"
+
+
+@pytest.mark.asyncio
+async def test_legacy_sqlite_structured_compiler_keeps_unparsed_rows_as_fallback(
+    tmp_path: Path,
+) -> None:
+    source_db = tmp_path / "legacy-fallback.db"
+    _write_legacy_dictionary_db(
+        source_db,
+        entries=[
+            ("testdebug", "<html><body><p>debug fixture</p></body></html>"),
+        ],
+    )
+
+    result = LegacySQLiteStructuredArtifactCompiler(
+        source_db_path=source_db,
+        output_root=tmp_path / "artifacts",
+        source_id="local_collins",
+        parser="collins",
+    ).compile(words=["testdebug"], include_resources=False)
+
+    assert result.entry_count == 1
+    assert result.structured_entry_count == 1
+    assert result.import_error_count == 0
+
+    registry = DictionarySourceRegistry(tmp_path / "artifacts")
+    entry = await registry.lookup("local_collins", "testdebug")
+    html = await registry.lookup_html("local_collins", "testdebug")
+
+    assert entry.found is True
+    assert entry.entry is not None
+    assert entry.entry.metadata["parser_fallback"] is True
+    assert html.found is True
+    assert "debug fixture" in (html.html or "")
 
 
 def _write_legacy_dictionary_db(
@@ -237,6 +273,7 @@ def _collins_html() -> str:
             </li>
           </ul>
         </div>
+        <a href="entry://running">running</a>
       </div>
     </body></html>
     """
