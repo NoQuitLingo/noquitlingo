@@ -18,31 +18,10 @@ import {
   parsePdfReaderBridgeMessage,
   type NativePdfReaderMessage,
 } from "./pdfBridge";
+import { resolveMobilePdfWebOrigin } from "./pdfWebOrigin";
 
 type WebViewPdfReaderScreenProps = {
   itemId: string;
-};
-
-const normalizeOrigin = (value: string) => value.trim().replace(/\/+$/, "");
-
-const resolveMobilePdfWebOrigin = (apiBaseUrl: string) => {
-  const configured = process.env.EXPO_PUBLIC_WEB_BASE_URL;
-  if (configured?.trim()) return normalizeOrigin(configured);
-
-  try {
-    const parsed = new URL(apiBaseUrl);
-    if (parsed.hostname && (parsed.port === "8000" || parsed.port === "")) {
-      parsed.port = "5173";
-      return normalizeOrigin(parsed.toString());
-    }
-  } catch {
-    // Fall through to Expo host detection.
-  }
-
-  const hostUri = Constants.expoConfig?.hostUri;
-  const host = hostUri?.split(":")[0];
-  if (host) return `http://${host}:5173`;
-  return "http://localhost:5173";
 };
 
 const createBootstrapScript = (accessToken: string | null, apiBaseUrl: string) => {
@@ -100,7 +79,16 @@ export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) 
   } = useWordExplainer();
   const sourceId = useMemo(() => (itemId ? `pdf:${itemId}:0` : ""), [itemId]);
   const apiBaseUrl = getApiBaseUrl() || authService.getBaseUrl() || "http://localhost:8000";
-  const webOrigin = useMemo(() => resolveMobilePdfWebOrigin(apiBaseUrl), [apiBaseUrl]);
+  const webOrigin = useMemo(
+    () =>
+      resolveMobilePdfWebOrigin({
+        apiBaseUrl,
+        configuredWebBaseUrl: process.env.EXPO_PUBLIC_WEB_BASE_URL,
+        expoHostUri: Constants.expoConfig?.hostUri,
+        isDev: typeof __DEV__ !== "undefined" ? __DEV__ : false,
+      }),
+    [apiBaseUrl],
+  );
   const readerUrl = useMemo(
     () => `${webOrigin}/mobile-pdf/${encodeURIComponent(itemId)}`,
     [itemId, webOrigin],
