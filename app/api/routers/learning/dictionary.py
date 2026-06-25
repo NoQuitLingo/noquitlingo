@@ -6,11 +6,23 @@ from pathlib import Path
 import mimetypes
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.core.llm import llm_service
+from lumoralingo_dictionary.artifacts import (
+    DictionarySourceCapabilityError,
+    DictionarySourceNotFoundError,
+)
+from lumoralingo_dictionary.schemas.artifact import (
+    DictionaryHtmlLookupResponse,
+    DictionaryLookupResponse,
+    DictionarySourceDetail,
+    DictionarySourceListResponse,
+    is_valid_source_id,
+)
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 from typing import Any, Literal, Union
 from app.api.deps.auth import get_current_user_id
 from app.services.dictionary.query_service import dictionary_query_service
+from app.services.dictionary.source_registry_service import dictionary_source_service
 import logging
 
 logger = logging.getLogger(__name__)
@@ -186,6 +198,91 @@ async def api_dict_context(
         return {"explanation": "An error occurred while generating explanation."}
 
 
+@router.get("/api/dictionary/sources", response_model=DictionarySourceListResponse)
+async def list_dictionary_sources() -> DictionarySourceListResponse:
+    return await dictionary_source_service.list_sources()
+
+
+@router.get(
+    "/api/dictionary/sources/{source_id}",
+    response_model=DictionarySourceDetail,
+)
+async def get_dictionary_source(source_id: str) -> DictionarySourceDetail:
+    _validate_source_id_or_422(source_id)
+    try:
+        return await dictionary_source_service.get_source(source_id)
+    except DictionarySourceNotFoundError:
+        raise HTTPException(status_code=404, detail="Dictionary source not found")
+
+
+@router.get(
+    "/api/dictionary/sources/{source_id}/lookup/{word}",
+    response_model=DictionaryLookupResponse,
+)
+async def lookup_dictionary_source(
+    source_id: str,
+    word: str,
+) -> DictionaryLookupResponse:
+    _validate_source_id_or_422(source_id)
+    try:
+        return await dictionary_source_service.lookup(source_id, word)
+    except DictionarySourceNotFoundError:
+        raise HTTPException(status_code=404, detail="Dictionary source not found")
+
+
+@router.get(
+    "/api/dictionary/sources/{source_id}/html/{word}",
+    response_model=DictionaryHtmlLookupResponse,
+)
+async def lookup_dictionary_source_html(
+    source_id: str,
+    word: str,
+) -> DictionaryHtmlLookupResponse:
+    _validate_source_id_or_422(source_id)
+    try:
+        source = await dictionary_source_service.get_source(source_id)
+        _ensure_local_html_source(source)
+        return await dictionary_source_service.lookup_html(source_id, word)
+    except DictionarySourceNotFoundError:
+        raise HTTPException(status_code=404, detail="Dictionary source not found")
+    except DictionarySourceCapabilityError:
+        raise HTTPException(status_code=404, detail="HTML lookup is not available")
+
+
+@router.get("/api/dictionary/sources/{source_id}/assets/{resource_path:path}")
+async def get_dictionary_source_asset(
+    source_id: str,
+    resource_path: str,
+) -> Response:
+    _validate_source_id_or_422(source_id)
+    try:
+        source = await dictionary_source_service.get_source(source_id)
+        _ensure_local_html_source(source)
+        resource = await dictionary_source_service.lookup_resource(
+            source_id, resource_path
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except DictionarySourceNotFoundError:
+        raise HTTPException(
+            status_code=404, detail="Dictionary source or resource not found"
+        )
+    except DictionarySourceCapabilityError:
+        raise HTTPException(status_code=404, detail="Dictionary asset is not available")
+
+    if not resource.found or resource.content is None:
+        raise HTTPException(status_code=404, detail="Dictionary resource not found")
+
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if resource.content_hash:
+        headers["X-Dictionary-Resource-Hash"] = resource.content_hash
+    return Response(
+        content=resource.content,
+        media_type=resource.media_type or "application/octet-stream",
+        headers=headers,
+    )
+
+
 @router.get("/api/dictionary/collins/{word}", response_model=CollinsWord)
 async def get_collins_word(word: str):
     """
@@ -247,3 +344,13 @@ async def get_dictionary_word(
     else:
         # This shouldn't happen due to Literal type validation
         return CollinsWord(word=word, found=False)
+
+
+def _validate_source_id_or_422(source_id: str) -> None:
+    if not is_valid_source_id(source_id):
+        raise HTTPException(status_code=422, detail="Invalid dictionary source_id")
+
+
+def _ensure_local_html_source(source: DictionarySourceDetail) -> None:
+    if source.kind not in {"local", "custom"} or "html" not in source.capabilities:
+        raise DictionarySourceCapabilityError(source.source_id)

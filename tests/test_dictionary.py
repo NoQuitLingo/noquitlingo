@@ -1,6 +1,6 @@
 import pytest
 from httpx import AsyncClient
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import patch, AsyncMock
 
 
 @pytest.mark.asyncio
@@ -12,12 +12,18 @@ async def test_api_dictionary_lookup_adapter_route_removed(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_api_dictionary_context_success(client: AsyncClient):
-    # Mock llm_service.async_client
-    mock_response = MagicMock()
-    mock_response.choices[0].message.content = "It means a greeting."
-
-    with patch("app.services.core.llm.llm_service.async_client") as mock_client:
-        mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    with (
+        patch("app.services.core.llm.llm_service.async_client", object()),
+        patch(
+            "app.services.core.llm.llm_service.create_primary_json_completion",
+            AsyncMock(
+                return_value=(
+                    '{"explanation":"It means a greeting.",'
+                    '"needs_image":false,"image_prompt":null}'
+                )
+            ),
+        ),
+    ):
 
         response = await client.post(
             "/api/dictionary/context", json={"word": "hello", "sentence": "Hello world"}

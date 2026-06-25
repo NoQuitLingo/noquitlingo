@@ -236,6 +236,10 @@ class Settings(BaseSettings):
     DICTIONARY_SERVICE_TIMEOUT_SECONDS: float = 10.0
     DICTIONARY_SERVICE_API_KEY: str = ""
     DICTIONARY_SERVICE_MANAGED: bool = True
+    DICTIONARY_ARTIFACTS_DIR: Path = Path("dictionary-artifacts")
+    DICTIONARY_CACHE_MAX_SIZE: int = 500
+    DICTIONARY_SOURCE_CONCURRENCY_LIMIT: int = 0
+    DICTIONARY_SOURCE_CONCURRENCY_LIMITS: str = ""
 
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod
