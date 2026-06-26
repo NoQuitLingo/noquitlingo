@@ -13,7 +13,6 @@ import type {
   LookupItem,
   UnclearMark,
 } from "./useStudyBasket";
-import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 
 function formatStudyBasketTime(seconds: number | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
@@ -52,7 +51,9 @@ interface StudyBasketPanelProps {
   revealedUnclearKeys: Set<string>;
   playUnclearMark: (params: {
     startTime: number;
+    markedAtTime?: number;
     sentenceIndex: number;
+    sentence?: string;
     playbackRate?: number;
   }) => void;
   incrementUnclearMarkJump: (key: string) => void;
@@ -555,12 +556,12 @@ const StudyBasketContent = memo(function StudyBasketContent({
                     `unclear:${item.key}`,
                     () => {
                       incrementUnclearMarkJump(item.key);
-                      playUnclearMark(
-                        buildUnclearMarkPlaybackRequest({
-                          startTime: item.startTime,
-                          sentenceIndex: item.sentenceIndex,
-                        }),
-                      );
+                      playUnclearMark({
+                        startTime: item.startTime,
+                        markedAtTime: item.markedAtTime,
+                        sentenceIndex: item.sentenceIndex,
+                        sentence: item.sentence,
+                      });
                     },
                   )
                 }
@@ -605,12 +606,12 @@ const StudyBasketContent = memo(function StudyBasketContent({
                     onClick={(event) => {
                       event.stopPropagation();
                       incrementUnclearMarkJump(item.key);
-                      playUnclearMark(
-                        buildUnclearMarkPlaybackRequest({
-                          startTime: item.startTime,
-                          sentenceIndex: item.sentenceIndex,
-                        }),
-                      );
+                      playUnclearMark({
+                        startTime: item.startTime,
+                        markedAtTime: item.markedAtTime,
+                        sentenceIndex: item.sentenceIndex,
+                        sentence: item.sentence,
+                      });
                     }}
                     className={getStudyBasketActionButtonClass(isScrolling)}
                   >
@@ -620,13 +621,13 @@ const StudyBasketContent = memo(function StudyBasketContent({
                     onClick={(event) => {
                       event.stopPropagation();
                       incrementUnclearMarkJump(item.key);
-                      playUnclearMark(
-                        buildUnclearMarkPlaybackRequest({
-                          startTime: item.startTime,
-                          sentenceIndex: item.sentenceIndex,
-                          playbackRate: 0.8,
-                        }),
-                      );
+                      playUnclearMark({
+                        startTime: item.startTime,
+                        markedAtTime: item.markedAtTime,
+                        sentenceIndex: item.sentenceIndex,
+                        sentence: item.sentence,
+                        playbackRate: 0.8,
+                      });
                     }}
                     className={getStudyBasketActionButtonClass(isScrolling)}
                   >
@@ -636,13 +637,13 @@ const StudyBasketContent = memo(function StudyBasketContent({
                     onClick={(event) => {
                       event.stopPropagation();
                       incrementUnclearMarkJump(item.key);
-                      playUnclearMark(
-                        buildUnclearMarkPlaybackRequest({
-                          startTime: item.startTime,
-                          sentenceIndex: item.sentenceIndex,
-                          playbackRate: 0.6,
-                        }),
-                      );
+                      playUnclearMark({
+                        startTime: item.startTime,
+                        markedAtTime: item.markedAtTime,
+                        sentenceIndex: item.sentenceIndex,
+                        sentence: item.sentence,
+                        playbackRate: 0.6,
+                      });
                     }}
                     className={getStudyBasketActionButtonClass(isScrolling)}
                   >

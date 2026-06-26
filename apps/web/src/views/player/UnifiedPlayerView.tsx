@@ -1030,13 +1030,18 @@ export default function UnifiedPlayerView() {
   const playUnclearMark = useCallback(
     (mark: {
       startTime: number;
+      markedAtTime?: number;
       sentenceIndex: number;
+      sentence?: string;
       playbackRate?: number;
     }) => {
       markPodcastInteractionRef.current();
       cancelFocusReplayFlow();
       deferCollocationLoadingAfterStudyBasketJump();
-      const playbackRequest = buildUnclearMarkPlaybackRequest(mark);
+      const playbackRequest = buildUnclearMarkPlaybackRequest({
+        ...mark,
+        segments: subtitleSyncedSegments,
+      });
       const actions = audioActionsRef.current;
       const snapshot = audioSnapshotRef.current;
       actions.setPlaybackRate(playbackRequest.playbackRate);
@@ -1049,7 +1054,11 @@ export default function UnifiedPlayerView() {
       setShowStudySidebarMobile(false);
       wasPlayingBeforeBasketRef.current = false;
     },
-    [cancelFocusReplayFlow, deferCollocationLoadingAfterStudyBasketJump],
+    [
+      cancelFocusReplayFlow,
+      deferCollocationLoadingAfterStudyBasketJump,
+      subtitleSyncedSegments,
+    ],
   );
 
   const closeStudySidebarMobile = useCallback((resumePlayback = true) => {
