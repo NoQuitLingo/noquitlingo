@@ -153,6 +153,7 @@ For production-style deployment, keep `DICTIONARY_SERVICE_MANAGED=false` and run
 - `GET /api/dictionary/sources/{source_id}/lookup/{word}`
 - `GET /api/dictionary/sources/{source_id}/html/{word}` for local/custom sources only
 - `GET /api/dictionary/sources/{source_id}/assets/{resource_path}` for local/custom sources only
+- `GET /api/dictionary/local-imports/capabilities`
 - `POST /api/dictionary/local-imports/plan` for enabled local/self-hosted services only
 - `POST /api/dictionary/local-imports/jobs` for enabled local/self-hosted services only
 - `GET /api/dictionary/local-imports/jobs`
@@ -174,6 +175,14 @@ available through source-specific `/html/{word}` endpoints for local/custom
 HTML-capable sources. All dictionary API endpoints support optional
 `X-Dictionary-Service-Key` when
 `DICTIONARY_SERVICE_API_KEY` is configured.
+
+Local import capability should be checked through
+`GET /api/dictionary/local-imports/capabilities` before showing scan/build UI.
+The response describes server-side import only. Desktop local mode can pair that
+capability with its loopback runtime info to show a local directory picker. Web,
+mobile, and Desktop connected to a remote backend should either show no import
+controls or make clear that any entered paths must exist on the dictionary
+service host.
 
 ## Backend Client Contract
 

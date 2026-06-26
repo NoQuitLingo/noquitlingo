@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Response, HTTPException, Depends, Query
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import os
 from pathlib import Path
 import mimetypes
@@ -23,7 +23,10 @@ from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 from typing import Any, Literal, Union
 from app.api.deps.auth import get_current_user_id
 from app.services.dictionary.query_service import dictionary_query_service
-from app.services.dictionary.source_registry_service import dictionary_source_service
+from app.services.dictionary.source_registry_service import (
+    RemoteDictionarySourceRequestError,
+    dictionary_source_service,
+)
 import logging
 
 logger = logging.getLogger(__name__)
@@ -34,6 +37,88 @@ router = APIRouter()
 class DictionaryContextRequest(BaseModel):
     word: str
     sentence: str
+
+
+LocalImportResourcePolicy = Literal["skip", "sidecar", "mdd-under-limit", "all"]
+LocalImportJobStatus = Literal[
+    "queued",
+    "running",
+    "cancelling",
+    "succeeded",
+    "completed_with_errors",
+    "failed",
+    "cancelled",
+]
+
+
+class LocalDictionaryImportPlanRequest(BaseModel):
+    roots: list[str] | None = None
+
+
+class LocalDictionaryImportJobRequest(LocalDictionaryImportPlanRequest):
+    source_ids: list[str] | None = None
+    words: list[str] | None = None
+    limit: int | None = Field(default=None, ge=1)
+    max_sources: int | None = Field(default=None, ge=1)
+    resource_policy: LocalImportResourcePolicy = "mdd-under-limit"
+    max_mdd_bytes: int = Field(default=50 * 1024 * 1024, ge=0)
+    write_registry: bool = True
+    output_root: str | None = None
+    progress_every: int | None = Field(default=1000, ge=1)
+
+
+class LocalDictionaryImportJobProgress(BaseModel):
+    source_id: str | None = None
+    entry_count: int = 0
+    resource_count: int = 0
+    import_error_count: int = 0
+    elapsed_seconds: float = 0.0
+    entries_per_second: float = 0.0
+
+
+class LocalDictionaryImportJobResponse(BaseModel):
+    job_id: str
+    status: LocalImportJobStatus
+    created_at: str
+    started_at: str | None = None
+    completed_at: str | None = None
+    request: dict[str, Any]
+    progress: LocalDictionaryImportJobProgress = Field(
+        default_factory=LocalDictionaryImportJobProgress
+    )
+    roots: list[str] = Field(default_factory=list)
+    plan_report_path: str | None = None
+    compile_report_path: str | None = None
+    cancel_requested_at: str | None = None
+    retry_of_job_id: str | None = None
+    report: dict[str, Any] | None = None
+    error: str | None = None
+
+
+class LocalDictionaryImportRootStatus(BaseModel):
+    root: str
+    exists: bool
+    is_dir: bool
+
+
+class LocalDictionaryImportCapabilitiesResponse(BaseModel):
+    enabled: bool
+    available: bool
+    mode: Literal["server-side"] = "server-side"
+    profile: str
+    reason_code: str
+    message: str
+    allowed_roots_configured: bool
+    allowed_roots: list[str] = Field(default_factory=list)
+    root_statuses: list[LocalDictionaryImportRootStatus] = Field(default_factory=list)
+    can_scan_server_paths: bool
+    can_build_runtime_artifacts: bool
+    artifact_dir: str
+    output_root: str
+    work_dir: str
+    output_root_writable: bool
+    work_dir_writable: bool
+    max_concurrent_jobs: int
 
 
 DICTIONARY_CONTEXT_JSON_TOOL: dict[str, Any] = {
@@ -301,6 +386,116 @@ async def get_dictionary_source_asset(
     )
 
 
+@router.post("/api/dictionary/local-imports/plan")
+async def plan_local_dictionary_import(
+    request: LocalDictionaryImportPlanRequest,
+) -> dict[str, Any]:
+    return await _call_local_import_proxy(
+        "plan_local_import",
+        request.model_dump(mode="json"),
+    )
+
+
+@router.get(
+    "/api/dictionary/local-imports/capabilities",
+    response_model=LocalDictionaryImportCapabilitiesResponse,
+)
+async def get_local_dictionary_import_capabilities() -> (
+    LocalDictionaryImportCapabilitiesResponse
+):
+    method = getattr(dictionary_source_service, "get_local_import_capabilities", None)
+    if method is None:
+        return LocalDictionaryImportCapabilitiesResponse(
+            enabled=False,
+            available=False,
+            profile="unknown",
+            reason_code="local_import_proxy_unavailable",
+            message=(
+                "Dictionary import is not available through this backend. "
+                "Use Desktop local mode or a self-hosted dictionary service with "
+                "server-side import enabled."
+            ),
+            allowed_roots_configured=False,
+            can_scan_server_paths=False,
+            can_build_runtime_artifacts=False,
+            artifact_dir="",
+            output_root="",
+            work_dir="",
+            output_root_writable=False,
+            work_dir_writable=False,
+            max_concurrent_jobs=0,
+        )
+    try:
+        payload = await method()
+        return LocalDictionaryImportCapabilitiesResponse.model_validate(payload)
+    except RemoteDictionarySourceRequestError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+    except Exception:
+        logger.exception("dictionary_local_import_capabilities_failed")
+        raise HTTPException(
+            status_code=502,
+            detail="Dictionary service local import capability request failed",
+        )
+
+
+@router.post(
+    "/api/dictionary/local-imports/jobs",
+    response_model=LocalDictionaryImportJobResponse,
+)
+async def start_local_dictionary_import_job(
+    request: LocalDictionaryImportJobRequest,
+) -> LocalDictionaryImportJobResponse:
+    payload = await _call_local_import_proxy(
+        "start_local_import_job",
+        request.model_dump(mode="json"),
+    )
+    return LocalDictionaryImportJobResponse.model_validate(payload)
+
+
+@router.get(
+    "/api/dictionary/local-imports/jobs",
+    response_model=list[LocalDictionaryImportJobResponse],
+)
+async def list_local_dictionary_import_jobs() -> list[LocalDictionaryImportJobResponse]:
+    payload = await _call_local_import_proxy("list_local_import_jobs")
+    if not isinstance(payload, list):
+        raise HTTPException(status_code=502, detail="Invalid dictionary job list")
+    return [LocalDictionaryImportJobResponse.model_validate(item) for item in payload]
+
+
+@router.get(
+    "/api/dictionary/local-imports/jobs/{job_id}",
+    response_model=LocalDictionaryImportJobResponse,
+)
+async def get_local_dictionary_import_job(
+    job_id: str,
+) -> LocalDictionaryImportJobResponse:
+    payload = await _call_local_import_proxy("get_local_import_job", job_id)
+    return LocalDictionaryImportJobResponse.model_validate(payload)
+
+
+@router.post(
+    "/api/dictionary/local-imports/jobs/{job_id}/cancel",
+    response_model=LocalDictionaryImportJobResponse,
+)
+async def cancel_local_dictionary_import_job(
+    job_id: str,
+) -> LocalDictionaryImportJobResponse:
+    payload = await _call_local_import_proxy("cancel_local_import_job", job_id)
+    return LocalDictionaryImportJobResponse.model_validate(payload)
+
+
+@router.post(
+    "/api/dictionary/local-imports/jobs/{job_id}/retry",
+    response_model=LocalDictionaryImportJobResponse,
+)
+async def retry_local_dictionary_import_job(
+    job_id: str,
+) -> LocalDictionaryImportJobResponse:
+    payload = await _call_local_import_proxy("retry_local_import_job", job_id)
+    return LocalDictionaryImportJobResponse.model_validate(payload)
+
+
 @router.get("/api/dictionary/collins/{word}", response_model=CollinsWord)
 async def get_collins_word(word: str):
     """
@@ -390,3 +585,25 @@ def _ensure_local_asset_source(source: DictionarySourceDetail) -> None:
         raise DictionarySourceCapabilityError(source.source_id)
     if "html" not in source.capabilities and "assets" not in source.capabilities:
         raise DictionarySourceCapabilityError(source.source_id)
+
+
+async def _call_local_import_proxy(method_name: str, *args: Any):
+    method = getattr(dictionary_source_service, method_name, None)
+    if method is None:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Local dictionary import is unavailable in this backend mode. "
+                "Use the managed or remote dictionary service to build local sources."
+            ),
+        )
+    try:
+        return await method(*args)
+    except RemoteDictionarySourceRequestError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+    except Exception:
+        logger.exception("dictionary_local_import_proxy_failed method=%s", method_name)
+        raise HTTPException(
+            status_code=502,
+            detail="Dictionary service local import request failed",
+        )

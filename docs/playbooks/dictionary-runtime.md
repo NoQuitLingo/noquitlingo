@@ -99,6 +99,7 @@ The deployable service lives under `apps/services/dictionary-service/`.
 - `GET /api/dictionary/sources/{source_id}/lookup/{word}`
 - `GET /api/dictionary/sources/{source_id}/html/{word}` for local/custom sources with `html` capability only
 - `GET /api/dictionary/sources/{source_id}/assets/{resource_path}` for local/custom sources with `html` capability only
+- `GET /api/dictionary/local-imports/capabilities`
 - `POST /api/dictionary/local-imports/plan` for enabled local/self-hosted services only
 - `POST /api/dictionary/local-imports/jobs` for enabled local/self-hosted services only
 - `GET /api/dictionary/local-imports/jobs`
@@ -144,6 +145,19 @@ are cancelled immediately, while running jobs stop at the next compiler progress
 checkpoint. Retrying a terminal job creates a new job with `retry_of_job_id`
 pointing at the original request. Multi-process import workers are still a
 later-phase production feature.
+
+`GET /api/dictionary/local-imports/capabilities` is the authoritative UI gate
+for import/build controls. It reports server-side capability only: enabled
+state, runtime profile, reason code, allowed roots, root availability, output
+and work directory writability, and job concurrency. Web and mobile clients
+must not infer local import support from platform alone. Desktop local mode may
+show a local folder picker only when both the backend and dictionary service are
+loopback/local and the capability response is available. Desktop connected to a
+remote backend should behave like Web unless that backend reports a self-hosted
+server-side import setup; in that case paths entered by the user are server
+paths, not local computer paths. Mobile exposes registered runtime-source
+enablement only and should direct custom dictionary builds to Desktop local mode
+or a self-hosted server.
 
 ## Environment And Runtime Profiles
 

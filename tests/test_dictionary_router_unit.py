@@ -2,10 +2,41 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
+from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 from app.api.routers.learning import dictionary as router
+
+
+def _local_import_capabilities_payload(**overrides):
+    payload = {
+        "enabled": True,
+        "available": True,
+        "mode": "server-side",
+        "profile": "default",
+        "reason_code": "available",
+        "message": "Server-side dictionary import is available.",
+        "allowed_roots_configured": True,
+        "allowed_roots": ["C:/dicts"],
+        "root_statuses": [
+            {
+                "root": "C:/dicts",
+                "exists": True,
+                "is_dir": True,
+            }
+        ],
+        "can_scan_server_paths": True,
+        "can_build_runtime_artifacts": True,
+        "artifact_dir": "C:/artifacts",
+        "output_root": "C:/artifacts/imports",
+        "work_dir": "C:/artifacts/jobs",
+        "output_root_writable": True,
+        "work_dir_writable": True,
+        "max_concurrent_jobs": 1,
+    }
+    payload.update(overrides)
+    return payload
 
 
 @pytest.mark.asyncio
@@ -184,3 +215,175 @@ async def test_dictionary_routes_delegate_to_query_service(monkeypatch):
     assert c.found is True
     assert ldoce_result.found is True
     assert fallback.found is False
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_lookup_preserves_selected_source_ids(monkeypatch):
+    calls: list[tuple[str, list[str] | None]] = []
+
+    class _Service:
+        async def lookup_sources(self, word, source_ids=None):
+            calls.append((word, source_ids))
+            return [
+                DictionaryLookupResponse(
+                    source_id=source_id,
+                    word=word,
+                    found=source_id == "free_ecdict",
+                )
+                for source_id in (source_ids or [])
+            ]
+
+    monkeypatch.setattr(router, "dictionary_query_service", _Service())
+
+    result = await router.lookup_dictionary_sources(
+        "clarity",
+        source_id=["free_ecdict", "free_wiktextract_en"],
+    )
+
+    assert calls == [("clarity", ["free_ecdict", "free_wiktextract_en"])]
+    assert result.found is True
+    assert [item.source_id for item in result.results] == [
+        "free_ecdict",
+        "free_wiktextract_en",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_dictionary_local_import_routes_proxy_to_service(monkeypatch):
+    calls: list[tuple[str, object]] = []
+
+    class _SourceService:
+        async def plan_local_import(self, request):
+            calls.append(("plan", request))
+            return {
+                "summary": {"source_count": 1},
+                "validation": {"issue_count": 0},
+                "sources": [{"source_id": "local_fixture"}],
+            }
+
+        async def start_local_import_job(self, request):
+            calls.append(("start", request))
+            return {
+                "job_id": "job1",
+                "status": "queued",
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "request": request,
+                "progress": {},
+                "roots": [],
+            }
+
+        async def list_local_import_jobs(self):
+            calls.append(("list", None))
+            return []
+
+        async def cancel_local_import_job(self, job_id):
+            calls.append(("cancel", job_id))
+            return {
+                "job_id": job_id,
+                "status": "cancelled",
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "request": {},
+                "progress": {},
+                "roots": [],
+            }
+
+        async def retry_local_import_job(self, job_id):
+            calls.append(("retry", job_id))
+            return {
+                "job_id": "retry1",
+                "status": "queued",
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "request": {},
+                "progress": {},
+                "roots": [],
+                "retry_of_job_id": job_id,
+            }
+
+    monkeypatch.setattr(router, "dictionary_source_service", _SourceService())
+
+    plan = await router.plan_local_dictionary_import(
+        router.LocalDictionaryImportPlanRequest(roots=["C:/dicts"])
+    )
+    started = await router.start_local_dictionary_import_job(
+        router.LocalDictionaryImportJobRequest(
+            roots=["C:/dicts"],
+            source_ids=["local_fixture"],
+        )
+    )
+    jobs = await router.list_local_dictionary_import_jobs()
+    cancelled = await router.cancel_local_dictionary_import_job("job1")
+    retried = await router.retry_local_dictionary_import_job("job1")
+
+    assert plan["summary"]["source_count"] == 1
+    assert started.job_id == "job1"
+    assert jobs == []
+    assert cancelled.status == "cancelled"
+    assert retried.retry_of_job_id == "job1"
+    assert calls == [
+        ("plan", {"roots": ["C:/dicts"]}),
+        (
+            "start",
+            {
+                "roots": ["C:/dicts"],
+                "source_ids": ["local_fixture"],
+                "words": None,
+                "limit": None,
+                "max_sources": None,
+                "resource_policy": "mdd-under-limit",
+                "max_mdd_bytes": 52428800,
+                "write_registry": True,
+                "output_root": None,
+                "progress_every": 1000,
+            },
+        ),
+        ("list", None),
+        ("cancel", "job1"),
+        ("retry", "job1"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_dictionary_local_import_capabilities_proxy(monkeypatch):
+    class _SourceService:
+        async def get_local_import_capabilities(self):
+            return _local_import_capabilities_payload()
+
+    monkeypatch.setattr(router, "dictionary_source_service", _SourceService())
+
+    response = await router.get_local_dictionary_import_capabilities()
+
+    assert response.available is True
+    assert response.reason_code == "available"
+    assert response.allowed_roots == ["C:/dicts"]
+
+
+@pytest.mark.asyncio
+async def test_dictionary_local_import_capabilities_proxy_unavailable(monkeypatch):
+    class _SourceService:
+        pass
+
+    monkeypatch.setattr(router, "dictionary_source_service", _SourceService())
+
+    response = await router.get_local_dictionary_import_capabilities()
+
+    assert response.available is False
+    assert response.reason_code == "local_import_proxy_unavailable"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_local_import_proxy_preserves_service_error(monkeypatch):
+    class _SourceService:
+        async def plan_local_import(self, _request):
+            raise router.RemoteDictionarySourceRequestError(
+                403, "Local dictionary import is disabled"
+            )
+
+    monkeypatch.setattr(router, "dictionary_source_service", _SourceService())
+
+    with pytest.raises(HTTPException) as exc:
+        await router.plan_local_dictionary_import(
+            router.LocalDictionaryImportPlanRequest()
+        )
+
+    assert exc.value.status_code == 403
+    assert exc.value.detail == "Local dictionary import is disabled"

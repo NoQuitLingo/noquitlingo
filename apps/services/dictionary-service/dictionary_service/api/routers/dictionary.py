@@ -15,12 +15,12 @@ from lumoralingo_dictionary.schemas.artifact import (
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
-from ...config import settings
 from ...security import require_dictionary_service_key
 from ...services.local_import_service import (
     LocalDictionaryImportService,
     LocalImportBusyError,
     LocalImportJobConflictError,
+    LocalImportCapabilitiesResponse,
     LocalImportDisabledError,
     LocalImportJobNotFoundError,
     LocalImportJobRequest,
@@ -155,9 +155,23 @@ async def plan_local_dictionary_import(
     try:
         return import_service.build_plan(request)
     except LocalImportDisabledError:
-        raise HTTPException(status_code=403, detail="Local dictionary import is disabled")
+        raise HTTPException(
+            status_code=403, detail="Local dictionary import is disabled"
+        )
     except LocalImportValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get(
+    "/local-imports/capabilities",
+    response_model=LocalImportCapabilitiesResponse,
+)
+async def get_local_dictionary_import_capabilities(
+    import_service: LocalDictionaryImportService = Depends(
+        lambda: local_dictionary_import_service
+    ),
+) -> LocalImportCapabilitiesResponse:
+    return import_service.get_capabilities()
 
 
 @router.post("/local-imports/jobs", response_model=LocalImportJobResponse)
@@ -170,7 +184,9 @@ async def start_local_dictionary_import_job(
     try:
         return await import_service.start_job(request)
     except LocalImportDisabledError:
-        raise HTTPException(status_code=403, detail="Local dictionary import is disabled")
+        raise HTTPException(
+            status_code=403, detail="Local dictionary import is disabled"
+        )
     except LocalImportValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except LocalImportBusyError as exc:
@@ -196,7 +212,9 @@ async def get_local_dictionary_import_job(
     try:
         return import_service.get_job(job_id)
     except LocalImportJobNotFoundError:
-        raise HTTPException(status_code=404, detail="Local dictionary import job not found")
+        raise HTTPException(
+            status_code=404, detail="Local dictionary import job not found"
+        )
 
 
 @router.post(
@@ -212,7 +230,9 @@ async def cancel_local_dictionary_import_job(
     try:
         return await import_service.cancel_job(job_id)
     except LocalImportJobNotFoundError:
-        raise HTTPException(status_code=404, detail="Local dictionary import job not found")
+        raise HTTPException(
+            status_code=404, detail="Local dictionary import job not found"
+        )
     except LocalImportJobConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
@@ -230,9 +250,13 @@ async def retry_local_dictionary_import_job(
     try:
         return await import_service.retry_job(job_id)
     except LocalImportDisabledError:
-        raise HTTPException(status_code=403, detail="Local dictionary import is disabled")
+        raise HTTPException(
+            status_code=403, detail="Local dictionary import is disabled"
+        )
     except LocalImportJobNotFoundError:
-        raise HTTPException(status_code=404, detail="Local dictionary import job not found")
+        raise HTTPException(
+            status_code=404, detail="Local dictionary import job not found"
+        )
     except LocalImportValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except LocalImportBusyError as exc:

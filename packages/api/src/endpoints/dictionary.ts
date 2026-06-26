@@ -61,8 +61,75 @@ export interface LocalDictionaryImportPlanRequest {
   roots?: string[] | null;
 }
 
-export interface LocalDictionaryImportJobRequest
-  extends LocalDictionaryImportPlanRequest {
+export interface LocalDictionaryImportPlanSource {
+  source_id: string;
+  display_name: string;
+  root_path?: string;
+  source_dir?: string;
+  relative_dir?: string;
+  mdx_path?: string;
+  mdd_paths?: string[];
+  sidecar_paths?: string[];
+  mdx_size_bytes?: number;
+  mdd_size_bytes?: number;
+  sidecar_size_bytes?: number;
+  total_size_bytes?: number;
+  warnings?: string[];
+  [key: string]: unknown;
+}
+
+export interface LocalDictionaryImportPlanResponse {
+  roots?: string[];
+  configured_roots?: string[];
+  generated_at?: string;
+  summary?: {
+    source_count?: number;
+    mdx_size_bytes?: number;
+    mdd_size_bytes?: number;
+    sidecar_size_bytes?: number;
+    total_size_bytes?: number;
+    source_with_multiple_mdds_count?: number;
+    source_without_mdd_count?: number;
+    [key: string]: unknown;
+  };
+  validation?: {
+    passed?: boolean;
+    issue_count?: number;
+    warning_count?: number;
+    warning_counts?: Record<string, number>;
+    issues?: Array<Record<string, unknown>>;
+    warnings?: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  };
+  sources?: LocalDictionaryImportPlanSource[];
+  [key: string]: unknown;
+}
+
+export interface LocalDictionaryImportCapabilitiesResponse {
+  enabled: boolean;
+  available: boolean;
+  mode: "server-side";
+  profile: string;
+  reason_code: string;
+  message: string;
+  allowed_roots_configured: boolean;
+  allowed_roots: string[];
+  root_statuses: Array<{
+    root: string;
+    exists: boolean;
+    is_dir: boolean;
+  }>;
+  can_scan_server_paths: boolean;
+  can_build_runtime_artifacts: boolean;
+  artifact_dir: string;
+  output_root: string;
+  work_dir: string;
+  output_root_writable: boolean;
+  work_dir_writable: boolean;
+  max_concurrent_jobs: number;
+}
+
+export interface LocalDictionaryImportJobRequest extends LocalDictionaryImportPlanRequest {
   source_ids?: string[] | null;
   words?: string[] | null;
   limit?: number | null;
@@ -137,8 +204,14 @@ export const dictionaryApi = {
     );
   },
 
-  async planLocalImport(request: LocalDictionaryImportPlanRequest = {}) {
+  async planLocalImport(
+    request: LocalDictionaryImportPlanRequest = {},
+  ): Promise<LocalDictionaryImportPlanResponse> {
     return await apiPost("/api/dictionary/local-imports/plan", request);
+  },
+
+  async getLocalImportCapabilities(): Promise<LocalDictionaryImportCapabilitiesResponse> {
+    return await apiGet("/api/dictionary/local-imports/capabilities");
   },
 
   async startLocalImportJob(
@@ -149,6 +222,32 @@ export const dictionaryApi = {
 
   async listLocalImportJobs(): Promise<LocalDictionaryImportJobResponse[]> {
     return await apiGet("/api/dictionary/local-imports/jobs");
+  },
+
+  async getLocalImportJob(
+    jobId: string,
+  ): Promise<LocalDictionaryImportJobResponse> {
+    return await apiGet(
+      `/api/dictionary/local-imports/jobs/${encodeURIComponent(jobId)}`,
+    );
+  },
+
+  async cancelLocalImportJob(
+    jobId: string,
+  ): Promise<LocalDictionaryImportJobResponse> {
+    return await apiPost(
+      `/api/dictionary/local-imports/jobs/${encodeURIComponent(jobId)}/cancel`,
+      {},
+    );
+  },
+
+  async retryLocalImportJob(
+    jobId: string,
+  ): Promise<LocalDictionaryImportJobResponse> {
+    return await apiPost(
+      `/api/dictionary/local-imports/jobs/${encodeURIComponent(jobId)}/retry`,
+      {},
+    );
   },
 
   /**

@@ -23,6 +23,13 @@ from lumoralingo_dictionary.schemas.artifact import (
 logger = logging.getLogger(__name__)
 
 
+class RemoteDictionarySourceRequestError(RuntimeError):
+    def __init__(self, status_code: int, detail: object) -> None:
+        super().__init__(str(detail))
+        self.status_code = status_code
+        self.detail = detail
+
+
 class RemoteDictionarySourceService:
     def __init__(self, base_url: str, timeout_seconds: float = 10.0, api_key: str = ""):
         self._base_url = base_url.rstrip("/")
@@ -38,9 +45,7 @@ class RemoteDictionarySourceService:
         payload = await self._fetch(f"/api/dictionary/sources/{source_id}")
         return DictionarySourceDetail.model_validate(payload)
 
-    async def lookup(
-        self, source_id: str, word: str
-    ) -> DictionaryLookupResponse:
+    async def lookup(self, source_id: str, word: str) -> DictionaryLookupResponse:
         safe_word = quote(word, safe="")
         payload = await self._fetch(
             f"/api/dictionary/sources/{source_id}/lookup/{safe_word}"
@@ -75,6 +80,43 @@ class RemoteDictionarySourceService:
             content_size_bytes=len(response.content),
         )
 
+    async def plan_local_import(self, request: dict[str, object]):
+        return await self._post_control_json(
+            "/api/dictionary/local-imports/plan",
+            request,
+        )
+
+    async def get_local_import_capabilities(self):
+        return await self._fetch_control_json(
+            "/api/dictionary/local-imports/capabilities"
+        )
+
+    async def start_local_import_job(self, request: dict[str, object]):
+        return await self._post_control_json(
+            "/api/dictionary/local-imports/jobs",
+            request,
+        )
+
+    async def list_local_import_jobs(self):
+        return await self._fetch_control_json("/api/dictionary/local-imports/jobs")
+
+    async def get_local_import_job(self, job_id: str):
+        return await self._fetch_control_json(
+            f"/api/dictionary/local-imports/jobs/{job_id}"
+        )
+
+    async def cancel_local_import_job(self, job_id: str):
+        return await self._post_control_json(
+            f"/api/dictionary/local-imports/jobs/{job_id}/cancel",
+            {},
+        )
+
+    async def retry_local_import_job(self, job_id: str):
+        return await self._post_control_json(
+            f"/api/dictionary/local-imports/jobs/{job_id}/retry",
+            {},
+        )
+
     async def aclose(self) -> None:
         if self._client is None:
             return
@@ -86,11 +128,16 @@ class RemoteDictionarySourceService:
             self._client = httpx.AsyncClient(timeout=self._timeout_seconds)
         return self._client
 
+    def _headers(self) -> dict[str, str] | None:
+        return {"X-Dictionary-Service-Key": self._api_key} if self._api_key else None
+
+    def _control_timeout(self) -> float:
+        return max(self._timeout_seconds, 60.0)
+
     async def _fetch(self, path: str):
-        headers = {"X-Dictionary-Service-Key": self._api_key} if self._api_key else None
         try:
             response = await self._get_client().get(
-                f"{self._base_url}{path}", headers=headers
+                f"{self._base_url}{path}", headers=self._headers()
             )
             if response.status_code == 404:
                 raise DictionarySourceNotFoundError(path)
@@ -103,10 +150,9 @@ class RemoteDictionarySourceService:
             raise
 
     async def _fetch_resource(self, path: str) -> httpx.Response:
-        headers = {"X-Dictionary-Service-Key": self._api_key} if self._api_key else None
         try:
             response = await self._get_client().get(
-                f"{self._base_url}{path}", headers=headers
+                f"{self._base_url}{path}", headers=self._headers()
             )
             if response.status_code == 404:
                 raise DictionarySourceNotFoundError(path)
@@ -119,6 +165,52 @@ class RemoteDictionarySourceService:
         except Exception:
             logger.exception("remote_dictionary_resource_request_failed path=%s", path)
             raise
+
+    async def _fetch_control_json(self, path: str):
+        try:
+            response = await self._get_client().get(
+                f"{self._base_url}{path}",
+                headers=self._headers(),
+                timeout=self._control_timeout(),
+            )
+            if not response.is_success:
+                raise self._control_error(response)
+            return response.json()
+        except RemoteDictionarySourceRequestError:
+            raise
+        except Exception:
+            logger.exception("remote_dictionary_control_request_failed path=%s", path)
+            raise
+
+    async def _post_control_json(self, path: str, payload: dict[str, object]):
+        try:
+            response = await self._get_client().post(
+                f"{self._base_url}{path}",
+                json=payload,
+                headers=self._headers(),
+                timeout=self._control_timeout(),
+            )
+            if not response.is_success:
+                raise self._control_error(response)
+            return response.json()
+        except RemoteDictionarySourceRequestError:
+            raise
+        except Exception:
+            logger.exception("remote_dictionary_control_request_failed path=%s", path)
+            raise
+
+    @staticmethod
+    def _control_error(response: httpx.Response) -> RemoteDictionarySourceRequestError:
+        detail: object = response.text or response.reason_phrase
+        try:
+            payload = response.json()
+            if isinstance(payload, dict) and "detail" in payload:
+                detail = payload["detail"]
+            else:
+                detail = payload
+        except Exception:
+            pass
+        return RemoteDictionarySourceRequestError(response.status_code, detail)
 
 
 def create_dictionary_source_registry_service():

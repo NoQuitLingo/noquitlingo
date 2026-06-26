@@ -222,6 +222,120 @@ def test_dictionary_microservice_local_import_plan_disabled(
     assert response.status_code == 403
 
 
+def test_dictionary_microservice_local_import_capabilities_disabled(
+    dictionary_microservice_client,
+    monkeypatch,
+):
+    from dictionary_service.services import local_import_service as import_module
+
+    monkeypatch.setattr(import_module.settings, "DICTIONARY_SERVICE_PROFILE", "default")
+    monkeypatch.setattr(
+        import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", False
+    )
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS",
+        "",
+    )
+
+    response = dictionary_microservice_client.get(
+        "/api/dictionary/local-imports/capabilities"
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["enabled"] is False
+    assert payload["available"] is False
+    assert payload["reason_code"] == "local_import_disabled"
+
+
+def test_dictionary_microservice_local_import_capabilities_available(
+    dictionary_microservice_client,
+    tmp_path,
+    monkeypatch,
+):
+    from dictionary_service.services import local_import_service as import_module
+
+    root = tmp_path / "roots"
+    output_root = tmp_path / "artifacts"
+    work_dir = tmp_path / "jobs"
+    root.mkdir()
+
+    monkeypatch.setattr(import_module.settings, "DICTIONARY_SERVICE_PROFILE", "default")
+    monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS",
+        str(root),
+    )
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT",
+        output_root,
+    )
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_WORK_DIR",
+        work_dir,
+    )
+
+    response = dictionary_microservice_client.get(
+        "/api/dictionary/local-imports/capabilities"
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["enabled"] is True
+    assert payload["available"] is True
+    assert payload["reason_code"] == "available"
+    assert payload["can_scan_server_paths"] is True
+    assert payload["can_build_runtime_artifacts"] is True
+    assert payload["allowed_roots"] == [str(root)]
+
+
+def test_dictionary_microservice_local_import_capabilities_public_free(
+    dictionary_microservice_client,
+    tmp_path,
+    monkeypatch,
+):
+    from dictionary_service.services import local_import_service as import_module
+
+    root = tmp_path / "roots"
+    root.mkdir()
+
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_SERVICE_PROFILE",
+        "public-free",
+    )
+    monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS",
+        str(root),
+    )
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT",
+        tmp_path / "artifacts",
+    )
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_WORK_DIR",
+        tmp_path / "jobs",
+    )
+
+    response = dictionary_microservice_client.get(
+        "/api/dictionary/local-imports/capabilities"
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["enabled"] is True
+    assert payload["available"] is False
+    assert payload["reason_code"] == "public_free_profile"
+
+
 def test_dictionary_microservice_local_import_plan_uses_allowed_roots(
     dictionary_microservice_client,
     tmp_path,

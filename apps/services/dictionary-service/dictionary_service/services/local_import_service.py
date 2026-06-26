@@ -125,6 +125,32 @@ class LocalImportJobResponse(BaseModel):
     error: str | None = None
 
 
+class LocalImportRootStatus(BaseModel):
+    root: str
+    exists: bool
+    is_dir: bool
+
+
+class LocalImportCapabilitiesResponse(BaseModel):
+    enabled: bool
+    available: bool
+    mode: Literal["server-side"] = "server-side"
+    profile: str
+    reason_code: str
+    message: str
+    allowed_roots_configured: bool
+    allowed_roots: list[str] = Field(default_factory=list)
+    root_statuses: list[LocalImportRootStatus] = Field(default_factory=list)
+    can_scan_server_paths: bool
+    can_build_runtime_artifacts: bool
+    artifact_dir: str
+    output_root: str
+    work_dir: str
+    output_root_writable: bool
+    work_dir_writable: bool
+    max_concurrent_jobs: int
+
+
 @dataclass
 class _LocalImportJob:
     job_id: str
@@ -157,9 +183,74 @@ class LocalDictionaryImportService:
         report["configured_roots"] = [str(root) for root in roots]
         return report
 
-    async def start_job(
-        self, request: LocalImportJobRequest
-    ) -> LocalImportJobResponse:
+    def get_capabilities(self) -> LocalImportCapabilitiesResponse:
+        profile = (settings.DICTIONARY_SERVICE_PROFILE or "default").strip().lower()
+        profile = profile or "default"
+        enabled = bool(settings.DICTIONARY_LOCAL_IMPORT_ENABLED)
+        allowed_roots = self._allowed_roots()
+        root_statuses = [
+            LocalImportRootStatus(
+                root=str(root),
+                exists=root.exists(),
+                is_dir=root.is_dir(),
+            )
+            for root in allowed_roots
+        ]
+        can_scan_server_paths = any(
+            status.exists and status.is_dir for status in root_statuses
+        )
+        artifact_dir = _resolve_path(settings.DICTIONARY_ARTIFACTS_DIR)
+        output_root = self._resolve_output_root(None)
+        work_dir = _resolve_path(settings.DICTIONARY_LOCAL_IMPORT_WORK_DIR)
+        output_root_writable = _can_write_directory(output_root)
+        work_dir_writable = _can_write_directory(work_dir)
+        can_build_runtime_artifacts = output_root_writable and work_dir_writable
+
+        reason_code = "available"
+        message = (
+            "Server-side dictionary import is available. Paths are resolved on "
+            "the dictionary service host."
+        )
+        if profile == "public-free":
+            reason_code = "public_free_profile"
+            message = "Local dictionary import is disabled for public free deployments."
+        elif not enabled:
+            reason_code = "local_import_disabled"
+            message = "Local dictionary import is disabled on this dictionary service."
+        elif not allowed_roots:
+            reason_code = "allowed_roots_not_configured"
+            message = "No server dictionary source roots are configured."
+        elif not can_scan_server_paths:
+            reason_code = "allowed_roots_unavailable"
+            message = "Configured server dictionary source roots are missing or not directories."
+        elif not output_root_writable:
+            reason_code = "output_root_unwritable"
+            message = "The dictionary import output root is not writable."
+        elif not work_dir_writable:
+            reason_code = "work_dir_unwritable"
+            message = "The dictionary import work directory is not writable."
+
+        available = reason_code == "available"
+        return LocalImportCapabilitiesResponse(
+            enabled=enabled,
+            available=available,
+            profile=profile,
+            reason_code=reason_code,
+            message=message,
+            allowed_roots_configured=bool(allowed_roots),
+            allowed_roots=[str(root) for root in allowed_roots],
+            root_statuses=root_statuses,
+            can_scan_server_paths=can_scan_server_paths,
+            can_build_runtime_artifacts=can_build_runtime_artifacts,
+            artifact_dir=str(artifact_dir),
+            output_root=str(output_root),
+            work_dir=str(work_dir),
+            output_root_writable=output_root_writable,
+            work_dir_writable=work_dir_writable,
+            max_concurrent_jobs=settings.DICTIONARY_LOCAL_IMPORT_MAX_CONCURRENT_JOBS,
+        )
+
+    async def start_job(self, request: LocalImportJobRequest) -> LocalImportJobResponse:
         return await self._start_job(request, retry_of_job_id=None)
 
     async def cancel_job(self, job_id: str) -> LocalImportJobResponse:
@@ -327,7 +418,9 @@ class LocalDictionaryImportService:
             if job.status in {"queued", "running", "cancelling"}
         )
         if active_count >= settings.DICTIONARY_LOCAL_IMPORT_MAX_CONCURRENT_JOBS:
-            raise LocalImportBusyError("Too many local dictionary import jobs are active")
+            raise LocalImportBusyError(
+                "Too many local dictionary import jobs are active"
+            )
 
     def _resolve_roots(self, requested_roots: list[str] | None) -> list[Path]:
         allowed_roots = self._allowed_roots()
@@ -410,7 +503,9 @@ class LocalDictionaryImportService:
             if job.status in {"queued", "running", "cancelling"}:
                 job.status = "failed"
                 job.completed_at = job.completed_at or _utc_now()
-                job.error = "Local dictionary import job was interrupted before completion"
+                job.error = (
+                    "Local dictionary import job was interrupted before completion"
+                )
                 self._persist_job(job)
             self._jobs[job.job_id] = job
 
@@ -428,9 +523,7 @@ class LocalDictionaryImportService:
             status=data.get("status") or "failed",
             started_at=data.get("started_at"),
             completed_at=data.get("completed_at"),
-            progress=LocalImportJobProgress.model_validate(
-                data.get("progress") or {}
-            ),
+            progress=LocalImportJobProgress.model_validate(data.get("progress") or {}),
             plan_report_path=data.get("plan_report_path"),
             compile_report_path=data.get("compile_report_path"),
             cancel_requested_at=data.get("cancel_requested_at"),
@@ -493,6 +586,21 @@ def _is_relative_to(path: Path, root: Path) -> bool:
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _can_write_directory(path: Path) -> bool:
+    probe = path / f".write-test-{uuid.uuid4().hex}.tmp"
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return True
+    except Exception:
+        try:
+            probe.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return False
 
 
 local_dictionary_import_service = LocalDictionaryImportService()
