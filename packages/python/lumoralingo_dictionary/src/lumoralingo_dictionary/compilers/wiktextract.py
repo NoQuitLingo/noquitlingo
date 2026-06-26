@@ -24,7 +24,7 @@ from lumoralingo_dictionary.schemas.entry import (
     DictionaryEntry,
     DictionaryExample,
     DictionaryForm,
-    DictionaryPhrase,
+    DictionaryLink,
     DictionaryPronunciation,
     DictionaryRelatedTerm,
     DictionarySense,
@@ -36,6 +36,9 @@ RELATED_FIELD_RELATIONS = {
     "antonyms": "antonym",
     "hypernyms": "hypernym",
     "hyponyms": "hyponym",
+    "holonyms": "holonym",
+    "meronyms": "meronym",
+    "troponyms": "troponym",
     "derived": "derived",
     "related": "related",
     "coordinate_terms": "coordinate",
@@ -49,6 +52,8 @@ WIKTEXTRACT_PAYLOAD_POLICY = {
     "record_related_terms": "omitted_from_top_level_when_already_present_on_a_sense",
     "categories": "counted_in_coverage_not_materialized_as_public_tags",
     "tags_topics": "materialized_as_public_labels_or_tags",
+    "sense_links": "form_of_and_alt_of_materialized_as_entry_links",
+    "example_offsets": "wiktextract_example_offsets_kept_in_example_metadata",
 }
 
 
@@ -87,7 +92,7 @@ class WiktextractCompiler:
         display_name: str = "Wiktextract English",
         lang_code: str = "en",
         translation_lang_codes: Iterable[str] = ("cmn", "zh", "yue"),
-        compiler_version: str = "wiktextract.v2",
+        compiler_version: str = "wiktextract.v3",
         batch_size: int = 1000,
     ):
         self.jsonl_path = Path(jsonl_path)
@@ -185,7 +190,7 @@ class WiktextractCompiler:
                                     progress_callback=progress_callback,
                                 )
                             continue
-                        if wanted_words is not None and word.lower() not in wanted_words:
+                        if wanted_words is not None and word not in wanted_words:
                             skipped_record_count += 1
                             if should_emit_progress:
                                 self._emit_progress(
@@ -198,7 +203,7 @@ class WiktextractCompiler:
                                 )
                             continue
 
-                        if current_word is not None and word.lower() != current_word.lower():
+                        if current_word is not None and word != current_word:
                             entry_count += self._flush_word_group(
                                 target_conn,
                                 entry_id=entry_count + 1,
@@ -212,7 +217,7 @@ class WiktextractCompiler:
                                 current_records = []
                                 break
                             if wanted_words is not None:
-                                seen_wanted_words.add(current_word.lower())
+                                seen_wanted_words.add(current_word)
                                 if seen_wanted_words >= wanted_words:
                                     current_word = None
                                     current_records = []
@@ -387,7 +392,7 @@ class WiktextractCompiler:
             artifact_file="dictionary.db",
             source_hash=_file_fingerprint(self.jsonl_path),
             compiler_version=self.compiler_version,
-            parser_version="wiktextract.v2",
+            parser_version="wiktextract.v3",
             entry_count=entry_count,
             capabilities=["entry"],
             license=DictionaryLicense(
@@ -459,6 +464,7 @@ def wiktextract_records_to_entry(
     forms: list[DictionaryForm] = []
     pronunciations: list[DictionaryPronunciation] = []
     audio_refs: list[DictionaryAudioRef] = []
+    links: list[DictionaryLink] = []
     translations: list[str] = []
     tags: list[str] = []
     related_terms: list[DictionaryRelatedTerm] = []
@@ -486,6 +492,9 @@ def wiktextract_records_to_entry(
         related_terms.extend(_related_terms_from_record(record))
 
         for sense in _as_list(record.get("senses")):
+            if not isinstance(sense, dict):
+                continue
+            links.extend(_links_from_sense(sense))
             senses.append(_sense_from_wiktextract_sense(sense, pos=pos))
 
     top_level_related_terms, omitted_related_term_count = (
@@ -514,6 +523,7 @@ def wiktextract_records_to_entry(
         senses=senses,
         translations=list(dict.fromkeys(translations)),
         tags=list(dict.fromkeys(tags)),
+        links=_dedupe_model_list(links),
         related_terms=top_level_related_terms,
         metadata=metadata,
     )
@@ -535,7 +545,12 @@ def _sense_from_wiktextract_sense(
             labels=_string_list([example.get("type")]),
             metadata={
                 key: example[key]
-                for key in ("ref", "source")
+                for key in (
+                    "ref",
+                    "source",
+                    "bold_text_offsets",
+                    "bold_translation_offsets",
+                )
                 if key in example and example[key]
             },
         )
@@ -656,6 +671,32 @@ def _translations_from_record(
     return result
 
 
+def _links_from_sense(sense: dict[str, Any]) -> list[DictionaryLink]:
+    result: list[DictionaryLink] = []
+    for field, relation in (("form_of", "form_of"), ("alt_of", "alt_of")):
+        for item in _as_list(sense.get(field)):
+            target = _link_target(item)
+            if not target:
+                continue
+            result.append(
+                DictionaryLink(
+                    type="entry",
+                    label=target,
+                    target=target,
+                    relation=relation,
+                    source_text=target,
+                    metadata={"wiktextract_field": field},
+                )
+            )
+    return result
+
+
+def _link_target(item: Any) -> str:
+    if isinstance(item, dict):
+        return _normalize_word(item.get("word") or item.get("target"))
+    return _normalize_word(item)
+
+
 def _related_terms_from_record(record: dict[str, Any]) -> list[DictionaryRelatedTerm]:
     result = []
     for field, relation in RELATED_FIELD_RELATIONS.items():
@@ -692,6 +733,8 @@ def _build_wiktextract_coverage(
     source_tags: list[str] = []
     source_record_related_terms: list[DictionaryRelatedTerm] = []
     source_sense_related_terms: list[DictionaryRelatedTerm] = []
+    source_links: list[DictionaryLink] = []
+    source_examples_with_offsets = 0
     source_category_count = 0
 
     for record in records:
@@ -714,6 +757,12 @@ def _build_wiktextract_coverage(
                 raw_sense, pos=record.get("pos")
             )
             source_senses.append(sense)
+            source_links.extend(_links_from_sense(raw_sense))
+            source_examples_with_offsets += sum(
+                1
+                for example in _as_list(raw_sense.get("examples"))
+                if isinstance(example, dict) and example.get("bold_text_offsets")
+            )
             source_tags.extend(_sense_public_tag_values(raw_sense))
             source_category_count += len(_as_list(raw_sense.get("categories")))
             source_sense_related_terms.extend(_related_terms_from_record(raw_sense))
@@ -734,6 +783,9 @@ def _build_wiktextract_coverage(
         "translations": len(list(dict.fromkeys(source_translations))),
         "tags_topics": len(list(dict.fromkeys(source_tags))),
         "related_derived_terms": len(_dedupe_model_list(source_related_terms)),
+        "form_of_links": _link_count(source_links, "form_of"),
+        "alt_of_links": _link_count(source_links, "alt_of"),
+        "examples_with_offsets": source_examples_with_offsets,
     }
     entry_counts = {
         "senses": len(entry.senses),
@@ -745,6 +797,9 @@ def _build_wiktextract_coverage(
         "translations": len(entry.translations),
         "tags_topics": len(entry_tag_values),
         "related_derived_terms": len(_entry_related_terms(entry)),
+        "form_of_links": _link_count(entry.links, "form_of"),
+        "alt_of_links": _link_count(entry.links, "alt_of"),
+        "examples_with_offsets": _entry_examples_with_offsets(entry),
     }
     metrics = []
     for name, source_count in source_counts.items():
@@ -863,6 +918,33 @@ def _entry_related_terms(entry: DictionaryEntry) -> list[DictionaryRelatedTerm]:
     )
 
 
+def _link_count(links: list[DictionaryLink], relation: str) -> int:
+    return len(
+        {
+            "|".join(
+                [
+                    _normalize_word(link.target or link.source_text or link.label).lower(),
+                    str(link.relation or "").lower(),
+                ]
+            )
+            for link in links
+            if link.relation == relation
+            and _normalize_word(link.target or link.source_text or link.label)
+        }
+    )
+
+
+def _entry_examples_with_offsets(entry: DictionaryEntry) -> int:
+    return sum(
+        1
+        for example in [
+            *entry.examples,
+            *[example for sense in entry.senses for example in sense.examples],
+        ]
+        if example.metadata.get("bold_text_offsets")
+    )
+
+
 def _compact_top_level_related_terms(
     related_terms: list[DictionaryRelatedTerm],
     senses: list[DictionarySense],
@@ -939,12 +1021,7 @@ def _normalize_word(value: Any) -> str:
 def _normalize_word_filter(words: Iterable[str] | None) -> set[str] | None:
     if words is None:
         return None
-    values = {
-        normalized.lower()
-        for word in words
-        for normalized in [_normalize_word(word)]
-        if normalized
-    }
+    values = {_normalize_word(word) for word in words if _normalize_word(word)}
     return values or None
 
 

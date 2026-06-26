@@ -95,10 +95,18 @@ def test_wiktextract_records_to_entry_aggregates_pos_and_filters_translations():
             "senses": [
                 {
                     "glosses": ["To move swiftly."],
-                    "examples": [{"text": "Run fast."}],
+                    "examples": [
+                        {
+                            "text": "Run fast.",
+                            "bold_text_offsets": [[0, 3]],
+                        }
+                    ],
+                    "form_of": [{"word": "running"}],
+                    "alt_of": [{"word": "runne"}],
                     "tags": ["intransitive"],
                     "categories": ["English terms with usage examples"],
                     "synonyms": [{"word": "sprint"}],
+                    "meronyms": [{"word": "stride"}],
                 }
             ],
             "categories": ["English verbs"],
@@ -144,6 +152,12 @@ def test_wiktextract_records_to_entry_aggregates_pos_and_filters_translations():
     assert "English terms with usage examples" not in entry.senses[0].tags
     assert entry.senses[0].metadata["wiktextract_category_count"] == 1
     assert entry.senses[0].related_terms[0].term == "sprint"
+    assert {term.relation for term in entry.senses[0].related_terms} >= {
+        "synonym",
+        "meronym",
+    }
+    assert {link.relation for link in entry.links} == {"form_of", "alt_of"}
+    assert entry.senses[0].examples[0].metadata["bold_text_offsets"] == [[0, 3]]
 
 
 @pytest.mark.asyncio

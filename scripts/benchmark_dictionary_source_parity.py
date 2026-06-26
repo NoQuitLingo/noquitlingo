@@ -504,8 +504,14 @@ def _load_wiktextract_snapshots(
     max_records: int | None,
     grouped_early_exit: bool,
 ) -> dict[str, dict[str, Any]]:
-    wanted = {_normalize_key(word) for word in words}
-    records_by_word: dict[str, list[dict[str, Any]]] = {word: [] for word in wanted}
+    wanted_exact = {_normalize_word(word) for word in words}
+    wanted_lower = {_normalize_key(word) for word in words}
+    records_by_exact: dict[str, list[dict[str, Any]]] = {
+        word: [] for word in wanted_exact
+    }
+    records_by_lower: dict[str, list[dict[str, Any]]] = {
+        word: [] for word in wanted_lower
+    }
     scanned_records = 0
     with jsonl_path.open("r", encoding="utf-8") as source_file:
         for line in source_file:
@@ -518,16 +524,26 @@ def _load_wiktextract_snapshots(
                 continue
             if record.get("lang_code") != "en":
                 continue
-            key = _normalize_key(record.get("word"))
-            if key in records_by_word:
-                records_by_word[key].append(record)
-            elif grouped_early_exit and all(records_by_word[word] for word in wanted):
+            raw_word = _normalize_word(record.get("word"))
+            key = raw_word.lower()
+            if raw_word in records_by_exact:
+                records_by_exact[raw_word].append(record)
+            if key in records_by_lower:
+                records_by_lower[key].append(record)
+            elif (
+                grouped_early_exit
+                and all(records_by_exact[word] for word in wanted_exact)
+                and raw_word not in wanted_exact
+            ):
                 break
 
     snapshots: dict[str, dict[str, Any]] = {}
     for word in words:
+        exact = _normalize_word(word)
         key = _normalize_key(word)
-        records = records_by_word.get(key) or []
+        exact_records = records_by_exact.get(exact) or []
+        lower_records = records_by_lower.get(key) or []
+        records = exact_records or lower_records
         if not records:
             snapshots[key] = {"source_found": False}
             continue
@@ -536,6 +552,7 @@ def _load_wiktextract_snapshots(
             translation_lang_codes=translation_lang_codes,
         )
         metadata["scanned_records"] = scanned_records
+        metadata["source_match"] = "exact" if exact_records else "lower"
         snapshots[key] = {
             "source_found": True,
             "source_counts": counts,
@@ -762,7 +779,7 @@ def _entry_counts(entry: DictionaryEntry) -> dict[str, int]:
             [
                 link
                 for link in entry.links
-                if link.relation == "form_of" or link.type == "entry"
+                if link.relation == "form_of"
             ]
         ),
         "alt_of_links": len(

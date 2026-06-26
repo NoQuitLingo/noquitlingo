@@ -119,7 +119,7 @@ async def test_source_parity_benchmark_passes_for_ecdict(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_source_parity_benchmark_detects_unmapped_wiktextract_relations(
+async def test_source_parity_benchmark_passes_for_wiktextract_links_and_relations(
     tmp_path: Path,
 ):
     from scripts.benchmark_dictionary_source_parity import run_benchmark
@@ -134,6 +134,14 @@ async def test_source_parity_benchmark_detects_unmapped_wiktextract_relations(
             "senses": [
                 {
                     "glosses": ["Academic disciplines studying human culture."],
+                    "examples": [
+                        {
+                            "text": "Humanities include history.",
+                            "bold_text_offsets": [[20, 27]],
+                        }
+                    ],
+                    "form_of": [{"word": "humanity"}],
+                    "alt_of": [{"word": "the humanities"}],
                     "meronyms": [
                         {"word": "history"},
                         {"word": "philosophy"},
@@ -163,12 +171,15 @@ async def test_source_parity_benchmark_detects_unmapped_wiktextract_relations(
             wiktextract_jsonl=jsonl,
             translation_lang_code=None,
             max_jsonl_records=None,
+            jsonl_full_scan=False,
             html_from_artifact=False,
         )
     )
 
-    failures = report["sources"]["free_wiktextract_en"]["parity_failures"]
-    failed_metrics = {failure["metric"] for failure in failures}
-    assert report["parity_failed"] is True
-    assert "relation_terms" in failed_metrics
-    assert "relation_terms.meronym" in failed_metrics
+    word_report = report["sources"]["free_wiktextract_en"]["words"][0]
+    metrics = {metric["name"]: metric for metric in word_report["metrics"]}
+    assert report["parity_failed"] is False
+    assert metrics["relation_terms.meronym"]["runtime_count"] == 2
+    assert metrics["form_of_links"]["runtime_count"] == 1
+    assert metrics["alt_of_links"]["runtime_count"] == 1
+    assert metrics["examples_with_offsets"]["runtime_count"] == 1

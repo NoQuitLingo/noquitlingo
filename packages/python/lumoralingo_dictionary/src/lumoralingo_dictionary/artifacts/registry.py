@@ -134,7 +134,7 @@ class DictionarySourceRegistry:
                 artifact_version=state.manifest.artifact_version,
             )
 
-        key = (source_id, word.strip().lower())
+        key = (source_id, _lookup_cache_word(word))
         cached = self._cache.get(key)
         if cached is not None:
             return cached
@@ -168,7 +168,7 @@ class DictionarySourceRegistry:
                 artifact_version=state.manifest.artifact_version,
             ).model_dump_json().encode("utf-8")
 
-        key = (source_id, word.strip().lower())
+        key = (source_id, _lookup_cache_word(word))
         cached = self._json_cache.get(key)
         if cached is not None:
             return cached
@@ -286,7 +286,7 @@ class DictionarySourceRegistry:
                 artifact_version=state.manifest.artifact_version,
             )
 
-        key = (source_id, word.strip().lower())
+        key = (source_id, _lookup_cache_word(word))
         cached = self._html_cache.get(key)
         if cached is not None:
             return cached
@@ -501,3 +501,7 @@ def _normalize_warmup_words(words: list[str]) -> list[str]:
         seen.add(key)
         result.append(normalized)
     return result
+
+
+def _lookup_cache_word(word: str) -> str:
+    return " ".join((word or "").strip().split())

@@ -128,12 +128,12 @@ artifact and reports:
 
 Treat this as a payload-policy review tool, not a runtime hot-path dependency.
 For the current full public artifact baseline generated with
-`compiler_version=wiktextract.v2`, `free_ecdict` has max payload 27,970 bytes
+`compiler_version=wiktextract.v3`, `free_ecdict` has max payload 27,970 bytes
 and no entries over 64 KB. `free_wiktextract_en` has max payload 126,744 bytes,
 47 entries over 64 KB, and no entries over the reviewed 256 KB hard threshold
 used in the audit command above. The previous pre-v2 Wiktextract baseline had
 max payload 226,663 bytes and 247 entries over 64 KB, so rebuilds must keep the
-v2 compact payload policy active.
+v3 compact payload policy active.
 
 ### Compiled Artifact Validation
 
@@ -222,7 +222,7 @@ Lean artifacts remove the `html` capability. If referenced resources are copied,
 the export adds `assets` capability so local/custom runtime asset routes can
 serve them without exposing HTML lookup.
 
-`wiktextract.v2` uses a compact sense-first public payload policy:
+`wiktextract.v3` uses a compact sense-first public payload policy:
 
 - sense `definitions`, `examples`, and sense-level `related_terms` remain on
   each sense and are counted by coverage;
@@ -231,6 +231,11 @@ serve them without exposing HTML lookup.
 - sense-level related terms are not copied to top-level `related_terms`;
 - record-level related terms are omitted from the top level when the same term
   and relation already appear on a sense;
+- Wiktextract relation fields including meronyms, holonyms, and troponyms are
+  materialized as structured related terms;
+- Wiktextract `form_of` and `alt_of` records are materialized as structured
+  entry links;
+- Wiktextract example `bold_text_offsets` metadata is retained on examples;
 - Wiktextract `categories` are counted in coverage/metadata but are not
   materialized as public `tags`, because category strings can dominate payload
   size on large common words;

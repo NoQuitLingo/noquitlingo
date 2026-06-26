@@ -550,6 +550,87 @@ async def test_dictionary_artifact_benchmark_report_shape(tmp_path: Path):
 
 
 @pytest.mark.asyncio
+async def test_dictionary_artifact_lookup_prefers_exact_key_case(tmp_path: Path):
+    source_dir = tmp_path / "free_wiktextract_en"
+    source_dir.mkdir(parents=True)
+    (source_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "source_id": "free_wiktextract_en",
+                "display_name": "Wiktextract Fixture",
+                "kind": "free",
+                "format": "fixture",
+                "artifact_version": 1,
+                "artifact_file": "dictionary.db",
+                "entry_count": 2,
+                "capabilities": ["entry"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    conn = sqlite3.connect(source_dir / "dictionary.db")
+    initialize_artifact_schema(conn)
+    for entry_id, word, definition in (
+        (1, "boat", "small vessel"),
+        (2, "BOAT", "best of all time"),
+    ):
+        payload = dump_entry_payload_json(
+            DictionaryEntry(
+                source_id="free_wiktextract_en",
+                word=word,
+                headword=word,
+                definitions=[{"text": definition}],
+            )
+        )
+        conn.execute(
+            """
+            INSERT INTO entries
+            (id, word, word_lower, entry_key, redirect_to, source_record_hash, source_ref)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (entry_id, word, word.lower(), word, None, f"hash-{word}", f"fixture:{word}"),
+        )
+        conn.execute(
+            """
+            INSERT INTO lookup_keys (key, key_lower, entry_id, relation)
+            VALUES (?, ?, ?, ?)
+            """,
+            (word, word.lower(), entry_id, "exact"),
+        )
+        conn.execute(
+            """
+            INSERT INTO materialized_entries
+            (entry_id, payload_json, payload_size_bytes, schema_version,
+             compiler_version, source_record_hash, coverage_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                entry_id,
+                payload,
+                len(payload),
+                "entry.v1",
+                "test",
+                f"hash-{word}",
+                None,
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+    conn.commit()
+    conn.close()
+
+    registry = DictionarySourceRegistry(tmp_path)
+    lower = await registry.lookup("free_wiktextract_en", "boat")
+    upper = await registry.lookup("free_wiktextract_en", "BOAT")
+
+    assert lower.entry is not None
+    assert lower.entry.word == "boat"
+    assert lower.entry.definitions[0].text == "small vessel"
+    assert upper.entry is not None
+    assert upper.entry.word == "BOAT"
+    assert upper.entry.definitions[0].text == "best of all time"
+
+
+@pytest.mark.asyncio
 async def test_dictionary_artifact_benchmark_supports_html_sources(tmp_path: Path):
     from scripts.benchmark_dictionary_artifacts import run_benchmark
 

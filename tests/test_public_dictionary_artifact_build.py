@@ -243,8 +243,8 @@ async def test_build_public_dictionary_artifacts_smoke(tmp_path: Path):
                 "parser_version": "ecdict.v1",
             },
             "free_wiktextract_en": {
-                "compiler_version": "wiktextract.v2",
-                "parser_version": "wiktextract.v2",
+                "compiler_version": "wiktextract.v3",
+                "parser_version": "wiktextract.v3",
             },
         },
     }

@@ -157,7 +157,8 @@ class DictionaryArtifactReader:
             FROM lookup_keys
             JOIN entries ON entries.id = lookup_keys.entry_id
             WHERE lookup_keys.key_lower = ?
-            ORDER BY CASE lookup_keys.relation
+            ORDER BY CASE WHEN lookup_keys.key = ? THEN 0 ELSE 1 END,
+            CASE lookup_keys.relation
                 WHEN 'exact' THEN 0
                 WHEN 'headword' THEN 1
                 WHEN 'alias' THEN 2
@@ -165,7 +166,7 @@ class DictionaryArtifactReader:
             END, entries.id
             LIMIT 1
             """,
-            (key_lower,),
+            (key_lower, word),
         ) as cursor:
             row = await cursor.fetchone()
             if row is not None:
@@ -176,10 +177,10 @@ class DictionaryArtifactReader:
             SELECT id, redirect_to, source_record_hash
             FROM entries
             WHERE word_lower = ?
-            ORDER BY id
+            ORDER BY CASE WHEN word = ? THEN 0 ELSE 1 END, id
             LIMIT 1
             """,
-            (key_lower,),
+            (key_lower, word),
         ) as cursor:
             row = await cursor.fetchone()
             if row is None:

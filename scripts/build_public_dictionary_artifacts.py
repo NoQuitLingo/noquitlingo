@@ -33,8 +33,8 @@ PUBLIC_EXPECTED_SOURCE_VERSIONS = {
         "parser_version": "ecdict.v1",
     },
     "free_wiktextract_en": {
-        "compiler_version": "wiktextract.v2",
-        "parser_version": "wiktextract.v2",
+        "compiler_version": "wiktextract.v3",
+        "parser_version": "wiktextract.v3",
     },
 }
 DEFAULT_PUBLIC_WORDS = [
