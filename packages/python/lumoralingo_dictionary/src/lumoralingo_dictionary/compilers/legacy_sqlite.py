@@ -936,6 +936,8 @@ def _extract_html_assets(
         raw_text = str(raw_ref).strip()
         resource_path = _resource_path_from_html_ref(raw_text)
         media_type = mimetypes.guess_type(resource_path or raw_text)[0]
+        if _is_audio_control_image(tag, resource_path or raw_text):
+            continue
         if not _is_asset_tag(tag.name, raw_text, media_type):
             continue
         if not _is_external_url(raw_text) and resource_path is None:
@@ -949,7 +951,7 @@ def _extract_html_assets(
         assets.append(
             DictionaryAssetRef(
                 type=asset_type,
-                role=_asset_role(asset_type),
+                role=_asset_role(asset_type, resource_path=resource_path),
                 original_path=resource_path,
                 api_url=(
                     raw_text
@@ -1068,6 +1070,22 @@ def _is_asset_tag(tag_name: str | None, raw_ref: str, media_type: str | None) ->
     return str(media_type or "").startswith(("audio/", "image/", "video/"))
 
 
+def _is_audio_control_image(tag, ref: str | None) -> bool:
+    name = str(getattr(tag, "name", "") or "").lower()
+    if name not in {"img", "image"}:
+        return False
+
+    parent_link = tag.find_parent("a", href=True)
+    if parent_link and _is_media_resource_href(str(parent_link.get("href") or "")):
+        return True
+
+    path = str(ref or "").replace("\\", "/").split("?", 1)[0].split("#", 1)[0]
+    basename = path.rsplit("/", 1)[-1].lower()
+    return basename.startswith("spkr_") and basename.endswith(
+        (".gif", ".png", ".svg", ".webp")
+    )
+
+
 def _asset_type_from_media_type(
     media_type: str | None,
 ) -> Literal["audio", "image", "video", "other"]:
@@ -1081,8 +1099,11 @@ def _asset_type_from_media_type(
     return "other"
 
 
-def _asset_role(asset_type: str) -> str | None:
+def _asset_role(asset_type: str, *, resource_path: str | None = None) -> str | None:
     if asset_type == "audio":
+        path = str(resource_path or "").lower().replace("\\", "/")
+        if path.startswith("exa/") or "/exa/" in path:
+            return "example"
         return "pronunciation"
     if asset_type == "image":
         return "illustration"

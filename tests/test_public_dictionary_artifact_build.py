@@ -239,8 +239,8 @@ async def test_build_public_dictionary_artifacts_smoke(tmp_path: Path):
         "per_source_lookup": True,
         "expected_source_versions": {
             "free_ecdict": {
-                "compiler_version": "ecdict.v1",
-                "parser_version": "ecdict.v1",
+                "compiler_version": "ecdict.v2",
+                "parser_version": "ecdict.v2",
             },
             "free_wiktextract_en": {
                 "compiler_version": "wiktextract.v3",
@@ -662,7 +662,7 @@ async def test_public_build_does_not_reuse_stale_compiler_version(
     assert second_report["status"] == "ok"
     assert source_preflight["existing_artifact_reusable"] is False
     assert source_preflight["existing_artifact_reuse_blockers"] == [
-        "existing_compiler_version_mismatch:ecdict.legacy!=ecdict.v1"
+        "existing_compiler_version_mismatch:ecdict.legacy!=ecdict.v2"
     ]
     assert "reused_existing" not in second_report["compile"]["free_ecdict"]
-    assert second_manifest["compiler_version"] == "ecdict.v1"
+    assert second_manifest["compiler_version"] == "ecdict.v2"

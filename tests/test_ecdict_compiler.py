@@ -119,6 +119,43 @@ def test_ecdict_record_to_entry_preserves_structured_fields():
     assert entry.metadata["pos_weights"] == {"noun": 15, "verb": 85}
 
 
+def test_ecdict_record_to_entry_strips_space_only_pos_prefixes():
+    entry = ecdict_record_to_entry(
+        ECDICTRecord(
+            id=3,
+            word="humanities",
+            sw="humanities",
+            definition=(
+                "n studies intended to provide general knowledge and intellectual skills\n"
+                "n the quality of being humane"
+            ),
+            translation="人文学科",
+        ),
+        source_id="free_ecdict",
+    )
+
+    assert [sense.part_of_speech for sense in entry.senses] == ["noun", "noun"]
+    assert entry.senses[0].definitions[0].text == (
+        "studies intended to provide general knowledge and intellectual skills"
+    )
+    assert entry.definitions[1].text == "the quality of being humane"
+
+
+def test_ecdict_record_to_entry_does_not_strip_ambiguous_article_prefix():
+    entry = ecdict_record_to_entry(
+        ECDICTRecord(
+            id=4,
+            word="artist",
+            sw="artist",
+            definition="a person who creates art",
+        ),
+        source_id="free_ecdict",
+    )
+
+    assert entry.senses[0].part_of_speech is None
+    assert entry.senses[0].definitions[0].text == "a person who creates art"
+
+
 @pytest.mark.asyncio
 async def test_ecdict_compiler_writes_materialized_artifact(tmp_path: Path):
     from lumoralingo_dictionary.compilers.ecdict import ECDICTCompiler

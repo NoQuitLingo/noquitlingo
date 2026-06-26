@@ -68,6 +68,35 @@ describe("DictionaryBodySection fallback states", () => {
   });
 });
 
+describe("DictionaryTabBar layout", () => {
+  it("keeps usages and history controls separate from many dictionary sources", () => {
+    render(
+      <DictionaryTabBar
+        selectedWord="history"
+        dictionaryTabs={[
+          { key: "source:free_ecdict", label: "free_ecdict", entries: [{}] },
+          {
+            key: "source:free_wiktextract_en",
+            label: "free_wiktextract_en",
+            entries: [{}],
+          },
+          { key: "source:local_ldoce", label: "local_ldoce", entries: [{}] },
+          { key: "source:local_collins", label: "local_collins", entries: [{}] },
+        ]}
+        effectiveTab="source:free_ecdict"
+        usagesCount={0}
+        historyCount={0}
+        onTabChange={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("free_ecdict")).toBeTruthy();
+    expect(screen.getByText("local_collins")).toBeTruthy();
+    expect(screen.getByText("Usages (0)")).toBeTruthy();
+    expect(screen.getByText("History (0)")).toBeTruthy();
+  });
+});
+
 describe("DictionaryModal usages", () => {
   beforeEach(() => {
     jest.clearAllMocks();

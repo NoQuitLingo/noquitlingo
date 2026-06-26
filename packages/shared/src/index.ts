@@ -14,6 +14,7 @@ export * from "./utils/epubToc";
 export * from "./utils/continueDisplay";
 export * from "./utils/visualReadingState";
 export * from "./utils/podcastTranscriptStatus";
+export * from "./utils/dictionaryDisplay";
 
 // Platform adapter
 export * from "./platform";

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -29,22 +30,36 @@ from lumoralingo_dictionary.schemas.entry import (
 
 ECDICT_POS_LABELS = {
     "a": "adjective",
+    "adj": "adjective",
+    "adv": "adverb",
+    "art": "article",
     "c": "conjunction",
+    "conj": "conjunction",
     "d": "determiner",
     "e": "exclamation",
     "i": "preposition",
+    "int": "interjection",
+    "interj": "interjection",
     "j": "adjective",
     "m": "numeral",
     "n": "noun",
+    "num": "numeral",
     "o": "pronoun",
     "p": "pronoun",
+    "prep": "preposition",
+    "pron": "pronoun",
     "q": "quantifier",
     "r": "adverb",
     "t": "article",
     "u": "interjection",
     "v": "verb",
+    "vi": "intransitive verb",
+    "vt": "transitive verb",
     "x": "unknown",
 }
+
+ECDICT_POS_PREFIX_RE = re.compile(r"^\s*([A-Za-z][A-Za-z-]*)\.?\s+(.+?)\s*$")
+ECDICT_SPACE_ONLY_POS_PREFIXES = {"n", "v", "vi", "vt"}
 
 ECDICT_EXCHANGE_LABELS = {
     "p": "past tense",
@@ -112,7 +127,7 @@ class ECDICTCompiler:
         output_root: str | Path,
         source_id: str = "free_ecdict",
         display_name: str = "ECDICT",
-        compiler_version: str = "ecdict.v1",
+        compiler_version: str = "ecdict.v2",
         batch_size: int = 1000,
     ):
         self.source_db_path = Path(source_db_path)
@@ -319,7 +334,7 @@ class ECDICTCompiler:
             artifact_file="dictionary.db",
             source_hash=_file_fingerprint(self.source_db_path),
             compiler_version=self.compiler_version,
-            parser_version="ecdict.v1",
+            parser_version="ecdict.v2",
             entry_count=entry_count,
             capabilities=["entry"],
             license=DictionaryLicense(
@@ -471,17 +486,29 @@ def _parse_weighted_codes(value: str | None) -> dict[str, int]:
 
 
 def _part_of_speech_from_definition(line: str) -> str | None:
-    prefix = line.split(".", 1)[0].strip().lower() if "." in line else ""
-    return ECDICT_POS_LABELS.get(prefix)
+    return _parse_pos_prefixed_definition(line)[0]
 
 
 def _strip_pos_prefix(line: str) -> str:
-    if "." not in line:
-        return line.strip()
-    prefix, rest = line.split(".", 1)
-    if prefix.strip().lower() in ECDICT_POS_LABELS:
-        return rest.strip()
-    return line.strip()
+    return _parse_pos_prefixed_definition(line)[1]
+
+
+def _parse_pos_prefixed_definition(line: str) -> tuple[str | None, str]:
+    stripped = line.strip()
+    match = ECDICT_POS_PREFIX_RE.match(stripped)
+    if match is None:
+        return None, stripped
+
+    prefix = match.group(1).strip().lower()
+    rest = match.group(2).strip()
+    if not rest or prefix not in ECDICT_POS_LABELS:
+        return None, stripped
+
+    has_dot = "." in stripped[: match.end(1) + 1]
+    if not has_dot and prefix not in ECDICT_SPACE_ONLY_POS_PREFIXES:
+        return None, stripped
+
+    return ECDICT_POS_LABELS[prefix], rest
 
 
 def _split_lines(value: str | None) -> list[str]:

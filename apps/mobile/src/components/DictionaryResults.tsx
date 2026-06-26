@@ -1,7 +1,14 @@
 import React, { memo, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
+import { Image } from "expo-image";
 import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
+import type {
+  DictionaryDisplayAsset,
+  DictionaryDisplayPhrase,
+  DictionaryDisplayRelatedTerm,
+} from "@lumoralingo/shared";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
+import { colorTokens } from "../styles/tokens";
 
 type DictionaryPhrasalVerb =
   | string
@@ -9,9 +16,257 @@ type DictionaryPhrasalVerb =
       phrase?: string;
       definition?: string;
       definition_cn?: string;
+      definitions?: Array<{ text?: string; translation?: string }>;
+      translations?: string[];
+      examples?: Array<{ text?: string; translation?: string }>;
+      labels?: string[];
     };
 
-const RevealableTranslation = memo(function RevealableTranslation({
+const labelText = (value?: string) => (value || "").replace(/_/g, " ");
+
+const uniqueLabels = (values: Array<string | undefined>) =>
+  Array.from(new Set(values.filter(Boolean) as string[]));
+
+const getPhraseDefinition = (phrase: DictionaryPhrasalVerb) => {
+  if (typeof phrase === "string") return undefined;
+  return phrase.definition || phrase.definitions?.find((item) => item.text)?.text;
+};
+
+const getPhraseTranslation = (phrase: DictionaryPhrasalVerb) => {
+  if (typeof phrase === "string") return undefined;
+  return (
+    phrase.definition_cn ||
+    phrase.translations?.find(Boolean) ||
+    phrase.definitions?.find((item) => item.translation)?.translation
+  );
+};
+
+const getCollocationPattern = (collocation: any) =>
+  collocation?.pattern || collocation?.phrase;
+
+const isImageAsset = (asset: DictionaryDisplayAsset) =>
+  asset.type === "image" || asset.media_type?.startsWith("image/");
+
+const AUDIO_RESOURCE_EXTENSIONS = /\.(aac|flac|m4a|mp3|oga|ogg|opus|wav)(?:$|[?#])/i;
+
+const isAudioAsset = (asset: DictionaryDisplayAsset) => {
+  const type = asset.type?.toLowerCase();
+  const mediaType = asset.media_type?.toLowerCase();
+  const role = asset.role?.toLowerCase();
+  return (
+    type === "audio" ||
+    mediaType?.startsWith("audio/") === true ||
+    role === "audio" ||
+    AUDIO_RESOURCE_EXTENSIONS.test(asset.api_url || "") ||
+    AUDIO_RESOURCE_EXTENSIONS.test(asset.original_path || "")
+  );
+};
+
+const audioKey = (audio: any) =>
+  `${audio?.api_url || ""}|${audio?.original_path || ""}`;
+
+const getEntryAudio = (entry: any) => {
+  const explicitAudio: any[] = [];
+  if (entry.audio_uk?.api_url || entry.audio_uk?.original_path) {
+    explicitAudio.push({ ...entry.audio_uk, label: entry.audio_uk.label || "UK audio" });
+  }
+  if (entry.audio_us?.api_url || entry.audio_us?.original_path) {
+    explicitAudio.push({ ...entry.audio_us, label: entry.audio_us.label || "US audio" });
+  }
+  explicitAudio.push(...(entry.audio || []));
+
+  const seen = new Set<string>();
+  return explicitAudio.filter((audio) => {
+    const key = audioKey(audio);
+    if ((!audio.api_url && !audio.original_path) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+const assetImageStyle = { width: "100%", height: 120 } as const;
+
+const FieldChips = memo(function FieldChips({
+  values,
+}: {
+  values: Array<string | undefined>;
+}) {
+  const labels = uniqueLabels(values);
+  if (labels.length === 0) return null;
+  return (
+    <View className="flex-row flex-wrap gap-1.5 mt-2">
+      {labels.map((label) => (
+        <View key={label} className="px-1.5 py-0.5 bg-surface-raised rounded">
+          <Text className="text-text-secondary text-xs">{labelText(label)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+});
+
+const RelatedTerms = memo(function RelatedTerms({
+  terms,
+}: {
+  terms?: DictionaryDisplayRelatedTerm[];
+}) {
+  if (!terms || terms.length === 0) return null;
+  return (
+    <View className="flex-row flex-wrap gap-1.5 mt-2">
+      {terms.slice(0, 18).map((term, idx) => (
+        <View
+          key={`${term.relation || "related"}-${term.term}-${idx}`}
+          className="px-1.5 py-0.5 bg-surface-raised rounded border border-border-subtle"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-text-secondary text-xs">
+            {term.relation ? `${labelText(term.relation)}: ` : ""}
+            {term.term}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+});
+
+const PhraseList = memo(function PhraseList({
+  title,
+  phrases,
+}: {
+  title: string;
+  phrases?: DictionaryDisplayPhrase[];
+}) {
+  if (!phrases || phrases.length === 0) return null;
+  return (
+    <View
+      className="mt-4 pt-4 border-t border-border"
+      style={nativeWindFallbacks.borderTopDefault}
+    >
+      <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
+        {title}
+      </Text>
+      <View className="space-y-2">
+        {phrases.slice(0, 12).map((phrase, idx) => (
+          <View
+            key={`${phrase.phrase || title}-${idx}`}
+            className="p-2 bg-surface-raised rounded"
+          >
+            {phrase.phrase ? (
+              <Text className="font-bold text-action-primary-bg">
+                {phrase.phrase}
+              </Text>
+            ) : null}
+            {getPhraseDefinition(phrase) ? (
+              <Text className="text-text-primary mt-1">
+                {getPhraseDefinition(phrase)}
+              </Text>
+            ) : null}
+            <RevealableTranslation text={getPhraseTranslation(phrase)} />
+            <FieldChips values={phrase.labels || []} />
+            {(phrase.examples?.length || 0) > 0 ? (
+              <View
+                className="mt-2 pl-3 border-l-2 border-border"
+                style={nativeWindFallbacks.borderLeftDefault}
+              >
+                {(phrase.examples || []).slice(0, 3).map((example, exIdx) => (
+                  <Text
+                    key={exIdx}
+                    className="text-text-secondary text-sm italic mt-1"
+                  >
+                    {example.text}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+});
+
+const LinksSection = memo(function LinksSection({ links }: { links?: any[] }) {
+  if (!links || links.length === 0) return null;
+  return (
+    <View
+      className="mt-4 pt-4 border-t border-border"
+      style={nativeWindFallbacks.borderTopDefault}
+    >
+      <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
+        Cross References
+      </Text>
+      <View className="flex-row flex-wrap gap-2">
+        {links.slice(0, 20).map((link, idx) => {
+          const text = link.label || link.source_text || link.target || link.href;
+          if (!text) return null;
+          return (
+            <View
+              key={`${text}-${idx}`}
+              className="px-2 py-1 bg-surface-raised rounded border border-border-subtle"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-text-secondary text-xs">
+                {link.relation ? `${labelText(link.relation)}: ` : ""}
+                {text}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+});
+
+const MediaSection = memo(function MediaSection({
+  assets,
+}: {
+  assets?: DictionaryDisplayAsset[];
+}) {
+  const mediaAssets = (assets || []).filter((asset) => !isAudioAsset(asset));
+  if (mediaAssets.length === 0) return null;
+  return (
+    <View
+      className="p-3 bg-surface-raised rounded border border-border-subtle"
+      style={nativeWindFallbacks.borderDefault}
+    >
+      <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
+        Media
+      </Text>
+      <View className="space-y-2">
+        {mediaAssets.slice(0, 8).map((asset, idx) => {
+          const label =
+            asset.caption ||
+            asset.role ||
+            asset.original_path ||
+            asset.api_url ||
+            "Resource";
+          return (
+            <View
+              key={`${label}-${idx}`}
+              className="p-2 bg-surface-raised rounded border border-border-subtle"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              {isImageAsset(asset) && asset.api_url ? (
+                <Image
+                  source={{ uri: asset.api_url }}
+                  contentFit="contain"
+                  style={assetImageStyle}
+                />
+              ) : null}
+              <Text className="text-action-primary-bg text-xs mt-1">
+                {label}
+              </Text>
+              <FieldChips
+                values={[asset.type, asset.media_type, ...(asset.labels || [])]}
+              />
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+});
+
+function RevealableTranslation({
   text,
 }: {
   text?: string;
@@ -39,7 +294,7 @@ const RevealableTranslation = memo(function RevealableTranslation({
       <Text className="text-text-muted text-xs">Translate</Text>
     </TouchableOpacity>
   );
-});
+}
 
 const EntryHeader = memo(function EntryHeader({
   entry,
@@ -48,6 +303,8 @@ const EntryHeader = memo(function EntryHeader({
   entry: any;
   source: string;
 }) {
+  const audioItems = getEntryAudio(entry);
+
   return (
   <View
     className="px-4 py-3 bg-surface-raised border-b border-border flex-row items-center gap-3 flex-wrap"
@@ -86,12 +343,19 @@ const EntryHeader = memo(function EntryHeader({
         )}
       </View>
     )}
-    {entry.audio_uk?.api_url && (
-      <Text className="text-action-primary-bg text-xs">UK audio</Text>
-    )}
-    {entry.audio_us?.api_url && (
-      <Text className="text-action-primary-bg text-xs">US audio</Text>
-    )}
+    {audioItems.map((audio: any, audioIdx: number) => (
+      <View
+        key={`${audioKey(audio)}-${audioIdx}`}
+        className="flex-row items-center gap-1 px-2 py-0.5 bg-action-primary-bg/10 rounded border border-action-primary-bg/20"
+        style={nativeWindFallbacks.borderDefault}
+      >
+        <Volume2 size={12} color={colorTokens.action.primaryBg} />
+        <Text className="text-action-primary-bg text-xs">
+          {audio.label || `Audio ${audioIdx + 1}`}
+        </Text>
+      </View>
+    ))}
+    <FieldChips values={[...(entry.labels || []), ...(entry.tags || [])]} />
   </View>
   );
 });
@@ -122,6 +386,22 @@ const SenseItem = memo(function SenseItem({
         )}
         <Text className="text-text-primary">{sense.definition}</Text>
         <RevealableTranslation text={sense.definition_cn} />
+        <FieldChips values={[...(sense.labels || []), ...(sense.tags || [])]} />
+        {sense.definitions && sense.definitions.length > 1 && (
+          <View className="mt-2 space-y-1">
+            {sense.definitions
+              .filter((definition: any) => definition.text !== sense.definition)
+              .slice(0, 4)
+              .map((definition: any, definitionIdx: number) => (
+                <Text
+                  key={`${definition.text}-${definitionIdx}`}
+                  className="text-text-secondary text-sm"
+                >
+                  {definition.text}
+                </Text>
+              ))}
+          </View>
+        )}
         {sense.synonyms && sense.synonyms.length > 0 && (
           <View className="flex-row flex-wrap gap-1.5 mt-2">
             {sense.synonyms.map((synonym: string) => (
@@ -131,6 +411,11 @@ const SenseItem = memo(function SenseItem({
             ))}
           </View>
         )}
+        <RelatedTerms
+          terms={(sense.related_terms || []).filter(
+            (term: DictionaryDisplayRelatedTerm) => term.relation !== "synonym",
+          )}
+        />
       </View>
     </View>
     {sense.examples && sense.examples.length > 0 && (
@@ -177,6 +462,25 @@ const SenseItem = memo(function SenseItem({
         )}
       </View>
     )}
+    {sense.collocations && sense.collocations.length > 0 && (
+      <View className="ml-8 p-3 bg-surface-raised rounded">
+        <Text className="text-text-muted text-xs uppercase tracking-wider mb-2">
+          Sense Collocations
+        </Text>
+        <View className="flex-row flex-wrap gap-2">
+          {sense.collocations.slice(0, 8).map((phrase: any, phraseIdx: number) => (
+            <View
+              key={`${phrase.phrase}-${phraseIdx}`}
+              className="px-2 py-1 bg-action-primary-bg/20 rounded"
+            >
+              <Text className="text-action-primary-bg text-xs">
+                {phrase.phrase}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    )}
   </View>
   );
 });
@@ -197,8 +501,8 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
     <View className="space-y-2">
       {phrasalVerbs.map((pv, pvIdx) => {
         const phrase = typeof pv === "string" ? pv : pv.phrase;
-        const definition = typeof pv === "string" ? undefined : pv.definition;
-        const definitionCn = typeof pv === "string" ? undefined : pv.definition_cn;
+        const definition = getPhraseDefinition(pv);
+        const definitionCn = getPhraseTranslation(pv);
 
         if (!phrase && !definition && !definitionCn) {
           return null;
@@ -252,7 +556,7 @@ const Collocations = memo(function Collocations({
               </Text>
               <View className="flex-1 px-2 py-0.5 bg-action-primary-bg/20 rounded">
                 <Text className="text-action-primary-bg text-sm">
-                  {col.pattern}
+                  {getCollocationPattern(col)}
                 </Text>
               </View>
               {col.part_of_speech && (
@@ -443,6 +747,8 @@ const DictionaryResults = memo(function DictionaryResults({
           <EntryHeader entry={entry} source={source} />
 
           <View className="p-4 space-y-4">
+            <MediaSection assets={entry.assets || []} />
+
             {entry.senses &&
               entry.senses.map((sense: any, sIdx: number) => (
                 <SenseItem key={sIdx} sense={sense} index={sIdx + 1} />
@@ -452,7 +758,26 @@ const DictionaryResults = memo(function DictionaryResults({
               <PhrasalVerbs phrasalVerbs={entry.phrasal_verbs} />
             )}
 
-            <Collocations collocations={entry.collocations || []} />
+            <PhraseList title="Phrases" phrases={entry.phrases || []} />
+            <PhraseList title="Idioms" phrases={entry.idioms || []} />
+
+            {entry.related_terms && entry.related_terms.length > 0 && (
+              <View
+                className="mt-4 pt-4 border-t border-border"
+                style={nativeWindFallbacks.borderTopDefault}
+              >
+                <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
+                  Related Terms
+                </Text>
+                <RelatedTerms terms={entry.related_terms} />
+              </View>
+            )}
+
+            <LinksSection links={entry.links || []} />
+
+            {entry.collocations && entry.collocations.length > 0 && (
+              <Collocations collocations={entry.collocations || []} />
+            )}
             <VerbTable verbTable={entry.verb_table} />
             <ThesaurusSection thesaurus={entry.thesaurus} />
           </View>

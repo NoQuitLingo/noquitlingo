@@ -29,8 +29,8 @@ PUBLIC_ARTIFACT_ALLOWED_FILES = {"manifest.json", "dictionary.db"}
 PUBLIC_FORBIDDEN_SUFFIXES = {".jsonl", ".mdx", ".mdd", ".html", ".htm"}
 PUBLIC_EXPECTED_SOURCE_VERSIONS = {
     "free_ecdict": {
-        "compiler_version": "ecdict.v1",
-        "parser_version": "ecdict.v1",
+        "compiler_version": "ecdict.v2",
+        "parser_version": "ecdict.v2",
     },
     "free_wiktextract_en": {
         "compiler_version": "wiktextract.v3",

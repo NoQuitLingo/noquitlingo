@@ -13,7 +13,18 @@
  */
 
 import { useState } from "react";
-import { Languages } from "lucide-react";
+import { Languages, Volume2 } from "lucide-react";
+import type {
+  DictionaryDisplayAsset,
+  DictionaryDisplayAudio,
+  DictionaryDisplayEntry,
+  DictionaryDisplayExample,
+  DictionaryDisplayInflection,
+  DictionaryDisplayLink,
+  DictionaryDisplayPhrase,
+  DictionaryDisplayRelatedTerm,
+  DictionaryDisplaySense,
+} from "@lumoralingo/shared";
 
 interface RevealableTranslationProps {
   text?: string;
@@ -25,43 +36,67 @@ interface DictionaryResultsProps {
   entries?: DictionaryEntry[];
 }
 
-interface DictionaryInflection {
+type DictionaryInflection = Partial<DictionaryDisplayInflection> & {
   form?: string;
   label?: string;
-}
-
-interface DictionaryExample {
+  tags?: string[];
+};
+type DictionaryExample = Partial<DictionaryDisplayExample> & {
   text?: string;
   translation?: string;
   source?: string;
   grammar_pattern?: string;
-}
+  audio?: DictionaryAudio;
+  audio_url?: string;
+  labels?: string[];
+};
+type DictionaryAudio = DictionaryDisplayAudio;
+type DictionaryRelatedTerm = Partial<DictionaryDisplayRelatedTerm> & {
+  term: string;
+  relation?: string;
+  definition?: string;
+  translation?: string;
+  labels?: string[];
+};
+type DictionaryLink = Partial<DictionaryDisplayLink>;
+type DictionaryAsset = Partial<DictionaryDisplayAsset> & {
+  labels?: string[];
+};
+type DictionarySense = Partial<
+  Omit<
+    DictionaryDisplaySense,
+    | "definitions"
+    | "examples"
+    | "related_terms"
+    | "labels"
+    | "tags"
+    | "note_examples"
+    | "collocations"
+  >
+> & {
+  definitions?: Array<{ text?: string; translation?: string }>;
+  examples?: DictionaryExample[];
+  related_terms?: DictionaryRelatedTerm[];
+  labels?: string[];
+  tags?: string[];
+  note_examples?: DictionaryExample[];
+  collocations?: DictionaryPhrase[];
+};
 
-interface DictionaryAudio {
-  api_url?: string;
-  original_path?: string;
-}
-
-interface DictionarySense {
-  index?: number | string;
-  grammar?: string;
-  part_of_speech?: string;
-  domain?: string;
+type DictionaryPhrase = Partial<
+  Omit<DictionaryDisplayPhrase, "definitions" | "examples" | "labels">
+> & {
+  phrase?: string;
+  type?: string;
   definition?: string;
   definition_cn?: string;
+  definitions?: Array<{ text?: string; translation?: string }>;
+  translations?: string[];
   examples?: DictionaryExample[];
-  synonyms?: string[];
-  note?: string;
-  note_examples?: DictionaryExample[];
-}
+  labels?: string[];
+};
 
-type DictionaryPhrasalVerb =
-  | string
-  | {
-      phrase?: string;
-      definition?: string;
-      definition_cn?: string;
-    };
+type DictionaryPhrasalVerb = string | DictionaryPhrase;
 
 interface DictionaryVerbForm {
   tense?: string;
@@ -75,25 +110,23 @@ interface DictionaryThesaurusEntry {
   examples?: string[];
 }
 
-interface DictionaryCollocation {
+type DictionaryCollocation = DictionaryPhrase & {
   pattern?: string;
   part_of_speech?: string;
-  examples?: DictionaryExample[];
-}
+};
 
-interface DictionaryEntry {
-  headword?: string;
-  homnum?: string | number;
-  part_of_speech?: string;
-  pronunciation?: string;
-  pronunciation_uk?: string;
-  pronunciation_us?: string;
-  audio_uk?: DictionaryAudio;
-  audio_us?: DictionaryAudio;
-  frequency?: number;
-  inflections?: DictionaryInflection[] | string;
-  senses?: DictionarySense[];
-  phrasal_verbs?: DictionaryPhrasalVerb[];
+type DictionaryEntry = Partial<
+  Omit<
+    DictionaryDisplayEntry,
+    | "inflections"
+    | "senses"
+    | "phrasal_verbs"
+    | "phrases"
+    | "idioms"
+    | "collocations"
+    | "extra_examples"
+  >
+> & {
   etymology?: {
     century?: string;
     origin?: string;
@@ -110,11 +143,665 @@ interface DictionaryEntry {
     entries?: DictionaryThesaurusEntry[];
     word_sets?: string[];
   };
+  inflections?: DictionaryInflection[] | string;
+  senses?: DictionarySense[];
+  phrasal_verbs?: DictionaryPhrasalVerb[];
   collocations?: DictionaryCollocation[];
+  phrases?: DictionaryPhrase[];
+  idioms?: DictionaryPhrase[];
   extra_examples?: DictionaryExample[];
-}
+};
 
-const RevealableTranslation = ({ text }: RevealableTranslationProps) => {
+const labelText = (value?: string) => (value || "").replace(/_/g, " ");
+
+const uniqueLabels = (values: Array<string | undefined>) =>
+  Array.from(new Set(values.filter(Boolean) as string[]));
+
+const getPhraseDefinition = (phrase: DictionaryPhrase | DictionaryPhrasalVerb) => {
+  if (typeof phrase === "string") return undefined;
+  return phrase.definition || phrase.definitions?.find((item) => item.text)?.text;
+};
+
+const getPhraseTranslation = (
+  phrase: DictionaryPhrase | DictionaryPhrasalVerb,
+) => {
+  if (typeof phrase === "string") return undefined;
+  return (
+    phrase.definition_cn ||
+    phrase.translations?.find(Boolean) ||
+    phrase.definitions?.find((item) => item.translation)?.translation
+  );
+};
+
+const getCollocationPattern = (collocation: DictionaryCollocation) =>
+  collocation.pattern || collocation.phrase;
+
+const imageResourceExtensions = /\.(gif|jpe?g|png|svg|webp)(?:$|[?#])/i;
+
+const assetPath = (asset: DictionaryAsset) =>
+  [asset.original_path, asset.api_url].filter(Boolean).join(" ");
+
+const isDictionaryUiImageAsset = (asset: DictionaryAsset) => {
+  const path = assetPath(asset).toLowerCase();
+  const basename = path
+    .split(/[?#]/, 1)[0]
+    .split(/[\\/]/)
+    .filter(Boolean)
+    .pop();
+  return (
+    Boolean(basename?.match(/^spkr[_-]?[a-z0-9-]*\.(gif|png|svg|webp)$/)) ||
+    path.includes("/img/spkr_")
+  );
+};
+
+const isImageAsset = (asset: DictionaryAsset) => {
+  const type = asset.type?.toLowerCase();
+  const mediaType = asset.media_type?.toLowerCase();
+  return (
+    !isDictionaryUiImageAsset(asset) &&
+    (type === "image" ||
+      mediaType?.startsWith("image/") === true ||
+      imageResourceExtensions.test(asset.api_url || "") ||
+      imageResourceExtensions.test(asset.original_path || ""))
+  );
+};
+
+const safeDecodeURIComponent = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+const resourceIdentity = (value?: string) => {
+  const text = (value || "").trim();
+  if (!text) return undefined;
+
+  const query = text.split("?", 2)[1]?.split("#", 1)[0];
+  if (query) {
+    const path = new URLSearchParams(query).get("path");
+    if (path) {
+      return safeDecodeURIComponent(path).replace(/\\/g, "/").toLowerCase();
+    }
+  }
+
+  const withoutHash = text.split("#", 1)[0];
+  const withoutQuery = withoutHash.split("?", 1)[0];
+  const soundPath = withoutQuery.replace(/^sound:\/\//i, "");
+  const assetsMarker = "/assets/";
+  const assetsIndex = soundPath.toLowerCase().indexOf(assetsMarker);
+  const normalized =
+    assetsIndex >= 0
+      ? soundPath.slice(assetsIndex + assetsMarker.length)
+      : soundPath;
+
+  return safeDecodeURIComponent(normalized).replace(/\\/g, "/").toLowerCase();
+};
+
+const audioKey = (audio: DictionaryAudio) =>
+  resourceIdentity(audio.api_url) ||
+  resourceIdentity(audio.original_path) ||
+  audio.label ||
+  "";
+
+const playableAudioUrl = (audio: DictionaryAudio) =>
+  audio.api_url ||
+  (audio.original_path?.startsWith("http") ? audio.original_path : undefined);
+
+type AudioRegion = "uk" | "us";
+
+const genericAudioLabelPattern = /^(audio(?:\s+\d+)?|pronunciation)$/i;
+
+const audioMatches = (
+  left: DictionaryAudio,
+  right?: DictionaryAudio,
+) => {
+  if (!right) return false;
+  const leftKey = audioKey(left);
+  const rightKey = audioKey(right);
+  return Boolean(leftKey && rightKey && leftKey === rightKey);
+};
+
+const inferAudioRegion = (audio: DictionaryAudio): AudioRegion | undefined => {
+  const text = [
+    audio.label,
+    audio.original_path,
+    audio.api_url,
+    resourceIdentity(audio.api_url),
+    resourceIdentity(audio.original_path),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  if (
+    /\b(u\.?s\.?|american)\b/.test(text) ||
+    text.includes("en_us") ||
+    text.includes("hwd/ame") ||
+    text.includes("/ame/")
+  ) {
+    return "us";
+  }
+
+  if (
+    /\b(u\.?k\.?|british)\b/.test(text) ||
+    text.includes("hwd/bre") ||
+    text.includes("/bre/")
+  ) {
+    return "uk";
+  }
+
+  return undefined;
+};
+
+const withRegionalAudioLabel = (
+  audio: DictionaryAudio,
+  region: AudioRegion,
+): DictionaryAudio => {
+  const label = (audio.label || "").trim();
+  return {
+    ...audio,
+    label:
+      !label || genericAudioLabelPattern.test(label)
+        ? `${region.toUpperCase()} audio`
+        : label,
+  };
+};
+
+const getEntryAudio = (entry: DictionaryEntry): DictionaryAudio[] => {
+  const explicitAudio: DictionaryAudio[] = [];
+  const addAudio = (
+    audio: DictionaryAudio | undefined,
+    fallbackLabel: string,
+  ) => {
+    if (!audio?.api_url && !audio?.original_path) return;
+    explicitAudio.push({ ...audio, label: audio.label || fallbackLabel });
+  };
+
+  addAudio(entry.audio_uk, "UK audio");
+  addAudio(entry.audio_us, "US audio");
+
+  const entryAudio = entry.audio as unknown;
+  if (Array.isArray(entryAudio)) {
+    entryAudio.forEach((audio, index) =>
+      addAudio(audio as DictionaryAudio, `Audio ${index + 1}`),
+    );
+  } else if (entryAudio && typeof entryAudio === "object") {
+    const ldoceAudio = entryAudio as { bre_url?: string; ame_url?: string };
+    addAudio({ api_url: ldoceAudio.bre_url }, "UK audio");
+    addAudio({ api_url: ldoceAudio.ame_url }, "US audio");
+  }
+
+  const seen = new Set<string>();
+  return explicitAudio.filter((audio) => {
+    const key = audioKey(audio);
+    if (!playableAudioUrl(audio) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+const getRegionalEntryAudio = (entry: DictionaryEntry) => {
+  const grouped: {
+    uk?: DictionaryAudio;
+    us?: DictionaryAudio;
+    other: DictionaryAudio[];
+  } = { other: [] };
+
+  for (const audio of getEntryAudio(entry)) {
+    const region = audioMatches(audio, entry.audio_uk)
+      ? "uk"
+      : audioMatches(audio, entry.audio_us)
+        ? "us"
+        : inferAudioRegion(audio);
+
+    if (region === "uk" && !grouped.uk) {
+      grouped.uk = withRegionalAudioLabel(audio, "uk");
+      continue;
+    }
+
+    if (region === "us" && !grouped.us) {
+      grouped.us = withRegionalAudioLabel(audio, "us");
+      continue;
+    }
+
+    grouped.other.push(audio);
+  }
+
+  return grouped;
+};
+
+const cleanPronunciation = (value?: string) => {
+  const text = (value || "").trim().replace(/^\/+|\/+$/g, "");
+  return text || undefined;
+};
+
+const isSamePronunciation = (left?: string, right?: string) =>
+  Boolean(
+    cleanPronunciation(left) &&
+      cleanPronunciation(left) === cleanPronunciation(right),
+  );
+
+const getStandalonePronunciation = (entry: DictionaryEntry) => {
+  if (
+    !entry.pronunciation ||
+    isSamePronunciation(entry.pronunciation, entry.pronunciation_uk) ||
+    isSamePronunciation(entry.pronunciation, entry.pronunciation_us)
+  ) {
+    return undefined;
+  }
+  return entry.pronunciation;
+};
+
+const playAudioUrl = (url?: string) => {
+  if (!url || typeof Audio === "undefined") return;
+  const audio = new Audio(url);
+  void audio.play().catch(() => undefined);
+};
+
+const AudioIconButton = ({
+  audio,
+  label,
+  className = "",
+}: {
+  audio?: DictionaryAudio;
+  label: string;
+  className?: string;
+}) => {
+  const url = audio ? playableAudioUrl(audio) : undefined;
+  if (!url) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        playAudioUrl(url);
+      }}
+      aria-label={`Play ${label}`}
+      className={`inline-flex h-6 w-6 items-center justify-center rounded-full border border-action-primary-bg/25 bg-action-primary-bg/10 text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-default disabled:opacity-60 ${className}`}
+      title={[label, audio?.original_path || audio?.media_type]
+        .filter(Boolean)
+        .join(" - ")}
+    >
+      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
+  );
+};
+
+const PronunciationLine = ({
+  marker,
+  pronunciation,
+  audio,
+  audioLabel,
+}: {
+  marker?: string;
+  pronunciation?: string;
+  audio?: DictionaryAudio;
+  audioLabel: string;
+}) => {
+  const value = cleanPronunciation(pronunciation);
+  if (!value && !audio) return null;
+
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm text-text-secondary">
+      {marker && (
+        <span className="font-sans text-xs font-semibold uppercase tracking-wide text-text-muted">
+          {marker}
+        </span>
+      )}
+      {value && <span className="font-mono">/{value}/</span>}
+      <AudioIconButton audio={audio} label={audio?.label || audioLabel} />
+    </span>
+  );
+};
+
+const EntryPronunciations = ({ entry }: { entry: DictionaryEntry }) => {
+  const audio = getRegionalEntryAudio(entry);
+  const standalonePronunciation = getStandalonePronunciation(entry);
+  const hasRegionalPronunciation = Boolean(
+    entry.pronunciation_uk ||
+      entry.pronunciation_us ||
+      audio.uk ||
+      audio.us,
+  );
+  const genericAudio = hasRegionalPronunciation ? undefined : audio.other[0];
+  const extraAudio = hasRegionalPronunciation
+    ? audio.other
+    : audio.other.slice(1);
+  const primaryPronunciation = hasRegionalPronunciation
+    ? standalonePronunciation
+    : standalonePronunciation || entry.pronunciation;
+
+  if (
+    !hasRegionalPronunciation &&
+    !primaryPronunciation &&
+    !genericAudio &&
+    extraAudio.length === 0
+  ) {
+    return null;
+  }
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      {hasRegionalPronunciation ? (
+        <>
+          <PronunciationLine
+            marker="UK"
+            pronunciation={entry.pronunciation_uk}
+            audio={audio.uk}
+            audioLabel="UK audio"
+          />
+          <PronunciationLine
+            marker="US"
+            pronunciation={entry.pronunciation_us}
+            audio={audio.us}
+            audioLabel="US audio"
+          />
+          {primaryPronunciation && (
+            <PronunciationLine
+              marker="IPA"
+              pronunciation={primaryPronunciation}
+              audio={undefined}
+              audioLabel="pronunciation audio"
+            />
+          )}
+        </>
+      ) : (
+        <PronunciationLine
+          pronunciation={primaryPronunciation}
+          audio={genericAudio}
+          audioLabel={genericAudio?.label || "Audio"}
+        />
+      )}
+
+      {extraAudio.length > 0 && (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+            Audio
+          </span>
+          {extraAudio.map((item, idx) => (
+            <AudioIconButton
+              key={`${audioKey(item)}-${idx}`}
+              audio={item}
+              label={item.label || `Audio ${idx + 1}`}
+            />
+          ))}
+        </span>
+      )}
+    </div>
+  );
+};
+
+const getExampleAudio = (example: DictionaryExample): DictionaryAudio | undefined =>
+  example.audio ||
+  (example.audio_url ? { api_url: example.audio_url, label: "Example audio" } : undefined);
+
+const ExampleLine = ({
+  example,
+  className = "",
+}: {
+  example: DictionaryExample;
+  className?: string;
+}) => (
+  <div className={className}>
+    {example.grammar_pattern && (
+      <p className="mb-1 text-xs font-mono text-text-muted">
+        {example.grammar_pattern}
+      </p>
+    )}
+    <div className="flex items-start gap-2">
+      {example.text && (
+        <p className="min-w-0 flex-1 text-sm italic text-text-primary">
+          {example.text}
+        </p>
+      )}
+      <AudioIconButton
+        audio={getExampleAudio(example)}
+        label="example audio"
+        className="mt-0.5 h-5 w-5 flex-none"
+      />
+    </div>
+    <RevealableTranslation text={example.translation} />
+  </div>
+);
+
+const FieldChips = ({
+  values,
+  className = "mt-2",
+}: {
+  values: Array<string | undefined>;
+  className?: string;
+}) => {
+  const labels = uniqueLabels(values);
+  if (labels.length === 0) return null;
+  return (
+    <div className={`${className} flex flex-wrap gap-1.5`}>
+      {labels.map((label) => (
+        <span
+          key={label}
+          className="rounded bg-surface-raised px-1.5 py-0.5 text-xs text-text-secondary"
+        >
+          {labelText(label)}
+        </span>
+      ))}
+    </div>
+  );
+};
+
+const RelatedTerms = ({ terms }: { terms?: DictionaryRelatedTerm[] }) => {
+  if (!terms || terms.length === 0) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {terms.slice(0, 18).map((term, idx) => (
+        <span
+          key={`${term.relation || "related"}-${term.term}-${idx}`}
+          className="rounded border border-border-subtle bg-surface-raised px-1.5 py-0.5 text-xs text-text-secondary"
+          title={term.definition || term.translation || term.relation}
+        >
+          {term.relation ? `${labelText(term.relation)}: ` : ""}
+          {term.term}
+        </span>
+      ))}
+    </div>
+  );
+};
+
+const PhraseList = ({
+  title,
+  phrases,
+}: {
+  title: string;
+  phrases?: DictionaryPhrase[];
+}) => {
+  if (!phrases || phrases.length === 0) return null;
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <span className="text-xs uppercase tracking-wider text-text-muted">
+        {title}
+      </span>
+      <div className="mt-2 space-y-2">
+        {phrases.slice(0, 12).map((phrase, idx) => {
+          const definition = getPhraseDefinition(phrase);
+          const translation = getPhraseTranslation(phrase);
+          return (
+            <div key={`${phrase.phrase || title}-${idx}`} className="rounded bg-surface-raised p-2">
+              {phrase.phrase && (
+                <span className="font-bold text-action-primary-bg">
+                  {phrase.phrase}
+                </span>
+              )}
+              {definition && (
+                <span className="ml-2 text-text-primary">{definition}</span>
+              )}
+              <RevealableTranslation text={translation} />
+              <FieldChips values={phrase.labels || []} />
+              {(phrase.examples?.length || 0) > 0 && (
+                <div className="mt-2 space-y-1 border-l border-border pl-3">
+                  {(phrase.examples || []).slice(0, 3).map((example, exIdx) => (
+                    <ExampleLine key={exIdx} example={example} />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const LinksSection = ({ links }: { links?: DictionaryLink[] }) => {
+  if (!links || links.length === 0) return null;
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <span className="text-xs uppercase tracking-wider text-text-muted">
+        Cross References
+      </span>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {links.slice(0, 20).map((link, idx) => {
+          const text = link.label || link.source_text || link.target || link.href;
+          if (!text) return null;
+          return (
+            <span
+              key={`${text}-${idx}`}
+              className="rounded border border-border-subtle bg-surface-raised px-2 py-1 text-xs text-text-secondary"
+              title={link.href || link.relation || link.type}
+            >
+              {link.relation ? `${labelText(link.relation)}: ` : ""}
+              {text}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const MediaSection = ({ assets }: { assets?: DictionaryAsset[] }) => {
+  const mediaAssets = (assets || []).filter((asset) => isImageAsset(asset));
+  if (mediaAssets.length === 0) return null;
+  return (
+    <div className="rounded border border-border-subtle bg-surface-raised/60 p-3">
+      <span className="text-xs uppercase tracking-wider text-text-muted">
+        Media
+      </span>
+      <div className="mt-2 grid gap-2">
+        {mediaAssets.slice(0, 8).map((asset, idx) => {
+          const label =
+            asset.caption ||
+            asset.role ||
+            "Resource";
+          return (
+            <div
+              key={`${label}-${idx}`}
+              className="rounded border border-border-subtle bg-surface-raised p-2 text-xs text-text-secondary"
+            >
+              {asset.api_url ? (
+                <img
+                  src={asset.api_url}
+                  alt={asset.caption || asset.role || "Dictionary resource"}
+                  className="mb-2 max-h-40 rounded object-contain"
+                />
+              ) : null}
+              {asset.caption ? (
+                <span>{label}</span>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const EntryInflections = ({
+  inflections,
+}: {
+  inflections?: DictionaryInflection[] | string;
+}) => {
+  if (!inflections) return null;
+
+  if (!Array.isArray(inflections)) {
+    return (
+      <div className="mt-2 text-sm italic text-text-muted font-serif">
+        {inflections}
+      </div>
+    );
+  }
+
+  const items = inflections.filter(
+    (inflection) => inflection.form || inflection.label || inflection.audio,
+  );
+  if (items.length === 0) return null;
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted">
+      <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+        Forms
+      </span>
+      {items.map((inflection, idx) => (
+        <span
+          key={`${inflection.form || inflection.label || "form"}-${idx}`}
+          className="inline-flex items-center gap-1.5"
+        >
+          {inflection.form && (
+            <span className="font-serif italic text-text-secondary">
+              {inflection.form}
+            </span>
+          )}
+          {inflection.label && (
+            <span className="text-xs text-text-secondary">
+              ({inflection.label})
+            </span>
+          )}
+          {(inflection.tags?.length || 0) > 0 && (
+            <span className="text-xs text-text-secondary">
+              [{(inflection.tags || []).map(labelText).join(", ")}]
+            </span>
+          )}
+          <AudioIconButton
+            audio={inflection.audio}
+            label={`${inflection.form || inflection.label || "form"} audio`}
+            className="h-5 w-5"
+          />
+        </span>
+      ))}
+    </div>
+  );
+};
+
+const EntryHeader = ({ entry }: { entry: DictionaryEntry }) => (
+  <div className="px-4 py-3 bg-surface-raised border-b border-border">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="font-bold text-text-primary">
+        {entry.headword}
+      </span>
+      {entry.homnum && (
+        <span className="text-xs text-text-muted">#{entry.homnum}</span>
+      )}
+      {entry.frequency && (
+        <span className="px-2 py-0.5 text-xs bg-status-warning-fg/20 text-status-warning-fg rounded">
+          Frequency {entry.frequency}/5
+        </span>
+      )}
+      {entry.part_of_speech && (
+        <span className="px-2 py-0.5 text-xs bg-category-review-bg/20 text-category-review-bg rounded">
+          {entry.part_of_speech}
+        </span>
+      )}
+      <FieldChips
+        values={[...(entry.labels || []), ...(entry.tags || [])]}
+        className=""
+      />
+    </div>
+    <EntryPronunciations entry={entry} />
+    <EntryInflections inflections={entry.inflections} />
+  </div>
+);
+
+function RevealableTranslation({ text }: RevealableTranslationProps) {
   const [isVisible, setIsVisible] = useState(false);
 
   if (!text) return null;
@@ -146,7 +833,7 @@ const RevealableTranslation = ({ text }: RevealableTranslationProps) => {
       <span>Translate</span>
     </button>
   );
-};
+}
 
 const DictionaryResults = ({
   word,
@@ -201,80 +888,12 @@ const DictionaryResults = ({
           className="bg-surface-card border border-border rounded-lg overflow-hidden"
         >
           {/* Entry Header */}
-          <div className="px-4 py-3 bg-surface-raised border-b border-border flex items-center gap-3 flex-wrap">
-            <span className="font-bold text-text-primary">
-              {entry.headword}
-            </span>
-            {entry.homnum && (
-              <span className="text-xs text-text-muted">#{entry.homnum}</span>
-            )}
-            {entry.frequency && (
-              <span className="px-2 py-0.5 text-xs bg-status-warning-fg/20 text-status-warning-fg rounded">
-                Frequency {entry.frequency}/5
-              </span>
-            )}
-            {entry.part_of_speech && (
-              <span className="px-2 py-0.5 text-xs bg-category-review-bg/20 text-category-review-bg rounded">
-                {entry.part_of_speech}
-              </span>
-            )}
-            {/* LDOCE Style Pronunciation */}
-            {entry.pronunciation && (
-              <span className="text-text-secondary text-sm font-mono">
-                /{entry.pronunciation}/
-              </span>
-            )}
-            {/* Collins Style Pronunciation */}
-            {(entry.pronunciation_uk || entry.pronunciation_us) && (
-              <div className="flex gap-2 text-sm font-mono text-text-secondary">
-                {entry.pronunciation_uk && (
-                  <span>UK: /{entry.pronunciation_uk}/</span>
-                )}
-                {entry.pronunciation_us && (
-                  <span>US: /{entry.pronunciation_us}/</span>
-                )}
-              </div>
-            )}
-            {entry.audio_uk?.api_url && (
-              <a
-                href={entry.audio_uk.api_url}
-                className="text-xs text-action-primary-bg hover:underline"
-              >
-                UK audio
-              </a>
-            )}
-            {entry.audio_us?.api_url && (
-              <a
-                href={entry.audio_us.api_url}
-                className="text-xs text-action-primary-bg hover:underline"
-              >
-                US audio
-              </a>
-            )}
-            {/* Inflections (e.g. plural form) */}
-            {entry.inflections && (
-              <span className="text-sm text-text-muted italic font-serif">
-                {Array.isArray(entry.inflections)
-                  ? entry.inflections.map(
-                      (inf: DictionaryInflection, i: number) => (
-                        <span key={i} className="mr-2">
-                          {inf.form}
-                          {inf.label && (
-                            <span className="ml-1 text-xs not-italic text-text-secondary">
-                              ({inf.label})
-                            </span>
-                          )}
-                          {i < (entry.inflections?.length || 0) - 1 ? "," : ""}
-                        </span>
-                      ),
-                    )
-                  : entry.inflections}
-              </span>
-            )}
-          </div>
+          <EntryHeader entry={entry} />
 
           {/* Senses */}
           <div className="p-4 space-y-4">
+            <MediaSection assets={entry.assets} />
+
             {entry.senses?.map((sense: DictionarySense, sIdx: number) => (
               <div key={sIdx} className="space-y-2">
                 {/* Sense Header */}
@@ -297,6 +916,24 @@ const DictionaryResults = ({
                       {sense.definition}
                     </span>
                     <RevealableTranslation text={sense.definition_cn} />
+                    <FieldChips
+                      values={[...(sense.labels || []), ...(sense.tags || [])]}
+                    />
+                    {(sense.definitions?.length || 0) > 1 && (
+                      <div className="mt-2 space-y-1">
+                        {(sense.definitions || [])
+                          .filter((definition) => definition.text !== sense.definition)
+                          .slice(0, 4)
+                          .map((definition, definitionIdx) => (
+                            <p
+                              key={`${definition.text}-${definitionIdx}`}
+                              className="text-sm text-text-secondary"
+                            >
+                              {definition.text}
+                            </p>
+                          ))}
+                      </div>
+                    )}
                     {(sense.synonyms?.length || 0) > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {(sense.synonyms || []).map((synonym) => (
@@ -309,6 +946,11 @@ const DictionaryResults = ({
                         ))}
                       </div>
                     )}
+                    <RelatedTerms
+                      terms={(sense.related_terms || []).filter(
+                        (term) => term.relation !== "synonym",
+                      )}
+                    />
                   </div>
                 </div>
 
@@ -317,20 +959,11 @@ const DictionaryResults = ({
                   <div className="ml-8 space-y-2">
                     {(sense.examples || []).map(
                       (ex: DictionaryExample, exIdx: number) => (
-                        <div
+                        <ExampleLine
                           key={exIdx}
-                          className="pl-3 border-l-2 border-border"
-                        >
-                          {ex.grammar_pattern && (
-                            <p className="text-text-muted text-xs font-mono mb-1">
-                              {ex.grammar_pattern}
-                            </p>
-                          )}
-                          <p className="text-text-primary italic text-sm">
-                            {ex.text}
-                          </p>
-                          <RevealableTranslation text={ex.translation} />
-                        </div>
+                          example={ex}
+                          className="border-l-2 border-border pl-3"
+                        />
                       ),
                     )}
                   </div>
@@ -344,20 +977,31 @@ const DictionaryResults = ({
                     {(sense.note_examples?.length || 0) > 0 && (
                       <div className="mt-2 space-y-2">
                         {(sense.note_examples || []).map((ex, exIdx) => (
-                          <div key={exIdx} className="pl-3 border-l-2 border-border">
-                            {ex.grammar_pattern && (
-                              <p className="text-text-muted text-xs font-mono mb-1">
-                                {ex.grammar_pattern}
-                              </p>
-                            )}
-                            <p className="text-text-primary italic text-sm">
-                              {ex.text}
-                            </p>
-                            <RevealableTranslation text={ex.translation} />
-                          </div>
+                          <ExampleLine
+                            key={exIdx}
+                            example={ex}
+                            className="border-l-2 border-border pl-3"
+                          />
                         ))}
                       </div>
                     )}
+                  </div>
+                )}
+                {(sense.collocations?.length || 0) > 0 && (
+                  <div className="ml-8 rounded bg-surface-raised/70 p-3">
+                    <span className="text-xs uppercase tracking-wider text-text-muted">
+                      Sense Collocations
+                    </span>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {(sense.collocations || []).slice(0, 8).map((phrase, phraseIdx) => (
+                        <span
+                          key={`${phrase.phrase}-${phraseIdx}`}
+                          className="rounded bg-action-primary-bg/10 px-2 py-1 text-xs text-action-primary-bg"
+                        >
+                          {phrase.phrase}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -373,9 +1017,16 @@ const DictionaryResults = ({
                   {(entry.phrasal_verbs || []).map(
                     (pv: DictionaryPhrasalVerb, pvIdx: number) => {
                       const phrase = typeof pv === "string" ? pv : pv.phrase;
-                      const definition = typeof pv === "string" ? undefined : pv.definition;
+                      const definition =
+                        typeof pv === "string"
+                          ? undefined
+                          : getPhraseDefinition(pv);
                       const definitionCn =
-                        typeof pv === "string" ? undefined : pv.definition_cn;
+                        typeof pv === "string"
+                          ? undefined
+                          : getPhraseTranslation(pv);
+                      const examples =
+                        typeof pv === "string" ? [] : pv.examples || [];
 
                       if (!phrase && !definition && !definitionCn) {
                         return null;
@@ -394,6 +1045,13 @@ const DictionaryResults = ({
                             </span>
                           )}
                           <RevealableTranslation text={definitionCn} />
+                          {examples.length > 0 && (
+                            <div className="mt-2 space-y-1 border-l border-border pl-3">
+                              {examples.slice(0, 3).map((example, exIdx) => (
+                                <ExampleLine key={exIdx} example={example} />
+                              ))}
+                            </div>
+                          )}
                         </div>
                       );
                     },
@@ -401,6 +1059,20 @@ const DictionaryResults = ({
                 </div>
               </div>
             )}
+
+            <PhraseList title="Phrases" phrases={entry.phrases} />
+            <PhraseList title="Idioms" phrases={entry.idioms} />
+
+            {(entry.related_terms?.length || 0) > 0 && (
+              <div className="mt-4 border-t border-border pt-4">
+                <span className="text-xs uppercase tracking-wider text-text-muted">
+                  Related Terms
+                </span>
+                <RelatedTerms terms={entry.related_terms} />
+              </div>
+            )}
+
+            <LinksSection links={entry.links} />
 
             {/* ========== EXTENDED DATA SECTIONS ========== */}
 
@@ -655,7 +1327,7 @@ const DictionaryResults = ({
                                 : "▶"}
                             </span>
                             <span className="px-2 py-0.5 bg-action-primary-bg/20 text-action-primary-bg rounded text-sm">
-                              {col.pattern}
+                              {getCollocationPattern(col)}
                             </span>
                             {col.part_of_speech && (
                               <span className="text-text-muted text-xs">
@@ -673,17 +1345,11 @@ const DictionaryResults = ({
                               <div className="ml-6 mt-2 space-y-2">
                                 {(col.examples || []).map(
                                   (ex: DictionaryExample, exIdx: number) => (
-                                    <div
+                                    <ExampleLine
                                       key={exIdx}
-                                      className="pl-3 border-l-2 border-border"
-                                    >
-                                      <p className="text-text-primary text-sm italic">
-                                        {ex.text}
-                                      </p>
-                                      <RevealableTranslation
-                                        text={ex.translation}
-                                      />
-                                    </div>
+                                      example={ex}
+                                      className="border-l-2 border-border pl-3"
+                                    />
                                   ),
                                 )}
                               </div>
@@ -726,9 +1392,7 @@ const DictionaryResults = ({
                           >
                             {ex.source === "CORPUS" ? "C" : "D"}
                           </span>
-                          <span className="text-text-primary text-sm italic">
-                            {ex.text}
-                          </span>
+                          <ExampleLine example={ex} className="min-w-0 flex-1" />
                         </div>
                       ))}
                   </div>

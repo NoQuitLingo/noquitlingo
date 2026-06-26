@@ -46,6 +46,26 @@ type ActiveTab = string;
 const EMPTY_DICTIONARY_ENTRIES: any[] = [];
 const SECONDARY_LOOKUP_DELAY_MS = 450;
 
+const dictionaryTabStyles = StyleSheet.create({
+  sourceTabsContent: {
+    gap: 8,
+    paddingBottom: 4,
+    paddingRight: 8,
+  },
+  sourceTab: {
+    maxWidth: 160,
+    minWidth: 112,
+  },
+  utilityTabs: {
+    flexDirection: "row",
+    flexShrink: 0,
+    gap: 8,
+  },
+  utilityTab: {
+    minWidth: 82,
+  },
+});
+
 interface DictionaryDisplayTab {
   key: string;
   label: string;
@@ -466,78 +486,96 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 
   return (
     <View
-      className="flex-row border-b border-border mx-4"
+      className="border-b border-border mx-4"
       style={nativeWindFallbacks.borderBottomDefault}
     >
-      {dictionaryTabs.map((tab) => (
-        <TouchableOpacity
-          key={tab.key}
-          onPress={() => onTabChange(tab.key)}
-          className={`flex-1 py-3 ${
-            effectiveTab === tab.key
-              ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
-              : ""
-          }`}
-          style={
-            effectiveTab === tab.key
-              ? nativeWindFallbacks.primaryBottomBorder
-              : nativeWindFallbacks.borderBottomTransparent
-          }
+      <View className="flex-row items-stretch">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="flex-1"
+          contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
         >
-          <Text
-            numberOfLines={1}
-            className={`text-center text-xs font-bold uppercase tracking-wider ${
-              effectiveTab === tab.key
-                ? "text-action-primary-bg"
-                : "text-text-muted"
+          {dictionaryTabs.map((tab) => (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => onTabChange(tab.key)}
+              className={`py-3 px-2 ${
+                effectiveTab === tab.key
+                  ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
+                  : ""
+              }`}
+              style={[
+                dictionaryTabStyles.sourceTab,
+                effectiveTab === tab.key
+                  ? nativeWindFallbacks.primaryBottomBorder
+                  : nativeWindFallbacks.borderBottomTransparent,
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                className={`text-center text-xs font-bold uppercase tracking-wider ${
+                  effectiveTab === tab.key
+                    ? "text-action-primary-bg"
+                    : "text-text-muted"
+                }`}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+        <View style={dictionaryTabStyles.utilityTabs}>
+          <TouchableOpacity
+            onPress={() => onTabChange("USAGES")}
+            className={`py-3 px-2 ${
+              effectiveTab === "USAGES"
+                ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
+                : ""
             }`}
+            style={[
+              dictionaryTabStyles.utilityTab,
+              effectiveTab === "USAGES"
+                ? nativeWindFallbacks.infoBottomBorder
+                : nativeWindFallbacks.borderBottomTransparent,
+            ]}
           >
-            {tab.label}
-          </Text>
-        </TouchableOpacity>
-      ))}
-      <TouchableOpacity
-        onPress={() => onTabChange("USAGES")}
-        className={`flex-1 py-3 ${
-          effectiveTab === "USAGES"
-            ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
-            : ""
-        }`}
-        style={
-          effectiveTab === "USAGES"
-            ? nativeWindFallbacks.infoBottomBorder
-            : nativeWindFallbacks.borderBottomTransparent
-        }
-      >
-        <Text
-          className={`text-center text-[10px] font-bold uppercase tracking-wider ${
-            effectiveTab === "USAGES" ? "text-action-info-bg" : "text-text-muted"
-          }`}
-        >
-          Usages ({usagesCount})
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={() => onTabChange("HISTORY")}
-        className={`flex-1 py-3 ${
-          effectiveTab === "HISTORY"
-            ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
-            : ""
-        }`}
-        style={
-          effectiveTab === "HISTORY"
-            ? nativeWindFallbacks.infoBottomBorder
-            : nativeWindFallbacks.borderBottomTransparent
-        }
-      >
-        <Text
-          className={`text-center text-[10px] font-bold uppercase tracking-wider ${
-            effectiveTab === "HISTORY" ? "text-action-info-bg" : "text-text-muted"
-          }`}
-        >
-          History ({historyCount})
-        </Text>
-      </TouchableOpacity>
+            <Text
+              className={`text-center text-[10px] font-bold uppercase tracking-wider ${
+                effectiveTab === "USAGES"
+                  ? "text-action-info-bg"
+                  : "text-text-muted"
+              }`}
+            >
+              Usages ({usagesCount})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => onTabChange("HISTORY")}
+            className={`py-3 px-2 ${
+              effectiveTab === "HISTORY"
+                ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
+                : ""
+            }`}
+            style={[
+              dictionaryTabStyles.utilityTab,
+              effectiveTab === "HISTORY"
+                ? nativeWindFallbacks.infoBottomBorder
+                : nativeWindFallbacks.borderBottomTransparent,
+            ]}
+          >
+            <Text
+              className={`text-center text-[10px] font-bold uppercase tracking-wider ${
+                effectiveTab === "HISTORY"
+                  ? "text-action-info-bg"
+                  : "text-text-muted"
+              }`}
+            >
+              History ({historyCount})
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
     </View>
   );
 });

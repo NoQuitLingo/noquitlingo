@@ -7,6 +7,10 @@ import {
 } from "react";
 import { parseJSONSSEStream } from "../utils/sseParser";
 import { apiPost, apiGet, authFetch } from "@lumoralingo/api";
+import {
+  toDictionaryDisplayEntry,
+  type DictionaryDisplayEntry,
+} from "../utils/dictionaryDisplay";
 
 export interface ExtraContext {
   prevSentence: string | null;
@@ -25,8 +29,8 @@ export interface InspectorSourceData {
   sourceId: string;
   displayName: string;
   found: boolean;
-  entry?: any;
-  entries: any[];
+  entry?: DictionaryDisplayEntry;
+  entries: DictionaryDisplayEntry[];
   raw?: any;
 }
 
@@ -240,111 +244,11 @@ const sourceLooksLike = (source: any, pattern: RegExp) => {
   );
 };
 
-const getPrimaryDefinition = (definitions: any[] | undefined) =>
-  (definitions || []).find((definition) => definition?.text)?.text || "";
-
-const getPrimaryTranslation = (sense: any) =>
-  (sense?.translations || []).find(Boolean) ||
-  (sense?.definitions || []).find((definition: any) => definition?.translation)
-    ?.translation ||
-  "";
-
-const toDisplayExamples = (examples: any[] | undefined) =>
-  (examples || []).map((example) => ({
-    text: example?.text,
-    translation: example?.translation,
-    source: example?.source,
-    grammar_pattern: example?.metadata?.grammar_pattern,
-  }));
-
-const toDisplaySenses = (entry: any) => {
-  const senses = Array.isArray(entry?.senses) ? entry.senses : [];
-  if (senses.length > 0) {
-    return senses.map((sense: any, index: number) => ({
-      index: sense?.index ?? index + 1,
-      grammar: sense?.grammar,
-      part_of_speech: sense?.part_of_speech,
-      domain: sense?.metadata?.domain,
-      definition: sense?.definition || getPrimaryDefinition(sense?.definitions),
-      definition_cn: sense?.definition_cn || getPrimaryTranslation(sense),
-      examples: toDisplayExamples(sense?.examples),
-      synonyms: (sense?.related_terms || [])
-        .filter((term: any) => term?.relation === "synonym")
-        .map((term: any) => term?.term)
-        .filter(Boolean),
-      note: sense?.metadata?.note,
-    }));
-  }
-
-  const definitions = Array.isArray(entry?.definitions)
-    ? entry.definitions
-    : [];
-  if (definitions.length === 0) {
-    return [];
-  }
-
-  return definitions.map((definition: any, index: number) => ({
-    index: index + 1,
-    definition: definition?.text,
-    definition_cn: definition?.translation,
-    examples: toDisplayExamples(entry?.examples),
-  }));
-};
-
-const toDisplayEntry = (entry: any) => {
-  if (!entry) {
-    return null;
-  }
-
-  const pronunciations = Array.isArray(entry?.pronunciations)
-    ? entry.pronunciations
-    : [];
-  const ukPronunciation = pronunciations.find(
-    (item: any) => String(item?.region || "").toLowerCase() === "uk",
-  );
-  const usPronunciation = pronunciations.find(
-    (item: any) => String(item?.region || "").toLowerCase() === "us",
-  );
-  const primaryPronunciation = pronunciations[0];
-  const senses = toDisplaySenses(entry);
-
-  return {
-    headword: entry.headword || entry.word,
-    part_of_speech: senses.find((sense: any) => sense.part_of_speech)
-      ?.part_of_speech,
-    pronunciation: primaryPronunciation?.value,
-    pronunciation_uk: ukPronunciation?.value,
-    pronunciation_us: usPronunciation?.value,
-    audio_uk: ukPronunciation?.audio,
-    audio_us: usPronunciation?.audio,
-    inflections: (entry.forms || []).map((form: any) => ({
-      form: form?.form,
-      label: form?.label,
-    })),
-    senses,
-    phrasal_verbs: (entry.phrases || [])
-      .filter((phrase: any) => phrase?.type === "phrasal_verb")
-      .map((phrase: any) => ({
-        phrase: phrase?.phrase,
-        definition: getPrimaryDefinition(phrase?.definitions),
-        definition_cn:
-          (phrase?.translations || []).find(Boolean) ||
-          phrase?.definitions?.find(
-            (definition: any) => definition?.translation,
-          )?.translation,
-      })),
-    collocations: (entry.collocations || []).map((phrase: any) => ({
-      pattern: phrase?.phrase,
-      examples: toDisplayExamples(phrase?.examples),
-    })),
-  };
-};
-
 const toInspectorSourceData = (
   lookup: any,
   sourceMeta?: any,
 ): InspectorSourceData => {
-  const displayEntry = toDisplayEntry(lookup?.entry);
+  const displayEntry = toDictionaryDisplayEntry(lookup?.entry);
   return {
     sourceId: lookup?.source_id || sourceMeta?.source_id || "",
     displayName:

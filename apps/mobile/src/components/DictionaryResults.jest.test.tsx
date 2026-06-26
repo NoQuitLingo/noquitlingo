@@ -1,5 +1,6 @@
 import React from "react";
 import { render, screen } from "@testing-library/react-native";
+import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
 
 import DictionaryResults from "./DictionaryResults";
 
@@ -7,6 +8,10 @@ jest.mock("lucide-react-native", () => ({
   ChevronDown: () => null,
   ChevronRight: () => null,
   Volume2: () => null,
+}));
+
+jest.mock("expo-image", () => ({
+  Image: "ExpoImage",
 }));
 
 const entries = [
@@ -101,5 +106,111 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("bubble")).toBeTruthy();
     expect(screen.getByText("Simmer is also a noun.")).toBeTruthy();
     expect(screen.getByText("Give it a simmer.")).toBeTruthy();
+  });
+
+  it("renders runtime dictionary structure beyond legacy fields", () => {
+    const runtimeEntry = toDictionaryDisplayEntry({
+      source_id: "free_wiktextract_en",
+      word: "humanities",
+      headword: "humanities",
+      senses: [
+        {
+          index: 1,
+          part_of_speech: "noun",
+          definitions: [{ text: "The study of human culture." }],
+          labels: ["plural_only"],
+          related_terms: [
+            { term: "liberal arts", relation: "synonym" },
+            { term: "science", relation: "antonym" },
+          ],
+          collocations: [
+            {
+              phrase: "digital humanities",
+              type: "collocation",
+              definitions: [{ text: "Computing applied to culture." }],
+            },
+          ],
+        },
+      ],
+      phrases: [
+        {
+          phrase: "the humanities",
+          type: "phrase",
+          definitions: [{ text: "Academic subjects about culture." }],
+        },
+      ],
+      idioms: [
+        {
+          phrase: "milk of human kindness",
+          type: "idiom",
+          definitions: [{ text: "Natural compassion." }],
+        },
+      ],
+      links: [
+        {
+          relation: "form_of",
+          target: "humanity",
+          label: "plural of humanity",
+        },
+      ],
+      assets: [
+        {
+          type: "audio",
+          role: "pronunciation",
+          api_url: "/dictionary/humanities.mp3",
+          caption: "Humanities audio",
+          media_type: "audio/mpeg",
+        },
+        {
+          type: "image",
+          api_url: "/dictionary/humanities.png",
+          caption: "Humanities diagram",
+        },
+      ],
+      related_terms: [{ term: "arts", relation: "related" }],
+    });
+
+    render(
+      <DictionaryResults
+        word="humanities"
+        source="Free Wiktextract"
+        entries={[runtimeEntry!]}
+      />,
+    );
+
+    expect(screen.getByText("The study of human culture.")).toBeTruthy();
+    expect(screen.getByText("plural only")).toBeTruthy();
+    expect(screen.getByText("antonym: science")).toBeTruthy();
+    expect(screen.getAllByText("digital humanities").length).toBeGreaterThan(0);
+    expect(screen.getByText("the humanities")).toBeTruthy();
+    expect(screen.getByText("milk of human kindness")).toBeTruthy();
+    expect(screen.getByText("Cross References")).toBeTruthy();
+    expect(screen.getByText("plural of humanity", { exact: false })).toBeTruthy();
+    expect(screen.queryByText("Humanities audio")).toBeNull();
+    expect(screen.getByText("Humanities diagram")).toBeTruthy();
+    expect(screen.getByText("Media")).toBeTruthy();
+    expect(screen.getByText("Related Terms")).toBeTruthy();
+    expect(screen.getAllByText("arts", { exact: false }).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("renders translation-only runtime entries as visible content", () => {
+    const runtimeEntry = toDictionaryDisplayEntry({
+      source_id: "free_ecdict",
+      word: "karezza",
+      headword: "karezza",
+      translations: ["translation-only gloss"],
+    });
+
+    render(
+      <DictionaryResults
+        word="karezza"
+        source="Free ECDICT"
+        entries={[runtimeEntry!]}
+      />,
+    );
+
+    expect(screen.getByText("translation-only gloss")).toBeTruthy();
   });
 });

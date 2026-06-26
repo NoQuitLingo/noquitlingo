@@ -198,6 +198,46 @@ async def test_legacy_sqlite_structured_compiler_writes_ldoce_entry_artifact(
 
 
 @pytest.mark.asyncio
+async def test_legacy_sqlite_structured_compiler_filters_ldoce_audio_icons(
+    tmp_path: Path,
+) -> None:
+    source_db = tmp_path / "legacy-ldoce.db"
+    _write_legacy_dictionary_db(
+        source_db,
+        entries=[
+            ("humanity", _ldoce_audio_icon_html()),
+        ],
+    )
+
+    result = LegacySQLiteStructuredArtifactCompiler(
+        source_db_path=source_db,
+        output_root=tmp_path / "artifacts",
+        source_id="local_ldoce",
+        parser="ldoce",
+        include_html=False,
+    ).compile(words=["humanity"], include_resources=False)
+
+    assert result.entry_count == 1
+    assert result.structured_entry_count == 1
+
+    registry = DictionarySourceRegistry(tmp_path / "artifacts")
+    entry = await registry.lookup("local_ldoce", "humanity")
+
+    assert entry.found is True
+    assert entry.entry is not None
+    assert all(asset.original_path != "img/spkr_r.png" for asset in entry.entry.assets)
+    assert all(asset.original_path != "img/spkr_g.png" for asset in entry.entry.assets)
+    assert [
+        (asset.original_path, asset.role)
+        for asset in entry.entry.assets
+        if asset.type == "audio"
+    ] == [
+        ("hwd/bre/4/humanity0205.mp3", "pronunciation"),
+        ("exa/bre/0/p008-001823562.mp3", "example"),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_legacy_sqlite_structured_compiler_keeps_unparsed_rows_as_fallback(
     tmp_path: Path,
 ) -> None:
@@ -379,6 +419,36 @@ def _ldoce_html() -> str:
           <span class="example">
             <exaen>Run fast.</exaen>
             <example>快跑。</example>
+          </span>
+        </span>
+      </span>
+    </body></html>
+    """
+
+
+def _ldoce_audio_icon_html() -> str:
+    return """
+    <html><body>
+      <span class="entry">
+        <span class="entryhead">
+          <span class="hwd">humanity</span>
+          <span class="pos">noun</span>
+          <span class="pron">hjuːˈmænəti</span>
+          <a href="sound://hwd/bre/4/humanity0205.mp3">
+            <img src="img/spkr_r.png">
+          </a>
+        </span>
+        <span class="sense">
+          <span class="sensenum">1</span>
+          <span class="def"><en>people in general</en><tran>人类</tran></span>
+          <span class="example">
+            <exaen>
+              <a href="sound://exa/bre/0/p008-001823562.mp3">
+                <img src="img/spkr_g.png">
+              </a>
+              crimes against humanity
+            </exaen>
+            <example>反人类罪</example>
           </span>
         </span>
       </span>

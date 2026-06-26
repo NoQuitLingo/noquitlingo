@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
 
 import DictionaryResults from "./DictionaryResults";
 
@@ -68,5 +69,264 @@ describe("DictionaryResults", () => {
     expect(html).toContain("stew");
     expect(html).toContain("Simmer is also a noun.");
     expect(html).toContain("Give it a simmer.");
+  });
+
+  it("renders runtime dictionary structure beyond legacy fields", () => {
+    const runtimeEntry = toDictionaryDisplayEntry({
+      source_id: "free_wiktextract_en",
+      word: "humanities",
+      headword: "humanities",
+      translations: ["translation-only gloss"],
+      audio: [
+        {
+          api_url: "/dictionary/humanities.mp3",
+          media_type: "audio/mpeg",
+        },
+      ],
+      forms: [
+        {
+          form: "humanities",
+          label: "plural",
+          audio: { api_url: "/dictionary/humanities-form.mp3" },
+        },
+      ],
+      senses: [
+        {
+          index: 1,
+          part_of_speech: "noun",
+          definitions: [{ text: "The study of human culture." }],
+          examples: [
+            {
+              text: "She studied humanities.",
+              audio: { api_url: "/dictionary/humanities-example.mp3" },
+            },
+          ],
+          labels: ["plural_only"],
+          related_terms: [
+            { term: "liberal arts", relation: "synonym" },
+            { term: "science", relation: "antonym" },
+          ],
+          collocations: [
+            {
+              phrase: "digital humanities",
+              type: "collocation",
+              definitions: [{ text: "Computing applied to culture." }],
+            },
+          ],
+        },
+      ],
+      phrases: [
+        {
+          phrase: "the humanities",
+          type: "phrase",
+          definitions: [{ text: "Academic subjects about culture." }],
+        },
+      ],
+      idioms: [
+        {
+          phrase: "milk of human kindness",
+          type: "idiom",
+          definitions: [{ text: "Natural compassion." }],
+        },
+      ],
+      links: [
+        {
+          relation: "form_of",
+          target: "humanity",
+          label: "plural of humanity",
+        },
+      ],
+      assets: [
+        {
+          type: "audio",
+          role: "pronunciation",
+          api_url: "/dictionary/humanities.mp3",
+          caption: "Humanities audio",
+          media_type: "audio/mpeg",
+        },
+        {
+          type: "image",
+          api_url: "/dictionary/humanities.png",
+          caption: "Humanities diagram",
+        },
+      ],
+      related_terms: [{ term: "arts", relation: "related" }],
+    });
+
+    const html = renderToStaticMarkup(
+      <DictionaryResults
+        word="humanities"
+        source="Free Wiktextract"
+        entries={[runtimeEntry!] as never[]}
+      />,
+    );
+
+    expect(html).toContain("The study of human culture.");
+    expect(html).toContain("plural only");
+    expect(html).toContain("antonym: science");
+    expect(html).toContain("digital humanities");
+    expect(html).toContain("the humanities");
+    expect(html).toContain("milk of human kindness");
+    expect(html).toContain("plural of humanity");
+    expect(html).toContain('aria-label="Play Audio"');
+    expect(html).toContain('aria-label="Play humanities audio"');
+    expect(html).toContain('aria-label="Play example audio"');
+    expect(html).not.toContain(">Audio</button>");
+    expect(html).not.toContain("Humanities audio");
+    expect(html).toContain("Humanities diagram");
+    expect(html).toContain("Media");
+    expect(html).not.toContain('href="/dictionary/humanities.mp3"');
+    expect(html).toContain("related: arts");
+  });
+
+  it("renders translation-only runtime entries as visible content", () => {
+    const runtimeEntry = toDictionaryDisplayEntry({
+      source_id: "free_ecdict",
+      word: "karezza",
+      headword: "karezza",
+      translations: ["translation-only gloss"],
+    });
+
+    const html = renderToStaticMarkup(
+      <DictionaryResults
+        word="karezza"
+        source="Free ECDICT"
+        entries={[runtimeEntry!] as never[]}
+      />,
+    );
+
+    expect(html).toContain("translation-only gloss");
+  });
+
+  it("groups inferred LDOCE headword audio by region without duplicating IPA", () => {
+    const html = renderToStaticMarkup(
+      <DictionaryResults
+        word="humanities"
+        source="Local LDOCE"
+        entries={[
+          {
+            headword: "humanity",
+            part_of_speech: "noun",
+            pronunciation: "hjuːˈmænəti",
+            pronunciation_uk: "hjuːˈmænəti",
+            audio_uk: {
+              api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+            },
+            audio: [
+              { api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" },
+              { api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3" },
+            ],
+            senses: [],
+          },
+        ] as never[]}
+      />,
+    );
+
+    expect(html).toContain(">UK</span>");
+    expect(html).toContain(">US</span>");
+    expect(html).toContain('aria-label="Play UK audio"');
+    expect(html).toContain('aria-label="Play US audio"');
+    expect(html).not.toContain('aria-label="Play Audio 2"');
+    expect(html.match(/hju/g) || []).toHaveLength(1);
+  });
+
+  it("renders Collins form audio on a separate forms row", () => {
+    const runtimeEntry = toDictionaryDisplayEntry({
+      source_id: "local_collins",
+      word: "humanity",
+      headword: "humanity",
+      pronunciations: [
+        {
+          value: "hjuːmænɪti",
+          region: "uk",
+          audio: {
+            original_path: "sound://COLmp3/27087.mp3",
+            api_url: "/dict/resource?path=COLmp3/27087.mp3",
+          },
+        },
+        {
+          value: "hjuˈmænəti",
+          region: "us",
+          audio: {
+            original_path: "sound://COLmp3/en_us_humanity.mp3",
+            api_url: "/dict/resource?path=COLmp3/en_us_humanity.mp3",
+          },
+        },
+      ],
+      forms: [
+        {
+          form: "humanities",
+          label: "plural",
+          audio: {
+            original_path: "sound://COLmp3/27086.mp3",
+            api_url: "/dict/resource?path=COLmp3/27086.mp3",
+          },
+        },
+      ],
+    });
+
+    const html = renderToStaticMarkup(
+      <DictionaryResults
+        word="humanities"
+        source="Local Collins"
+        entries={[runtimeEntry!] as never[]}
+      />,
+    );
+
+    expect(html).toContain('aria-label="Play UK audio"');
+    expect(html).toContain('aria-label="Play US audio"');
+    expect(html).toContain("Forms");
+    expect(html).toContain('aria-label="Play humanities audio"');
+    expect(html.indexOf("Forms")).toBeLessThan(
+      html.indexOf('aria-label="Play humanities audio"'),
+    );
+  });
+
+  it("does not render dictionary speaker icons as media resources", () => {
+    const html = renderToStaticMarkup(
+      <DictionaryResults
+        word="humanity"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "humanity",
+            audio: [{ api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" }],
+            assets: [
+              {
+                type: "image",
+                role: "illustration",
+                original_path: "img/spkr_r.png",
+                api_url:
+                  "/api/dictionary/sources/local_ldoce/assets/img/spkr_r.png",
+                media_type: "image/png",
+              },
+              {
+                type: "image",
+                role: "illustration",
+                original_path: "img/spkr_b.png",
+                api_url:
+                  "/api/dictionary/sources/local_ldoce/assets/img/spkr_b.png",
+                media_type: "image/png",
+              },
+              {
+                type: "audio",
+                role: "example",
+                original_path: "exa/bre/0/p008-001823562.mp3",
+                api_url:
+                  "/api/dictionary/sources/local_ldoce/assets/exa/bre/0/p008-001823562.mp3",
+                media_type: "audio/mpeg",
+              },
+            ],
+            senses: [],
+          },
+        ] as never[]}
+      />,
+    );
+
+    expect(html).toContain('aria-label="Play UK audio"');
+    expect(html).not.toContain("Media");
+    expect(html).not.toContain("spkr_r.png");
+    expect(html).not.toContain("spkr_b.png");
+    expect(html).not.toContain("p008-001823562.mp3");
   });
 });
