@@ -75,10 +75,14 @@ vi.mock("./ReaderView", () => ({
       ) : null}
       <h1>{props.article.title}</h1>
       <div data-testid="study-words">
-        {Array.from(props.article.studyWordSet || []).sort().join(", ")}
+        {Array.from(props.article.studyWordSet || [])
+          .sort()
+          .join(", ")}
       </div>
       <div data-testid="study-phrases">
-        {Array.from(props.article.studyPhraseSet || []).sort().join(", ")}
+        {Array.from(props.article.studyPhraseSet || [])
+          .sort()
+          .join(", ")}
       </div>
       <button type="button" onClick={props.onBackToLibrary}>
         Back
@@ -108,7 +112,9 @@ vi.mock("../../utils/ReadingTracker", () => ({
 }));
 
 vi.mock("./WordInspector", () => ({
-  default: (props: { onMarkAsKnown: (word: string) => void | Promise<void> }) => (
+  default: (props: {
+    onMarkAsKnown: (word: string) => void | Promise<void>;
+  }) => (
     <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
       Mark selected known
     </button>
@@ -148,9 +154,12 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
       loadCollocations: vi.fn(),
       prefetchCollocations: vi.fn(),
     }),
-    useWordExplainer: sharedMocks.useWordExplainer,
   };
 });
+
+vi.mock("../../hooks/useWordExplainer", () => ({
+  useWordExplainer: sharedMocks.useWordExplainer,
+}));
 
 const getArticleReviewSidebar = () => {
   const sidebar = screen
@@ -311,7 +320,8 @@ describe("ReadingMode behavior", () => {
       );
     });
 
-    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls.at(-1)
+    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls
+      .at(-1)
       ?.at(0) as
       | {
           onLookupLogged?: (payload: {
@@ -357,13 +367,18 @@ describe("ReadingMode behavior", () => {
     );
 
     await screen.findByText("Chapter One");
-    await user.click(screen.getByRole("button", { name: /mark selected known/i }));
+    await user.click(
+      screen.getByRole("button", { name: /mark selected known/i }),
+    );
 
     await waitFor(() => {
-      expect(apiAuthMocks.apiPut).toHaveBeenCalledWith("/api/proficiency/word", {
-        word: "opaque",
-        status: "mastered",
-      });
+      expect(apiAuthMocks.apiPut).toHaveBeenCalledWith(
+        "/api/proficiency/word",
+        {
+          word: "opaque",
+          status: "mastered",
+        },
+      );
     });
     expect(apiClientMocks.invalidateUnfamiliarItemsCache).toHaveBeenCalledTimes(
       1,
@@ -386,15 +401,22 @@ describe("ReadingMode behavior", () => {
     );
 
     await screen.findByText("Chapter One");
-    await user.click(screen.getByRole("button", { name: /mark selected known/i }));
+    await user.click(
+      screen.getByRole("button", { name: /mark selected known/i }),
+    );
 
     await waitFor(() => {
-      expect(apiAuthMocks.apiPut).toHaveBeenCalledWith("/api/proficiency/word", {
-        word: "opaque",
-        status: "mastered",
-      });
+      expect(apiAuthMocks.apiPut).toHaveBeenCalledWith(
+        "/api/proficiency/word",
+        {
+          word: "opaque",
+          status: "mastered",
+        },
+      );
     });
-    expect(apiClientMocks.invalidateUnfamiliarItemsCache).not.toHaveBeenCalled();
+    expect(
+      apiClientMocks.invalidateUnfamiliarItemsCache,
+    ).not.toHaveBeenCalled();
   });
 
   it("opens reading bundles without flattened sentences and tracks block-derived sentences", async () => {
@@ -559,7 +581,9 @@ describe("ReadingMode behavior", () => {
     );
 
     expect(await screen.findByText(/loading library/i)).toBeVisible();
-    expect(screen.queryByText(/no articles available/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/no articles available/i),
+    ).not.toBeInTheDocument();
 
     catalog.resolve({
       items: [{ id: "book-one", title: "Book One", size_bytes: 1024 }],
@@ -601,7 +625,9 @@ describe("ReadingMode behavior", () => {
 
     await screen.findByText("Chapter One");
 
-    await user.click(screen.getByRole("button", { name: /mark chapter one as read/i }));
+    await user.click(
+      screen.getByRole("button", { name: /mark chapter one as read/i }),
+    );
 
     expect(readingApiMocks.markReadingUnitCompleted).toHaveBeenCalledWith({
       sourceId: "epub:book-one:0",
@@ -671,7 +697,9 @@ describe("ReadingMode behavior", () => {
       { limit: 80, offset: 0 },
     );
 
-    await user.click(screen.getByRole("button", { name: /load more chapters/i }));
+    await user.click(
+      screen.getByRole("button", { name: /load more chapters/i }),
+    );
 
     await screen.findByText("Chapter Two");
     expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenLastCalledWith(
@@ -776,9 +804,7 @@ describe("ReadingMode behavior", () => {
       expect(screen.getByTestId("study-words")).toHaveTextContent(
         "baselineword",
       );
-      expect(screen.getByTestId("study-words")).toHaveTextContent(
-        "globalword",
-      );
+      expect(screen.getByTestId("study-words")).toHaveTextContent("globalword");
       expect(screen.getByTestId("study-words")).toHaveTextContent(
         "persistedword",
       );
@@ -798,9 +824,7 @@ describe("ReadingMode behavior", () => {
 
     await user.click(screen.getByRole("button", { name: /clear all/i }));
 
-    expect(screen.getByTestId("study-words")).toHaveTextContent(
-      "baselineword",
-    );
+    expect(screen.getByTestId("study-words")).toHaveTextContent("baselineword");
     expect(screen.getByTestId("study-words")).toHaveTextContent("globalword");
     expect(screen.getByTestId("study-words")).toHaveTextContent(
       "persistedword",
@@ -814,7 +838,8 @@ describe("ReadingMode behavior", () => {
     );
     expect(screen.getByText(/Nothing collected yet/i)).toBeVisible();
 
-    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls.at(-1)
+    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls
+      .at(-1)
       ?.at(0) as
       | {
           onLookupLogged?: (payload: {
@@ -837,7 +862,9 @@ describe("ReadingMode behavior", () => {
     });
 
     expect(screen.getByText(/Nothing collected yet/i)).toBeVisible();
-    expect(within(getArticleReviewSidebar()).queryByText("opaque")).not.toBeInTheDocument();
+    expect(
+      within(getArticleReviewSidebar()).queryByText("opaque"),
+    ).not.toBeInTheDocument();
   });
 
   it("submits only current-session article review clicks", async () => {
@@ -915,16 +942,18 @@ describe("ReadingMode behavior", () => {
   it("opens the next due article review after completing the current one", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
-    readingApiMocks.getReadingBundle.mockImplementation(async (sourceId: string) => ({
-      id: sourceId,
-      title: sourceId === "epub:book-one:1" ? "Chapter Two" : "Chapter One",
-      source_type: "epub",
-      blocks: [],
-      sentences: ["The rule was opaque."],
-      metadata: {},
-      study_highlights: [],
-      unclear_sentences: [],
-    }));
+    readingApiMocks.getReadingBundle.mockImplementation(
+      async (sourceId: string) => ({
+        id: sourceId,
+        title: sourceId === "epub:book-one:1" ? "Chapter Two" : "Chapter One",
+        source_type: "epub",
+        blocks: [],
+        sentences: ["The rule was opaque."],
+        metadata: {},
+        study_highlights: [],
+        unclear_sentences: [],
+      }),
+    );
     apiAuthMocks.apiGet.mockImplementation(async (url: string) => {
       if (url.startsWith("/api/review/queue")) {
         return { count: 0, items: [] };
@@ -934,8 +963,16 @@ describe("ReadingMode behavior", () => {
           due_count: 2,
           total_count: 2,
           items: [
-            { id: 12, content_scope_id: "epub:book-one:0", title: "Chapter One" },
-            { id: 13, content_scope_id: "epub:book-one:1", title: "Chapter Two" },
+            {
+              id: 12,
+              content_scope_id: "epub:book-one:0",
+              title: "Chapter One",
+            },
+            {
+              id: 13,
+              content_scope_id: "epub:book-one:1",
+              title: "Chapter Two",
+            },
           ],
         };
       }

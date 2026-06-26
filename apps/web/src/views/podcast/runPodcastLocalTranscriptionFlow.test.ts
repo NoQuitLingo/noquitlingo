@@ -98,6 +98,11 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       platform: "win32",
       appVersion: "0.0.0-test",
       backendMode: "external",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "off",
+      dictionaryBaseUrl: "",
+      dictionaryIsLocal: false,
       appUrl: "http://127.0.0.1:5173/",
       logPath: "C:/temp/desktop.log",
     });

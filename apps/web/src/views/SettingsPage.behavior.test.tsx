@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,23 @@ import SettingsPage from "./SettingsPage";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 const settingsMocks = vi.hoisted(() => ({
+  globalSettings: {
+    autoPronounce: true,
+    autoAddLookupToReview: false,
+    markerModePrefetchExplanation: false,
+    podcastSpeed: 1,
+    podcastProxyPlaybackEnabled: false,
+    podcastKeymapMode: "standard",
+    focusListeningQuickMarkEnabled: false,
+    unclearMarkAutoReplayCount: 0,
+    focusListeningTranscriptRevealOnDemand: false,
+    backendOverrideEnabled: false,
+    realtimeCaptionProvider: "",
+    realtimeCaptionWsUrl: "",
+    transcriptionRemoteUrl: "",
+    enabledDictionarySourceIds: undefined as string[] | undefined,
+    desktopContentDownloadDir: "",
+  },
   updateSetting: vi.fn(),
   getWordbooks: vi.fn(),
   getActiveWordbookWords: vi.fn(),
@@ -19,6 +36,13 @@ const settingsMocks = vi.hoisted(() => ({
   pickDesktopDirectory: vi.fn(),
   openDesktopLogDirectory: vi.fn(),
   exportDesktopDiagnosticsBundle: vi.fn(),
+  dictionaryListSources: vi.fn(),
+  dictionaryGetLocalImportCapabilities: vi.fn(),
+  dictionaryPlanLocalImport: vi.fn(),
+  dictionaryStartLocalImportJob: vi.fn(),
+  dictionaryListLocalImportJobs: vi.fn(),
+  dictionaryCancelLocalImportJob: vi.fn(),
+  dictionaryRetryLocalImportJob: vi.fn(),
 }));
 
 vi.mock("../components/layout/AppTopNav", () => ({
@@ -28,22 +52,7 @@ vi.mock("../components/layout/AppTopNav", () => ({
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: {
-      settings: {
-        autoPronounce: true,
-        autoAddLookupToReview: false,
-        markerModePrefetchExplanation: false,
-        podcastSpeed: 1,
-        podcastProxyPlaybackEnabled: false,
-        podcastKeymapMode: "standard",
-        focusListeningQuickMarkEnabled: false,
-        unclearMarkAutoReplayCount: 0,
-        focusListeningTranscriptRevealOnDemand: false,
-        backendOverrideEnabled: false,
-        realtimeCaptionProvider: "",
-        realtimeCaptionWsUrl: "",
-        transcriptionRemoteUrl: "",
-        desktopContentDownloadDir: "",
-      },
+      settings: settingsMocks.globalSettings,
     },
     actions: {
       updateSetting: settingsMocks.updateSetting,
@@ -68,6 +77,19 @@ vi.mock("../utils/desktopBridge", () => ({
   openDesktopLogDirectory: settingsMocks.openDesktopLogDirectory,
 }));
 
+vi.mock("@lumoralingo/api", () => ({
+  dictionaryApi: {
+    listSources: settingsMocks.dictionaryListSources,
+    getLocalImportCapabilities:
+      settingsMocks.dictionaryGetLocalImportCapabilities,
+    planLocalImport: settingsMocks.dictionaryPlanLocalImport,
+    startLocalImportJob: settingsMocks.dictionaryStartLocalImportJob,
+    listLocalImportJobs: settingsMocks.dictionaryListLocalImportJobs,
+    cancelLocalImportJob: settingsMocks.dictionaryCancelLocalImportJob,
+    retryLocalImportJob: settingsMocks.dictionaryRetryLocalImportJob,
+  },
+}));
+
 function renderSettingsPage() {
   return render(
     <MemoryRouter>
@@ -76,8 +98,51 @@ function renderSettingsPage() {
   );
 }
 
+function createDictionaryImportCapabilities(
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    enabled: false,
+    available: false,
+    mode: "server-side",
+    profile: "unknown",
+    reason_code: "local_import_disabled",
+    message: "Local dictionary import is disabled.",
+    allowed_roots_configured: false,
+    allowed_roots: [],
+    root_statuses: [],
+    can_scan_server_paths: false,
+    can_build_runtime_artifacts: false,
+    artifact_dir: "",
+    output_root: "",
+    work_dir: "",
+    output_root_writable: false,
+    work_dir_writable: false,
+    max_concurrent_jobs: 0,
+    ...overrides,
+  };
+}
+
 describe("SettingsPage Storybook opener", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
+    settingsMocks.globalSettings = {
+      autoPronounce: true,
+      autoAddLookupToReview: false,
+      markerModePrefetchExplanation: false,
+      podcastSpeed: 1,
+      podcastProxyPlaybackEnabled: false,
+      podcastKeymapMode: "standard",
+      focusListeningQuickMarkEnabled: false,
+      unclearMarkAutoReplayCount: 0,
+      focusListeningTranscriptRevealOnDemand: false,
+      backendOverrideEnabled: false,
+      realtimeCaptionProvider: "",
+      realtimeCaptionWsUrl: "",
+      transcriptionRemoteUrl: "",
+      enabledDictionarySourceIds: undefined,
+      desktopContentDownloadDir: "",
+    };
     settingsMocks.updateSetting.mockReset();
     settingsMocks.getWordbooks.mockReset();
     settingsMocks.getActiveWordbookWords.mockReset();
@@ -90,12 +155,23 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.pickDesktopDirectory.mockReset();
     settingsMocks.openDesktopLogDirectory.mockReset();
     settingsMocks.exportDesktopDiagnosticsBundle.mockReset();
+    settingsMocks.dictionaryListSources.mockReset();
+    settingsMocks.dictionaryGetLocalImportCapabilities.mockReset();
+    settingsMocks.dictionaryPlanLocalImport.mockReset();
+    settingsMocks.dictionaryStartLocalImportJob.mockReset();
+    settingsMocks.dictionaryListLocalImportJobs.mockReset();
+    settingsMocks.dictionaryCancelLocalImportJob.mockReset();
+    settingsMocks.dictionaryRetryLocalImportJob.mockReset();
 
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
     settingsMocks.getActiveWordbookWords.mockResolvedValue({ words: [] });
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue(null);
     settingsMocks.getDesktopSystemPath.mockResolvedValue("");
-    vi.restoreAllMocks();
+    settingsMocks.dictionaryListSources.mockResolvedValue({ items: [] });
+    settingsMocks.dictionaryGetLocalImportCapabilities.mockResolvedValue(
+      createDictionaryImportCapabilities(),
+    );
+    settingsMocks.dictionaryListLocalImportJobs.mockResolvedValue([]);
   });
 
   it("shows the Storybook opener in Vite dev mode", async () => {
@@ -196,5 +272,179 @@ describe("SettingsPage Storybook opener", () => {
     await waitFor(() => {
       expect(Number.parseFloat(menu?.style.top || "0")).toBeCloseTo(272);
     });
+  });
+
+  it("defaults active dictionaries to free sources before local sources", async () => {
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "local_collins",
+          display_name: "Local Collins",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "local_ldoce",
+          display_name: "Local LDOCE",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+        {
+          source_id: "free_wiktextract_en",
+          display_name: "Free Wiktextract English",
+          kind: "free",
+          format: "wiktextract",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+
+    renderSettingsPage();
+
+    expect(await screen.findByText("free_ecdict")).toBeInTheDocument();
+    expect(screen.getByText(/active sources/)).toBeInTheDocument();
+
+    const localRow = screen
+      .getByText("local_collins")
+      .closest(".flex.items-center");
+    const freeRow = screen
+      .getByText("free_ecdict")
+      .closest(".flex.items-center");
+
+    expect(localRow).not.toBeNull();
+    expect(freeRow).not.toBeNull();
+    expect(
+      within(localRow as HTMLElement).getByRole("button", { name: "Enable" }),
+    ).toBeInTheDocument();
+    expect(
+      within(freeRow as HTMLElement).getByRole("button", { name: "Disable" }),
+    ).toBeInTheDocument();
+  });
+
+  it("scans and starts a local dictionary build job", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "0.0.0-test",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8011",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:\\Logs\\lumoralingo.log",
+    });
+    settingsMocks.dictionaryGetLocalImportCapabilities.mockResolvedValue(
+      createDictionaryImportCapabilities({
+        enabled: true,
+        available: true,
+        profile: "default",
+        reason_code: "available",
+        message: "Server-side dictionary import is available.",
+        allowed_roots_configured: true,
+        allowed_roots: ["C:\\content\\eudict"],
+        root_statuses: [
+          {
+            root: "C:\\content\\eudict",
+            exists: true,
+            is_dir: true,
+          },
+        ],
+        can_scan_server_paths: true,
+        can_build_runtime_artifacts: true,
+        artifact_dir: "C:\\Artifacts",
+        output_root: "C:\\Artifacts\\imports",
+        work_dir: "C:\\Artifacts\\jobs",
+        output_root_writable: true,
+        work_dir_writable: true,
+        max_concurrent_jobs: 1,
+      }),
+    );
+    settingsMocks.dictionaryPlanLocalImport.mockResolvedValue({
+      summary: { source_count: 1, total_size_bytes: 4096 },
+      validation: { issue_count: 0, issues: [] },
+      sources: [
+        {
+          source_id: "local_fixture",
+          display_name: "Fixture Dictionary",
+          total_size_bytes: 4096,
+          mdd_paths: [],
+          warnings: ["no_mdd_resources"],
+        },
+      ],
+    });
+    settingsMocks.dictionaryStartLocalImportJob.mockResolvedValue({
+      job_id: "job1",
+      status: "queued",
+      created_at: "2026-01-01T00:00:00+00:00",
+      request: {},
+      progress: {
+        entry_count: 0,
+        resource_count: 0,
+        import_error_count: 0,
+        elapsed_seconds: 0,
+        entries_per_second: 0,
+      },
+      roots: [],
+    });
+
+    renderSettingsPage();
+
+    await user.type(
+      await screen.findByPlaceholderText(/optional local dictionary folder/i),
+      "C:\\content\\eudict",
+    );
+    await user.click(screen.getByRole("button", { name: /^scan$/i }));
+    await screen.findByText("Fixture Dictionary");
+    await user.click(screen.getByRole("button", { name: /build selected/i }));
+
+    await waitFor(() => {
+      expect(settingsMocks.dictionaryPlanLocalImport).toHaveBeenCalledWith({
+        roots: ["C:\\content\\eudict"],
+      });
+      expect(settingsMocks.dictionaryStartLocalImportJob).toHaveBeenCalledWith(
+        expect.objectContaining({
+          roots: ["C:\\content\\eudict"],
+          source_ids: ["local_fixture"],
+          resource_policy: "mdd-under-limit",
+        }),
+      );
+    });
+  });
+
+  it("hides dictionary import controls when capability is unavailable", async () => {
+    renderSettingsPage();
+
+    expect(
+      await screen.findByText(/local dictionary import is disabled/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^scan$/i })).toBeNull();
+    expect(settingsMocks.dictionaryListLocalImportJobs).not.toHaveBeenCalled();
   });
 });

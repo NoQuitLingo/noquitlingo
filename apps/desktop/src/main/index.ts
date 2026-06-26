@@ -209,7 +209,56 @@ function resolveBundledComicArchiveToolPath(): string {
 }
 
 function getManagedDictionaryEnv(): NodeJS.ProcessEnv {
-  return { ...process.env };
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  const snapshot = readDesktopSettingsSnapshot();
+  const contentDownloadDir = normalizeContentDownloadDirFromSettings(snapshot);
+  const allowedRoots = new Set<string>();
+
+  for (const name of ["downloads", "documents", "desktop", "temp"] as const) {
+    try {
+      const root = app.getPath(name);
+      if (root) {
+        allowedRoots.add(root);
+      }
+    } catch {
+      // Ignore unavailable native roots.
+    }
+  }
+
+  try {
+    const userDataRoot = app.getPath("userData");
+    if (userDataRoot) {
+      allowedRoots.add(userDataRoot);
+      if (!env.DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT) {
+        env.DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT = join(
+          userDataRoot,
+          "dictionary-local-import-artifacts",
+        );
+      }
+      if (!env.DICTIONARY_LOCAL_IMPORT_WORK_DIR) {
+        env.DICTIONARY_LOCAL_IMPORT_WORK_DIR = join(
+          userDataRoot,
+          "dictionary-local-imports",
+        );
+      }
+    }
+  } catch {
+    // Ignore unavailable userData roots.
+  }
+
+  if (contentDownloadDir && isDesktopPathAllowed(contentDownloadDir)) {
+    allowedRoots.add(contentDownloadDir);
+  }
+
+  if (!env.DICTIONARY_LOCAL_IMPORT_ENABLED) {
+    env.DICTIONARY_LOCAL_IMPORT_ENABLED = "true";
+  }
+  if (!env.DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS && allowedRoots.size > 0) {
+    env.DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS =
+      Array.from(allowedRoots).join(",");
+  }
+
+  return env;
 }
 
 function parseBool(value: string | undefined): boolean {
@@ -284,7 +333,8 @@ function sanitizeRendererLogPayload(
   }
 
   const candidate = rawPayload as Record<string, unknown>;
-  const message = typeof candidate.message === "string" ? candidate.message : "";
+  const message =
+    typeof candidate.message === "string" ? candidate.message : "";
   const level = typeof candidate.level === "string" ? candidate.level : "info";
   const category =
     typeof candidate.category === "string" ? candidate.category : "general";
@@ -338,7 +388,8 @@ function formatRendererLogMessage(payload: DesktopRendererLogPayload): string {
     .filter(([, value]) => typeof value === "string" && value.length > 0)
     .map(([key, value]) => `${key}=${value}`);
 
-  const detailSuffix = detailEntries.length > 0 ? ` ${detailEntries.join(" ")}` : "";
+  const detailSuffix =
+    detailEntries.length > 0 ? ` ${detailEntries.join(" ")}` : "";
   return `[renderer:${payload.level}:${payload.category}] ${payload.timestamp} ${payload.message}${detailSuffix}`;
 }
 
@@ -419,7 +470,10 @@ function assertTrustedDiagnosticsIpcSender(
   event: IpcMainInvokeEvent,
   channel: string,
 ): void {
-  if (isTrustedIpcSender(event) || isTrustedDiagnosticsIpcSender(event, channel)) {
+  if (
+    isTrustedIpcSender(event) ||
+    isTrustedDiagnosticsIpcSender(event, channel)
+  ) {
     return;
   }
 
@@ -616,6 +670,35 @@ function resolveAppUrl() {
   return app.isPackaged ? PROD_URL : DEV_URL;
 }
 
+function isLoopbackHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    const hostname = parsed.hostname.toLowerCase();
+    return (
+      parsed.protocol === "http:" &&
+      (hostname === "localhost" ||
+        hostname === "127.0.0.1" ||
+        hostname === "::1" ||
+        hostname === "[::1]")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getEffectiveBackendBaseUrl(): string {
+  const snapshot = readDesktopSettingsSnapshot();
+  const overrideEnabled = snapshot?.backendOverrideEnabled === true;
+  const overrideBaseUrl =
+    typeof snapshot?.backendBaseUrl === "string"
+      ? snapshot.backendBaseUrl.trim()
+      : "";
+  if (overrideEnabled && overrideBaseUrl) {
+    return overrideBaseUrl.replace(/\/$/, "");
+  }
+  return managedBackendController.getBackendBaseUrl();
+}
+
 function isAllowedExternalUrl(url: string): boolean {
   let parsed: URL;
   try {
@@ -676,10 +759,18 @@ function applyPermissionSecurity(win: BrowserWindow): void {
 }
 
 function getRuntimeInfo(): RuntimeInfo {
+  const backendBaseUrl = getEffectiveBackendBaseUrl();
+  const dictionaryBaseUrl =
+    managedDictionaryServiceController.getDictionaryBaseUrl();
   return {
     platform: process.platform,
     appVersion: app.getVersion(),
     backendMode: managedBackendController.getBackendMode(),
+    backendBaseUrl,
+    backendIsLocal: isLoopbackHttpUrl(backendBaseUrl),
+    dictionaryMode: managedDictionaryServiceController.getDictionaryMode(),
+    dictionaryBaseUrl,
+    dictionaryIsLocal: isLoopbackHttpUrl(dictionaryBaseUrl),
     appUrl: resolveAppUrl(),
     logPath: getDesktopLogPath(),
   };
@@ -965,16 +1056,19 @@ ipcMain.handle(IPC_CHANNELS.openLogDir, async (event) => {
   return result || "";
 });
 
-ipcMain.handle(IPC_CHANNELS.writeRendererLog, async (event, rawPayload: unknown) => {
-  assertTrustedIpcSender(event, IPC_CHANNELS.writeRendererLog);
-  const payload = sanitizeRendererLogPayload(rawPayload);
-  if (!payload) {
-    return false;
-  }
+ipcMain.handle(
+  IPC_CHANNELS.writeRendererLog,
+  async (event, rawPayload: unknown) => {
+    assertTrustedIpcSender(event, IPC_CHANNELS.writeRendererLog);
+    const payload = sanitizeRendererLogPayload(rawPayload);
+    if (!payload) {
+      return false;
+    }
 
-  logDesktop(formatRendererLogMessage(payload));
-  return true;
-});
+    logDesktop(formatRendererLogMessage(payload));
+    return true;
+  },
+);
 
 ipcMain.on(IPC_CHANNELS.retryLoad, (event) => {
   if (

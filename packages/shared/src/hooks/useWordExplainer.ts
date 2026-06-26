@@ -37,6 +37,9 @@ interface DictionarySourceSummary {
   format?: string;
   capabilities?: string[];
   status?: string;
+  license?: {
+    redistributable?: boolean;
+  } | null;
 }
 
 export interface LookupSourceMeta {
@@ -125,7 +128,9 @@ const defaultStreamExplanation: WordExplanationStreamer = async (
   handlers.onDone();
 };
 
-const defaultPrefetchExplanation: WordExplanationPrefetcher = async (payload) => {
+const defaultPrefetchExplanation: WordExplanationPrefetcher = async (
+  payload,
+) => {
   const res = await authFetch("/api/sentence-study/explain-word", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -166,6 +171,27 @@ const normalizeSourceIds = (sourceIds?: unknown): string[] => {
     result.push(sourceId);
   }
   return result;
+};
+
+const isReadyEntrySource = (source: DictionarySourceSummary) =>
+  source?.status === "ready" &&
+  Array.isArray(source?.capabilities) &&
+  source.capabilities.includes("entry");
+
+const getDefaultDictionarySourceIds = (
+  sources: DictionarySourceSummary[],
+): string[] => {
+  const readyEntrySources = sources.filter(isReadyEntrySource);
+  const freeSourceIds = readyEntrySources
+    .filter(
+      (source) =>
+        source.kind === "free" || source.license?.redistributable === true,
+    )
+    .map((source) => source.source_id);
+
+  return freeSourceIds.length > 0
+    ? freeSourceIds
+    : readyEntrySources.map((source) => source.source_id);
 };
 
 const getPersistedDictionarySourceIds = (): string[] => {
@@ -209,7 +235,9 @@ const sourceLooksLike = (source: any, pattern: RegExp) => {
     source?.compiler_version,
     source?.parser_version,
   ];
-  return values.some((value) => pattern.test(String(value || "").toLowerCase()));
+  return values.some((value) =>
+    pattern.test(String(value || "").toLowerCase()),
+  );
 };
 
 const getPrimaryDefinition = (definitions: any[] | undefined) =>
@@ -248,7 +276,9 @@ const toDisplaySenses = (entry: any) => {
     }));
   }
 
-  const definitions = Array.isArray(entry?.definitions) ? entry.definitions : [];
+  const definitions = Array.isArray(entry?.definitions)
+    ? entry.definitions
+    : [];
   if (definitions.length === 0) {
     return [];
   }
@@ -299,8 +329,9 @@ const toDisplayEntry = (entry: any) => {
         definition: getPrimaryDefinition(phrase?.definitions),
         definition_cn:
           (phrase?.translations || []).find(Boolean) ||
-          phrase?.definitions?.find((definition: any) => definition?.translation)
-            ?.translation,
+          phrase?.definitions?.find(
+            (definition: any) => definition?.translation,
+          )?.translation,
       })),
     collocations: (entry.collocations || []).map((phrase: any) => ({
       pattern: phrase?.phrase,
@@ -317,7 +348,10 @@ const toInspectorSourceData = (
   return {
     sourceId: lookup?.source_id || sourceMeta?.source_id || "",
     displayName:
-      sourceMeta?.display_name || lookup?.source_id || sourceMeta?.source_id || "",
+      sourceMeta?.display_name ||
+      lookup?.source_id ||
+      sourceMeta?.source_id ||
+      "",
     found: Boolean(lookup?.found && displayEntry),
     entry: displayEntry || undefined,
     entries: displayEntry ? [displayEntry] : [],
@@ -325,7 +359,9 @@ const toInspectorSourceData = (
   };
 };
 
-const fetchLegacyDictionaries = async (word: string): Promise<InspectorData> => {
+const fetchLegacyDictionaries = async (
+  word: string,
+): Promise<InspectorData> => {
   const [ldoceData, collinsData] = await Promise.all([
     apiGet(`/api/dictionary/ldoce/${encodeURIComponent(word)}`).catch(
       () => null,
@@ -416,6 +452,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     null,
   );
   const prefetchInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
+  const dictionarySourceIdsKey =
+    normalizeSourceIds(dictionarySourceIds).join("|");
 
   const updateExtraContext = useCallback(
     (nextContext: SetStateAction<ExtraContext>) => {
@@ -456,26 +494,35 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           throw new Error("No dictionary sources returned");
         }
 
+        const directSourceIds = normalizeSourceIds(dictionarySourceIds);
+        const getterSourceIds = normalizeSourceIds(getDictionarySourceIds?.());
+        const persistedSourceIds = getPersistedDictionarySourceIds();
         const selectedSourceIds =
-          normalizeSourceIds(dictionarySourceIds).length > 0
-            ? normalizeSourceIds(dictionarySourceIds)
-            : normalizeSourceIds(getDictionarySourceIds?.()).length > 0
-              ? normalizeSourceIds(getDictionarySourceIds?.())
-              : getPersistedDictionarySourceIds();
+          directSourceIds.length > 0
+            ? directSourceIds
+            : getterSourceIds.length > 0
+              ? getterSourceIds
+              : persistedSourceIds;
+        const hasExplicitSourceSelection = selectedSourceIds.length > 0;
         const readyEntrySourceIds = sourceItems
-          .filter(
-            (source) =>
-              source?.status === "ready" &&
-              Array.isArray(source?.capabilities) &&
-              source.capabilities.includes("entry"),
-          )
+          .filter(isReadyEntrySource)
           .map((source) => source.source_id);
+        const defaultSourceIds = getDefaultDictionarySourceIds(sourceItems);
         const sourceIds =
           selectedSourceIds.length > 0
             ? selectedSourceIds.filter((sourceId: string) =>
                 readyEntrySourceIds.includes(sourceId),
               )
-            : readyEntrySourceIds;
+            : defaultSourceIds;
+        if (hasExplicitSourceSelection && sourceIds.length === 0) {
+          return {
+            word,
+            ldoce: null,
+            collins: null,
+            sources: [],
+            found: false,
+          };
+        }
         const query =
           sourceIds.length > 0
             ? `?${sourceIds
@@ -496,13 +543,17 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         );
 
         const ldoceSource = sourceResults.find((source: InspectorSourceData) =>
-          sourceLooksLike(sourceMetaById.get(source.sourceId) || source, /ldoce|longman/),
-        );
-        const collinsSource = sourceResults.find((source: InspectorSourceData) =>
           sourceLooksLike(
             sourceMetaById.get(source.sourceId) || source,
-            /collins|cobuild/,
+            /ldoce|longman/,
           ),
+        );
+        const collinsSource = sourceResults.find(
+          (source: InspectorSourceData) =>
+            sourceLooksLike(
+              sourceMetaById.get(source.sourceId) || source,
+              /collins|cobuild/,
+            ),
         );
         const ldoceData = ldoceSource
           ? {
@@ -524,9 +575,30 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           ldoce: ldoceData,
           collins: collinsData,
           sources: sourceResults,
-          found: sourceResults.some((source: InspectorSourceData) => source.found),
+          found: sourceResults.some(
+            (source: InspectorSourceData) => source.found,
+          ),
         };
       } catch (error) {
+        const configuredSourceIds =
+          normalizeSourceIds(dictionarySourceIds).length > 0
+            ? normalizeSourceIds(dictionarySourceIds)
+            : normalizeSourceIds(getDictionarySourceIds?.()).length > 0
+              ? normalizeSourceIds(getDictionarySourceIds?.())
+              : getPersistedDictionarySourceIds();
+        if (configuredSourceIds.length > 0) {
+          console.warn(
+            "[useWordExplainer] Configured source registry lookup failed; legacy dictionary fallback is suppressed.",
+            error,
+          );
+          return {
+            word,
+            ldoce: null,
+            collins: null,
+            sources: [],
+            found: false,
+          };
+        }
         console.warn(
           "[useWordExplainer] Source registry lookup failed; falling back to legacy endpoints.",
           error,
@@ -537,17 +609,18 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
     const fetchData = async () => {
       try {
-        const logPromise = logLookups && selectedWord
-          ? apiPost("/api/vocabulary/log", {
-              word: selectedWord,
-              context_sentence: currentSentenceContext,
-              source_type: lookupSource.sourceType || "sentence_study",
-              source_id: lookupSource.sourceId || undefined,
-            }).catch((err) => {
-              console.error("Failed to log vocab lookup:", err);
-              return null;
-            })
-          : Promise.resolve(null);
+        const logPromise =
+          logLookups && selectedWord
+            ? apiPost("/api/vocabulary/log", {
+                word: selectedWord,
+                context_sentence: currentSentenceContext,
+                source_type: lookupSource.sourceType || "sentence_study",
+                source_id: lookupSource.sourceId || undefined,
+              }).catch((err) => {
+                console.error("Failed to log vocab lookup:", err);
+                return null;
+              })
+            : Promise.resolve(null);
 
         // 1. Try initial lookup (either keyWord or full phrase)
         let combinedData = await fetchConfiguredDictionaries(lookupWord);
@@ -699,7 +772,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
           if (candidates.length > 0) {
             const fallbackWord = candidates[0];
-            const fallbackData = await fetchConfiguredDictionaries(fallbackWord);
+            const fallbackData =
+              await fetchConfiguredDictionaries(fallbackWord);
 
             if (fallbackData.found) {
               combinedData = fallbackData;
@@ -742,7 +816,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     lookupWord,
     lookupSource,
     logLookups,
-    dictionarySourceIds,
+    dictionarySourceIdsKey,
     getDictionarySourceIds,
   ]);
 

@@ -200,7 +200,8 @@ export default function SettingsScreen() {
   const activeAccount =
     accounts.find((account) => account.id === activeAccountId) || null;
   const playbackCacheAvailable = playbackCacheInfo?.available === true;
-  const playbackCacheUsagePercent = getPlaybackCacheUsagePercent(playbackCacheInfo);
+  const playbackCacheUsagePercent =
+    getPlaybackCacheUsagePercent(playbackCacheInfo);
   const readyDictionarySources = dictionarySources.filter(
     (source) =>
       source.status === "ready" && source.capabilities.includes("entry"),
@@ -633,9 +634,7 @@ export default function SettingsScreen() {
       <Text className="text-text-primary text-lg font-serif font-bold mb-4">
         {title}
       </Text>
-      <View style={styles.sectionShell}>
-        {children}
-      </View>
+      <View style={styles.sectionShell}>{children}</View>
     </View>
   );
 
@@ -662,8 +661,15 @@ export default function SettingsScreen() {
       <View className="flex-row items-center">
         {isSwitch ? (
           <Switch
-            trackColor={{ false: colorTokens.text.secondary, true: colorTokens.text.primary }}
-            thumbColor={switchValue ? colorTokens.surface.raised : colorTokens.surface.canvas}
+            trackColor={{
+              false: colorTokens.text.secondary,
+              true: colorTokens.text.primary,
+            }}
+            thumbColor={
+              switchValue
+                ? colorTokens.surface.raised
+                : colorTokens.surface.canvas
+            }
             onValueChange={onSwitch}
             value={switchValue}
           />
@@ -693,10 +699,7 @@ export default function SettingsScreen() {
         </Text>
 
         <Section title="Account">
-          <View
-            className="flex-row items-center py-4"
-            style={styles.rowShell}
-          >
+          <View className="flex-row items-center py-4" style={styles.rowShell}>
             <View className="w-12 h-12 rounded-full bg-action-primary-bg/20 items-center justify-center">
               <Text className="text-action-primary-bg font-bold text-lg">
                 {user?.username?.[0]?.toUpperCase() || "U"}
@@ -742,7 +745,9 @@ export default function SettingsScreen() {
                     className={`relative flex-row items-center justify-between py-3 ${isActive ? "pl-3" : ""}`}
                     style={styles.rowShell}
                   >
-                    {isActive ? <View style={styles.activeAccountAccent} /> : null}
+                    {isActive ? (
+                      <View style={styles.activeAccountAccent} />
+                    ) : null}
                     <View className="flex-1 pr-3">
                       <Text className="text-text-primary font-medium">
                         {account.email}
@@ -774,7 +779,10 @@ export default function SettingsScreen() {
                           style={nativeWindFallbacks.borderDefault}
                         >
                           <View className="flex-row items-center">
-                            <ArrowLeftRight size={12} color={colorTokens.text.primary} />
+                            <ArrowLeftRight
+                              size={12}
+                              color={colorTokens.text.primary}
+                            />
                             <Text className="text-text-primary text-xs font-semibold ml-1.5">
                               {isSwitching ? "Switching" : "Switch"}
                             </Text>
@@ -886,7 +894,10 @@ export default function SettingsScreen() {
               >
                 <View className="flex-row items-center justify-center">
                   {wordbookBusy ? (
-                    <ActivityIndicator size="small" color={colorTokens.text.primary} />
+                    <ActivityIndicator
+                      size="small"
+                      color={colorTokens.text.primary}
+                    />
                   ) : (
                     <Upload size={14} color={colorTokens.text.primary} />
                   )}
@@ -952,7 +963,11 @@ export default function SettingsScreen() {
                         <View className="flex-row items-center">
                           <BookOpen
                             size={14}
-                            color={book.is_active ? colorTokens.text.primary : colorTokens.text.muted}
+                            color={
+                              book.is_active
+                                ? colorTokens.text.primary
+                                : colorTokens.text.muted
+                            }
                           />
                           <Text className="ml-2 text-text-primary font-medium">
                             {book.name}
@@ -1055,7 +1070,9 @@ export default function SettingsScreen() {
             <Text className="text-text-muted text-xs leading-5">
               Choose which registered runtime dictionary sources are queried.
               Empty custom selection means every ready structured source is
-              active.
+              active. Custom dictionary builds are managed from Desktop local
+              mode or a self-hosted dictionary service; mobile uses registered
+              runtime sources only.
             </Text>
 
             <View
@@ -1249,7 +1266,10 @@ export default function SettingsScreen() {
               >
                 <View className="flex-row items-center justify-center">
                   {playbackCacheBusy ? (
-                    <ActivityIndicator size="small" color={colorTokens.text.primary} />
+                    <ActivityIndicator
+                      size="small"
+                      color={colorTokens.text.primary}
+                    />
                   ) : (
                     <RefreshCw size={14} color={colorTokens.text.primary} />
                   )}
@@ -1273,7 +1293,11 @@ export default function SettingsScreen() {
                 <View className="flex-row items-center justify-center">
                   <Trash2
                     size={14}
-                    color={playbackCacheAvailable ? colorTokens.status.error : colorTokens.text.muted}
+                    color={
+                      playbackCacheAvailable
+                        ? colorTokens.status.error
+                        : colorTokens.text.muted
+                    }
                   />
                   <Text
                     className={`ml-2 text-xs font-bold uppercase ${
@@ -1302,7 +1326,9 @@ export default function SettingsScreen() {
           style={styles.strongSurface}
         >
           <LogOut size={20} color={colorTokens.status.error} />
-          <Text className="text-action-destructive-bg font-bold ml-2">Log Out</Text>
+          <Text className="text-action-destructive-bg font-bold ml-2">
+            Log Out
+          </Text>
         </TouchableOpacity>
 
         <Text className="text-text-muted text-xs text-center font-mono mb-8">

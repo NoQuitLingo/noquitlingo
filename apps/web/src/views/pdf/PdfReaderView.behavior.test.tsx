@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,8 +20,9 @@ const pdfApiMocks = vi.hoisted(() => ({
 }));
 
 const mediaUrlMocks = vi.hoisted(() => ({
-  buildContentAssetUrl: vi.fn((sourceId: string, assetPath: string) =>
-    `/asset/${encodeURIComponent(sourceId)}/${encodeURIComponent(assetPath)}`,
+  buildContentAssetUrl: vi.fn(
+    (sourceId: string, assetPath: string) =>
+      `/asset/${encodeURIComponent(sourceId)}/${encodeURIComponent(assetPath)}`,
   ),
 }));
 
@@ -65,7 +72,7 @@ vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
 vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
     selectedWord: "opaque",
     isPhrase: false,
@@ -116,7 +123,10 @@ const renderReader = () =>
     </MemoryRouter>,
   );
 
-const createPdfDocumentMock = (pageCount: number, textByPage?: Record<number, string>) => ({
+const createPdfDocumentMock = (
+  pageCount: number,
+  textByPage?: Record<number, string>,
+) => ({
   numPages: pageCount,
   getPage: vi.fn(async (pageNumber: number) => {
     const text = textByPage?.[pageNumber] ?? "opaque";
@@ -150,7 +160,9 @@ const findPdfTextLayerText = async (text: string) =>
 
 const getPdfOverlay = () => {
   const canvas = screen.getByLabelText(/^PDF page \d+ canvas$/);
-  return canvas.parentElement?.querySelector("svg[aria-hidden='true']") as SVGElement | null;
+  return canvas.parentElement?.querySelector(
+    "svg[aria-hidden='true']",
+  ) as SVGElement | null;
 };
 
 const selectText = (textNode: ChildNode, start: number, end: number) => {
@@ -181,24 +193,30 @@ const mockRangeClientRects = () => {
 };
 
 const mockReaderViewportWidth = (width: number) => {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function getMockRect(this: HTMLElement) {
-    const element = this;
-    const rectWidth = element.dataset.pdfReaderViewport === "true" ? width : 0;
-    return {
-      left: 0,
-      top: 0,
-      right: rectWidth,
-      bottom: 800,
-      width: rectWidth,
-      height: 800,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    } as DOMRect;
-  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function getMockRect(this: HTMLElement) {
+      const element = this;
+      const rectWidth =
+        element.dataset.pdfReaderViewport === "true" ? width : 0;
+      return {
+        left: 0,
+        top: 0,
+        right: rectWidth,
+        bottom: 800,
+        width: rectWidth,
+        height: 800,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect;
+    },
+  );
 };
 
-const chooseReaderMode = async (user: ReturnType<typeof userEvent.setup>, mode: "Page" | "Scroll") => {
+const chooseReaderMode = async (
+  user: ReturnType<typeof userEvent.setup>,
+  mode: "Page" | "Scroll",
+) => {
   await openReaderTools(user);
   await user.click(screen.getByRole("button", { name: `${mode} mode` }));
 };
@@ -235,27 +253,39 @@ describe("PdfReaderView", () => {
     authApiMocks.apiPut.mockReset();
     authApiMocks.apiPut.mockResolvedValue({});
     pdfDocumentLoaderMocks.loadPdfDocument.mockReset();
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValue(createPdfDocumentMock(2));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValue(
+      createPdfDocumentMock(2),
+    );
     pdfTextLayerMocks.renderPdfTextLayer.mockReset();
-    pdfTextLayerMocks.renderPdfTextLayer.mockImplementation(async ({ container, textContentSource }) => {
-      container.replaceChildren();
-      const span = document.createElement("span");
-      span.textContent = textContentSource.items.map((item: { str: string }) => item.str).join(" ");
-      container.append(span);
-      return { promise: Promise.resolve(), cancel: vi.fn() };
-    });
+    pdfTextLayerMocks.renderPdfTextLayer.mockImplementation(
+      async ({ container, textContentSource }) => {
+        container.replaceChildren();
+        const span = document.createElement("span");
+        span.textContent = textContentSource.items
+          .map((item: { str: string }) => item.str)
+          .join(" ");
+        container.append(span);
+        return { promise: Promise.resolve(), cancel: vi.fn() };
+      },
+    );
     contentAnnotationMocks.getContentAnnotations.mockReset();
-    contentAnnotationMocks.getContentAnnotations.mockResolvedValue({ items: [] });
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValue({
+      items: [],
+    });
     contentAnnotationMocks.createContentAnnotation.mockReset();
-    contentAnnotationMocks.createContentAnnotation.mockImplementation(async (payload) => ({
-      id: 42,
-      user_id: "u1",
-      created_at: "2026-06-21T00:00:00Z",
-      updated_at: "2026-06-21T00:00:00Z",
-      ...payload,
-    }));
+    contentAnnotationMocks.createContentAnnotation.mockImplementation(
+      async (payload) => ({
+        id: 42,
+        user_id: "u1",
+        created_at: "2026-06-21T00:00:00Z",
+        updated_at: "2026-06-21T00:00:00Z",
+        ...payload,
+      }),
+    );
     contentAnnotationMocks.deleteContentAnnotation.mockReset();
-    contentAnnotationMocks.deleteContentAnnotation.mockResolvedValue({ status: "ok" });
+    contentAnnotationMocks.deleteContentAnnotation.mockResolvedValue({
+      status: "ok",
+    });
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: {
@@ -309,7 +339,9 @@ describe("PdfReaderView", () => {
   it("fetches the PDF bundle and renders the first page image", async () => {
     renderReader();
 
-    expect(await screen.findByRole("heading", { name: "Sample PDF" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Sample PDF" }),
+    ).toBeVisible();
     expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith("pdf:sample-pdf:0");
 
     expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
@@ -329,17 +361,24 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "Lookup" })).toBeVisible();
     expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Lookup" }));
 
     await waitFor(() =>
-      expect(sharedMocks.handleWordClick).toHaveBeenCalledWith("opaque", "opaque", "opaque", {
-        sourceType: "pdf",
-        sourceId: "pdf:sample-pdf:0",
-      }),
+      expect(sharedMocks.handleWordClick).toHaveBeenCalledWith(
+        "opaque",
+        "opaque",
+        "opaque",
+        {
+          sourceType: "pdf",
+          sourceId: "pdf:sample-pdf:0",
+        },
+      ),
     );
   });
 
@@ -356,7 +395,9 @@ describe("PdfReaderView", () => {
     await user.click(await screen.findByRole("button", { name: "Blue" }));
 
     await waitFor(() =>
-      expect(contentAnnotationMocks.createContentAnnotation).toHaveBeenCalledWith({
+      expect(
+        contentAnnotationMocks.createContentAnnotation,
+      ).toHaveBeenCalledWith({
         source_type: "pdf",
         source_id: "pdf:sample-pdf:0",
         annotation_type: "highlight",
@@ -372,7 +413,11 @@ describe("PdfReaderView", () => {
         selector: { kind: "pdf-text-range", exact: "opaque" },
       }),
     );
-    expect(await waitFor(() => document.querySelector('[data-saved-highlight-id="42"]'))).not.toBeNull();
+    expect(
+      await waitFor(() =>
+        document.querySelector('[data-saved-highlight-id="42"]'),
+      ),
+    ).not.toBeNull();
   });
 
   it("creates a default yellow PDF highlight when clicking the Highlight action", async () => {
@@ -388,7 +433,9 @@ describe("PdfReaderView", () => {
     await user.click(await screen.findByRole("button", { name: "Highlight" }));
 
     await waitFor(() =>
-      expect(contentAnnotationMocks.createContentAnnotation).toHaveBeenCalledWith(
+      expect(
+        contentAnnotationMocks.createContentAnnotation,
+      ).toHaveBeenCalledWith(
         expect.objectContaining({ color: "yellow", text: "opaque" }),
       ),
     );
@@ -398,7 +445,9 @@ describe("PdfReaderView", () => {
     const user = userEvent.setup();
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
-      value: { writeText: clipboardMocks.writeText.mockResolvedValue(undefined) },
+      value: {
+        writeText: clipboardMocks.writeText.mockResolvedValue(undefined),
+      },
     });
     mockRangeClientRects();
     renderReader();
@@ -423,11 +472,15 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
     fireEvent.keyDown(window, { key: "Escape" });
 
     await waitFor(() =>
-      expect(screen.queryByRole("toolbar", { name: "PDF selection actions" })).toBeNull(),
+      expect(
+        screen.queryByRole("toolbar", { name: "PDF selection actions" }),
+      ).toBeNull(),
     );
     expect(window.getSelection()?.toString()).toBe("");
   });
@@ -441,11 +494,15 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
     fireEvent.mouseDown(document.body);
 
     await waitFor(() =>
-      expect(screen.queryByRole("toolbar", { name: "PDF selection actions" })).toBeNull(),
+      expect(
+        screen.queryByRole("toolbar", { name: "PDF selection actions" }),
+      ).toBeNull(),
     );
   });
 
@@ -472,16 +529,24 @@ describe("PdfReaderView", () => {
     renderReader();
 
     await waitFor(() =>
-      expect(document.querySelector('[data-saved-highlight-id="7"]')).not.toBeNull(),
+      expect(
+        document.querySelector('[data-saved-highlight-id="7"]'),
+      ).not.toBeNull(),
     );
     const textLayer = await findPdfTextLayerText("opaque");
     const textNode = textLayer.firstChild?.firstChild;
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    await user.click(await screen.findByRole("button", { name: "Remove highlight" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Remove highlight" }),
+    );
 
-    await waitFor(() => expect(contentAnnotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(7));
+    await waitFor(() =>
+      expect(
+        contentAnnotationMocks.deleteContentAnnotation,
+      ).toHaveBeenCalledWith(7),
+    );
     expect(document.querySelector('[data-saved-highlight-id="7"]')).toBeNull();
   });
 
@@ -513,10 +578,16 @@ describe("PdfReaderView", () => {
     });
     fireEvent.click(highlight);
 
-    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Remove highlight" }));
 
-    await waitFor(() => expect(contentAnnotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(7));
+    await waitFor(() =>
+      expect(
+        contentAnnotationMocks.deleteContentAnnotation,
+      ).toHaveBeenCalledWith(7),
+    );
   });
 
   it("loads the PDF.js document asset from bundle metadata", async () => {
@@ -533,15 +604,23 @@ describe("PdfReaderView", () => {
   });
 
   it("does not flash the fallback page image while the PDF.js document is loading", async () => {
-    pdfDocumentLoaderMocks.loadPdfDocument.mockReturnValueOnce(new Promise(() => undefined));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockReturnValueOnce(
+      new Promise(() => undefined),
+    );
 
     renderReader();
 
-    expect(await screen.findByRole("heading", { name: "Sample PDF" })).toBeVisible();
-    await waitFor(() => expect(pdfDocumentLoaderMocks.loadPdfDocument).toHaveBeenCalled());
+    expect(
+      await screen.findByRole("heading", { name: "Sample PDF" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(pdfDocumentLoaderMocks.loadPdfDocument).toHaveBeenCalled(),
+    );
 
     expect(screen.queryByLabelText("Page 1")).toBeNull();
-    expect(document.querySelector('[data-pdf-page-frame] img[src*="pages%2F0"]')).toBeNull();
+    expect(
+      document.querySelector('[data-pdf-page-frame] img[src*="pages%2F0"]'),
+    ).toBeNull();
     expect(screen.getByText("Loading PDF document...")).toBeVisible();
   });
 
@@ -553,7 +632,10 @@ describe("PdfReaderView", () => {
     await user.click(screen.getByRole("button", { name: "Next page" }));
 
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 1),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+      ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
@@ -561,13 +643,18 @@ describe("PdfReaderView", () => {
     await user.click(screen.getByRole("button", { name: "Previous page" }));
 
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 0),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        0,
+      ),
     );
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
   });
 
   it("restores saved PDF page progress when opening reading mode directly", async () => {
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(60));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(60),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -598,8 +685,12 @@ describe("PdfReaderView", () => {
   it("scrolls restored continuous PDF reading progress into view", async () => {
     window.localStorage.setItem("lumoralingo.pdf.readerMode", "scroll");
     const scrollIntoView = vi.fn();
-    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(scrollIntoView);
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(60));
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(
+      scrollIntoView,
+    );
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(60),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -625,7 +716,9 @@ describe("PdfReaderView", () => {
 
     expect(await screen.findByLabelText("PDF page 50 canvas")).toBeVisible();
     expect(screen.getByText("Page 50 of 60")).toBeVisible();
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" }));
+    await waitFor(() =>
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" }),
+    );
   });
 
   it("switches between page and scroll PDF reading modes without losing the current page", async () => {
@@ -639,12 +732,16 @@ describe("PdfReaderView", () => {
     await screen.findByLabelText("PDF page 2 canvas");
     await chooseReaderMode(user, "Scroll");
 
-    expect(screen.getByRole("region", { name: "PDF continuous scroll" })).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: "PDF continuous scroll" }),
+    ).toBeVisible();
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
 
     await chooseReaderMode(user, "Page");
 
-    expect(screen.queryByRole("region", { name: "PDF continuous scroll" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "PDF continuous scroll" }),
+    ).toBeNull();
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
   });
 
@@ -655,31 +752,50 @@ describe("PdfReaderView", () => {
     await screen.findByLabelText("PDF page 1 canvas");
 
     expect(screen.getByRole("button", { name: "Reader tools" })).toBeVisible();
-    expect(screen.queryByRole("group", { name: "PDF reader tools" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reader mode: Page" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open page thumbnails" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open highlights" })).toBeNull();
+    expect(
+      screen.queryByRole("group", { name: "PDF reader tools" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Reader mode: Page" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Open page thumbnails" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Open highlights" }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Fit width" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Scroll mode" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Reader tools" }));
 
-    const readerToolsMenu = screen.getByRole("group", { name: "PDF reader tools" });
+    const readerToolsMenu = screen.getByRole("group", {
+      name: "PDF reader tools",
+    });
     expect(readerToolsMenu).toBeVisible();
     expect(readerToolsMenu).toHaveClass("z-50");
     expect(screen.queryByRole("button", { name: /Reader mode:/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Page mode" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Scroll mode" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Open page thumbnails" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open highlights" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Open page thumbnails" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Open highlights" }),
+    ).toBeNull();
     expect(screen.getByRole("button", { name: "Fit width" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "PDF reader mode" })).toBeVisible();
+    expect(
+      screen.getByRole("group", { name: "PDF reader mode" }),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Scroll mode" }));
 
     await user.click(screen.getByRole("button", { name: "Reader tools" }));
 
     expect(screen.queryByRole("button", { name: /Reader mode:/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Scroll mode" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Scroll mode" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("remembers the selected PDF reader mode across reader entries", async () => {
@@ -690,17 +806,24 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
 
-    expect(screen.getByRole("region", { name: "PDF continuous scroll" })).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: "PDF continuous scroll" }),
+    ).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Reader tools" }));
 
     expect(screen.queryByRole("button", { name: /Reader mode:/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Scroll mode" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Scroll mode" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("renders continuous scroll page slots while mounting only nearby PDF pages", async () => {
     const user = userEvent.setup();
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(8));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(8),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -720,12 +843,22 @@ describe("PdfReaderView", () => {
     await screen.findByLabelText("PDF page 1 canvas");
     await chooseReaderMode(user, "Scroll");
 
-    expect(screen.getByRole("region", { name: "PDF continuous scroll" })).toBeVisible();
-    expect(document.querySelectorAll("[data-pdf-scroll-page-index]")).toHaveLength(8);
+    expect(
+      screen.getByRole("region", { name: "PDF continuous scroll" }),
+    ).toBeVisible();
+    expect(
+      document.querySelectorAll("[data-pdf-scroll-page-index]"),
+    ).toHaveLength(8);
     expect(screen.getAllByLabelText(/^PDF page \d+ canvas$/)).toHaveLength(4);
-    expect(screen.queryByRole("navigation", { name: "PDF page navigation" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Previous page gutter" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Next page gutter" })).toBeNull();
+    expect(
+      screen.queryByRole("navigation", { name: "PDF page navigation" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Previous page gutter" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Next page gutter" }),
+    ).toBeNull();
   });
 
   it("keeps PDF text selection actions available in continuous scroll mode", async () => {
@@ -740,7 +873,9 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "Lookup" })).toBeVisible();
   });
 
@@ -759,14 +894,19 @@ describe("PdfReaderView", () => {
           unobserve: vi.fn(),
           disconnect: vi.fn(),
           trigger: (entries: Array<Partial<IntersectionObserverEntry>>) => {
-            callback(entries as IntersectionObserverEntry[], instance as unknown as IntersectionObserver);
+            callback(
+              entries as IntersectionObserverEntry[],
+              instance as unknown as IntersectionObserver,
+            );
           },
         };
         observerInstances.push(instance);
         return instance;
       }),
     );
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(8));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(8),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -785,23 +925,34 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
     await chooseReaderMode(user, "Scroll");
-    const thirdPageSlot = document.querySelector('[data-pdf-scroll-page-index="2"]');
+    const thirdPageSlot = document.querySelector(
+      '[data-pdf-scroll-page-index="2"]',
+    );
     expect(thirdPageSlot).not.toBeNull();
 
     observerInstances[0].trigger([
-      { target: thirdPageSlot as Element, isIntersecting: true, intersectionRatio: 0.9 },
+      {
+        target: thirdPageSlot as Element,
+        isIntersecting: true,
+        intersectionRatio: 0.9,
+      },
     ]);
 
     await waitFor(() => expect(screen.getByText("Page 3 of 8")).toBeVisible());
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 2),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        2,
+      ),
     );
   });
 
   it("keeps mounting continuous scroll PDF pages when IntersectionObserver is unavailable", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("IntersectionObserver", undefined);
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(8));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(8),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -820,31 +971,50 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
     await chooseReaderMode(user, "Scroll");
-    const viewport = document.querySelector("[data-pdf-reader-viewport]") as HTMLElement;
-    const sixthPageSlot = document.querySelector('[data-pdf-scroll-page-index="5"]') as HTMLElement;
+    const viewport = document.querySelector(
+      "[data-pdf-reader-viewport]",
+    ) as HTMLElement;
+    const sixthPageSlot = document.querySelector(
+      '[data-pdf-scroll-page-index="5"]',
+    ) as HTMLElement;
     expect(viewport).not.toBeNull();
     expect(sixthPageSlot).not.toBeNull();
     Object.defineProperty(viewport, "getBoundingClientRect", {
       configurable: true,
-      value: () => ({ top: 0, bottom: 800, height: 800, left: 0, right: 400, width: 400, x: 0, y: 0, toJSON: () => ({}) }),
+      value: () => ({
+        top: 0,
+        bottom: 800,
+        height: 800,
+        left: 0,
+        right: 400,
+        width: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
     });
-    document.querySelectorAll<HTMLElement>("[data-pdf-scroll-page-index]").forEach((slot) => {
-      const index = Number.parseInt(slot.dataset.pdfScrollPageIndex || "0", 10);
-      Object.defineProperty(slot, "getBoundingClientRect", {
-        configurable: true,
-        value: () => ({
-          top: index === 5 ? 80 : 1200 + index * 100,
-          bottom: index === 5 ? 780 : 1300 + index * 100,
-          height: index === 5 ? 700 : 100,
-          left: 0,
-          right: 400,
-          width: 400,
-          x: 0,
-          y: index === 5 ? 80 : 1200 + index * 100,
-          toJSON: () => ({}),
-        }),
+    document
+      .querySelectorAll<HTMLElement>("[data-pdf-scroll-page-index]")
+      .forEach((slot) => {
+        const index = Number.parseInt(
+          slot.dataset.pdfScrollPageIndex || "0",
+          10,
+        );
+        Object.defineProperty(slot, "getBoundingClientRect", {
+          configurable: true,
+          value: () => ({
+            top: index === 5 ? 80 : 1200 + index * 100,
+            bottom: index === 5 ? 780 : 1300 + index * 100,
+            height: index === 5 ? 700 : 100,
+            left: 0,
+            right: 400,
+            width: 400,
+            x: 0,
+            y: index === 5 ? 80 : 1200 + index * 100,
+            toJSON: () => ({}),
+          }),
+        });
       });
-    });
 
     fireEvent.scroll(viewport);
 
@@ -867,14 +1037,19 @@ describe("PdfReaderView", () => {
           unobserve: vi.fn(),
           disconnect: vi.fn(),
           trigger: (entries: Array<Partial<IntersectionObserverEntry>>) => {
-            callback(entries as IntersectionObserverEntry[], instance as unknown as IntersectionObserver);
+            callback(
+              entries as IntersectionObserverEntry[],
+              instance as unknown as IntersectionObserver,
+            );
           },
         };
         observerInstances.push(instance);
         return instance;
       }),
     );
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(12));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(12),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -893,9 +1068,13 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
     await chooseReaderMode(user, "Scroll");
-    const tenthPageSlot = document.querySelector('[data-pdf-scroll-page-index="9"]');
+    const tenthPageSlot = document.querySelector(
+      '[data-pdf-scroll-page-index="9"]',
+    );
     expect(tenthPageSlot).not.toBeNull();
-    const tenthThumbnail = screen.getByRole("button", { name: "Page thumbnail 10" });
+    const tenthThumbnail = screen.getByRole("button", {
+      name: "Page thumbnail 10",
+    });
     const thumbnailScrollIntoView = vi.fn();
     Object.defineProperty(tenthThumbnail, "scrollIntoView", {
       configurable: true,
@@ -903,10 +1082,18 @@ describe("PdfReaderView", () => {
     });
 
     observerInstances[0].trigger([
-      { target: tenthPageSlot as Element, isIntersecting: true, intersectionRatio: 0.9 },
+      {
+        target: tenthPageSlot as Element,
+        isIntersecting: true,
+        intersectionRatio: 0.9,
+      },
     ]);
 
-    await waitFor(() => expect(thumbnailScrollIntoView).toHaveBeenCalledWith({ block: "nearest" }));
+    await waitFor(() =>
+      expect(thumbnailScrollIntoView).toHaveBeenCalledWith({
+        block: "nearest",
+      }),
+    );
   });
 
   it("keeps previously loaded desktop thumbnails visible while scrolling", async () => {
@@ -924,14 +1111,19 @@ describe("PdfReaderView", () => {
           unobserve: vi.fn(),
           disconnect: vi.fn(),
           trigger: (entries: Array<Partial<IntersectionObserverEntry>>) => {
-            callback(entries as IntersectionObserverEntry[], instance as unknown as IntersectionObserver);
+            callback(
+              entries as IntersectionObserverEntry[],
+              instance as unknown as IntersectionObserver,
+            );
           },
         };
         observerInstances.push(instance);
         return instance;
       }),
     );
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(12));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(12),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -950,23 +1142,31 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
     await chooseReaderMode(user, "Scroll");
-    const thumbnailNav = screen.getByRole("navigation", { name: "PDF page thumbnails" });
-    expect(thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]')).toHaveAttribute(
-      "src",
-      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
-    );
+    const thumbnailNav = screen.getByRole("navigation", {
+      name: "PDF page thumbnails",
+    });
+    expect(
+      thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
+    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F0");
 
-    const tenthPageSlot = document.querySelector('[data-pdf-scroll-page-index="9"]');
+    const tenthPageSlot = document.querySelector(
+      '[data-pdf-scroll-page-index="9"]',
+    );
     expect(tenthPageSlot).not.toBeNull();
     observerInstances[0].trigger([
-      { target: tenthPageSlot as Element, isIntersecting: true, intersectionRatio: 0.9 },
+      {
+        target: tenthPageSlot as Element,
+        isIntersecting: true,
+        intersectionRatio: 0.9,
+      },
     ]);
 
-    await waitFor(() => expect(screen.getByText("Page 10 of 12")).toBeVisible());
-    expect(thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]')).toHaveAttribute(
-      "src",
-      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+    await waitFor(() =>
+      expect(screen.getByText("Page 10 of 12")).toBeVisible(),
     );
+    expect(
+      thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
+    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F0");
   });
 
   it("shows page thumbnails and jumps from thumbnails in page mode", async () => {
@@ -975,16 +1175,20 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
 
-    expect(screen.getByRole("navigation", { name: "PDF page thumbnails" })).toBeVisible();
-    expect(document.querySelector('img[alt="Page 2 thumbnail"]')).toHaveAttribute(
-      "src",
-      "/asset/pdf%3Asample-pdf%3A0/pages%2F1",
-    );
+    expect(
+      screen.getByRole("navigation", { name: "PDF page thumbnails" }),
+    ).toBeVisible();
+    expect(
+      document.querySelector('img[alt="Page 2 thumbnail"]'),
+    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F1");
 
     await user.click(screen.getByRole("button", { name: "Page thumbnail 2" }));
 
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 1),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+      ),
     );
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
   });
@@ -996,13 +1200,19 @@ describe("PdfReaderView", () => {
 
     const header = screen.getByRole("banner", { name: "PDF reader header" });
     expect(header).toHaveClass("grid");
-    expect(screen.getByTestId("pdf-reader-title")).toHaveClass("justify-self-center");
+    expect(screen.getByTestId("pdf-reader-title")).toHaveClass(
+      "justify-self-center",
+    );
     expect(screen.getByRole("button", { name: "Reader tools" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Reader mode: Page" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Reader mode: Page" }),
+    ).toBeNull();
   });
 
   it("does not eagerly load every desktop thumbnail for large PDFs", async () => {
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(370));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(370),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -1021,22 +1231,33 @@ describe("PdfReaderView", () => {
     renderReader();
 
     await screen.findByLabelText("PDF page 1 canvas");
-    const thumbnailNav = screen.getByRole("navigation", { name: "PDF page thumbnails" });
+    const thumbnailNav = screen.getByRole("navigation", {
+      name: "PDF page thumbnails",
+    });
 
-    expect(within(thumbnailNav).getAllByRole("button", { name: /Page thumbnail/ })).toHaveLength(370);
-    expect(thumbnailNav.querySelectorAll("img[src]").length).toBeLessThanOrEqual(9);
-    expect(thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]')).toHaveAttribute(
-      "src",
-      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
-    );
-    expect(thumbnailNav.querySelector('img[alt="Page 50 thumbnail"]')).toBeNull();
+    expect(
+      within(thumbnailNav).getAllByRole("button", { name: /Page thumbnail/ }),
+    ).toHaveLength(370);
+    expect(
+      thumbnailNav.querySelectorAll("img[src]").length,
+    ).toBeLessThanOrEqual(9);
+    expect(
+      thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
+    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F0");
+    expect(
+      thumbnailNav.querySelector('img[alt="Page 50 thumbnail"]'),
+    ).toBeNull();
   });
 
   it("scrolls to a page from thumbnails in continuous scroll mode", async () => {
     const user = userEvent.setup();
     const scrollIntoView = vi.fn();
-    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(scrollIntoView);
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(8));
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(
+      scrollIntoView,
+    );
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(8),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -1057,9 +1278,15 @@ describe("PdfReaderView", () => {
     await chooseReaderMode(user, "Scroll");
     await user.click(screen.getByRole("button", { name: "Page thumbnail 3" }));
 
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "smooth" });
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: "start",
+      behavior: "smooth",
+    });
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 2),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        2,
+      ),
     );
   });
 
@@ -1085,26 +1312,51 @@ describe("PdfReaderView", () => {
     renderReader();
 
     await screen.findByLabelText("PDF page 1 canvas");
-    expect(screen.getByRole("button", { name: "Highlights" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Highlights" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
 
     await user.click(screen.getByRole("button", { name: "Highlights" }));
 
-    const highlightsPanel = screen.getByRole("region", { name: "PDF highlights" });
+    const highlightsPanel = screen.getByRole("region", {
+      name: "PDF highlights",
+    });
     expect(highlightsPanel).toBeVisible();
-    expect(highlightsPanel).toHaveAttribute("data-pdf-highlights-panel", "true");
+    expect(highlightsPanel).toHaveAttribute(
+      "data-pdf-highlights-panel",
+      "true",
+    );
     expect(highlightsPanel).toHaveClass("mt-3");
-    expect(within(highlightsPanel).getByTestId("pdf-highlights-panel-header")).toHaveClass("sticky");
+    expect(
+      within(highlightsPanel).getByTestId("pdf-highlights-panel-header"),
+    ).toHaveClass("sticky");
     expect(within(highlightsPanel).getByText("Page 2")).toBeVisible();
-    const panelDeleteButton = within(highlightsPanel).getByRole("button", { name: "Delete highlight 7" });
+    const panelDeleteButton = within(highlightsPanel).getByRole("button", {
+      name: "Delete highlight 7",
+    });
     expect(panelDeleteButton).not.toHaveTextContent("Delete");
     expect(panelDeleteButton.querySelector(".lucide-x")).not.toBeNull();
     await user.click(panelDeleteButton);
-    expect(contentAnnotationMocks.deleteContentAnnotation).not.toHaveBeenCalled();
-    const panelConfirmDeleteButton = within(highlightsPanel).getByRole("button", { name: "Confirm delete highlight 7" });
-    expect(panelConfirmDeleteButton.querySelector(".lucide-check")).not.toBeNull();
-    expect(panelConfirmDeleteButton.querySelector("span")).toHaveClass("bg-status-error-fg/10");
+    expect(
+      contentAnnotationMocks.deleteContentAnnotation,
+    ).not.toHaveBeenCalled();
+    const panelConfirmDeleteButton = within(highlightsPanel).getByRole(
+      "button",
+      { name: "Confirm delete highlight 7" },
+    );
+    expect(
+      panelConfirmDeleteButton.querySelector(".lucide-check"),
+    ).not.toBeNull();
+    expect(panelConfirmDeleteButton.querySelector("span")).toHaveClass(
+      "bg-status-error-fg/10",
+    );
     await user.click(panelConfirmDeleteButton);
-    await waitFor(() => expect(contentAnnotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(7));
+    await waitFor(() =>
+      expect(
+        contentAnnotationMocks.deleteContentAnnotation,
+      ).toHaveBeenCalledWith(7),
+    );
     expect(screen.queryByText("important passage")).toBeNull();
   });
 
@@ -1148,20 +1400,31 @@ describe("PdfReaderView", () => {
       })
       .mockReturnValueOnce(pendingNextAnnotations);
     contentAnnotationMocks.deleteContentAnnotation.mockImplementationOnce(
-      () => new Promise((_, reject) => {
-        rejectDelete = reject;
-      }),
+      () =>
+        new Promise((_, reject) => {
+          rejectDelete = reject;
+        }),
     );
     renderReader();
 
     await screen.findByLabelText("PDF page 1 canvas");
     await user.click(screen.getByRole("button", { name: "Highlights" }));
-    await user.click(screen.getByRole("button", { name: "Delete highlight 7" }));
-    await user.click(screen.getByRole("button", { name: "Confirm delete highlight 7" }));
-    await waitFor(() => expect(contentAnnotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(7));
+    await user.click(
+      screen.getByRole("button", { name: "Delete highlight 7" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirm delete highlight 7" }),
+    );
+    await waitFor(() =>
+      expect(
+        contentAnnotationMocks.deleteContentAnnotation,
+      ).toHaveBeenCalledWith(7),
+    );
 
     await user.click(screen.getByRole("link", { name: "Open next PDF" }));
-    await waitFor(() => expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith("pdf:next-pdf:0"));
+    await waitFor(() =>
+      expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith("pdf:next-pdf:0"),
+    );
     await screen.findByRole("heading", { name: "Next PDF" });
     expect(screen.queryByRole("region", { name: "PDF highlights" })).toBeNull();
     expect(screen.queryByText("important passage")).toBeNull();
@@ -1170,7 +1433,10 @@ describe("PdfReaderView", () => {
     await Promise.resolve();
 
     expect(screen.queryByText("important passage")).toBeNull();
-    expect(contentAnnotationMocks.getContentAnnotations).toHaveBeenCalledWith("pdf", "pdf:next-pdf:0");
+    expect(contentAnnotationMocks.getContentAnnotations).toHaveBeenCalledWith(
+      "pdf",
+      "pdf:next-pdf:0",
+    );
   });
 
   it("jumps to saved highlights from the PDF highlights tab", async () => {
@@ -1197,16 +1463,25 @@ describe("PdfReaderView", () => {
     await screen.findByLabelText("PDF page 1 canvas");
     await user.click(screen.getByRole("button", { name: "Highlights" }));
 
-    const highlightsPanel = screen.getByRole("region", { name: "PDF highlights" });
+    const highlightsPanel = screen.getByRole("region", {
+      name: "PDF highlights",
+    });
     expect(within(highlightsPanel).getByText("Page 2")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Highlight 7 on page 2" }));
+    await user.click(
+      screen.getByRole("button", { name: "Highlight 7 on page 2" }),
+    );
 
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 1),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+      ),
     );
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
 
-    const closeHighlightsButton = screen.getByRole("button", { name: "Close highlights" });
+    const closeHighlightsButton = screen.getByRole("button", {
+      name: "Close highlights",
+    });
     expect(closeHighlightsButton).not.toHaveTextContent("Hide");
     expect(closeHighlightsButton.querySelector(".lucide-x")).not.toBeNull();
     await user.click(closeHighlightsButton);
@@ -1225,7 +1500,9 @@ describe("PdfReaderView", () => {
     expect(highlightsRail).toHaveClass("absolute");
     expect(highlightsRail).toHaveClass("top-[57px]");
     expect(highlightsRail).toHaveClass("sm:top-[65px]");
-    expect(highlightsRail).toHaveClass("bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)]");
+    expect(highlightsRail).toHaveClass(
+      "bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)]",
+    );
     expect(highlightsRail).toHaveClass("lg:bottom-0");
     expect(highlightsRail).toHaveClass("z-40");
     expect(highlightsRail).not.toHaveClass("hidden");
@@ -1235,14 +1512,20 @@ describe("PdfReaderView", () => {
     expect(highlightsButton).toHaveClass("top-1/2");
     expect(highlightsButton).toHaveClass("rounded-l-md");
     expect(highlightsButton).not.toHaveTextContent("Highlights");
-    expect(highlightsButton.querySelector(".lucide-highlighter")).not.toBeNull();
+    expect(
+      highlightsButton.querySelector(".lucide-highlighter"),
+    ).not.toBeNull();
   });
 
   it("scrolls to saved highlights from the PDF highlights tab in continuous scroll mode", async () => {
     const user = userEvent.setup();
     const scrollIntoView = vi.fn();
-    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(scrollIntoView);
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(8));
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(
+      scrollIntoView,
+    );
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(8),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -1279,11 +1562,19 @@ describe("PdfReaderView", () => {
     await screen.findByLabelText("PDF page 1 canvas");
     await chooseReaderMode(user, "Scroll");
     await user.click(screen.getByRole("button", { name: "Highlights" }));
-    await user.click(screen.getByRole("button", { name: "Highlight 9 on page 5" }));
+    await user.click(
+      screen.getByRole("button", { name: "Highlight 9 on page 5" }),
+    );
 
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "smooth" });
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: "start",
+      behavior: "smooth",
+    });
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 4),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        4,
+      ),
     );
   });
 
@@ -1311,10 +1602,18 @@ describe("PdfReaderView", () => {
     await screen.findByLabelText("PDF page 1 canvas");
     await user.click(screen.getByRole("button", { name: "Reader tools" }));
 
-    expect(screen.getByRole("group", { name: "PDF reader tools" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Open page thumbnails" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open highlights" })).toBeNull();
-    expect(screen.queryByRole("dialog", { name: "PDF mobile panel" })).toBeNull();
+    expect(
+      screen.getByRole("group", { name: "PDF reader tools" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Open page thumbnails" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Open highlights" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: "PDF mobile panel" }),
+    ).toBeNull();
   });
 
   it("turns PDF pages with reader keyboard shortcuts", async () => {
@@ -1324,14 +1623,20 @@ describe("PdfReaderView", () => {
     fireEvent.keyDown(window, { key: "ArrowRight" });
 
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 1),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+      ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
 
     fireEvent.keyDown(window, { key: "ArrowLeft" });
 
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 0),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        0,
+      ),
     );
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
   });
@@ -1345,11 +1650,16 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
     fireEvent.keyDown(window, { key: "ArrowRight" });
 
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
-    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
+      "pdf:sample-pdf:0",
+      1,
+    );
   });
 
   it("uses a floating page navigator and opens jump input from the page indicator", async () => {
@@ -1358,7 +1668,9 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
 
-    expect(screen.getByRole("navigation", { name: "PDF page navigation" })).toBeVisible();
+    expect(
+      screen.getByRole("navigation", { name: "PDF page navigation" }),
+    ).toBeVisible();
     expect(screen.queryByLabelText("Jump to page")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Open page jump" }));
@@ -1371,9 +1683,13 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
 
-    const navigator = screen.getByRole("navigation", { name: "PDF page navigation" });
+    const navigator = screen.getByRole("navigation", {
+      name: "PDF page navigation",
+    });
     expect(navigator).toHaveClass("absolute");
-    expect(navigator).toHaveClass("bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)]");
+    expect(navigator).toHaveClass(
+      "bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)]",
+    );
     expect(navigator).not.toHaveClass("sticky");
     expect(navigator.closest("[data-pdf-reader-viewport]")).toBeNull();
   });
@@ -1383,9 +1699,24 @@ describe("PdfReaderView", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
 
-    expect(screen.getByRole("button", { name: "Previous page" })).toHaveClass("h-9", "w-9", "sm:h-11", "sm:w-11");
-    expect(screen.getByRole("button", { name: "Next page" })).toHaveClass("h-9", "w-9", "sm:h-11", "sm:w-11");
-    expect(screen.getByRole("button", { name: "Open page jump" })).toHaveClass("min-w-20", "text-xs", "sm:min-w-24", "sm:text-sm");
+    expect(screen.getByRole("button", { name: "Previous page" })).toHaveClass(
+      "h-9",
+      "w-9",
+      "sm:h-11",
+      "sm:w-11",
+    );
+    expect(screen.getByRole("button", { name: "Next page" })).toHaveClass(
+      "h-9",
+      "w-9",
+      "sm:h-11",
+      "sm:w-11",
+    );
+    expect(screen.getByRole("button", { name: "Open page jump" })).toHaveClass(
+      "min-w-20",
+      "text-xs",
+      "sm:min-w-24",
+      "sm:text-sm",
+    );
   });
 
   it("centers shorter PDF pages vertically without pushing tall pages offscreen", async () => {
@@ -1405,7 +1736,10 @@ describe("PdfReaderView", () => {
     await user.click(screen.getByRole("button", { name: "Next page gutter" }));
 
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 1),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+      ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
   });
@@ -1419,7 +1753,10 @@ describe("PdfReaderView", () => {
     fireEvent.pointerUp(gutter, { clientX: 42, clientY: 10, pointerId: 1 });
 
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
-    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
+      "pdf:sample-pdf:0",
+      1,
+    );
   });
 
   it("does not turn PDF pages from gutters while reader tools are open", async () => {
@@ -1431,7 +1768,10 @@ describe("PdfReaderView", () => {
     await user.click(screen.getByRole("button", { name: "Next page gutter" }));
 
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
-    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
+      "pdf:sample-pdf:0",
+      1,
+    );
   });
 
   it("does not turn PDF pages from gutters while text is selected", async () => {
@@ -1444,11 +1784,16 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    expect(await screen.findByRole("toolbar", { name: "PDF selection actions" })).toBeVisible();
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Next page gutter" }));
 
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
-    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
+      "pdf:sample-pdf:0",
+      1,
+    );
   });
 
   it("disables side gutters when manual zoom makes the PDF horizontally scrollable", async () => {
@@ -1460,12 +1805,17 @@ describe("PdfReaderView", () => {
     await waitFor(() => expect(canvas).toHaveStyle({ width: "800px" }));
     await openReaderTools(user);
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
-    await waitFor(() => expect(Number.parseFloat(canvas.style.width)).toBeCloseTo(880));
+    await waitFor(() =>
+      expect(Number.parseFloat(canvas.style.width)).toBeCloseTo(880),
+    );
 
     await user.click(screen.getByRole("button", { name: "Next page gutter" }));
 
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
-    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith("pdf:sample-pdf:0", 1);
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
+      "pdf:sample-pdf:0",
+      1,
+    );
   });
 
   it("jumps to a typed page and resets zoom to fit width", async () => {
@@ -1480,7 +1830,10 @@ describe("PdfReaderView", () => {
     await user.type(screen.getByLabelText("Jump to page"), "2{Enter}");
 
     await waitFor(() =>
-      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:sample-pdf:0", 1),
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+      ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
 
@@ -1524,7 +1877,9 @@ describe("PdfReaderView", () => {
     apiClientMocks.getUnfamiliarItems.mockResolvedValue({
       items: [{ text: "opaque", item_type: "word" }],
     });
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(1));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(1),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -1577,7 +1932,9 @@ describe("PdfReaderView", () => {
     expect(overlay).not.toBeNull();
     expect(screen.queryByRole("button", { name: "opaque" })).toBeNull();
 
-    const inspector = screen.getByRole("complementary", { name: "Word inspector" });
+    const inspector = screen.getByRole("complementary", {
+      name: "Word inspector",
+    });
     expect(inspector).toHaveTextContent("pdf");
     expect(inspector).toHaveTextContent("pdf:sample-pdf:0");
   });
@@ -1635,7 +1992,11 @@ describe("PdfReaderView", () => {
     renderReader();
 
     await findPdfTextLayerText("from");
-    expect(document.querySelector('[data-pdf-highlight-text="from"][data-study-highlight="true"]')).toBeNull();
+    expect(
+      document.querySelector(
+        '[data-pdf-highlight-text="from"][data-study-highlight="true"]',
+      ),
+    ).toBeNull();
   });
 
   it("does not pass unfamiliar words into the PDF.js page as automatic study highlights", async () => {
@@ -1643,7 +2004,9 @@ describe("PdfReaderView", () => {
     apiClientMocks.getUnfamiliarItems.mockResolvedValue({
       items: [{ text: "happen", item_type: "word" }],
     });
-    const pdfDocument = createPdfDocumentMock(1, { 1: "language learning can happen quickly" });
+    const pdfDocument = createPdfDocumentMock(1, {
+      1: "language learning can happen quickly",
+    });
     pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(pdfDocument);
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
@@ -1669,8 +2032,14 @@ describe("PdfReaderView", () => {
 
     await findPdfTextLayerText("language learning can happen quickly");
 
-    await waitFor(() => expect(apiClientMocks.getUnfamiliarItems).toHaveBeenCalled());
-    expect(document.querySelector('[data-pdf-highlight-text="happen"][data-study-highlight="true"]')).toBeNull();
+    await waitFor(() =>
+      expect(apiClientMocks.getUnfamiliarItems).toHaveBeenCalled(),
+    );
+    expect(
+      document.querySelector(
+        '[data-pdf-highlight-text="happen"][data-study-highlight="true"]',
+      ),
+    ).toBeNull();
   });
 
   it("marks PDF lookup words as known and removes their highlight", async () => {
@@ -1678,7 +2047,9 @@ describe("PdfReaderView", () => {
     apiClientMocks.getUnfamiliarItems.mockResolvedValue({
       items: [{ text: "opaque", item_type: "word" }],
     });
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(createPdfDocumentMock(1));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(1),
+    );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
       id: "sample-pdf",
       source_type: "pdf",
@@ -1728,10 +2099,13 @@ describe("PdfReaderView", () => {
     await user.click(screen.getByRole("button", { name: "Mark known" }));
 
     await waitFor(() =>
-      expect(authApiMocks.apiPut).toHaveBeenCalledWith("/api/proficiency/word", {
-        word: "opaque",
-        status: "mastered",
-      }),
+      expect(authApiMocks.apiPut).toHaveBeenCalledWith(
+        "/api/proficiency/word",
+        {
+          word: "opaque",
+          status: "mastered",
+        },
+      ),
     );
     expect(sharedMocks.closeInspector).toHaveBeenCalled();
     expect(apiClientMocks.invalidateUnfamiliarItemsCache).toHaveBeenCalled();
@@ -1771,7 +2145,10 @@ describe("PdfReaderView", () => {
     await user.click(screen.getByRole("button", { name: "Scan page text" }));
 
     await waitFor(() =>
-      expect(pdfApiMocks.scanPdfOcrPage).toHaveBeenCalledWith("pdf:sample-pdf:0", 0),
+      expect(pdfApiMocks.scanPdfOcrPage).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        0,
+      ),
     );
     expect(screen.getByRole("button", { name: "Scanned text" })).toBeVisible();
     expect(screen.getByText("OCR ready")).toBeVisible();

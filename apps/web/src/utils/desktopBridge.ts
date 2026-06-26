@@ -97,6 +97,11 @@ export type DesktopApi = {
     platform: string;
     appVersion: string;
     backendMode: string;
+    backendBaseUrl: string;
+    backendIsLocal: boolean;
+    dictionaryMode: "external" | "managed" | "sidecar" | "off";
+    dictionaryBaseUrl: string;
+    dictionaryIsLocal: boolean;
     appUrl: string;
     logPath: string;
   }>;

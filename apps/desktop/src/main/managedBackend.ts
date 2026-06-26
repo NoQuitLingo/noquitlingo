@@ -69,6 +69,13 @@ export function createManagedBackendController({
     );
   };
 
+  const getBackendBaseUrl = (): string => {
+    const healthUrl = getBackendHealthUrl();
+    return healthUrl
+      .replace(/\/api\/performance$/, "")
+      .replace(/\/healthz$/, "");
+  };
+
   const getDefaultBackendMode = (): BackendMode => {
     return isPackaged ? "sidecar" : "external";
   };
@@ -277,6 +284,7 @@ export function createManagedBackendController({
   return {
     getBackendHealthUrl,
     getBackendMode,
+    getBackendBaseUrl,
     startIfNeeded,
     stop,
     isActive,

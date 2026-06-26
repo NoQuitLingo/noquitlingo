@@ -51,8 +51,9 @@ import {
 } from "./markerMode";
 import { mapVocabularyLookupLogsToItems } from "./lookupItems";
 import { getReadingReviewSessionArticleId } from "./reviewState";
-import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
+import { useCollocationLoader } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
+import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { createCollocationFilterCache } from "./collocationFilterCache";
 import {
   extractCustomWordbookHighlights,
@@ -344,8 +345,9 @@ const ReadingMode = () => {
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
-  const [reviewSignals, setReviewSignals] =
-    useState<ReadingReviewSignalMap>({});
+  const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>(
+    {},
+  );
   const contentReviewBaselineStudySetsRef = useRef<{
     wordSet: Set<string>;
     phraseSet: Set<string>;
@@ -779,10 +781,9 @@ const ReadingMode = () => {
       cancelDeferredLookupLogHydration();
       setIsLoading(true);
       try {
-        const data = (await getReadingBundle(
-          sourceId,
-          { includeSentences: false },
-        )) as ReadingArticleData;
+        const data = (await getReadingBundle(sourceId, {
+          includeSentences: false,
+        })) as ReadingArticleData;
 
         if (
           isUnmountedRef.current ||
@@ -1718,16 +1719,19 @@ const ReadingMode = () => {
 
     setIsReviewSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${activeReviewItemId}/complete`, {
-        review_session_id: reviewSessionId,
-        signal_count: reviewSignalsList.length,
-        signals: reviewSignalsList,
-        result_summary: {
-          source_id: selectedArticle?.id || "",
-          title: selectedArticle?.title || "",
+      await apiPost(
+        `/api/content-review/items/${activeReviewItemId}/complete`,
+        {
+          review_session_id: reviewSessionId,
           signal_count: reviewSignalsList.length,
+          signals: reviewSignalsList,
+          result_summary: {
+            source_id: selectedArticle?.id || "",
+            title: selectedArticle?.title || "",
+            signal_count: reviewSignalsList.length,
+          },
         },
-      });
+      );
       addToast("Reading review scheduled", "success");
       requestReviewWorkspaceRefresh();
       try {

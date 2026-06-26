@@ -35,7 +35,12 @@ export const IPC_CHANNELS = {
   windowClose: "desktop:window-close",
 } as const;
 
-export type DesktopRendererLogLevel = "log" | "warn" | "error" | "info" | "debug";
+export type DesktopRendererLogLevel =
+  | "log"
+  | "warn"
+  | "error"
+  | "info"
+  | "debug";
 
 export type DesktopRendererLogCategory =
   | "user_input"
@@ -58,6 +63,11 @@ export type RuntimeInfo = {
   platform: NodeJS.Platform;
   appVersion: string;
   backendMode: string;
+  backendBaseUrl: string;
+  backendIsLocal: boolean;
+  dictionaryMode: "external" | "managed" | "sidecar" | "off";
+  dictionaryBaseUrl: string;
+  dictionaryIsLocal: boolean;
   appUrl: string;
   logPath: string;
 };

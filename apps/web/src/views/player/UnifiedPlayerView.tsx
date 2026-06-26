@@ -19,11 +19,8 @@ import { apiPost, apiPut } from "../../api/auth";
 import { saveAudiobookProgress } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
-import {
-  useAudioPlayer,
-  useCollocationLoader,
-  useWordExplainer,
-} from "@lumoralingo/shared";
+import { useAudioPlayer, useCollocationLoader } from "@lumoralingo/shared";
+import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import {
   COLLOCATION_SEGMENT_VISIBILITY_RADIUS,
@@ -31,10 +28,7 @@ import {
   snapSegmentRangeToVisibilityBuckets,
   type SegmentRange,
 } from "../../components/content/shared/collocationWindow";
-import type {
-  Collocation,
-  ContentBlock,
-} from "../../components/content/types";
+import type { Collocation, ContentBlock } from "../../components/content/types";
 
 // Import the component directly (not the class)
 import { AudioPlayerUI } from "../../components/content/renderers/AudioContentRenderer";
@@ -690,12 +684,7 @@ export default function UnifiedPlayerView() {
     return () => {
       window.clearInterval(timer);
     };
-  }, [
-    sourceType,
-    contentId,
-    audiobookTrackIndex,
-    audioState.isPlaying,
-  ]);
+  }, [sourceType, contentId, audiobookTrackIndex, audioState.isPlaying]);
 
   useEffect(() => {
     if (sourceType !== "audiobook" || !contentId) {

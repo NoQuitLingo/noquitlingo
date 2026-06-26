@@ -23,9 +23,9 @@ import {
   getSentenceStudySentenceCount,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
-  useWordExplainer,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
+import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
@@ -323,7 +323,10 @@ const SentenceStudy = () => {
     if (!sourceId) return;
 
     try {
-      await sentenceStudyApi.putContentProgress(sourceId, currentIndexRef.current);
+      await sentenceStudyApi.putContentProgress(
+        sourceId,
+        currentIndexRef.current,
+      );
     } catch (error) {
       console.error("Failed to sync sentence study content progress:", error);
     }
@@ -339,7 +342,10 @@ const SentenceStudy = () => {
   }, [flushContentProgress]);
 
   const recordStudyActivity = useCallback(() => {
-    if (viewRef.current !== VIEW_STATES.STUDYING || !currentArticleIdRef.current) {
+    if (
+      viewRef.current !== VIEW_STATES.STUDYING ||
+      !currentArticleIdRef.current
+    ) {
       activityLastMarkRef.current = null;
       return;
     }
@@ -350,7 +356,10 @@ const SentenceStudy = () => {
       return;
     }
 
-    activityPendingMsRef.current += Math.max(0, now - activityLastMarkRef.current);
+    activityPendingMsRef.current += Math.max(
+      0,
+      now - activityLastMarkRef.current,
+    );
     activityLastMarkRef.current = now;
   }, []);
 
@@ -712,7 +721,12 @@ const SentenceStudy = () => {
       }
       void flushStudyActivity();
     };
-  }, [currentArticle?.id, flushStudyActivity, scheduleContentProgressSync, view]);
+  }, [
+    currentArticle?.id,
+    flushStudyActivity,
+    scheduleContentProgressSync,
+    view,
+  ]);
 
   useEffect(() => {
     if (view !== VIEW_STATES.STUDYING || !currentArticle?.id) {
@@ -815,7 +829,11 @@ const SentenceStudy = () => {
         sentenceStudyApi.getArticle(sourceId),
         sentenceStudyApi.getProgress(sourceId),
         sentenceStudyApi.getContentProgress(sourceId).catch(() => null),
-      ])) as [CurrentArticle, ProgressState, SentenceStudyContentProgress | null];
+      ])) as [
+        CurrentArticle,
+        ProgressState,
+        SentenceStudyContentProgress | null,
+      ];
 
       if (isUnmountedRef.current || sessionEpoch !== sessionEpochRef.current) {
         return;
@@ -857,7 +875,8 @@ const SentenceStudy = () => {
       const hasSentenceContentAnchor =
         contentProgress?.anchor?.kind === "sentence";
       const isLearningHistoryComplete =
-        (progressData.current_index ?? 0) >= totalSentences && totalSentences > 0;
+        (progressData.current_index ?? 0) >= totalSentences &&
+        totalSentences > 0;
       const isContentProgressComplete =
         hasSentenceContentAnchor && initialIndex >= totalSentences - 1;
 

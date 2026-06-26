@@ -12,10 +12,7 @@ import {
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
-import {
-  notifyContentProgressChanged,
-  useWordExplainer,
-} from "@lumoralingo/shared";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
 
 import { ApiError, apiPut } from "../../api/auth";
 import { getUnfamiliarItems } from "../../api/client";
@@ -34,6 +31,7 @@ import { trackEvent } from "../../utils/analyticsTracker";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import { navigateBackOr } from "../../utils/navigation";
 import WordInspector from "../../components/reading/WordInspector";
+import { useWordExplainer } from "../../hooks/useWordExplainer";
 import {
   playAuthenticatedTts,
   stopAndReleaseTts,

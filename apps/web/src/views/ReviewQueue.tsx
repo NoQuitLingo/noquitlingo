@@ -1,12 +1,8 @@
-import {
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-} from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
+import { useCollocationLoader } from "@lumoralingo/shared";
+import { useWordExplainer } from "../hooks/useWordExplainer";
 import WordInspector from "../components/reading/WordInspector";
 import { filterCollocationsByLevel } from "../components/content/shared/collocationDifficulty";
 import { authFetch, apiGet, apiPost, ApiError } from "../api/auth";

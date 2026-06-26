@@ -15,8 +15,9 @@ vi.mock("@lumoralingo/api", () => ({
   authFetch,
 }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { useWordExplainer } from "./useWordExplainer";
 
@@ -34,6 +35,9 @@ afterEach(() => {
 describe("useWordExplainer lookup logging", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    if (typeof window !== "undefined") {
+      window.localStorage.clear();
+    }
     apiGet.mockResolvedValue({ found: false });
     apiPost.mockResolvedValue({ id: 99 });
     authFetch.mockResolvedValue(new Response("", { status: 200 }));
@@ -102,6 +106,153 @@ describe("useWordExplainer lookup logging", () => {
       source_type: "sentence_study",
       source_id: undefined,
     });
+  });
+
+  it("queries only explicitly configured dictionary sources", async () => {
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === "/api/dictionary/sources") {
+        return {
+          items: [
+            {
+              source_id: "local_collins",
+              display_name: "Collins",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+            {
+              source_id: "free_ecdict",
+              display_name: "Free ECDICT",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+          ],
+        };
+      }
+      if (
+        url === "/api/dictionary/sources/lookup/clarity?source_id=free_ecdict"
+      ) {
+        return {
+          results: [
+            {
+              source_id: "free_ecdict",
+              found: true,
+              entry: { headword: "clarity" },
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({
+        logLookups: false,
+        dictionarySourceIds: ["free_ecdict"],
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      hook.handleWordClick("Clarity", "Clarity matters.");
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/dictionary/sources/lookup/clarity?source_id=free_ecdict",
+    );
+    expect(apiGet).not.toHaveBeenCalledWith("/api/dictionary/ldoce/clarity");
+    expect(hook.inspectorData?.sources[0]?.sourceId).toBe("free_ecdict");
+  });
+
+  it("defaults to redistributable free dictionary sources before local sources", async () => {
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === "/api/dictionary/sources") {
+        return {
+          items: [
+            {
+              source_id: "local_collins",
+              display_name: "Collins",
+              kind: "local",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+            {
+              source_id: "local_ldoce",
+              display_name: "Longman",
+              kind: "local",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+            {
+              source_id: "free_ecdict",
+              display_name: "Free ECDICT",
+              kind: "free",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+            {
+              source_id: "free_wiktextract_en",
+              display_name: "Free Wiktextract English",
+              kind: "free",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+          ],
+        };
+      }
+      if (
+        url ===
+        "/api/dictionary/sources/lookup/clarity?source_id=free_ecdict&source_id=free_wiktextract_en"
+      ) {
+        return {
+          results: [
+            {
+              source_id: "free_ecdict",
+              found: true,
+              entry: { headword: "clarity" },
+            },
+            {
+              source_id: "free_wiktextract_en",
+              found: false,
+              entry: null,
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      hook.handleWordClick("Clarity", "Clarity matters.");
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/dictionary/sources/lookup/clarity?source_id=free_ecdict&source_id=free_wiktextract_en",
+    );
+    expect(apiGet).not.toHaveBeenCalledWith(
+      expect.stringContaining("local_collins"),
+    );
+    expect(hook.inspectorData?.sources[0]?.sourceId).toBe("free_ecdict");
   });
 
   it("marks deferred dictionary lookups as inspecting before the timer fires", async () => {
@@ -190,10 +341,7 @@ describe("useWordExplainer lookup logging", () => {
         prevSentence: "Obsession is motivation's poltergeist.",
         nextSentence: "The reason obsession is powerful is simple.",
       });
-      hook.handleWordClick(
-        "toxic ex",
-        "A toxic ex can be destructive.",
-      );
+      hook.handleWordClick("toxic ex", "A toxic ex can be destructive.");
       await flushPromises();
     });
 

@@ -1,7 +1,27 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, Highlighter, Loader2, Maximize2, ScanText, SlidersHorizontal, ZoomIn, ZoomOut, X } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Highlighter,
+  Loader2,
+  Maximize2,
+  ScanText,
+  SlidersHorizontal,
+  ZoomIn,
+  ZoomOut,
+  X,
+} from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useWordExplainer } from "@lumoralingo/shared";
+import { useWordExplainer } from "../../hooks/useWordExplainer";
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import {
@@ -12,7 +32,10 @@ import {
   scanPdfOcrPage,
   type PdfBundle,
 } from "../../api/pdf";
-import { getUnfamiliarItems, invalidateUnfamiliarItemsCache } from "../../api/client";
+import {
+  getUnfamiliarItems,
+  invalidateUnfamiliarItemsCache,
+} from "../../api/client";
 import { apiPut } from "../../api/auth";
 import {
   createContentAnnotation,
@@ -25,7 +48,10 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
 import { loadPdfDocument } from "./pdfDocumentLoader";
-import { PDF_HIGHLIGHT_COLORS, getPdfHighlightSwatch } from "./pdfHighlightColors";
+import {
+  PDF_HIGHLIGHT_COLORS,
+  getPdfHighlightSwatch,
+} from "./pdfHighlightColors";
 import {
   PdfJsPage,
   type PdfDocumentProxyLike,
@@ -46,7 +72,9 @@ type PdfReaderMode = "page" | "scroll";
 
 const readStoredPdfReaderMode = (): PdfReaderMode => {
   if (typeof window === "undefined") return "page";
-  return window.localStorage.getItem(PDF_READER_MODE_STORAGE_KEY) === "scroll" ? "scroll" : "page";
+  return window.localStorage.getItem(PDF_READER_MODE_STORAGE_KEY) === "scroll"
+    ? "scroll"
+    : "page";
 };
 
 const normalizePdfPages = (bundle: PdfBundle): PdfPage[] => {
@@ -54,7 +82,8 @@ const normalizePdfPages = (bundle: PdfBundle): PdfPage[] => {
     .filter((block) => block.type === "image" && block.image_path)
     .map((block, fallbackIndex) => ({
       index:
-        typeof block.page_index === "number" && Number.isFinite(block.page_index)
+        typeof block.page_index === "number" &&
+        Number.isFinite(block.page_index)
           ? block.page_index
           : fallbackIndex,
       assetPath: String(block.image_path),
@@ -100,7 +129,8 @@ const PDF_SCROLL_RENDER_RADIUS = 3;
 const PDF_THUMBNAIL_RENDER_RADIUS = 4;
 const PDF_READER_MODE_STORAGE_KEY = "lumoralingo.pdf.readerMode";
 
-const clampPdfZoom = (value: number) => Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
+const clampPdfZoom = (value: number) =>
+  Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
 const rectsOverlap = (
   a: { left: number; top: number; width: number; height: number },
@@ -120,39 +150,60 @@ export default function PdfReaderView() {
   const readerViewportRef = useRef<HTMLElement | null>(null);
   const pageGutterPointerRef = useRef<{ x: number; y: number } | null>(null);
   const scrollPageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
-  const thumbnailElementsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const thumbnailElementsRef = useRef<Map<number, HTMLButtonElement>>(
+    new Map(),
+  );
   const initialScrollAlignmentKeyRef = useRef<string | null>(null);
   const scrollSyncFrameRef = useRef<number | null>(null);
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
   const sourceIdRef = useRef<string | null>(sourceId);
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
-  const [pdfDocument, setPdfDocument] = useState<(PdfDocumentProxyLike & { numPages?: number }) | null>(null);
+  const [pdfDocument, setPdfDocument] = useState<
+    (PdfDocumentProxyLike & { numPages?: number }) | null
+  >(null);
   const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageInput, setPageInput] = useState("1");
   const [zoom, setZoom] = useState(1);
-  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(() => new Set());
+  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [, setStudyPhraseSet] = useState<Set<string>>(() => new Set());
   const [ocrStatus, setOcrStatus] = useState<
-    "missing" | "checking" | "scanning" | "ready" | "no_text" | "failed" | "unavailable"
+    | "missing"
+    | "checking"
+    | "scanning"
+    | "ready"
+    | "no_text"
+    | "failed"
+    | "unavailable"
   >("missing");
   const [ocrResult, setOcrResult] = useState<ContentOcrResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingProgress, setSavingProgress] = useState(false);
   const [annotations, setAnnotations] = useState<ContentAnnotation[]>([]);
-  const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(null);
-  const [highlightSelection, setHighlightSelection] = useState<PdfSavedHighlightClick | null>(null);
+  const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(
+    null,
+  );
+  const [highlightSelection, setHighlightSelection] =
+    useState<PdfSavedHighlightClick | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [readerViewportWidth, setReaderViewportWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
   const [zoomMode, setZoomMode] = useState<"fit" | "manual">("fit");
   const [showPageJump, setShowPageJump] = useState(false);
-  const [readerMode, setReaderMode] = useState<PdfReaderMode>(() => readStoredPdfReaderMode());
+  const [readerMode, setReaderMode] = useState<PdfReaderMode>(() =>
+    readStoredPdfReaderMode(),
+  );
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
-  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<number | null>(null);
-  const [loadedThumbnailIndexes, setLoadedThumbnailIndexes] = useState<Set<number>>(() => new Set());
+  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<
+    number | null
+  >(null);
+  const [loadedThumbnailIndexes, setLoadedThumbnailIndexes] = useState<
+    Set<number>
+  >(() => new Set());
 
   useEffect(() => {
     sourceIdRef.current = sourceId;
@@ -164,20 +215,26 @@ export default function PdfReaderView() {
     setSelectionError(null);
   }, [sourceId]);
 
-  const pages = useMemo(() => (bundle ? normalizePdfPages(bundle) : []), [bundle]);
-  const pageCount = pages.length || pdfDocument?.numPages || bundle?.metadata?.page_count || 0;
-  const currentPage = pages[clampPageIndex(pageIndex, pages.length)] ?? (
-    pageCount > 0
+  const pages = useMemo(
+    () => (bundle ? normalizePdfPages(bundle) : []),
+    [bundle],
+  );
+  const pageCount =
+    pages.length || pdfDocument?.numPages || bundle?.metadata?.page_count || 0;
+  const currentPage =
+    pages[clampPageIndex(pageIndex, pages.length)] ??
+    (pageCount > 0
       ? {
           index: clampPageIndex(pageIndex, pageCount),
           assetPath: `pages/${clampPageIndex(pageIndex, pageCount)}`,
           alt: `Page ${clampPageIndex(pageIndex, pageCount) + 1}`,
         }
-      : null
-  );
+      : null);
   const currentTextPage = useMemo(() => {
     const textPages = bundle?.metadata?.text_layer?.pages || [];
-    return textPages.find((page) => page.page_index === currentPage?.index) ?? null;
+    return (
+      textPages.find((page) => page.page_index === currentPage?.index) ?? null
+    );
   }, [bundle?.metadata?.text_layer?.pages, currentPage?.index]);
 
   const fitZoom = useMemo(() => {
@@ -215,17 +272,30 @@ export default function PdfReaderView() {
     setLoading(true);
     setError(null);
 
-    Promise.all([getPdfBundle(sourceId), getPdfProgress(sourceId).catch(() => null)])
+    Promise.all([
+      getPdfBundle(sourceId),
+      getPdfProgress(sourceId).catch(() => null),
+    ])
       .then(([nextBundle, progress]) => {
         if (cancelled) return;
         const nextPages = normalizePdfPages(nextBundle);
-        const progressIndex = progress?.anchor?.kind === "page" ? progress.anchor.index : 0;
+        const progressIndex =
+          progress?.anchor?.kind === "page" ? progress.anchor.index : 0;
         setBundle(nextBundle);
-        setPageIndex(clampPageIndex(progressIndex, nextPages.length || nextBundle.metadata?.page_count || 0));
+        setPageIndex(
+          clampPageIndex(
+            progressIndex,
+            nextPages.length || nextBundle.metadata?.page_count || 0,
+          ),
+        );
       })
       .catch((nextError) => {
         if (cancelled) return;
-        setError(nextError instanceof Error ? nextError.message : "Failed to load PDF.");
+        setError(
+          nextError instanceof Error
+            ? nextError.message
+            : "Failed to load PDF.",
+        );
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -273,7 +343,11 @@ export default function PdfReaderView() {
     getPdfOcrStatus(sourceId, currentPage.index)
       .then((response) => {
         if (cancelled) return;
-        setOcrStatus(response.status === "ready" || response.status === "no_text" ? response.status : "missing");
+        setOcrStatus(
+          response.status === "ready" || response.status === "no_text"
+            ? response.status
+            : "missing",
+        );
         setOcrResult(response.result ?? null);
       })
       .catch(() => {
@@ -293,14 +367,25 @@ export default function PdfReaderView() {
     loadPdfDocument(sourceId, documentAssetPath)
       .then((documentProxy) => {
         if (!cancelled) {
-          setPdfDocument(documentProxy as unknown as PdfDocumentProxyLike & { numPages?: number });
+          setPdfDocument(
+            documentProxy as unknown as PdfDocumentProxyLike & {
+              numPages?: number;
+            },
+          );
         }
       })
       .catch((loadError) => {
         if (!cancelled) {
           setPdfDocument(null);
-          setPdfLoadError(loadError instanceof Error ? loadError.message : "PDF.js document load failed.");
-          console.error("[PdfReaderView] Failed to load PDF.js document:", loadError);
+          setPdfLoadError(
+            loadError instanceof Error
+              ? loadError.message
+              : "PDF.js document load failed.",
+          );
+          console.error(
+            "[PdfReaderView] Failed to load PDF.js document:",
+            loadError,
+          );
         }
       });
 
@@ -415,7 +500,10 @@ export default function PdfReaderView() {
   useEffect(() => {
     if (!textSelection && !highlightSelection) return;
     const handleMouseDown = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest("[data-pdf-selection-menu]")) {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-pdf-selection-menu]")
+      ) {
         return;
       }
       clearTextSelection();
@@ -482,7 +570,9 @@ export default function PdfReaderView() {
           annotation.annotation_type === "highlight" &&
           annotation.page_index === textSelection.pageIndex &&
           annotation.rects.some((annotationRect) =>
-            normalizedRects.some((selectionRect) => rectsOverlap(selectionRect, annotationRect)),
+            normalizedRects.some((selectionRect) =>
+              rectsOverlap(selectionRect, annotationRect),
+            ),
           ),
       )
       .map((annotation) => annotation.id);
@@ -532,7 +622,14 @@ export default function PdfReaderView() {
         setSelectionError("Highlight failed.");
       }
     },
-    [clearTextSelection, currentPage?.height, currentPage?.width, normalizeSelectionRects, sourceId, textSelection],
+    [
+      clearTextSelection,
+      currentPage?.height,
+      currentPage?.width,
+      normalizeSelectionRects,
+      sourceId,
+      textSelection,
+    ],
   );
 
   const handleRemoveHighlights = useCallback(async () => {
@@ -551,30 +648,47 @@ export default function PdfReaderView() {
 
   const handlePanelDeleteHighlight = useCallback(
     async (annotationId: number) => {
-      const deletedAnnotation = annotations.find((item) => item.id === annotationId);
+      const deletedAnnotation = annotations.find(
+        (item) => item.id === annotationId,
+      );
       if (!deletedAnnotation) return;
       const deleteSourceId = sourceId;
-      setAnnotations((items) => items.filter((item) => item.id !== annotationId));
+      setAnnotations((items) =>
+        items.filter((item) => item.id !== annotationId),
+      );
       try {
         await deleteContentAnnotation(annotationId);
         if (deleteSourceId !== sourceIdRef.current) return;
-        setPendingDeleteHighlightId((current) => (current === annotationId ? null : current));
-        if (highlightSelection?.highlightId === annotationId) clearTextSelection();
+        setPendingDeleteHighlightId((current) =>
+          current === annotationId ? null : current,
+        );
+        if (highlightSelection?.highlightId === annotationId)
+          clearTextSelection();
       } catch {
         if (deleteSourceId !== sourceIdRef.current) return;
         setAnnotations((items) =>
           items.some((item) => item.id === annotationId)
             ? items
-            : [...items, deletedAnnotation].sort((a, b) => a.page_index - b.page_index || a.id - b.id),
+            : [...items, deletedAnnotation].sort(
+                (a, b) => a.page_index - b.page_index || a.id - b.id,
+              ),
         );
-        setPendingDeleteHighlightId((current) => (current === annotationId ? null : current));
+        setPendingDeleteHighlightId((current) =>
+          current === annotationId ? null : current,
+        );
         setSelectionError("Remove highlight failed.");
       }
     },
-    [annotations, clearTextSelection, highlightSelection?.highlightId, sourceId],
+    [
+      annotations,
+      clearTextSelection,
+      highlightSelection?.highlightId,
+      sourceId,
+    ],
   );
 
-  const selectionMenuAnchor = textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
+  const selectionMenuAnchor =
+    textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
   const scrollPageIndexes = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index),
     [pageCount],
@@ -586,12 +700,17 @@ export default function PdfReaderView() {
 
   useEffect(() => {
     if (pageCount <= 0) {
-      setLoadedThumbnailIndexes((previous) => (previous.size === 0 ? previous : new Set()));
+      setLoadedThumbnailIndexes((previous) =>
+        previous.size === 0 ? previous : new Set(),
+      );
       return;
     }
 
     const start = Math.max(0, pageIndex - PDF_THUMBNAIL_RENDER_RADIUS);
-    const end = Math.min(pageCount - 1, pageIndex + PDF_THUMBNAIL_RENDER_RADIUS);
+    const end = Math.min(
+      pageCount - 1,
+      pageIndex + PDF_THUMBNAIL_RENDER_RADIUS,
+    );
     setLoadedThumbnailIndexes((previous) => {
       let changed = false;
       const next = new Set(previous);
@@ -713,11 +832,18 @@ export default function PdfReaderView() {
 
     scrollPageElementsRef.current.forEach((element, candidateIndex) => {
       const rect = element.getBoundingClientRect();
-      const visibleHeight = Math.max(0, Math.min(rect.bottom, rootRect.bottom) - Math.max(rect.top, rootRect.top));
+      const visibleHeight = Math.max(
+        0,
+        Math.min(rect.bottom, rootRect.bottom) -
+          Math.max(rect.top, rootRect.top),
+      );
       if (visibleHeight <= 0) return;
       const candidateCenter = rect.top + rect.height / 2;
       const distance = Math.abs(candidateCenter - rootCenter);
-      if (visibleHeight > bestVisibleHeight || (visibleHeight === bestVisibleHeight && distance < bestDistance)) {
+      if (
+        visibleHeight > bestVisibleHeight ||
+        (visibleHeight === bestVisibleHeight && distance < bestDistance)
+      ) {
         bestIndex = candidateIndex;
         bestVisibleHeight = visibleHeight;
         bestDistance = distance;
@@ -753,15 +879,21 @@ export default function PdfReaderView() {
 
   useEffect(() => {
     const root = readerViewportRef.current;
-    if (readerMode !== "scroll" || !root || typeof IntersectionObserver === "undefined") return undefined;
+    if (
+      readerMode !== "scroll" ||
+      !root ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
         const bestEntry = entries
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        const rawIndex = bestEntry?.target instanceof HTMLElement
-          ? bestEntry.target.dataset.pdfScrollPageIndex
-          : undefined;
+        const rawIndex =
+          bestEntry?.target instanceof HTMLElement
+            ? bestEntry.target.dataset.pdfScrollPageIndex
+            : undefined;
         if (rawIndex === undefined) return;
         const nextIndex = Number.parseInt(rawIndex, 10);
         if (!Number.isFinite(nextIndex) || nextIndex === pageIndex) return;
@@ -772,19 +904,25 @@ export default function PdfReaderView() {
         threshold: [0.1, 0.25, 0.5, 0.75, 0.9],
       },
     );
-    scrollPageElementsRef.current.forEach((element) => observer.observe(element));
+    scrollPageElementsRef.current.forEach((element) =>
+      observer.observe(element),
+    );
     return () => observer.disconnect();
   }, [goToPage, pageIndex, readerMode, scrollPageIndexes]);
 
   useEffect(() => {
-    thumbnailElementsRef.current.get(pageIndex)?.scrollIntoView({ block: "nearest" });
+    thumbnailElementsRef.current
+      .get(pageIndex)
+      ?.scrollIntoView({ block: "nearest" });
   }, [pageIndex]);
 
   const jumpToPageFromPanel = useCallback(
     (nextIndex: number) => {
       const boundedIndex = clampPageIndex(nextIndex, pageCount);
       if (readerMode === "scroll") {
-        scrollPageElementsRef.current.get(boundedIndex)?.scrollIntoView({ block: "start", behavior: "smooth" });
+        scrollPageElementsRef.current
+          .get(boundedIndex)
+          ?.scrollIntoView({ block: "start", behavior: "smooth" });
       }
       void goToPage(boundedIndex);
     },
@@ -815,17 +953,29 @@ export default function PdfReaderView() {
 
   const canUsePageGutters = useMemo(() => {
     const hasActiveSelection = Boolean(
-      textSelection || highlightSelection || window.getSelection()?.toString().trim(),
+      textSelection ||
+      highlightSelection ||
+      window.getSelection()?.toString().trim(),
     );
     if (pageCount <= 1 || hasActiveSelection || toolsMenuOpen) return false;
     if (!readerViewportWidth || !renderedPageWidth) return true;
     if (renderedPageWidth > readerViewportWidth + 1) return false;
     return readerViewportWidth - renderedPageWidth >= PDF_GUTTER_MIN_SPACE;
-  }, [highlightSelection, pageCount, readerViewportWidth, renderedPageWidth, textSelection, toolsMenuOpen]);
+  }, [
+    highlightSelection,
+    pageCount,
+    readerViewportWidth,
+    renderedPageWidth,
+    textSelection,
+    toolsMenuOpen,
+  ]);
 
-  const handleGutterPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {
-    pageGutterPointerRef.current = { x: event.clientX, y: event.clientY };
-  }, []);
+  const handleGutterPointerDown = useCallback(
+    (event: PointerEvent<HTMLButtonElement>) => {
+      pageGutterPointerRef.current = { x: event.clientX, y: event.clientY };
+    },
+    [],
+  );
 
   const handleGutterPointerUp = useCallback(
     (event: PointerEvent<HTMLButtonElement>, direction: -1 | 1) => {
@@ -853,11 +1003,24 @@ export default function PdfReaderView() {
       ) {
         return;
       }
-      if (textSelection || highlightSelection || window.getSelection()?.toString().trim()) return;
-      if (event.key === "ArrowRight" || event.key === "PageDown" || (event.key === " " && !event.shiftKey)) {
+      if (
+        textSelection ||
+        highlightSelection ||
+        window.getSelection()?.toString().trim()
+      )
+        return;
+      if (
+        event.key === "ArrowRight" ||
+        event.key === "PageDown" ||
+        (event.key === " " && !event.shiftKey)
+      ) {
         event.preventDefault();
         void goToPage(pageIndex + 1);
-      } else if (event.key === "ArrowLeft" || event.key === "PageUp" || (event.key === " " && event.shiftKey)) {
+      } else if (
+        event.key === "ArrowLeft" ||
+        event.key === "PageUp" ||
+        (event.key === " " && event.shiftKey)
+      ) {
         event.preventDefault();
         void goToPage(pageIndex - 1);
       }
@@ -866,33 +1029,58 @@ export default function PdfReaderView() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [goToPage, highlightSelection, pageIndex, textSelection]);
 
-  const imageUrl = currentPage && sourceId
-    ? buildContentAssetUrl(sourceId, currentPage.assetPath)
-    : "";
-  const aspectRatio = currentPage?.width && currentPage?.height
-    ? `${currentPage.width} / ${currentPage.height}`
-    : "4 / 5";
+  const imageUrl =
+    currentPage && sourceId
+      ? buildContentAssetUrl(sourceId, currentPage.assetPath)
+      : "";
+  const aspectRatio =
+    currentPage?.width && currentPage?.height
+      ? `${currentPage.width} / ${currentPage.height}`
+      : "4 / 5";
   const shouldWaitForPdfDocument = Boolean(
     bundle?.metadata?.document_asset_path && !pdfDocument && !pdfLoadError,
   );
-  const shouldWaitForFitZoom = Boolean(pdfDocument && zoomMode === "fit" && readerViewportWidth > 0 && !basePageWidth);
+  const shouldWaitForFitZoom = Boolean(
+    pdfDocument &&
+    zoomMode === "fit" &&
+    readerViewportWidth > 0 &&
+    !basePageWidth,
+  );
 
   useEffect(() => {
     if (readerMode !== "scroll") {
       initialScrollAlignmentKeyRef.current = null;
       return undefined;
     }
-    if (loading || error || shouldWaitForPdfDocument || shouldWaitForFitZoom || pageCount <= 0) return undefined;
+    if (
+      loading ||
+      error ||
+      shouldWaitForPdfDocument ||
+      shouldWaitForFitZoom ||
+      pageCount <= 0
+    )
+      return undefined;
 
     const alignmentKey = `${sourceId ?? "unknown"}:scroll`;
     if (initialScrollAlignmentKeyRef.current === alignmentKey) return undefined;
     initialScrollAlignmentKeyRef.current = alignmentKey;
 
     const frame = window.requestAnimationFrame(() => {
-      scrollPageElementsRef.current.get(clampPageIndex(pageIndex, pageCount))?.scrollIntoView({ block: "start" });
+      scrollPageElementsRef.current
+        .get(clampPageIndex(pageIndex, pageCount))
+        ?.scrollIntoView({ block: "start" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [error, loading, pageCount, pageIndex, readerMode, shouldWaitForFitZoom, shouldWaitForPdfDocument, sourceId]);
+  }, [
+    error,
+    loading,
+    pageCount,
+    pageIndex,
+    readerMode,
+    shouldWaitForFitZoom,
+    shouldWaitForPdfDocument,
+    sourceId,
+  ]);
 
   const isStudyToken = useCallback(
     (normalized: string) => {
@@ -925,7 +1113,10 @@ export default function PdfReaderView() {
         });
         invalidateUnfamiliarItemsCache();
       } catch (markError) {
-        console.error("[PdfReaderView] Failed to mark word as known:", markError);
+        console.error(
+          "[PdfReaderView] Failed to mark word as known:",
+          markError,
+        );
       }
     },
     [closeInspector],
@@ -936,7 +1127,11 @@ export default function PdfReaderView() {
     setOcrStatus("scanning");
     try {
       const response = await scanPdfOcrPage(sourceId, currentPage.index);
-      setOcrStatus(response.status === "ready" || response.status === "no_text" ? response.status : "failed");
+      setOcrStatus(
+        response.status === "ready" || response.status === "no_text"
+          ? response.status
+          : "failed",
+      );
       setOcrResult(response.result ?? null);
     } catch {
       setOcrStatus("failed");
@@ -1021,11 +1216,18 @@ export default function PdfReaderView() {
                     Scroll
                   </button>
                 </div>
-                <div className="hidden h-5 w-px bg-border-default sm:block" aria-hidden="true" />
+                <div
+                  className="hidden h-5 w-px bg-border-default sm:block"
+                  aria-hidden="true"
+                />
                 <button
                   type="button"
                   aria-label="Scan page text"
-                  disabled={!currentPage || ocrStatus === "checking" || ocrStatus === "scanning"}
+                  disabled={
+                    !currentPage ||
+                    ocrStatus === "checking" ||
+                    ocrStatus === "scanning"
+                  }
                   onClick={() => void scanCurrentPage()}
                   className="inline-flex h-8 items-center justify-center gap-1 rounded border border-border-default bg-surface-canvas px-2 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
                 >
@@ -1036,7 +1238,10 @@ export default function PdfReaderView() {
                   )}
                   <span>{ocrStatus === "scanning" ? "Scanning" : "Scan"}</span>
                 </button>
-                <div className="hidden h-5 w-px bg-border-default sm:block" aria-hidden="true" />
+                <div
+                  className="hidden h-5 w-px bg-border-default sm:block"
+                  aria-hidden="true"
+                />
                 <div className="col-span-3 grid grid-cols-4 items-center gap-1 sm:col-span-1 sm:flex sm:grid-cols-none">
                   <button
                     type="button"
@@ -1103,7 +1308,9 @@ export default function PdfReaderView() {
                     }
                   }}
                   aria-label={`Page thumbnail ${thumbnailIndex + 1}`}
-                  aria-current={thumbnailIndex === pageIndex ? "page" : undefined}
+                  aria-current={
+                    thumbnailIndex === pageIndex ? "page" : undefined
+                  }
                   onClick={() => jumpToPageFromPanel(thumbnailIndex)}
                   className={`rounded-md border p-1 text-left text-[11px] font-semibold transition-colors ${
                     thumbnailIndex === pageIndex
@@ -1113,7 +1320,10 @@ export default function PdfReaderView() {
                 >
                   {shouldRenderThumbnailImage(thumbnailIndex) ? (
                     <img
-                      src={buildContentAssetUrl(sourceId, thumbnailPage.assetPath)}
+                      src={buildContentAssetUrl(
+                        sourceId,
+                        thumbnailPage.assetPath,
+                      )}
                       alt={`Page ${thumbnailIndex + 1} thumbnail`}
                       className="mb-1 aspect-[4/5] w-full rounded-sm border border-border-default bg-surface-card object-cover"
                       draggable={false}
@@ -1143,7 +1353,9 @@ export default function PdfReaderView() {
                 data-testid="pdf-highlights-panel-header"
                 className="sticky top-0 z-10 mb-2 flex items-center justify-between gap-2 rounded bg-surface-card/95 px-1 pb-2"
               >
-                <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">Highlights</h2>
+                <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">
+                  Highlights
+                </h2>
                 <button
                   type="button"
                   aria-label="Close highlights"
@@ -1159,66 +1371,84 @@ export default function PdfReaderView() {
               </div>
               {savedHighlightsByPage.length > 0 ? (
                 <div className="space-y-3">
-                  {savedHighlightsByPage.map(([highlightPageIndex, pageHighlights]) => (
-                    <section key={highlightPageIndex} className="space-y-1.5">
-                      <h3 className="px-1 text-[11px] font-bold uppercase tracking-normal text-text-muted">
-                        Page {highlightPageIndex + 1}
-                      </h3>
-                      {pageHighlights.map((highlight) => (
-                        <div key={highlight.id} className="group relative rounded pr-10 hover:bg-surface-canvas">
-                          <button
-                            type="button"
-                            aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
-                            onClick={() => {
-                              setPendingDeleteHighlightId(null);
-                              jumpToPageFromPanel(highlight.pageIndex);
-                            }}
-                            className="flex w-full items-start gap-2 rounded px-2 py-1.5 text-left text-xs font-semibold text-text-secondary hover:text-text-primary"
+                  {savedHighlightsByPage.map(
+                    ([highlightPageIndex, pageHighlights]) => (
+                      <section key={highlightPageIndex} className="space-y-1.5">
+                        <h3 className="px-1 text-[11px] font-bold uppercase tracking-normal text-text-muted">
+                          Page {highlightPageIndex + 1}
+                        </h3>
+                        {pageHighlights.map((highlight) => (
+                          <div
+                            key={highlight.id}
+                            className="group relative rounded pr-10 hover:bg-surface-canvas"
                           >
-                            <span
-                              className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
-                              style={{
-                                backgroundColor:
-                                  getPdfHighlightSwatch(highlight.color),
+                            <button
+                              type="button"
+                              aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
+                              onClick={() => {
+                                setPendingDeleteHighlightId(null);
+                                jumpToPageFromPanel(highlight.pageIndex);
                               }}
-                            />
-                            <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">{highlight.text}</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={pendingDeleteHighlightId === highlight.id ? `Confirm delete highlight ${highlight.id}` : `Delete highlight ${highlight.id}`}
-                            title={pendingDeleteHighlightId === highlight.id ? "Confirm delete" : "Delete highlight"}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              if (pendingDeleteHighlightId === highlight.id) {
-                                void handlePanelDeleteHighlight(highlight.id);
-                                return;
-                              }
-                              setPendingDeleteHighlightId(highlight.id);
-                            }}
-                            className="absolute right-0 top-0 inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
-                          >
-                            <span
-                              className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                                pendingDeleteHighlightId === highlight.id
-                                  ? "border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg"
-                                  : "border-transparent"
-                              }`}
+                              className="flex w-full items-start gap-2 rounded px-2 py-1.5 text-left text-xs font-semibold text-text-secondary hover:text-text-primary"
                             >
-                              {pendingDeleteHighlightId === highlight.id ? (
-                                <Check className="h-3.5 w-3.5" />
-                              ) : (
-                                <X className="h-3.5 w-3.5" />
-                              )}
-                            </span>
-                          </button>
-                        </div>
-                      ))}
-                    </section>
-                  ))}
+                              <span
+                                className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
+                                style={{
+                                  backgroundColor: getPdfHighlightSwatch(
+                                    highlight.color,
+                                  ),
+                                }}
+                              />
+                              <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">
+                                {highlight.text}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={
+                                pendingDeleteHighlightId === highlight.id
+                                  ? `Confirm delete highlight ${highlight.id}`
+                                  : `Delete highlight ${highlight.id}`
+                              }
+                              title={
+                                pendingDeleteHighlightId === highlight.id
+                                  ? "Confirm delete"
+                                  : "Delete highlight"
+                              }
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                if (pendingDeleteHighlightId === highlight.id) {
+                                  void handlePanelDeleteHighlight(highlight.id);
+                                  return;
+                                }
+                                setPendingDeleteHighlightId(highlight.id);
+                              }}
+                              className="absolute right-0 top-0 inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                            >
+                              <span
+                                className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+                                  pendingDeleteHighlightId === highlight.id
+                                    ? "border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg"
+                                    : "border-transparent"
+                                }`}
+                              >
+                                {pendingDeleteHighlightId === highlight.id ? (
+                                  <Check className="h-3.5 w-3.5" />
+                                ) : (
+                                  <X className="h-3.5 w-3.5" />
+                                )}
+                              </span>
+                            </button>
+                          </div>
+                        ))}
+                      </section>
+                    ),
+                  )}
                 </div>
               ) : (
-                <p className="rounded bg-surface-canvas px-2 py-2 text-xs font-semibold text-text-muted">No highlights yet.</p>
+                <p className="rounded bg-surface-canvas px-2 py-2 text-xs font-semibold text-text-muted">
+                  No highlights yet.
+                </p>
               )}
             </div>
           ) : (
@@ -1252,7 +1482,10 @@ export default function PdfReaderView() {
               className="flex w-full flex-col items-center gap-5 px-3 py-6 sm:px-6"
             >
               {loading ? (
-                <div className="inline-flex items-center gap-2 text-sm text-text-muted" role="status">
+                <div
+                  className="inline-flex items-center gap-2 text-sm text-text-muted"
+                  role="status"
+                >
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Loading PDF...
                 </div>
@@ -1274,17 +1507,27 @@ export default function PdfReaderView() {
                     height: currentPage?.height,
                     alt: `Page ${scrollPageIndex + 1}`,
                   };
-                  const shouldMountPage = Math.abs(scrollPageIndex - pageIndex) <= PDF_SCROLL_RENDER_RADIUS;
-                  const placeholderWidth = Math.min(readerViewportWidth || PDF_FIT_WIDTH_MAX, PDF_FIT_WIDTH_MAX);
-                  const placeholderHeight = scrollPage.width && scrollPage.height
-                    ? (placeholderWidth * scrollPage.height) / scrollPage.width
-                    : placeholderWidth * 1.25;
+                  const shouldMountPage =
+                    Math.abs(scrollPageIndex - pageIndex) <=
+                    PDF_SCROLL_RENDER_RADIUS;
+                  const placeholderWidth = Math.min(
+                    readerViewportWidth || PDF_FIT_WIDTH_MAX,
+                    PDF_FIT_WIDTH_MAX,
+                  );
+                  const placeholderHeight =
+                    scrollPage.width && scrollPage.height
+                      ? (placeholderWidth * scrollPage.height) /
+                        scrollPage.width
+                      : placeholderWidth * 1.25;
                   return (
                     <div
                       key={scrollPageIndex}
                       ref={(element) => {
                         if (element) {
-                          scrollPageElementsRef.current.set(scrollPageIndex, element);
+                          scrollPageElementsRef.current.set(
+                            scrollPageIndex,
+                            element,
+                          );
                         } else {
                           scrollPageElementsRef.current.delete(scrollPageIndex);
                         }
@@ -1293,7 +1536,10 @@ export default function PdfReaderView() {
                       className="flex w-full justify-center"
                     >
                       {shouldMountPage ? (
-                        <div data-pdf-page-frame="true" className="relative mx-auto min-w-fit">
+                        <div
+                          data-pdf-page-frame="true"
+                          className="relative mx-auto min-w-fit"
+                        >
                           <PdfJsPage
                             pdfDocument={pdfDocument}
                             pageNumber={scrollPageIndex + 1}
@@ -1305,7 +1551,11 @@ export default function PdfReaderView() {
                               setSelectionError(null);
                             }}
                             savedHighlights={savedHighlights}
-                            activeSelection={textSelection?.pageIndex === scrollPageIndex ? textSelection : null}
+                            activeSelection={
+                              textSelection?.pageIndex === scrollPageIndex
+                                ? textSelection
+                                : null
+                            }
                             onSavedHighlightClick={(selection) => {
                               setTextSelection(null);
                               setHighlightSelection(selection);
@@ -1313,7 +1563,11 @@ export default function PdfReaderView() {
                               window.getSelection()?.removeAllRanges();
                             }}
                             onRenderError={(renderError) => {
-                              setPdfLoadError(renderError instanceof Error ? renderError.message : "PDF page render failed.");
+                              setPdfLoadError(
+                                renderError instanceof Error
+                                  ? renderError.message
+                                  : "PDF page render failed.",
+                              );
                             }}
                           />
                           {renderSelectionMenu(scrollPageIndex)}
@@ -1322,7 +1576,10 @@ export default function PdfReaderView() {
                         <div
                           aria-label={`PDF page ${scrollPageIndex + 1} placeholder`}
                           className="flex items-center justify-center rounded-md border border-border-default bg-surface-card text-xs font-semibold text-text-muted shadow-soft"
-                          style={{ width: placeholderWidth, height: placeholderHeight }}
+                          style={{
+                            width: placeholderWidth,
+                            height: placeholderHeight,
+                          }}
                         >
                           Page {scrollPageIndex + 1}
                         </div>
@@ -1338,253 +1595,305 @@ export default function PdfReaderView() {
             </div>
           ) : (
             <>
-          <button
-            type="button"
-            aria-label="Previous page gutter"
-            disabled={!canUsePageGutters || pageIndex <= 0 || pageCount <= 0}
-            onPointerDown={handleGutterPointerDown}
-            onPointerUp={(event) => handleGutterPointerUp(event, -1)}
-            onPointerCancel={() => {
-              pageGutterPointerRef.current = null;
-            }}
-            className="absolute inset-y-0 left-0 z-10 w-[18%] cursor-pointer bg-transparent outline-none transition-colors hover:bg-surface-card/30 focus:bg-surface-card/30 disabled:pointer-events-none disabled:cursor-default disabled:hover:bg-transparent"
-          />
-          <button
-            type="button"
-            aria-label="Next page gutter"
-            disabled={!canUsePageGutters || pageIndex >= pageCount - 1 || pageCount <= 0}
-            onPointerDown={handleGutterPointerDown}
-            onPointerUp={(event) => handleGutterPointerUp(event, 1)}
-            onPointerCancel={() => {
-              pageGutterPointerRef.current = null;
-            }}
-            className="absolute inset-y-0 right-0 z-10 w-[18%] cursor-pointer bg-transparent outline-none transition-colors hover:bg-surface-card/30 focus:bg-surface-card/30 disabled:pointer-events-none disabled:cursor-default disabled:hover:bg-transparent"
-          />
-          {loading ? (
-            <div className="inline-flex items-center gap-2 text-sm text-text-muted" role="status">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Loading PDF...
-            </div>
-          ) : error ? (
-            <div className="rounded-lg border border-border-default bg-surface-card p-4 text-sm text-text-muted shadow-soft">
-              {error}
-            </div>
-          ) : currentPage ? (
-            shouldWaitForFitZoom ? (
-              <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Loading PDF document...
-              </div>
-            ) : pdfDocument ? (
-              <div data-pdf-page-frame="true" className="relative mx-auto my-auto min-w-fit">
-                <PdfJsPage
-                  pdfDocument={pdfDocument}
-                  pageNumber={clampPageIndex(pageIndex, pageCount) + 1}
-                  scale={zoom}
-                  studyWords={PDF_JS_STUDY_HIGHLIGHTS}
-                  onTextSelection={(selection) => {
-                    setTextSelection(selection);
-                    setHighlightSelection(null);
-                    setSelectionError(null);
-                  }}
-                  savedHighlights={savedHighlights}
-                  activeSelection={textSelection?.pageIndex === clampPageIndex(pageIndex, pageCount) ? textSelection : null}
-                  onSavedHighlightClick={(selection) => {
-                    setTextSelection(null);
-                    setHighlightSelection(selection);
-                    setSelectionError(null);
-                    window.getSelection()?.removeAllRanges();
-                  }}
-                  onRenderError={(renderError) => {
-                    setPdfLoadError(renderError instanceof Error ? renderError.message : "PDF page render failed.");
-                  }}
-                />
-                {renderSelectionMenu()}
-                {ocrResult?.status === "ready" && ocrResult.regions?.length ? (
-                  <div className="absolute inset-0" aria-label="PDF OCR text layer">
-                    {ocrResult.regions.map((region) => {
-                      const bbox = region.bbox;
-                      const style = bbox && ocrResult.image_width && ocrResult.image_height
-                        ? {
-                            left: `${(bbox.x / ocrResult.image_width) * 100}%`,
-                            top: `${(bbox.y / ocrResult.image_height) * 100}%`,
-                            width: `${(bbox.width / ocrResult.image_width) * 100}%`,
-                            height: `${(bbox.height / ocrResult.image_height) * 100}%`,
-                          }
-                        : undefined;
-                      return (
-                        <button
-                          key={region.id}
-                          type="button"
-                          aria-label={region.text}
-                          onClick={() => {
-                            if (!sourceId) return;
-                            handleWordClick(region.text, region.text, region.text, {
-                              sourceType: "pdf",
-                              sourceId,
-                            });
-                          }}
-                          className="absolute overflow-hidden rounded-sm bg-action-primary-bg/20 text-transparent outline-none transition-colors hover:bg-action-primary-bg/35 focus:ring-2 focus:ring-action-primary-bg/40"
-                          style={style}
-                        >
-                          {region.text}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-            ) : shouldWaitForPdfDocument ? (
-              <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Loading PDF document...
-              </div>
-            ) : (
-              <div
-                className="relative w-full max-w-[min(100%,56rem)] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-card"
-                style={{ aspectRatio }}
-              >
-                <img
-                  src={imageUrl}
-                  alt={currentPage.alt || `Page ${currentPage.index + 1}`}
-                  className="h-full w-full object-contain"
-                  draggable={false}
-                />
-                {pdfLoadError ? (
-                  <div className="absolute left-3 top-3 rounded-md border border-border-default bg-surface-card/95 px-3 py-2 text-xs font-semibold text-text-muted shadow-soft">
-                    PDF.js unavailable; using fallback page image.
-                  </div>
-                ) : null}
-                {currentTextPage?.spans?.length ? (
-                <div className="absolute inset-0" aria-label="PDF text layer">
-                  {currentTextPage.spans.flatMap((span) =>
-                    (span.tokens || []).map((token) => {
-                      const normalized = normalizeLookupText(token.normalized || token.text);
-                      const bbox = token.bbox || span.bbox;
-                      const highlighted = normalized ? isStudyToken(normalized) : false;
-                      const style = bbox && currentPage.width && currentPage.height
-                        ? {
-                            left: `${(bbox.x / currentPage.width) * 100}%`,
-                            top: `${(bbox.y / currentPage.height) * 100}%`,
-                            width: `${(bbox.width / currentPage.width) * 100}%`,
-                            height: `${(bbox.height / currentPage.height) * 100}%`,
-                          }
-                        : undefined;
-                      return (
-                        <button
-                          key={token.id}
-                          type="button"
-                          data-study-highlight={highlighted ? "true" : "false"}
-                          aria-label={token.text}
-                          onClick={() => {
-                            if (!sourceId) return;
-                            handleWordClick(token.text, span.text, normalized || token.text, {
-                              sourceType: "pdf",
-                              sourceId,
-                            });
-                          }}
-                          className={`absolute overflow-hidden rounded-sm text-transparent outline-none transition-colors focus:ring-2 focus:ring-action-primary-bg/40 ${
-                            highlighted
-                              ? "bg-status-warning-fg/30 hover:bg-status-warning-fg/45"
-                              : "bg-transparent hover:bg-action-primary-bg/15"
-                          }`}
-                          style={style}
-                        >
-                          {token.text}
-                        </button>
-                      );
-                    }),
-                  )}
+              <button
+                type="button"
+                aria-label="Previous page gutter"
+                disabled={
+                  !canUsePageGutters || pageIndex <= 0 || pageCount <= 0
+                }
+                onPointerDown={handleGutterPointerDown}
+                onPointerUp={(event) => handleGutterPointerUp(event, -1)}
+                onPointerCancel={() => {
+                  pageGutterPointerRef.current = null;
+                }}
+                className="absolute inset-y-0 left-0 z-10 w-[18%] cursor-pointer bg-transparent outline-none transition-colors hover:bg-surface-card/30 focus:bg-surface-card/30 disabled:pointer-events-none disabled:cursor-default disabled:hover:bg-transparent"
+              />
+              <button
+                type="button"
+                aria-label="Next page gutter"
+                disabled={
+                  !canUsePageGutters ||
+                  pageIndex >= pageCount - 1 ||
+                  pageCount <= 0
+                }
+                onPointerDown={handleGutterPointerDown}
+                onPointerUp={(event) => handleGutterPointerUp(event, 1)}
+                onPointerCancel={() => {
+                  pageGutterPointerRef.current = null;
+                }}
+                className="absolute inset-y-0 right-0 z-10 w-[18%] cursor-pointer bg-transparent outline-none transition-colors hover:bg-surface-card/30 focus:bg-surface-card/30 disabled:pointer-events-none disabled:cursor-default disabled:hover:bg-transparent"
+              />
+              {loading ? (
+                <div
+                  className="inline-flex items-center gap-2 text-sm text-text-muted"
+                  role="status"
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading PDF...
                 </div>
-                ) : null}
-              </div>
-            )
-          ) : (
-            <div className="rounded-lg border border-border-default bg-surface-card p-4 text-sm text-text-muted shadow-soft">
-              No PDF pages are available.
-            </div>
-          )}
-          {ocrStatus === "ready" ||
-          ocrStatus === "no_text" ||
-          ocrStatus === "scanning" ||
-          ocrStatus === "unavailable" ||
-          ocrStatus === "failed" ? (
-            <div className="pointer-events-none absolute right-3 top-3 z-20 rounded-full border border-border-default bg-surface-card/95 px-3 py-1 text-xs font-semibold text-text-muted shadow-soft backdrop-blur-xl sm:right-5 sm:top-5">
-              {ocrStatus === "ready"
-                ? "OCR ready"
-                : ocrStatus === "no_text"
-                  ? "No OCR text"
-                  : ocrStatus === "scanning"
-                    ? "OCR scanning"
-                    : ocrStatus === "unavailable"
-                      ? "OCR unavailable"
-                      : "OCR failed"}
-            </div>
-          ) : null}
+              ) : error ? (
+                <div className="rounded-lg border border-border-default bg-surface-card p-4 text-sm text-text-muted shadow-soft">
+                  {error}
+                </div>
+              ) : currentPage ? (
+                shouldWaitForFitZoom ? (
+                  <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading PDF document...
+                  </div>
+                ) : pdfDocument ? (
+                  <div
+                    data-pdf-page-frame="true"
+                    className="relative mx-auto my-auto min-w-fit"
+                  >
+                    <PdfJsPage
+                      pdfDocument={pdfDocument}
+                      pageNumber={clampPageIndex(pageIndex, pageCount) + 1}
+                      scale={zoom}
+                      studyWords={PDF_JS_STUDY_HIGHLIGHTS}
+                      onTextSelection={(selection) => {
+                        setTextSelection(selection);
+                        setHighlightSelection(null);
+                        setSelectionError(null);
+                      }}
+                      savedHighlights={savedHighlights}
+                      activeSelection={
+                        textSelection?.pageIndex ===
+                        clampPageIndex(pageIndex, pageCount)
+                          ? textSelection
+                          : null
+                      }
+                      onSavedHighlightClick={(selection) => {
+                        setTextSelection(null);
+                        setHighlightSelection(selection);
+                        setSelectionError(null);
+                        window.getSelection()?.removeAllRanges();
+                      }}
+                      onRenderError={(renderError) => {
+                        setPdfLoadError(
+                          renderError instanceof Error
+                            ? renderError.message
+                            : "PDF page render failed.",
+                        );
+                      }}
+                    />
+                    {renderSelectionMenu()}
+                    {ocrResult?.status === "ready" &&
+                    ocrResult.regions?.length ? (
+                      <div
+                        className="absolute inset-0"
+                        aria-label="PDF OCR text layer"
+                      >
+                        {ocrResult.regions.map((region) => {
+                          const bbox = region.bbox;
+                          const style =
+                            bbox &&
+                            ocrResult.image_width &&
+                            ocrResult.image_height
+                              ? {
+                                  left: `${(bbox.x / ocrResult.image_width) * 100}%`,
+                                  top: `${(bbox.y / ocrResult.image_height) * 100}%`,
+                                  width: `${(bbox.width / ocrResult.image_width) * 100}%`,
+                                  height: `${(bbox.height / ocrResult.image_height) * 100}%`,
+                                }
+                              : undefined;
+                          return (
+                            <button
+                              key={region.id}
+                              type="button"
+                              aria-label={region.text}
+                              onClick={() => {
+                                if (!sourceId) return;
+                                handleWordClick(
+                                  region.text,
+                                  region.text,
+                                  region.text,
+                                  {
+                                    sourceType: "pdf",
+                                    sourceId,
+                                  },
+                                );
+                              }}
+                              className="absolute overflow-hidden rounded-sm bg-action-primary-bg/20 text-transparent outline-none transition-colors hover:bg-action-primary-bg/35 focus:ring-2 focus:ring-action-primary-bg/40"
+                              style={style}
+                            >
+                              {region.text}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : shouldWaitForPdfDocument ? (
+                  <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading PDF document...
+                  </div>
+                ) : (
+                  <div
+                    className="relative w-full max-w-[min(100%,56rem)] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-card"
+                    style={{ aspectRatio }}
+                  >
+                    <img
+                      src={imageUrl}
+                      alt={currentPage.alt || `Page ${currentPage.index + 1}`}
+                      className="h-full w-full object-contain"
+                      draggable={false}
+                    />
+                    {pdfLoadError ? (
+                      <div className="absolute left-3 top-3 rounded-md border border-border-default bg-surface-card/95 px-3 py-2 text-xs font-semibold text-text-muted shadow-soft">
+                        PDF.js unavailable; using fallback page image.
+                      </div>
+                    ) : null}
+                    {currentTextPage?.spans?.length ? (
+                      <div
+                        className="absolute inset-0"
+                        aria-label="PDF text layer"
+                      >
+                        {currentTextPage.spans.flatMap((span) =>
+                          (span.tokens || []).map((token) => {
+                            const normalized = normalizeLookupText(
+                              token.normalized || token.text,
+                            );
+                            const bbox = token.bbox || span.bbox;
+                            const highlighted = normalized
+                              ? isStudyToken(normalized)
+                              : false;
+                            const style =
+                              bbox && currentPage.width && currentPage.height
+                                ? {
+                                    left: `${(bbox.x / currentPage.width) * 100}%`,
+                                    top: `${(bbox.y / currentPage.height) * 100}%`,
+                                    width: `${(bbox.width / currentPage.width) * 100}%`,
+                                    height: `${(bbox.height / currentPage.height) * 100}%`,
+                                  }
+                                : undefined;
+                            return (
+                              <button
+                                key={token.id}
+                                type="button"
+                                data-study-highlight={
+                                  highlighted ? "true" : "false"
+                                }
+                                aria-label={token.text}
+                                onClick={() => {
+                                  if (!sourceId) return;
+                                  handleWordClick(
+                                    token.text,
+                                    span.text,
+                                    normalized || token.text,
+                                    {
+                                      sourceType: "pdf",
+                                      sourceId,
+                                    },
+                                  );
+                                }}
+                                className={`absolute overflow-hidden rounded-sm text-transparent outline-none transition-colors focus:ring-2 focus:ring-action-primary-bg/40 ${
+                                  highlighted
+                                    ? "bg-status-warning-fg/30 hover:bg-status-warning-fg/45"
+                                    : "bg-transparent hover:bg-action-primary-bg/15"
+                                }`}
+                                style={style}
+                              >
+                                {token.text}
+                              </button>
+                            );
+                          }),
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              ) : (
+                <div className="rounded-lg border border-border-default bg-surface-card p-4 text-sm text-text-muted shadow-soft">
+                  No PDF pages are available.
+                </div>
+              )}
+              {ocrStatus === "ready" ||
+              ocrStatus === "no_text" ||
+              ocrStatus === "scanning" ||
+              ocrStatus === "unavailable" ||
+              ocrStatus === "failed" ? (
+                <div className="pointer-events-none absolute right-3 top-3 z-20 rounded-full border border-border-default bg-surface-card/95 px-3 py-1 text-xs font-semibold text-text-muted shadow-soft backdrop-blur-xl sm:right-5 sm:top-5">
+                  {ocrStatus === "ready"
+                    ? "OCR ready"
+                    : ocrStatus === "no_text"
+                      ? "No OCR text"
+                      : ocrStatus === "scanning"
+                        ? "OCR scanning"
+                        : ocrStatus === "unavailable"
+                          ? "OCR unavailable"
+                          : "OCR failed"}
+                </div>
+              ) : null}
             </>
           )}
         </section>
         {readerMode === "page" ? (
-        <nav
-          aria-label="PDF page navigation"
-          className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] z-30 flex justify-center px-3 lg:bottom-4"
-        >
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border-default bg-surface-card/95 px-1.5 py-1.5 shadow-card backdrop-blur-xl sm:gap-2 sm:px-2 sm:py-2">
-            <button
-              type="button"
-              aria-label="Previous page"
-              disabled={pageIndex <= 0 || pageCount <= 0}
-              onClick={() => void goToPage(pageIndex - 1)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11"
-            >
-              <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-            </button>
-            {showPageJump ? (
-              <label className="inline-flex items-center gap-1.5 rounded-full bg-surface-canvas px-2 py-1 text-[11px] font-semibold text-text-muted sm:gap-2 sm:px-3 sm:text-xs">
-                <span>Page</span>
-                <input
-                  aria-label="Jump to page"
-                  inputMode="numeric"
-                  autoFocus
-                  value={pageInput}
-                  disabled={pageCount <= 0}
-                  onChange={(event) => setPageInput(event.target.value)}
-                  onBlur={submitPageInput}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      submitPageInput();
-                    } else if (event.key === "Escape") {
-                      event.preventDefault();
-                      setShowPageJump(false);
-                      setPageInput(String(clampPageIndex(pageIndex, pageCount) + 1));
-                    }
-                  }}
-                  className="h-8 w-14 rounded-md border border-border-default bg-surface-card px-2 text-center text-xs font-semibold text-text-primary outline-none focus:border-action-primary-bg disabled:opacity-50 sm:h-9 sm:w-16 sm:text-sm"
-                />
-              </label>
-            ) : (
+          <nav
+            aria-label="PDF page navigation"
+            className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] z-30 flex justify-center px-3 lg:bottom-4"
+          >
+            <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border-default bg-surface-card/95 px-1.5 py-1.5 shadow-card backdrop-blur-xl sm:gap-2 sm:px-2 sm:py-2">
               <button
                 type="button"
-                aria-label="Open page jump"
-                disabled={pageCount <= 0}
-                onClick={() => setShowPageJump(true)}
-                className="min-w-20 rounded-full px-2.5 py-1.5 text-center text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-24 sm:px-3 sm:py-2 sm:text-sm"
+                aria-label="Previous page"
+                disabled={pageIndex <= 0 || pageCount <= 0}
+                onClick={() => void goToPage(pageIndex - 1)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11"
               >
-                {pageCount > 0 ? `${clampPageIndex(pageIndex, pageCount) + 1} / ${pageCount}` : "0 / 0"}
+                <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
-            )}
-            <button
-              type="button"
-              aria-label="Next page"
-              disabled={pageIndex >= pageCount - 1 || pageCount <= 0}
-              onClick={() => void goToPage(pageIndex + 1)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11"
-            >
-              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
-            </button>
-          </div>
-        </nav>
+              {showPageJump ? (
+                <label className="inline-flex items-center gap-1.5 rounded-full bg-surface-canvas px-2 py-1 text-[11px] font-semibold text-text-muted sm:gap-2 sm:px-3 sm:text-xs">
+                  <span>Page</span>
+                  <input
+                    aria-label="Jump to page"
+                    inputMode="numeric"
+                    autoFocus
+                    value={pageInput}
+                    disabled={pageCount <= 0}
+                    onChange={(event) => setPageInput(event.target.value)}
+                    onBlur={submitPageInput}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        submitPageInput();
+                      } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        setShowPageJump(false);
+                        setPageInput(
+                          String(clampPageIndex(pageIndex, pageCount) + 1),
+                        );
+                      }
+                    }}
+                    className="h-8 w-14 rounded-md border border-border-default bg-surface-card px-2 text-center text-xs font-semibold text-text-primary outline-none focus:border-action-primary-bg disabled:opacity-50 sm:h-9 sm:w-16 sm:text-sm"
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Open page jump"
+                  disabled={pageCount <= 0}
+                  onClick={() => setShowPageJump(true)}
+                  className="min-w-20 rounded-full px-2.5 py-1.5 text-center text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-24 sm:px-3 sm:py-2 sm:text-sm"
+                >
+                  {pageCount > 0
+                    ? `${clampPageIndex(pageIndex, pageCount) + 1} / ${pageCount}`
+                    : "0 / 0"}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Next page"
+                disabled={pageIndex >= pageCount - 1 || pageCount <= 0}
+                onClick={() => void goToPage(pageIndex + 1)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11"
+              >
+                <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+              </button>
+            </div>
+          </nav>
         ) : null}
       </main>
       <WordInspector

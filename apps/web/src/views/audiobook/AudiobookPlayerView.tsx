@@ -17,7 +17,7 @@ import {
   initializeRenderers,
 } from "../../components/content";
 import WordInspector from "../../components/reading/WordInspector";
-import { useWordExplainer } from "@lumoralingo/shared";
+import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useToast } from "../../components/ui/Toast";
 import {
   getAudiobook,
