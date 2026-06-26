@@ -240,6 +240,39 @@ Use `scripts/audit_dictionary_payloads.py` after every full Wiktextract rebuild
 to confirm duplicate top-level fields are gone and to identify any remaining
 large-payload words.
 
+### Source Parity Benchmark
+
+Use this after compiling structured runtime artifacts when you need randomized
+evidence that runtime lookup output still carries the semantic content present
+in the original source records.
+
+```bash
+uv run python scripts/benchmark_dictionary_source_parity.py --artifact-dir dictionary-artifacts/public-free --source all --sample-size 100 --seed 20260625 --ecdict-source-db "<path-to-ecdict-stardict.db>" --wiktextract-jsonl "<path-to-wiktextract.jsonl>" --output-json tmp/dictionary-source-parity-benchmark.json
+uv run python scripts/benchmark_dictionary_source_parity.py --artifact-dir dictionary-artifacts/public-free --source free_wiktextract_en --word humanities --wiktextract-jsonl "<path-to-wiktextract.jsonl>" --fail-on-parity
+```
+
+The parity benchmark is different from the latency benchmark:
+
+- it randomly samples words from compiled artifact entries unless `--word` is
+  provided;
+- it queries the runtime artifact for each sampled word;
+- it reads the original ECDICT SQLite or Wiktextract JSONL source for the same
+  words;
+- it compares required semantic counts such as definitions, examples, forms,
+  pronunciations, audio, translations, tags/topics, raw gloss metadata, sense
+  IDs, form/alt links, and Wiktextract relation fields including meronyms and
+  holonyms;
+- it reports policy exclusions separately, for example unselected translation
+  languages and raw Wiktextract categories;
+- `--fail-on-parity` exits non-zero when required source/runtime parity metrics
+  fail.
+
+For local/custom HTML audit artifacts that retain `materialized_html_entries`,
+pass `--html-from-artifact` to compare runtime structured entries against the
+stored source HTML semantic counts. Production lean runtime artifacts normally
+strip HTML, so HTML parity belongs in the build/audit stage before runtime
+export.
+
 ### Public Free Artifact Build
 
 Use this to build the redistributable public-service artifact root after source-specific compiler smoke tests pass:
