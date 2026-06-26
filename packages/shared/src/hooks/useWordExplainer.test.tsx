@@ -199,7 +199,7 @@ describe("useWordExplainer lookup logging", () => {
             },
             {
               source_id: "free_wiktextract_en",
-              display_name: "Free Wiktextract English",
+              display_name: "Wiktextract",
               kind: "free",
               status: "ready",
               capabilities: ["entry"],

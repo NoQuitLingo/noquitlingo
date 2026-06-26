@@ -312,7 +312,7 @@ describe("SettingsPage Storybook opener", () => {
         },
         {
           source_id: "free_wiktextract_en",
-          display_name: "Free Wiktextract English",
+          display_name: "Wiktextract",
           kind: "free",
           format: "wiktextract",
           capabilities: ["entry"],

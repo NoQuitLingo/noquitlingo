@@ -751,7 +751,7 @@ def _compile_selected_sources(
                 jsonl_path=args.wiktextract_jsonl,
                 output_root=args.output_root,
                 source_id="free_wiktextract_en",
-                display_name="Wiktextract English",
+                display_name="Wiktextract",
                 translation_lang_codes=args.translation_lang_code or ("cmn", "zh", "yue"),
             ).compile(
                 limit_records=args.wiktextract_limit_records,

@@ -14,7 +14,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--jsonl", type=Path, required=True)
     parser.add_argument("--output-root", type=Path, default=Path("dictionary-artifacts"))
     parser.add_argument("--source-id", default="free_wiktextract_en")
-    parser.add_argument("--display-name", default="Wiktextract English")
+    parser.add_argument("--display-name", default="Wiktextract")
     parser.add_argument("--lang-code", default="en")
     parser.add_argument(
         "--translation-lang-code",

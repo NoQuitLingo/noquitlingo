@@ -20,6 +20,21 @@ const baseProps = {
   currentSentenceContext: "She remained tenacious during practice.",
 };
 
+const dictionarySourceIds = [
+  "free_ecdict",
+  "free_wiktextract_en",
+  "local_ldoce",
+  "local_collins",
+];
+
+const makeDictionarySources = () =>
+  dictionarySourceIds.map((sourceId) => ({
+    sourceId,
+    displayName: sourceId,
+    found: true,
+    entries: [{ headword: "history", senses: [{ definition: "the past" }] }],
+  }));
+
 describe("WordInspector behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -60,5 +75,84 @@ describe("WordInspector behavior", () => {
         scope: "current_book",
       });
     });
+  });
+
+  it("keeps usage and history tabs visible when many dictionary sources are active", () => {
+    const { container } = render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{ found: true, sources: makeDictionarySources() }}
+      />,
+    );
+
+    const dictionaryTabScroller = container.querySelector(
+      ".reading-dictionary-tab-scrollbar",
+    );
+    expect(dictionaryTabScroller).not.toBeNull();
+    expect(dictionaryTabScroller).toHaveClass("overflow-x-auto");
+    expect(screen.getByRole("button", { name: /free_ecdict/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /local_collins/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /usages/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /history/i })).toBeTruthy();
+  });
+
+  it("renders Wiktextract source display labels from dictionary metadata", () => {
+    render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{
+          found: true,
+          sources: [
+            {
+              sourceId: "free_wiktextract_en",
+              displayName: "Wiktextract",
+              found: true,
+              entries: [{ headword: "history", senses: [{ definition: "the past" }] }],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /^Wiktextract$/i })).toBeTruthy();
+  });
+
+  it("rotates dictionary tabs from the selected source for quick next-source clicks", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{ found: true, sources: makeDictionarySources() }}
+      />,
+    );
+    const dictionaryTabScroller = container.querySelector(
+      ".reading-dictionary-tab-scrollbar",
+    );
+    const tabLabels = () =>
+      Array.from(dictionaryTabScroller?.querySelectorAll("button") || []).map(
+        (button) => button.textContent?.trim(),
+      );
+
+    expect(tabLabels()).toEqual(dictionarySourceIds);
+
+    await user.click(
+      screen.getByRole("button", { name: /free_wiktextract_en/i }),
+    );
+
+    expect(tabLabels()).toEqual([
+      "free_wiktextract_en",
+      "local_ldoce",
+      "local_collins",
+      "free_ecdict",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: /local_ldoce/i }));
+
+    expect(tabLabels()).toEqual([
+      "local_ldoce",
+      "local_collins",
+      "free_ecdict",
+      "free_wiktextract_en",
+    ]);
   });
 });

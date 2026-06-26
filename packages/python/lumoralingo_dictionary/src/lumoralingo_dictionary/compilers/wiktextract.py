@@ -89,7 +89,7 @@ class WiktextractCompiler:
         jsonl_path: str | Path,
         output_root: str | Path,
         source_id: str = "free_wiktextract_en",
-        display_name: str = "Wiktextract English",
+        display_name: str = "Wiktextract",
         lang_code: str = "en",
         translation_lang_codes: Iterable[str] = ("cmn", "zh", "yue"),
         compiler_version: str = "wiktextract.v3",

@@ -160,6 +160,20 @@ def test_wiktextract_records_to_entry_aggregates_pos_and_filters_translations():
     assert entry.senses[0].examples[0].metadata["bold_text_offsets"] == [[0, 3]]
 
 
+def test_wiktextract_compiler_default_display_name_is_short(tmp_path: Path):
+    jsonl = tmp_path / "wiktextract.jsonl"
+    output_root = tmp_path / "artifacts"
+    _write_wiktextract_jsonl(jsonl)
+
+    result = WiktextractCompiler(
+        jsonl_path=jsonl,
+        output_root=output_root,
+    ).compile(limit_entries=1)
+
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["display_name"] == "Wiktextract"
+
+
 @pytest.mark.asyncio
 async def test_wiktextract_coverage_counts_deduped_materialized_values(tmp_path: Path):
     jsonl = tmp_path / "wiktextract.jsonl"
