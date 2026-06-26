@@ -129,8 +129,8 @@ artifact and reports:
 Treat this as a payload-policy review tool, not a runtime hot-path dependency.
 For the current full public artifact baseline generated with
 `compiler_version=wiktextract.v3`, `free_ecdict` has max payload 27,970 bytes
-and no entries over 64 KB. `free_wiktextract_en` has max payload 126,744 bytes,
-47 entries over 64 KB, and no entries over the reviewed 256 KB hard threshold
+and no entries over 64 KB. `free_wiktextract_en` has max payload 137,415 bytes,
+52 entries over 64 KB, and no entries over the reviewed 256 KB hard threshold
 used in the audit command above. The previous pre-v2 Wiktextract baseline had
 max payload 226,663 bytes and 247 entries over 64 KB, so rebuilds must keep the
 v3 compact payload policy active.
@@ -313,20 +313,22 @@ fails if coverage/completeness or benchmark corpus diversity did not pass. It is
 intended to catch manual file changes or packaging mistakes after the build
 script has already completed.
 
-Current full v2 release-candidate evidence:
+Current full v3 release-candidate evidence:
 
-- build report: `tmp/public-free-v2-release-report.json`
-- validation report: `tmp/public-free-v2-release-validation.json`
-- artifact benchmark report: `tmp/public-free-v2-release-benchmark.json`
-- release audit report: `tmp/public-free-v2-release-audit.json`
-- payload audit report: `tmp/public-free-v2-payload-audit.json`
-- HTTP benchmark report: `tmp/dictionary-service-api-public-free-v2-full.json`
+- build report: `tmp/public-free-v3-release-report.json`
+- validation report: `tmp/public-free-v3-release-validation.json`
+- artifact benchmark report: `tmp/public-free-v3-release-benchmark.json`
+- release audit report: `tmp/public-free-v3-release-audit.json`
+- payload audit report: `tmp/public-free-v3-payload-audit.json`
+- source parity reports: `tmp/source-parity-wiktextract-v3-targeted.json` and
+  `tmp/source-parity-wiktextract-v3-random200.json`
 
-The v2 release-candidate build reused `free_ecdict` and rebuilt
-`free_wiktextract_en` to `compiler_version=wiktextract.v2`. It produced
-3,402,564 ECDICT entries and 1,371,067 Wiktextract entries; validation coverage,
-validation completeness, benchmark corpus diversity, and independent release
-audit all passed.
+The v3 release-candidate build reused `free_ecdict` and rebuilt
+`free_wiktextract_en` to `compiler_version=wiktextract.v3`. It produced
+3,402,564 ECDICT entries and 1,373,057 Wiktextract entries; validation coverage,
+validation completeness, benchmark corpus diversity, independent release audit,
+targeted source parity, and random 200-word Wiktextract source parity all
+passed.
 
 Run a preflight before a long full build when validating source paths, free disk, and existing reusable artifacts:
 
