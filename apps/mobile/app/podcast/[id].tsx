@@ -95,7 +95,6 @@ export default function PodcastDetailScreen() {
     "success" | "error" | "info"
   >("success");
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
-  const playlistCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { ids: favoriteIds } = useFavoriteEpisodeIds(podcastQueryOptions);
   const favoriteIdSet = useMemo(
     () => new Set(Array.isArray(favoriteIds) ? favoriteIds : []),
@@ -200,10 +199,6 @@ export default function PodcastDetailScreen() {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      if (playlistCloseTimer.current) {
-        clearTimeout(playlistCloseTimer.current);
-        playlistCloseTimer.current = null;
-      }
     };
   }, []);
 
@@ -321,10 +316,6 @@ export default function PodcastDetailScreen() {
   };
 
   const handleAddToPlaylist = async (episodeId: number) => {
-    if (playlistCloseTimer.current) {
-      clearTimeout(playlistCloseTimer.current);
-      playlistCloseTimer.current = null;
-    }
     setPlaylistTargetEpisodeId(episodeId);
     setPlaylistFeedback(null);
     setPlaylistFeedbackTone("success");
@@ -333,23 +324,8 @@ export default function PodcastDetailScreen() {
   };
 
   const handleClosePlaylistModal = () => {
-    if (playlistCloseTimer.current) {
-      clearTimeout(playlistCloseTimer.current);
-      playlistCloseTimer.current = null;
-    }
     setPlaylistFeedback(null);
     setPlaylistModalOpen(false);
-  };
-
-  const schedulePlaylistModalClose = () => {
-    if (playlistCloseTimer.current) {
-      clearTimeout(playlistCloseTimer.current);
-    }
-    playlistCloseTimer.current = setTimeout(() => {
-      setPlaylistFeedback(null);
-      setPlaylistModalOpen(false);
-      playlistCloseTimer.current = null;
-    }, 650);
   };
 
   const handleSelectPlaylist = async (playlistId: string) => {
@@ -378,7 +354,6 @@ export default function PodcastDetailScreen() {
       setPlaylists(await getPlaylists());
       setPlaylistFeedbackTone("success");
       setPlaylistFeedback(`Added to ${playlist.name}`);
-      schedulePlaylistModalClose();
     } catch (e) {
       console.error(e);
       setPlaylistFeedbackTone("error");
@@ -397,7 +372,6 @@ export default function PodcastDetailScreen() {
       setPlaylists(await getPlaylists());
       setPlaylistFeedbackTone("success");
       setPlaylistFeedback(`Added to ${playlist.name}`);
-      schedulePlaylistModalClose();
     } catch (e) {
       console.error(e);
       setPlaylistFeedbackTone("error");
