@@ -41,10 +41,16 @@ import {
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../styles/tokens";
 
-type ActiveTab = "LDOCE" | "Collins" | "USAGES" | "HISTORY";
+type ActiveTab = string;
 
 const EMPTY_DICTIONARY_ENTRIES: any[] = [];
 const SECONDARY_LOOKUP_DELAY_MS = 450;
+
+interface DictionaryDisplayTab {
+  key: string;
+  label: string;
+  entries: any[];
+}
 
 interface DictionaryModalProps {
   visible: boolean;
@@ -443,16 +449,14 @@ const DictionaryLoadingState = memo(function DictionaryLoadingState({
 
 export const DictionaryTabBar = memo(function DictionaryTabBar({
   selectedWord,
-  ldoceFound,
-  collinsFound,
+  dictionaryTabs,
   effectiveTab,
   usagesCount,
   historyCount,
   onTabChange,
 }: {
   selectedWord: string | null;
-  ldoceFound: boolean;
-  collinsFound: boolean;
+  dictionaryTabs: DictionaryDisplayTab[];
   effectiveTab: ActiveTab;
   usagesCount: number;
   historyCount: number;
@@ -465,54 +469,33 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
       className="flex-row border-b border-border mx-4"
       style={nativeWindFallbacks.borderBottomDefault}
     >
-      {ldoceFound && (
+      {dictionaryTabs.map((tab) => (
         <TouchableOpacity
-          onPress={() => onTabChange("LDOCE")}
+          key={tab.key}
+          onPress={() => onTabChange(tab.key)}
           className={`flex-1 py-3 ${
-            effectiveTab === "LDOCE"
+            effectiveTab === tab.key
               ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
               : ""
           }`}
           style={
-            effectiveTab === "LDOCE"
+            effectiveTab === tab.key
               ? nativeWindFallbacks.primaryBottomBorder
               : nativeWindFallbacks.borderBottomTransparent
           }
         >
           <Text
+            numberOfLines={1}
             className={`text-center text-xs font-bold uppercase tracking-wider ${
-              effectiveTab === "LDOCE" ? "text-action-primary-bg" : "text-text-muted"
-            }`}
-          >
-            LDOCE
-          </Text>
-        </TouchableOpacity>
-      )}
-      {collinsFound && (
-        <TouchableOpacity
-          onPress={() => onTabChange("Collins")}
-          className={`flex-1 py-3 ${
-            effectiveTab === "Collins"
-              ? "border-b-2 border-status-warning-fg bg-status-warning-fg/5"
-              : ""
-          }`}
-          style={
-            effectiveTab === "Collins"
-              ? nativeWindFallbacks.warningBottomBorder
-              : nativeWindFallbacks.borderBottomTransparent
-          }
-        >
-          <Text
-            className={`text-center text-xs font-bold uppercase tracking-wider ${
-              effectiveTab === "Collins"
-                ? "text-status-warning-fg"
+              effectiveTab === tab.key
+                ? "text-action-primary-bg"
                 : "text-text-muted"
             }`}
           >
-            Collins
+            {tab.label}
           </Text>
         </TouchableOpacity>
-      )}
+      ))}
       <TouchableOpacity
         onPress={() => onTabChange("USAGES")}
         className={`flex-1 py-3 ${
@@ -562,12 +545,9 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 export const DictionaryBodySection = memo(function DictionaryBodySection({
   hasInspectorData,
   inspectorFound,
-  ldoceFound,
-  collinsFound,
   effectiveTab,
   selectedWord,
-  ldoceEntries,
-  collinsEntries,
+  dictionaryTabs,
   history,
   groupedUsages,
   isHistoryLoading,
@@ -576,12 +556,9 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
 }: {
   hasInspectorData: boolean;
   inspectorFound?: boolean;
-  ldoceFound: boolean;
-  collinsFound: boolean;
   effectiveTab: ActiveTab;
   selectedWord: string | null;
-  ldoceEntries: any[];
-  collinsEntries: any[];
+  dictionaryTabs: DictionaryDisplayTab[];
   history: VocabularyContextItem[];
   groupedUsages: VocabularyUsageGroup[];
   isHistoryLoading: boolean;
@@ -594,19 +571,15 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
     <>
       {inspectorFound && (
         <View className="mx-4 mt-4">
-          {effectiveTab === "LDOCE" && ldoceFound && (
-            <DictionaryResults
-              word={selectedWord || ""}
-              source="LDOCE"
-              entries={ldoceEntries}
-            />
-          )}
-          {effectiveTab === "Collins" && collinsFound && (
-            <DictionaryResults
-              word={selectedWord || ""}
-              source="Collins"
-              entries={collinsEntries}
-            />
+          {dictionaryTabs.map((tab) =>
+            effectiveTab === tab.key ? (
+              <DictionaryResults
+                key={tab.key}
+                word={selectedWord || ""}
+                source={tab.label}
+                entries={tab.entries}
+              />
+            ) : null,
           )}
         </View>
       )}
@@ -765,13 +738,43 @@ export function DictionaryModal({
     resetScrollPosition();
   }, [resetToken, visible]);
 
-  const defaultTab = useMemo<ActiveTab>(() => {
-    if (inspectorData?.ldoce?.found) return "LDOCE";
-    if (inspectorData?.collins?.found) return "Collins";
-    return "LDOCE";
+  const dictionaryTabs = useMemo<DictionaryDisplayTab[]>(() => {
+    const explicitSources = (inspectorData?.sources || [])
+      .filter((source: any) => source?.found)
+      .map((source: any, index: number) => ({
+        key: `source:${source.sourceId || source.displayName || index}`,
+        label: source.displayName || source.sourceId || `Source ${index + 1}`,
+        entries: source.entries || (source.entry ? [source.entry] : []),
+      }))
+      .filter((source: DictionaryDisplayTab) => source.entries.length > 0);
+
+    if (explicitSources.length > 0) {
+      return explicitSources;
+    }
+
+    const fallbackSources: DictionaryDisplayTab[] = [];
+    if (inspectorData?.ldoce?.found) {
+      fallbackSources.push({
+        key: "source:ldoce",
+        label: "LDOCE",
+        entries: inspectorData?.ldoce?.entries || EMPTY_DICTIONARY_ENTRIES,
+      });
+    }
+    if (inspectorData?.collins?.found && inspectorData?.collins?.entry) {
+      fallbackSources.push({
+        key: "source:collins",
+        label: "Collins",
+        entries: [inspectorData.collins.entry],
+      });
+    }
+    return fallbackSources;
   }, [inspectorData]);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("LDOCE");
+  const defaultTab = useMemo<ActiveTab>(() => {
+    return dictionaryTabs[0]?.key || "source:dictionary";
+  }, [dictionaryTabs]);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>("source:dictionary");
 
   useEffect(() => {
     if (visible) {
@@ -827,23 +830,11 @@ export function DictionaryModal({
     [usages],
   );
 
-  const ldoceEntries = useMemo(
-    () => inspectorData?.ldoce?.entries || EMPTY_DICTIONARY_ENTRIES,
-    [inspectorData?.ldoce?.entries],
-  );
-
-  const collinsEntries = useMemo(() => {
-    if (!inspectorData?.collins?.entry) return EMPTY_DICTIONARY_ENTRIES;
-    return [inspectorData.collins.entry];
-  }, [inspectorData?.collins?.entry]);
-
   const effectiveTab = useMemo(() => {
     if (activeTab === "USAGES" || activeTab === "HISTORY") return activeTab;
-    if (activeTab === "LDOCE" && inspectorData?.ldoce?.found) return "LDOCE";
-    if (activeTab === "Collins" && inspectorData?.collins?.found)
-      return "Collins";
+    if (dictionaryTabs.some((tab) => tab.key === activeTab)) return activeTab;
     return defaultTab;
-  }, [activeTab, inspectorData, defaultTab]);
+  }, [activeTab, dictionaryTabs, defaultTab]);
 
   useEffect(() => {
     if (!visible || !selectedWord || effectiveTab !== "USAGES") {
@@ -899,8 +890,6 @@ export function DictionaryModal({
   ]);
 
   const hasInspectorData = Boolean(inspectorData);
-  const ldoceFound = Boolean(inspectorData?.ldoce?.found);
-  const collinsFound = Boolean(inspectorData?.collins?.found);
 
   return (
     <Modal
@@ -957,8 +946,7 @@ export function DictionaryModal({
 
             <DictionaryTabBar
               selectedWord={selectedWord}
-              ldoceFound={ldoceFound}
-              collinsFound={collinsFound}
+              dictionaryTabs={dictionaryTabs}
               effectiveTab={effectiveTab}
               usagesCount={usages.length}
               historyCount={history.length}
@@ -968,12 +956,9 @@ export function DictionaryModal({
             <DictionaryBodySection
               hasInspectorData={hasInspectorData}
               inspectorFound={inspectorData?.found}
-              ldoceFound={ldoceFound}
-              collinsFound={collinsFound}
               effectiveTab={effectiveTab}
               selectedWord={selectedWord}
-              ldoceEntries={ldoceEntries}
-              collinsEntries={collinsEntries}
+              dictionaryTabs={dictionaryTabs}
               history={history}
               groupedUsages={groupedUsages}
               isHistoryLoading={isHistoryLoading}

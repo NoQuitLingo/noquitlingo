@@ -85,7 +85,7 @@ async def lookup_word(params: Dict[str, Any], websocket=None) -> Dict[str, Any]:
     """
     Look up a word in the dictionary.
 
-    Uses the MDX dictionary manager to find definitions.
+    Uses registered structured dictionary sources to find definitions.
     Returns a text summary suitable for voice output.
     """
     word = params.get("word", "").strip()
@@ -94,23 +94,36 @@ async def lookup_word(params: Dict[str, Any], websocket=None) -> Dict[str, Any]:
         return {"error": "No word provided"}
 
     try:
-        collins, ldoce = await asyncio.gather(
-            dictionary_query_service.lookup_collins(word),
-            dictionary_query_service.lookup_ldoce(word),
-        )
-
-        logger.info(
-            "Dictionary lookup summary for '%s': collins=%s ldoce=%s",
-            word,
-            _result_found(collins),
-            _result_found(ldoce),
-        )
-
         definitions = []
-        for source, result in (("Collins", collins), ("LDOCE", ldoce)):
-            text = _extract_plain_text_definition(result)
-            if text:
-                definitions.append({"source": source, "definition": text})
+        lookup_sources = _get_lookup_sources_method()
+        if lookup_sources is not None:
+            results = await lookup_sources(word)
+            logger.info(
+                "Dictionary lookup summary for '%s': sources=%s",
+                word,
+                {
+                    getattr(result, "source_id", "dictionary"): _result_found(result)
+                    for result in results
+                },
+            )
+            for result in results:
+                text = _extract_plain_text_definition(result)
+                if text:
+                    definitions.append(
+                        {
+                            "source": getattr(result, "source_id", "dictionary"),
+                            "definition": text,
+                        }
+                    )
+        else:
+            collins, ldoce = await asyncio.gather(
+                dictionary_query_service.lookup_collins(word),
+                dictionary_query_service.lookup_ldoce(word),
+            )
+            for source, result in (("Collins", collins), ("LDOCE", ldoce)):
+                text = _extract_plain_text_definition(result)
+                if text:
+                    definitions.append({"source": source, "definition": text})
 
         if not definitions:
             return {
@@ -170,11 +183,22 @@ def _extract_plain_text_definition(result: Any) -> str:
 
     entry = getattr(result, "entry", None)
     if entry and getattr(entry, "senses", None):
-        text = "; ".join(
-            sense.definition
-            for sense in entry.senses
-            if getattr(sense, "definition", "")
-        )
+        collected = []
+        for sense in entry.senses:
+            definition = getattr(sense, "definition", "")
+            if not definition:
+                definitions = getattr(sense, "definitions", []) or []
+                definition = next(
+                    (
+                        getattr(item, "text", "")
+                        for item in definitions
+                        if getattr(item, "text", "")
+                    ),
+                    "",
+                )
+            if definition:
+                collected.append(definition)
+        text = "; ".join(collected)
         return text[:500] + "..." if len(text) > 500 else text
 
     entries = getattr(result, "entries", None) or []
@@ -185,6 +209,13 @@ def _extract_plain_text_definition(result: Any) -> str:
                 collected.append(sense.definition)
     text = "; ".join(collected)
     return text[:500] + "..." if len(text) > 500 else text
+
+
+def _get_lookup_sources_method():
+    try:
+        return object.__getattribute__(dictionary_query_service, "lookup_sources")
+    except AttributeError:
+        return None
 
 
 def _result_found(result: Any) -> bool:

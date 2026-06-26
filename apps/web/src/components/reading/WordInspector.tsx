@@ -23,18 +23,21 @@ import {
   shouldStartWordInspectorBackgroundFetch,
 } from "./wordInspectorBackgroundFetch";
 
-type ActiveTab = "LDOCE" | "Collins" | "USAGES" | "HISTORY";
+type ActiveTab = string;
 
 interface DictionarySourcePayload {
   found?: boolean;
   entries?: unknown[];
   entry?: unknown;
+  sourceId?: string;
+  displayName?: string;
 }
 
 interface InspectorData {
   found?: boolean;
   ldoce?: DictionarySourcePayload;
   collins?: DictionarySourcePayload;
+  sources?: DictionarySourcePayload[];
 }
 
 interface HistoryItem {
@@ -141,12 +144,44 @@ const WordInspector = ({
   const backgroundFetchKeyRef = useRef<string | null>(null);
   const usageFetchKeyRef = useRef<string | null>(null);
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
+  const dictionaryTabs = useMemo(() => {
+    const explicitSources = (typedInspectorData?.sources || [])
+      .filter((source) => source?.found)
+      .map((source, index) => ({
+        key: `source:${source.sourceId || source.displayName || index}`,
+        label: source.displayName || source.sourceId || `Source ${index + 1}`,
+        entries: (source.entries ||
+          (source.entry ? [source.entry] : [])) as never[],
+      }))
+      .filter((source) => source.entries.length > 0);
+
+    if (explicitSources.length > 0) {
+      return explicitSources;
+    }
+
+    const fallbackSources = [];
+    if (typedInspectorData?.ldoce?.found) {
+      fallbackSources.push({
+        key: "source:ldoce",
+        label: "Longman",
+        entries: (typedInspectorData.ldoce.entries || []) as never[],
+      });
+    }
+    if (typedInspectorData?.collins?.found) {
+      fallbackSources.push({
+        key: "source:collins",
+        label: "Collins",
+        entries: typedInspectorData.collins.entry
+          ? ([typedInspectorData.collins.entry] as never[])
+          : ([] as never[]),
+      });
+    }
+    return fallbackSources;
+  }, [typedInspectorData]);
   // Derive default tab from inspectorData (memoized to avoid recalculation)
   const defaultTab = useMemo(() => {
-    if (typedInspectorData?.ldoce?.found) return "LDOCE";
-    if (typedInspectorData?.collins?.found) return "Collins";
-    return "LDOCE";
-  }, [typedInspectorData]);
+    return dictionaryTabs[0]?.key || "source:dictionary";
+  }, [dictionaryTabs]);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(
     defaultTab as ActiveTab,
@@ -227,12 +262,9 @@ const WordInspector = ({
   const effectiveTab = useMemo(() => {
     if (activeTab === "HISTORY") return "HISTORY";
     if (activeTab === "USAGES") return "USAGES";
-    if (activeTab === "LDOCE" && typedInspectorData?.ldoce?.found)
-      return "LDOCE";
-    if (activeTab === "Collins" && typedInspectorData?.collins?.found)
-      return "Collins";
+    if (dictionaryTabs.some((tab) => tab.key === activeTab)) return activeTab;
     return defaultTab;
-  }, [activeTab, typedInspectorData, defaultTab]);
+  }, [activeTab, dictionaryTabs, defaultTab]);
 
   useEffect(() => {
     backgroundFetchKeyRef.current = null;
@@ -496,30 +528,19 @@ const WordInspector = ({
               <div className="flex flex-col h-full">
                 {/* Dictionary Tabs */}
                 <div className="flex px-4 pt-2 gap-2 shrink-0 z-10 sticky top-0 bg-surface-canvas/95 backdrop-blur-xl">
-                  {typedInspectorData?.ldoce?.found && (
+                  {dictionaryTabs.map((tab) => (
                     <button
-                      onClick={() => setActiveTab("LDOCE")}
+                      key={tab.key}
+                      onClick={() => setActiveTab(tab.key)}
                       className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
-                        effectiveTab === "LDOCE"
+                        effectiveTab === tab.key
                           ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
                           : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
                       }`}
                     >
-                      Longman
+                      <span className="block truncate px-1">{tab.label}</span>
                     </button>
-                  )}
-                  {typedInspectorData?.collins?.found && (
-                    <button
-                      onClick={() => setActiveTab("Collins")}
-                      className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
-                        effectiveTab === "Collins"
-                          ? "text-action-secondary-bg border-action-secondary-bg bg-action-secondary-bg/5"
-                          : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
-                      }`}
-                    >
-                      Collins
-                    </button>
-                  )}
+                  ))}
                   <button
                     onClick={() => setActiveTab("USAGES")}
                     className={`flex-1 py-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
@@ -735,28 +756,16 @@ const WordInspector = ({
                     </div>
                   )}
 
-                  {effectiveTab === "LDOCE" &&
-                    typedInspectorData?.ldoce?.found && (
+                  {dictionaryTabs.map((tab) =>
+                    effectiveTab === tab.key ? (
                       <DictionaryResults
+                        key={tab.key}
                         word={selectedWord}
-                        source="LDOCE"
-                        entries={
-                          (typedInspectorData?.ldoce?.entries || []) as never[]
-                        }
+                        source={tab.label}
+                        entries={tab.entries}
                       />
-                    )}
-                  {effectiveTab === "Collins" &&
-                    typedInspectorData?.collins?.found && (
-                      <DictionaryResults
-                        word={selectedWord}
-                        source="Collins"
-                        entries={
-                          typedInspectorData?.collins?.entry
-                            ? ([typedInspectorData?.collins?.entry] as never[])
-                            : ([] as never[])
-                        }
-                      />
-                    )}
+                    ) : null,
+                  )}
                 </div>
               </div>
             ) : typedInspectorData?.found === false ? (

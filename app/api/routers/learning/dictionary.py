@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response, HTTPException, Depends
+from fastapi import APIRouter, Response, HTTPException, Depends, Query
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 import os
@@ -13,6 +13,7 @@ from lumoralingo_dictionary.artifacts import (
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
+    DictionaryMultiLookupResponse,
     DictionarySourceDetail,
     DictionarySourceListResponse,
     is_valid_source_id,
@@ -204,6 +205,23 @@ async def list_dictionary_sources() -> DictionarySourceListResponse:
 
 
 @router.get(
+    "/api/dictionary/sources/lookup/{word}",
+    response_model=DictionaryMultiLookupResponse,
+)
+async def lookup_dictionary_sources(
+    word: str,
+    source_id: list[str] | None = Query(default=None),
+) -> DictionaryMultiLookupResponse:
+    source_ids = _validate_optional_source_ids_or_422(source_id)
+    results = await dictionary_query_service.lookup_sources(word, source_ids)
+    return DictionaryMultiLookupResponse(
+        word=word,
+        found=any(result.found for result in results),
+        results=results,
+    )
+
+
+@router.get(
     "/api/dictionary/sources/{source_id}",
     response_model=DictionarySourceDetail,
 )
@@ -349,6 +367,17 @@ async def get_dictionary_word(
 def _validate_source_id_or_422(source_id: str) -> None:
     if not is_valid_source_id(source_id):
         raise HTTPException(status_code=422, detail="Invalid dictionary source_id")
+
+
+def _validate_optional_source_ids_or_422(
+    source_ids: list[str] | None,
+) -> list[str] | None:
+    if source_ids is None:
+        return None
+    cleaned = [source_id.strip() for source_id in source_ids if source_id.strip()]
+    for source_id in cleaned:
+        _validate_source_id_or_422(source_id)
+    return cleaned or None
 
 
 def _ensure_local_html_source(source: DictionarySourceDetail) -> None:

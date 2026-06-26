@@ -398,9 +398,12 @@ class DictionarySourceRegistry:
             return self._manifest_paths_from_registry(registry_path)
 
         paths = [path for path in root.glob("*/manifest.json") if path.is_file()]
+        for child_registry_path in root.glob("*/registry.json"):
+            if child_registry_path.is_file():
+                paths.extend(self._manifest_paths_from_registry(child_registry_path))
         if (root / "manifest.json").is_file():
             paths.append(root / "manifest.json")
-        return sorted(paths)
+        return sorted(dict.fromkeys(paths))
 
     def _manifest_paths_from_registry(self, registry_path: Path) -> list[Path]:
         data = json.loads(registry_path.read_text(encoding="utf-8"))

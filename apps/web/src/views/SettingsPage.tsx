@@ -8,7 +8,13 @@ import {
   Monitor,
   FolderOpen,
   FileUp,
+  BookOpen,
+  RefreshCw,
 } from "lucide-react";
+import {
+  dictionaryApi,
+  type DictionarySourceSummary,
+} from "@lumoralingo/api";
 import { useGlobalState } from "../context/GlobalContext";
 import {
   createWordbook,
@@ -160,6 +166,7 @@ interface WebSettings {
   realtimeCaptionProvider?: string;
   realtimeCaptionWsUrl?: string;
   transcriptionRemoteUrl?: string;
+  enabledDictionarySourceIds?: string[];
   desktopContentDownloadDir?: string;
 }
 
@@ -390,6 +397,11 @@ const SettingsPage = () => {
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookDeleteTarget, setWordbookDeleteTarget] =
     useState<WordbookSummary | null>(null);
+  const [dictionarySources, setDictionarySources] = useState<
+    DictionarySourceSummary[]
+  >([]);
+  const [dictionaryBusy, setDictionaryBusy] = useState(false);
+  const [dictionaryMessage, setDictionaryMessage] = useState("");
   const {
     state: { settings },
     actions: { updateSetting },
@@ -419,6 +431,16 @@ const SettingsPage = () => {
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
   const activeWordbookCount = activeWordbooks.length;
   const activeWordbookNames = activeWordbooks.map((book) => book.name);
+  const readyDictionarySources = dictionarySources.filter(
+    (source) =>
+      source.status === "ready" && source.capabilities.includes("entry"),
+  );
+  const configuredDictionarySourceIds =
+    settings.enabledDictionarySourceIds || [];
+  const effectiveDictionarySourceIds =
+    configuredDictionarySourceIds.length > 0
+      ? configuredDictionarySourceIds
+      : readyDictionarySources.map((source) => source.source_id);
   const contentRootDir = settings.desktopContentDownloadDir?.trim() || "";
   const effectiveContentRoot =
     contentRootDir || desktopDownloadsPath || "system Downloads folder";
@@ -443,6 +465,40 @@ const SettingsPage = () => {
     const response = await getWordbooks();
     const items = Array.isArray(response?.items) ? response.items : [];
     setWordbooks(items);
+  };
+
+  const refreshDictionarySources = async () => {
+    setDictionaryBusy(true);
+    setDictionaryMessage("");
+    try {
+      const response = await dictionaryApi.listSources();
+      const items = Array.isArray(response?.items) ? response.items : [];
+      setDictionarySources(items);
+      setDictionaryMessage(
+        items.length > 0
+          ? `Loaded ${items.length} dictionary source${items.length > 1 ? "s" : ""}.`
+          : "No dictionary sources are registered.",
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to load dictionary sources.";
+      setDictionaryMessage(message);
+    } finally {
+      setDictionaryBusy(false);
+    }
+  };
+
+  const toggleDictionarySource = (sourceId: string) => {
+    const current =
+      configuredDictionarySourceIds.length > 0
+        ? configuredDictionarySourceIds
+        : readyDictionarySources.map((source) => source.source_id);
+    const next = current.includes(sourceId)
+      ? current.filter((item) => item !== sourceId)
+      : [...current, sourceId];
+    updateSetting("enabledDictionarySourceIds", next);
   };
 
   useEffect(() => {
@@ -511,6 +567,12 @@ const SettingsPage = () => {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    void refreshDictionarySources();
+    // Source discovery is user-triggered after initial settings load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -891,6 +953,102 @@ const SettingsPage = () => {
                   {wordbookMessage ? (
                     <div className="text-xs text-action-primary-bg">
                       {wordbookMessage}
+                    </div>
+                  ) : null}
+                </div>
+              </SettingsRow>
+            </SettingsSection>
+
+            <SettingsSection title="Dictionaries" icon={BookOpen}>
+              <SettingsRow
+                title="Active Dictionaries"
+                description="Choose which registered runtime dictionary sources are queried. If nothing is customized, every ready structured source is enabled."
+                contentMode="full"
+              >
+                <div className="w-full space-y-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="rounded-lg border border-border bg-surface-raised/40 px-3 py-2 text-xs text-text-muted">
+                      <span className="text-text-primary">
+                        {effectiveDictionarySourceIds.length}
+                      </span>{" "}
+                      active source
+                      {effectiveDictionarySourceIds.length === 1 ? "" : "s"}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void refreshDictionarySources();
+                      }}
+                      disabled={dictionaryBusy}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <RefreshCw
+                        className={`h-4 w-4 ${dictionaryBusy ? "animate-spin" : ""}`}
+                      />
+                      Refresh
+                    </button>
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
+                    {dictionarySources.length === 0 ? (
+                      <div className="px-3 py-3 text-sm text-text-muted">
+                        No runtime dictionary artifacts are registered.
+                      </div>
+                    ) : (
+                      <div className="max-h-72 overflow-y-auto divide-y divide-border">
+                        {dictionarySources.map((source) => {
+                          const queryable =
+                            source.status === "ready" &&
+                            source.capabilities.includes("entry");
+                          const enabled =
+                            queryable &&
+                            effectiveDictionarySourceIds.includes(
+                              source.source_id,
+                            );
+                          return (
+                            <div
+                              key={source.source_id}
+                              className="px-3 py-2.5 flex items-center gap-3"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-sm text-text-primary">
+                                  {source.display_name}
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-text-muted">
+                                  <span>{source.source_id}</span>
+                                  <span>{source.kind}</span>
+                                  <span>{source.status}</span>
+                                  {typeof source.entry_count === "number" ? (
+                                    <span>
+                                      {source.entry_count.toLocaleString()} entries
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  toggleDictionarySource(source.source_id)
+                                }
+                                disabled={!queryable}
+                                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                                  enabled
+                                    ? "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg"
+                                    : "border-border text-text-muted hover:text-text-primary hover:bg-surface-card"
+                                } disabled:cursor-not-allowed disabled:opacity-50`}
+                              >
+                                {enabled ? "Enabled" : "Enable"}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {dictionaryMessage ? (
+                    <div className="text-xs text-action-primary-bg">
+                      {dictionaryMessage}
                     </div>
                   ) : null}
                 </div>

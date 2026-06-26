@@ -17,7 +17,26 @@ export interface InspectorData {
   word: string;
   ldoce: any;
   collins: any;
+  sources: InspectorSourceData[];
   found: boolean;
+}
+
+export interface InspectorSourceData {
+  sourceId: string;
+  displayName: string;
+  found: boolean;
+  entry?: any;
+  entries: any[];
+  raw?: any;
+}
+
+interface DictionarySourceSummary {
+  source_id: string;
+  display_name?: string;
+  kind?: string;
+  format?: string;
+  capabilities?: string[];
+  status?: string;
 }
 
 export interface LookupSourceMeta {
@@ -41,6 +60,8 @@ export interface UseWordExplainerOptions {
   deferDictionaryLookup?: boolean;
   dictionaryLookupDelayMs?: number;
   logLookups?: boolean;
+  dictionarySourceIds?: string[];
+  getDictionarySourceIds?: () => string[] | null | undefined;
 }
 
 export interface ExplainWordPayload {
@@ -127,6 +148,223 @@ const getExplanationRequestKey = (payload: ExplainWordPayload) =>
     payload.style,
   ]);
 
+const WEB_SETTINGS_STORAGE_KEY = "user_settings";
+const ZUSTAND_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
+
+const normalizeSourceIds = (sourceIds?: unknown): string[] => {
+  if (!Array.isArray(sourceIds)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of sourceIds) {
+    const sourceId = String(raw || "").trim();
+    if (!sourceId || seen.has(sourceId)) {
+      continue;
+    }
+    seen.add(sourceId);
+    result.push(sourceId);
+  }
+  return result;
+};
+
+const getPersistedDictionarySourceIds = (): string[] => {
+  if (typeof window === "undefined") {
+    return [];
+  }
+
+  try {
+    const webSettings = window.localStorage.getItem(WEB_SETTINGS_STORAGE_KEY);
+    if (webSettings) {
+      const parsed = JSON.parse(webSettings);
+      const sourceIds = normalizeSourceIds(parsed?.enabledDictionarySourceIds);
+      if (sourceIds.length > 0) {
+        return sourceIds;
+      }
+    }
+  } catch {
+    // Ignore malformed settings and let the backend choose ready sources.
+  }
+
+  try {
+    const zustandSettings = window.localStorage.getItem(
+      ZUSTAND_SETTINGS_STORAGE_KEY,
+    );
+    if (zustandSettings) {
+      const parsed = JSON.parse(zustandSettings);
+      return normalizeSourceIds(parsed?.state?.enabledDictionarySourceIds);
+    }
+  } catch {
+    // Ignore malformed settings and let the backend choose ready sources.
+  }
+
+  return [];
+};
+
+const sourceLooksLike = (source: any, pattern: RegExp) => {
+  const values = [
+    source?.source_id,
+    source?.display_name,
+    source?.format,
+    source?.compiler_version,
+    source?.parser_version,
+  ];
+  return values.some((value) => pattern.test(String(value || "").toLowerCase()));
+};
+
+const getPrimaryDefinition = (definitions: any[] | undefined) =>
+  (definitions || []).find((definition) => definition?.text)?.text || "";
+
+const getPrimaryTranslation = (sense: any) =>
+  (sense?.translations || []).find(Boolean) ||
+  (sense?.definitions || []).find((definition: any) => definition?.translation)
+    ?.translation ||
+  "";
+
+const toDisplayExamples = (examples: any[] | undefined) =>
+  (examples || []).map((example) => ({
+    text: example?.text,
+    translation: example?.translation,
+    source: example?.source,
+    grammar_pattern: example?.metadata?.grammar_pattern,
+  }));
+
+const toDisplaySenses = (entry: any) => {
+  const senses = Array.isArray(entry?.senses) ? entry.senses : [];
+  if (senses.length > 0) {
+    return senses.map((sense: any, index: number) => ({
+      index: sense?.index ?? index + 1,
+      grammar: sense?.grammar,
+      part_of_speech: sense?.part_of_speech,
+      domain: sense?.metadata?.domain,
+      definition: sense?.definition || getPrimaryDefinition(sense?.definitions),
+      definition_cn: sense?.definition_cn || getPrimaryTranslation(sense),
+      examples: toDisplayExamples(sense?.examples),
+      synonyms: (sense?.related_terms || [])
+        .filter((term: any) => term?.relation === "synonym")
+        .map((term: any) => term?.term)
+        .filter(Boolean),
+      note: sense?.metadata?.note,
+    }));
+  }
+
+  const definitions = Array.isArray(entry?.definitions) ? entry.definitions : [];
+  if (definitions.length === 0) {
+    return [];
+  }
+
+  return definitions.map((definition: any, index: number) => ({
+    index: index + 1,
+    definition: definition?.text,
+    definition_cn: definition?.translation,
+    examples: toDisplayExamples(entry?.examples),
+  }));
+};
+
+const toDisplayEntry = (entry: any) => {
+  if (!entry) {
+    return null;
+  }
+
+  const pronunciations = Array.isArray(entry?.pronunciations)
+    ? entry.pronunciations
+    : [];
+  const ukPronunciation = pronunciations.find(
+    (item: any) => String(item?.region || "").toLowerCase() === "uk",
+  );
+  const usPronunciation = pronunciations.find(
+    (item: any) => String(item?.region || "").toLowerCase() === "us",
+  );
+  const primaryPronunciation = pronunciations[0];
+  const senses = toDisplaySenses(entry);
+
+  return {
+    headword: entry.headword || entry.word,
+    part_of_speech: senses.find((sense: any) => sense.part_of_speech)
+      ?.part_of_speech,
+    pronunciation: primaryPronunciation?.value,
+    pronunciation_uk: ukPronunciation?.value,
+    pronunciation_us: usPronunciation?.value,
+    audio_uk: ukPronunciation?.audio,
+    audio_us: usPronunciation?.audio,
+    inflections: (entry.forms || []).map((form: any) => ({
+      form: form?.form,
+      label: form?.label,
+    })),
+    senses,
+    phrasal_verbs: (entry.phrases || [])
+      .filter((phrase: any) => phrase?.type === "phrasal_verb")
+      .map((phrase: any) => ({
+        phrase: phrase?.phrase,
+        definition: getPrimaryDefinition(phrase?.definitions),
+        definition_cn:
+          (phrase?.translations || []).find(Boolean) ||
+          phrase?.definitions?.find((definition: any) => definition?.translation)
+            ?.translation,
+      })),
+    collocations: (entry.collocations || []).map((phrase: any) => ({
+      pattern: phrase?.phrase,
+      examples: toDisplayExamples(phrase?.examples),
+    })),
+  };
+};
+
+const toInspectorSourceData = (
+  lookup: any,
+  sourceMeta?: any,
+): InspectorSourceData => {
+  const displayEntry = toDisplayEntry(lookup?.entry);
+  return {
+    sourceId: lookup?.source_id || sourceMeta?.source_id || "",
+    displayName:
+      sourceMeta?.display_name || lookup?.source_id || sourceMeta?.source_id || "",
+    found: Boolean(lookup?.found && displayEntry),
+    entry: displayEntry || undefined,
+    entries: displayEntry ? [displayEntry] : [],
+    raw: lookup,
+  };
+};
+
+const fetchLegacyDictionaries = async (word: string): Promise<InspectorData> => {
+  const [ldoceData, collinsData] = await Promise.all([
+    apiGet(`/api/dictionary/ldoce/${encodeURIComponent(word)}`).catch(
+      () => null,
+    ),
+    apiGet(`/api/dictionary/collins/${encodeURIComponent(word)}`).catch(
+      () => null,
+    ),
+  ]);
+
+  const sources: InspectorSourceData[] = [];
+  if (ldoceData) {
+    sources.push({
+      sourceId: "ldoce",
+      displayName: "LDOCE",
+      found: Boolean(ldoceData?.found),
+      entries: ldoceData?.entries || [],
+      raw: ldoceData,
+    });
+  }
+  if (collinsData) {
+    sources.push({
+      sourceId: "collins",
+      displayName: "Collins",
+      found: Boolean(collinsData?.found),
+      entry: collinsData?.entry,
+      entries: collinsData?.entry ? [collinsData.entry] : [],
+      raw: collinsData,
+    });
+  }
+
+  return {
+    word,
+    ldoce: ldoceData,
+    collins: collinsData,
+    sources,
+    found: !!(ldoceData?.found || collinsData?.found),
+  };
+};
+
 /**
  * useWordExplainer - Shared hook for word/phrase explanation functionality
  */
@@ -138,6 +376,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     deferDictionaryLookup = false,
     dictionaryLookupDelayMs = 350,
     logLookups = true,
+    dictionarySourceIds,
+    getDictionarySourceIds,
   } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -202,24 +442,97 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     let cancelled = false;
     setIsInspecting(true);
 
-    const fetchBothDictionaries = async (
+    const fetchConfiguredDictionaries = async (
       word: string,
     ): Promise<InspectorData> => {
-      const [ldoceData, collinsData] = await Promise.all([
-        apiGet(`/api/dictionary/ldoce/${encodeURIComponent(word)}`).catch(
-          () => null,
-        ),
-        apiGet(`/api/dictionary/collins/${encodeURIComponent(word)}`).catch(
-          () => null,
-        ),
-      ]);
+      try {
+        const sourcesResponse = await apiGet("/api/dictionary/sources");
+        const sourceItems: DictionarySourceSummary[] = Array.isArray(
+          sourcesResponse?.items,
+        )
+          ? sourcesResponse.items
+          : [];
+        if (sourceItems.length === 0) {
+          throw new Error("No dictionary sources returned");
+        }
 
-      return {
-        word,
-        ldoce: ldoceData,
-        collins: collinsData,
-        found: !!(ldoceData?.found || collinsData?.found),
-      };
+        const selectedSourceIds =
+          normalizeSourceIds(dictionarySourceIds).length > 0
+            ? normalizeSourceIds(dictionarySourceIds)
+            : normalizeSourceIds(getDictionarySourceIds?.()).length > 0
+              ? normalizeSourceIds(getDictionarySourceIds?.())
+              : getPersistedDictionarySourceIds();
+        const readyEntrySourceIds = sourceItems
+          .filter(
+            (source) =>
+              source?.status === "ready" &&
+              Array.isArray(source?.capabilities) &&
+              source.capabilities.includes("entry"),
+          )
+          .map((source) => source.source_id);
+        const sourceIds =
+          selectedSourceIds.length > 0
+            ? selectedSourceIds.filter((sourceId: string) =>
+                readyEntrySourceIds.includes(sourceId),
+              )
+            : readyEntrySourceIds;
+        const query =
+          sourceIds.length > 0
+            ? `?${sourceIds
+                .map((sourceId) => `source_id=${encodeURIComponent(sourceId)}`)
+                .join("&")}`
+            : "";
+        const lookupResponse = await apiGet(
+          `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,
+        );
+        const lookupResults = Array.isArray(lookupResponse?.results)
+          ? lookupResponse.results
+          : [];
+        const sourceMetaById = new Map(
+          sourceItems.map((source) => [source.source_id, source]),
+        );
+        const sourceResults = lookupResults.map((lookup: any) =>
+          toInspectorSourceData(lookup, sourceMetaById.get(lookup?.source_id)),
+        );
+
+        const ldoceSource = sourceResults.find((source: InspectorSourceData) =>
+          sourceLooksLike(sourceMetaById.get(source.sourceId) || source, /ldoce|longman/),
+        );
+        const collinsSource = sourceResults.find((source: InspectorSourceData) =>
+          sourceLooksLike(
+            sourceMetaById.get(source.sourceId) || source,
+            /collins|cobuild/,
+          ),
+        );
+        const ldoceData = ldoceSource
+          ? {
+              word,
+              found: ldoceSource.found,
+              entries: ldoceSource.entries,
+            }
+          : null;
+        const collinsData = collinsSource
+          ? {
+              word,
+              found: collinsSource.found,
+              entry: collinsSource.entry,
+            }
+          : null;
+
+        return {
+          word,
+          ldoce: ldoceData,
+          collins: collinsData,
+          sources: sourceResults,
+          found: sourceResults.some((source: InspectorSourceData) => source.found),
+        };
+      } catch (error) {
+        console.warn(
+          "[useWordExplainer] Source registry lookup failed; falling back to legacy endpoints.",
+          error,
+        );
+        return fetchLegacyDictionaries(word);
+      }
     };
 
     const fetchData = async () => {
@@ -237,7 +550,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           : Promise.resolve(null);
 
         // 1. Try initial lookup (either keyWord or full phrase)
-        let combinedData = await fetchBothDictionaries(lookupWord);
+        let combinedData = await fetchConfiguredDictionaries(lookupWord);
         if (!cancelled) {
           setInspectorData(combinedData);
         }
@@ -386,7 +699,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
           if (candidates.length > 0) {
             const fallbackWord = candidates[0];
-            const fallbackData = await fetchBothDictionaries(fallbackWord);
+            const fallbackData = await fetchConfiguredDictionaries(fallbackWord);
 
             if (fallbackData.found) {
               combinedData = fallbackData;
@@ -425,7 +738,13 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     // because we only want to log/fetch when lookupWord changes.
     // The context is captured at the time of lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lookupWord, lookupSource, logLookups]);
+  }, [
+    lookupWord,
+    lookupSource,
+    logLookups,
+    dictionarySourceIds,
+    getDictionarySourceIds,
+  ]);
 
   const cancelActiveExplanation = useCallback(() => {
     explanationCleanupRef.current?.();

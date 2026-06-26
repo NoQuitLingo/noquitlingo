@@ -215,12 +215,62 @@ class ContextService:
 
         return cleaned_examples[:8]
 
+    def _extract_entry_examples(self, entry) -> List[str]:
+        raw_examples: List[str] = []
+        for sense in getattr(entry, "senses", []) or []:
+            for example in getattr(sense, "examples", []) or []:
+                raw_examples.append(getattr(example, "text", "") or "")
+        for example in getattr(entry, "examples", []) or []:
+            raw_examples.append(getattr(example, "text", "") or "")
+
+        cleaned_examples = []
+        seen = set()
+        for raw in raw_examples:
+            cleaned = re.sub(r"\s+", " ", (raw or "").strip())
+            if not cleaned or len(cleaned) < 15:
+                continue
+            normalized = cleaned.lower().strip(".")
+            if normalized in seen:
+                continue
+            seen.add(normalized)
+            cleaned_examples.append(cleaned)
+        return cleaned_examples[:8]
+
     async def extract_from_dictionary(self, word: str) -> List[ContextResourceSchema]:
         """
         Extract example sentences from dictionaries and return as context resources.
         Does NOT save to database - use save_contexts() for that.
         """
         contexts = []
+
+        seen_examples = set()
+        lookup_sources = self._get_lookup_sources_method()
+        if lookup_sources is not None:
+            source_results = await lookup_sources(word)
+            for result in source_results:
+                if not getattr(result, "found", False) or not getattr(
+                    result, "entry", None
+                ):
+                    continue
+
+                examples = self._extract_entry_examples(result.entry)
+                for example in examples:
+                    normalized = example.lower().strip(".")
+                    if normalized in seen_examples:
+                        continue
+                    seen_examples.add(normalized)
+                    contexts.append(
+                        ContextResourceSchema(
+                            id=0,
+                            word=word,
+                            sense_label=None,
+                            context_type=ContextType.DICTIONARY_EXAMPLE,
+                            text_content=example,
+                            source=getattr(result, "source_id", "dictionary"),
+                            audio_url=None,
+                        )
+                    )
+            return contexts
 
         collins = await dictionary_query_service.lookup_collins(word)
         ldoce = await dictionary_query_service.lookup_ldoce(word)
@@ -229,8 +279,6 @@ class ContextService:
             ("Collins", collins),
             ("LDOCE", ldoce),
         ]
-
-        seen_examples = set()
 
         for dict_name, parsed_result in results:
             if not getattr(parsed_result, "found", False):
@@ -256,6 +304,12 @@ class ContextService:
                 contexts.append(ctx)
 
         return contexts
+
+    def _get_lookup_sources_method(self):
+        try:
+            return object.__getattribute__(dictionary_query_service, "lookup_sources")
+        except AttributeError:
+            return None
 
     async def save_contexts(
         self, contexts: List[ContextResourceSchema], db: AsyncSession

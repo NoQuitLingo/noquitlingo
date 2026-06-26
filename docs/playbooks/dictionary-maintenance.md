@@ -201,11 +201,13 @@ Wiktextract coverage compares normalized, deduplicated values that the compiler
 After a full/audit artifact passes coverage, completeness, and benchmark gates,
 export a production/runtime artifact that removes raw HTML, coverage metadata,
 and `metadata.html_semantic_supplement` while keeping structured entries,
-lookup indexes, and referenced resources:
+lookup indexes, and referenced resources. Write exports to a temporary staging
+root, then promote the lean runtime sources into `dictionary-artifacts`; the
+registered artifact root should not permanently keep a separate full/audit copy.
 
 ```bash
-uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir dictionary-artifacts --source local_collins --output-root dictionary-artifacts-runtime --resource-policy referenced --report-json tmp/local-collins-runtime-export.json
-uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir dictionary-artifacts --source all --output-root dictionary-artifacts-runtime --resource-policy referenced --report-json tmp/dictionary-runtime-export-report.json
+uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir tmp/dictionary-build-audit --source local_collins --output-root tmp/dictionary-runtime-export --resource-policy referenced --report-json tmp/local-collins-runtime-export.json
+uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir tmp/dictionary-build-audit --source all --output-root tmp/dictionary-runtime-export --resource-policy referenced --report-json tmp/dictionary-runtime-export-report.json
 ```
 
 Resource policies:
@@ -328,12 +330,19 @@ runtime schema:
 - `entries(word, word_lower, definition)`
 - `resources(path, content)`
 
-For Collins/LDOCE dictionaries, compile these legacy HTML DBs into structured
-artifact entries instead of serving or parsing them directly on the hot path:
+For Collins/LDOCE dictionaries, compile these legacy HTML DBs into temporary
+structured audit artifacts, validate coverage/completeness, then export lean
+runtime artifacts into `dictionary-artifacts`. Do not register the full audit
+artifacts directly as the runtime root:
 
 ```bash
-uv run python scripts/compile_legacy_sqlite_structured_artifact.py --source-db "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.db" --output-root dictionary-artifacts --source-id local_collins --parser collins --display-name "Local Collins"
-uv run python scripts/compile_legacy_sqlite_structured_artifact.py --source-db "resources\dictionaries\LDOCE6++ En-Cn V2-19 V2.db" --output-root dictionary-artifacts --source-id local_ldoce --parser ldoce --display-name "Local LDOCE"
+uv run python scripts/compile_legacy_sqlite_structured_artifact.py --source-db "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.db" --output-root tmp/legacy-sqlite-build-audit --source-id local_collins --parser collins --display-name "Local Collins" --report-json tmp/local-collins-structured-compile.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/legacy-sqlite-build-audit --source local_collins --fail-on-coverage --fail-on-completeness --output-json tmp/local-collins-structured-validation.json
+uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir tmp/legacy-sqlite-build-audit --source local_collins --output-root dictionary-artifacts --resource-policy referenced --report-json tmp/local-collins-runtime-export.json
+
+uv run python scripts/compile_legacy_sqlite_structured_artifact.py --source-db "resources\dictionaries\LDOCE6++ En-Cn V2-19 V2.db" --output-root tmp/legacy-sqlite-build-audit --source-id local_ldoce --parser ldoce --display-name "Local LDOCE" --report-json tmp/local-ldoce-structured-compile.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/legacy-sqlite-build-audit --source local_ldoce --fail-on-coverage --fail-on-completeness --output-json tmp/local-ldoce-structured-validation.json
+uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir tmp/legacy-sqlite-build-audit --source local_ldoce --output-root dictionary-artifacts --resource-policy referenced --report-json tmp/local-ldoce-runtime-export.json
 ```
 
 For a smoke run without copying large resources:
@@ -346,20 +355,24 @@ uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/legac
 
 The structured compiler parses each legacy HTML row offline with the
 source-specific parser, stores compact `materialized_entries.payload_json`, and
-optionally keeps `html/resources` for local completeness validation. It creates
-unlimited parser instances so common words are not truncated during compilation.
-Runtime compatibility endpoints adapt those artifact entries back to the old
-Collins/LDOCE response schemas through `ArtifactDictionaryQueryService`.
+optionally keeps `html/resources` for local completeness validation. Runtime
+export strips raw HTML, coverage rows, and semantic supplements while retaining
+the structured `entry` payloads, lookup indexes, and referenced assets needed by
+the product runtime. It creates unlimited parser instances so common words are
+not truncated during compilation. Runtime compatibility endpoints adapt those
+artifact entries back to the old Collins/LDOCE response schemas through
+`ArtifactDictionaryQueryService`.
 
 Use the generic HTML compiler only when a source has no structured parser yet:
 
 ```bash
-uv run python scripts/compile_legacy_sqlite_html_artifact.py --source-db "resources\dictionaries\Some Local Dictionary.db" --output-root dictionary-artifacts --source-id local_some_dictionary_html --display-name "Some Local Dictionary HTML"
+uv run python scripts/compile_legacy_sqlite_html_artifact.py --source-db "resources\dictionaries\Some Local Dictionary.db" --output-root tmp/local-html-artifacts --source-id local_some_dictionary_html --display-name "Some Local Dictionary HTML"
 ```
 
 The generic legacy SQLite HTML compiler emits `html` capability only and
 preserves decoded HTML in `materialized_html_entries`. It is a local/custom
-bridge, not the default Collins/LDOCE runtime path.
+bridge for parser development and local experiments, not the default
+Collins/LDOCE runtime path and not a production runtime artifact.
 
 ### Local MDX/MDD HTML Compiler
 
@@ -386,7 +399,7 @@ MDD files.
 Compile a local MDX/MDD dictionary into an HTML-capable local artifact:
 
 ```bash
-uv run --extra dictionary python scripts/compile_mdx_html_artifact.py --mdx "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx" --output-root dictionary-artifacts --source-id local_collins_html --display-name "Local Collins HTML"
+uv run --extra dictionary python scripts/compile_mdx_html_artifact.py --mdx "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx" --output-root tmp/mdx-html-artifacts --source-id local_collins_html --display-name "Local Collins HTML"
 ```
 
 Compile one source from a generated import plan:

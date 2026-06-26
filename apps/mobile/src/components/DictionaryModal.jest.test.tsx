@@ -52,12 +52,9 @@ describe("DictionaryBodySection fallback states", () => {
       <DictionaryBodySection
         hasInspectorData={true}
         inspectorFound={false}
-        ldoceFound={false}
-        collinsFound={false}
         effectiveTab="LDOCE"
         selectedWord="proved to be"
-        ldoceEntries={[]}
-        collinsEntries={[]}
+        dictionaryTabs={[]}
         history={[]}
         groupedUsages={[]}
         isHistoryLoading={false}

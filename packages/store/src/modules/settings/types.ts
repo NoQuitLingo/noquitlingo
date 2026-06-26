@@ -21,6 +21,7 @@ export interface SettingsState {
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
   realtimeCaptionProvider: string;
+  enabledDictionarySourceIds: string[];
   // Most recently active review workspace mode, used to restore the hub's
   // active mode on entry. Null until a mode has been opened.
   lastReviewMode: "sentence" | "reading" | "podcast" | null;
@@ -46,6 +47,7 @@ export interface SettingsState {
   setBackendOverrideEnabled: (enabled: boolean) => void;
   setBackendBaseUrl: (url: string) => void;
   setRealtimeCaptionProvider: (provider: string) => void;
+  setEnabledDictionarySourceIds: (sourceIds: string[]) => void;
   setLastReviewMode: (
     mode: "sentence" | "reading" | "podcast" | null,
   ) => void;

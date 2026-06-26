@@ -8,6 +8,45 @@ interface Props {
   isLoading?: boolean;
 }
 
+const getDefinitionText = (sense: any) => {
+  if (typeof sense?.definition === "string") return sense.definition;
+  if (typeof sense?.definition?.en === "string") return sense.definition.en;
+  if (Array.isArray(sense?.definitions)) {
+    return sense.definitions.find((item: any) => item?.text)?.text || "";
+  }
+  return "";
+};
+
+const getDisplaySources = (inspectorData: any) => {
+  const explicitSources = Array.isArray(inspectorData?.sources)
+    ? inspectorData.sources
+        .filter((source: any) => source?.found)
+        .map((source: any, index: number) => ({
+          key: source.sourceId || source.displayName || `source-${index}`,
+          label: source.displayName || source.sourceId || `Source ${index + 1}`,
+          entries: source.entries || (source.entry ? [source.entry] : []),
+        }))
+    : [];
+  if (explicitSources.length > 0) return explicitSources;
+
+  const fallbackSources = [];
+  if (inspectorData?.ldoce?.found) {
+    fallbackSources.push({
+      key: "ldoce",
+      label: "Longman Dictionary",
+      entries: inspectorData.ldoce.entries || [],
+    });
+  }
+  if (inspectorData?.collins?.found) {
+    fallbackSources.push({
+      key: "collins",
+      label: "Collins COBUILD",
+      entries: inspectorData.collins.entry ? [inspectorData.collins.entry] : [],
+    });
+  }
+  return fallbackSources;
+};
+
 export function DictionaryResultView({
   inspectorData,
   contextExplanation,
@@ -28,7 +67,7 @@ export function DictionaryResultView({
     return (
       <View className="flex-1 justify-center items-center p-8 opacity-50">
         <Text className="text-text-muted text-center">
-          Enter a word to see definitions from Longman and Collins dictionaries.
+          Enter a word to see definitions from active dictionaries.
         </Text>
       </View>
     );
@@ -48,27 +87,30 @@ export function DictionaryResultView({
             {inspectorData.word}
           </Text>
 
-          {/* LDOCE */}
-          {inspectorData.ldoce?.found && (
-            <View className="mb-8">
+          {getDisplaySources(inspectorData).map((source) => (
+            <View key={source.key} className="mb-8">
               <View className="flex-row items-center mb-4">
                 <View className="h-4 w-1 bg-action-info-bg mr-2 rounded-full" />
                 <Text className="text-action-info-bg font-bold text-xs uppercase tracking-wider font-mono">
-                  Longman Dictionary
+                  {source.label}
                 </Text>
               </View>
-              {inspectorData.ldoce.senses
-                ?.slice(0, 5)
-                .map((sense: any, i: number) => (
+              {source.entries.flatMap((entry: any, entryIndex: number) =>
+                (entry?.senses || []).slice(0, 5).map((sense: any, i: number) => (
                   <View
-                    key={i}
-                    className="mb-6 pl-3 border-l border-border-subtle"
+                    key={`${entryIndex}-${i}`}
+                    className="mb-4 pl-3 border-l border-border-subtle"
                     style={nativeWindFallbacks.borderLeftSubtle}
                   >
-                    <Text className="text-text-primary text-lg font-serif leading-7 mb-2">
-                      {sense.definition?.en}
+                    {sense.part_of_speech && (
+                      <Text className="text-action-info-bg text-xs font-mono mb-1">
+                        {sense.part_of_speech}
+                      </Text>
+                    )}
+                    <Text className="text-text-primary text-base font-serif leading-6">
+                      {getDefinitionText(sense)}
                     </Text>
-                    {sense.examples?.map((ex: any, j: number) => (
+                    {sense.examples?.slice(0, 2).map((ex: any, j: number) => (
                       <Text
                         key={j}
                         className="text-text-secondary italic text-sm mt-1 leading-5"
@@ -77,39 +119,10 @@ export function DictionaryResultView({
                       </Text>
                     ))}
                   </View>
-                ))}
+                )),
+              )}
             </View>
-          )}
-
-          {/* Collins */}
-          {inspectorData.collins?.found && (
-            <View className="mb-6">
-              <View className="flex-row items-center mb-4">
-                <View className="h-4 w-1 bg-status-warning-fg mr-2 rounded-full" />
-                <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
-                  Collins COBUILD
-                </Text>
-              </View>
-              {inspectorData.collins.entry?.senses
-                ?.slice(0, 5)
-                .map((sense: any, i: number) => (
-                  <View
-                    key={i}
-                    className="mb-4 pl-3 border-l border-border-subtle"
-                    style={nativeWindFallbacks.borderLeftSubtle}
-                  >
-                    {sense.part_of_speech && (
-                      <Text className="text-status-warning-fg text-xs font-mono mb-1">
-                        {sense.part_of_speech}
-                      </Text>
-                    )}
-                    <Text className="text-text-primary text-base font-serif leading-6">
-                      {sense.definition}
-                    </Text>
-                  </View>
-                ))}
-            </View>
-          )}
+          ))}
         </View>
       )}
 

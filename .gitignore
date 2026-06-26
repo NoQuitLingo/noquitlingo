@@ -24,7 +24,6 @@ logs/
 deploy/logs/
 tmp/
 dictionary-artifacts/
-dictionary-artifacts-runtime/
 
 node_modules/
 package-lock.json

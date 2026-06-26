@@ -28,6 +28,7 @@ export const useSettingsStore = create<SettingsState>()(
       backendOverrideEnabled: false,
       backendBaseUrl: "",
       realtimeCaptionProvider: "",
+      enabledDictionarySourceIds: [],
       lastReviewMode: null,
       setTheme: (theme) => set({ theme }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
@@ -67,6 +68,8 @@ export const useSettingsStore = create<SettingsState>()(
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
       setRealtimeCaptionProvider: (realtimeCaptionProvider) =>
         set({ realtimeCaptionProvider }),
+      setEnabledDictionarySourceIds: (enabledDictionarySourceIds) =>
+        set({ enabledDictionarySourceIds }),
       setLastReviewMode: (lastReviewMode) => set({ lastReviewMode }),
     }),
     {

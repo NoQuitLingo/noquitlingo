@@ -9,10 +9,9 @@ Use this playbook when working on dictionary architecture, runtime wiring, or de
 
 ## Scope
 
-This project supports multiple MDX dictionaries and two structured dictionary APIs:
-
-- Collins COBUILD
-- Longman LDOCE6++
+This project supports multiple structured dictionary sources compiled into
+runtime artifacts. Collins COBUILD and Longman LDOCE6++ are compatibility
+source profiles, not hard-coded runtime owners.
 
 ## Source Of Truth
 
@@ -31,9 +30,9 @@ This project supports multiple MDX dictionaries and two structured dictionary AP
 
 ### Structured queries
 
-- Source-specific parsed lookups must go through `app/services/dictionary/query_service.py`.
-- Use `dictionary_query_service.lookup_collins` and `dictionary_query_service.lookup_ldoce`.
-- Local mode maps those compatibility lookups to artifact source ids configured by `DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID`.
+- Source-driven parsed lookups must go through `app/services/dictionary/query_service.py`.
+- The primary runtime path is `dictionary_query_service.lookup_source(source_id, word)` or `lookup_sources(word, source_ids)`.
+- `lookup_collins` and `lookup_ldoce` are compatibility adapters only. Do not make new product code depend on those names.
 - Do not reintroduce the old HTML parsing hot path or HTML aggregation lookup path.
 
 ### Compiled source registry
@@ -47,11 +46,11 @@ This project supports multiple MDX dictionaries and two structured dictionary AP
 - The standalone dictionary-service source lookup endpoint uses `DictionarySourceRegistry.lookup_response_json_bytes` for artifact-backed entry lookups, so public-service hot-path responses reuse precomputed `payload_json` bytes instead of parsing and rebuilding the `entry` model per request.
 - Local/custom HTML-capable artifacts store raw local HTML in `materialized_html_entries` and are read through `DictionaryArtifactReader.lookup_html`; this is a local capability, not the public free-service API contract.
 - Public/free sources expose structured `entry` capability only. HTML capability is local/custom compatibility and must not become the public service contract.
-- Full/audit artifacts may retain `html`, `coverage_json`, and
-  `metadata.html_semantic_supplement` for parser validation and regression
-  debugging. Production/runtime artifacts should be exported as lean artifacts:
-  keep `entry`, lookup indexes, and needed `assets`; remove raw HTML, coverage
-  metadata, and semantic supplements after validation has passed.
+- Parser validation may write temporary full/audit artifacts under `tmp/` or a
+  clearly named build-audit directory. The registered `DICTIONARY_ARTIFACTS_DIR`
+  should contain lean runtime artifacts only: keep `entry`, lookup indexes, and
+  needed `assets`; remove raw HTML, coverage metadata, and semantic supplements
+  after validation has passed.
 
 ### Compatibility route
 
@@ -95,6 +94,7 @@ The deployable service lives under `apps/services/dictionary-service/`.
 - `GET /api/dictionary/collins/{word}`
 - `GET /api/dictionary/ldoce/{word}`
 - `GET /api/dictionary/sources`
+- `GET /api/dictionary/sources/lookup/{word}` with optional repeated `source_id` query parameters
 - `GET /api/dictionary/sources/{source_id}`
 - `GET /api/dictionary/sources/{source_id}/lookup/{word}`
 - `GET /api/dictionary/sources/{source_id}/html/{word}` for local/custom sources with `html` capability only
@@ -112,7 +112,7 @@ Supported options:
 - optional runtime profile via `DICTIONARY_SERVICE_PROFILE=default|public-free`
 - optional in-process rate limiting via `DICTIONARY_RATE_LIMIT_ENABLED=true`
 - optional per-source artifact concurrency limits via `DICTIONARY_SOURCE_CONCURRENCY_LIMIT` and `DICTIONARY_SOURCE_CONCURRENCY_LIMITS`
-- optional compatibility source ids via `DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID`
+- optional compatibility source ids via `DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID`; leave empty unless legacy compatibility endpoints must return a named source
 - optional startup hot-word cache warmup via `DICTIONARY_WARMUP_WORDS`
 - optional local import API via `DICTIONARY_LOCAL_IMPORT_ENABLED=true`
 
@@ -131,13 +131,16 @@ free-service deployments. When enabled for local/self-hosted use,
 `DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS` is the scan allowlist; explicit request
 roots must stay under one of those configured roots. Import jobs run in-process,
 write per-job `plan.json` and `compile-report.json` under
-`DICTIONARY_LOCAL_IMPORT_WORK_DIR`, merge successful sources into
-`registry.json`, and reload the artifact source registry after completion.
-Each job also writes `job.json` under its work directory, so completed job
-status can be listed after a service restart. Jobs that were still `queued`,
-`running`, or `cancelling` when the process stopped are recovered as `failed`
-with an interrupted error. Job cancellation is best effort: queued jobs are
-cancelled immediately, while running jobs stop at the next compiler progress
+`DICTIONARY_LOCAL_IMPORT_WORK_DIR`, write import artifacts under
+`DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT`, and persist `job.json`. The default output
+root is temporary staging. Do not point local import output at the registered
+`DICTIONARY_ARTIFACTS_DIR` unless the import path uses a source-specific parser
+and runtime export that produces lean structured `entry` artifacts. Generic
+MDX/HTML imports are parser-development inputs, not production query artifacts.
+Completed job status can be listed after a service restart. Jobs that were still
+`queued`, `running`, or `cancelling` when the process stopped are recovered as
+`failed` with an interrupted error. Job cancellation is best effort: queued jobs
+are cancelled immediately, while running jobs stop at the next compiler progress
 checkpoint. Retrying a terminal job creates a new job with `retry_of_job_id`
 pointing at the original request. Multi-process import workers are still a
 later-phase production feature.
@@ -151,9 +154,8 @@ Default backend-local development contract:
 - `DICTIONARY_QUERY_MODE=remote`
 - `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011`
 - `DICTIONARY_SERVICE_MANAGED=true`
-- `DICTIONARY_ARTIFACTS_DIR=dictionary-artifacts` for compiled source-registry artifacts
-- `DICTIONARY_COLLINS_SOURCE_ID=local_collins`
-- `DICTIONARY_LDOCE_SOURCE_ID=local_ldoce`
+- `DICTIONARY_ARTIFACTS_DIR=dictionary-artifacts` for lean runtime source-registry artifacts
+- `DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID` empty by default; configure only for legacy compatibility endpoints
 
 The backend auto-starts the dictionary service only for loopback targets.
 
@@ -173,8 +175,7 @@ The backend auto-starts the dictionary service only for loopback targets.
 - Public free deployments should set `DICTIONARY_SERVICE_PROFILE=public-free`,
   `DICTIONARY_ARTIFACTS_DIR` to the audited public artifact root, and
   `DICTIONARY_PUBLIC_SOURCE_IDS` to the expected comma-separated free sources.
-  In this profile `/readyz` validates source-registry readiness instead of the
-  legacy Collins/LDOCE compatibility backend. It requires every configured
+  In this profile `/readyz` validates source-registry readiness. It requires every configured
   public source to be `ready`, `kind=free`, `entry` capable, not `html` capable,
   and redistributable; it also reports `not_ready` if local import is enabled.
 - `deploy/docker-compose.dictionary-public-free.yml` is the standalone

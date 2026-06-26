@@ -10,6 +10,10 @@ from lumoralingo_dictionary.artifacts import (
     DictionarySourceRegistry,
 )
 from lumoralingo_dictionary.runtime.cache import BoundedResultCache
+from lumoralingo_dictionary.schemas.artifact import (
+    DictionaryLookupResponse,
+    DictionarySourceListResponse,
+)
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
@@ -22,19 +26,47 @@ class ArtifactDictionaryQueryService:
         self,
         *,
         registry: DictionarySourceRegistry,
-        collins_source_id: str,
-        ldoce_source_id: str,
+        collins_source_id: str | None = None,
+        ldoce_source_id: str | None = None,
         cache_max_size: int = 500,
     ):
         self._registry = registry
-        self._collins_source_id = collins_source_id
-        self._ldoce_source_id = ldoce_source_id
+        self._collins_source_id = _normalize_optional_source_id(collins_source_id)
+        self._ldoce_source_id = _normalize_optional_source_id(ldoce_source_id)
         self._cache: BoundedResultCache[tuple[str, str], CollinsWord | LDOCEWord] = (
             BoundedResultCache(max_size=cache_max_size)
         )
         self._inflight: dict[tuple[str, str], asyncio.Task] = {}
 
+    async def list_sources(self) -> DictionarySourceListResponse:
+        return await self._registry.list_sources()
+
+    async def lookup_source(
+        self,
+        source_id: str,
+        word: str,
+    ) -> DictionaryLookupResponse:
+        return await self._registry.lookup(source_id, word)
+
+    async def lookup_sources(
+        self,
+        word: str,
+        source_ids: list[str] | None = None,
+    ) -> list[DictionaryLookupResponse]:
+        selected_source_ids = source_ids or await self._default_source_ids()
+        if not selected_source_ids:
+            return []
+        return await asyncio.gather(
+            *(
+                self._lookup_source_safely(source_id, word)
+                for source_id in selected_source_ids
+            )
+        )
+
     async def lookup_collins(self, word: str) -> CollinsWord:
+        if not self._collins_source_id:
+            return CollinsWord(word=word, found=False)
+
         async def _work() -> CollinsWord:
             try:
                 response = await self._registry.lookup(self._collins_source_id, word)
@@ -50,6 +82,9 @@ class ArtifactDictionaryQueryService:
         return result
 
     async def lookup_ldoce(self, word: str) -> LDOCEWord:
+        if not self._ldoce_source_id:
+            return LDOCEWord(word=word, found=False)
+
         async def _work() -> LDOCEWord:
             try:
                 response = await self._registry.lookup(self._ldoce_source_id, word)
@@ -65,7 +100,15 @@ class ArtifactDictionaryQueryService:
         return result
 
     async def is_ready(self) -> bool:
-        for source_id in (self._collins_source_id, self._ldoce_source_id):
+        compatibility_source_ids = [
+            source_id
+            for source_id in (self._collins_source_id, self._ldoce_source_id)
+            if source_id
+        ]
+        if not compatibility_source_ids:
+            return bool(await self._default_source_ids())
+
+        for source_id in compatibility_source_ids:
             try:
                 source = await self._registry.get_source(source_id)
             except DictionarySourceNotFoundError:
@@ -73,6 +116,24 @@ class ArtifactDictionaryQueryService:
             if source.status != "ready" or "entry" not in source.capabilities:
                 return False
         return True
+
+    async def _lookup_source_safely(
+        self,
+        source_id: str,
+        word: str,
+    ) -> DictionaryLookupResponse:
+        try:
+            return await self.lookup_source(source_id, word)
+        except DictionarySourceNotFoundError:
+            return DictionaryLookupResponse(source_id=source_id, word=word, found=False)
+
+    async def _default_source_ids(self) -> list[str]:
+        sources = await self._registry.list_sources()
+        return [
+            source.source_id
+            for source in sources.items
+            if source.status == "ready" and "entry" in source.capabilities
+        ]
 
     async def _get_or_create(self, source: str, word: str, factory):
         key = (source, word.strip().lower())
@@ -116,3 +177,8 @@ class ArtifactDictionaryQueryService:
             (perf_counter() - started_at) * 1000,
         )
         return result
+
+
+def _normalize_optional_source_id(value: str | None) -> str | None:
+    normalized = (value or "").strip()
+    return normalized or None

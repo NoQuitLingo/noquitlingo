@@ -1,7 +1,7 @@
 """
 ContentFeeder Service - Provides content for the Voice Learning Interface.
 
-Uses the Collins Dictionary to pull real example sentences.
+Uses structured dictionary artifacts to pull real example sentences.
 """
 
 from typing import Optional, List
@@ -17,6 +17,73 @@ from app.models.content.word_example_schemas import (
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+async def _lookup_first_dictionary_entry(word: str):
+    lookup_sources = _get_lookup_sources_method()
+    if lookup_sources is not None:
+        try:
+            results = await lookup_sources(word)
+            for result in results:
+                if getattr(result, "found", False) and getattr(result, "entry", None):
+                    return getattr(result, "source_id", "dictionary"), result.entry
+            return None, None
+        except Exception:
+            logger.exception("source-driven dictionary lookup failed; falling back")
+
+    parsed = await dictionary_query_service.lookup_collins(word)
+    if getattr(parsed, "found", False) and getattr(parsed, "entry", None):
+        return "collins", parsed.entry
+    return None, None
+
+
+def _get_lookup_sources_method():
+    try:
+        return object.__getattribute__(dictionary_query_service, "lookup_sources")
+    except AttributeError:
+        return None
+
+
+def _sense_definition(sense) -> str:
+    definition = getattr(sense, "definition", None)
+    if definition:
+        return definition
+    for item in getattr(sense, "definitions", []) or []:
+        text = getattr(item, "text", None)
+        if text:
+            return text
+    return ""
+
+
+def _sense_translation(sense) -> str | None:
+    translation = getattr(sense, "definition_cn", None)
+    if translation:
+        return translation
+    translations = getattr(sense, "translations", []) or []
+    if translations:
+        return translations[0]
+    for item in getattr(sense, "definitions", []) or []:
+        item_translation = getattr(item, "translation", None)
+        if item_translation:
+            return item_translation
+    return None
+
+
+def _sense_examples(sense):
+    return [
+        *(getattr(sense, "examples", []) or []),
+        *(getattr(sense, "note_examples", []) or []),
+    ]
+
+
+def _entry_pronunciation(entry) -> str | None:
+    pronunciation = getattr(entry, "pronunciation_uk", None)
+    if pronunciation:
+        return pronunciation
+    pronunciations = getattr(entry, "pronunciations", []) or []
+    if pronunciations:
+        return getattr(pronunciations[0], "value", None)
+    return None
 
 
 class FeedContent(BaseModel):
@@ -266,13 +333,12 @@ Reply with ONLY the number, nothing else."""
                     # WSD for first word
                     if highlights:
                         target_word = highlights[0]
-                        parsed = await dictionary_query_service.lookup_collins(
-                            target_word
-                        )
-                        if parsed.found and parsed.entry:
+                        _, entry = await _lookup_first_dictionary_entry(target_word)
+                        if entry:
                             all_senses = [
-                                {"definition": sense.definition}
-                                for sense in parsed.entry.senses
+                                {"definition": _sense_definition(sense)}
+                                for sense in entry.senses
+                                if _sense_definition(sense)
                             ]
                             if all_senses:
                                 best_sense_idx = await self._disambiguate_word_sense(
@@ -320,14 +386,15 @@ Reply with ONLY the number, nothing else."""
             self._current_index += 1
 
         # Look up in dictionary
-        parsed = await dictionary_query_service.lookup_collins(word)
+        _, entry = await _lookup_first_dictionary_entry(word)
 
-        if not (parsed.found and parsed.entry):
+        if not entry:
             # Fallback: try next word
             return self._fallback_content()
 
-        for sense in parsed.entry.senses:
-            for example in sense.examples:
+        for sense in entry.senses:
+            definition = _sense_definition(sense)
+            for example in _sense_examples(sense):
                 if example.text in self._used_examples:
                     continue
 
@@ -337,9 +404,9 @@ Reply with ONLY the number, nothing else."""
                     text=example.text,
                     translation=example.translation,
                     source_word=word,
-                    definition=sense.definition[:100] + "..."
-                    if len(sense.definition) > 100
-                    else sense.definition,
+                    definition=definition[:100] + "..."
+                    if len(definition) > 100
+                    else definition,
                     source_type=f"dictionary_{source_book}"
                     if source_book
                     else "dictionary",
@@ -373,46 +440,48 @@ Reply with ONLY the number, nothing else."""
         Returns:
             WordExampleSet with all senses and examples, or None if not found.
         """
-        parsed = await dictionary_query_service.lookup_collins(word)
+        source_id, dictionary_entry = await _lookup_first_dictionary_entry(word)
 
-        if not (parsed.found and parsed.entry):
+        if not dictionary_entry:
             return None
 
         entries_by_pos: dict[str, WordEntry] = {}
         total_senses = 0
         total_examples = 0
 
-        for i, sense in enumerate(parsed.entry.senses, 1):
-            raw_examples = [*sense.examples, *sense.note_examples]
+        for i, sense in enumerate(dictionary_entry.senses, 1):
+            raw_examples = _sense_examples(sense)
             examples_list = [
                 ExampleItem(text=ex.text, translation=ex.translation, audio_url=None)
                 for ex in raw_examples
             ]
 
-            if sense.definition:
+            definition = _sense_definition(sense)
+            if definition:
                 first_grammar = None
                 for example in raw_examples:
-                    if example.grammar_pattern:
-                        first_grammar = example.grammar_pattern
+                    grammar_pattern = getattr(example, "grammar_pattern", None)
+                    if grammar_pattern:
+                        first_grammar = grammar_pattern
                         break
 
-                pos = sense.part_of_speech or "unknown"
-                entry = entries_by_pos.get(pos)
-                if entry is None:
-                    entry = WordEntry(
+                pos = getattr(sense, "part_of_speech", None) or "unknown"
+                word_entry = entries_by_pos.get(pos)
+                if word_entry is None:
+                    word_entry = WordEntry(
                         pos=pos,
-                        pronunciation=parsed.entry.pronunciation_uk,
+                        pronunciation=_entry_pronunciation(dictionary_entry),
                         audio_url=None,
                         senses=[],
                     )
-                    entries_by_pos[pos] = entry
+                    entries_by_pos[pos] = word_entry
 
-                entry.senses.append(
+                word_entry.senses.append(
                     SenseWithExamples(
                         index=i,
-                        definition=sense.definition,
-                        definition_cn=sense.definition_cn,
-                        grammar_pattern=first_grammar or sense.part_of_speech,
+                        definition=definition,
+                        definition_cn=_sense_translation(sense),
+                        grammar_pattern=first_grammar or pos,
                         examples=examples_list,
                     )
                 )
@@ -427,7 +496,7 @@ Reply with ONLY the number, nothing else."""
         return WordExampleSet(
             word=word,
             entries=entries,
-            source="collins",
+            source=source_id or "dictionary",
             total_senses=total_senses,
             total_examples=total_examples,
         )

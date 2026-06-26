@@ -254,6 +254,36 @@ async def test_dictionary_source_registry_loads_manifest_and_looks_up(tmp_path: 
 
 
 @pytest.mark.asyncio
+async def test_dictionary_source_registry_loads_child_registry_bundles(
+    tmp_path: Path,
+):
+    _write_fixture_artifact(tmp_path, source_id="free_ecdict")
+    bundle_root = tmp_path / "public-free"
+    _write_fixture_artifact(bundle_root, source_id="free_wiktextract_en")
+    (bundle_root / "registry.json").write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "source_id": "free_wiktextract_en",
+                        "manifest_path": "free_wiktextract_en/manifest.json",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    registry = DictionarySourceRegistry(tmp_path)
+    sources = await registry.list_sources()
+
+    assert [item.source_id for item in sources.items] == [
+        "free_ecdict",
+        "free_wiktextract_en",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_artifact_query_service_maps_sources_to_legacy_response_models(
     tmp_path: Path,
 ):

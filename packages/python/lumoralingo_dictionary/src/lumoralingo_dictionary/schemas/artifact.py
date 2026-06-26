@@ -96,6 +96,12 @@ class DictionaryLookupResponse(BaseModel):
     coverage: dict[str, Any] | None = None
 
 
+class DictionaryMultiLookupResponse(BaseModel):
+    word: str
+    found: bool
+    results: list[DictionaryLookupResponse] = Field(default_factory=list)
+
+
 class DictionaryHtmlLookupResponse(BaseModel):
     source_id: str
     word: str

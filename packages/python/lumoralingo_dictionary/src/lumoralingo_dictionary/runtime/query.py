@@ -5,6 +5,7 @@ import inspect
 import logging
 from time import perf_counter
 
+from lumoralingo_dictionary.adapters import collins_word_to_entry, ldoce_word_to_entry
 from lumoralingo_dictionary.contracts import DictionaryBackend
 from lumoralingo_dictionary.parsers.collins import (
     collins_parser,
@@ -13,6 +14,11 @@ from lumoralingo_dictionary.parsers.collins import (
 from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
 from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 from lumoralingo_dictionary.runtime.cache import BoundedResultCache
+from lumoralingo_dictionary.schemas.artifact import (
+    DictionaryLookupResponse,
+    DictionarySourceListResponse,
+    DictionarySourceSummary,
+)
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
@@ -35,6 +41,70 @@ class LocalDictionaryQueryService:
         )
         self._inflight: dict[tuple[str, str], asyncio.Task] = {}
         self._cache_max_size = cache_max_size
+
+    async def list_sources(self) -> DictionarySourceListResponse:
+        return DictionarySourceListResponse(
+            items=[
+                DictionarySourceSummary(
+                    source_id="collins",
+                    display_name="Collins",
+                    kind="local",
+                    format="legacy-html",
+                    capabilities=["entry"],
+                    status="ready",
+                ),
+                DictionarySourceSummary(
+                    source_id="ldoce",
+                    display_name="LDOCE",
+                    kind="local",
+                    format="legacy-html",
+                    capabilities=["entry"],
+                    status="ready",
+                ),
+            ]
+        )
+
+    async def lookup_source(
+        self,
+        source_id: str,
+        word: str,
+    ) -> DictionaryLookupResponse:
+        normalized_source_id = source_id.strip().lower()
+        if normalized_source_id == "collins":
+            parsed = await self.lookup_collins(word)
+            entry = (
+                collins_word_to_entry(parsed, source_id="collins")
+                if parsed.found
+                else None
+            )
+            return DictionaryLookupResponse(
+                source_id="collins",
+                word=word,
+                found=entry is not None,
+                entry=entry,
+            )
+        if normalized_source_id == "ldoce":
+            parsed = await self.lookup_ldoce(word)
+            entry = (
+                ldoce_word_to_entry(parsed, source_id="ldoce") if parsed.found else None
+            )
+            return DictionaryLookupResponse(
+                source_id="ldoce",
+                word=word,
+                found=entry is not None,
+                entry=entry,
+            )
+        return DictionaryLookupResponse(source_id=source_id, word=word, found=False)
+
+    async def lookup_sources(
+        self,
+        word: str,
+        source_ids: list[str] | None = None,
+    ) -> list[DictionaryLookupResponse]:
+        selected_source_ids = source_ids or ["collins", "ldoce"]
+        return await asyncio.gather(
+            *(self.lookup_source(source_id, word) for source_id in selected_source_ids)
+        )
 
     async def lookup_collins(self, word: str) -> CollinsWord:
         async def _work():

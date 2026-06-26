@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from lumoralingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
@@ -7,6 +7,7 @@ from lumoralingo_dictionary.artifacts import (
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
+    DictionaryMultiLookupResponse,
     DictionarySourceDetail,
     DictionarySourceListResponse,
     is_valid_source_id,
@@ -42,6 +43,20 @@ router = APIRouter(
 @router.get("/sources", response_model=DictionarySourceListResponse)
 async def list_dictionary_sources() -> DictionarySourceListResponse:
     return await dictionary_source_registry.list_sources()
+
+
+@router.get("/sources/lookup/{word}", response_model=DictionaryMultiLookupResponse)
+async def lookup_dictionary_sources(
+    word: str,
+    source_id: list[str] | None = Query(default=None),
+) -> DictionaryMultiLookupResponse:
+    source_ids = _validate_optional_source_ids_or_422(source_id)
+    results = await dictionary_query_service.lookup_sources(word, source_ids)
+    return DictionaryMultiLookupResponse(
+        word=word,
+        found=any(result.found for result in results),
+        results=results,
+    )
 
 
 @router.get("/sources/{source_id}", response_model=DictionarySourceDetail)
@@ -104,7 +119,7 @@ async def get_dictionary_source_asset(
     _validate_source_id_or_422(source_id)
     try:
         source = await dictionary_source_registry.get_source(source_id)
-        _ensure_local_html_source(source)
+        _ensure_local_asset_source(source)
         resource = await dictionary_source_registry.lookup_resource(
             source_id, resource_path
         )
@@ -241,6 +256,24 @@ def _validate_source_id_or_422(source_id: str) -> None:
         raise HTTPException(status_code=422, detail="Invalid dictionary source_id")
 
 
+def _validate_optional_source_ids_or_422(
+    source_ids: list[str] | None,
+) -> list[str] | None:
+    if source_ids is None:
+        return None
+    cleaned = [source_id.strip() for source_id in source_ids if source_id.strip()]
+    for source_id in cleaned:
+        _validate_source_id_or_422(source_id)
+    return cleaned or None
+
+
 def _ensure_local_html_source(source: DictionarySourceDetail) -> None:
     if source.kind not in {"local", "custom"} or "html" not in source.capabilities:
+        raise DictionarySourceCapabilityError(source.source_id)
+
+
+def _ensure_local_asset_source(source: DictionarySourceDetail) -> None:
+    if source.kind not in {"local", "custom"}:
+        raise DictionarySourceCapabilityError(source.source_id)
+    if "html" not in source.capabilities and "assets" not in source.capabilities:
         raise DictionarySourceCapabilityError(source.source_id)

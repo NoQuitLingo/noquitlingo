@@ -35,6 +35,7 @@ export interface GlobalSettings {
   realtimeCaptionProvider: string;
   realtimeCaptionWsUrl: string;
   transcriptionRemoteUrl: string;
+  enabledDictionarySourceIds: string[];
   desktopContentDownloadDir?: string;
 }
 
@@ -69,6 +70,7 @@ export const DEFAULT_SETTINGS = {
   realtimeCaptionProvider: "",
   realtimeCaptionWsUrl: "",
   transcriptionRemoteUrl: "",
+  enabledDictionarySourceIds: [] as string[],
   desktopContentDownloadDir: "",
 };
 
@@ -103,6 +105,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
                     }
                   ).readingCustomWordbookWords || []
                 : [],
+            enabledDictionarySourceIds: Array.isArray(
+              parsed.enabledDictionarySourceIds,
+            )
+              ? parsed.enabledDictionarySourceIds
+              : [],
           }
         : null;
       return saved ? { ...DEFAULT_SETTINGS, ...normalized } : DEFAULT_SETTINGS;

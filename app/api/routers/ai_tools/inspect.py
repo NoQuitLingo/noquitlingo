@@ -5,8 +5,6 @@ This endpoint combines dictionary lookup with learning context recording,
 enabling "Where did I learn this word?" features during review.
 """
 
-import asyncio
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
@@ -42,16 +40,21 @@ async def inspect_word(
     Inspect a word: look up definition AND record learning context.
 
     This endpoint:
-    1. Returns dictionary definition (Collins + LDOCE if available)
+    1. Returns dictionary definitions from registered structured sources
     2. Records the source context in VocabLearningLog for later review
 
     Example:
         GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot
     """
-    collins_data, ldoce_data = await asyncio.gather(
-        dictionary_query_service.lookup_collins(word),
-        dictionary_query_service.lookup_ldoce(word),
-    )
+    lookup_sources = _get_lookup_sources_method()
+    source_results = []
+    collins_result = None
+    ldoce_result = None
+    if lookup_sources is not None:
+        source_results = await lookup_sources(word)
+    else:
+        collins_result = await dictionary_query_service.lookup_collins(word)
+        ldoce_result = await dictionary_query_service.lookup_ldoce(word)
 
     # 2. Record learning context (async DB operation)
     log_entry = VocabLearningLog(
@@ -115,9 +118,33 @@ async def inspect_word(
         "logged": True,
         "log_id": log_entry.id,
         "review_item_created": review_item_created,
-        "collins": collins_data.model_dump() if collins_data else None,
-        "ldoce": ldoce_data.model_dump() if ldoce_data else None,
+        "sources": [
+            _dump_dictionary_result(result)
+            for result in source_results
+            if getattr(result, "found", False)
+        ],
+        "collins": _dump_dictionary_result(collins_result),
+        "ldoce": _dump_dictionary_result(ldoce_result),
     }
+
+
+def _get_lookup_sources_method():
+    try:
+        return object.__getattribute__(dictionary_query_service, "lookup_sources")
+    except AttributeError:
+        return None
+
+
+def _dump_dictionary_result(result):
+    if result is None or not getattr(result, "found", False):
+        return None
+    model_dump = getattr(result, "model_dump", None)
+    if model_dump is None:
+        return result
+    try:
+        return model_dump(mode="json")
+    except TypeError:
+        return model_dump()
 
 
 @router.get("/inspect/history")

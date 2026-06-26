@@ -12,7 +12,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
-import { userSettingsApi, type WordbookSummary } from "@lumoralingo/api";
+import {
+  dictionaryApi,
+  userSettingsApi,
+  type DictionarySourceSummary,
+  type WordbookSummary,
+} from "@lumoralingo/api";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { notificationService } from "../src/services/NotificationService";
 import {
@@ -147,6 +152,7 @@ export default function SettingsScreen() {
     backendOverrideEnabled,
     backendBaseUrl,
     realtimeCaptionProvider,
+    enabledDictionarySourceIds,
     setTtsRate,
     setPodcastSpeed,
     setPodcastProxyPlaybackEnabled,
@@ -162,6 +168,7 @@ export default function SettingsScreen() {
     setBackendOverrideEnabled,
     setBackendBaseUrl,
     setRealtimeCaptionProvider,
+    setEnabledDictionarySourceIds,
   } = useSettingsStore();
   const router = useRouter();
 
@@ -183,12 +190,25 @@ export default function SettingsScreen() {
     useState<Media3PodcastPlaybackCacheInfo | null>(null);
   const [playbackCacheBusy, setPlaybackCacheBusy] = useState(false);
   const [playbackCacheMessage, setPlaybackCacheMessage] = useState("");
+  const [dictionarySources, setDictionarySources] = useState<
+    DictionarySourceSummary[]
+  >([]);
+  const [dictionaryBusy, setDictionaryBusy] = useState(false);
+  const [dictionaryMessage, setDictionaryMessage] = useState("");
 
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
   const activeAccount =
     accounts.find((account) => account.id === activeAccountId) || null;
   const playbackCacheAvailable = playbackCacheInfo?.available === true;
   const playbackCacheUsagePercent = getPlaybackCacheUsagePercent(playbackCacheInfo);
+  const readyDictionarySources = dictionarySources.filter(
+    (source) =>
+      source.status === "ready" && source.capabilities.includes("entry"),
+  );
+  const effectiveDictionarySourceIds =
+    enabledDictionarySourceIds.length > 0
+      ? enabledDictionarySourceIds
+      : readyDictionarySources.map((source) => source.source_id);
 
   const refreshAccounts = async () => {
     const registry = await readMobileAccountRegistry();
@@ -199,6 +219,29 @@ export default function SettingsScreen() {
   const refreshWordbooks = async () => {
     const response = await userSettingsApi.getWordbooks();
     setWordbooks(Array.isArray(response?.items) ? response.items : []);
+  };
+
+  const refreshDictionarySources = async () => {
+    setDictionaryBusy(true);
+    setDictionaryMessage("");
+    try {
+      const response = await dictionaryApi.listSources();
+      const items = Array.isArray(response?.items) ? response.items : [];
+      setDictionarySources(items);
+      setDictionaryMessage(
+        items.length > 0
+          ? `Loaded ${items.length} dictionary source${items.length > 1 ? "s" : ""}.`
+          : "No dictionary sources are registered.",
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to load dictionary sources.";
+      setDictionaryMessage(message);
+    } finally {
+      setDictionaryBusy(false);
+    }
   };
 
   const syncActiveWordbookWords = async () => {
@@ -247,6 +290,7 @@ export default function SettingsScreen() {
           refreshWordbooks(),
           syncActiveWordbookWords(),
           refreshPlaybackCacheInfo(false),
+          refreshDictionarySources(),
         ]);
         await refreshAccounts();
       } catch (error) {
@@ -534,6 +578,17 @@ export default function SettingsScreen() {
     } finally {
       setWordbookBusy(false);
     }
+  };
+
+  const handleToggleDictionarySource = (sourceId: string) => {
+    const current =
+      enabledDictionarySourceIds.length > 0
+        ? enabledDictionarySourceIds
+        : readyDictionarySources.map((source) => source.source_id);
+    const next = current.includes(sourceId)
+      ? current.filter((item) => item !== sourceId)
+      : [...current, sourceId];
+    setEnabledDictionarySourceIds(next);
   };
 
   const handleDeleteWordbook = async (book: WordbookSummary) => {
@@ -959,6 +1014,136 @@ export default function SettingsScreen() {
             {wordbookMessage ? (
               <Text className="text-action-primary-bg text-xs leading-5">
                 {wordbookMessage}
+              </Text>
+            ) : null}
+          </View>
+        </Section>
+
+        <Section title="Dictionaries">
+          <View className="p-4 gap-3">
+            <View className="flex-row gap-2">
+              <View
+                className="flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3"
+                style={nativeWindFallbacks.borderSubtle}
+              >
+                <Text className="text-text-muted text-xs uppercase">
+                  Active Sources
+                </Text>
+                <Text className="text-text-primary text-lg font-bold mt-1">
+                  {effectiveDictionarySourceIds.length}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  void refreshDictionarySources();
+                }}
+                disabled={dictionaryBusy}
+                className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3 items-center justify-center"
+                style={nativeWindFallbacks.borderSubtle}
+              >
+                {dictionaryBusy ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={colorTokens.text.muted}
+                  />
+                ) : (
+                  <RefreshCw size={14} color={colorTokens.text.muted} />
+                )}
+              </TouchableOpacity>
+            </View>
+
+            <Text className="text-text-muted text-xs leading-5">
+              Choose which registered runtime dictionary sources are queried.
+              Empty custom selection means every ready structured source is
+              active.
+            </Text>
+
+            <View
+              className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
+              style={nativeWindFallbacks.borderSubtle}
+            >
+              {dictionarySources.length === 0 ? (
+                <View className="px-3 py-3">
+                  <Text className="text-text-muted text-sm">
+                    No runtime dictionary artifacts are registered.
+                  </Text>
+                </View>
+              ) : (
+                dictionarySources.map((source, index) => {
+                  const queryable =
+                    source.status === "ready" &&
+                    source.capabilities.includes("entry");
+                  const enabled =
+                    queryable &&
+                    effectiveDictionarySourceIds.includes(source.source_id);
+                  return (
+                    <View
+                      key={source.source_id}
+                      className={`px-3 py-3 ${index < dictionarySources.length - 1 ? "border-b border-border-subtle" : ""}`}
+                      style={
+                        index < dictionarySources.length - 1
+                          ? nativeWindFallbacks.borderBottomSubtle
+                          : undefined
+                      }
+                    >
+                      <View className="flex-row items-start justify-between gap-3">
+                        <View className="flex-1">
+                          <View className="flex-row items-center">
+                            <BookOpen
+                              size={14}
+                              color={
+                                enabled
+                                  ? colorTokens.text.primary
+                                  : colorTokens.text.muted
+                              }
+                            />
+                            <Text className="ml-2 text-text-primary font-medium">
+                              {source.display_name}
+                            </Text>
+                          </View>
+                          <Text className="text-text-muted text-xs mt-1">
+                            {source.source_id} | {source.kind} | {source.status}
+                            {typeof source.entry_count === "number"
+                              ? ` | ${source.entry_count.toLocaleString()} entries`
+                              : ""}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() =>
+                            handleToggleDictionarySource(source.source_id)
+                          }
+                          disabled={!queryable}
+                          className={`rounded-lg border px-2.5 py-1.5 ${
+                            enabled
+                              ? "border-action-primary-bg/30 bg-action-primary-bg/10"
+                              : "border-border-subtle bg-surface-card"
+                          }`}
+                          style={
+                            enabled
+                              ? nativeWindFallbacks.primarySoft
+                              : nativeWindFallbacks.borderSubtle
+                          }
+                        >
+                          <Text
+                            className={`text-[10px] font-bold uppercase ${
+                              enabled
+                                ? "text-action-primary-bg"
+                                : "text-text-secondary"
+                            }`}
+                          >
+                            {enabled ? "Enabled" : "Enable"}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </View>
+
+            {dictionaryMessage ? (
+              <Text className="text-action-primary-bg text-xs leading-5">
+                {dictionaryMessage}
               </Text>
             ) : null}
           </View>

@@ -1,7 +1,8 @@
 import asyncio
 import uuid
 import copy
-from typing import List, AsyncGenerator
+import logging
+from typing import Any, List, AsyncGenerator
 
 from app.services.aui.aui_events import (
     AUIEvent,
@@ -13,6 +14,129 @@ from app.services.aui.aui_events import (
 )
 from app.services.dictionary.query_service import dictionary_query_service
 from app.services.learning.word_list_service import word_list_service
+
+logger = logging.getLogger(__name__)
+
+
+def _dump_model(value: Any) -> Any:
+    if value is None:
+        return None
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    if isinstance(value, list):
+        return [_dump_model(item) for item in value]
+    if isinstance(value, dict):
+        return value
+    return value
+
+
+def _sense_definitions(sense: Any) -> list[str]:
+    definition = getattr(sense, "definition", None)
+    definitions = [definition] if definition else []
+    for item in getattr(sense, "definitions", []) or []:
+        text = getattr(item, "text", None)
+        if text:
+            definitions.append(text)
+    return list(dict.fromkeys(definitions))
+
+
+def _sense_translation(sense: Any) -> str | None:
+    translation = getattr(sense, "definition_cn", None)
+    if translation:
+        return translation
+    translations = getattr(sense, "translations", []) or []
+    if translations:
+        return translations[0]
+    for item in getattr(sense, "definitions", []) or []:
+        item_translation = getattr(item, "translation", None)
+        if item_translation:
+            return item_translation
+    return None
+
+
+def _sense_examples(sense: Any) -> list[Any]:
+    return [
+        *(getattr(sense, "examples", []) or []),
+        *(getattr(sense, "note_examples", []) or []),
+    ]
+
+
+def _example_text(example: Any) -> str:
+    return getattr(example, "text", "") or ""
+
+
+def _example_translation(example: Any) -> str | None:
+    return getattr(example, "translation", None)
+
+
+def _entry_pronunciation(entry: Any) -> str | None:
+    pronunciation = getattr(entry, "pronunciation", None)
+    if pronunciation:
+        return pronunciation
+    pronunciation_uk = getattr(entry, "pronunciation_uk", None)
+    if pronunciation_uk:
+        return pronunciation_uk
+    pronunciations = getattr(entry, "pronunciations", []) or []
+    if pronunciations:
+        return getattr(pronunciations[0], "value", None)
+    return None
+
+
+def _entry_metadata(entry: Any) -> dict[str, Any]:
+    pronunciations = getattr(entry, "pronunciations", []) or []
+    audio = getattr(entry, "audio", []) or []
+    forms = getattr(entry, "forms", []) or getattr(entry, "inflections", []) or []
+    phrases = getattr(entry, "phrases", []) or getattr(entry, "phrasal_verbs", []) or []
+    return {
+        "headword": getattr(entry, "headword", None),
+        "pronunciation": _entry_pronunciation(entry),
+        "pronunciation_uk": getattr(entry, "pronunciation_uk", None),
+        "pronunciation_us": getattr(entry, "pronunciation_us", None),
+        "pronunciations": _dump_model(pronunciations),
+        "audio": _dump_model(audio),
+        "audio_uk": _dump_model(getattr(entry, "audio_uk", None)),
+        "audio_us": _dump_model(getattr(entry, "audio_us", None)),
+        "frequency": getattr(entry, "frequency", None),
+        "forms": _dump_model(forms),
+        "phrasal_verbs": _dump_model(phrases),
+    }
+
+
+def _get_lookup_sources_method():
+    try:
+        return object.__getattribute__(dictionary_query_service, "lookup_sources")
+    except AttributeError:
+        return None
+
+
+async def _lookup_dictionary_entries(word: str) -> list[tuple[str, Any]]:
+    lookup_sources = _get_lookup_sources_method()
+    if lookup_sources is not None:
+        try:
+            results = await lookup_sources(word)
+            return [
+                (getattr(result, "source_id", "dictionary"), result.entry)
+                for result in results
+                if getattr(result, "found", False) and getattr(result, "entry", None)
+            ]
+        except Exception:
+            logger.exception("source-driven dictionary lookup failed; falling back")
+
+    entries: list[tuple[str, Any]] = []
+    collins = await dictionary_query_service.lookup_collins(word)
+    if getattr(collins, "found", False) and getattr(collins, "entry", None):
+        entries.append(("Collins", collins.entry))
+    ldoce = await dictionary_query_service.lookup_ldoce(word)
+    if getattr(ldoce, "found", False):
+        entries.extend(
+            ("LDOCE", entry) for entry in getattr(ldoce, "entries", []) or []
+        )
+    return entries
+
+
+async def _lookup_first_dictionary_entry(word: str) -> tuple[str | None, Any | None]:
+    entries = await _lookup_dictionary_entries(word)
+    return entries[0] if entries else (None, None)
 
 
 class VocabularyMixin:
@@ -154,7 +278,7 @@ class VocabularyMixin:
         delay_per_context: float = 0.3,
         book_code: str = None,
     ) -> AsyncGenerator[AUIEvent, None]:
-        """Stream context resources for a word using Collins structured dictionary data."""
+        """Stream context resources for a word using structured dictionary data."""
         session_id = str(uuid.uuid4())
         message_id = f"contexts_{session_id}"
 
@@ -226,11 +350,11 @@ class VocabularyMixin:
 
         await asyncio.sleep(0.3)
 
-        # 2. Lookup word in Collins dictionary
+        # 2. Lookup word in registered dictionaries
         try:
-            parsed = await dictionary_query_service.lookup_collins(word)
+            source_name, entry = await _lookup_first_dictionary_entry(word)
 
-            if not parsed.found or not parsed.entry:
+            if not entry:
                 yield create_state_diff(
                     {
                         "component": "ContextList",
@@ -272,60 +396,31 @@ class VocabularyMixin:
             yield StreamEndEvent(session_id=session_id)
             return
 
-        entry = parsed.entry
-
         # 4. Build entry metadata
-        entry_data = {
-            "headword": entry.headword,
-            "pronunciation_uk": entry.pronunciation_uk,
-            "pronunciation_us": entry.pronunciation_us,
-            "audio_uk": entry.audio_uk.model_dump() if entry.audio_uk else None,
-            "audio_us": entry.audio_us.model_dump() if entry.audio_us else None,
-            "frequency": entry.frequency,
-            "inflections": [inf.model_dump() for inf in entry.inflections],
-            "phrasal_verbs": entry.phrasal_verbs,
-        }
+        entry_data = _entry_metadata(entry)
 
         # 5. Collect all examples
         all_contexts = []
         context_id = 0
 
-        for sense in entry.senses:
-            for example in sense.examples:
+        for sense in getattr(entry, "senses", []) or []:
+            for example in _sense_examples(sense):
                 context_id += 1
+                definitions = _sense_definitions(sense)
                 context_obj = {
                     "id": context_id,
                     "word": word,
-                    "text_content": example.text,
-                    "translation": example.translation,
-                    "source": f"Collins - {sense.part_of_speech or 'definition'}",
+                    "text_content": _example_text(example),
+                    "translation": _example_translation(example),
+                    "source": f"{source_name} - {getattr(sense, 'part_of_speech', None) or 'definition'}",
                     "context_type": "dictionary_example",
                     "status": "unseen",
-                    "grammar_pattern": example.grammar_pattern,
-                    "definition": sense.definition,
-                    "definition_cn": sense.definition_cn,
-                    "part_of_speech": sense.part_of_speech,
-                    "sense_index": sense.index,
-                    "synonyms": sense.synonyms,
-                }
-                all_contexts.append(context_obj)
-
-            for example in sense.note_examples:
-                context_id += 1
-                context_obj = {
-                    "id": context_id,
-                    "word": word,
-                    "text_content": example.text,
-                    "translation": example.translation,
-                    "source": f"Collins - {sense.note or 'note'}",
-                    "context_type": "dictionary_example",
-                    "status": "unseen",
-                    "grammar_pattern": example.grammar_pattern,
-                    "definition": sense.definition,
-                    "definition_cn": sense.definition_cn,
-                    "part_of_speech": sense.part_of_speech,
-                    "sense_index": sense.index,
-                    "synonyms": sense.synonyms,
+                    "grammar_pattern": getattr(example, "grammar_pattern", None),
+                    "definition": definitions[0] if definitions else None,
+                    "definition_cn": _sense_translation(sense),
+                    "part_of_speech": getattr(sense, "part_of_speech", None),
+                    "sense_index": getattr(sense, "index", None),
+                    "synonyms": getattr(sense, "synonyms", None),
                 }
                 all_contexts.append(context_obj)
 
@@ -395,7 +490,7 @@ class VocabularyMixin:
     async def stream_ldoce_lookup(
         self, word: str, user_level: int = 1
     ) -> AsyncGenerator[AUIEvent, None]:
-        """Stream LDOCE dictionary lookup results."""
+        """Stream dictionary lookup results from registered sources."""
         session_id = str(uuid.uuid4())
 
         yield StreamStartEvent(
@@ -405,7 +500,7 @@ class VocabularyMixin:
         await asyncio.sleep(0.3)
 
         try:
-            parsed = await dictionary_query_service.lookup_ldoce(word)
+            source_entries = await _lookup_dictionary_entries(word)
         except Exception as e:
             yield create_snapshot_event(
                 intention="dictionary_lookup",
@@ -418,7 +513,7 @@ class VocabularyMixin:
             yield StreamEndEvent(session_id=session_id)
             return
 
-        if not parsed.found or not parsed.entries:
+        if not source_entries:
             yield create_snapshot_event(
                 intention="dictionary_lookup",
                 ui={
@@ -434,7 +529,7 @@ class VocabularyMixin:
 
         current_state = {
             "component": "DictionaryResults",
-            "props": {"word": word, "source": "LDOCE", "entries": []},
+            "props": {"word": word, "source": "Dictionary", "entries": []},
         }
 
         yield create_snapshot_event(
@@ -444,44 +539,46 @@ class VocabularyMixin:
         )
         await asyncio.sleep(0.3)
 
-        for entry in parsed.entries:
+        for source_name, entry in source_entries:
             prev_state = copy.deepcopy(current_state)
 
             entry_data = {
-                "headword": entry.headword,
-                "homnum": entry.homnum,
-                "pos": entry.part_of_speech,
-                "pronunciation": entry.pronunciation,
+                "source": source_name,
+                "headword": getattr(entry, "headword", word),
+                "homnum": getattr(entry, "homnum", None),
+                "pos": getattr(entry, "part_of_speech", None),
+                "pronunciation": _entry_pronunciation(entry),
                 "senses": [],
             }
 
-            for sense in entry.senses[:3]:
+            for sense in (getattr(entry, "senses", []) or [])[:3]:
+                definitions = _sense_definitions(sense)
                 sense_data = {
-                    "index": sense.index,
-                    "definition": sense.definition,
-                    "definition_cn": sense.definition_cn,
-                    "grammar": sense.grammar,
+                    "index": getattr(sense, "index", None),
+                    "definition": definitions[0] if definitions else None,
+                    "definition_cn": _sense_translation(sense),
+                    "grammar": getattr(sense, "grammar", None),
                     "examples": [
-                        {"text": ex.text, "translation": ex.translation}
-                        for ex in sense.examples[:2]
+                        {
+                            "text": _example_text(ex),
+                            "translation": _example_translation(ex),
+                        }
+                        for ex in _sense_examples(sense)[:2]
                     ],
                 }
                 entry_data["senses"].append(sense_data)
 
-            if entry.phrasal_verbs:
-                entry_data["phrasal_verbs"] = [
-                    {
-                        "phrase": pv.phrase,
-                        "definition": pv.definition,
-                        "definition_cn": pv.definition_cn,
-                    }
-                    for pv in entry.phrasal_verbs[:2]
-                ]
+            phrases = getattr(entry, "phrasal_verbs", []) or getattr(
+                entry, "phrases", []
+            )
+            if phrases:
+                entry_data["phrasal_verbs"] = _dump_model(phrases[:2])
 
-            if entry.etymology:
-                entry_data["etymology"] = entry.etymology.model_dump()
+            etymology = getattr(entry, "etymology", None)
+            if etymology:
+                entry_data["etymology"] = _dump_model(etymology)
 
-            if entry.verb_table:
+            if getattr(entry, "verb_table", None):
                 entry_data["verb_table"] = {
                     "lemma": entry.verb_table.lemma,
                     "simple_forms": [
@@ -492,30 +589,26 @@ class VocabularyMixin:
                     ],
                 }
 
-            if entry.thesaurus:
+            if getattr(entry, "thesaurus", None):
                 entry_data["thesaurus"] = {
                     "topic": entry.thesaurus.topic,
                     "entries": [te.model_dump() for te in entry.thesaurus.entries[:10]],
                     "word_sets": entry.thesaurus.word_sets[:20],
                 }
 
-            if entry.collocations:
-                entry_data["collocations"] = [
-                    {
-                        "pattern": col.pattern,
-                        "part_of_speech": col.part_of_speech,
-                        "examples": [
-                            {"text": ex.text, "translation": ex.translation}
-                            for ex in col.examples
-                        ],
-                    }
-                    for col in entry.collocations[:10]
-                ]
+            collocations = getattr(entry, "collocations", []) or []
+            if collocations:
+                entry_data["collocations"] = _dump_model(collocations[:10])
 
-            if entry.extra_examples:
-                entry_data["extra_examples"] = [
-                    ex.model_dump() for ex in entry.extra_examples[:10]
-                ]
+            related_terms = getattr(entry, "related_terms", []) or []
+            if related_terms:
+                entry_data["related_terms"] = _dump_model(related_terms[:10])
+
+            extra_examples = getattr(entry, "extra_examples", []) or getattr(
+                entry, "examples", []
+            )
+            if extra_examples:
+                entry_data["extra_examples"] = _dump_model(extra_examples[:10])
 
             current_state["props"]["entries"].append(entry_data)
 

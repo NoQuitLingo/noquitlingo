@@ -9,6 +9,7 @@ import {
   type WordExplanationStreamer,
 } from "@lumoralingo/shared";
 import EventSource from "react-native-sse";
+import { useSettingsStore } from "@lumoralingo/store";
 import {
   buildAuthenticatedSseOptions,
   buildCachedAuthenticatedSseOptions,
@@ -200,11 +201,16 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (payload) => 
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const enabledDictionarySourceIds = useSettingsStore(
+    (state) => state.enabledDictionarySourceIds,
+  );
   return useSharedWordExplainer({
     ...options,
     streamExplanation: options.streamExplanation ?? streamMobileExplanation,
     prefetchExplanation: options.prefetchExplanation ?? prefetchMobileExplanation,
     deferDictionaryLookup: options.deferDictionaryLookup ?? true,
+    dictionarySourceIds:
+      options.dictionarySourceIds ?? enabledDictionarySourceIds,
   });
 }
 

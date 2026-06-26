@@ -41,16 +41,18 @@ class RemoteDictionarySourceService:
     async def lookup(
         self, source_id: str, word: str
     ) -> DictionaryLookupResponse:
+        safe_word = quote(word, safe="")
         payload = await self._fetch(
-            f"/api/dictionary/sources/{source_id}/lookup/{word}"
+            f"/api/dictionary/sources/{source_id}/lookup/{safe_word}"
         )
         return DictionaryLookupResponse.model_validate(payload)
 
     async def lookup_html(
         self, source_id: str, word: str
     ) -> DictionaryHtmlLookupResponse:
+        safe_word = quote(word, safe="")
         payload = await self._fetch(
-            f"/api/dictionary/sources/{source_id}/html/{word}"
+            f"/api/dictionary/sources/{source_id}/html/{safe_word}"
         )
         return DictionaryHtmlLookupResponse.model_validate(payload)
 

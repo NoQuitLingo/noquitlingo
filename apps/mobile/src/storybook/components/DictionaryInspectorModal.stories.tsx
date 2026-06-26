@@ -51,6 +51,8 @@ const ldoceEntries = [
   },
 ];
 
+const dictionaryTabs = [{ key: "LDOCE", label: "LDOCE", entries: ldoceEntries }];
+
 const historyItems = [
   {
     id: 1,
@@ -186,8 +188,7 @@ export const DictionaryWordInspectorStates = {
         />
         <DictionaryTabBar
           selectedWord="infer"
-          ldoceFound
-          collinsFound={false}
+          dictionaryTabs={dictionaryTabs}
           effectiveTab="LDOCE"
           usagesCount={2}
           historyCount={1}
@@ -196,12 +197,9 @@ export const DictionaryWordInspectorStates = {
         <DictionaryBodySection
           hasInspectorData
           inspectorFound
-          ldoceFound
-          collinsFound={false}
           effectiveTab="LDOCE"
           selectedWord="infer"
-          ldoceEntries={ldoceEntries}
-          collinsEntries={[]}
+          dictionaryTabs={dictionaryTabs}
           history={historyItems as any}
           groupedUsages={usageGroups as any}
           isHistoryLoading={false}
@@ -247,12 +245,9 @@ export const DictionaryLoadingEmptyAndErrorStates = {
         <DictionaryBodySection
           hasInspectorData={false}
           inspectorFound={false}
-          ldoceFound={false}
-          collinsFound={false}
           effectiveTab="LDOCE"
           selectedWord="zzfixture"
-          ldoceEntries={[]}
-          collinsEntries={[]}
+          dictionaryTabs={[]}
           history={[]}
           groupedUsages={[]}
           isHistoryLoading={false}
@@ -268,12 +263,9 @@ export const DictionaryLoadingEmptyAndErrorStates = {
         <DictionaryBodySection
           hasInspectorData
           inspectorFound
-          ldoceFound={false}
-          collinsFound={false}
           effectiveTab="USAGES"
           selectedWord="infer"
-          ldoceEntries={[]}
-          collinsEntries={[]}
+          dictionaryTabs={[]}
           history={[]}
           groupedUsages={[]}
           isHistoryLoading={false}
