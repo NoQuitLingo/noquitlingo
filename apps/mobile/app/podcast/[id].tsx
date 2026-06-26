@@ -40,7 +40,6 @@ import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 
-type RefreshSource = "auto" | "manual";
 const ICON_PRIMARY = colorTokens.text.primary;
 
 export default function PodcastDetailScreen() {
@@ -73,7 +72,6 @@ export default function PodcastDetailScreen() {
   const isMountedRef = useRef(true);
   const activeFeedIdRef = useRef(feedId);
   activeFeedIdRef.current = feedId;
-  const hasAutoRefreshedRef = useRef(false);
   const refreshInFlightRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
@@ -136,19 +134,16 @@ export default function PodcastDetailScreen() {
   );
 
   const handleRefreshFeed = useCallback(
-    async (source: RefreshSource) => {
+    async () => {
       if (!Number.isFinite(feedId) || feedId <= 0) return;
       if (refreshInFlightRef.current) return;
 
-      const isAutoRefresh = source === "auto";
       refreshInFlightRef.current = true;
       setRefreshBusy(true);
       try {
         await podcastApi.refreshFeed(feedId);
       } catch {
-        if (!isAutoRefresh) {
-          Alert.alert("Refresh failed", "Could not refresh this podcast feed.");
-        }
+        Alert.alert("Refresh failed", "Could not refresh this podcast feed.");
       } finally {
         try {
           await refetch();
@@ -192,7 +187,6 @@ export default function PodcastDetailScreen() {
     setQuery("");
     setDebouncedQuery("");
     setTranscriptStatus({});
-    hasAutoRefreshedRef.current = false;
   }, [feedId]);
 
   useEffect(() => {
@@ -223,14 +217,6 @@ export default function PodcastDetailScreen() {
       }
     };
   }, [query]);
-
-  useEffect(() => {
-    if (!data?.is_subscribed || hasAutoRefreshedRef.current) {
-      return;
-    }
-    hasAutoRefreshedRef.current = true;
-    void handleRefreshFeed("auto");
-  }, [data?.is_subscribed, handleRefreshFeed]);
 
   if (error) {
     return (
@@ -425,7 +411,7 @@ export default function PodcastDetailScreen() {
         isRefreshing={refreshBusy}
         isRefreshDisabled={refreshBusy}
         onRefresh={() => {
-          void handleRefreshFeed("manual");
+          void handleRefreshFeed();
         }}
         onSubscribe={handleSubscribe}
         onUnsubscribe={handleUnsubscribe}

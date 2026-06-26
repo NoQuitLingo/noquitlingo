@@ -15,13 +15,15 @@ describe("Podcast detail performance", () => {
     expect(source).not.toContain("currentDurationSeconds=");
   });
 
-  it("routes automatic refresh through the card refresh button", () => {
+  it("does not refresh subscribed feeds automatically on screen entry", () => {
     const source = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/[id].tsx"),
       "utf8",
     );
 
-    expect(source).toContain('void handleRefreshFeed("auto")');
+    expect(source).not.toContain('void handleRefreshFeed("auto")');
+    expect(source).not.toContain("hasAutoRefreshedRef");
+    expect(source).not.toContain("type RefreshSource");
     expect(source).toContain("isRefreshing={refreshBusy}");
     expect(source).not.toContain("Syncing feed");
     expect(source).not.toContain("isRefreshing={isFetching || autoRefreshing}");
@@ -33,7 +35,7 @@ describe("Podcast detail performance", () => {
       "utf8",
     );
 
-    expect(source).toContain('void handleRefreshFeed("manual")');
+    expect(source).toContain("void handleRefreshFeed()");
     expect(source).not.toContain("type ManualRefreshSource");
     expect(source).not.toContain("isPullRefreshing=");
     expect(source).not.toContain("onPullRefresh=");
@@ -43,6 +45,43 @@ describe("Podcast detail performance", () => {
     expect(source).not.toContain("isRefreshing={manualRefreshing}");
     expect(source).not.toContain("isRefreshing={isFetching || autoRefreshing}");
     expect(source).not.toContain("disabled={isFetching}");
+  });
+
+  it("keeps live playback progress subscription inside episode rows", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../components/podcast/PodcastDetailView.tsx",
+      ),
+      "utf8",
+    );
+
+    expect(source).toContain("const livePositionMillis = usePodcastStore");
+    expect(source).toContain("state.currentEpisode?.id === item.id");
+    expect(source).toContain("state.position");
+    expect(source).toContain("state.duration");
+  });
+
+  it("passes low-frequency playback state through LegendList extraData", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../components/podcast/PodcastDetailView.tsx",
+      ),
+      "utf8",
+    );
+
+    expect(source).toContain("const listExtraData = useMemo");
+    expect(source).toContain("currentEpisodeId");
+    expect(source).toContain("isCurrentEpisodePlaying");
+    expect(source).toContain("isCurrentEpisodeBuffering");
+    expect(source).toContain("extraData={listExtraData}");
+    const extraDataBlock = source.slice(
+      source.indexOf("const listExtraData = useMemo"),
+      source.indexOf("const renderEpisodeItem = useCallback"),
+    );
+    expect(extraDataBlock).not.toContain("currentPositionSeconds");
+    expect(extraDataBlock).not.toContain("currentDurationSeconds");
   });
 
   it("does not enable native pull-to-refresh in the podcast detail list", () => {

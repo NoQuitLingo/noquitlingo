@@ -37,7 +37,7 @@ import {
   BookOpen,
   RefreshCw,
 } from "lucide-react-native";
-import { useDownloadStore } from "@lumoralingo/store";
+import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 import { downloadService } from "../../services/DownloadService";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import {
@@ -68,6 +68,7 @@ import {
   getPodcastTranscriptAction,
   isPodcastTranscriptActionPressDisabled,
 } from "../../features/podcast/transcriptionAction";
+import { resolvePodcastEpisodeProgress } from "./podcastEpisodeProgress";
 
 interface Props {
   data: FeedDetailResponse;
@@ -322,29 +323,30 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
   const TranscriptIcon = transcriptMeta.icon;
+  const livePositionMillis = usePodcastStore((state) =>
+    state.currentEpisode?.id === item.id ? state.position : undefined,
+  );
+  const liveDurationMillis = usePodcastStore((state) =>
+    state.currentEpisode?.id === item.id ? state.duration : undefined,
+  );
+  const livePositionSeconds =
+    typeof livePositionMillis === "number" && Number.isFinite(livePositionMillis)
+      ? livePositionMillis / 1000
+      : currentPositionSeconds;
+  const liveDurationSeconds =
+    typeof liveDurationMillis === "number" &&
+    Number.isFinite(liveDurationMillis) &&
+    liveDurationMillis > 1
+      ? liveDurationMillis / 1000
+      : currentDurationSeconds;
 
-  const fallbackDuration = item.duration_seconds || 1;
-  const effectiveDuration =
-    isCurrentEpisode && (currentDurationSeconds || 0) > 0
-      ? currentDurationSeconds || 0
-      : fallbackDuration;
-  const effectivePosition =
-    isCurrentEpisode && (currentPositionSeconds || 0) >= 0
-      ? currentPositionSeconds || 0
-      : item.position_seconds || (item as any).current_position || 0;
-  const progressPercent =
-    !isCurrentEpisode && typeof item.progress_percent === "number"
-      ? Math.min(100, Math.max(0, item.progress_percent))
-      : Math.min(
-          100,
-          Math.round((effectivePosition / Math.max(1, effectiveDuration)) * 1000) /
-            10,
-        );
-  const isFinished =
-    !!item.is_finished ||
-    (isCurrentEpisode &&
-      (currentDurationSeconds || 0) > 0 &&
-      (currentPositionSeconds || 0) >= (currentDurationSeconds || 0) - 3);
+  const { effectivePosition, progressPercent, isFinished } =
+    resolvePodcastEpisodeProgress({
+      episode: item,
+      isCurrentEpisode,
+      currentPositionSeconds: livePositionSeconds,
+      currentDurationSeconds: liveDurationSeconds,
+    });
 
   const isDownloading = activeDownload?.status === "downloading";
   const isDownloadError = activeDownload?.status === "error";
@@ -449,8 +451,8 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
           <EpisodeCoverPlayButton
             imageUrl={playableEpisode.image_url || feedImageUrl}
             isCurrent={isCurrentEpisode}
-            isPlaying={isCurrentEpisodePlaying}
-            isBuffering={isCurrentEpisodeBuffering}
+            isPlaying={isCurrentEpisode && isCurrentEpisodePlaying}
+            isBuffering={isCurrentEpisode && isCurrentEpisodeBuffering}
             isFinished={isFinished}
             isDownloading={isDownloading}
             onPress={() => onPlayEpisode(playableEpisode)}
@@ -872,6 +874,15 @@ export const PodcastDetailView = ({
     [],
   );
 
+  const listExtraData = useMemo(
+    () => ({
+      currentEpisodeId,
+      isCurrentEpisodePlaying: Boolean(isCurrentEpisodePlaying),
+      isCurrentEpisodeBuffering: Boolean(isCurrentEpisodeBuffering),
+    }),
+    [currentEpisodeId, isCurrentEpisodeBuffering, isCurrentEpisodePlaying],
+  );
+
   const renderEpisodeItem = useCallback(
     ({ item }: { item: PodcastEpisode }) => {
       const isCurrentEpisode = currentEpisodeId === item.id;
@@ -915,6 +926,7 @@ export const PodcastDetailView = ({
       favoriteLoading,
       feedArtworkUrl,
       feedImageSourceUrl,
+      isCurrentEpisodeBuffering,
       isCurrentEpisodePlaying,
       offlineEpisodeIds,
       onAddToPlaylist,
@@ -930,6 +942,7 @@ export const PodcastDetailView = ({
       data={visibleEpisodes}
       keyExtractor={keyExtractor}
       ListHeaderComponent={renderHeader}
+      extraData={listExtraData}
       contentContainerStyle={LIST_CONTENT_CONTAINER_STYLE}
       recycleItems
       drawDistance={900}

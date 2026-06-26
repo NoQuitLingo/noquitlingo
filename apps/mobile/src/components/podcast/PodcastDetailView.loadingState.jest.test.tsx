@@ -2,7 +2,7 @@ import React from "react";
 import { ActivityIndicator } from "react-native";
 import { render } from "@testing-library/react-native";
 
-import { PodcastDetailView } from "./PodcastDetailView";
+import { PodcastEpisodeRow } from "./PodcastDetailView";
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -36,6 +36,12 @@ jest.mock("expo-linking", () => ({
 jest.mock("@lumoralingo/store", () => ({
   useDownloadStore: (selector: any) =>
     selector({ downloads: {}, activeDownloads: {} }),
+  usePodcastStore: (selector: any) =>
+    selector({
+      currentEpisode: { id: 42 },
+      duration: 600000,
+      position: 0,
+    }),
 }));
 
 jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
@@ -64,28 +70,17 @@ const episode = {
   transcript_status: "none",
 };
 
-const data = {
-  feed: {
-    id: 7,
-    title: "Test Feed",
-    image_url: "https://example.com/feed.jpg",
-  },
-  episodes: [episode],
-  is_subscribed: true,
-  total_episodes: 1,
-};
-
-const renderPodcastDetail = (props?: Record<string, unknown>) =>
+const renderPodcastEpisodeRow = (props?: Record<string, unknown>) =>
   render(
-    <PodcastDetailView
+    <PodcastEpisodeRow
       {...({
-        data,
+        item: episode,
         currentEpisodeId: episode.id,
+        isCurrentEpisode: true,
         isCurrentEpisodeBuffering: false,
         isCurrentEpisodePlaying: false,
         onPlayEpisode: jest.fn(),
-        onProgressFilterChange: jest.fn(),
-        progressFilter: "all",
+        isOffline: false,
         ...props,
       } as any)}
     />,
@@ -93,14 +88,14 @@ const renderPodcastDetail = (props?: Record<string, unknown>) =>
 
 describe("PodcastDetailView loading playback state", () => {
   it("shows a spinner only on the current episode cover while buffering", () => {
-    const bufferingView = renderPodcastDetail({
+    const bufferingView = renderPodcastEpisodeRow({
       isCurrentEpisodeBuffering: true,
     });
     expect(bufferingView.UNSAFE_getAllByType(ActivityIndicator).length).toBe(1);
 
     bufferingView.unmount();
 
-    const nonBufferingView = renderPodcastDetail({
+    const nonBufferingView = renderPodcastEpisodeRow({
       isCurrentEpisodeBuffering: false,
     });
     expect(nonBufferingView.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(
@@ -109,8 +104,8 @@ describe("PodcastDetailView loading playback state", () => {
 
     nonBufferingView.unmount();
 
-    const nonCurrentView = renderPodcastDetail({
-      currentEpisodeId: 99,
+    const nonCurrentView = renderPodcastEpisodeRow({
+      isCurrentEpisode: false,
       isCurrentEpisodeBuffering: true,
     });
     expect(nonCurrentView.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
