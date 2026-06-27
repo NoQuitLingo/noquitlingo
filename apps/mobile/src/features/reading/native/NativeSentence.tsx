@@ -111,7 +111,7 @@ const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
 // Keep this tighter than ScrollView's drag threshold: fast micro-drags may not
 // emit scroll signals, but should not open lookup sheets as accidental taps.
-const TOKEN_FALLBACK_MAX_MOVE_PX = 10;
+const TOKEN_FALLBACK_CANCEL_MOVE_PX = 9;
 const TOKEN_DUPLICATE_COMMIT_WINDOW_MS = 250;
 const TOKEN_CANCELED_PRESS_SUPPRESSION_MS = 250;
 const TOKEN_STALE_DRAG_SCROLL_GAP_MS = 160;
@@ -710,13 +710,13 @@ export const NativeSentence = React.memo(function NativeSentence({
       const dragState = getDragState(state);
       const shouldCommitFallback =
         durationMs <= TOKEN_FALLBACK_MAX_DURATION_MS &&
-        movePx <= TOKEN_FALLBACK_MAX_MOVE_PX &&
+        movePx < TOKEN_FALLBACK_CANCEL_MOVE_PX &&
         dragState !== "active";
 
       const cancelReason =
         durationMs > TOKEN_FALLBACK_MAX_DURATION_MS
           ? "duration"
-          : movePx > TOKEN_FALLBACK_MAX_MOVE_PX
+          : movePx >= TOKEN_FALLBACK_CANCEL_MOVE_PX
             ? "moved"
             : dragState === "active"
               ? "dragging"
