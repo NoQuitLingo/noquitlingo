@@ -2,10 +2,15 @@ export const normalizeDictionarySourceSelection = (
   sourceIds: string[],
   readySourceIds: string[],
 ) => {
-  const selectedSourceIds = new Set(
-    sourceIds.filter((sourceId) => readySourceIds.includes(sourceId)),
-  );
-  return readySourceIds.filter((sourceId) => selectedSourceIds.has(sourceId));
+  const readySourceIdSet = new Set(readySourceIds);
+  const seen = new Set<string>();
+  return sourceIds.filter((sourceId) => {
+    if (!readySourceIdSet.has(sourceId) || seen.has(sourceId)) {
+      return false;
+    }
+    seen.add(sourceId);
+    return true;
+  });
 };
 
 export const resolveDictionarySourceSelection = (

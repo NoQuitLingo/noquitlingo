@@ -1,5 +1,5 @@
 import { type DictionarySourceSummary } from "@lumoralingo/api";
-import { BookOpen, Check, RefreshCw } from "lucide-react-native";
+import { ArrowDown, ArrowUp, BookOpen, Check, RefreshCw } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -45,6 +45,18 @@ const styles = StyleSheet.create({
   statusRow: {
     minHeight: 20,
   },
+  orderButton: {
+    alignItems: "center",
+    borderColor: colorTokens.border.subtle,
+    borderRadius: 8,
+    borderWidth: 1,
+    height: 32,
+    justifyContent: "center",
+    width: 32,
+  },
+  orderButtonDisabled: {
+    opacity: 0.35,
+  },
 });
 
 type DictionarySourceSettingsSectionProps = {
@@ -84,6 +96,10 @@ export function DictionarySourceSettingsSection({
         .map((source) => source.source_id),
     [dictionarySources],
   );
+  const dictionarySourceById = useMemo(
+    () => new Map(dictionarySources.map((source) => [source.source_id, source])),
+    [dictionarySources],
+  );
   const readyDictionarySourceIdsKey = readyDictionarySourceIds.join("|");
   const enabledDictionarySourceIdsKey = enabledDictionarySourceIds.join("|");
   const draftDictionarySourceIdsKey = draftDictionarySourceIds.join("|");
@@ -96,6 +112,19 @@ export function DictionarySourceSettingsSection({
       ? draftDictionarySourceIds
       : enabledDictionarySourceIds,
     readyDictionarySourceIds,
+  );
+  const orderedDictionarySources = useMemo(
+    () => [
+      ...activeDictionarySourceIds
+        .map((sourceId) => dictionarySourceById.get(sourceId))
+        .filter(
+          (source): source is DictionarySourceSummary => source !== undefined,
+        ),
+      ...dictionarySources.filter(
+        (source) => !activeDictionarySourceIds.includes(source.source_id),
+      ),
+    ],
+    [activeDictionarySourceIds, dictionarySourceById, dictionarySources],
   );
   const hasUnsavedChanges = !areDictionarySourceSelectionsEqual(
     activeDictionarySourceIds,
@@ -190,6 +219,32 @@ export function DictionarySourceSettingsSection({
     scheduleSaveDictionarySources(nextSourceIds);
   };
 
+  const handleMoveDictionarySource = (sourceId: string, direction: -1 | 1) => {
+    const currentSourceIds = resolveDictionarySourceSelection(
+      getCurrentDictionarySourceIds(),
+      readyDictionarySourceIds,
+    );
+    const sourceIndex = currentSourceIds.indexOf(sourceId);
+    const targetIndex = sourceIndex + direction;
+    if (
+      sourceIndex < 0 ||
+      targetIndex < 0 ||
+      targetIndex >= currentSourceIds.length
+    ) {
+      return;
+    }
+
+    const nextSourceIds = [...currentSourceIds];
+    [nextSourceIds[sourceIndex], nextSourceIds[targetIndex]] = [
+      nextSourceIds[targetIndex],
+      nextSourceIds[sourceIndex],
+    ];
+
+    dictionarySourceIdsRef.current = nextSourceIds;
+    setDraftDictionarySourceIds(nextSourceIds);
+    scheduleSaveDictionarySources(nextSourceIds);
+  };
+
   const saveStatusMessage = saving
     ? "Saving dictionary sources..."
     : savePending
@@ -241,70 +296,119 @@ export function DictionarySourceSettingsSection({
             </Text>
           </View>
         ) : (
-          dictionarySources.map((source, index) => {
+          orderedDictionarySources.map((source, index) => {
             const queryable =
               source.status === "ready" &&
               source.capabilities.includes("entry");
             const enabled =
               queryable && activeDictionarySourceIds.includes(source.source_id);
+            const activeSourceIndex = activeDictionarySourceIds.indexOf(
+              source.source_id,
+            );
             const rowInteractionDisabled =
               !queryable || (enabled && activeDictionarySourceIds.length <= 1);
             const rowVisuallyDisabled = !queryable;
             return (
-              <TouchableOpacity
+              <View
                 key={source.source_id}
-                accessibilityLabel={`${source.display_name} dictionary source`}
-                accessibilityRole="checkbox"
-                accessibilityState={{
-                  checked: enabled,
-                  disabled: rowInteractionDisabled,
-                }}
-                activeOpacity={1}
-                className={`px-3 py-3 ${index < dictionarySources.length - 1 ? "border-b border-border-subtle" : ""}`}
-                disabled={rowInteractionDisabled}
-                onPress={() => handleToggleDictionarySource(source.source_id)}
+                className={`px-3 py-3 ${index < orderedDictionarySources.length - 1 ? "border-b border-border-subtle" : ""}`}
                 style={[
-                  index < dictionarySources.length - 1
+                  index < orderedDictionarySources.length - 1
                     ? nativeWindFallbacks.borderBottomSubtle
                     : null,
                   rowVisuallyDisabled ? styles.rowDisabled : null,
                 ]}
               >
                 <View className="flex-row items-start justify-between gap-3">
-                  <View className="flex-1">
-                    <View className="flex-row items-center">
-                      <BookOpen
-                        size={14}
-                        color={
-                          enabled
-                            ? colorTokens.text.primary
-                            : colorTokens.text.muted
-                        }
-                      />
-                      <Text className="ml-2 text-text-primary font-medium">
-                        {source.display_name}
-                      </Text>
-                    </View>
-                    <Text className="text-text-muted text-xs mt-1">
-                      {source.source_id} | {source.kind} | {source.status}
-                      {typeof source.entry_count === "number"
-                        ? ` | ${source.entry_count.toLocaleString()} entries`
-                        : ""}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.checkboxBox,
-                      enabled ? styles.checkboxBoxChecked : null,
-                      rowVisuallyDisabled ? styles.checkboxBoxDisabled : null,
-                    ]}
+                  <TouchableOpacity
+                    accessibilityLabel={`${source.display_name} dictionary source`}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{
+                      checked: enabled,
+                      disabled: rowInteractionDisabled,
+                    }}
+                    activeOpacity={1}
+                    disabled={rowInteractionDisabled}
+                    onPress={() => handleToggleDictionarySource(source.source_id)}
+                    className="flex-1"
                   >
-                    {enabled ? (
-                      <Check size={14} color={colorTokens.surface.canvas} />
-                    ) : null}
+                    <View className="flex-row items-start justify-between gap-3">
+                      <View className="flex-1">
+                        <View className="flex-row items-center">
+                          <BookOpen
+                            size={14}
+                            color={
+                              enabled
+                                ? colorTokens.text.primary
+                                : colorTokens.text.muted
+                            }
+                          />
+                          <Text className="ml-2 text-text-primary font-medium">
+                            {source.display_name}
+                          </Text>
+                        </View>
+                        <Text className="text-text-muted text-xs mt-1">
+                          {source.source_id} | {source.kind} | {source.status}
+                          {typeof source.entry_count === "number"
+                            ? ` | ${source.entry_count.toLocaleString()} entries`
+                            : ""}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.checkboxBox,
+                          enabled ? styles.checkboxBoxChecked : null,
+                          rowVisuallyDisabled ? styles.checkboxBoxDisabled : null,
+                        ]}
+                      >
+                        {enabled ? (
+                          <Check size={14} color={colorTokens.surface.canvas} />
+                        ) : null}
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                  <View className="flex-row gap-1">
+                    <TouchableOpacity
+                      accessibilityLabel={`Move ${source.display_name} up`}
+                      accessibilityRole="button"
+                      disabled={!enabled || activeSourceIndex <= 0}
+                      onPress={() =>
+                        handleMoveDictionarySource(source.source_id, -1)
+                      }
+                      style={[
+                        styles.orderButton,
+                        !enabled || activeSourceIndex <= 0
+                          ? styles.orderButtonDisabled
+                          : null,
+                      ]}
+                    >
+                      <ArrowUp size={14} color={colorTokens.text.muted} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityLabel={`Move ${source.display_name} down`}
+                      accessibilityRole="button"
+                      disabled={
+                        !enabled ||
+                        activeSourceIndex < 0 ||
+                        activeSourceIndex >= activeDictionarySourceIds.length - 1
+                      }
+                      onPress={() =>
+                        handleMoveDictionarySource(source.source_id, 1)
+                      }
+                      style={[
+                        styles.orderButton,
+                        !enabled ||
+                        activeSourceIndex < 0 ||
+                        activeSourceIndex >= activeDictionarySourceIds.length - 1
+                          ? styles.orderButtonDisabled
+                          : null,
+                      ]}
+                    >
+                      <ArrowDown size={14} color={colorTokens.text.muted} />
+                    </TouchableOpacity>
                   </View>
                 </View>
-              </TouchableOpacity>
+              </View>
             );
           })
         )}

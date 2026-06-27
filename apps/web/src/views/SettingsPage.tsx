@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown,
+  ArrowDown,
+  ArrowUp,
   Volume2,
   Gauge,
   Monitor,
@@ -627,6 +629,9 @@ const SettingsPage = () => {
   const readyDictionarySourceIds = readyDictionarySources.map(
     (source) => source.source_id,
   );
+  const dictionarySourceById = new Map(
+    dictionarySources.map((source) => [source.source_id, source]),
+  );
   const readyDictionarySourceIdsKey = readyDictionarySourceIds.join("|");
   const configuredDictionarySourceIds =
     settings.enabledDictionarySourceIds || [];
@@ -648,6 +653,14 @@ const SettingsPage = () => {
       : persistedDictionarySourceIds,
     readyDictionarySourceIds,
   );
+  const orderedDictionarySources = [
+    ...activeDictionarySourceIds
+      .map((sourceId) => dictionarySourceById.get(sourceId))
+      .filter((source): source is DictionarySourceSummary => Boolean(source)),
+    ...dictionarySources.filter(
+      (source) => !activeDictionarySourceIds.includes(source.source_id),
+    ),
+  ];
   const hasUnsavedDictionarySourceChanges = !areDictionarySourceIdsEqual(
     activeDictionarySourceIds,
     persistedDictionarySourceIds,
@@ -839,6 +852,35 @@ const SettingsPage = () => {
     if (areDictionarySourceIdsEqual(current, next)) {
       return;
     }
+    dictionarySourceInteractionVersionRef.current += 1;
+    dictionarySourceIdsRef.current = next;
+    setDraftDictionarySourceIds(next);
+    scheduleDictionarySourceSave(next);
+  };
+
+  const moveDictionarySource = (sourceId: string, direction: -1 | 1) => {
+    const current =
+      dictionarySourceIdsRef.current.length > 0
+        ? dictionarySourceIdsRef.current
+        : activeDictionarySourceIds;
+    const currentReadySourceIds = normalizeDictionarySourceIds(
+      current,
+      readyDictionarySourceIds,
+    );
+    const sourceIndex = currentReadySourceIds.indexOf(sourceId);
+    const targetIndex = sourceIndex + direction;
+    if (
+      sourceIndex < 0 ||
+      targetIndex < 0 ||
+      targetIndex >= currentReadySourceIds.length
+    ) {
+      return;
+    }
+    const next = [...currentReadySourceIds];
+    [next[sourceIndex], next[targetIndex]] = [
+      next[targetIndex],
+      next[sourceIndex],
+    ];
     dictionarySourceInteractionVersionRef.current += 1;
     dictionarySourceIdsRef.current = next;
     setDraftDictionarySourceIds(next);
@@ -1545,7 +1587,7 @@ const SettingsPage = () => {
                       </div>
                     ) : (
                       <div className="max-h-72 overflow-y-auto divide-y divide-border">
-                        {dictionarySources.map((source) => {
+                        {orderedDictionarySources.map((source) => {
                           const queryable =
                             source.status === "ready" &&
                             source.capabilities.includes("entry");
@@ -1554,70 +1596,109 @@ const SettingsPage = () => {
                             activeDictionarySourceIds.includes(
                               source.source_id,
                             );
+                          const activeSourceIndex =
+                            activeDictionarySourceIds.indexOf(source.source_id);
                           const lockedOn =
                             enabled && activeDictionarySourceIds.length <= 1;
                           const rowInteractionDisabled =
                             !queryable || lockedOn;
                           const rowVisuallyDisabled = !queryable;
                           return (
-                            <button
-                              type="button"
-                              role="checkbox"
+                            <div
                               key={source.source_id}
-                              aria-checked={enabled}
-                              aria-disabled={rowInteractionDisabled}
-                              aria-label={`${source.display_name} dictionary source`}
-                              onClick={() =>
-                                setDictionarySourceEnabled(
-                                  source.source_id,
-                                  !enabled,
-                                )
-                              }
-                              disabled={!queryable}
-                              title={
-                                lockedOn
-                                  ? "At least one dictionary source must stay active."
-                                  : queryable
-                                    ? enabled
-                                      ? "Turn off dictionary source"
-                                      : "Turn on dictionary source"
-                                    : "Dictionary source is not ready for lookup."
-                              }
-                              className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 ${
-                                queryable && !lockedOn
-                                  ? "cursor-pointer hover:bg-surface-card"
-                                  : queryable
-                                    ? "cursor-not-allowed"
-                                    : "cursor-not-allowed opacity-50"
+                              className={`flex w-full items-center gap-2 px-3 py-2.5 transition-colors ${
+                                rowVisuallyDisabled ? "opacity-50" : ""
                               }`}
                             >
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-sm text-text-primary">
-                                  {source.display_name}
-                                </div>
-                                <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-text-muted">
-                                  <span>{source.source_id}</span>
-                                  <span>{source.kind}</span>
-                                  <span>{source.status}</span>
-                                  {typeof source.entry_count === "number" ? (
-                                    <span>
-                                      {source.entry_count.toLocaleString()}{" "}
-                                      entries
-                                    </span>
-                                  ) : null}
-                                </div>
-                              </div>
-                              <span
-                                aria-hidden="true"
-                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                                  enabled
-                                    ? "border-text-primary bg-text-primary text-text-inverse"
-                                    : "border-border-default bg-surface-card text-transparent"
-                                } ${rowVisuallyDisabled ? "opacity-60" : ""}`}
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={enabled}
+                                aria-disabled={rowInteractionDisabled}
+                                aria-label={`${source.display_name} dictionary source`}
+                                onClick={() =>
+                                  setDictionarySourceEnabled(
+                                    source.source_id,
+                                    !enabled,
+                                  )
+                                }
+                                disabled={!queryable}
+                                title={
+                                  lockedOn
+                                    ? "At least one dictionary source must stay active."
+                                    : queryable
+                                      ? enabled
+                                        ? "Turn off dictionary source"
+                                        : "Turn on dictionary source"
+                                      : "Dictionary source is not ready for lookup."
+                                }
+                                className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/50 ${
+                                  queryable && !lockedOn
+                                    ? "cursor-pointer hover:bg-surface-card"
+                                    : queryable
+                                      ? "cursor-not-allowed"
+                                      : "cursor-not-allowed"
+                                }`}
                               >
-                                {enabled ? <Check className="h-4 w-4" /> : null}
-                              </span>
-                            </button>
+                                <div className="min-w-0 flex-1 px-1 py-1">
+                                  <div className="truncate text-sm text-text-primary">
+                                    {source.display_name}
+                                  </div>
+                                  <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-text-muted">
+                                    <span>{source.source_id}</span>
+                                    <span>{source.kind}</span>
+                                    <span>{source.status}</span>
+                                    {typeof source.entry_count === "number" ? (
+                                      <span>
+                                        {source.entry_count.toLocaleString()}{" "}
+                                        entries
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                                <span
+                                  aria-hidden="true"
+                                  className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                                    enabled
+                                      ? "border-text-primary bg-text-primary text-text-inverse"
+                                      : "border-border-default bg-surface-card text-transparent"
+                                  } ${rowVisuallyDisabled ? "opacity-60" : ""}`}
+                                >
+                                  {enabled ? <Check className="h-4 w-4" /> : null}
+                                </span>
+                              </button>
+                              <div className="flex shrink-0 gap-1">
+                                <button
+                                  type="button"
+                                  aria-label={`Move ${source.display_name} up`}
+                                  title="Move up"
+                                  disabled={!enabled || activeSourceIndex <= 0}
+                                  onClick={() =>
+                                    moveDictionarySource(source.source_id, -1)
+                                  }
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <ArrowUp className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Move ${source.display_name} down`}
+                                  title="Move down"
+                                  disabled={
+                                    !enabled ||
+                                    activeSourceIndex < 0 ||
+                                    activeSourceIndex >=
+                                      activeDictionarySourceIds.length - 1
+                                  }
+                                  onClick={() =>
+                                    moveDictionarySource(source.source_id, 1)
+                                  }
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <ArrowDown className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </div>
                           );
                         })}
                       </div>

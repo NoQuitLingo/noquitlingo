@@ -15,13 +15,13 @@ describe("dictionary source selection", () => {
     );
   });
 
-  it("drops unavailable sources and preserves ready-source order", () => {
+  it("drops unavailable sources and preserves configured order", () => {
     expect(
       normalizeDictionarySourceSelection(
         ["free_ecdict", "missing", "local_collins"],
         readySources,
       ),
-    ).toEqual(["local_collins", "free_ecdict"]);
+    ).toEqual(["free_ecdict", "local_collins"]);
   });
 
   it("keeps previous toggles when enabling sources in a rapid sequence", () => {

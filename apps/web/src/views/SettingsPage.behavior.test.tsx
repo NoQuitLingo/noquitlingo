@@ -499,6 +499,72 @@ describe("SettingsPage Storybook opener", () => {
     vi.useRealTimers();
   });
 
+  it("saves dictionary sources in the order selected with move controls", async () => {
+    settingsMocks.globalSettings.enabledDictionarySourceIds = [
+      "free_ecdict",
+      "local_collins",
+      "local_ldoce",
+    ];
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "local_collins",
+          display_name: "Local Collins",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "local_ldoce",
+          display_name: "Local LDOCE",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+
+    renderSettingsPage();
+    await screen.findByRole("checkbox", {
+      name: /local collins dictionary source/i,
+    });
+    vi.useFakeTimers();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /move local collins up/i }),
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "enabledDictionarySourceIds",
+      ["local_collins", "free_ecdict", "local_ldoce"],
+    );
+
+    vi.useRealTimers();
+  });
+
   it("scans and starts a local dictionary build job", async () => {
     const user = userEvent.setup();
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
