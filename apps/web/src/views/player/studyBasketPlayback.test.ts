@@ -107,4 +107,46 @@ describe("buildUnclearMarkPlaybackRequest", () => {
       playbackRate: 1,
     });
   });
+
+  it("uses the current subtitle time range when production mark indices are stale", () => {
+    expect(
+      buildUnclearMarkPlaybackRequest({
+        startTime: 2333.279974,
+        markedAtTime: 2333.279974,
+        sentenceIndex: 391,
+        sentence: "the I live in dripping springs on a ranch that's got complete.",
+        segments: [
+          {
+            index: 391,
+            text: "Do you want that?",
+            sentences: ["Do you want that?"],
+            startTime: 1722.14,
+            endTime: 1722.88,
+          },
+          {
+            index: 523,
+            text: "And if you're sufficiently well structured, you don't even need to care about the state of the economy or the power grid or the wider world.",
+            sentences: [
+              "And if you're sufficiently well structured, you don't even need to care about the state of the economy or the power grid or the wider world.",
+            ],
+            startTime: 2330.5,
+            endTime: 2335.98,
+          },
+          {
+            index: 524,
+            text: "This is the I live in dripping springs on a ranch that's got completely independent power with solar panels.",
+            sentences: [
+              "This is the I live in dripping springs on a ranch that's got completely independent power with solar panels.",
+            ],
+            startTime: 2336.16,
+            endTime: 2342.14,
+          },
+        ],
+      }),
+    ).toEqual({
+      startTime: 2330.5,
+      sentenceIndex: 391,
+      playbackRate: 1,
+    });
+  });
 });

@@ -3,6 +3,7 @@ interface UnclearMarkPlaybackSegment {
   text?: string;
   sentences?: string[];
   startTime: number;
+  endTime?: number;
 }
 
 interface UnclearMarkPlaybackParams {
@@ -22,6 +23,7 @@ interface UnclearMarkPlaybackRequest {
 }
 
 export const UNCLEAR_MARK_SENTENCE_START_THRESHOLD_SECONDS = 3;
+const SEGMENT_TIME_MATCH_TOLERANCE_SECONDS = 0.35;
 
 function toFinitePlaybackTime(value: number | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -46,6 +48,42 @@ function getPlaybackSegmentStartTime(
   return startTime == null ? null : Math.max(0, startTime);
 }
 
+function getPlaybackSegmentTimeRange(segment: UnclearMarkPlaybackSegment): {
+  start: number;
+  end: number;
+} {
+  const start = getPlaybackSegmentStartTime(segment) ?? 0;
+  const rawEnd = toFinitePlaybackTime(segment.endTime) ?? start;
+  const end = rawEnd > start ? rawEnd : start + 0.05;
+  return { start, end };
+}
+
+function resolveSegmentStartAtPlaybackTime(
+  segments: UnclearMarkPlaybackSegment[],
+  timeSeconds: number | null,
+): number | null {
+  if (timeSeconds == null) return null;
+
+  let matchingStart: number | null = null;
+  let matchingEnd = -Infinity;
+
+  for (const segment of segments) {
+    const { start, end } = getPlaybackSegmentTimeRange(segment);
+    if (
+      timeSeconds >= start - SEGMENT_TIME_MATCH_TOLERANCE_SECONDS &&
+      timeSeconds < end + SEGMENT_TIME_MATCH_TOLERANCE_SECONDS &&
+      (matchingStart == null ||
+        start > matchingStart ||
+        (start === matchingStart && end > matchingEnd))
+    ) {
+      matchingStart = start;
+      matchingEnd = end;
+    }
+  }
+
+  return matchingStart;
+}
+
 function resolveUnclearMarkSentenceStartTime(
   params: UnclearMarkPlaybackParams,
 ): number | null {
@@ -67,6 +105,14 @@ function resolveUnclearMarkSentenceStartTime(
     (!targetText || getPlaybackSegmentSentenceText(indexedSegment) === targetText)
   ) {
     return getPlaybackSegmentStartTime(indexedSegment);
+  }
+
+  const markTime =
+    toFinitePlaybackTime(params.markedAtTime) ??
+    toFinitePlaybackTime(params.startTime);
+  const timeMatchedStart = resolveSegmentStartAtPlaybackTime(segments, markTime);
+  if (timeMatchedStart != null) {
+    return timeMatchedStart;
   }
 
   if (targetText) {
