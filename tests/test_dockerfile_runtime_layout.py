@@ -41,6 +41,16 @@ def test_compose_passes_content_ocr_runtime_environment() -> None:
     assert "BAIDU_AISTUDIO_ACCESS_TOKEN: ${BAIDU_AISTUDIO_ACCESS_TOKEN:-}" in compose
 
 
+def test_compose_mounts_dictionary_artifacts_for_dictionary_service() -> None:
+    compose = Path("deploy/docker-compose.yml").read_text(encoding="utf-8")
+
+    assert (
+        "DICTIONARY_ARTIFACTS_DIR: "
+        "${DICTIONARY_ARTIFACTS_DIR:-/app/dictionary-artifacts}"
+    ) in compose
+    assert "../dictionary-artifacts:/app/dictionary-artifacts:ro" in compose
+
+
 def test_compose_has_content_ocr_cpu_override() -> None:
     compose = Path("deploy/docker-compose.ocr-cpu.yml").read_text(encoding="utf-8")
 

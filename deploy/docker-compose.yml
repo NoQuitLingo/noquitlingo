@@ -128,11 +128,13 @@ services:
         INSTALL_CONTENT_OCR_LOCAL_CPU: ${INSTALL_CONTENT_OCR_LOCAL_CPU:-false}
     environment:
       DICTIONARY_BASE_DIR: ${DICTIONARY_BASE_DIR:-resources/dictionaries}
+      DICTIONARY_ARTIFACTS_DIR: ${DICTIONARY_ARTIFACTS_DIR:-/app/dictionary-artifacts}
       DICTIONARY_SERVICE_API_KEY: ${DICTIONARY_SERVICE_API_KEY:-}
       DICTIONARY_QUERY_TIMEOUT_SECONDS: ${DICTIONARY_QUERY_TIMEOUT_SECONDS:-10.0}
       DICTIONARY_CACHE_MAX_SIZE: ${DICTIONARY_CACHE_MAX_SIZE:-500}
     volumes:
       - ../resources:/app/resources:ro
+      - ../dictionary-artifacts:/app/dictionary-artifacts:ro
     command:
       - sh
       - -c
