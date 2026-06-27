@@ -1,29 +1,17 @@
-"""Unit tests for the podcast proxy read-ahead disk cache.
-
-Covers:
-- prefetcher fills disk file from upstream and signals readers
-- multiple concurrent readers tail the same file
-- ref-count cleanup deletes the file once the last reader closes
-- prefetcher failure surfaces to readers as an IOError before completion
-- admission refusal when budget is exhausted
-- seek beyond the contiguous prefix is recognized via
-  `should_passthrough_seek`
-- route uses cache when admission succeeds (Content-Range / Content-Length)
-- route falls back to pass-through when cache admission is refused
-- route falls back to pass-through when client seeks past the cache
-"""
+"""Unit tests for podcast proxy v2 background file cache."""
 
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
-from app.services.content.podcast import podcast_proxy_cache_service as cache_module
-from app.services.content.podcast import podcast_upstream
+from app.services.content.podcast import podcast_file_store as store_module
+from app.services.content.podcast.podcast_file_store import PodcastFileStore
 
 
 class _FakeUpstreamResponse:
@@ -42,8 +30,6 @@ class _FakeUpstreamResponse:
 
 
 class _FakeUpstreamClient:
-    """Captures a single send() and returns a queued response."""
-
     def __init__(self, response, *, raise_on_send=None):
         self._response = response
         self._raise = raise_on_send
@@ -64,16 +50,14 @@ class _FakeUpstreamClient:
 
 
 @pytest.fixture
-def isolated_cache_dir(tmp_path: Path, monkeypatch):
-    """Point the singleton's cache dir at a fresh tmp dir and reset state."""
-
+def podcast_store(tmp_path: Path, monkeypatch):
     cache_dir = tmp_path / "podcast-proxy"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(cache_module.podcast_proxy_cache, "_dir", cache_dir)
-    cache_module.podcast_proxy_cache._caches.clear()
-    yield cache_dir
-    # Cancel any pending cleanup tasks the suite spawned.
-    cache_module.podcast_proxy_cache._caches.clear()
+    store = PodcastFileStore()
+    monkeypatch.setattr(store, "_dir", cache_dir)
+    monkeypatch.setattr(router, "content_paths", SimpleNamespace(podcast_proxy_cache=cache_dir))
+    monkeypatch.setattr(router, "podcast_file_store", store)
+    return store
 
 
 def _install_fake_upstream(monkeypatch, *, response=None, raise_on_send=None):
@@ -82,50 +66,36 @@ def _install_fake_upstream(monkeypatch, *, response=None, raise_on_send=None):
     def _builder(audio_url: str):
         return client
 
-    monkeypatch.setattr(cache_module, "build_upstream_client", _builder)
+    monkeypatch.setattr(store_module, "build_upstream_client", _builder)
     return client
 
 
+async def _await_download(store: PodcastFileStore, episode_id: int) -> None:
+    task = store._download_tasks.get(episode_id)
+    if task is not None:
+        await task
+
+
 @pytest.mark.asyncio
-async def test_prefetcher_streams_to_disk_and_signals_reader(
-    isolated_cache_dir, monkeypatch
-):
-    chunks = [b"AAA", b"BBB", b"CCC"]
+async def test_need_download_writes_complete_file_and_metadata(podcast_store, monkeypatch):
     response = _FakeUpstreamResponse(
         status_code=206,
-        headers={
-            "Content-Range": "bytes 0-8/9",
-            "Content-Type": "audio/mpeg",
-        },
-        chunks=chunks,
+        headers={"Content-Range": "bytes 0-8/9", "Content-Type": "audio/mpeg"},
+        chunks=[b"AAA", b"BBB", b"CCC"],
     )
     _install_fake_upstream(monkeypatch, response=response)
 
-    reader = await cache_module.podcast_proxy_cache.acquire(
-        episode_id=42, upstream_url="https://cdn.example.com/ep.mp3"
-    )
-    assert reader is not None
-    cache = reader.cache
-    assert await cache.wait_for_metadata() is True
-    assert cache.total_size == 9
-    assert cache.content_type == "audio/mpeg"
+    await podcast_store.need_download(42, "https://cdn.example.com/ep.mp3")
+    await _await_download(podcast_store, 42)
 
-    received = bytearray()
-    async for chunk in cache.iter_range(0, 8):
-        received.extend(chunk)
-    await reader.close()
-
-    assert bytes(received) == b"AAABBBCCC"
-    # Wait briefly for the prefetcher task and cleanup task.
-    await asyncio.sleep(0.05)
-    assert cache.state == "complete"
-    # File should be cleaned up after the last reader disconnects.
-    assert not cache.file_path.exists()
+    assert podcast_store.is_complete(42) is True
+    assert (podcast_store._dir / "42.bin").read_bytes() == b"AAABBBCCC"
+    assert (podcast_store._dir / "42.bin.meta").read_text() == "audio/mpeg"
 
 
 @pytest.mark.asyncio
-async def test_concurrent_readers_share_one_prefetch(
-    isolated_cache_dir, monkeypatch
+async def test_concurrent_need_download_shares_one_upstream_request(
+    podcast_store, monkeypatch
 ):
     response = _FakeUpstreamResponse(
         status_code=206,
@@ -134,97 +104,68 @@ async def test_concurrent_readers_share_one_prefetch(
     )
     client = _install_fake_upstream(monkeypatch, response=response)
 
-    async def read_all() -> bytes:
-        reader = await cache_module.podcast_proxy_cache.acquire(
-            episode_id=7, upstream_url="https://cdn.example.com/x.mp3"
-        )
-        assert reader is not None
-        cache = reader.cache
-        try:
-            await cache.wait_for_metadata()
-            buf = bytearray()
-            async for chunk in cache.iter_range(0, cache.total_size - 1):
-                buf.extend(chunk)
-            return bytes(buf)
-        finally:
-            await reader.close()
+    await asyncio.gather(
+        podcast_store.need_download(7, "https://cdn.example.com/x.mp3"),
+        podcast_store.need_download(7, "https://cdn.example.com/x.mp3"),
+        podcast_store.need_download(7, "https://cdn.example.com/x.mp3"),
+    )
+    await _await_download(podcast_store, 7)
 
-    payloads = await asyncio.gather(read_all(), read_all(), read_all())
-    assert all(p == b"abcdef" for p in payloads)
-
-    # Only one upstream request was made even with three readers.
+    assert podcast_store.is_complete(7) is True
     assert len(client.requests) == 1
 
 
 @pytest.mark.asyncio
-async def test_prefetcher_failure_surfaces_to_reader(
-    isolated_cache_dir, monkeypatch
+async def test_download_failure_cleans_partial_and_does_not_cache(
+    podcast_store, monkeypatch
 ):
-    response = _FakeUpstreamResponse(
-        status_code=502,
-        headers={},
-    )
+    response = _FakeUpstreamResponse(status_code=502, headers={})
     _install_fake_upstream(monkeypatch, response=response)
 
-    reader = await cache_module.podcast_proxy_cache.acquire(
-        episode_id=11, upstream_url="https://cdn.example.com/y.mp3"
-    )
-    assert reader is not None
-    cache = reader.cache
-    metadata_ok = await cache.wait_for_metadata()
-    assert metadata_ok is False
-    assert cache.state == "failed"
-    await reader.close()
+    await podcast_store.need_download(11, "https://cdn.example.com/y.mp3")
+    await _await_download(podcast_store, 11)
+
+    assert podcast_store.is_complete(11) is False
+    assert not (podcast_store._dir / "11.partial").exists()
 
 
 @pytest.mark.asyncio
-async def test_admission_refused_when_budget_exhausted(
-    isolated_cache_dir, monkeypatch
+async def test_need_download_skips_when_concurrency_budget_exhausted(
+    podcast_store, monkeypatch
 ):
-    # Pre-populate the cache dir with a file that's larger than the budget.
-    big_file = isolated_cache_dir / "preexisting.bin"
-    big_file.write_bytes(b"x" * 4096)
     monkeypatch.setattr(
-        cache_module.settings, "PODCAST_PROXY_CACHE_MAX_BYTES", 1024
+        store_module.settings, "PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS", 0
     )
 
-    reader = await cache_module.podcast_proxy_cache.acquire(
-        episode_id=99, upstream_url="https://cdn.example.com/z.mp3"
-    )
-    assert reader is None
+    await podcast_store.need_download(99, "https://cdn.example.com/z.mp3")
 
-
-def test_should_passthrough_seek_thresholds():
-    cache = cache_module.EpisodeCache(
-        episode_id=1,
-        upstream_url="https://e",
-        file_path=Path("/tmp/unused.bin"),
-        seek_passthrough_bytes=1024,
-        on_release=lambda _: None,
-    )
-    cache.downloaded_bytes = 10000
-
-    assert cache.should_passthrough_seek(0) is False
-    assert cache.should_passthrough_seek(10000) is False
-    # Just past downloaded prefix but inside the catch-up window.
-    assert cache.should_passthrough_seek(10500) is False
-    # Beyond the catch-up window — real seek.
-    assert cache.should_passthrough_seek(20000) is True
-
-
-# --- route-level integration -------------------------------------------------
+    assert podcast_store._download_tasks == {}
+    assert podcast_store.is_complete(99) is False
 
 
 @pytest.mark.asyncio
-async def test_route_serves_from_cache_when_admitted(
-    isolated_cache_dir, monkeypatch
-):
-    response = _FakeUpstreamResponse(
-        status_code=206,
-        headers={"Content-Range": "bytes 0-9/10", "Content-Type": "audio/mpeg"},
-        chunks=[b"0123456789"],
-    )
-    _install_fake_upstream(monkeypatch, response=response)
+async def test_evict_lru_removes_old_complete_files_and_metadata(podcast_store, monkeypatch):
+    oldest = podcast_store._dir / "1.bin"
+    newest = podcast_store._dir / "2.bin"
+    oldest.write_bytes(b"aaaa")
+    (podcast_store._dir / "1.bin.meta").write_text("audio/mpeg")
+    newest.write_bytes(b"bbbb")
+    os.utime(oldest, (1000, 1000))
+    os.utime(newest, (2000, 2000))
+    monkeypatch.setattr(store_module.settings, "PODCAST_PROXY_CACHE_MAX_BYTES", 6)
+
+    evicted = await podcast_store.evict_lru(required_bytes=2)
+
+    assert evicted is True
+    assert not oldest.exists()
+    assert not (podcast_store._dir / "1.bin.meta").exists()
+    assert newest.exists()
+
+
+@pytest.mark.asyncio
+async def test_route_serves_complete_cache_range(podcast_store, monkeypatch):
+    (podcast_store._dir / "1.bin").write_bytes(b"0123456789")
+    (podcast_store._dir / "1.bin.meta").write_text("audio/mpeg")
 
     async def fake_audio_url(db, episode_id):
         return "https://cdn.example.com/ep.mp3"
@@ -241,7 +182,6 @@ async def test_route_serves_from_cache_when_admitted(
     assert resp.status_code == 206
     assert resp.headers["Content-Range"] == "bytes 2-5/10"
     assert resp.headers["Content-Length"] == "4"
-
     body = bytearray()
     async for chunk in resp.body_iterator:
         body.extend(chunk)
@@ -249,46 +189,37 @@ async def test_route_serves_from_cache_when_admitted(
 
 
 @pytest.mark.asyncio
-async def test_route_passes_through_when_client_seeks_past_cache(
-    isolated_cache_dir, monkeypatch
-):
-    # Big upstream file. The prefetcher will only fill a few bytes before
-    # the client request hits with a far-past-cache range.
-    response = _FakeUpstreamResponse(
-        status_code=206,
-        headers={
-            "Content-Range": f"bytes 0-{(10 * 1024 * 1024) - 1}/{10 * 1024 * 1024}",
-            "Content-Type": "audio/mpeg",
-        },
-        # Don't supply chunks — block prefetcher at metadata so the cache
-        # has downloaded_bytes == 0 when the route consults it.
-        chunks=[],
-    )
-    _install_fake_upstream(monkeypatch, response=response)
+async def test_route_miss_starts_background_download_and_passthrough(monkeypatch):
+    calls: list[tuple[int, str]] = []
 
-    monkeypatch.setattr(
-        cache_module.settings, "PODCAST_PROXY_CACHE_SEEK_PASSTHROUGH_BYTES", 1024
-    )
+    class _Store:
+        def is_complete(self, episode_id):
+            return False
+
+        async def need_download(self, episode_id, upstream_url):
+            calls.append((episode_id, upstream_url))
 
     async def fake_audio_url(db, episode_id):
-        return "https://cdn.example.com/big.mp3"
+        return "https://cdn.example.com/miss.mp3"
 
-    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
-
-    # Stub `_passthrough_response` so we can detect the route routed away
-    # from the cache without actually opening a real httpx client.
     sentinel = SimpleNamespace(passthrough=True)
 
     async def fake_passthrough(*, episode_id, upstream_audio_url, client_range_header):
+        assert episode_id == 2
+        assert upstream_audio_url == "https://cdn.example.com/miss.mp3"
+        assert client_range_header == "bytes=5242880-5242980"
         return sentinel
 
+    monkeypatch.setattr(router, "podcast_file_store", _Store())
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
     monkeypatch.setattr(router, "_passthrough_response", fake_passthrough)
 
-    # Client requests 5 MB into the file; cache hasn't filled past 0.
     resp = await router.download_episode(
         2,
         SimpleNamespace(headers={"range": "bytes=5242880-5242980"}),
         user_id="u1",
         db=object(),
     )
+
     assert resp is sentinel
+    assert calls == [(2, "https://cdn.example.com/miss.mp3")]
