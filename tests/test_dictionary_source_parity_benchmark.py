@@ -9,6 +9,7 @@ import pytest
 
 from lumoralingo_dictionary.compilers.ecdict import ECDICTCompiler
 from lumoralingo_dictionary.compilers.wiktextract import WiktextractCompiler
+from lumoralingo_dictionary.schemas.entry import DictionaryEntry
 
 
 def _write_ecdict_source(path: Path) -> None:
@@ -81,6 +82,59 @@ def _write_ecdict_source(path: Path) -> None:
     )
     conn.commit()
     conn.close()
+
+
+def test_source_parity_treats_joint_missing_word_as_passed():
+    from scripts.benchmark_dictionary_source_parity import _compare_word
+
+    report = _compare_word(
+        source_id="local_fixture",
+        word="nonexistentwordzz",
+        runtime_found=False,
+        runtime_entry=None,
+        snapshot=None,
+    )
+
+    assert report["passed"] is True
+    assert report["failures"] == []
+
+
+def test_source_parity_flags_runtime_hit_without_source_snapshot():
+    from scripts.benchmark_dictionary_source_parity import _compare_word
+
+    report = _compare_word(
+        source_id="local_fixture",
+        word="unexpected",
+        runtime_found=True,
+        runtime_entry=DictionaryEntry(
+            source_id="local_fixture",
+            word="unexpected",
+            headword="unexpected",
+        ),
+        snapshot=None,
+    )
+
+    assert report["passed"] is False
+    assert report["failures"][0]["type"] == "runtime_entry_found_without_source"
+
+
+def test_source_parity_allows_redirect_snapshot_without_runtime_entry():
+    from scripts.benchmark_dictionary_source_parity import _compare_word
+
+    report = _compare_word(
+        source_id="local_fixture",
+        word="close",
+        runtime_found=False,
+        runtime_entry=None,
+        snapshot={
+            "source_found": True,
+            "source_counts": {"definitions": 0},
+            "metadata": {"redirect_to": "close_1"},
+        },
+    )
+
+    assert report["passed"] is True
+    assert report["failures"] == []
 
 
 @pytest.mark.asyncio

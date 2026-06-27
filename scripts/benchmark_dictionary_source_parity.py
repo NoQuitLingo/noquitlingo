@@ -17,6 +17,10 @@ from lumoralingo_dictionary.artifacts.validation import (
     count_entry_semantic_elements,
     count_html_semantic_elements,
 )
+from lumoralingo_dictionary.benchmarking import (
+    get_benchmark_word_profiles,
+    get_benchmark_words,
+)
 from lumoralingo_dictionary.schemas.entry import DictionaryEntry
 
 
@@ -52,6 +56,7 @@ async def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
     words_by_source: dict[str, list[str]] = {}
     per_source: dict[str, Any] = {}
     parity_failures: list[dict[str, Any]] = []
+    requested_words = _resolve_requested_words(args)
 
     started_at = perf_counter()
     for source_id in requested_sources:
@@ -75,7 +80,7 @@ async def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
         words = _select_words_for_source(
             artifact_dir=artifact_dir,
             source_id=source_id,
-            requested_words=getattr(args, "word", None),
+            requested_words=requested_words,
             sample_size=int(getattr(args, "sample_size", DEFAULT_SAMPLE_SIZE)),
             seed=int(getattr(args, "seed", DEFAULT_SEED)),
         )
@@ -100,7 +105,8 @@ async def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
             "source": getattr(args, "source", "all"),
             "sample_size": int(getattr(args, "sample_size", DEFAULT_SAMPLE_SIZE)),
             "seed": int(getattr(args, "seed", DEFAULT_SEED)),
-            "words": getattr(args, "word", None) or [],
+            "words": requested_words or [],
+            "word_profile": getattr(args, "word_profile", None),
             "html_from_artifact": bool(getattr(args, "html_from_artifact", False)),
         },
         "elapsed_ms": elapsed_ms,
@@ -215,6 +221,18 @@ async def _benchmark_source_parity(
     }
 
 
+def _resolve_requested_words(args: argparse.Namespace) -> list[str] | None:
+    words: list[str] = []
+    word_profile = getattr(args, "word_profile", None)
+    if word_profile:
+        words.extend(get_benchmark_words(word_profile))
+    explicit_words = getattr(args, "word", None)
+    if explicit_words:
+        words.extend(explicit_words)
+    unique = list(dict.fromkeys(words))
+    return unique or None
+
+
 def _load_source_snapshots(
     *,
     artifact_dir: Path,
@@ -272,12 +290,17 @@ def _compare_word(
     snapshot: dict[str, Any] | None,
 ) -> dict[str, Any]:
     if snapshot is None or not snapshot.get("source_found"):
-        failure = {
-            "source_id": source_id,
-            "word": word,
-            "type": "source_word_missing",
-            "runtime_found": runtime_found,
-        }
+        failures = (
+            [
+                {
+                    "source_id": source_id,
+                    "word": word,
+                    "type": "runtime_entry_found_without_source",
+                }
+            ]
+            if runtime_found
+            else []
+        )
         return {
             "word": word,
             "source_found": False,
@@ -286,11 +309,25 @@ def _compare_word(
             "required_metric_count": 0,
             "failed_required_metric_count": 0,
             "excluded_metric_count": 0,
-            "passed": False,
-            "failures": [failure],
+            "passed": not failures,
+            "failures": failures,
         }
 
     if not runtime_found or runtime_entry is None:
+        metadata = snapshot.get("metadata") if isinstance(snapshot, dict) else {}
+        if isinstance(metadata, dict) and metadata.get("redirect_to"):
+            return {
+                "word": word,
+                "source_found": True,
+                "runtime_found": runtime_found,
+                "metrics": [],
+                "source_metadata": metadata,
+                "required_metric_count": 0,
+                "failed_required_metric_count": 0,
+                "excluded_metric_count": 0,
+                "passed": True,
+                "failures": [],
+            }
         failure = {
             "source_id": source_id,
             "word": word,
@@ -574,7 +611,7 @@ def _load_artifact_html_snapshots(
         for word in words:
             row = conn.execute(
                 """
-                SELECT materialized_html_entries.html
+                SELECT materialized_html_entries.html, entries.redirect_to
                 FROM entries
                 JOIN materialized_html_entries
                   ON materialized_html_entries.entry_id = entries.id
@@ -594,6 +631,7 @@ def _load_artifact_html_snapshots(
                 "metadata": {
                     "adapter": "artifact-html",
                     "html_size_bytes": len(html.encode("utf-8")),
+                    "redirect_to": row[1],
                 },
             }
     finally:
@@ -747,6 +785,15 @@ def _entry_counts(entry: DictionaryEntry) -> dict[str, int]:
         "senses": len(entry.senses),
         "definitions": html_counts.get("definitions", 0),
         "examples": html_counts.get("examples", 0),
+        "audio_links": html_counts.get("audio_links", 0),
+        "image_assets": html_counts.get("image_assets", 0),
+        "forms_inflections": html_counts.get("forms_inflections", 0),
+        "collocations": html_counts.get("collocations", 0),
+        "phrase_idiom_blocks": html_counts.get("phrase_idiom_blocks", 0),
+        "related_cross_reference_links": html_counts.get(
+            "related_cross_reference_links",
+            0,
+        ),
         "forms": len(entry.forms),
         "pronunciations": len(entry.pronunciations),
         "audio": len(audio_refs),
@@ -954,6 +1001,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--artifact-dir", type=Path, default=Path("dictionary-artifacts"))
     parser.add_argument("--source", default="all")
     parser.add_argument("--word", action="append", default=None)
+    parser.add_argument(
+        "--word-profile",
+        choices=get_benchmark_word_profiles(),
+        default=None,
+        help="Use a maintained benchmark word profile instead of random sampling.",
+    )
     parser.add_argument("--sample-size", type=int, default=DEFAULT_SAMPLE_SIZE)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--ecdict-source-db", type=Path)

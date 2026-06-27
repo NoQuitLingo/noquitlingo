@@ -12,6 +12,10 @@ from lumoralingo_dictionary.artifacts import (
     DictionarySourceNotFoundError,
     DictionarySourceRegistry,
 )
+from lumoralingo_dictionary.benchmarking import (
+    get_benchmark_word_profiles,
+    get_benchmark_words,
+)
 
 
 DEFAULT_OUTPUT = Path("tmp/dictionary-artifact-validation.json")
@@ -42,7 +46,7 @@ async def run_validation(args: argparse.Namespace) -> dict[str, object]:
             report["completeness_failed"] = bool(completeness_failures)
             report["completeness_failures"] = completeness_failures
             return report
-    words = args.word or ["hello", "run", "go", "work", "nonexistentwordzz"]
+    words = _resolve_words(args)
     sources: dict[str, object] = {}
 
     for source_id, source_spec in source_specs.items():
@@ -169,6 +173,18 @@ def collect_coverage_failures(report: dict[str, object]) -> list[dict[str, Any]]
     return failures
 
 
+def _resolve_words(args: argparse.Namespace) -> list[str]:
+    words: list[str] = []
+    word_profile = getattr(args, "word_profile", None)
+    if word_profile:
+        words.extend(get_benchmark_words(word_profile))
+    if args.word:
+        words.extend(args.word)
+    if not words:
+        words.extend(["hello", "run", "go", "work", "nonexistentwordzz"])
+    return list(dict.fromkeys(words))
+
+
 def collect_completeness_failures(report: dict[str, object]) -> list[dict[str, Any]]:
     failures: list[dict[str, Any]] = []
     sources = report.get("sources")
@@ -225,6 +241,33 @@ def collect_completeness_failures(report: dict[str, object]) -> list[dict[str, A
                     word_report.get("entry_found") is not True
                     or word_report.get("has_entry") is not True
                 ):
+                    if "html" in capabilities and word_report.get("html_found") is True:
+                        html_hit_count += 1
+                        if word_report.get("html_coverage") is None:
+                            failures.append(
+                                {
+                                    "source_id": source_id,
+                                    "word": word,
+                                    "type": "html_coverage_missing",
+                                }
+                            )
+                        else:
+                            failures.extend(
+                                _coverage_exclusion_reason_failures(
+                                    source_id=source_id,
+                                    word=word,
+                                    coverage=word_report.get("html_coverage"),
+                                    coverage_key="html_coverage",
+                                )
+                            )
+                            failures.extend(
+                                _html_text_completeness_failures(
+                                    source_id=source_id,
+                                    word=word,
+                                    coverage=word_report.get("html_coverage"),
+                                )
+                            )
+                        continue
                     failures.append(
                         {
                             "source_id": source_id,
@@ -287,7 +330,7 @@ def collect_completeness_failures(report: dict[str, object]) -> list[dict[str, A
                         )
                     )
 
-        if "entry" in capabilities and not entry_hit_count:
+        if "entry" in capabilities and not entry_hit_count and not html_hit_count:
             failures.append(
                 {"source_id": source_id, "type": "no_entry_hits_validated"}
             )
@@ -389,6 +432,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--artifact-dir", type=Path, default=Path("dictionary-artifacts"))
     parser.add_argument("--source", default="all")
     parser.add_argument("--word", action="append", default=None)
+    parser.add_argument(
+        "--word-profile",
+        choices=get_benchmark_word_profiles(),
+        default=None,
+        help="Append a maintained benchmark word profile to the requested words.",
+    )
     parser.add_argument("--output-json", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(
         "--fail-on-coverage",

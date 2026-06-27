@@ -190,18 +190,6 @@ class WiktextractCompiler:
                                     progress_callback=progress_callback,
                                 )
                             continue
-                        if wanted_words is not None and word not in wanted_words:
-                            skipped_record_count += 1
-                            if should_emit_progress:
-                                self._emit_progress(
-                                    entry_count=entry_count,
-                                    source_record_count=source_record_count,
-                                    skipped_record_count=skipped_record_count,
-                                    import_errors=import_errors,
-                                    started_at=started_at,
-                                    progress_callback=progress_callback,
-                                )
-                            continue
 
                         if current_word is not None and word != current_word:
                             entry_count += self._flush_word_group(
@@ -223,6 +211,19 @@ class WiktextractCompiler:
                                     current_records = []
                                     break
                             current_records = []
+
+                        if wanted_words is not None and word not in wanted_words:
+                            skipped_record_count += 1
+                            if should_emit_progress:
+                                self._emit_progress(
+                                    entry_count=entry_count,
+                                    source_record_count=source_record_count,
+                                    skipped_record_count=skipped_record_count,
+                                    import_errors=import_errors,
+                                    started_at=started_at,
+                                    progress_callback=progress_callback,
+                                )
+                            continue
 
                         current_word = word
                         current_records.append(record)

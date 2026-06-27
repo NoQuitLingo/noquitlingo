@@ -5,10 +5,12 @@ from lumoralingo_dictionary.artifacts.validation import (
     build_html_coverage_report,
     build_html_semantic_supplement,
     build_html_text_completeness_report,
+    count_html_semantic_elements,
 )
 from lumoralingo_dictionary.benchmarking import (
     build_benchmark_corpus_diversity_report,
     get_benchmark_corpus,
+    get_benchmark_words,
     summarize_samples,
 )
 from lumoralingo_dictionary.schemas.entry import (
@@ -154,6 +156,25 @@ def test_html_coverage_counts_structured_assets_and_links():
     assert report.passed is True
 
 
+def test_html_coverage_does_not_treat_collins_redirect_as_olcc_definition():
+    html = """
+    <div class="tab_content">
+      <div class="collins_en_cn">
+        <div class="caption">
+          <span class="num">1</span>
+          <span class="text_gray">->see: </span>
+          <b class="text_blue"><a class="explain" href="entry://quick#quickly">quick</a></b>;
+        </div>
+      </div>
+    </div>
+    """
+
+    counts = count_html_semantic_elements(html)
+
+    assert counts["definitions"] == 0
+    assert counts["related_cross_reference_links"] == 1
+
+
 def test_html_text_completeness_report_flags_extraction_loss():
     report = build_html_text_completeness_report(
         source_html="<p>first definition</p><p>second definition</p>",
@@ -188,9 +209,38 @@ def test_dictionary_benchmark_corpus_contains_required_diverse_words():
     )
 
     assert report["passed"] is True
+    assert report["word_count"] >= 70
     assert report["missing_categories"] == []
     assert report["categories"]["high_frequency_complex_verbs"]["passed"] is True
+    assert report["categories"]["homograph_cases"]["passed"] is True
     assert report["categories"]["case_variants"]["present_words"] == ["Hello", "RUN"]
+
+
+def test_parser_coverage_word_profile_is_diverse():
+    words = list(get_benchmark_words("parser-coverage"))
+    report = build_benchmark_corpus_diversity_report(words)
+
+    assert "put up with" in words
+    assert "children" in words
+    assert report["passed"] is True
+
+
+def test_parser_stress_500_word_profile_is_broad_and_stable():
+    words = list(get_benchmark_words("parser-stress-500"))
+    report = build_benchmark_corpus_diversity_report(words)
+
+    assert len(words) == 500
+    assert len(set(words)) == 500
+    assert "come up with" in words
+    assert "look forward to" in words
+    assert "state-of-the-art" in words
+    assert "can't" in words
+    assert "ran" in words
+    assert "women" in words
+    assert "dove" in words
+    assert "invalid" in words
+    assert "qwertyuiopasdf" in words
+    assert report["passed"] is True
 
 
 def test_dictionary_benchmark_corpus_diversity_flags_narrow_word_lists():
@@ -258,6 +308,42 @@ def test_completeness_failures_require_coverage_for_entry_hits():
             "type": "entry_coverage_missing",
         }
     ]
+
+
+def test_completeness_allows_redirect_html_without_entry_payload():
+    from scripts.validate_dictionary_artifact import collect_completeness_failures
+
+    failures = collect_completeness_failures(
+        {
+            "sources": {
+                "local_mdx": {
+                    "kind": "local",
+                    "capabilities": ["entry", "html"],
+                    "words": [
+                        {
+                            "word": "close",
+                            "found": True,
+                            "entry_found": False,
+                            "has_entry": False,
+                            "html_found": True,
+                            "html_coverage": {
+                                "source_kind": "html",
+                                "metrics": [],
+                                "metadata": {
+                                    "html_text_completeness": {
+                                        "passed": True,
+                                        "suspicious_empty_entry": False,
+                                    }
+                                },
+                            },
+                        }
+                    ],
+                }
+            }
+        }
+    )
+
+    assert failures == []
 
 
 def test_completeness_failures_require_exclusion_reasons():

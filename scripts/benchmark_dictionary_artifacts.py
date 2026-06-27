@@ -14,8 +14,11 @@ from lumoralingo_dictionary.artifacts import (
 from lumoralingo_dictionary.benchmarking import (
     build_benchmark_corpus_diversity_report,
     get_benchmark_corpus,
+    get_benchmark_word_profiles,
+    get_benchmark_words,
     summarize_samples,
 )
+from lumoralingo_dictionary.artifacts.validation import count_entry_semantic_elements
 
 
 DEFAULT_OUTPUT = Path("tmp/dictionary-artifact-benchmark.json")
@@ -113,6 +116,12 @@ async def _benchmark_source(
     batch_results = await asyncio.gather(
         *[_time_lookup(registry, source_id, word, capability) for word in batch_words]
     )
+    semantic_summary = await _semantic_summary(
+        registry=registry,
+        source_id=source_id,
+        words=words,
+        capability=capability,
+    )
 
     return {
         "source_id": source_id,
@@ -132,12 +141,57 @@ async def _benchmark_source(
             "concurrency": len(batch_words),
             **_aggregate_lookup_results(batch_results),
         },
+        "semantic_summary": semantic_summary,
     }
 
 
 def _default_words() -> list[str]:
     corpus = get_benchmark_corpus().sources["collins"]
     return list(dict.fromkeys((*corpus.representative_words, *corpus.batch_words)))
+
+
+def _resolve_words(args: argparse.Namespace) -> list[str]:
+    words: list[str] = []
+    word_profile = getattr(args, "word_profile", None)
+    if word_profile:
+        words.extend(get_benchmark_words(word_profile))
+    if args.word:
+        words.extend(args.word)
+    if not words:
+        words.extend(_default_words())
+    return list(dict.fromkeys(words))
+
+
+async def _semantic_summary(
+    *,
+    registry: DictionarySourceRegistry,
+    source_id: str,
+    words: list[str],
+    capability: str,
+) -> dict[str, object] | None:
+    if capability != "entry":
+        return None
+
+    totals: dict[str, int] = {}
+    words_with_fields: dict[str, int] = {}
+    found_entry_count = 0
+    for word in dict.fromkeys(words):
+        result = await registry.lookup(source_id, word)
+        if not result.found or result.entry is None:
+            continue
+        found_entry_count += 1
+        counts = count_entry_semantic_elements(result.entry)
+        for name, count in counts.items():
+            value = int(count)
+            totals[name] = totals.get(name, 0) + value
+            if value > 0:
+                words_with_fields[name] = words_with_fields.get(name, 0) + 1
+
+    return {
+        "found_entry_count": found_entry_count,
+        "field_totals": dict(sorted(totals.items())),
+        "words_with_fields": dict(sorted(words_with_fields.items())),
+    }
 
 
 async def run_benchmark(args: argparse.Namespace) -> dict[str, object]:
@@ -148,7 +202,7 @@ async def run_benchmark(args: argparse.Namespace) -> dict[str, object]:
     sources_response = await registry.list_sources()
     available_ids = [item.source_id for item in sources_response.items]
     requested_ids = available_ids if args.source == "all" else [args.source]
-    words = args.word or _default_words()
+    words = _resolve_words(args)
     corpus_diversity = build_benchmark_corpus_diversity_report(words)
 
     per_source = {}
@@ -170,6 +224,7 @@ async def run_benchmark(args: argparse.Namespace) -> dict[str, object]:
             "repeat": args.repeat,
             "concurrency": args.concurrency,
             "word_count": len(words),
+            "word_profile": getattr(args, "word_profile", None),
         },
         "corpus_diversity": corpus_diversity,
         "available_sources": available_ids,
@@ -184,6 +239,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--artifact-dir", type=Path, default=Path("dictionary-artifacts"))
     parser.add_argument("--source", default="all")
     parser.add_argument("--word", action="append", default=None)
+    parser.add_argument(
+        "--word-profile",
+        choices=get_benchmark_word_profiles(),
+        default=None,
+        help="Append a maintained benchmark word profile to the requested words.",
+    )
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--cache-max-size", type=int, default=500)

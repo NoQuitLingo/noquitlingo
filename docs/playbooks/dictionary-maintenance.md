@@ -508,6 +508,68 @@ decoded source HTML, so `retained_text_ratio` should normally be `1.0`; a lower
 ratio or `suspicious_empty_entry=true` means the import pipeline probably lost
 content before runtime lookup.
 
+### Local MDX Structured Compiler
+
+Use the structured MDX compiler when a source can be parsed offline into the
+normalized `DictionaryEntry` schema. It supports `--parser collins`,
+`--parser ldoce`, and `--parser generic`; `--parser auto` currently routes
+CollinsCOBUILDOverhaul to the Collins parser, LDOCE6 to the LDOCE parser, and
+other MDX sources to the selector-based generic parser.
+
+```bash
+uv run --extra dictionary python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-artifacts --word run --word work --skip-resources --report-json tmp/mdx-structured-compile-sample.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/mdx-structured-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word run --word work --word nonexistentwordzz --output-json tmp/mdx-structured-validation.json --fail-on-coverage
+uv run python scripts/benchmark_dictionary_source_parity.py --artifact-dir tmp/mdx-structured-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --html-from-artifact --sample-size 5 --seed 20260626 --fail-on-parity --output-json tmp/mdx-structured-html-parity.json
+```
+
+For parser coverage reviews, prefer the maintained parser coverage profile
+instead of narrow hand-written word lists:
+
+```bash
+uv run --extra dictionary python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-parser-coverage-artifacts --word-profile parser-coverage --skip-resources --report-json tmp/mdx-structured-parser-coverage-compile.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/mdx-structured-parser-coverage-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-coverage --output-json tmp/mdx-structured-parser-coverage-validation.json --fail-on-coverage --fail-on-completeness
+uv run python scripts/benchmark_dictionary_source_parity.py --artifact-dir tmp/mdx-structured-parser-coverage-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-coverage --html-from-artifact --fail-on-parity --output-json tmp/mdx-structured-parser-coverage-html-parity.json
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/mdx-structured-parser-coverage-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-coverage --output-json tmp/mdx-structured-parser-coverage-benchmark.json --fail-on-corpus-diversity
+```
+
+The `parser-coverage` profile includes simple words, high-frequency verbs,
+adjective/adverb pairs, homographs, inflected/comparative forms, collocation
+dense nouns, phrase verbs, hyphenated/apostrophe terms, case variants, and a
+known miss. Artifact benchmark reports include `semantic_summary` with
+per-source structured field totals (`definitions`, `examples`,
+`audio_links`, `image_assets`, `forms_inflections`, `collocations`,
+`phrase_idiom_blocks`, and `related_cross_reference_links`) so parser
+coverage can be reviewed without manually opening every payload.
+
+Use the larger `parser-stress-500` profile when reviewing a parser change
+against a broader local MDX set. It keeps the same required diversity categories
+as `parser-coverage`, expands to 500 unique words, and adds more common words,
+phrase verbs, hyphenated/apostrophe terms, inflected forms, homographs,
+case-sensitive terms, and intentional misses:
+
+```bash
+uv run --extra dictionary python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-parser-stress-500-artifacts --word-profile parser-stress-500 --skip-resources --report-json tmp/mdx-structured-parser-stress-500-compile.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/mdx-structured-parser-stress-500-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-stress-500 --output-json tmp/mdx-structured-parser-stress-500-validation.json --fail-on-coverage --fail-on-completeness
+uv run python scripts/benchmark_dictionary_source_parity.py --artifact-dir tmp/mdx-structured-parser-stress-500-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-stress-500 --html-from-artifact --fail-on-parity --output-json tmp/mdx-structured-parser-stress-500-html-parity.json
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/mdx-structured-parser-stress-500-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-stress-500 --output-json tmp/mdx-structured-parser-stress-500-benchmark.json --fail-on-corpus-diversity
+```
+
+Structured MDX audit artifacts may keep both `entry` and `html` capabilities.
+The retained HTML is for validation/parity while parser coverage is being
+reviewed. Export production/runtime artifacts with
+`scripts/export_dictionary_runtime_artifact.py` after coverage and parity pass;
+the lean runtime export strips raw HTML and semantic supplement metadata.
+
+The selector-based generic parser is a coverage bridge, not a claim that every
+MDX source has first-class semantics. It extracts stable class-based structures
+such as definitions, examples, pronunciations, forms, collocations, phrases,
+assets, and links where the source HTML exposes them, and stores remaining
+HTML-detected semantic elements under `metadata.html_semantic_supplement` so
+HTML parity can prove they were not silently dropped. Sources with weak or
+aggregated markup, such as multi-dictionary mashups, should still get a
+source-specific parser before being treated as high-quality structured runtime
+sources.
+
 Runtime HTML lookup and artifact-backed assets are local/custom only. Tests must cover both sides of the boundary: `kind=local|custom` plus `html` capability can use `/api/dictionary/sources/{source_id}/html/{word}` and `/api/dictionary/sources/{source_id}/assets/{resource_path}`, while `kind=free` must return 404 for those routes even if the manifest mistakenly advertises `html`. Resource path tests should include hit, miss, and rejected traversal/drive-style paths.
 
 ### Benchmark Corpus Rules
@@ -515,7 +577,8 @@ Runtime HTML lookup and artifact-backed assets are local/custom only. Tests must
 - parser benchmark uses fixture-backed words only
 - query, API, and artifact benchmarks use the broader batch word corpus
 - local query and API layers require dictionary SQLite files under `resources/dictionaries`
-- benchmark corpus must include simple words, high-frequency complex verbs, adjective/adverb cases, multi-sense nouns, misses, case variants, and phrase/hyphenated words where supported
+- benchmark corpus must include simple words, high-frequency complex verbs, adjective/adverb cases, multi-sense nouns, homographs, inflection/comparison cases, collocation-dense nouns, misses, case variants, and phrase/hyphenated words where supported
+- use `--word-profile parser-coverage` for the maintained 83-word parser review corpus and `--word-profile parser-stress-500` for broader local MDX parser stress checks
 - artifact and HTTP benchmark reports include `corpus_diversity`; use the `--fail-on-corpus-diversity` flag for release-candidate runs so narrow word lists cannot silently become the benchmark baseline
 
 ### Interpreting Results

@@ -168,8 +168,8 @@ class HtmlArtifactCompiler:
 
                 for raw_resource in self.resources:
                     try:
-                        self._write_resource(conn, raw_resource)
-                        resource_count += 1
+                        if self._write_resource(conn, raw_resource):
+                            resource_count += 1
                     except Exception as exc:
                         import_errors += 1
                         self._write_import_error(
@@ -277,8 +277,10 @@ class HtmlArtifactCompiler:
 
     def _write_resource(
         self, conn: sqlite3.Connection, resource: HtmlDictionaryResource
-    ) -> None:
-        path = _decode_key(resource.path).replace("\\", "/").lstrip("/")
+    ) -> bool:
+        path = _normalize_resource_storage_path(resource.path)
+        if _is_ignored_resource_path(path):
+            return False
         content = bytes(resource.content)
         media_type = resource.media_type or mimetypes.guess_type(path)[0]
         conn.execute(
@@ -294,6 +296,7 @@ class HtmlArtifactCompiler:
                 hashlib.sha256(content).hexdigest(),
             ),
         )
+        return True
 
     def _write_import_error(
         self,
@@ -553,6 +556,28 @@ def _decode_key(value: str | bytes) -> str:
         except UnicodeDecodeError:
             continue
     return value.decode("utf-8", errors="replace")
+
+
+def _normalize_resource_storage_path(value: str | bytes) -> str:
+    normalized = _decode_key(value).replace("\\", "/").strip().lstrip("/")
+    parts: list[str] = []
+    for part in normalized.split("/"):
+        if part in {"", "."}:
+            continue
+        if part == ".." or "\x00" in part or ":" in part:
+            raise ValueError("dictionary resource path is not allowed")
+        parts.append(part)
+    if not parts:
+        raise ValueError("dictionary resource path must not be empty")
+    return "/".join(parts)
+
+
+def _is_ignored_resource_path(path: str) -> bool:
+    ignored_filenames = {"desktop.ini", "thumbs.db"}
+    for part in path.split("/"):
+        if part.startswith(".") or part == "__MACOSX":
+            return True
+    return path.rsplit("/", 1)[-1].lower() in ignored_filenames
 
 
 def _normalize_word_filter(words: Iterable[str] | None) -> set[str] | None:

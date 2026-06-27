@@ -446,7 +446,11 @@ async def test_html_artifact_compiler_writes_local_html_capability(tmp_path: Pat
                 path=b"\\audio\\run.mp3",
                 content=b"fixture-audio",
                 media_type="audio/mpeg",
-            )
+            ),
+            HtmlDictionaryResource(
+                path=".DS_Store",
+                content=b"metadata",
+            ),
         ],
         output_root=tmp_path,
         source_id="local_fixture",
@@ -462,6 +466,7 @@ async def test_html_artifact_compiler_writes_local_html_capability(tmp_path: Pat
     resource_lookup = await registry.lookup_resource(
         "local_fixture", "\\audio\\run.mp3"
     )
+    hidden_resource = await registry.lookup_resource("local_fixture", ".DS_Store")
     resource_miss = await registry.lookup_resource(
         "local_fixture", "audio/missing.mp3"
     )
@@ -481,6 +486,7 @@ async def test_html_artifact_compiler_writes_local_html_capability(tmp_path: Pat
     assert resource_lookup.media_type == "audio/mpeg"
     assert resource_lookup.content == b"fixture-audio"
     assert resource_lookup.content_size_bytes == len(b"fixture-audio")
+    assert hidden_resource.found is False
     assert resource_miss.found is False
     with pytest.raises(ValueError):
         await registry.lookup_resource("local_fixture", "../audio/run.mp3")
@@ -547,6 +553,9 @@ async def test_dictionary_artifact_benchmark_report_shape(tmp_path: Path):
     assert source_report["sequential"]["miss_count"] == 1
     assert "p99_ms" in source_report["sequential"]["summary"]
     assert source_report["concurrent_same_word"]["concurrency"] == 2
+    assert source_report["semantic_summary"]["found_entry_count"] == 1
+    assert source_report["semantic_summary"]["field_totals"]["definitions"] == 2
+    assert source_report["semantic_summary"]["field_totals"]["examples"] == 1
 
 
 @pytest.mark.asyncio

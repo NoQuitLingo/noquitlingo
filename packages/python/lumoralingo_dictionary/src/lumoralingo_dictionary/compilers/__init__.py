@@ -22,6 +22,11 @@ from lumoralingo_dictionary.compilers.local_discovery import (
     find_sidecar_resource_paths,
     make_local_source_id,
 )
+from lumoralingo_dictionary.compilers.structured_html import (
+    MDXStructuredArtifactCompiler,
+    StructuredHtmlArtifactCompiler,
+    infer_structured_html_parser,
+)
 from lumoralingo_dictionary.compilers.wiktextract import (
     WiktextractCompiler,
     wiktextract_records_to_entry,
@@ -39,10 +44,13 @@ __all__ = [
     "LegacySQLiteHtmlArtifactCompiler",
     "LocalDictionaryImportPlan",
     "MDXHtmlArtifactCompiler",
+    "MDXStructuredArtifactCompiler",
+    "StructuredHtmlArtifactCompiler",
     "build_import_plan_report",
     "discover_local_dictionary_sources",
     "find_mdd_paths_for_mdx",
     "find_sidecar_resource_paths",
+    "infer_structured_html_parser",
     "make_local_source_id",
     "WiktextractCompiler",
     "wiktextract_records_to_entry",

@@ -6,18 +6,32 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 
+from lumoralingo_dictionary.parsers.generic_html import extract_olcc_numbered_senses
 from lumoralingo_dictionary.schemas.artifact import CoverageMetric, CoverageReport
 from lumoralingo_dictionary.schemas.entry import DictionaryEntry
 
 
 HTML_SEMANTIC_SELECTORS: dict[str, str] = {
-    "definitions": ".def, .DEF, .def_en, [class*=definition]",
-    "examples": ".example, .EXAMPLE, .exa, [class*=example]",
+    "definitions": (
+        ".def, .DEF, .def_en, .def_text, .C1_explanation_box, "
+        ".C2_explanation_content, .sense-dt-def-ex, .sense-dt-def-trans, "
+        ".def_cn, [class*=definition]"
+    ),
+    "examples": (
+        ".example, .examples, .EXAMPLE, .exa, .C1_sentence_en, "
+        ".C2_example_sentence, .cont-exam, .vi_content, .x, .unx, "
+        "[class*=example]"
+    ),
     "audio_links": "a[href^='sound://'], a[href$='.mp3'], audio, source[src]",
     "image_assets": "img[src], image[href], object[data]",
-    "forms_inflections": ".infl, .inflection, .verb_form, .lexvar, .variant",
-    "collocations": ".collocation, .colloc, .collo, .COLLO",
-    "phrase_idiom_blocks": ".phrase, .idiom, .phrasal_verb, .PhrVbEntry, .pv",
+    "forms_inflections": (
+        ".infl, .inflection, .inflections, .verb_form, .lexvar, .variant, .vf"
+    ),
+    "collocations": ".collocation, .colloc, .collo, .COLLO, .collocs_list",
+    "phrase_idiom_blocks": (
+        ".phrase, .idiom, .idioms, .phrasal_verb, .PhrVbEntry, "
+        ".phrvbentry, .pv, .idm"
+    ),
     "related_cross_reference_links": (
         "a[href]:not([href^='sound://']):not([href$='.mp3']):"
         "not([href$='.wav']):not([href$='.ogg'])"
@@ -29,10 +43,30 @@ HTML_SEMANTIC_SUPPLEMENT_KEY = "html_semantic_supplement"
 
 def count_html_semantic_elements(html: str) -> dict[str, int]:
     soup = BeautifulSoup(html or "", "lxml")
-    return {
+    counts = {
         name: len(soup.select(selector))
         for name, selector in HTML_SEMANTIC_SELECTORS.items()
     }
+    olcc_senses = extract_olcc_numbered_senses(soup) if _looks_like_olcc_html(soup) else []
+    if olcc_senses:
+        counts["definitions"] = max(
+            counts.get("definitions", 0),
+            sum(len(sense.definitions) for sense in olcc_senses),
+        )
+        counts["examples"] = max(
+            counts.get("examples", 0),
+            sum(len(sense.examples) for sense in olcc_senses),
+        )
+    return counts
+
+
+def _looks_like_olcc_html(soup: BeautifulSoup) -> bool:
+    if soup.select_one(".olcc"):
+        return True
+    return any(
+        "olcc.css" in str(link.get("href") or "").lower()
+        for link in soup.find_all("link")
+    )
 
 
 def count_entry_semantic_elements(entry: DictionaryEntry | Mapping[str, Any]) -> dict[str, int]:

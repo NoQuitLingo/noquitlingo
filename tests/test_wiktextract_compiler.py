@@ -372,3 +372,43 @@ async def test_wiktextract_compiler_supports_word_subset(tmp_path: Path):
     assert result.entry_count == 1
     assert run.found is False
     assert beautiful.found is True
+
+
+def test_wiktextract_compiler_word_subset_stops_after_target_group(
+    tmp_path: Path,
+) -> None:
+    jsonl = tmp_path / "wiktextract.jsonl"
+    output_root = tmp_path / "artifacts"
+    records = [
+        {
+            "word": "target",
+            "lang_code": "en",
+            "pos": "noun",
+            "senses": [{"glosses": ["A selected word."]}],
+        },
+        {
+            "word": "after",
+            "lang_code": "en",
+            "pos": "noun",
+            "senses": [{"glosses": ["A word after the target."]}],
+        },
+        {
+            "word": "tail",
+            "lang_code": "en",
+            "pos": "noun",
+            "senses": [{"glosses": ["A tail record."]}],
+        },
+    ]
+    jsonl.write_text(
+        "\n".join(json.dumps(record) for record in records),
+        encoding="utf-8",
+    )
+
+    result = WiktextractCompiler(
+        jsonl_path=jsonl,
+        output_root=output_root,
+        source_id="free_wiktextract_en",
+    ).compile(words=["target"])
+
+    assert result.entry_count == 1
+    assert result.source_record_count == 2
