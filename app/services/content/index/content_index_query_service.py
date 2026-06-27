@@ -11,6 +11,7 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
+from app.services.core.source_id import parse_source_id
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     ensure_shelf_cover_resource,
@@ -442,15 +443,9 @@ async def list_indexed_units(
                     status_code=404,
                     detail="Indexed content units not ready",
                 )
-
-    if source_type == "pdf" and source is not None:
-        detail = _detail(item)
-        if detail.get("index_status") in READING_INDEX_PENDING_STATUSES:
-            raise HTTPException(
-                status_code=404,
-                detail="Indexed content units not ready",
+            filename = (
+                detail.get("epub_filename") or detail.get("filename") or item.item_id
             )
-            filename = detail.get("epub_filename") or detail.get("filename") or item.item_id
             if (
                 isinstance(filename, str)
                 and filename.startswith("local-cache/")
@@ -460,6 +455,14 @@ async def list_indexed_units(
                     status_code=404,
                     detail="Indexed content units not ready",
                 )
+
+    if source_type == "pdf" and source is not None:
+        detail = _detail(item)
+        if detail.get("index_status") in READING_INDEX_PENDING_STATUSES:
+            raise HTTPException(
+                status_code=404,
+                detail="Indexed content units not ready",
+            )
 
     units, total_units, safe_limit, safe_offset = await _active_units(
         db,
@@ -512,6 +515,7 @@ async def list_indexed_comic_catalog(
         .order_by(SourceItem.title.asc(), SourceItem.id.asc())
     )
     items: list[dict[str, Any]] = []
+    seen_source_ids: set[str] = set()
     for item in result.scalars().all():
         detail = _detail(item)
         metadata = (
@@ -534,6 +538,7 @@ async def list_indexed_comic_catalog(
             metadata["problem_reason"] = problem_reason
             metadata.setdefault("problem_label", _problem_label(problem_reason))
         source_id = f"comic:{item.item_id}:0"
+        seen_source_ids.add(source_id)
         progress = progress_by_source_id.get(source_id)
         native_progress_label, progress_percent = _progress_info(
             progress=progress,
@@ -564,6 +569,40 @@ async def list_indexed_comic_catalog(
                 "completed_at": completed_at.isoformat() if completed_at else None,
                 "native_progress_label": native_progress_label,
                 "progress_percent": progress_percent,
+            }
+        )
+
+    for source_id, progress in progress_by_source_id.items():
+        if source_id in seen_source_ids:
+            continue
+        parsed = parse_source_id(source_id)
+        if not parsed or parsed.source_type != "comic":
+            continue
+        problem_reason = "missing_file"
+        updated_at = progress.updated_at.isoformat() if progress.updated_at else None
+        completed_at = getattr(progress, "completed_at", None)
+        items.append(
+            {
+                "id": parsed.item_id,
+                "filename": None,
+                "title": "Missing comic",
+                "format": "comic",
+                "page_count": 0,
+                "cover_asset_path": None,
+                "thumbnail_url": None,
+                "source_id": source_id,
+                "metadata": {
+                    "error": "Missing file",
+                    "problem_reason": problem_reason,
+                    "problem_label": _problem_label(problem_reason),
+                },
+                "progress": _progress_payload(progress),
+                "card_state": "unreadable",
+                "last_read_at": updated_at,
+                "is_completed": bool(getattr(progress, "is_completed", False)),
+                "completed_at": completed_at.isoformat() if completed_at else None,
+                "native_progress_label": None,
+                "progress_percent": None,
             }
         )
 

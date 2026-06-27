@@ -37,8 +37,11 @@ def resolve_archive_tool(config: ArchiveToolConfig) -> ResolvedArchiveTool | Non
     if explicit:
         return ResolvedArchiveTool(explicit, "explicit", _tool_kind(explicit))
 
+    search_path = (
+        config.search_path if config.search_path is not None else os.environ.get("PATH")
+    )
     for name in ARCHIVE_TOOL_NAMES:
-        found = shutil.which(name, path=config.search_path or os.environ.get("PATH"))
+        found = shutil.which(name, path=search_path)
         if found:
             return ResolvedArchiveTool(found, "path", _tool_kind(name))
 

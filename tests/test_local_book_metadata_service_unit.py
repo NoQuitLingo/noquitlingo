@@ -217,7 +217,7 @@ def test_convertible_with_external_cover_and_missing_converter_keeps_cover_but_n
     )
 
 
-def test_pdf_with_cover_remains_unsupported(tmp_path, monkeypatch):
+def test_pdf_with_cover_is_ready_without_epub_materialization(tmp_path, monkeypatch):
     from app.services.content.reading import local_book_metadata_service
 
     record = _record(
@@ -244,8 +244,8 @@ def test_pdf_with_cover_remains_unsupported(tmp_path, monkeypatch):
         "/api/content/asset?source_id=local-book:local-book-pdf:0&path=cover"
     )
     assert result.epub_filename is None
-    assert result.metadata_status == "unsupported"
-    assert result.metadata_message == "PDF reading is not supported yet."
+    assert result.metadata_status == "ready"
+    assert result.metadata_message is None
 
 
 def test_convertible_successful_conversion_returns_deterministic_cache_filename(

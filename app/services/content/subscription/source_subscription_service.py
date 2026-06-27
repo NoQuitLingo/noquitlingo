@@ -805,7 +805,7 @@ def _local_materialization_fingerprint(item: SourceItem, detail: dict[str, Any])
         "filename": "local-materialization",
         "size_bytes": item.size_bytes,
         "source_format": detail.get("source_format"),
-        "epub_unit_model_version": EPUB_UNIT_MODEL_VERSION,
+        "unit_model_version": EPUB_UNIT_MODEL_VERSION,
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
