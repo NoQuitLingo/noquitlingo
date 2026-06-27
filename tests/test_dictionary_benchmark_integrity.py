@@ -1,12 +1,7 @@
 from pathlib import Path
 
 import pytest
-from scripts.benchmark_dictionary import (
-    build_benchmark_client,
-    build_benchmark_report,
-    detect_local_dictionary_sources,
-    ensure_repo_root_on_path,
-)
+from scripts.benchmark_dictionary import run_parser_benchmark
 
 from lumoralingo_dictionary.benchmarking import (
     BenchmarkIntegrityCase,
@@ -146,48 +141,13 @@ def test_dictionary_benchmark_corpus_exposes_parser_fixture_words():
     )
 
 
-def test_detect_local_dictionary_sources_returns_empty_for_missing_base_dir(tmp_path):
-    result = detect_local_dictionary_sources(tmp_path / "missing")
+def test_run_parser_benchmark_reports_fixture_words_and_slowest_samples():
+    report = run_parser_benchmark("collins", repeat=1, top=2)
+    fixture_words = get_benchmark_corpus().sources["collins"].parser_fixture_words
 
-    assert result == {"collins": 0, "ldoce": 0}
-
-
-@pytest.mark.asyncio
-async def test_build_benchmark_client_returns_async_client():
-    async with build_benchmark_client() as client:
-        response = await client.get("/docs")
-
-    assert response.status_code == 200
-
-
-def test_benchmark_report_contains_layers_sources_and_slowest_words():
-    report = build_benchmark_report(
-        requested={"layer": "all", "source": "all"},
-        detected_sources={"collins": 1, "ldoce": 0},
-        layers={
-            "parser": {
-                "collins": {
-                    "slowest_words": [{"word": "run"}],
-                }
-            }
-        },
-    )
-
-    assert "layers" in report
-    assert "sources" in report
-    assert report["layers"]["parser"]["collins"]["slowest_words"][0]["word"] == "run"
-
-
-def test_ensure_repo_root_on_path_adds_repo_root(monkeypatch):
-    import scripts.benchmark_dictionary as benchmark_script
-
-    repo_root = str(benchmark_script.REPO_ROOT)
-    monkeypatch.setattr(
-        benchmark_script.sys,
-        "path",
-        [path for path in benchmark_script.sys.path if path != repo_root],
-    )
-
-    ensure_repo_root_on_path()
-
-    assert repo_root in benchmark_script.sys.path
+    assert report["layer"] == "parser"
+    assert report["source"] == "collins"
+    assert report["word_count"] == len(fixture_words)
+    assert report["summary"]["count"] == len(fixture_words)
+    assert len(report["slowest_words"]) == 2
+    assert {item["word"] for item in report["words"]} == set(fixture_words)
