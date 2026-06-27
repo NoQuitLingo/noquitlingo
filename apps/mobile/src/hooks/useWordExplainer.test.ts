@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lumoralingo/api", () => ({
   authFetch: vi.fn(),
@@ -6,6 +6,25 @@ vi.mock("@lumoralingo/api", () => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   useWordExplainer: vi.fn(),
+}));
+
+const storeMockState = vi.hoisted(() => ({
+  legacyDictionarySourceIds: ["local_ldoce"],
+  preferredDictionarySourceIds: ["local_collins", "free_ecdict"],
+}));
+
+vi.mock("@lumoralingo/store", () => ({
+  useSettingsStore: (selector: (state: any) => unknown) =>
+    selector({
+      enabledDictionarySourceIds: storeMockState.legacyDictionarySourceIds,
+    }),
+}));
+
+vi.mock("../lib/dictionarySourcePreferences", () => ({
+  useDictionarySourcePreferenceIds: (fallbackSourceIds: string[]) =>
+    storeMockState.preferredDictionarySourceIds.length > 0
+      ? storeMockState.preferredDictionarySourceIds
+      : fallbackSourceIds,
 }));
 
 vi.mock("react-native-sse", () => ({
@@ -24,10 +43,48 @@ vi.mock("../lib/platform-init", () => ({
 import {
   buildExplanationSseOptions,
   createBufferedMobileChunkDispatcher,
+  useWordExplainer,
 } from "./useWordExplainer";
+import { useWordExplainer as useSharedWordExplainer } from "@lumoralingo/shared";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  storeMockState.legacyDictionarySourceIds = ["local_ldoce"];
+  storeMockState.preferredDictionarySourceIds = [
+    "local_collins",
+    "free_ecdict",
+  ];
+});
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("mobile useWordExplainer wrapper", () => {
+  it("passes the mobile all-ready default and dictionary preference selection", () => {
+    useWordExplainer({ logLookups: false });
+
+    expect(useSharedWordExplainer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        logLookups: false,
+        deferDictionaryLookup: true,
+        defaultDictionarySourceMode: "allReady",
+        dictionarySourceIds: ["local_collins", "free_ecdict"],
+      }),
+    );
+  });
+
+  it("falls back to legacy settings before dictionary preferences exist", () => {
+    storeMockState.preferredDictionarySourceIds = [];
+
+    useWordExplainer({ logLookups: false });
+
+    expect(useSharedWordExplainer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dictionarySourceIds: ["local_ldoce"],
+      }),
+    );
+  });
 });
 
 describe("createBufferedMobileChunkDispatcher", () => {

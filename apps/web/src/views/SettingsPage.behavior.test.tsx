@@ -1,7 +1,13 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SettingsPage from "./SettingsPage";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
@@ -124,8 +130,13 @@ function createDictionaryImportCapabilities(
 }
 
 describe("SettingsPage Storybook opener", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
     settingsMocks.globalSettings = {
       autoPronounce: true,
       autoAddLookupToReview: false,
@@ -327,23 +338,165 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(await screen.findByText("free_ecdict")).toBeInTheDocument();
-    expect(screen.getByText(/active sources/)).toBeInTheDocument();
+    expect(screen.getByText(/querying/i)).toBeInTheDocument();
 
-    const localRow = screen
-      .getByText("local_collins")
-      .closest(".flex.items-center");
-    const freeRow = screen
-      .getByText("free_ecdict")
-      .closest(".flex.items-center");
+    expect(
+      screen.getByRole("checkbox", {
+        name: /local collins dictionary source/i,
+      }),
+    ).toHaveAttribute("aria-checked", "false");
+    expect(
+      screen.getByRole("checkbox", {
+        name: /free ecdict dictionary source/i,
+      }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
 
-    expect(localRow).not.toBeNull();
-    expect(freeRow).not.toBeNull();
-    expect(
-      within(localRow as HTMLElement).getByRole("button", { name: "Enable" }),
-    ).toBeInTheDocument();
-    expect(
-      within(freeRow as HTMLElement).getByRole("button", { name: "Disable" }),
-    ).toBeInTheDocument();
+  it("delays dictionary checkbox saves as an explicit source list", async () => {
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "local_collins",
+          display_name: "Local Collins",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+
+    renderSettingsPage();
+
+    const localCheckbox = await screen.findByRole("checkbox", {
+      name: /local collins dictionary source/i,
+    });
+    vi.useFakeTimers();
+
+    act(() => {
+      fireEvent.click(localCheckbox);
+    });
+    const updatedLocalCheckbox = screen.getByRole("checkbox", {
+      name: /local collins dictionary source/i,
+    });
+
+    expect(updatedLocalCheckbox).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Auto-saving shortly...")).toBeInTheDocument();
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "enabledDictionarySourceIds",
+      ["free_ecdict", "local_collins"],
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "enabledDictionarySourceIds",
+      ["free_ecdict", "local_collins"],
+    );
+
+    vi.useRealTimers();
+  });
+
+  it("coalesces rapid dictionary checkbox enable changes before saving", async () => {
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "local_collins",
+          display_name: "Local Collins",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "local_ldoce",
+          display_name: "Local LDOCE",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+
+    renderSettingsPage();
+
+    const localCheckbox = await screen.findByRole("checkbox", {
+      name: /local collins dictionary source/i,
+    });
+    vi.useFakeTimers();
+
+    act(() => {
+      fireEvent.click(localCheckbox);
+    });
+    const updatedLdoceCheckbox = screen.getByRole("checkbox", {
+      name: /local ldoce dictionary source/i,
+    });
+    act(() => {
+      fireEvent.click(updatedLdoceCheckbox);
+    });
+    const updatedLocalCheckbox = screen.getByRole("checkbox", {
+      name: /local collins dictionary source/i,
+    });
+    const twiceUpdatedLdoceCheckbox = screen.getByRole("checkbox", {
+      name: /local ldoce dictionary source/i,
+    });
+
+    expect(updatedLocalCheckbox).toHaveAttribute("aria-checked", "true");
+    expect(twiceUpdatedLdoceCheckbox).toHaveAttribute("aria-checked", "true");
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "enabledDictionarySourceIds",
+      expect.anything(),
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+
+    const dictionarySaveCalls = settingsMocks.updateSetting.mock.calls.filter(
+      ([key]) => key === "enabledDictionarySourceIds",
+    );
+    expect(dictionarySaveCalls).toEqual([
+      [
+        "enabledDictionarySourceIds",
+        ["free_ecdict", "local_collins", "local_ldoce"],
+      ],
+    ]);
+
+    vi.useRealTimers();
   });
 
   it("scans and starts a local dictionary build job", async () => {

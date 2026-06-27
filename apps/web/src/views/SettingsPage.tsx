@@ -10,6 +10,7 @@ import {
   FileUp,
   BookOpen,
   RefreshCw,
+  Check,
 } from "lucide-react";
 import {
   dictionaryApi,
@@ -195,6 +196,8 @@ const ACTIVE_DICTIONARY_IMPORT_STATUSES = new Set([
   "cancelling",
 ]);
 
+const DICTIONARY_SOURCE_SAVE_DELAY_MS = 800;
+
 const TERMINAL_DICTIONARY_IMPORT_STATUSES = new Set([
   "succeeded",
   "completed_with_errors",
@@ -225,6 +228,15 @@ const getDefaultDictionarySourceIds = (
     ? freeSourceIds
     : readySources.map((source) => source.source_id);
 };
+
+const normalizeDictionarySourceIds = (
+  sourceIds: string[],
+  readySourceIds: string[],
+) => sourceIds.filter((sourceId) => readySourceIds.includes(sourceId));
+
+const areDictionarySourceIdsEqual = (first: string[], second: string[]) =>
+  first.length === second.length &&
+  first.every((sourceId, index) => sourceId === second[index]);
 
 const formatByteSize = (value?: number | null) => {
   const bytes = Number(value || 0);
@@ -570,6 +582,16 @@ const SettingsPage = () => {
   >([]);
   const [dictionaryImportBusy, setDictionaryImportBusy] = useState(false);
   const [dictionaryImportMessage, setDictionaryImportMessage] = useState("");
+  const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
+    string[]
+  >([]);
+  const [dictionarySourceSavePending, setDictionarySourceSavePending] =
+    useState(false);
+  const dictionarySourceIdsRef = useRef<string[]>([]);
+  const dictionarySourceSaveTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDictionarySourceIdsRef = useRef<string[] | null>(null);
+  const dictionarySourceInteractionVersionRef = useRef(0);
   const {
     state: { settings },
     actions: { updateSetting },
@@ -602,14 +624,41 @@ const SettingsPage = () => {
   const readyDictionarySources = dictionarySources.filter(
     isQueryableDictionarySource,
   );
+  const readyDictionarySourceIds = readyDictionarySources.map(
+    (source) => source.source_id,
+  );
+  const readyDictionarySourceIdsKey = readyDictionarySourceIds.join("|");
   const configuredDictionarySourceIds =
     settings.enabledDictionarySourceIds || [];
+  const configuredDictionarySourceIdsKey =
+    configuredDictionarySourceIds.join("|");
+  const draftDictionarySourceIdsKey = draftDictionarySourceIds.join("|");
   const defaultDictionarySourceIds =
     getDefaultDictionarySourceIds(dictionarySources);
-  const effectiveDictionarySourceIds =
+  const persistedDictionarySourceIds =
     configuredDictionarySourceIds.length > 0
-      ? configuredDictionarySourceIds
+      ? normalizeDictionarySourceIds(
+          configuredDictionarySourceIds,
+          readyDictionarySourceIds,
+        )
       : defaultDictionarySourceIds;
+  const activeDictionarySourceIds = normalizeDictionarySourceIds(
+    draftDictionarySourceIds.length > 0
+      ? draftDictionarySourceIds
+      : persistedDictionarySourceIds,
+    readyDictionarySourceIds,
+  );
+  const hasUnsavedDictionarySourceChanges = !areDictionarySourceIdsEqual(
+    activeDictionarySourceIds,
+    persistedDictionarySourceIds,
+  );
+  const dictionarySourceSaveMessage = dictionarySourceSavePending
+    ? "Auto-saving shortly..."
+    : hasUnsavedDictionarySourceChanges
+      ? "Dictionary source changes pending."
+      : "";
+  const dictionarySourceInteractionVersion =
+    dictionarySourceInteractionVersionRef.current;
   const dictionaryImportPlanSources = Array.isArray(
     dictionaryImportPlan?.sources,
   )
@@ -666,6 +715,50 @@ const SettingsPage = () => {
       ? "<system Downloads>/library/audiobooks"
       : `${effectiveContentRoot.replace(/[\\/]$/, "")}/library/audiobooks`;
 
+  useEffect(() => {
+    if (
+      dictionarySourceInteractionVersionRef.current !==
+      dictionarySourceInteractionVersion
+    ) {
+      return;
+    }
+    if (hasUnsavedDictionarySourceChanges || dictionarySourceSavePending) {
+      return;
+    }
+    dictionarySourceIdsRef.current = persistedDictionarySourceIds;
+    if (
+      areDictionarySourceIdsEqual(
+        draftDictionarySourceIds,
+        persistedDictionarySourceIds,
+      )
+    ) {
+      return;
+    }
+    setDraftDictionarySourceIds(persistedDictionarySourceIds);
+  }, [
+    configuredDictionarySourceIdsKey,
+    dictionarySourceSavePending,
+    dictionarySourceInteractionVersion,
+    draftDictionarySourceIdsKey,
+    hasUnsavedDictionarySourceChanges,
+    readyDictionarySourceIdsKey,
+  ]);
+
+  useEffect(
+    () => () => {
+      if (dictionarySourceSaveTimerRef.current) {
+        clearTimeout(dictionarySourceSaveTimerRef.current);
+        dictionarySourceSaveTimerRef.current = null;
+      }
+      const pendingSourceIds = pendingDictionarySourceIdsRef.current;
+      if (pendingSourceIds) {
+        pendingDictionarySourceIdsRef.current = null;
+        updateSetting("enabledDictionarySourceIds", pendingSourceIds);
+      }
+    },
+    [updateSetting],
+  );
+
   const openDesignSystemStorybook = () => {
     window.open("http://localhost:6006", "_blank", "noopener,noreferrer");
   };
@@ -707,15 +800,49 @@ const SettingsPage = () => {
     }
   };
 
-  const toggleDictionarySource = (sourceId: string) => {
+  const scheduleDictionarySourceSave = (sourceIds: string[]) => {
+    pendingDictionarySourceIdsRef.current = sourceIds;
+    setDictionarySourceSavePending(true);
+    if (dictionarySourceSaveTimerRef.current) {
+      clearTimeout(dictionarySourceSaveTimerRef.current);
+    }
+    dictionarySourceSaveTimerRef.current = setTimeout(() => {
+      dictionarySourceSaveTimerRef.current = null;
+      const pendingSourceIds = pendingDictionarySourceIdsRef.current;
+      pendingDictionarySourceIdsRef.current = null;
+      setDictionarySourceSavePending(false);
+      if (pendingSourceIds) {
+        updateSetting("enabledDictionarySourceIds", pendingSourceIds);
+      }
+    }, DICTIONARY_SOURCE_SAVE_DELAY_MS);
+  };
+
+  const setDictionarySourceEnabled = (
+    sourceId: string,
+    nextEnabled: boolean,
+  ) => {
+    if (!readyDictionarySourceIds.includes(sourceId)) {
+      return;
+    }
     const current =
-      configuredDictionarySourceIds.length > 0
-        ? configuredDictionarySourceIds
-        : defaultDictionarySourceIds;
-    const next = current.includes(sourceId)
-      ? current.filter((item) => item !== sourceId)
-      : [...current, sourceId];
-    updateSetting("enabledDictionarySourceIds", next);
+      dictionarySourceIdsRef.current.length > 0
+        ? dictionarySourceIdsRef.current
+        : activeDictionarySourceIds;
+    if (!nextEnabled && current.length <= 1) {
+      return;
+    }
+    const next = nextEnabled
+      ? current.includes(sourceId)
+        ? current
+        : [...current, sourceId]
+      : current.filter((item) => item !== sourceId);
+    if (areDictionarySourceIdsEqual(current, next)) {
+      return;
+    }
+    dictionarySourceInteractionVersionRef.current += 1;
+    dictionarySourceIdsRef.current = next;
+    setDraftDictionarySourceIds(next);
+    scheduleDictionarySourceSave(next);
   };
 
   const refreshDictionaryImportCapabilities = async () => {
@@ -1381,17 +1508,20 @@ const SettingsPage = () => {
             <SettingsSection title="Dictionaries" icon={BookOpen}>
               <SettingsRow
                 title="Active Dictionaries"
-                description="Choose which registered runtime dictionary sources are queried. By default, redistributable free sources are used first; if none exist, every ready structured source is used."
+                description="Switch ready dictionary sources on or off for lookup. Changes save automatically; at least one ready source stays active."
                 contentMode="full"
               >
                 <div className="w-full space-y-3">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="rounded-lg border border-border bg-surface-raised/40 px-3 py-2 text-xs text-text-muted">
+                      Querying{" "}
                       <span className="text-text-primary">
-                        {effectiveDictionarySourceIds.length}
+                        {activeDictionarySourceIds.length}
                       </span>{" "}
-                      active source
-                      {effectiveDictionarySourceIds.length === 1 ? "" : "s"}
+                      of{" "}
+                      <span className="text-text-primary">
+                        {readyDictionarySourceIds.length}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -1421,13 +1551,45 @@ const SettingsPage = () => {
                             source.capabilities.includes("entry");
                           const enabled =
                             queryable &&
-                            effectiveDictionarySourceIds.includes(
+                            activeDictionarySourceIds.includes(
                               source.source_id,
                             );
+                          const lockedOn =
+                            enabled && activeDictionarySourceIds.length <= 1;
+                          const rowInteractionDisabled =
+                            !queryable || lockedOn;
+                          const rowVisuallyDisabled = !queryable;
                           return (
-                            <div
+                            <button
+                              type="button"
+                              role="checkbox"
                               key={source.source_id}
-                              className="px-3 py-2.5 flex items-center gap-3"
+                              aria-checked={enabled}
+                              aria-disabled={rowInteractionDisabled}
+                              aria-label={`${source.display_name} dictionary source`}
+                              onClick={() =>
+                                setDictionarySourceEnabled(
+                                  source.source_id,
+                                  !enabled,
+                                )
+                              }
+                              disabled={!queryable}
+                              title={
+                                lockedOn
+                                  ? "At least one dictionary source must stay active."
+                                  : queryable
+                                    ? enabled
+                                      ? "Turn off dictionary source"
+                                      : "Turn on dictionary source"
+                                    : "Dictionary source is not ready for lookup."
+                              }
+                              className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 ${
+                                queryable && !lockedOn
+                                  ? "cursor-pointer hover:bg-surface-card"
+                                  : queryable
+                                    ? "cursor-not-allowed"
+                                    : "cursor-not-allowed opacity-50"
+                              }`}
                             >
                               <div className="min-w-0 flex-1">
                                 <div className="truncate text-sm text-text-primary">
@@ -1445,25 +1607,25 @@ const SettingsPage = () => {
                                   ) : null}
                                 </div>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  toggleDictionarySource(source.source_id)
-                                }
-                                disabled={!queryable}
-                                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                              <span
+                                aria-hidden="true"
+                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
                                   enabled
-                                    ? "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg"
-                                    : "border-border text-text-muted hover:text-text-primary hover:bg-surface-card"
-                                  } disabled:cursor-not-allowed disabled:opacity-50`}
+                                    ? "border-text-primary bg-text-primary text-text-inverse"
+                                    : "border-border-default bg-surface-card text-transparent"
+                                } ${rowVisuallyDisabled ? "opacity-60" : ""}`}
                               >
-                                {enabled ? "Disable" : "Enable"}
-                              </button>
-                            </div>
+                                {enabled ? <Check className="h-4 w-4" /> : null}
+                              </span>
+                            </button>
                           );
                         })}
                       </div>
                     )}
+                  </div>
+
+                  <div className="min-h-5 text-xs text-text-muted">
+                    {dictionarySourceSaveMessage}
                   </div>
 
                   {dictionaryMessage ? (

@@ -18,7 +18,10 @@ import {
   type DictionarySourceSummary,
   type WordbookSummary,
 } from "@lumoralingo/api";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+import {
+  useAuthStore,
+  useSettingsStore,
+} from "@lumoralingo/store";
 import { notificationService } from "../src/services/NotificationService";
 import {
   LogOut,
@@ -52,6 +55,11 @@ import {
 } from "../src/features/podcast/media3Audio";
 import { mobileRoutes } from "../src/navigation/routes";
 import { DesignSystemSettingsRow } from "../src/features/settings/DesignSystemSettingsRow";
+import { DictionarySourceSettingsSection } from "../src/features/settings/DictionarySourceSettingsSection";
+import {
+  setDictionarySourcePreferenceIds,
+  useDictionarySourcePreferenceIds,
+} from "../src/lib/dictionarySourcePreferences";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
 import { colorTokens, rgbaToken, shadowTokens } from "../src/styles/tokens";
@@ -152,7 +160,7 @@ export default function SettingsScreen() {
     backendOverrideEnabled,
     backendBaseUrl,
     realtimeCaptionProvider,
-    enabledDictionarySourceIds,
+    enabledDictionarySourceIds: legacyEnabledDictionarySourceIds,
     setTtsRate,
     setPodcastSpeed,
     setPodcastProxyPlaybackEnabled,
@@ -168,8 +176,10 @@ export default function SettingsScreen() {
     setBackendOverrideEnabled,
     setBackendBaseUrl,
     setRealtimeCaptionProvider,
-    setEnabledDictionarySourceIds,
   } = useSettingsStore();
+  const effectiveDictionarySourceIds = useDictionarySourcePreferenceIds(
+    legacyEnabledDictionarySourceIds,
+  );
   const router = useRouter();
 
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
@@ -202,14 +212,6 @@ export default function SettingsScreen() {
   const playbackCacheAvailable = playbackCacheInfo?.available === true;
   const playbackCacheUsagePercent =
     getPlaybackCacheUsagePercent(playbackCacheInfo);
-  const readyDictionarySources = dictionarySources.filter(
-    (source) =>
-      source.status === "ready" && source.capabilities.includes("entry"),
-  );
-  const effectiveDictionarySourceIds =
-    enabledDictionarySourceIds.length > 0
-      ? enabledDictionarySourceIds
-      : readyDictionarySources.map((source) => source.source_id);
 
   const refreshAccounts = async () => {
     const registry = await readMobileAccountRegistry();
@@ -579,17 +581,6 @@ export default function SettingsScreen() {
     } finally {
       setWordbookBusy(false);
     }
-  };
-
-  const handleToggleDictionarySource = (sourceId: string) => {
-    const current =
-      enabledDictionarySourceIds.length > 0
-        ? enabledDictionarySourceIds
-        : readyDictionarySources.map((source) => source.source_id);
-    const next = current.includes(sourceId)
-      ? current.filter((item) => item !== sourceId)
-      : [...current, sourceId];
-    setEnabledDictionarySourceIds(next);
   };
 
   const handleDeleteWordbook = async (book: WordbookSummary) => {
@@ -1035,135 +1026,16 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Dictionaries">
-          <View className="p-4 gap-3">
-            <View className="flex-row gap-2">
-              <View
-                className="flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3"
-                style={nativeWindFallbacks.borderSubtle}
-              >
-                <Text className="text-text-muted text-xs uppercase">
-                  Active Sources
-                </Text>
-                <Text className="text-text-primary text-lg font-bold mt-1">
-                  {effectiveDictionarySourceIds.length}
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => {
-                  void refreshDictionarySources();
-                }}
-                disabled={dictionaryBusy}
-                className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3 items-center justify-center"
-                style={nativeWindFallbacks.borderSubtle}
-              >
-                {dictionaryBusy ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={colorTokens.text.muted}
-                  />
-                ) : (
-                  <RefreshCw size={14} color={colorTokens.text.muted} />
-                )}
-              </TouchableOpacity>
-            </View>
-
-            <Text className="text-text-muted text-xs leading-5">
-              Choose which registered runtime dictionary sources are queried.
-              Empty custom selection means every ready structured source is
-              active. Custom dictionary builds are managed from Desktop local
-              mode or a self-hosted dictionary service; mobile uses registered
-              runtime sources only.
-            </Text>
-
-            <View
-              className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
-              style={nativeWindFallbacks.borderSubtle}
-            >
-              {dictionarySources.length === 0 ? (
-                <View className="px-3 py-3">
-                  <Text className="text-text-muted text-sm">
-                    No runtime dictionary artifacts are registered.
-                  </Text>
-                </View>
-              ) : (
-                dictionarySources.map((source, index) => {
-                  const queryable =
-                    source.status === "ready" &&
-                    source.capabilities.includes("entry");
-                  const enabled =
-                    queryable &&
-                    effectiveDictionarySourceIds.includes(source.source_id);
-                  return (
-                    <View
-                      key={source.source_id}
-                      className={`px-3 py-3 ${index < dictionarySources.length - 1 ? "border-b border-border-subtle" : ""}`}
-                      style={
-                        index < dictionarySources.length - 1
-                          ? nativeWindFallbacks.borderBottomSubtle
-                          : undefined
-                      }
-                    >
-                      <View className="flex-row items-start justify-between gap-3">
-                        <View className="flex-1">
-                          <View className="flex-row items-center">
-                            <BookOpen
-                              size={14}
-                              color={
-                                enabled
-                                  ? colorTokens.text.primary
-                                  : colorTokens.text.muted
-                              }
-                            />
-                            <Text className="ml-2 text-text-primary font-medium">
-                              {source.display_name}
-                            </Text>
-                          </View>
-                          <Text className="text-text-muted text-xs mt-1">
-                            {source.source_id} | {source.kind} | {source.status}
-                            {typeof source.entry_count === "number"
-                              ? ` | ${source.entry_count.toLocaleString()} entries`
-                              : ""}
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          onPress={() =>
-                            handleToggleDictionarySource(source.source_id)
-                          }
-                          disabled={!queryable}
-                          className={`rounded-lg border px-2.5 py-1.5 ${
-                            enabled
-                              ? "border-action-primary-bg/30 bg-action-primary-bg/10"
-                              : "border-border-subtle bg-surface-card"
-                          }`}
-                          style={
-                            enabled
-                              ? nativeWindFallbacks.primarySoft
-                              : nativeWindFallbacks.borderSubtle
-                          }
-                        >
-                          <Text
-                            className={`text-[10px] font-bold uppercase ${
-                              enabled
-                                ? "text-action-primary-bg"
-                                : "text-text-secondary"
-                            }`}
-                          >
-                            {enabled ? "Enabled" : "Enable"}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  );
-                })
-              )}
-            </View>
-
-            {dictionaryMessage ? (
-              <Text className="text-action-primary-bg text-xs leading-5">
-                {dictionaryMessage}
-              </Text>
-            ) : null}
-          </View>
+          <DictionarySourceSettingsSection
+            dictionaryBusy={dictionaryBusy}
+            dictionaryMessage={dictionaryMessage}
+            dictionarySources={dictionarySources}
+            enabledDictionarySourceIds={effectiveDictionarySourceIds}
+            onRefreshDictionarySources={() => {
+              void refreshDictionarySources();
+            }}
+            onSetEnabledDictionarySourceIds={setDictionarySourcePreferenceIds}
+          />
         </Section>
 
         <Section title="Backend Connection">

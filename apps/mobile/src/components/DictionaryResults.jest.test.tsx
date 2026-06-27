@@ -97,8 +97,10 @@ describe("DictionaryResults rendering", () => {
     );
 
     expect(screen.getByText("Frequency 2/5")).toBeTruthy();
-    expect(screen.getByText("UK audio")).toBeTruthy();
-    expect(screen.getByText("US audio")).toBeTruthy();
+    expect(screen.getByText("UK")).toBeTruthy();
+    expect(screen.getByText("US")).toBeTruthy();
+    expect(screen.getByLabelText("Play UK audio")).toBeTruthy();
+    expect(screen.getByLabelText("Play US audio")).toBeTruthy();
     expect(screen.getByText("V-ERG")).toBeTruthy();
     expect(screen.getByText("COOKING")).toBeTruthy();
     expect(screen.getByText("VERB noun")).toBeTruthy();
@@ -168,6 +170,13 @@ describe("DictionaryResults rendering", () => {
         },
       ],
       related_terms: [{ term: "arts", relation: "related" }],
+      forms: [
+        {
+          form: "humanities",
+          label: "plural",
+          audio: { api_url: "/dictionary/humanities-form.mp3" },
+        },
+      ],
     });
 
     render(
@@ -186,6 +195,8 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("milk of human kindness")).toBeTruthy();
     expect(screen.getByText("Cross References")).toBeTruthy();
     expect(screen.getByText("plural of humanity", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Forms")).toBeTruthy();
+    expect(screen.getByText("(plural)")).toBeTruthy();
     expect(screen.queryByText("Humanities audio")).toBeNull();
     expect(screen.getByText("Humanities diagram")).toBeTruthy();
     expect(screen.getByText("Media")).toBeTruthy();
@@ -212,5 +223,36 @@ describe("DictionaryResults rendering", () => {
     );
 
     expect(screen.getByText("translation-only gloss")).toBeTruthy();
+  });
+
+  it("groups inferred headword audio by region without duplicating IPA", () => {
+    render(
+      <DictionaryResults
+        word="humanities"
+        source="Local LDOCE"
+        entries={[
+          {
+            headword: "humanity",
+            part_of_speech: "noun",
+            pronunciation: "hju-mane-ti",
+            pronunciation_uk: "hju-mane-ti",
+            audio_uk: {
+              api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+            },
+            audio: [
+              { api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" },
+              { api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3" },
+            ],
+            senses: [],
+          },
+        ] as never[]}
+      />,
+    );
+
+    expect(screen.getByText("UK")).toBeTruthy();
+    expect(screen.getByText("US")).toBeTruthy();
+    expect(screen.getByLabelText("Play UK audio")).toBeTruthy();
+    expect(screen.getByLabelText("Play US audio")).toBeTruthy();
+    expect(screen.getAllByText("/hju-mane-ti/")).toHaveLength(1);
   });
 });

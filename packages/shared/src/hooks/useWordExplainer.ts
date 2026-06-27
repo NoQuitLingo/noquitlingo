@@ -75,6 +75,7 @@ export interface UseWordExplainerOptions {
   logLookups?: boolean;
   dictionarySourceIds?: string[];
   getDictionarySourceIds?: () => string[] | null | undefined;
+  defaultDictionarySourceMode?: "freePreferred" | "allReady";
 }
 
 export interface ExplainWordPayload {
@@ -190,8 +191,13 @@ const isReadyEntrySource = (source: DictionarySourceSummary) =>
 
 const getDefaultDictionarySourceIds = (
   sources: DictionarySourceSummary[],
+  mode: "freePreferred" | "allReady" = "freePreferred",
 ): string[] => {
   const readyEntrySources = sources.filter(isReadyEntrySource);
+  if (mode === "allReady") {
+    return readyEntrySources.map((source) => source.source_id);
+  }
+
   const freeSourceIds = readyEntrySources
     .filter(
       (source) =>
@@ -269,6 +275,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     logLookups = true,
     dictionarySourceIds,
     getDictionarySourceIds,
+    defaultDictionarySourceMode = "freePreferred",
   } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -368,7 +375,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         const readyEntrySourceIds = sourceItems
           .filter(isReadyEntrySource)
           .map((source) => source.source_id);
-        const defaultSourceIds = getDefaultDictionarySourceIds(sourceItems);
+        const defaultSourceIds = getDefaultDictionarySourceIds(
+          sourceItems,
+          defaultDictionarySourceMode,
+        );
         const sourceIds =
           selectedSourceIds.length > 0
             ? selectedSourceIds.filter((sourceId: string) =>
@@ -689,6 +699,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     lookupSource,
     logLookups,
     dictionarySourceIdsKey,
+    defaultDictionarySourceMode,
     getDictionarySourceIds,
   ]);
 

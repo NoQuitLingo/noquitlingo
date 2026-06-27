@@ -1,21 +1,13 @@
 import { View, Text, ScrollView, ActivityIndicator } from "react-native";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { colorTokens } from "../styles/tokens";
+import DictionaryResults from "./DictionaryResults";
 
 interface Props {
   inspectorData: any;
   contextExplanation?: string | null;
   isLoading?: boolean;
 }
-
-const getDefinitionText = (sense: any) => {
-  if (typeof sense?.definition === "string") return sense.definition;
-  if (typeof sense?.definition?.en === "string") return sense.definition.en;
-  if (Array.isArray(sense?.definitions)) {
-    return sense.definitions.find((item: any) => item?.text)?.text || "";
-  }
-  return "";
-};
 
 const getDisplaySources = (inspectorData: any) => {
   const explicitSources = Array.isArray(inspectorData?.sources)
@@ -78,32 +70,11 @@ export function DictionaryResultView({
                   {source.label}
                 </Text>
               </View>
-              {source.entries.flatMap((entry: any, entryIndex: number) =>
-                (entry?.senses || []).slice(0, 5).map((sense: any, i: number) => (
-                  <View
-                    key={`${entryIndex}-${i}`}
-                    className="mb-4 pl-3 border-l border-border-subtle"
-                    style={nativeWindFallbacks.borderLeftSubtle}
-                  >
-                    {sense.part_of_speech && (
-                      <Text className="text-action-info-bg text-xs font-mono mb-1">
-                        {sense.part_of_speech}
-                      </Text>
-                    )}
-                    <Text className="text-text-primary text-base font-serif leading-6">
-                      {getDefinitionText(sense)}
-                    </Text>
-                    {sense.examples?.slice(0, 2).map((ex: any, j: number) => (
-                      <Text
-                        key={j}
-                        className="text-text-secondary italic text-sm mt-1 leading-5"
-                      >
-                        "{ex.text}"
-                      </Text>
-                    ))}
-                  </View>
-                )),
-              )}
+              <DictionaryResults
+                word={inspectorData.word || ""}
+                source={source.label}
+                entries={source.entries}
+              />
             </View>
           ))}
         </View>
