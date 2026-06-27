@@ -237,6 +237,13 @@
         "bg": { "$value": "{color.hue.green.600}", "$type": "color" },
         "fg": { "$value": "{color.hue.green.700}", "$type": "color" },
         "border": { "$value": "{color.hue.green.600}", "$type": "color" }
+      },
+      "pdfHighlight": {
+        "yellow": { "$value": "{color.hue.yellow.400}", "$type": "color" },
+        "green": { "$value": "{color.hue.green.400}", "$type": "color" },
+        "blue": { "$value": "{color.hue.blue.400}", "$type": "color" },
+        "pink": { "$value": "{color.hue.pink.400}", "$type": "color" },
+        "purple": { "$value": "{color.hue.purple.400}", "$type": "color" }
       }
     }
   }

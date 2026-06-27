@@ -1079,6 +1079,81 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "component-reader-pdfHighlight-yellow-swatch",
+    path: [
+      "component",
+      "reader",
+      "pdfHighlight",
+      "yellow",
+      "swatch"
+    ],
+    type: "color",
+    value: "{color.category.pdfHighlight.yellow}",
+    resolvedValue: "#facc15",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "component-reader-pdfHighlight-green-swatch",
+    path: [
+      "component",
+      "reader",
+      "pdfHighlight",
+      "green",
+      "swatch"
+    ],
+    type: "color",
+    value: "{color.category.pdfHighlight.green}",
+    resolvedValue: "#4ade80",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "component-reader-pdfHighlight-blue-swatch",
+    path: [
+      "component",
+      "reader",
+      "pdfHighlight",
+      "blue",
+      "swatch"
+    ],
+    type: "color",
+    value: "{color.category.pdfHighlight.blue}",
+    resolvedValue: "#60a5fa",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "component-reader-pdfHighlight-pink-swatch",
+    path: [
+      "component",
+      "reader",
+      "pdfHighlight",
+      "pink",
+      "swatch"
+    ],
+    type: "color",
+    value: "{color.category.pdfHighlight.pink}",
+    resolvedValue: "#f472b6",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "component-reader-pdfHighlight-purple-swatch",
+    path: [
+      "component",
+      "reader",
+      "pdfHighlight",
+      "purple",
+      "swatch"
+    ],
+    type: "color",
+    value: "{color.category.pdfHighlight.purple}",
+    resolvedValue: "#c084fc",
+    description: "",
+    extensions: {}
+  },
+  {
     name: "component-review-due-bg",
     path: [
       "component",
@@ -8246,6 +8321,76 @@ export const tokens = [
     type: "color",
     value: "{color.hue.green.600}",
     resolvedValue: "#16a34a",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-category-pdfHighlight-yellow",
+    path: [
+      "color",
+      "category",
+      "pdfHighlight",
+      "yellow"
+    ],
+    type: "color",
+    value: "{color.hue.yellow.400}",
+    resolvedValue: "#facc15",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-category-pdfHighlight-green",
+    path: [
+      "color",
+      "category",
+      "pdfHighlight",
+      "green"
+    ],
+    type: "color",
+    value: "{color.hue.green.400}",
+    resolvedValue: "#4ade80",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-category-pdfHighlight-blue",
+    path: [
+      "color",
+      "category",
+      "pdfHighlight",
+      "blue"
+    ],
+    type: "color",
+    value: "{color.hue.blue.400}",
+    resolvedValue: "#60a5fa",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-category-pdfHighlight-pink",
+    path: [
+      "color",
+      "category",
+      "pdfHighlight",
+      "pink"
+    ],
+    type: "color",
+    value: "{color.hue.pink.400}",
+    resolvedValue: "#f472b6",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-category-pdfHighlight-purple",
+    path: [
+      "color",
+      "category",
+      "pdfHighlight",
+      "purple"
+    ],
+    type: "color",
+    value: "{color.hue.purple.400}",
+    resolvedValue: "#c084fc",
     description: "",
     extensions: {}
   },

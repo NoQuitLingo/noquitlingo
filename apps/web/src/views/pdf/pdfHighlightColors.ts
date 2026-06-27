@@ -3,11 +3,11 @@ import type { ContentAnnotationColor } from "../../api/contentAnnotations";
 export type PdfHighlightColor = ContentAnnotationColor;
 
 export const PDF_HIGHLIGHT_COLORS: Array<{ id: PdfHighlightColor; label: string; swatch: string }> = [
-  { id: "yellow", label: "Yellow", swatch: "#facc15" },
-  { id: "green", label: "Green", swatch: "#34d399" },
-  { id: "blue", label: "Blue", swatch: "#60a5fa" },
-  { id: "pink", label: "Pink", swatch: "#f472b6" },
-  { id: "purple", label: "Purple", swatch: "#a78bfa" },
+  { id: "yellow", label: "Yellow", swatch: "var(--component-reader-pdfHighlight-yellow-swatch)" },
+  { id: "green", label: "Green", swatch: "var(--component-reader-pdfHighlight-green-swatch)" },
+  { id: "blue", label: "Blue", swatch: "var(--component-reader-pdfHighlight-blue-swatch)" },
+  { id: "pink", label: "Pink", swatch: "var(--component-reader-pdfHighlight-pink-swatch)" },
+  { id: "purple", label: "Purple", swatch: "var(--component-reader-pdfHighlight-purple-swatch)" },
 ];
 
 export const getPdfHighlightSwatch = (color: PdfHighlightColor) =>

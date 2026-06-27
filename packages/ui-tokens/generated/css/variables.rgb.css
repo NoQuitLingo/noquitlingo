@@ -74,6 +74,11 @@
   --component-reader-currentSentence-bg-rgb: 250 245 255;
   --component-reader-currentSentence-fg-rgb: 27 31 36;
   --component-reader-currentSentence-border-rgb: 168 85 247;
+  --component-reader-pdfHighlight-yellow-swatch-rgb: 250 204 21;
+  --component-reader-pdfHighlight-green-swatch-rgb: 74 222 128;
+  --component-reader-pdfHighlight-blue-swatch-rgb: 96 165 250;
+  --component-reader-pdfHighlight-pink-swatch-rgb: 244 114 182;
+  --component-reader-pdfHighlight-purple-swatch-rgb: 192 132 252;
   --component-review-due-bg-rgb: 255 247 237;
   --component-review-due-fg-rgb: 194 65 12;
   --component-review-due-border-rgb: 249 115 22;
@@ -472,4 +477,9 @@
   --color-category-analytics-bg-rgb: 22 163 74;
   --color-category-analytics-fg-rgb: 21 128 61;
   --color-category-analytics-border-rgb: 22 163 74;
+  --color-category-pdfHighlight-yellow-rgb: 250 204 21;
+  --color-category-pdfHighlight-green-rgb: 74 222 128;
+  --color-category-pdfHighlight-blue-rgb: 96 165 250;
+  --color-category-pdfHighlight-pink-rgb: 244 114 182;
+  --color-category-pdfHighlight-purple-rgb: 192 132 252;
 }

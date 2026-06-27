@@ -78,6 +78,11 @@
   --component-reader-currentSentence-bg: #faf5ff;
   --component-reader-currentSentence-fg: #1b1f24;
   --component-reader-currentSentence-border: #a855f7;
+  --component-reader-pdfHighlight-yellow-swatch: #facc15;
+  --component-reader-pdfHighlight-green-swatch: #4ade80;
+  --component-reader-pdfHighlight-blue-swatch: #60a5fa;
+  --component-reader-pdfHighlight-pink-swatch: #f472b6;
+  --component-reader-pdfHighlight-purple-swatch: #c084fc;
   --component-review-due-bg: #fff7ed;
   --component-review-due-fg: #c2410c;
   --component-review-due-border: #f97316;
@@ -525,6 +530,11 @@
   --color-category-analytics-bg: #16a34a;
   --color-category-analytics-fg: #15803d;
   --color-category-analytics-border: #16a34a;
+  --color-category-pdfHighlight-yellow: #facc15;
+  --color-category-pdfHighlight-green: #4ade80;
+  --color-category-pdfHighlight-blue: #60a5fa;
+  --color-category-pdfHighlight-pink: #f472b6;
+  --color-category-pdfHighlight-purple: #c084fc;
   --shadow-soft: 0px 6px 24px 0px rgba(28, 28, 30, 0.08);
   --shadow-accent: 0px 6px 18px 0px rgba(28, 28, 30, 0.14);
   --shadow-glow: 0px 0px 36px 0px rgba(28, 28, 30, 0.08);

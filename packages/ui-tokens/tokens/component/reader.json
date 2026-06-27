@@ -15,6 +15,13 @@
         "bg": { "$value": "{color.learning.audioActiveLine.bg}", "$type": "color" },
         "fg": { "$value": "{color.text.primary}", "$type": "color" },
         "border": { "$value": "{color.learning.audioActiveLine.border}", "$type": "color" }
+      },
+      "pdfHighlight": {
+        "yellow": { "swatch": { "$value": "{color.category.pdfHighlight.yellow}", "$type": "color" } },
+        "green": { "swatch": { "$value": "{color.category.pdfHighlight.green}", "$type": "color" } },
+        "blue": { "swatch": { "$value": "{color.category.pdfHighlight.blue}", "$type": "color" } },
+        "pink": { "swatch": { "$value": "{color.category.pdfHighlight.pink}", "$type": "color" } },
+        "purple": { "swatch": { "$value": "{color.category.pdfHighlight.purple}", "$type": "color" } }
       }
     }
   }
