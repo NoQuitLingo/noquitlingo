@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
 
 import DictionaryResults from "./DictionaryResults";
@@ -12,6 +12,30 @@ jest.mock("lucide-react-native", () => ({
 
 jest.mock("expo-image", () => ({
   Image: "ExpoImage",
+}));
+
+const mockPlay = jest.fn();
+const mockCreateAudioPlayer = jest.fn((_source: unknown, _options: unknown) => ({
+  play: mockPlay,
+  pause: jest.fn(),
+  remove: jest.fn(),
+}));
+
+jest.mock("expo-audio", () => ({
+  createAudioPlayer: (source: unknown, options: unknown) =>
+    mockCreateAudioPlayer(source, options),
+}));
+
+jest.mock("../lib/platform-init", () => ({
+  getApiBaseUrl: () => "http://192.168.1.20:8000",
+}));
+
+jest.mock("@lumoralingo/api", () => ({
+  authService: {
+    getAccessToken: jest.fn().mockResolvedValue("test-token"),
+    isTokenExpired: jest.fn().mockResolvedValue(false),
+    refreshAccessToken: jest.fn(),
+  },
 }));
 
 const entries = [
@@ -30,6 +54,11 @@ const entries = [
 ];
 
 describe("DictionaryResults rendering", () => {
+  beforeEach(() => {
+    mockCreateAudioPlayer.mockClear();
+    mockPlay.mockClear();
+  });
+
   it("exports a memoized result tree for stable dictionary props", () => {
     expect(
       (DictionaryResults as unknown as { $$typeof?: symbol }).$$typeof,
@@ -254,5 +283,37 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByLabelText("Play UK audio")).toBeTruthy();
     expect(screen.getByLabelText("Play US audio")).toBeTruthy();
     expect(screen.getAllByText("/hju-mane-ti/")).toHaveLength(1);
+  });
+
+  it("plays local dictionary audio through the mobile backend origin", async () => {
+    render(
+      <DictionaryResults
+        word="humanities"
+        source="Local LDOCE"
+        entries={[
+          {
+            headword: "humanity",
+            pronunciation_uk: "hju-mane-ti",
+            audio_uk: {
+              api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+            },
+            senses: [],
+          },
+        ] as never[]}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Play UK audio"));
+
+    await waitFor(() => {
+      expect(mockCreateAudioPlayer).toHaveBeenCalledWith(
+        {
+          uri: "http://192.168.1.20:8000/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+          headers: { Authorization: "Bearer test-token" },
+        },
+        { updateInterval: 500 },
+      );
+    });
+    expect(mockPlay).toHaveBeenCalled();
   });
 });

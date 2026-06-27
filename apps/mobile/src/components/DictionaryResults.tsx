@@ -1,7 +1,9 @@
 import React, { memo, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
+import { createAudioPlayer } from "expo-audio";
 import { Image } from "expo-image";
 import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
+import { authService } from "@lumoralingo/api";
 import type {
   DictionaryDisplayAsset,
   DictionaryDisplayAudio,
@@ -10,6 +12,7 @@ import type {
   DictionaryDisplayPhrase,
   DictionaryDisplayRelatedTerm,
 } from "@lumoralingo/shared";
+import { getApiBaseUrl } from "../lib/platform-init";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { colorTokens } from "../styles/tokens";
 
@@ -128,8 +131,47 @@ const audioKey = (audio: DictionaryAudio) =>
   audio?.label ||
   "";
 
+const playableAudioUrl = (audio: DictionaryAudio) =>
+  audio.api_url ||
+  (audio.original_path?.startsWith("http") ? audio.original_path : undefined);
+
+const resolveAudioUrl = (url?: string) => {
+  if (!url) return undefined;
+  if (/^https?:\/\//i.test(url)) return url;
+
+  const apiBase = getApiBaseUrl().replace(/\/$/, "");
+  if (!apiBase) return url;
+  return url.startsWith("/") ? `${apiBase}${url}` : `${apiBase}/${url}`;
+};
+
+const isBackendAudioUrl = (url: string) => {
+  const apiBase = getApiBaseUrl();
+  if (!apiBase) return false;
+
+  try {
+    return new URL(url).origin === new URL(apiBase).origin;
+  } catch {
+    return false;
+  }
+};
+
+const playDictionaryAudio = async (audio: DictionaryAudio) => {
+  const uri = resolveAudioUrl(playableAudioUrl(audio));
+  if (!uri) return;
+
+  const token = isBackendAudioUrl(uri)
+    ? await authService.getAccessToken().catch(() => null)
+    : null;
+  const source = token
+    ? { uri, headers: { Authorization: `Bearer ${token}` } }
+    : { uri };
+
+  const player = createAudioPlayer(source, { updateInterval: 500 });
+  player.play();
+};
+
 const hasAudioResource = (audio?: DictionaryAudio) =>
-  Boolean(audio?.api_url || audio?.original_path);
+  Boolean(audio && playableAudioUrl(audio));
 
 const getEntryAudio = (entry: any): DictionaryAudio[] => {
   const explicitAudio: DictionaryAudio[] = [];
@@ -497,13 +539,19 @@ const AudioIconBadge = memo(function AudioIconBadge({
   if (!hasAudioResource(audio)) return null;
 
   return (
-    <View
+    <TouchableOpacity
+      accessibilityRole="button"
       accessibilityLabel={`Play ${label}`}
+      onPress={() => {
+        void playDictionaryAudio(audio).catch((error) => {
+          console.warn("Failed to play dictionary audio", error);
+        });
+      }}
       className="h-6 w-6 items-center justify-center rounded-full border border-action-primary-bg/25 bg-action-primary-bg/10"
       style={nativeWindFallbacks.primarySoft}
     >
       <Volume2 size={13} color={colorTokens.action.primaryBg} />
-    </View>
+    </TouchableOpacity>
   );
 });
 
