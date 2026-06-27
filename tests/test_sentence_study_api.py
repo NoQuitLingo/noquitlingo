@@ -4,7 +4,7 @@ Tests for Sentence Study API endpoints (ASL - Adaptive Sentence Learning).
 
 import pytest
 from httpx import AsyncClient
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 
 @pytest.mark.asyncio
@@ -228,19 +228,12 @@ async def test_detect_collocations_with_keyword(client: AsyncClient):
     ]
     """
 
-    # Setup the mock
-    mock_completion = MagicMock()
-    mock_completion.choices = [
-        MagicMock(message=MagicMock(content=mock_llm_response_content))
-    ]
-
-    # We need to patch where llm_service is used.
-    # In app/api/routers/sentence_study.py, it imports llm_service from app.services.core.llm
+    # Patch the shared LLM service abstraction used by SentenceStudyService.
     with patch(
-        "app.services.core.llm.llm_service.async_client.chat.completions.create",
+        "app.services.learning.sentence_study_service.sentence_study_service.llm.create_primary_json_completion",
         new_callable=AsyncMock,
-    ) as mock_create:
-        mock_create.return_value = mock_completion
+    ) as mock_completion:
+        mock_completion.return_value = mock_llm_response_content
 
         response = await client.post(
             "/api/sentence-study/detect-collocations",

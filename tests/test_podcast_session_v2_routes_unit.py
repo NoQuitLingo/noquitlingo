@@ -20,6 +20,7 @@ async def test_v2_start_ingest_end_routes(monkeypatch):
         listening_mode,
         playback_mode="single",
         playlist_id=None,
+        **_kwargs,
     ):
         return (
             SimpleNamespace(id=33, started_at=datetime(2026, 3, 27, tzinfo=UTC)),

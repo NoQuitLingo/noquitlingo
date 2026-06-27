@@ -224,7 +224,7 @@ async def test_pdf_provider_fetch_exposes_text_layer_geometry(monkeypatch, tmp_p
         lambda self, _path: _FakePdfDocument(page_count=1),
     )
 
-    def _extract_text_layer(self, _path, metadata):
+    def _extract_text_layer(self, _path, metadata, **_kwargs):
         assert metadata.page_count == 1
         return [
             {

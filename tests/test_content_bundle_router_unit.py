@@ -538,6 +538,9 @@ async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
             "filename": "sample.pdf",
             "unit_index": 0,
             "item_id": "pdf-item",
+            "include_text_layer": False,
+            "text_layer_min_page": None,
+            "text_layer_max_page": None,
         }
         return ContentBundle(
             id="pdf:pdf-item:0",

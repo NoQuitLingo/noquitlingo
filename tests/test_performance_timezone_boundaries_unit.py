@@ -68,6 +68,8 @@ def test_aggregate_daily_rows_groups_week_from_monday_start():
         "visual_reading": 0,
         "voice": 5,
         "review": 10,
+        "podcast_normal": 0,
+        "podcast_intensive": 0,
         "podcast": 25,
         "total": 120,
     }
