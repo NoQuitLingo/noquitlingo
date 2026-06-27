@@ -64,6 +64,26 @@ jest.mock("expo-image", () => ({
   Image: "ExpoImage",
 }));
 
+jest.mock(
+  "@react-native-async-storage/async-storage",
+  () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
+
+jest.mock("expo-audio", () => ({
+  createAudioPlayer: jest.fn(() => ({
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+    pause: jest.fn(),
+    play: jest.fn(),
+    remove: jest.fn(),
+    replace: jest.fn(),
+    seekTo: jest.fn(),
+    setPlaybackRate: jest.fn(),
+  })),
+  setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+  useAudioPlayer: jest.fn(() => null),
+  useAudioPlayerStatus: jest.fn(() => ({ isLoaded: false, playing: false })),
+}));
+
 jest.mock("lucide-react-native", () => ({
   ArrowRight: () => null,
   Compass: () => null,
