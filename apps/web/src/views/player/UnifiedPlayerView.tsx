@@ -78,7 +78,10 @@ import { useStudyHighlightSets } from "./useStudyHighlightSets";
 import { usePlayerHotkeys } from "./usePlayerHotkeys";
 import { useQuickJump } from "./useQuickJump";
 import { usePodcastSessionLifecycle } from "./usePodcastSessionLifecycle";
-import { applyLookupToStudyHighlights } from "./studyHighlightSync";
+import {
+  applyLookupToStudyHighlights,
+  mergeLookupItemsIntoStudyHighlights,
+} from "./studyHighlightSync";
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 import { resolveAdjacentSentenceContext } from "./playerSentenceContext";
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
@@ -326,6 +329,15 @@ export default function UnifiedPlayerView() {
   const sortedUnclearMarks = useMemo(
     () => sortUnclearMarks(unclearMarks),
     [unclearMarks],
+  );
+  const mergedStudyHighlights = useMemo(
+    () =>
+      mergeLookupItemsIntoStudyHighlights(
+        lookupItems,
+        globalStudyWordSet,
+        globalStudyPhraseSet,
+      ),
+    [lookupItems, globalStudyWordSet, globalStudyPhraseSet],
   );
 
   const clearPendingFocusReplayStart = useCallback(() => {
@@ -1411,8 +1423,8 @@ export default function UnifiedPlayerView() {
     return {
       bundle,
       highlightSet: activeWordbookHighlights,
-      studyWordSet: globalStudyWordSet,
-      studyPhraseSet: globalStudyPhraseSet,
+      studyWordSet: mergedStudyHighlights.wordSet,
+      studyPhraseSet: mergedStudyHighlights.phraseSet,
       knownWords: sessionKnownWords,
       showHighlights: true,
       getCollocations: (sentence: string): Collocation[] =>
@@ -1457,8 +1469,7 @@ export default function UnifiedPlayerView() {
   }, [
     bundle,
     activeWordbookHighlights,
-    globalStudyWordSet,
-    globalStudyPhraseSet,
+    mergedStudyHighlights,
     sessionKnownWords,
     getCollocations,
     settings.collocationDisplayLevel,

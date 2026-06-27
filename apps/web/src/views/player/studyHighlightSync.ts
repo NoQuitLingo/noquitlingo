@@ -1,3 +1,5 @@
+export { mergeLookupItemsIntoStudyHighlights } from "@lumoralingo/shared";
+
 export function applyLookupToStudyHighlights(
   text: string,
   wordSet: Set<string>,

@@ -358,7 +358,14 @@ def _build_unfamiliar_db():
             source_id="epub:book:0",
             context_sentence="Apple context",
             created_at=now - timedelta(minutes=2),
-        )
+        ),
+        SimpleNamespace(
+            word="coming to the conclusion",
+            source_type="podcast",
+            source_id="podcast:20599:79",
+            context_sentence="I am coming to the conclusion that you need to quit.",
+            created_at=now - timedelta(minutes=2, seconds=30),
+        ),
     ]
 
     review_rows = [
@@ -406,14 +413,18 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
         db=_build_unfamiliar_db(),
         current_user=user,
     )
-    assert recent.total >= 2
+    assert recent.total >= 3
     apple = next(item for item in recent.items if item.text == "apple")
     phrase = next(item for item in recent.items if item.text == "kick off")
+    vocab_phrase = next(
+        item for item in recent.items if item.text == "coming to the conclusion"
+    )
     assert apple.in_review_queue is True
     assert apple.huh_count == 2
     assert apple.difficulty_score == 0.7
     assert len(apple.sample_contexts) <= 3
     assert phrase.item_type == "phrase"
+    assert vocab_phrase.item_type == "phrase"
 
     by_count = await router.get_unfamiliar_items(
         limit=10,

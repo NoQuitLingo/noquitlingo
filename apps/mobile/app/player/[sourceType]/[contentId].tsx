@@ -36,6 +36,7 @@ import {
   type CollocationDisplayLevel,
   type CollocationStore,
   filterCollocationsByLevel,
+  mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
 } from "@lumoralingo/shared";
 import {
@@ -414,6 +415,15 @@ export default function UnifiedPlayerRoute() {
     contentId,
     segments: adjustedSegments,
   });
+  const mergedStudyHighlights = useMemo(
+    () =>
+      mergeLookupItemsIntoStudyHighlights(
+        lookupItems,
+        globalStudyWordSet,
+        globalStudyPhraseSet,
+      ),
+    [lookupItems, globalStudyWordSet, globalStudyPhraseSet],
+  );
 
   const setSubtitleOffsetSeconds = (value: number) => {
     if (normalizedSourceType === "podcast") {
@@ -945,8 +955,8 @@ export default function UnifiedPlayerRoute() {
           collocationStore={collocationStore}
           collocationDisplayLevel={collocationDisplayLevel}
           activeWordbookSet={activeWordbookSet}
-          globalStudyWordSet={globalStudyWordSet}
-          globalStudyPhraseSet={globalStudyPhraseSet}
+          globalStudyWordSet={mergedStudyHighlights.wordSet}
+          globalStudyPhraseSet={mergedStudyHighlights.phraseSet}
           setSelectedSegmentId={setSelectedSegmentId}
           setGlobalStudyWordSet={setGlobalStudyWordSet}
           setGlobalStudyPhraseSet={setGlobalStudyPhraseSet}
@@ -960,9 +970,8 @@ export default function UnifiedPlayerRoute() {
       activeWordbookSet,
       collocationStore,
       collocationDisplayLevel,
-      globalStudyPhraseSet,
-      globalStudyWordSet,
       handleWordClick,
+      mergedStudyHighlights,
       trackLookupItem,
     ],
   );

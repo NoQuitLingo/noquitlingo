@@ -157,7 +157,8 @@ async def collect_from_sources(
     )
     vocab_log_result = await db.execute(vocab_log_stmt)
     for row in vocab_log_result.all():
-        entry = acc.ensure_item(row.word, "word")
+        inferred_type = "phrase" if " " in (row.word or "").strip() else "word"
+        entry = acc.ensure_item(row.word, inferred_type)
         if not entry:
             continue
         entry["encounter_count"] += 1

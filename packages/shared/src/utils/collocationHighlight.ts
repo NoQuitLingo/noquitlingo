@@ -35,6 +35,11 @@ export interface NormalizedStudyHighlights {
   studyHighlightMap: Record<string, boolean>;
 }
 
+export interface StudyHighlightLookupItemLike {
+  kind?: "word" | "phrase" | string | null;
+  text?: string | null;
+}
+
 export function normalizeStudyHighlights(
   rawHighlights?: unknown,
 ): NormalizedStudyHighlights {
@@ -66,4 +71,40 @@ export function normalizeStudyHighlights(
   }
 
   return { studyWordSet, studyPhraseSet, studyHighlightMap };
+}
+
+export function mergeLookupItemsIntoStudyHighlights(
+  lookupItems: StudyHighlightLookupItemLike[],
+  wordSet: Set<string>,
+  phraseSet: Set<string>,
+) {
+  let nextWordSet = wordSet;
+  let nextPhraseSet = phraseSet;
+
+  lookupItems.forEach((item) => {
+    const normalized = normalizePhrase(item.text || "");
+    if (!normalized) return;
+
+    if (item.kind === "phrase" || normalized.includes(" ")) {
+      if (!nextPhraseSet.has(normalized)) {
+        if (nextPhraseSet === phraseSet) {
+          nextPhraseSet = new Set(phraseSet);
+        }
+        nextPhraseSet.add(normalized);
+      }
+      return;
+    }
+
+    if (!nextWordSet.has(normalized)) {
+      if (nextWordSet === wordSet) {
+        nextWordSet = new Set(wordSet);
+      }
+      nextWordSet.add(normalized);
+    }
+  });
+
+  return {
+    wordSet: nextWordSet,
+    phraseSet: nextPhraseSet,
+  };
 }
