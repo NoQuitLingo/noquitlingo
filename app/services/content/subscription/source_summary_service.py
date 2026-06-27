@@ -1,3 +1,4 @@
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -61,6 +62,26 @@ def _can_open_reading_item(item: SourceItem) -> bool:
         return True
     unsupported = source_subscription_service.ModeCapabilityState.UNSUPPORTED
     return reading != unsupported or sentence_study != unsupported
+
+
+def _is_failed_source_item_detail(detail_raw: Any) -> bool:
+    detail = detail_raw if isinstance(detail_raw, dict) else {}
+    return detail.get("index_status") == "failed"
+
+
+def _sort_local_source_library_items(items: list[SourceItem]) -> list[SourceItem]:
+    newest_first = sorted(
+        items,
+        key=lambda item: (
+            item.created_at.timestamp() if isinstance(item.created_at, datetime) else 0,
+            item.id,
+        ),
+        reverse=True,
+    )
+    return sorted(
+        newest_first,
+        key=lambda item: 1 if _is_failed_source_item_detail(item.detail_json) else 0,
+    )
 
 
 def _preview_limit(previews: list[SourceCollectionPreviewItem], limit: int) -> bool:
@@ -142,6 +163,14 @@ def _source_items_ordered_stmt(source_db_id: int):
     )
 
 
+async def _source_items_ordered_for_library(
+    db: AsyncSession,
+    source_db_id: int,
+) -> list[SourceItem]:
+    items = list((await db.execute(_source_items_ordered_stmt(source_db_id))).scalars().all())
+    return _sort_local_source_library_items(items)
+
+
 def _is_pdf_source_item_detail(detail_raw: Any) -> bool:
     detail = detail_raw if isinstance(detail_raw, dict) else {}
     return _safe_title(detail.get("source_format"), "").lower() == "pdf"
@@ -173,32 +202,19 @@ async def _source_item_page(
     offset = max(items_offset, 0)
     if collection is not None:
         rules = collection.match_rules.model_dump(exclude_none=True)
-        rows = await db.execute(
-            select(SourceItem.id, SourceItem.detail_json)
-            .where(SourceItem.source_db_id == source_db_id)
-            .where(SourceItem.status == "active")
-            .order_by(SourceItem.created_at.desc(), SourceItem.id.desc())
-        )
-        matching_ids = [
-            item_id
-            for item_id, detail_raw in rows.all()
-            if _local_source_detail_matches_collection(detail_raw, rules)
-            and _source_item_matches_library_kind(detail_raw, library_kind)
+        rows = await _source_items_ordered_for_library(db, source_db_id)
+        matching_items = [
+            item
+            for item in rows
+            if _local_source_detail_matches_collection(item.detail_json, rules)
+            and _source_item_matches_library_kind(item.detail_json, library_kind)
         ]
-        total = len(matching_ids)
-        page_ids = matching_ids[offset:] if items_limit is None else matching_ids[offset : offset + items_limit]
-        if not page_ids:
-            return [], total
-        items_by_id = {
-            item.id: item
-            for item in (
-                await db.execute(select(SourceItem).where(SourceItem.id.in_(page_ids)))
-            ).scalars().all()
-        }
-        return [items_by_id[item_id] for item_id in page_ids if item_id in items_by_id], total
+        total = len(matching_items)
+        page_items = matching_items[offset:] if items_limit is None else matching_items[offset : offset + items_limit]
+        return page_items, total
 
     if library_kind is not None:
-        rows = list((await db.execute(_source_items_ordered_stmt(source_db_id))).scalars().all())
+        rows = await _source_items_ordered_for_library(db, source_db_id)
         matching_items = [
             item
             for item in rows
@@ -208,17 +224,18 @@ async def _source_item_page(
         page_items = matching_items[offset:] if items_limit is None else matching_items[offset : offset + items_limit]
         return page_items, total
 
-    count_result = await db.execute(
-        select(func.count(SourceItem.id))
-        .where(SourceItem.source_db_id == source_db_id)
-        .where(SourceItem.status == "active")
-    )
-    total = int(count_result.scalar_one() or 0)
-    stmt = _source_items_ordered_stmt(source_db_id).offset(offset)
-    if items_limit is not None:
-        stmt = stmt.limit(items_limit)
-    items = list((await db.execute(stmt)).scalars().all())
-    return items, total
+    if items_limit == 0:
+        count_result = await db.execute(
+            select(func.count(SourceItem.id))
+            .where(SourceItem.source_db_id == source_db_id)
+            .where(SourceItem.status == "active")
+        )
+        return [], int(count_result.scalar_one() or 0)
+
+    items = await _source_items_ordered_for_library(db, source_db_id)
+    total = len(items)
+    page_items = items[offset:] if items_limit is None else items[offset : offset + items_limit]
+    return page_items, total
 
 
 async def _active_sources_by_collection(
@@ -470,51 +487,6 @@ def _library_folder_metadata(detail: dict[str, Any]) -> LibraryFolderMetadata | 
     )
 
 
-def _failed_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | None:
-    if detail.get("index_status") != "failed":
-        return None
-
-    source_format = _safe_title(detail.get("source_format"), "").upper()
-    index_error = _safe_title(detail.get("index_error"), "")
-    if source_format == "PDF":
-        problem_detail = "PDF indexing failed. Refresh the shelf to retry."
-        return {
-            "summary": problem_detail,
-            "stat": "PDF indexing failed",
-            "is_problem": True,
-            "problem_label": "PDF indexing failed",
-            "problem_detail": problem_detail,
-        }
-
-    is_drm_blocked = "drm" in index_error.lower()
-    if is_drm_blocked:
-        problem_detail = (
-            f"{source_format} DRM blocked. Import a DRM-free EPUB instead."
-            if source_format and source_format != "EPUB"
-            else "DRM blocked. Import a DRM-free EPUB instead."
-        )
-        return {
-            "summary": problem_detail,
-            "stat": "DRM blocked",
-            "is_problem": True,
-            "problem_label": "DRM blocked",
-            "problem_detail": problem_detail,
-        }
-
-    problem_detail = (
-        f"{source_format} conversion failed. Import a DRM-free EPUB instead."
-        if source_format and source_format != "EPUB"
-        else "This local book couldn't be indexed. Import a valid DRM-free EPUB instead."
-    )
-    return {
-        "summary": problem_detail,
-        "stat": "Conversion failed",
-        "is_problem": True,
-        "problem_label": "Conversion failed",
-        "problem_detail": problem_detail,
-    }
-
-
 def _visual_reading_item_problem(detail: dict[str, Any]) -> dict[str, Any] | None:
     page_count = detail.get("page_count")
     metadata = detail.get("metadata") if isinstance(detail.get("metadata"), dict) else {}
@@ -676,7 +648,8 @@ async def _build_content_source_summary(
                     continue
 
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-                problem = _failed_reading_item_problem(detail) or {}
+                if _is_failed_source_item_detail(detail):
+                    continue
                 source_format = _safe_title(detail.get("source_format"), "").lower()
                 is_pdf = source_format == "pdf"
                 target_collection = "visual-reading" if is_pdf else "reading"
@@ -701,15 +674,12 @@ async def _build_content_source_summary(
                             ),
                             cover_url=build_payload_cover_url(item),
                             thumbnail_url=cover.thumbnail_url if cover else None,
-                            summary=problem.get("summary") or item.summary,
-                            stat=problem.get("stat") or (
+                            summary=item.summary,
+                            stat=(
                                 f"{page_count} pages"
                                 if is_pdf and isinstance(page_count, int)
                                 else "Ready"
                             ),
-                            is_problem=bool(problem.get("is_problem")),
-                            problem_label=problem.get("problem_label"),
-                            problem_detail=problem.get("problem_detail"),
                         )
                     )
 

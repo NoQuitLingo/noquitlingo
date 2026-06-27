@@ -366,7 +366,7 @@ async def test_content_source_summary_counts_local_pdf_as_visual_reading(db_sess
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_uses_pdf_index_failure_wording(db_session):
+async def test_content_source_summary_excludes_failed_pdf_from_home_summary(db_session):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -400,11 +400,8 @@ async def test_content_source_summary_uses_pdf_index_failure_wording(db_session)
         collection="visual-reading",
     )
 
-    preview = response.collections["visual-reading"].previews[0]
-    assert preview.source_type == "pdf"
-    assert preview.problem_label == "PDF indexing failed"
-    assert preview.problem_detail == "PDF indexing failed. Refresh the shelf to retry."
-    assert "EPUB" not in (preview.summary or "")
+    assert response.collections["visual-reading"].count == 0
+    assert response.collections["visual-reading"].previews == []
 
 
 @pytest.mark.asyncio
@@ -610,7 +607,7 @@ async def test_content_source_summary_omits_legacy_remote_reading_sources(db_ses
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_marks_failed_local_conversion_preview(db_session):
+async def test_content_source_summary_excludes_failed_local_conversion_preview(db_session):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -646,13 +643,79 @@ async def test_content_source_summary_marks_failed_local_conversion_preview(db_s
         collection="reading",
     )
 
-    preview = response.collections["reading"].previews[0]
-    assert preview.stat == "DRM blocked"
-    assert preview.is_problem is True
-    assert preview.problem_label == "DRM blocked"
-    assert preview.problem_detail == (
-        "AZW3 DRM blocked. Import a DRM-free EPUB instead."
+    assert response.collections["reading"].count == 0
+    assert response.collections["reading"].previews == []
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_pages_failed_reading_items_last(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
     )
+    db_session.add(local_source)
+    await db_session.flush()
+    base_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="failed-newest",
+                title="Failed Newest",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=3),
+                detail_json={"index_status": "failed"},
+                capabilities_json={"reading": "derivable", "sentence_study": "derivable"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="ready-middle",
+                title="Ready Middle",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=2),
+                detail_json={"index_status": "indexed"},
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="ready-oldest",
+                title="Ready Oldest",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=1),
+                detail_json={"index_status": "indexed"},
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    first_page = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=2,
+    )
+    second_page = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=2,
+        items_offset=2,
+    )
+
+    assert [item.item_id for item in first_page.sources[0].items] == [
+        "ready-middle",
+        "ready-oldest",
+    ]
+    assert [item.item_id for item in second_page.sources[0].items] == [
+        "failed-newest",
+    ]
 
 
 @pytest.mark.asyncio
