@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PodcastFeedDetailView from "./PodcastFeedDetailView";
 
@@ -49,6 +49,16 @@ const feedDetailResponse = {
   ],
   is_subscribed: true,
   total_episodes: 1,
+};
+
+const finishedFeedDetailResponse = {
+  ...feedDetailResponse,
+  episodes: feedDetailResponse.episodes.map((episode) => ({
+    ...episode,
+    position_seconds: episode.duration_seconds,
+    progress_percent: 100,
+    is_finished: true,
+  })),
 };
 
 const mocks = vi.hoisted(() => ({
@@ -111,6 +121,10 @@ vi.mock("./PodcastEpisodeListItem", () => ({
 }));
 
 describe("PodcastFeedDetailView", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
@@ -153,9 +167,9 @@ describe("PodcastFeedDetailView", () => {
   });
 
   it("keeps the current detail view visible while a progress filter reload is in flight", async () => {
-    const pendingFilteredLoad = createDeferred<typeof feedDetailResponse>();
+    const pendingFilteredLoad = createDeferred<typeof finishedFeedDetailResponse>();
     mocks.getFeedDetail
-      .mockResolvedValueOnce(feedDetailResponse)
+      .mockResolvedValueOnce(finishedFeedDetailResponse)
       .mockReturnValueOnce(pendingFilteredLoad.promise);
 
     render(
@@ -175,6 +189,6 @@ describe("PodcastFeedDetailView", () => {
     expect(screen.getByText("Episode 101")).toBeTruthy();
     expect(screen.queryByText(/Loading podcast/i)).toBeNull();
 
-    pendingFilteredLoad.resolve(feedDetailResponse);
+    pendingFilteredLoad.resolve(finishedFeedDetailResponse);
   });
 });
